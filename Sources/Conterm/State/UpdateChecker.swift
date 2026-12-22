@@ -33,7 +33,7 @@ final class UpdateChecker: ObservableObject {
     @Published private(set) var latest: Release?
 
     /// `owner/name` of the repository whose releases update this app. nil
-    /// until Conterm X publishes its own: Conterm's releases are a different
+    /// until Conterm X publishes its own: Conterm X's releases are a different
     /// app, and installing one would replace this one with it.
     static let repo: String? = nil
     private var recheckTimer: Timer?

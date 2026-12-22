@@ -1,6 +1,6 @@
 import Foundation
 
-/// First-run setup. Detects whether the user has a Ghostty / Conterm
+/// First-run setup. Detects whether the user has a Ghostty / Conterm X
 /// config, copies/normalises config files, and reports what it did so
 /// the wizard can show an honest disclaimer.
 @MainActor
@@ -10,7 +10,7 @@ enum SetupAssistant {
     static var contermConfigPath: String { "\(contermDir)/config" }
 
     /// Every standard place Ghostty might store its config, in
-    /// search order. Conterm's macOS app uses an XDG-style path; the
+    /// search order. Conterm X's macOS app uses an XDG-style path; the
     /// Ghostty.app bundle stores it under Application Support (with
     /// either `config` or `config.ghostty` depending on version).
     /// See https://ghostty.org/docs/config — "Configuration Files".
@@ -37,7 +37,7 @@ enum SetupAssistant {
         })
     }
 
-    /// True only when the Conterm config has real (uncommented) settings
+    /// True only when the Conterm X config has real (uncommented) settings
     /// — the auto-seeded template is all comments, so it doesn't count
     /// as "the user already has a config".
     static func hasCustomContermConfig() -> Bool {
@@ -66,8 +66,8 @@ enum SetupAssistant {
         return backup
     }
 
-    /// Copy the user's Ghostty config into the Conterm config. When
-    /// `resetBlur` is true, force `background-blur = 0` (Conterm drives
+    /// Copy the user's Ghostty config into the Conterm X config. When
+    /// `resetBlur` is true, force `background-blur = 0` (Conterm X drives
     /// blur from its own Desktop blur slider, so we start it at 0 to
     /// avoid doubling up). Returns whether the blur line was changed or
     /// added, for the disclaimer.
@@ -104,7 +104,7 @@ enum SetupAssistant {
         return (true, blurAdjusted)
     }
 
-    /// Write a clean Conterm config seeded with the standard `config-file`
+    /// Write a clean Conterm X config seeded with the standard `config-file`
     /// reference removed — used by the wizard's "Start fresh".
     static func writeFreshConfig() {
         backupContermConfig()
@@ -131,7 +131,7 @@ enum SetupAssistant {
 
     /// Write a conterm config that simply *includes* the user's Ghostty
     /// config via libghostty's `config-file` directive. Edits in either
-    /// file then flow through to Conterm on reload — one file to know
+    /// file then flow through to Conterm X on reload — one file to know
     /// about, no copying.
     ///
     /// Non-destructive: if the conterm config already exists with
@@ -195,7 +195,7 @@ enum SetupAssistant {
     }
 
     /// One-time migration: if the user already had things working via
-    /// the old "Conterm auto-loads Ghostty config" behaviour, and they
+    /// the old "Conterm X auto-loads Ghostty config" behaviour, and they
     /// don't yet have an include line, prepend one so the switch to
     /// single-source loading doesn't lose their Ghostty settings.
     static func migrateToSingleSource() {

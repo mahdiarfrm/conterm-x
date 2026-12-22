@@ -3,7 +3,7 @@ import Foundation
 import GhosttyKit
 @testable import Conterm
 
-/// The `*-inherit-working-directory` keys. Conterm reads them out of the
+/// The `*-inherit-working-directory` keys. Conterm X reads them out of the
 /// resolved config to decide whether to hand a new surface a cwd of its
 /// own; when it doesn't, libghostty resolves `working-directory` itself
 /// off the surface's context.

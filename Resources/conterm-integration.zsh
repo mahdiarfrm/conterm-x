@@ -1,5 +1,5 @@
 
-# Conterm pane hooks (appended to the bundled Ghostty zsh integration
+# Conterm X pane hooks (appended to the bundled Ghostty zsh integration
 # at build time). CONTERM_PANE_ID identifies this shell's pane.
 #
 # An instance run against a staged user home (CONTERM_USER_HOME) hands it

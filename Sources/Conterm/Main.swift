@@ -72,7 +72,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
     func applicationDidFinishLaunching(_ notification: Notification) {
         // Before anything reads a preference or a state file: an isolated
         // instance copies the real profile in on its first run, so a build
-        // under test opens looking like the Conterm it was launched beside.
+        // under test opens looking like the Conterm X it was launched beside.
         InstanceState.seedIfNeeded()
         prefs = Preferences()
         LiquidDropPipeline.prewarm()
@@ -82,7 +82,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
             clog("conterm: another instance owns the session — starting clean")
         }
         // Single-source migration: if the user finished setup before
-        // Conterm switched to reading ONLY ~/.config/conterm-x/config
+        // Conterm X switched to reading ONLY ~/.config/conterm-x/config
         // and they relied on the old auto-loaded Ghostty config, add
         // a `config-file = ...ghostty/config` include so they don't
         // silently lose those settings under the new model.
@@ -388,7 +388,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
 
     private func check(_ on: Bool) -> NSControl.StateValue { on ? .on : .off }
 
-    /// Customized "About Conterm" panel. Standard macOS layout: big
+    /// Customized "About Conterm X" panel. Standard macOS layout: big
     /// app icon, name, version, copyright line. Name attribution lives
     /// in the copyright string only — no separate credits block.
     @objc func showAboutPanel(_ sender: Any?) {
@@ -506,8 +506,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         state.openSettings(section: SettingsPanel.Section.shortcuts.rawValue)
         NSApp.keyWindow?.makeFirstResponder(nil)
     }
-    @objc func openProjectPage(_ sender: Any?)  { open("https://github.com/mahdiarfrm/conterm") }
-    @objc func openIssues(_ sender: Any?)       { open("https://github.com/mahdiarfrm/conterm/issues") }
+    @objc func openProjectPage(_ sender: Any?)  { open("https://github.com/mahdiarfrm/conterm-x") }
+    @objc func openIssues(_ sender: Any?)       { open("https://github.com/mahdiarfrm/conterm-x/issues") }
     private func open(_ url: String) {
         if let u = URL(string: url) { NSWorkspace.shared.open(u) }
     }
@@ -1144,7 +1144,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         return offers && save.state == .on
     }
 
-    /// Why a second running copy of Conterm neither restores nor saves tabs.
+    /// Why a second running copy of Conterm X neither restores nor saves tabs.
     static let sessionOwnedElsewhere =
         "Another copy of Conterm X is running and keeps the session, so this one's tabs aren't saved."
 

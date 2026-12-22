@@ -5,7 +5,7 @@ import CoreGraphics
 ///
 /// libghostty's Metal renderer can be driven on the main thread by a
 /// CoreAnimation transaction commit (`CA::Transaction::flush` → `drawFrame`),
-/// not only by Conterm's own `draw()` calls. Across display sleep / system
+/// not only by Conterm X's own `draw()` calls. Across display sleep / system
 /// sleep / screen lock the GPU and the surface's IOSurface backing pass
 /// through a transitional state; a draw that lands in that window aborts
 /// inside the renderer locking a corrupt `os_unfair_lock` (a use-after-free
@@ -15,7 +15,7 @@ import CoreGraphics
 /// off) before sleep so neither path can draw, refuse all forced draws
 /// while asleep, and resume only once the display is confirmed back —
 /// then force one fresh frame because the last presented frame predates
-/// sleep. Conterm already pauses on *window* occlusion; this is the
+/// sleep. Conterm X already pauses on *window* occlusion; this is the
 /// additional *power* axis, which occlusion does not cover (an idle
 /// display-off can leave the window `.visible`).
 @MainActor

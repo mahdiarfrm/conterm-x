@@ -34,6 +34,16 @@ jobs:
       - name: Fetch GhosttyKit
         run: bash scripts/setup.sh
 
+      # The server's headless terminal, built from the same Ghostty commit.
+      - name: Cache GhosttyVTLib.xcframework
+        uses: actions/cache@v4
+        with:
+          path: GhosttyVTLib.xcframework
+          key: ghosttyvt-${{ hashFiles('scripts/build-vt.sh', 'scripts/ghostty-pin.sh') }}
+
+      - name: Build GhosttyVTLib
+        run: bash scripts/build-vt.sh
+
       - name: Swift version
         run: swift --version
 

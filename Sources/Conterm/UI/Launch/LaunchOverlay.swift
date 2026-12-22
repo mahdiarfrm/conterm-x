@@ -25,7 +25,7 @@ struct LaunchIntro: View {
     /// …and the page fades onto the window.
     @State private var groundOut = false
 
-    private let markHeight: CGFloat = 72
+    private let markHeight: CGFloat = 96
     private let margin: CGFloat = 56
 
     private var aurora: WelcomeAurora {

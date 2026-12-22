@@ -43,26 +43,26 @@ ditto ContermX.app "$STAGE/ContermX.app"
 # Write a simple install README inside the stage dir (shown in the
 # DMG window, and copied alongside the app).
 cat > "$STAGE/README.txt" <<'EOF'
-Conterm — Install
+Conterm X — Install
 =================
 
 1) Drag ContermX.app onto the Applications folder (shown in this
    window).
 
-2) First launch only — macOS will say Conterm is from an
-   "unidentified developer". That's expected: Conterm is
+2) First launch only — macOS will say Conterm X is from an
+   "unidentified developer". That's expected: Conterm X is
    open-source and ad-hoc signed, not notarized through a paid
    Apple Developer account. To open it:
 
-     • Right-click Conterm in Applications → Open → Open.
+     • Right-click Conterm X in Applications → Open → Open.
 
    If macOS still refuses, open Apple's Terminal.app and run:
 
      xattr -dr com.apple.quarantine /Applications/ContermX.app
 
-   then open Conterm normally.
+   then open Conterm X normally.
 
-3) From then on, launch Conterm any way you like — double-click,
+3) From then on, launch Conterm X any way you like — double-click,
    Spotlight, or Dock.
 
 
@@ -70,7 +70,7 @@ Requirements
 ------------
   macOS 14 (Sonoma) or later, Apple Silicon.
   The liquid-glass / blur effects need macOS 26 (Tahoe); on
-  earlier versions Conterm runs fine with plain chrome.
+  earlier versions Conterm X runs fine with plain chrome.
 
 
 First time in a protected folder
@@ -91,14 +91,14 @@ Keys
 
 Customization
 -------------
-Conterm reads config from ~/.config/conterm-x/config. Every Ghostty
+Conterm X reads config from ~/.config/conterm-x/config. Every Ghostty
 config option works (font-size, cursor-style, background-opacity,
 …). Reference: https://ghostty.org/docs/config/reference
 
 
 Source & issues
 ---------------
-  https://github.com/mahdiarfrm/conterm
+  https://github.com/mahdiarfrm/conterm-x
   Telegram: @BlindFoolDead
 EOF
 
@@ -107,7 +107,7 @@ ditto -c -k --sequesterRsrc --keepParent "$STAGE" "$ZIP"
 echo "OK: $ZIP ($(du -h "$ZIP" | cut -f1))"
 
 # Optional .dmg — only built when first arg is "dmg". Produces a
-# styled DMG: black window background, the Conterm text-logo at the
+# styled DMG: black window background, the Conterm X text-logo at the
 # bottom, and ContermX.app / Applications / README.txt arranged for a
 # one-drag install.
 if [[ "$WANT_DMG" == "dmg" ]] && command -v hdiutil >/dev/null 2>&1; then
@@ -120,7 +120,7 @@ if [[ "$WANT_DMG" == "dmg" ]] && command -v hdiutil >/dev/null 2>&1; then
     swift scripts/dmg-background.swift \
         "$STAGE/.background/background.tiff" docs/assets/text-logo.png
 
-    # Detach any stale Conterm volume from a previous run.
+    # Detach any stale Conterm X volume from a previous run.
     hdiutil detach "/Volumes/$VOLNAME" -quiet 2>/dev/null || true
 
     # Build a read-write DMG sized to the staged contents + headroom.

@@ -300,7 +300,7 @@ struct AgentToolActivityTests {
     // Codex speaks the same hook protocol as Claude Code, so these carry
     // its own payload shape: the fields, their order and their spelling as
     // `codex-rs/core/src/hook_runtime.rs` serializes them. Codex is the
-    // one agent whose wire format Conterm cannot try locally without an
+    // one agent whose wire format Conterm X cannot try locally without an
     // account, so the contract is pinned here instead.
 
     @Test func codexPhaseEventsCarryTheRolloutPath() throws {

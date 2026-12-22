@@ -3,7 +3,7 @@ import SwiftUI
 
 /// What happened while you were away.
 ///
-/// Conterm already knows most of it — an agent finished, a playbook failed,
+/// Conterm X already knows most of it — an agent finished, a playbook failed,
 /// a rollout stalled, a pod started crash-looping, a plan wants to destroy
 /// something. It knows each of those in a different store, none of which
 /// survives a relaunch and none of which answers the question you actually

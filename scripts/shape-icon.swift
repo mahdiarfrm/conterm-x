@@ -1,4 +1,4 @@
-// Turn a flat, full-bleed square PNG into Conterm's macOS app icon:
+// Turn a flat, full-bleed square PNG into Conterm X's macOS app icon:
 // round it to the squircle, inset it into the standard safe area, add the
 // soft drop shadow, and emit ICONS_FINAL/{16,32,64,128,256,512,1024}.png
 // (the set build.sh packs raw into AppIcon.icns). The source needs NO

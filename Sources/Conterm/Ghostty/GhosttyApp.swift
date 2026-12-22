@@ -17,7 +17,7 @@ extension Ghostty {
         /// the config chain and refreshed on every reload (`config` above
         /// is the boot-time chain and goes stale). libghostty applies
         /// these itself for a surface created with no explicit
-        /// `working_directory`; Conterm reads them because it hands over a
+        /// `working_directory`; Conterm X reads them because it hands over a
         /// cwd of its own for tabs and splits.
         struct InheritWorkingDirectory {
             var window = true
@@ -67,12 +67,12 @@ extension Ghostty {
                 return (InstanceState.userHome as NSString).appendingPathComponent(".config")
             }()
 
-            // Load order (last wins). Conterm uses a SINGLE user-facing
+            // Load order (last wins). Conterm X uses a SINGLE user-facing
             // config file (~/.config/conterm-x/config). The user can
             // delegate to their Ghostty config from inside that file
             // with `config-file = ~/.config/ghostty/config`; includes load
-            // first, so lines in the Conterm config override them:
-            //   1) Conterm's bundled defaults
+            // first, so lines in the Conterm X config override them:
+            //   1) Conterm X's bundled defaults
             //   2) ~/.config/conterm-x/config (the only file we name)
 
             // 1) Base = Ghostty's default config, bundled from
@@ -103,7 +103,7 @@ extension Ghostty {
             // `config-file = ...ghostty/config` line in conterm config,
             // applied by `loadContermConfig`.)
 
-            // 2) Firstword: Conterm's own defaults, loaded BEFORE the
+            // 2) Firstword: Conterm X's own defaults, loaded BEFORE the
             //    user config so any of them can be overridden there.
             App.writeAndLoadFirstword(into: cfg)
 
@@ -278,7 +278,7 @@ extension Ghostty {
             ghostty_config_free(newCfg)
             // Let Preferences re-parse view-scoped config values that
             // aren't directly fed back through libghostty (currently
-            // just `background-blur`, which Conterm renders per-window
+            // just `background-blur`, which Conterm X renders per-window
             // in the pane-area backdrop).
             NotificationCenter.default.post(name: .contermConfigReloaded,
                                             object: nil)
@@ -354,14 +354,14 @@ extension Ghostty {
         /// Replays the same load order as init() onto an already-allocated
         /// ghostty_config_t. Lets reloadConfig() reuse the canonical
         /// chain without duplicating it.
-        /// When true (the default), Conterm ignores any pre-existing
+        /// When true (the default), Conterm X ignores any pre-existing
         /// Ghostty config on the machine and uses only its own bundled
         /// defaults — so it looks/behaves identically everywhere. When
         /// false, it also layers in the user's ~/.config/ghostty/config
         /// (and the macOS Ghostty app's config). Read straight from
         /// UserDefaults so the config loader stays decoupled from the
         /// Preferences object. Key matches `Preferences.K.useDefaultConfig`.
-        /// "Safe mode" — when ON, Conterm ignores ALL user config
+        /// "Safe mode" — when ON, Conterm X ignores ALL user config
         /// (~/.config/ghostty/config AND ~/.config/conterm-x/config) and
         /// boots on the genuine Ghostty default, so a broken config
         /// can't stop the terminal from starting. Default OFF: normal
@@ -386,13 +386,13 @@ extension Ghostty {
         /// `Preferences.K.lowPowerRendering`. ON injects
         /// `window-vsync = false` so an idle terminal stops presenting
         /// on every display refresh — the dominant WindowServer cost on
-        /// Conterm's non-opaque glass window.
+        /// Conterm X's non-opaque glass window.
         nonisolated static var lowPowerRendering: Bool {
             InstanceState.defaults.object(forKey: "conterm.lowPowerRendering")
                 as? Bool ?? true
         }
 
-        /// Builds the Conterm firstword config text — defaults that
+        /// Builds the Conterm X firstword config text — defaults that
         /// differ from Ghostty's but stay user-overridable. Loaded
         /// after the bundled default and BEFORE the user config, so a
         /// line in ~/.config/conterm-x/config wins over anything here.
@@ -431,14 +431,14 @@ extension Ghostty {
             }
         }
 
-        /// Builds the Conterm lastword config text — the block that
+        /// Builds the Conterm X lastword config text — the block that
         /// is applied AFTER any user config so a few correctness-only
         /// settings (shell integration, control-key encoding, word
         /// separators, etc.) always win. Lives in one place because
         /// both `init?()` and `applyConfigChain()` write the same
         /// content, and the content varies with user preferences.
         nonisolated static func lastwordText() -> String {
-            // `ssh-env` is the only ssh wrapper feature Conterm wants.
+            // `ssh-env` is the only ssh wrapper feature Conterm X wants.
             // It pins TERM to xterm-256color for the remote, which every
             // ncurses build resolves, and forwards COLORTERM so remote
             // apps still detect true color. At least one `ssh-*` feature
@@ -450,7 +450,7 @@ extension Ghostty {
             // already present by running `infocmp` there, so a host
             // whose `infocmp` reads a different terminfo database than
             // its readline (a Homebrew-on-Linux PATH) reports success
-            // and then garbles every keystroke. Conterm forces legacy
+            // and then garbles every keystroke. Conterm X forces legacy
             // xterm encoding anyway — see the keybind block below — so
             // the richer terminfo buys nothing worth that risk.
             let sshBlock = """
@@ -482,7 +482,7 @@ extension Ghostty {
             """ : ""
             // Power: with vsync off, the renderer stops presenting on
             // every display refresh and presents only when the terminal
-            // content changes. Conterm's window is non-opaque (the glass
+            // content changes. Conterm X's window is non-opaque (the glass
             // backdrop shows through), so each present forces WindowServer
             // to re-composite the whole translucent window — a continuous
             // foreground cost even on an idle pane. Empty when the
@@ -576,8 +576,8 @@ extension Ghostty {
             }
         }
 
-        /// Loads the Conterm user config with its `config-file` includes
-        /// applied BEFORE the file's own lines, so settings in the Conterm
+        /// Loads the Conterm X user config with its `config-file` includes
+        /// applied BEFORE the file's own lines, so settings in the Conterm X
         /// config override whatever the included files set. libghostty's
         /// native order is the reverse (includes load after the including
         /// file finishes), and `ghostty_config_load_file` never follows
@@ -585,7 +585,7 @@ extension Ghostty {
         ///
         /// Top-level includes are loaded here directly; their nested
         /// includes go through `ghostty_config_load_recursive_files`. The
-        /// Conterm config's own `config-file` lines are then re-registered
+        /// Conterm X config's own `config-file` lines are then re-registered
         /// by the final load but never followed again, so each included
         /// file applies exactly once.
         nonisolated static func loadContermConfig(_ cfg: ghostty_config_t, path: String) {
@@ -656,9 +656,9 @@ extension Ghostty {
                fm.fileExists(atPath: bundled) {
                 bundled.withCString { ghostty_config_load_file(cfg, $0) }
             }
-            // 2) Firstword: overridable Conterm defaults.
+            // 2) Firstword: overridable Conterm X defaults.
             writeAndLoadFirstword(into: cfg)
-            // 3) Conterm's single user-facing config (highest priority).
+            // 3) Conterm X's single user-facing config (highest priority).
             //    The user pulls in their Ghostty config from inside it via
             //    `config-file = …`, applied by `loadContermConfig` —
             //    so the Ghostty config is NOT auto-loaded here, matching

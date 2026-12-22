@@ -260,7 +260,7 @@ enum MainMenu {
         menu.addItem(item("Keyboard Shortcuts",
                           action: #selector(AppDelegate.showShortcuts(_:)), target: delegate))
         menu.addItem(.separator())
-        menu.addItem(item("Conterm on GitHub",
+        menu.addItem(item("Conterm X on GitHub",
                           action: #selector(AppDelegate.openProjectPage(_:)), target: delegate))
         menu.addItem(item("Report an Issue…",
                           action: #selector(AppDelegate.openIssues(_:)), target: delegate))

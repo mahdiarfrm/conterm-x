@@ -28,7 +28,7 @@ enum MarkImage {
     }
 }
 
-/// Conterm's agent mark — the bundled `agent-mark.png` robot (template-
+/// Conterm X's agent mark — the bundled `agent-mark.png` robot (template-
 /// tinted). Falls back to the primitive `RobotGlyph` if the asset is absent.
 struct AgentBrandMark: View {
     var color: Color = Theme.textSecondary

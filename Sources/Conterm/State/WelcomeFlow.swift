@@ -12,11 +12,11 @@ final class WelcomeFlow: ObservableObject {
     }
 
     enum ConfigChoice: String, CaseIterable {
-        /// Leave the Conterm config as it is.
+        /// Leave the Conterm X config as it is.
         case keep
-        /// Include the Ghostty config from the Conterm config.
+        /// Include the Ghostty config from the Conterm X config.
         case link
-        /// Copy the Ghostty config into the Conterm config.
+        /// Copy the Ghostty config into the Conterm X config.
         case copy
         /// A commented template; the Ghostty config isn't read.
         case fresh
@@ -26,9 +26,9 @@ final class WelcomeFlow: ObservableObject {
     struct Found: Equatable {
         var ghosttyConfig: String?
         var ghostty = SetupAssistant.GhosttySummary()
-        /// The Conterm config has uncommented lines of its own.
+        /// The Conterm X config has uncommented lines of its own.
         var customConterm = false
-        /// The Conterm config already includes the Ghostty config.
+        /// The Conterm X config already includes the Ghostty config.
         var linked = false
     }
 
@@ -175,7 +175,7 @@ final class WelcomeFlow: ObservableObject {
         return found
     }
 
-    /// The config answers that fit what's on disk. A Conterm config with
+    /// The config answers that fit what's on disk. A Conterm X config with
     /// lines of its own is never replaced, so Copy and Start fresh aren't
     /// offered over one; linking only adds an include above it.
     static func configOptions(for found: Found) -> [ConfigChoice] {

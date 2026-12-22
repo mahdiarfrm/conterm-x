@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Drive Conterm's agent hooks the way an agent CLI drives them.
+"""Drive Conterm X's agent hooks the way an agent CLI drives them.
 
-Run this inside a Conterm pane. It reads the hook commands Conterm
+Run this inside a Conterm X pane. It reads the hook commands Conterm X
 installed for an agent, then runs them in order with the payloads that
 agent really sends, spawned the way that agent really spawns them:
 the command string handed to a shell, stdin/stdout/stderr on pipes
@@ -184,7 +184,7 @@ def session(agent, transcript, rich=False):
 
 
 def installed_commands(settings_path):
-    """Conterm's hook command per event, by its sentinel."""
+    """Conterm X's hook command per event, by its sentinel."""
     try:
         with open(settings_path) as f:
             hooks = json.load(f).get("hooks", {})
@@ -232,7 +232,7 @@ def main():
     settings = args.settings or spec["settings"]
     commands = installed_commands(settings)
     if not commands:
-        sys.exit(f"no Conterm hooks in {settings} — "
+        sys.exit(f"no Conterm X hooks in {settings} — "
                  f"turn the integration on in Settings → Config first")
 
     if args.to:

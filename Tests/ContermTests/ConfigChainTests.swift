@@ -5,7 +5,7 @@ import GhosttyKit
 
 /// The libghostty config chain: later files win, and the generated
 /// lastword block both parses clean and carries the correctness
-/// overrides Conterm depends on (legacy ctrl encoding, word separators,
+/// overrides Conterm X depends on (legacy ctrl encoding, word separators,
 /// shell integration). `.serialized` because `lastwordText()` varies
 /// with process-shared UserDefaults keys the tests flip.
 @MainActor
@@ -253,7 +253,7 @@ import GhosttyKit
 
     // MARK: - Firstword block
 
-    /// Firstword carries Conterm's overridable defaults. It must parse
+    /// Firstword carries Conterm X's overridable defaults. It must parse
     /// clean, set ⌥-as-Alt on, and copy selections to the system clipboard.
     @Test func firstwordParsesCleanAndSetsOptionAsAlt() {
         guard let cfg = loadConfig([Ghostty.App.firstwordText()]) else {

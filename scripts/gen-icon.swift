@@ -1,4 +1,4 @@
-// Generates Resources/AppIcon.png (1024×1024) for Conterm — a minimal
+// Generates Resources/AppIcon.png (1024×1024) for Conterm X — a minimal
 // glassy terminal icon: rounded square with a translucent gradient,
 // soft inner glow, top sheen, and a "> _" prompt symbol in the center.
 //

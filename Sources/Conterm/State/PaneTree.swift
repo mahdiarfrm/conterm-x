@@ -193,7 +193,7 @@ enum AgentTool: String, Equatable {
         case .generic:  return "Agent"
         }
     }
-    /// Reads a session transcript Conterm can parse (see
+    /// Reads a session transcript Conterm X can parse (see
     /// `AgentTranscriptStore`): Claude's project JSONL, Codex's rollout.
     var hasTranscript: Bool { self == .claude || self == .codex }
     /// Bundled monochrome mark (flat Resources png, template-tinted);

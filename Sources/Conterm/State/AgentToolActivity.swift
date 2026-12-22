@@ -7,7 +7,7 @@ import SwiftUI
 /// terraform and searching the web right now", and folds the finished
 /// calls into a History capsule that opens the record.
 ///
-/// The infrastructure cases are the tools Conterm has a surface for —
+/// The infrastructure cases are the tools Conterm X has a surface for —
 /// cockpits, widgets, overviews. The rest cover the agent's own hands:
 /// shell, files, search, the web, sub-agents, plans, skills, MCP.
 enum AgentToolKind: String, CaseIterable, Codable, Equatable {

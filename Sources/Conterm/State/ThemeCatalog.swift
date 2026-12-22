@@ -78,7 +78,7 @@ final class ThemeCatalog: ObservableObject {
                     self?.applyFollowedSlot()
                 }
             }
-        // macOS may have switched while Conterm wasn't running.
+        // macOS may have switched while Conterm X wasn't running.
         applyFollowedSlot()
     }
 
@@ -375,7 +375,7 @@ final class ThemeCatalog: ObservableObject {
 
     /// Whether macOS itself is in Dark Mode: the one reading every follower
     /// uses. The global defaults domain is already current when
-    /// `AppleInterfaceThemeChangedNotification` fires, and Conterm's pinned
+    /// `AppleInterfaceThemeChangedNotification` fires, and Conterm X's pinned
     /// window appearances never touch it.
     nonisolated static var systemIsDark: Bool {
         UserDefaults.standard.string(forKey: "AppleInterfaceStyle") == "Dark"

@@ -10,7 +10,7 @@ private struct WelcomeLayout {
     let margin: CGFloat = 56
     let cardCorner: CGFloat = 34
     /// The wordmark's drawn height; it is scaled down for the corner.
-    let markHeight: CGFloat = 72
+    let markHeight: CGFloat = 96
     let cornerMarkHeight: CGFloat = 14
 
     /// Room for the card and the preview side by side.

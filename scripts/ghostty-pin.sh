@@ -1,7 +1,7 @@
 # Pinned GhosttyKit build — the single source of truth for the pin.
 # Sourced by scripts/setup.sh (prebuilt download) and
 # scripts/build-ghostty.sh (from-source build). Bump every constant
-# together, deliberately (Conterm's key-encoding, occlusion, and
+# together, deliberately (Conterm X's key-encoding, occlusion, and
 # selection workarounds assume specific libghostty behavior; re-test
 # them per docs/FIXPLAN.md), never by tracking the fork's latest
 # release.
@@ -21,7 +21,7 @@ GHOSTTY_KIT_VERSION="1.4.0-main+83fb956"
 GHOSTTY_KIT_COMMIT="83fb95624b0439ee660c2679b43b38c8b63769cd"
 # Zig toolchain the pin builds with (v1.4.0 needs at least 0.17.0).
 GHOSTTY_KIT_ZIG="0.17.0"
-# Durable mirror of the pinned tarball, attached to a Conterm release —
+# Durable mirror of the pinned tarball, attached to a Conterm X release —
 # the pin must not depend on the upstream URL surviving. When bumping
 # the pin: attach the new tarball to a release (gh release upload) and
 # update this URL with the constants above.

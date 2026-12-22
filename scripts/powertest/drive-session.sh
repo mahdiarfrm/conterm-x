@@ -28,10 +28,10 @@ shot() { screencapture -x -l "$("$S/winid" 2>/dev/null)" "$S/$1.png" 2>/dev/null
 caffeinate -dis & CAF=$!
 trap 'kill $CAF 2>/dev/null' EXIT
 
-pkill -9 -x Conterm 2>/dev/null; sleep 1
-open -a /Applications/Conterm.app
+pkill -9 -x ContermX 2>/dev/null; sleep 1
+open -a /Applications/ContermX.app
 sleep 12
-osascript -e 'tell application "Conterm" to activate' >/dev/null 2>&1
+osascript -e 'tell application "ContermX" to activate' >/dev/null 2>&1
 sleep 1
 
 mark "build"

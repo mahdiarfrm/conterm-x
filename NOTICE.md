@@ -9,7 +9,7 @@ notice to travel with the binary, so this file ships inside the app at
 ## Ghostty (libghostty)
 
 The terminal engine — rendering, parsing, fonts, themes and shell
-integration. Conterm links `GhosttyKit.xcframework` and bundles Ghostty's
+integration. Conterm X links `GhosttyKit.xcframework` and bundles Ghostty's
 shell-integration scripts and terminfo under `Resources/ghostty`.
 
 <https://github.com/ghostty-org/ghostty>
@@ -38,7 +38,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-Conterm is an independent frontend and is not affiliated with, endorsed by,
+Conterm X is an independent frontend and is not affiliated with, endorsed by,
 or sponsored by the Ghostty project.
 
 ---

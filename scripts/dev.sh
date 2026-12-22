@@ -1,11 +1,11 @@
 #!/bin/bash
-# A second Conterm, safe to open and kill while working in the first.
+# A second Conterm X, safe to open and kill while working in the first.
 #
-# Debugging Conterm from inside Conterm used to mean the build under test
+# Debugging Conterm X from inside Conterm X used to mean the build under test
 # restored the windows of the one you were typing in, then wrote its version
 # of them back on quit. This launches it against its own state home instead:
 # its own session, settings and log, seeded on first run from the real
-# profile so it opens looking like your Conterm.
+# profile so it opens looking like your Conterm X.
 #
 #   bash scripts/dev.sh            build, launch
 #   bash scripts/dev.sh run        launch without rebuilding
@@ -90,7 +90,7 @@ fresh)
     # A first launch, not a copy of yours: the seed marker is planted before
     # the app runs, so it copies nothing from the real profile and its
     # preferences start from the defaults. What stays real is everything
-    # outside Conterm's own state — ~/.claude, ~/.ssh, kubeconfigs — since
+    # outside Conterm X's own state — ~/.claude, ~/.ssh, kubeconfigs — since
     # a first install sees those too.
     pkill -f ContermXDev 2>/dev/null && sleep 1
     rm -rf "$STATE"

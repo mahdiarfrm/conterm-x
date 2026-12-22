@@ -131,7 +131,7 @@ extension Ghostty {
         var surfaceContext: SurfaceContext = .window
 
         /// Owning pane's id, exported into the shell as CONTERM_PANE_ID
-        /// so Conterm's shell-integration hooks can address this pane
+        /// so Conterm X's shell-integration hooks can address this pane
         /// through side-channel files (e.g. the silent kubectl session
         /// switch). Set before `start(view:)`; read once at surface
         /// creation.

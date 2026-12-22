@@ -1,13 +1,13 @@
 import AppKit
 import Foundation
 
-/// Export / import a single portable Conterm backup file. A backup
-/// captures everything that makes a Conterm install "yours":
+/// Export / import a single portable Conterm X backup file. A backup
+/// captures everything that makes a Conterm X install "yours":
 ///
 ///   • App settings — every `conterm.*` UserDefaults key (Preferences).
 ///   • Sessions, notes, tab groups — the JSON stores under
 ///     `~/.config/conterm-x/`.
-///   • Conterm config — `~/.config/conterm-x/config`.
+///   • Conterm X config — `~/.config/conterm-x/config`.
 ///   • Ghostty config — `~/.config/ghostty/config`.
 ///
 /// The file is an XML property list (human-inspectable, type-exact for
@@ -65,7 +65,7 @@ enum BackupStore {
 
     /// Apply a backup blob: restore preference keys and write the
     /// captured files back to disk. Returns false if the blob isn't a
-    /// recognizable Conterm backup.
+    /// recognizable Conterm X backup.
     @discardableResult
     static func restore(from data: Data) -> Bool {
         guard let obj = try? PropertyListSerialization.propertyList(

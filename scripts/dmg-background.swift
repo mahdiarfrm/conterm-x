@@ -1,6 +1,6 @@
 #!/usr/bin/env swift
-// Renders the Conterm DMG window background: a white canvas with a
-// subtle drag arrow between the two icon slots and the Conterm
+// Renders the Conterm X DMG window background: a white canvas with a
+// subtle drag arrow between the two icon slots and the Conterm X
 // text-logo (tinted black) near the bottom. Output is a @2x TIFF so
 // the background stays crisp on Retina displays.
 //
@@ -71,7 +71,7 @@ appsIcon.draw(in: NSRect(x: 405 - iconSize / 2,
               from: NSRect(origin: .zero, size: appsIcon.size),
               operation: .sourceOver, fraction: 1.0)
 
-// Conterm text-logo near the bottom, horizontally centered. The
+// Conterm X text-logo near the bottom, horizontally centered. The
 // source artwork is white; we tint it black for the white canvas by
 // rendering it through itself as an alpha mask.
 if let logo = NSImage(contentsOfFile: logoPath), logo.size.width > 0 {

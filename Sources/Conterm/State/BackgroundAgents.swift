@@ -1,7 +1,7 @@
 import AppKit
 import Foundation
 
-/// Claude Code sessions running OUTSIDE Conterm's panes — `claude
+/// Claude Code sessions running OUTSIDE Conterm X's panes — `claude
 /// --bg` background agents, listed via `claude agents --json`. Fetched
 /// lazily when an agent-center surface shows (15 s cache); resuming
 /// one opens a pane running `claude --resume <sessionId>` in the

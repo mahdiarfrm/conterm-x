@@ -9,12 +9,12 @@ numbers and the cost model live there). Three layers, cheapest first.
   System Events types into whatever is frontmost; the moment a human
   clicks elsewhere, the run is corrupted and strays land in their apps.
   The passive monitor is the only layer safe during real use.
-- **Prefs**: the drivers rewrite `app.conterm.Conterm` defaults. Save
+- **Prefs**: the drivers rewrite `app.conterm.ContermX` defaults. Save
   first, restore after:
   ```sh
   for k in glassMode opaquePanes lowPowerRendering \
            launchAnimationEnabled launchSoundEnabled soundEffectsEnabled; do
-      echo "$k=$(defaults read app.conterm.Conterm conterm.$k 2>/dev/null)"
+      echo "$k=$(defaults read app.conterm.ContermX conterm.$k 2>/dev/null)"
   done > /tmp/prefs-before.txt
   ```
 - **Prompt-free runs**: the app must be signed with the pinned
@@ -68,7 +68,7 @@ identical to a frozen app in the numbers.
 
 - `top` marks the frontmost pid with `*` — match on `$1+0==pid`.
 - WindowServer includes every app on screen: ambient is ±3 and drifts;
-  compare within a config (stream − idle) and trust Conterm's own CPU
+  compare within a config (stream − idle) and trust Conterm X's own CPU
   as the clean signal. Bind any standalone WS claim to screen state.
 - Sustained composition has a per-frame floor (~25–30 WS points at
   60 fps on an M2 Air) — an animation can't measure below it; cap the

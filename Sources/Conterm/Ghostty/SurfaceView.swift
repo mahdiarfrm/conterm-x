@@ -422,7 +422,7 @@ extension Ghostty {
         // MARK: - Keyboard
 
         override func keyDown(with event: NSEvent) {
-            // Swallow ⌘+Return / ⌘+numpad-Enter: nothing in Conterm
+            // Swallow ⌘+Return / ⌘+numpad-Enter: nothing in Conterm X
             // binds it, AppKit would beep through the no-responder
             // chime, and any global tiling-app hotkey on the combo
             // already fired upstream of this view. ⌥+Return is left
@@ -595,11 +595,11 @@ extension Ghostty {
             guard let ctrl = controller else { return }
             let mods = InputMapping.mods(from: event.modifierFlags)
 
-            // Conterm reports the full translation-mod set as consumed
+            // Conterm X reports the full translation-mod set as consumed
             // and intentionally diverges from upstream Ghostty's
             // "subtract control + command" rule. Upstream keeps Ctrl
             // out of `consumed_mods` so kitty-aware programs receive
-            // `\e[59;5u` for Ctrl+; and friends; Conterm's lastword
+            // `\e[59;5u` for Ctrl+; and friends; Conterm X's lastword
             // overrides hard-bind `ctrl+a..z` to literal C0 bytes
             // because target programs (Claude Code, shells without
             // kitty opt-in, etc.) misread CSI-u. Reporting Ctrl as
@@ -948,7 +948,7 @@ extension Ghostty {
         /// from Slack, etc. all land here. We resolve every drop to one
         /// or more absolute paths and paste them, shell-quoted, at the
         /// cursor. Image data without a backing file is materialized as
-        /// a PNG in the Conterm cache directory so an agent (Claude
+        /// a PNG in the Conterm X cache directory so an agent (Claude
         /// Code, opencode) can read it from the path verbatim.
         override func draggingEntered(_ sender: any NSDraggingInfo) -> NSDragOperation {
             return dropOperation(for: sender)
@@ -1020,7 +1020,7 @@ enum ImagePaste {
     }
 
     /// Bitmap data on `pb` (png preferred, tiff converted) written into
-    /// the Conterm cache as a PNG; returns the absolute path. Filenames
+    /// the Conterm X cache as a PNG; returns the absolute path. Filenames
     /// are timestamped so a quick succession doesn't collide.
     static func materializePNG(from pb: NSPasteboard, prefix: String) -> String? {
         let png: Data?

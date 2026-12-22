@@ -1,3 +1,8 @@
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/text-logo.png">
+  <img src="docs/assets/text-logo-ink.png" alt="Conterm X" width="420">
+</picture>
+
 # Conterm X
 
 A macOS terminal whose shells outlive its windows. Conterm X is derived from

@@ -22,7 +22,7 @@ enum RunAllTerminals {
     nonisolated static let remoteClients: Set<String> = ["ssh", "mosh-client", "et"]
 
     /// `live`: the pane has a running process. `foreground` is the
-    /// terminal's foreground process name, `agent` the agent Conterm sees
+    /// terminal's foreground process name, `agent` the agent Conterm X sees
     /// running in the pane. A pane whose foreground can't be read is
     /// skipped rather than guessed at.
     nonisolated static func disposition(live: Bool, foreground: String?,

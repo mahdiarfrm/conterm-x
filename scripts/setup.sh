@@ -123,7 +123,7 @@ fi
 # Capture Ghostty's GENUINE default config (every setting at its
 # compiled-in default). `+show-config --default` ignores all user
 # config and dumps libghostty's built-in defaults — the authoritative,
-# machine-independent default. We bundle this so Conterm's "Use
+# machine-independent default. We bundle this so Conterm X's "Use
 # default settings" is a real Ghostty default, NOT anyone's personal
 # config. Build-time extraction from the Ghostty binary itself (no
 # runtime network; Ghostty publishes no canonical default-config URL —

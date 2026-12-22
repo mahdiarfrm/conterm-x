@@ -9,7 +9,7 @@ struct GlassBackground: NSViewRepresentable {
     var blending: NSVisualEffectView.BlendingMode = .behindWindow
     var state:    NSVisualEffectView.State = .followsWindowActiveState
     /// Pins the material's appearance regardless of the system theme,
-    /// so the backdrop tint follows Conterm's own Dark/Light setting.
+    /// so the backdrop tint follows Conterm X's own Dark/Light setting.
     var forcedAppearance: NSAppearance.Name? = nil
 
     func makeNSView(context: Context) -> NSVisualEffectView {

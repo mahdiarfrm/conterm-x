@@ -589,7 +589,7 @@ struct SettingsPanel: View {
     private var config: some View {
         VStack(alignment: .leading, spacing: 14) {
             sectionHeader("Config", subtitle: "Conterm X reads a single file. Ghostty syntax — see the Ghostty docs.")
-            // Single source-of-truth card: shows the file Conterm
+            // Single source-of-truth card: shows the file Conterm X
             // actually reads, what it currently includes, and the
             // three actions a user wants (open / reload / reset).
             card {
@@ -764,7 +764,7 @@ struct SettingsPanel: View {
     // MARK: - Config section helpers
 
     /// Compact summary card at the top of Settings → Config. Names
-    /// the one file Conterm reads, shows what it currently includes
+    /// the one file Conterm X reads, shows what it currently includes
     /// (linked to Ghostty / standalone / fresh), and exposes Open /
     /// Reset actions. Keeps the user from having to read load-order
     /// docs to understand what's active.
@@ -1113,9 +1113,9 @@ struct AboutContent: View {
 
             HStack(spacing: 10) {
                 linkButton("GitHub", symbol: "chevron.left.forwardslash.chevron.right",
-                           url: "https://github.com/mahdiarfrm/conterm")
+                           url: "https://github.com/mahdiarfrm/conterm-x")
                 linkButton("Report a bug", symbol: "ladybug",
-                           url: "https://github.com/mahdiarfrm/conterm/issues")
+                           url: "https://github.com/mahdiarfrm/conterm-x/issues")
             }
             .rollUp(delay: 0.30, blurs: false)
 
@@ -1217,7 +1217,7 @@ struct AboutContent: View {
         }
     }
 
-    /// Conterm's own version, read from Info.plist so it stays in sync
+    /// Conterm X's own version, read from Info.plist so it stays in sync
     /// with every build instead of hard-coded here.
     private func appVersion() -> String {
         (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "0.0"

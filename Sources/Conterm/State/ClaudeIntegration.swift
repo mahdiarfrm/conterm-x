@@ -14,14 +14,14 @@ struct AgentHookSpec {
 
 /// Installs / removes lifecycle hooks for the agent CLIs that speak the
 /// same hook protocol — Claude Code (`~/.claude/settings.json`) and Codex
-/// (`~/.codex/hooks.json`) — so a running session drives Conterm's
+/// (`~/.codex/hooks.json`) — so a running session drives Conterm X's
 /// per-pane status pill and the tool bubbles beside it.
 ///
 /// Mechanism: every hook event runs one bundled script
 /// (`~/.conterm/agent-hook.sh`, written here) that `printf`s a private
 /// OSC 9 escape to the controlling tty — `OSC 9 ; conterm-agent:<tool>:…
-/// BEL` — which libghostty hands Conterm as a desktop-notification
-/// action. Conterm only reacts to that exact `conterm-agent:` prefix, so
+/// BEL` — which libghostty hands Conterm X as a desktop-notification
+/// action. Conterm X only reacts to that exact `conterm-agent:` prefix, so
 /// it never hijacks real notifications. Events:
 ///   • SessionStart          → start      → pill: "<Agent> is Ready."
 ///   • UserPromptSubmit      → prompt     → pill: "<Agent> is thinking…" (neon)
@@ -67,7 +67,7 @@ enum AgentHooks {
 
     /// The hook script's home. `$HOME` rather than the expanded path in the
     /// settings entry, so a synced settings file still points somewhere
-    /// sensible on another machine (and does nothing there until Conterm
+    /// sensible on another machine (and does nothing there until Conterm X
     /// writes the script).
     nonisolated static var scriptPath: String { "\(InstanceState.userHome)/.conterm/agent-hook.sh" }
     private static let scriptRef = "\"$HOME/.conterm/agent-hook.sh\""
@@ -306,7 +306,7 @@ enum AgentHooks {
 
     /// Called at app launch. If any of our hooks are present in an agent's
     /// settings, rewrites them (and the script) to match the current
-    /// command set. This keeps the on-disk install in sync when Conterm
+    /// command set. This keeps the on-disk install in sync when Conterm X
     /// adds or changes a hook between releases, so users never have to
     /// manually toggle the integration off and on.
     static func refreshIfInstalled() {

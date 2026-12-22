@@ -10,7 +10,7 @@ struct WelcomeDemo: Equatable {
     var lit: Key?
 }
 
-/// Conterm's window as the welcome's picks would draw it, laid out at the
+/// Conterm X's window as the welcome's picks would draw it, laid out at the
 /// real window's size with the chrome's own measurements: the 42 pt tab bar
 /// past the traffic lights, pane tiles 12 pt in from the edges, the tab
 /// pill, the new-tab disc and the action bar. The stage scales it down to

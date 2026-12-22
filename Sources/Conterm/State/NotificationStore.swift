@@ -56,7 +56,7 @@ final class NotificationStore: ObservableObject {
         Briefing.shared.record(kind: kind ?? (tool == .generic ? .run : .agent),
                                title: title, message: message)
         if items.count > cap { items.removeLast(items.count - cap) }
-        // Banner only when the user isn't looking at Conterm — the
+        // Banner only when the user isn't looking at Conterm X — the
         // whole point is "tell me when I've stepped away from a long
         // agent run". Frontmost → the in-app pill/center already shows
         // it, no need to interrupt.

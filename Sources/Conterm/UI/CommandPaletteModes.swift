@@ -672,7 +672,7 @@ extension CommandPalette {
     // MARK: - SSH hosts mode
 
     /// Parsed once per process from ~/.ssh/config (and any Include
-    /// files). If the user edits ssh config, a Conterm restart picks
+    /// files). If the user edits ssh config, a Conterm X restart picks
     /// up the change.
     static let sshHosts: [SSHHost] = SSHHosts.loadAll()
 

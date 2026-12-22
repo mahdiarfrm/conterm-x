@@ -259,7 +259,7 @@ func makePaneSurface(pane: Pane,
     pane.startingDir = nil
     state.syncSurfaceOcclusion()
 
-    // Session restore. The shell takes the handoff itself when Conterm's zsh
+    // Session restore. The shell takes the handoff itself when Conterm X's zsh
     // integration runs (see `RestoreHandoff`); otherwise the line is typed
     // once the shell is up. The prompt report above is the real trigger for
     // that. This is the backstop for a shell that never sends one — no
@@ -272,7 +272,7 @@ func makePaneSurface(pane: Pane,
 
 /// What a restored pane does once its shell is up: print the saved
 /// scrollback, or resume the Claude session that was running. Handed to the
-/// shell as a file named in its environment. Conterm's zsh integration
+/// shell as a file named in its environment. Conterm X's zsh integration
 /// prints the scrollback before the rc files draw anything and runs the
 /// resume at the first prompt, so nothing is typed and nothing lands in the
 /// shell's history. A shell without the integration leaves the file in

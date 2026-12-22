@@ -3,7 +3,7 @@ import Combine
 import GhosttyKit
 import SwiftUI
 
-/// One Conterm window. Owns its own AppState (tabs, palette state,
+/// One Conterm X window. Owns its own AppState (tabs, palette state,
 /// etc.) but reads from the process-wide Ghostty.App and Preferences
 /// singletons that AppDelegate holds. Multiple windows can
 /// coexist; closing any one of them frees its tabs/panes; closing the
@@ -17,10 +17,10 @@ final class WindowController {
     // Two SEPARATE blur concerns, deliberately decoupled:
     //   • Terminal/window background blur  → owned ENTIRELY by
     //     libghostty via the user's `background-blur` config (set up
-    //     once with ghostty_set_window_background_blur below). Conterm
+    //     once with ghostty_set_window_background_blur below). Conterm X
     //     never touches the window's CGS blur, so a configured
     //     `background-blur = 50` stays consistent regardless of focus.
-    //   • Conterm's own chrome glass (backdrop / pills / border) → the
+    //   • Conterm X's own chrome glass (backdrop / pills / border) → the
     //     "Glass blur" slider (`prefs.glassiness`), which only feeds the
     //     SwiftUI LiquidGlassBackdrop tint. Cheap; no desktop re-blur.
 
@@ -135,7 +135,7 @@ final class WindowController {
         // libghostty's own setup (which clips to the window's rounded
         // corners). The Settings "Desktop blur" slider edits the
         // config value and reloads, then re-applies via this same call
-        // (see AppDelegate.reapplyWindowBlur) — Conterm never sets the
+        // (see AppDelegate.reapplyWindowBlur) — Conterm X never sets the
         // CGS radius directly.
         if let app = ghostty {
             let handle = Unmanaged.passUnretained(win).toOpaque()

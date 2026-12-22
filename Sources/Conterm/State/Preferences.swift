@@ -157,7 +157,7 @@ final class Preferences: ObservableObject {
         didSet { ud.set(glassMode.rawValue, forKey: K.glassMode) }
     }
 
-    /// "Safe mode" recovery switch. OFF by default: Conterm uses your
+    /// "Safe mode" recovery switch. OFF by default: Conterm X uses your
     /// config (~/.config/conterm-x/config has top priority). Turn ON to
     /// boot on Ghostty's genuine defaults and ignore your config —
     /// useful when a config edit breaks the terminal so you can fix
@@ -254,7 +254,7 @@ final class Preferences: ObservableObject {
     @Published var commandAlerts: Bool {
         didSet { ud.set(commandAlerts, forKey: K.commandAlerts) }
     }
-    /// Check GitHub for a newer release each time Conterm launches. The
+    /// Check GitHub for a newer release each time Conterm X launches. The
     /// check is silent — it only lights up the toolbar update pill when
     /// something newer exists. Manual checks always work regardless.
     @Published var autoCheckUpdates: Bool {
@@ -306,7 +306,7 @@ final class Preferences: ObservableObject {
         didSet { ud.set(tabNumbersOnly, forKey: K.tabNumbersOnly) }
     }
     /// Stop libghostty presenting the terminal on every display refresh
-    /// (`window-vsync = false`). Conterm's window is non-opaque so the
+    /// (`window-vsync = false`). Conterm X's window is non-opaque so the
     /// glass backdrop shows through; every surface present then makes
     /// WindowServer re-composite the whole translucent window, so a
     /// foreground pane pulls a continuous slice of a WindowServer core

@@ -3,14 +3,14 @@ import Foundation
 /// Where this instance keeps the state it owns.
 ///
 /// Two Conterms on one machine is the ordinary case while working on
-/// Conterm: the one you are typing in, and the build under test. Sharing
+/// Conterm X: the one you are typing in, and the build under test. Sharing
 /// one session file between them isn't a race so much as a guarantee — the
 /// second restores the first's windows, and whichever quits last writes its
 /// idea of them over the other's.
 ///
 /// `CONTERM_STATE_HOME` moves everything this instance owns somewhere else:
 /// its session, its settings, its log. A build launched with it set can be
-/// opened, poked and killed without touching the Conterm you work in.
+/// opened, poked and killed without touching the Conterm X you work in.
 ///
 /// Deliberately **not** moved:
 /// - the user's own files — shell history, `~/.ssh/config`, `~/.claude`,
@@ -125,7 +125,7 @@ enum InstanceState {
     /// Copy the real settings in the first time an isolated instance runs,
     /// so it opens with your theme, font and keybinds rather than as a first
     /// launch. It still opens an empty window: what it inherits is how
-    /// Conterm looks, never what you happen to have open.
+    /// Conterm X looks, never what you happen to have open.
     static func seedIfNeeded() {
         guard isolated else { return }
         let fm = FileManager.default
