@@ -1,62 +1,33 @@
 import SwiftUI
 
-/// The content language for cards that sit on a `LiquidDrop`.
+/// The content language for panels of glass (`glassPanel`).
 ///
-/// The drop's bevel is a wide, optically busy band, so content keeps clear
-/// of it: everything is inset by `Drop.inset` and the card is composed of
-/// air rather than rules. Sections are separated by space and a small
-/// short tick, not hairlines; figures are large and light; lists sit in
-/// faint wells that lift on hover. Motion is one-shot and tied to arrival —
-/// figures count up, gauges fill, rows surface in order — and nothing
-/// animates at rest.
+/// Everything is inset by `Drop.inset` and grouped by space and faint fills
+/// rather than rules. Type is the system's; colour appears only where it
+/// says something about state.
 enum Drop {
-    /// Content inset from the card edge; clears the drop's bevel.
-    static let inset: CGFloat = 40
-    static let sectionGap: CGFloat = 28
-    static let wellRadius: CGFloat = 16
+    /// Content inset from the panel's edge.
+    static let inset: CGFloat = 20
+    static let sectionGap: CGFloat = 20
+    /// Concentric with the panel's corner, a little in from its edge.
+    static let wellRadius: CGFloat = 14
 
-    static let good = Color(red: 0.46, green: 0.90, blue: 0.62)
-    static let bad = Color(red: 1.00, green: 0.44, blue: 0.46)
-    static let warn = Theme.warning
+    // Deeper on light glass, where the pale tones lose their contrast.
+    static let good = Theme.dynamic(light: NSColor(srgbRed: 0.05, green: 0.47, blue: 0.22, alpha: 1),
+                                    dark: NSColor(srgbRed: 0.46, green: 0.90, blue: 0.62, alpha: 1))
+    static let bad  = Theme.dynamic(light: NSColor(srgbRed: 0.77, green: 0.13, blue: 0.15, alpha: 1),
+                                    dark: NSColor(srgbRed: 1.00, green: 0.50, blue: 0.50, alpha: 1))
+    static let warn = Theme.dynamic(light: NSColor(srgbRed: 0.66, green: 0.35, blue: 0.00, alpha: 1),
+                                    dark: NSColor(srgbRed: 1.00, green: 0.76, blue: 0.42, alpha: 1))
 
-    /// `color` deepened to read as text on light glass. The status tones
-    /// are tuned pale for dark glass and wash out on a light bed; this
-    /// keeps the hue and drops the brightness to text contrast.
-    static func inkOnLight(_ color: Color) -> Color {
-        guard let c = NSColor(color).usingColorSpace(.sRGB) else { return color }
-        var h: CGFloat = 0, s: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
-        c.getHue(&h, saturation: &s, brightness: &b, alpha: &a)
-        return Color(nsColor: NSColor(hue: h, saturation: min(1, s * 1.3 + 0.15),
-                                      brightness: b * 0.55, alpha: a))
-    }
-
-    /// Categorical tints for chips and marks: one quiet family, a step of
-    /// hue apart, so kinds can be told apart without the card turning
-    /// colourful. Status colours (`good`/`warn`/`bad`) stay the loud ones.
-    static let tones: [Color] = [
-        Color(red: 0.72, green: 0.84, blue: 0.96),
-        Color(red: 0.80, green: 0.78, blue: 0.94),
-        Color(red: 0.92, green: 0.80, blue: 0.84),
-        Color(red: 0.93, green: 0.87, blue: 0.76),
-        Color(red: 0.76, green: 0.90, blue: 0.85),
-    ]
-
-    /// Light caught on an edge: the ink colour, strong where the key light
-    /// lands (top-leading) and nearly gone at the far corner. Used for
-    /// selection rims, healthy gauges and small marks — the glass supplies
-    /// the colour, the chrome stays neutral.
-    static var sheen: LinearGradient {
-        LinearGradient(colors: [Theme.textPrimary.opacity(0.85), Theme.textPrimary.opacity(0.22)],
-                       startPoint: .topLeading, endPoint: .bottomTrailing)
-    }
+    /// The ink of a mark or a filled track.
+    static let sheen = Color.primary.opacity(0.8)
 
     static func display(_ size: CGFloat, _ weight: Font.Weight = .semibold) -> Font {
-        .system(size: size, weight: weight, design: .rounded)
+        .system(size: size, weight: weight)
     }
 
-    /// Mastheads and section titles: plain SF Pro, semibold — the system
-    /// face with its square terminals, against the rounded body type.
-    static func title(_ size: CGFloat = 26) -> Font {
+    static func title(_ size: CGFloat = 17) -> Font {
         .system(size: size, weight: .semibold)
     }
 
@@ -68,7 +39,7 @@ enum Drop {
 // MARK: - Lens
 
 /// Window chrome as a drop, drawn in SwiftUI for surfaces too small or too
-/// many for the Metal `LiquidDrop`: tabs, sidebar cards, toolbar pills. At
+/// many for system glass each: tabs, sidebar cards, toolbar pills. At
 /// rest it is a clear body under a rim lit from the top-leading corner.
 /// `lit` — the selected or focused one — adds the rest of a drop's optics:
 /// light gathered along the far edge, wet light inside the near rim, and a
@@ -147,10 +118,8 @@ struct DropLens<S: InsettableShape>: View {
 
 // MARK: - Header
 
-/// Card masthead: a tracked eyebrow naming the page, the subject set large
-/// and assembled letter by letter, a line of context, and the controls.
+/// A panel's masthead: its subject, a line of context, and the controls.
 struct DropHeader<Context: View, Controls: View>: View {
-    let eyebrow: String
     let title: String
     var gem: Color? = nil
     var gemHelp: String = ""
@@ -159,39 +128,31 @@ struct DropHeader<Context: View, Controls: View>: View {
     @ViewBuilder var controls: Controls
 
     var body: some View {
-        HStack(alignment: .top, spacing: 14) {
-            VStack(alignment: .leading, spacing: 7) {
-                HStack(spacing: 8) {
-                    if let gem { DropGem(color: gem).help(gemHelp) }
-                    DropEyebrow(eyebrow)
+        HStack(alignment: .top, spacing: 12) {
+            VStack(alignment: .leading, spacing: 3) {
+                HStack(spacing: 7) {
+                    Text(title)
+                        .font(Drop.title())
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                    if let gem { DropGem(color: gem).help(gemHelp).accessibilityLabel(gemHelp) }
                 }
-                .rollUp(delay: 0)
-                RollUpText(title, font: Drop.title(), color: Theme.textPrimary,
-                           startDelay: 0.05, step: min(0.028, 0.5 / Double(max(title.count, 1))))
-                    .lineLimit(1)
-                    // A changed subject is a new word, not an edit of the old
-                    // one: rebuild so the letters roll again.
-                    .id(title)
                 context
-                    .rollUp(delay: 0.16)
             }
             Spacer(minLength: 12)
-            HStack(spacing: 8) {
-                controls
-                DropIconButton(symbol: "xmark", help: "Close (esc)", action: onClose)
-            }
-            .rollUp(delay: 0.10)
+            controls
+            DropIconButton(symbol: "xmark", help: "Close (esc)", action: onClose)
         }
         .padding(.horizontal, Drop.inset)
-        .padding(.top, 34)
-        .padding(.bottom, 22)
+        .padding(.top, 18)
+        .padding(.bottom, 14)
     }
 }
 
 extension DropHeader where Controls == EmptyView {
-    init(eyebrow: String, title: String, gem: Color? = nil, gemHelp: String = "",
+    init(title: String, gem: Color? = nil, gemHelp: String = "",
          onClose: @escaping () -> Void, @ViewBuilder context: () -> Context) {
-        self.init(eyebrow: eyebrow, title: title, gem: gem, gemHelp: gemHelp,
+        self.init(title: title, gem: gem, gemHelp: gemHelp,
                   onClose: onClose, context: context, controls: { EmptyView() })
     }
 }
@@ -204,65 +165,49 @@ struct DropContext: View {
     var body: some View {
         Text(text)
             .font(Drop.display(12, .regular))
-            .foregroundStyle(Theme.textSecondary)
+            .foregroundStyle(.secondary)
             .lineLimit(1)
             .truncationMode(.middle)
     }
 }
 
-/// Tracked small-caps label with a short tick.
+/// A small, quiet heading.
 struct DropEyebrow: View {
     let text: String
+    /// Shown as a dot: a status, or a group's colour.
     var tint: Color? = nil
-    /// Leads with the app's mark instead of the dash — for the app's own
-    /// pages rather than a page about a host, plan or agent.
+    /// Leads with the app's mark, for the app's own pages.
     var branded = false
     init(_ text: String, tint: Color? = nil, branded: Bool = false) {
         self.text = text; self.tint = tint; self.branded = branded
     }
 
-    @Environment(\.colorScheme) private var scheme
-
     var body: some View {
-        let tone = tint.map { scheme == .light ? Drop.inkOnLight($0) : $0 }
-        let ink = tone.map { AnyShapeStyle($0) } ?? AnyShapeStyle(Drop.sheen)
-        HStack(spacing: 8) {
+        HStack(spacing: 6) {
             if branded {
-                ContermGlyph().fill(ink).frame(width: 18, height: 18)
-            } else {
-                Capsule().fill(ink).frame(width: 14, height: 2)
+                ContermGlyph().fill(.secondary).frame(width: 16, height: 16)
+            } else if let tint {
+                DropGem(color: tint)
             }
-            Text(text.uppercased())
-                .font(Drop.mono(9.5, .medium))
-                .kerning(2.2)
-                .foregroundStyle(tone ?? Theme.textSecondary)
+            Text(text)
+                .font(Drop.display(11))
+                .foregroundStyle(.secondary)
         }
     }
 }
 
-/// Status light. Blooms once on arrival, then holds still.
+/// Status light.
 struct DropGem: View {
     let color: Color
-    @State private var bloomed = false
 
     var body: some View {
-        ZStack {
-            Circle().stroke(color.opacity(bloomed ? 0 : 0.7), lineWidth: 1)
-                .frame(width: 8, height: 8)
-                .scaleEffect(bloomed ? 3.2 : 1)
-            Circle().fill(color)
-                .frame(width: 8, height: 8)
-                .shadow(color: color.opacity(0.85), radius: 5)
-        }
-        .frame(width: 10, height: 10)
-        .onAppear { withAnimation(.easeOut(duration: 1.1).delay(0.35)) { bloomed = true } }
-        .animation(.easeOut(duration: 0.3), value: color)
+        Circle().fill(color).frame(width: 7, height: 7)
     }
 }
 
 // MARK: - Sections
 
-/// A titled group. `order` staggers it against its siblings.
+/// A titled group.
 struct DropSection<Content: View>: View {
     let label: String
     var tint: Color? = nil
@@ -271,148 +216,99 @@ struct DropSection<Content: View>: View {
     @ViewBuilder var content: Content
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 13) {
-            HStack(spacing: 8) {
+        VStack(alignment: .leading, spacing: 7) {
+            HStack(spacing: 5) {
                 DropEyebrow(label, tint: tint)
                 if let count {
                     Text("\(count)")
-                        .font(Drop.mono(9.5, .medium))
-                        .foregroundStyle(Theme.textSecondary.opacity(0.7))
+                        .font(Drop.display(11, .regular))
+                        .monospacedDigit()
+                        .foregroundStyle(.secondary)
                 }
             }
             content
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .rollUp(delay: 0.08 + Double(min(order, 8)) * 0.07, blurs: false)
     }
 }
 
-/// Scrolling body of a card: sections stacked on `Drop.sectionGap`, inset
-/// clear of the bevel, sized to content up to `maxHeight`.
-struct DropBody<Content: View>: View {
-    var maxHeight: CGFloat = 560
+/// A scroll view as tall as its content, up to `maxHeight`. By itself one
+/// takes its whole proposed height; capping it at the measured content keeps
+/// a short panel short, and leaving it free below that lets the panel give
+/// way in a window too small for it.
+struct DropScroll<Content: View>: View {
+    let maxHeight: CGFloat
     @ViewBuilder var content: Content
     @State private var height: CGFloat = 0
 
     var body: some View {
-        // A ScrollView takes its whole proposed height; capping it at the
-        // measured content keeps a short card short, and leaving it free
-        // below that lets the card give way in a window too small for it.
         ScrollView {
-            VStack(alignment: .leading, spacing: Drop.sectionGap) { content }
-                .padding(.horizontal, Drop.inset)
-                .padding(.top, 4)
-                .padding(.bottom, 36)
-                .background(GeometryReader { geo in
-                    Color.clear.preference(key: DropBodyHeightKey.self, value: geo.size.height)
-                })
+            content.onGeometryChange(for: CGFloat.self, of: \.size.height) { height = $0 }
         }
         .scrollIndicators(.never)
-        .onPreferenceChange(DropBodyHeightKey.self) { height = $0 }
-        .frame(maxHeight: min(max(height, 60), maxHeight))
-        // Rows dissolve into the glass at both ends instead of being cut.
-        .mask(LinearGradient(stops: [
-            .init(color: .clear, location: 0),
-            .init(color: .black, location: 0.025),
-            .init(color: .black, location: 0.94),
-            .init(color: .clear, location: 1),
-        ], startPoint: .top, endPoint: .bottom))
+        .frame(maxHeight: min(height, maxHeight))
     }
 }
 
-private struct DropBodyHeightKey: PreferenceKey {
-    static let defaultValue: CGFloat = 0
-    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
-        value = max(value, nextValue())
+/// Scrolling body of a panel: sections stacked on `Drop.sectionGap`.
+struct DropBody<Content: View>: View {
+    var maxHeight: CGFloat = 560
+    @ViewBuilder var content: Content
+
+    var body: some View {
+        DropScroll(maxHeight: maxHeight) {
+            VStack(alignment: .leading, spacing: Drop.sectionGap) { content }
+                .padding(.horizontal, Drop.inset)
+                .padding(.bottom, Drop.inset)
+        }
     }
 }
 
-/// Faint recessed panel that groups rows.
+/// Faint panel that groups rows.
 struct DropWell<Content: View>: View {
-    var padding: CGFloat = 6
+    var padding: CGFloat = 4
     @ViewBuilder var content: Content
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) { content }
             .padding(padding)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(RoundedRectangle(cornerRadius: Drop.wellRadius, style: .continuous)
-                .fill(Theme.selectionFill.opacity(0.55)))
-            .overlay(RoundedRectangle(cornerRadius: Drop.wellRadius, style: .continuous)
-                .strokeBorder(Theme.stroke, lineWidth: 0.5))
+            .dropWell()
     }
 }
 
-/// Row inside a `DropWell`: surfaces in order, lifts under the pointer.
+extension View {
+    /// The bed of a `DropWell`, for content that lays itself out.
+    func dropWell(_ radius: CGFloat = Drop.wellRadius) -> some View {
+        background(RoundedRectangle(cornerRadius: radius, style: .continuous)
+            .fill(Color.primary.opacity(0.05)))
+    }
+}
+
+/// Row inside a `DropWell`, marked under the pointer when it does something.
 struct DropRow<Content: View>: View {
-    let index: Int
     var action: (() -> Void)? = nil
     @ViewBuilder var content: Content
     @State private var hovering = false
 
     var body: some View {
         let row = content
-            .padding(.horizontal, 12)
-            .padding(.vertical, 8)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 7)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(RoundedRectangle(cornerRadius: 11, style: .continuous)
-                .fill(Theme.selectionFill.opacity(hovering ? 1 : 0)))
-            .offset(x: hovering ? 3 : 0)
-            .contentShape(Rectangle())
-            .onHover { hovering = $0 }
-            .animation(.spring(response: 0.28, dampingFraction: 0.78), value: hovering)
-        Group {
-            if let action {
-                Button(action: action) { row }.buttonStyle(.plain)
-            } else {
+        if let action {
+            Button(action: action) {
                 row
+                    .glassFill(false, hovering: hovering,
+                               in: RoundedRectangle(cornerRadius: Drop.wellRadius - 4, style: .continuous))
+                    .contentShape(Rectangle())
             }
+            .buttonStyle(.plain)
+            .onHover { hovering = $0 }
+        } else {
+            row
         }
-        .rollUp(delay: 0.12 + Double(min(index, 12)) * 0.035, blurs: false)
     }
-}
-
-// MARK: - Figures
-
-/// A number that counts up to its value on arrival and rolls between
-/// values afterwards.
-struct DropFigure: View {
-    let value: Double
-    var format: String = "%.0f"
-    var font: Font = Drop.display(34, .light)
-    var color: Color = Theme.textPrimary
-
-    @Environment(\.liquidRevealed) private var surfaceReady
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var shown: Double = 0
-
-    var body: some View {
-        CountingText(value: shown, format: format)
-            .font(font)
-            .monospacedDigit()
-            .foregroundStyle(color)
-            .onAppear(perform: run)
-            .onChange(of: surfaceReady) { _, _ in run() }
-            .onChange(of: value) { _, _ in run() }
-    }
-
-    private func run() {
-        guard surfaceReady else { return }
-        if reduceMotion { shown = value; return }
-        withAnimation(.easeOut(duration: 0.9).delay(0.15)) { shown = value }
-    }
-}
-
-private struct CountingText: View, @preconcurrency Animatable {
-    var value: Double
-    let format: String
-
-    var animatableData: Double {
-        get { value }
-        set { value = newValue }
-    }
-
-    var body: some View { Text(String(format: format, value)) }
 }
 
 // MARK: - Small parts
@@ -420,24 +316,23 @@ private struct CountingText: View, @preconcurrency Animatable {
 struct DropChip: View {
     let text: String
     var symbol: String? = nil
-    var tint: Color = Theme.textSecondary
+    var tint: Color = .secondary
 
     var body: some View {
-        HStack(spacing: 5) {
+        HStack(spacing: 4) {
             if let symbol {
-                Image(systemName: symbol).font(.system(size: 8.5, weight: .bold))
+                Image(systemName: symbol).font(.system(size: 9, weight: .medium))
             }
-            Text(text).font(Drop.display(10.5, .semibold)).lineLimit(1)
+            Text(text).font(Drop.display(11, .medium)).lineLimit(1)
         }
         .foregroundStyle(tint)
-        .padding(.horizontal, 9)
-        .padding(.vertical, 4)
-        .background(Capsule().fill(tint.opacity(0.13)))
-        .overlay(Capsule().strokeBorder(tint.opacity(0.22), lineWidth: 0.5))
+        .padding(.horizontal, 8)
+        .padding(.vertical, 3)
+        .background(Capsule().fill(tint.opacity(0.14)))
     }
 }
 
-/// Label over value, for facts that don't earn a gauge.
+/// Label over value, for facts that don't earn a figure.
 struct DropFact: View {
     let label: String
     let value: String
@@ -445,11 +340,10 @@ struct DropFact: View {
     var mono = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 3) {
-            Text(label.uppercased())
-                .font(Drop.mono(8.5, .medium))
-                .kerning(1.4)
-                .foregroundStyle(Theme.textSecondary.opacity(0.75))
+        VStack(alignment: .leading, spacing: 2) {
+            Text(label)
+                .font(Drop.display(11, .regular))
+                .foregroundStyle(.secondary)
             Text(value)
                 .font(mono ? Drop.mono(12) : Drop.display(13, .medium))
                 .foregroundStyle(tint)
@@ -460,7 +354,7 @@ struct DropFact: View {
     }
 }
 
-/// Round glass control.
+/// Round control.
 struct DropIconButton: View {
     let symbol: String
     var help: String = ""
@@ -476,61 +370,44 @@ struct DropIconButton: View {
                     ProgressView().controlSize(.small)
                 } else {
                     Image(systemName: symbol)
-                        .font(.system(size: 10.5, weight: .bold))
-                        .foregroundStyle(hovering ? Theme.textPrimary : Theme.textSecondary)
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundStyle(hovering ? .primary : .secondary)
                 }
             }
-            .frame(width: 28, height: 28)
-            .background(Circle().fill(hovering ? Theme.strokeStrong : Theme.selectionFill))
-            .overlay(Circle().strokeBorder(
-                hovering ? AnyShapeStyle(Drop.sheen) : AnyShapeStyle(Theme.stroke),
-                lineWidth: hovering ? 1 : 0.5))
-            .scaleEffect(hovering ? 1.08 : 1)
+            .frame(width: 24, height: 24)
+            .background(Circle().fill(Color.primary.opacity(hovering ? 0.14 : 0.07)))
             .opacity(enabled ? 1 : 0.4)
             .contentShape(Circle())
         }
         .buttonStyle(.plain)
         .onHover { hovering = enabled && $0 }
-        .animation(.spring(response: 0.3, dampingFraction: 0.7), value: hovering)
         .help(help)
+        .accessibilityLabel(help)
     }
 }
 
-/// Capsule action. `prominent` fills it; otherwise it is an outline whose
-/// rim brightens under the pointer.
+/// Capsule action. The prominent one is a panel's default.
 struct DropButton: View {
     let title: String
     var symbol: String? = nil
     var prominent = false
+    /// Colours a prominent button's body, or a plain one's label.
     var tint: Color? = nil
+    /// Takes the width it is offered, for buttons that share a row.
+    var fills = false
     let action: () -> Void
-    @Environment(\.isEnabled) private var enabled
-    @State private var hovering = false
 
     var body: some View {
         Button(action: action) {
-            HStack(spacing: 6) {
+            HStack(spacing: 5) {
                 if let symbol {
-                    Image(systemName: symbol).font(.system(size: 10, weight: .bold))
+                    Image(systemName: symbol).font(.system(size: 11, weight: .medium))
                 }
-                Text(title).font(Drop.display(12, .semibold))
+                Text(title).lineLimit(1)
             }
-            .foregroundStyle(prominent ? Theme.textPrimary : (tint ?? Theme.textPrimary))
-            .padding(.horizontal, 16)
-            .padding(.vertical, 8)
-            .background(Capsule().fill((tint ?? Theme.textPrimary)
-                .opacity(prominent ? (hovering ? 0.26 : 0.18) : (hovering ? 0.10 : 0.0))))
-            .overlay(Capsule().strokeBorder(
-                hovering ? AnyShapeStyle(Drop.sheen)
-                         : AnyShapeStyle((tint ?? Theme.textPrimary).opacity(0.28)),
-                lineWidth: hovering ? 1 : 0.75))
-            .scaleEffect(hovering ? 1.03 : 1)
-            .opacity(enabled ? 1 : 0.4)
-            .contentShape(Capsule())
+            .frame(maxWidth: fills ? .infinity : nil)
         }
-        .buttonStyle(.plain)
-        .onHover { hovering = enabled && $0 }
-        .animation(.spring(response: 0.3, dampingFraction: 0.72), value: hovering)
+        .buttonStyle(DropButtonStyle(prominent: prominent, tint: tint))
     }
 }
 
@@ -545,26 +422,25 @@ struct DropFilterChip: View {
 
     var body: some View {
         Button(action: action) {
-            HStack(spacing: 6) {
-                Text(title).font(Drop.display(11, .semibold))
+            HStack(spacing: 5) {
+                Text(title).font(Drop.display(12, .medium))
                 if let count {
-                    Text("\(count)").font(Drop.mono(9.5)).opacity(0.7)
+                    Text("\(count)")
+                        .font(Drop.display(11, .regular))
+                        .monospacedDigit()
+                        .foregroundStyle(.secondary)
                 }
             }
-            .foregroundStyle(selected ? Theme.textPrimary : Theme.textSecondary)
-            .padding(.horizontal, 12)
-            .padding(.vertical, 6)
-            .background(Capsule().fill(selected ? Theme.strokeStrong : Theme.selectionFill.opacity(hovering && enabled ? 1 : 0)))
-            .overlay(Capsule().strokeBorder(
-                selected ? AnyShapeStyle(Drop.sheen) : AnyShapeStyle(Theme.stroke),
-                lineWidth: selected ? 1 : 0.5))
+            .foregroundStyle(selected ? .primary : .secondary)
+            .padding(.horizontal, 11)
+            .padding(.vertical, 5)
+            .glassFill(selected, hovering: hovering && enabled)
             .contentShape(Capsule())
         }
         .buttonStyle(.plain)
         .onHover { hovering = $0 }
         .opacity(enabled ? 1 : 0.4)
-        .animation(.spring(response: 0.3, dampingFraction: 0.8), value: selected)
-        .animation(.easeOut(duration: 0.15), value: hovering)
+        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 }
 
@@ -575,77 +451,43 @@ struct DropStatement: View {
     let symbol: String
     let title: String
     var message: String? = nil
-    var tint: Color? = nil
 
     var body: some View {
-        VStack(spacing: 12) {
+        VStack(spacing: 6) {
             Image(systemName: symbol)
-                .font(.system(size: 30, weight: .ultraLight))
-                .foregroundStyle(tint.map { AnyShapeStyle($0) } ?? AnyShapeStyle(Drop.sheen))
-                .rollUp(delay: 0.10)
+                .font(.system(size: 24, weight: .regular))
+                .foregroundStyle(.secondary)
+                .padding(.bottom, 4)
             Text(title)
-                .font(Drop.display(17, .medium))
-                .foregroundStyle(Theme.textPrimary)
-                .rollUp(delay: 0.16)
+                .font(Drop.display(13))
             if let message {
                 Text(message)
                     .font(Drop.display(12, .regular))
-                    .foregroundStyle(Theme.textSecondary)
+                    .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
-                    .frame(maxWidth: 420)
-                    .rollUp(delay: 0.22)
+                    .frame(maxWidth: 360)
             }
         }
         .frame(maxWidth: .infinity)
         .padding(.horizontal, Drop.inset)
-        .padding(.top, 30)
-        .padding(.bottom, 60)
+        .padding(.top, 20)
+        .padding(.bottom, 36)
     }
 }
 
 // MARK: - Controls
 
-/// Switch whose track fills with the sheen when on.
+/// The system's switch.
 struct DropToggleStyle: ToggleStyle {
     func makeBody(configuration: Configuration) -> some View {
-        DropSwitch(configuration: configuration)
-    }
-
-    private struct DropSwitch: View {
-        let configuration: Configuration
-        @Environment(\.isEnabled) private var enabled
-        @State private var hovering = false
-
-        var body: some View {
-            HStack(spacing: 8) {
-                configuration.label
-                ZStack(alignment: configuration.isOn ? .trailing : .leading) {
-                    Capsule().fill(Theme.strokeStrong)
-                    Capsule().fill(Drop.sheen)
-                        .opacity(configuration.isOn ? 1 : 0)
-                    // On, the track is the ink colour, so the knob takes the
-                    // bed colour to stay visible against it.
-                    Circle()
-                        .fill(configuration.isOn ? Theme.panelBed : Color.white)
-                        .shadow(color: .black.opacity(0.35), radius: 2, y: 1)
-                        .padding(2.5)
-                        .scaleEffect(hovering ? 1.08 : 1)
-                }
-                .frame(width: 40, height: 23)
-                .contentShape(Capsule())
-                .onTapGesture { configuration.isOn.toggle() }
-                .onHover { hovering = $0 }
-                .animation(.spring(response: 0.32, dampingFraction: 0.68), value: configuration.isOn)
-                .animation(.easeOut(duration: 0.12), value: hovering)
-            }
-            .opacity(enabled ? 1 : 0.4)
-        }
+        Toggle(configuration).toggleStyle(.switch).controlSize(.small)
     }
 }
 
 extension ToggleStyle where Self == DropToggleStyle {
     static var drop: DropToggleStyle { DropToggleStyle() }
 }
+
 
 /// One of a few values, as a row of filter chips: the drop's segmented
 /// control.
@@ -665,241 +507,45 @@ struct DropChoice<Value: Hashable>: View {
     }
 }
 
-/// A value on a thin track: the switch's sheen fills up to the knob, and
-/// the knob is the switch's. `step` snaps from the range's lower bound.
-struct DropSlider: View {
-    @Binding var value: Double
-    let range: ClosedRange<Double>
-    var step: Double? = nil
-    @Environment(\.isEnabled) private var enabled
-    @State private var hovering = false
-    @State private var dragging = false
-
-    private static let knob: CGFloat = 16
-
-    var body: some View {
-        GeometryReader { geo in
-            let travel = max(geo.size.width - Self.knob, 1)
-            ZStack(alignment: .leading) {
-                Capsule().fill(Theme.strokeStrong)
-                    .frame(height: 5)
-                Capsule().fill(Drop.sheen)
-                    .frame(width: Self.knob / 2 + travel * fraction, height: 5)
-                Circle()
-                    .fill(Color.white)
-                    .shadow(color: .black.opacity(0.35), radius: 2, y: 1)
-                    .frame(width: Self.knob, height: Self.knob)
-                    .scaleEffect(dragging ? 1.15 : (hovering ? 1.08 : 1))
-                    .offset(x: travel * fraction)
-            }
-            .frame(maxHeight: .infinity)
-            .contentShape(Rectangle())
-            .gesture(DragGesture(minimumDistance: 0)
-                .onChanged { drag in
-                    dragging = true
-                    set(Double((drag.location.x - Self.knob / 2) / travel))
-                }
-                .onEnded { _ in dragging = false })
-        }
-        .frame(height: 22)
-        .onHover { hovering = enabled && $0 }
-        .opacity(enabled ? 1 : 0.4)
-        .animation(.spring(response: 0.28, dampingFraction: 0.72), value: dragging)
-        .animation(.easeOut(duration: 0.12), value: hovering)
-        .accessibilityElement()
-        .accessibilityValue(Text(value, format: .number.precision(.fractionLength(0...2))))
-        .accessibilityAdjustableAction { direction in
-            let nudge = step ?? (range.upperBound - range.lowerBound) / 20
-            switch direction {
-            case .increment: clampAndSet(value + nudge)
-            case .decrement: clampAndSet(value - nudge)
-            @unknown default: break
-            }
-        }
-    }
-
-    private var fraction: CGFloat {
-        let span = range.upperBound - range.lowerBound
-        guard span > 0 else { return 0 }
-        return CGFloat(min(max((value - range.lowerBound) / span, 0), 1))
-    }
-
-    private func set(_ fraction: Double) {
-        let f = min(max(fraction, 0), 1)
-        clampAndSet(range.lowerBound + f * (range.upperBound - range.lowerBound))
-    }
-
-    private func clampAndSet(_ raw: Double) {
-        var v = raw
-        if let step, step > 0 {
-            v = range.lowerBound + ((v - range.lowerBound) / step).rounded() * step
-        }
-        v = min(max(v, range.lowerBound), range.upperBound)
-        if v != value { value = v }
-    }
-}
-
-/// A count dialled in steps: round − and + around the figure.
-struct DropStepper: View {
-    @Binding var value: Double
-    let range: ClosedRange<Double>
-    var step: Double = 1
-    let label: (Double) -> String
-
-    var body: some View {
-        HStack(spacing: 10) {
-            DropIconButton(symbol: "minus") { value = max(range.lowerBound, value - step) }
-                .disabled(value <= range.lowerBound)
-            Text(label(value))
-                .font(Drop.mono(11.5, .medium))
-                .monospacedDigit()
-                .foregroundStyle(Theme.textPrimary)
-                .frame(minWidth: 34)
-                .contentTransition(.numericText(value: value))
-                .animation(.snappy(duration: 0.2), value: value)
-            DropIconButton(symbol: "plus") { value = min(range.upperBound, value + step) }
-                .disabled(value >= range.upperBound)
-        }
-    }
-}
-
-/// A text input on a drop: a plain field in a recessed capsule (or a
-/// rounded rectangle, given a radius).
-struct DropFieldBed: ViewModifier {
-    var cornerRadius: CGFloat? = nil
-    /// Tighter padding for fields packed several to a row.
-    var compact = false
-
-    func body(content: Content) -> some View {
-        let shape = RoundedRectangle(cornerRadius: cornerRadius ?? 100, style: .continuous)
-        content
-            .textFieldStyle(.plain)
-            .padding(.horizontal, compact ? 9 : 13)
-            .padding(.vertical, compact ? 6 : 8)
-            .background(shape.fill(Theme.selectionFill))
-            .overlay(shape.strokeBorder(Theme.stroke, lineWidth: 0.5))
-    }
-}
-
-
-/// Surfaces a view with a delay taken from how far down its scroll content
-/// it sits, so a page of unindexed cards still arrives top to bottom.
-/// `space` names the scroll content's coordinate space.
-struct DropCascade: ViewModifier {
-    let space: String
-    @Environment(\.liquidRevealed) private var surfaceReady
-    @State private var shown = false
-    @State private var offsetY: CGFloat?
-
-    func body(content: Content) -> some View {
-        // Opacity only. Blurring a card is an offscreen pass the size of the
-        // card per frame, and moving one re-frames every AppKit-backed
-        // control inside it on the main thread per frame.
-        content
-            .opacity(shown ? 1 : 0)
-            .background(GeometryReader { geo in
-                Color.clear.onAppear {
-                    offsetY = geo.frame(in: .named(space)).minY
-                    run()
-                }
-            })
-            .onChange(of: surfaceReady) { _, _ in run() }
-    }
-
-    private func run() {
-        guard surfaceReady, !shown, let offsetY else { return }
-        let delay = 0.04 + min(max(Double(offsetY) / 2200, 0), 0.22)
-        withAnimation(.easeOut(duration: 0.22).delay(delay)) {
-            shown = true
-        }
-    }
-}
-
-/// Capsule style for plain `Button`s — the look of `DropButton` for call
-/// sites that keep SwiftUI's own button (menus, roles, labels).
+/// A capsule: a faint fill, or the accent for the default.
 struct DropButtonStyle: ButtonStyle {
+    var prominent = false
+    var tint: Color? = nil
+
     func makeBody(configuration: Configuration) -> some View {
-        DropButtonBody(configuration: configuration)
+        DropButtonBody(configuration: configuration, prominent: prominent, tint: tint)
     }
 
     private struct DropButtonBody: View {
         let configuration: Configuration
+        let prominent: Bool
+        let tint: Color?
         @Environment(\.isEnabled) private var enabled
         @State private var hovering = false
 
+        private var lift: Double { configuration.isPressed ? 0.12 : hovering ? 0.05 : 0 }
+
         var body: some View {
             configuration.label
-                .font(Drop.display(11.5, .semibold))
-                .foregroundStyle(Theme.textPrimary)
-                .padding(.horizontal, 13)
-                .padding(.vertical, 6)
-                .background(Capsule().fill(hovering ? Theme.strokeStrong : Theme.selectionFill))
-                .overlay(Capsule().strokeBorder(
-                    hovering ? AnyShapeStyle(Drop.sheen) : AnyShapeStyle(Theme.strokeStrong),
-                    lineWidth: hovering ? 1 : 0.5))
-                .scaleEffect(configuration.isPressed ? 0.96 : (hovering ? 1.03 : 1))
+                .font(Drop.display(12.5, .medium))
+                .foregroundStyle(prominent ? AnyShapeStyle(.white) : AnyShapeStyle(tint ?? .primary))
+                .padding(.horizontal, 14)
+                .frame(height: 28)
+                .background {
+                    if prominent {
+                        Capsule().fill(tint ?? .accentColor)
+                            .overlay(Capsule().fill(Color.black.opacity(lift)))
+                    } else {
+                        Capsule().fill(Color.primary.opacity(0.09 + lift))
+                    }
+                }
                 .opacity(enabled ? 1 : 0.4)
                 .contentShape(Capsule())
                 .onHover { hovering = $0 }
-                .animation(.spring(response: 0.28, dampingFraction: 0.72), value: hovering)
-                .animation(.easeOut(duration: 0.1), value: configuration.isPressed)
         }
     }
 }
 
 extension ButtonStyle where Self == DropButtonStyle {
     static var drop: DropButtonStyle { DropButtonStyle() }
-}
-
-// MARK: - Layout
-
-/// Leading-aligned wrapping row: chips flow onto as many lines as the width
-/// needs.
-struct DropFlow: Layout {
-    var spacing: CGFloat = 8
-
-    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews,
-                      cache: inout ()) -> CGSize {
-        let width = proposal.width ?? .infinity
-        let rows = arrange(subviews, width: width)
-        let height = rows.last.map { $0.y + $0.height } ?? 0
-        return CGSize(width: width.isFinite ? width : (rows.map(\.width).max() ?? 0),
-                      height: height)
-    }
-
-    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize,
-                       subviews: Subviews, cache: inout ()) {
-        for row in arrange(subviews, width: bounds.width) {
-            for item in row.items {
-                subviews[item.index].place(
-                    at: CGPoint(x: bounds.minX + item.x, y: bounds.minY + row.y),
-                    proposal: .unspecified)
-            }
-        }
-    }
-
-    private struct Row {
-        var y: CGFloat
-        var height: CGFloat = 0
-        var width: CGFloat = 0
-        var items: [(index: Int, x: CGFloat)] = []
-    }
-
-    private func arrange(_ subviews: Subviews, width: CGFloat) -> [Row] {
-        var rows: [Row] = [Row(y: 0)]
-        for (index, subview) in subviews.enumerated() {
-            let size = subview.sizeThatFits(.unspecified)
-            var row = rows[rows.count - 1]
-            if !row.items.isEmpty, row.width + spacing + size.width > width {
-                rows.append(Row(y: row.y + row.height + spacing))
-                row = rows[rows.count - 1]
-            }
-            let x = row.items.isEmpty ? 0 : row.width + spacing
-            row.items.append((index, x))
-            row.width = x + size.width
-            row.height = max(row.height, size.height)
-            rows[rows.count - 1] = row
-        }
-        return rows
-    }
 }

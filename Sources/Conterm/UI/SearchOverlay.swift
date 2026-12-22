@@ -12,34 +12,32 @@ import SwiftUI
 /// scope that can see it; results open inline, or hand off to Claude
 /// Code's own transcript search.
 ///
-/// The bar is a `DropSurface` in the palette's calm register, presented
-/// without a scrim: the match highlights live in the terminal's own
+/// The bar is a small panel of glass, presented without a scrim: the match highlights live in the terminal's own
 /// renderer, so the pane under the bar stays visible and interactive.
 struct SearchOverlay: View {
     @EnvironmentObject var state: AppState
     /// The bar's last laid-out size. Closing clears `searchPane` at once,
-    /// and the drop sizes itself to its content — a placeholder of this size
-    /// gives it something to collapse from instead of vanishing.
+    /// and a placeholder of this size gives the panel something to fade from.
     @State private var lastSize: CGSize = .zero
 
     var body: some View {
-        DropSurface(cornerRadius: 24, bevel: 8, sceneDim: 0, formDelay: 0.06) {
-            // ActivePaneReader supplies the LIVE focus so the bar can close
-            // on a pane switch — observing AppState alone misses intra-tab
-            // focus changes entirely.
-            ActivePaneReader { active in
-                if let pane = state.searchPane {
-                    SearchBar(pane: pane, activePaneID: active?.id)
-                        .background(GeometryReader { geo in
-                            Color.clear.onChange(of: geo.size, initial: true) { _, size in
-                                lastSize = size
-                            }
-                        })
-                } else {
-                    Color.clear.frame(width: lastSize.width, height: lastSize.height)
-                }
+        // ActivePaneReader supplies the LIVE focus so the bar can close
+        // on a pane switch — observing AppState alone misses intra-tab
+        // focus changes entirely.
+        ActivePaneReader { active in
+            if let pane = state.searchPane {
+                SearchBar(pane: pane, activePaneID: active?.id)
+                    .background(GeometryReader { geo in
+                        Color.clear.onChange(of: geo.size, initial: true) { _, size in
+                            lastSize = size
+                        }
+                    })
+            } else {
+                Color.clear.frame(width: lastSize.width, height: lastSize.height)
             }
         }
+        // Half its height, so a bare bar is a capsule.
+        .glassPanel(corner: SearchBar.height / 2)
     }
 }
 
@@ -58,6 +56,8 @@ private struct SearchBar: View {
     /// field) go straight through.
     @State private var pendingNeedle: DispatchWorkItem?
 
+    static let height: CGFloat = 44
+
     private var scope: AppState.SearchScope { state.searchScope }
     private var transcriptAvailable: Bool { pane.agentTranscriptPath != nil }
 
@@ -68,7 +68,7 @@ private struct SearchBar: View {
                 conversationResults
             }
         }
-        .frame(width: scope == .conversation ? 500 : 420)
+        .frame(width: transcriptAvailable ? 480 : 380)
         .onAppear {
             // Defer + re-assert: a synchronous @FocusState set in
             // onAppear is unreliable — the field may not be mounted and
@@ -100,8 +100,8 @@ private struct SearchBar: View {
         HStack(spacing: 8) {
             if transcriptAvailable { scopePicker }
             Image(systemName: "magnifyingglass")
-                .foregroundStyle(Theme.textSecondary)
-                .font(.system(size: 11.5, weight: .medium))
+                .foregroundStyle(.secondary)
+                .font(.system(size: 13, weight: .medium))
             TextField(scope == .terminal ? "Find in scrollback"
                                          : "Find in conversation",
                       text: Binding(
@@ -111,7 +111,6 @@ private struct SearchBar: View {
             .textFieldStyle(.plain)
             .focused($queryFocused)
             .font(Drop.display(13, .regular))
-            .foregroundStyle(Theme.textPrimary)
             .onSubmit { submit() }
             .background(ArrowKeyCatcher(
                 onUp: { arrow(up: true) },
@@ -120,37 +119,30 @@ private struct SearchBar: View {
 
             countBadge
 
-            if scope == .terminal {
-                navButton("chevron.up", help: "Previous match (⌘⇧G)") {
-                    state.navigateSearch(next: false)
+            HStack(spacing: 0) {
+                if scope == .terminal {
+                    navButton("chevron.up", help: "Previous match (⌘⇧G)") {
+                        state.navigateSearch(next: false)
+                    }
+                    navButton("chevron.down", help: "Next match (⌘G)") {
+                        state.navigateSearch(next: true)
+                    }
                 }
-                navButton("chevron.down", help: "Next match (⌘G)") {
-                    state.navigateSearch(next: true)
-                }
+                navButton("xmark", help: "Close (esc)") { state.closeSearch() }
             }
-
-            Button { state.closeSearch() } label: {
-                Text("esc")
-                    .font(Drop.mono(9.5, .medium))
-                    .foregroundStyle(Theme.textSecondary)
-                    .padding(.horizontal, 7).padding(.vertical, 3)
-                    .background(Capsule().fill(Theme.selectionFill))
-            }
-            .buttonStyle(.plain)
-            .help("Close (esc)")
         }
-        // Clears the drop's 8pt bevel on every side.
-        .padding(.horizontal, 18)
-        .padding(.vertical, 12)
+        .padding(.leading, transcriptAvailable ? 8 : 16)
+        .padding(.trailing, 8)
+        .frame(height: Self.height)
     }
 
     private var scopePicker: some View {
-        HStack(spacing: 2) {
+        HStack(spacing: 0) {
             scopeChip("Terminal", .terminal)
             scopeChip("Claude", .conversation)
         }
         .padding(2)
-        .background(Capsule().fill(Theme.selectionFill.opacity(0.6)))
+        .background(Capsule().fill(Color.primary.opacity(0.06)))
     }
 
     private func scopeChip(_ label: String, _ value: AppState.SearchScope) -> some View {
@@ -159,12 +151,12 @@ private struct SearchBar: View {
             state.searchScope = value
         } label: {
             Text(label)
-                .font(Drop.display(10, .semibold))
-                .foregroundStyle(scope == value ? Theme.textPrimary : Theme.textSecondary)
-                .padding(.horizontal, 8).padding(.vertical, 3)
-                .background(
-                    Capsule().fill(scope == value ? Theme.strokeStrong : .clear)
-                )
+                .font(Drop.display(11, .medium))
+                .foregroundStyle(scope == value ? .primary : .secondary)
+                .padding(.horizontal, 9)
+                .frame(height: 24)
+                .glassFill(scope == value)
+                .contentShape(Capsule())
         }
         .buttonStyle(.plain)
     }
@@ -173,11 +165,10 @@ private struct SearchBar: View {
     private var countBadge: some View {
         if !state.searchQuery.isEmpty {
             Text(countText)
-                .font(Drop.mono(9.5, .medium))
-                .foregroundStyle(Theme.textSecondary)
-                .padding(.horizontal, 7).padding(.vertical, 3)
-                .background(Capsule().fill(Theme.selectionFill))
+                .font(Drop.display(12, .regular))
+                .foregroundStyle(.secondary)
                 .monospacedDigit()
+                .fixedSize()
         }
     }
 
@@ -185,8 +176,8 @@ private struct SearchBar: View {
         switch scope {
         case .terminal:
             guard let total = pane.searchTotal else { return "…" }
-            if let sel = pane.searchSelected, total > 0 { return "\(sel)/\(total)" }
-            return "\(total)"
+            if let sel = pane.searchSelected, total > 0 { return "\(sel) of \(total)" }
+            return total == 0 ? "None" : "\(total)"
         case .conversation:
             if transcript.searching { return "…" }
             return "\(transcript.hits.count)"
@@ -195,15 +186,7 @@ private struct SearchBar: View {
 
     private func navButton(_ symbol: String, help: String,
                            action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Image(systemName: symbol)
-                .font(.system(size: 10, weight: .semibold))
-                .foregroundStyle(Theme.textSecondary)
-                .frame(width: 20, height: 20)
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .help(help)
+        GlassButton(symbol: symbol, help: help, size: 28, action: action)
     }
 
     // MARK: - Behavior
@@ -288,18 +271,16 @@ private struct SearchBar: View {
     @ViewBuilder
     private var conversationResults: some View {
         if transcript.hits.isEmpty {
-            Text(transcript.searching ? "Searching…"
-                 : "Nothing in this conversation matches “\(state.searchQuery)”.")
-                .font(Drop.display(11, .regular))
-                .foregroundStyle(Theme.textSecondary)
+            Text(transcript.searching ? "Searching…" : "No results in this conversation")
+                .font(Drop.display(12, .regular))
+                .foregroundStyle(.secondary)
                 .frame(maxWidth: .infinity)
-                .padding(.horizontal, 18)
-                .padding(.top, 8)
-                .padding(.bottom, 22)
+                .padding(.top, 6)
+                .padding(.bottom, 20)
         } else {
             ScrollViewReader { proxy in
                 ScrollView {
-                    VStack(alignment: .leading, spacing: 2) {
+                    VStack(alignment: .leading, spacing: 0) {
                         ForEach(transcript.hits) { hit in
                             TranscriptHitRow(
                                 hit: hit,
@@ -313,17 +294,14 @@ private struct SearchBar: View {
                             .id(hit.id)
                         }
                     }
-                    .padding(.horizontal, 10)
-                    .padding(.top, 2)
-                    .padding(.bottom, canRevealInClaude ? 6 : 18)
+                    .padding(.horizontal, 8)
+                    .padding(.bottom, canRevealInClaude ? 4 : 8)
                 }
                 .scrollIndicators(.never)
                 .frame(maxHeight: 340)
                 .onChange(of: effectiveHit) { _, new in
                     if let n = new {
-                        withAnimation(.easeOut(duration: 0.12)) {
-                            proxy.scrollTo(n, anchor: .center)
-                        }
+                        proxy.scrollTo(n)
                     }
                 }
             }
@@ -342,18 +320,17 @@ private struct SearchBar: View {
         Button(action: revealInClaude) {
             HStack(spacing: 6) {
                 Image(systemName: "arrow.right.circle")
-                    .font(.system(size: 10.5, weight: .semibold))
+                    .font(.system(size: 12, weight: .medium))
                 Text("Search inside Claude Code")
-                    .font(Drop.display(11, .medium))
+                    .font(Drop.display(12, .medium))
                 Spacer()
                 Text("^O /")
-                    .font(Drop.mono(9.5, .medium))
-                    .foregroundStyle(Theme.textSecondary)
+                    .font(Drop.mono(11))
+                    .foregroundStyle(.secondary)
             }
-            .foregroundStyle(Theme.textPrimary)
-            .padding(.horizontal, 20)
-            .padding(.top, 8)
-            .padding(.bottom, 18)
+            .padding(.horizontal, 18)
+            .padding(.top, 6)
+            .padding(.bottom, 14)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -396,50 +373,41 @@ private struct TranscriptHitRow: View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(alignment: .center, spacing: 8) {
                 Image(systemName: hit.message.role == .user
-                      ? "person.fill" : "sparkle")
-                    .font(.system(size: 9, weight: .medium))
-                    .foregroundStyle(hit.message.role == .user
-                                     ? Theme.textSecondary : Theme.accent)
+                      ? "person" : "sparkle")
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(.secondary)
                     .frame(width: 14)
                 highlighted(hit.snippet, query: query)
-                    .font(Drop.display(11.5, .regular))
-                    .foregroundStyle(Theme.textPrimary)
+                    .font(Drop.display(12, .regular))
                     .lineLimit(1)
                     .truncationMode(.tail)
                 Spacer(minLength: 6)
                 if let d = hit.message.date {
                     Text(Self.relative.localizedString(for: d, relativeTo: Date()))
-                        .font(Drop.mono(9.5))
-                        .foregroundStyle(Theme.textSecondary.opacity(0.8))
+                        .font(Drop.display(11, .regular))
+                        .foregroundStyle(.secondary)
                 }
                 Image(systemName: isExpanded ? "chevron.up" : "chevron.down")
-                    .font(.system(size: 8, weight: .semibold))
-                    .foregroundStyle(Theme.textSecondary
-                        .opacity(hovering || isSelected ? 1 : 0))
+                    .font(.system(size: 9, weight: .semibold))
+                    .foregroundStyle(.secondary)
+                    .opacity(hovering || isSelected ? 1 : 0)
             }
             if isExpanded {
                 ScrollView {
                     highlighted(hit.message.text, query: query)
                         .font(Drop.mono(11))
-                        .foregroundStyle(Theme.textPrimary)
                         .textSelection(.enabled)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 .frame(maxHeight: 180)
                 .padding(8)
-                .background(
-                    RoundedRectangle(cornerRadius: 10, style: .continuous)
-                        .fill(Theme.selectionFill.opacity(0.55))
-                )
+                .dropWell(8)
             }
         }
         .padding(.horizontal, 10)
-        .padding(.vertical, 6)
-        .background(
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .fill(isSelected ? Theme.strokeStrong
-                      : hovering ? Theme.selectionFill : .clear)
-        )
+        .padding(.vertical, 7)
+        .glassFill(isSelected, hovering: hovering,
+                   in: RoundedRectangle(cornerRadius: SearchBar.height / 2 - 8, style: .continuous))
         .contentShape(Rectangle())
         .onTapGesture(perform: onTap)
         .onHover { hovering = $0 }
@@ -459,7 +427,7 @@ private struct TranscriptHitRow: View {
               let range = attributed[searchStart...]
                 .range(of: query, options: .caseInsensitive) {
             attributed[range].foregroundColor = .black
-            attributed[range].backgroundColor = Theme.accent
+            attributed[range].backgroundColor = .yellow
             searchStart = range.upperBound
         }
         return Text(attributed)

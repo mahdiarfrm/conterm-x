@@ -3,9 +3,6 @@ import SwiftUI
 /// Review card for what an agent changed: commits it made, files it
 /// touched, and the diff of whichever file you pick. Fed by
 /// `WorktreeWatch` — read-only, so opening it can never disturb a run.
-///
-/// Built from the `Drop` kit: a masthead, the size of the change as counted
-/// figures, then two wells side by side — the change list and the diff.
 struct WorktreeOverlay: View {
     @EnvironmentObject var state: AppState
     @ObservedObject private var watch = WorktreeWatch.shared
@@ -24,16 +21,12 @@ struct WorktreeOverlay: View {
         BriefingCard(width: 820) {
             VStack(spacing: 0) {
                 header
-                Group {
-                    if let snap {
-                        content(snap)
-                    } else {
-                        DropStatement(symbol: "tray", title: "Nothing to review yet")
-                    }
+                if let snap {
+                    content(snap)
+                } else {
+                    DropStatement(symbol: "tray", title: "Nothing to review yet")
                 }
-                .transition(.liquidSwap)
             }
-            .animation(.spring(response: 0.5, dampingFraction: 0.82), value: snap == nil)
         }
         .onAppear { watch.refreshNow() }
     }
@@ -41,21 +34,18 @@ struct WorktreeOverlay: View {
     // MARK: Header
 
     private var header: some View {
-        DropHeader(eyebrow: "Review",
-                   title: (root as NSString).lastPathComponent,
-                   gem: (snap?.isEmpty ?? true) ? Theme.textSecondary.opacity(0.5) : Drop.good,
-                   gemHelp: (snap?.isEmpty ?? true) ? "No changes" : "Unreviewed changes",
+        DropHeader(title: (root as NSString).lastPathComponent,
                    onClose: { state.closeWorktreeReview() }) {
             DropContext(snap.map(headerLine) ?? root)
         } controls: {
             if snap != nil {
                 // Re-baselines at the current HEAD: the next look starts from
                 // what you just read rather than repeating it.
-                DropButton(title: "Reviewed", symbol: "checkmark") {
+                DropButton(title: "Mark Reviewed") {
                     watch.acknowledge(root: root)
                     state.closeWorktreeReview()
                 }
-                .help("Mark reviewed — measure the next changes from here")
+                .help("Measure the next changes from here")
             }
         }
     }
@@ -76,67 +66,24 @@ struct WorktreeOverlay: View {
     @ViewBuilder
     private func content(_ snap: WorktreeWatch.Snapshot) -> some View {
         if snap.isEmpty {
-            DropStatement(symbol: "checkmark.seal",
+            DropStatement(symbol: "checkmark",
                           title: "Nothing changed",
                           message: "The working tree matches the commit the agent started from.")
         } else {
-            VStack(alignment: .leading, spacing: 22) {
-                stats(snap)
-                HStack(alignment: .top, spacing: 14) {
-                    well { fileList(snap) }
-                        .frame(width: 292)
-                        .rollUp(delay: 0.14)
-                    well { diffPane }
-                        .rollUp(delay: 0.20)
-                }
-                .frame(height: 420)
+            HStack(alignment: .top, spacing: 10) {
+                well { fileList(snap) }
+                    .frame(width: 280)
+                well { diffPane }
             }
-            .padding(.horizontal, Drop.inset)
-            .padding(.top, 2)
-            .padding(.bottom, 38)
-        }
-    }
-
-    /// The size of the change, counted up on arrival.
-    private func stats(_ snap: WorktreeWatch.Snapshot) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 30) {
-            stat("Added") {
-                DropFigure(value: Double(snap.added), format: "+%.0f", color: Self.addColor)
-            }
-            stat("Removed") {
-                DropFigure(value: Double(snap.removed), format: "−%.0f", color: Self.delColor)
-            }
-            stat("Files") {
-                DropFigure(value: Double(snap.files.count))
-            }
-            if !snap.commits.isEmpty {
-                stat("Commits") {
-                    DropFigure(value: Double(snap.commits.count))
-                }
-            }
-            Spacer(minLength: 0)
-        }
-        .rollUp(delay: 0.08)
-    }
-
-    private func stat<Figure: View>(_ label: String,
-                                    @ViewBuilder figure: () -> Figure) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
-            figure()
-            Text(label.uppercased())
-                .font(Drop.mono(8.5, .medium))
-                .kerning(1.4)
-                .foregroundStyle(Theme.textSecondary.opacity(0.75))
+            .frame(height: 420)
+            .padding([.horizontal, .bottom], Drop.inset)
         }
     }
 
     private func well<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
         content()
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-            .background(RoundedRectangle(cornerRadius: Drop.wellRadius, style: .continuous)
-                .fill(Theme.selectionFill.opacity(0.55)))
-            .overlay(RoundedRectangle(cornerRadius: Drop.wellRadius, style: .continuous)
-                .strokeBorder(Theme.stroke, lineWidth: 0.5))
+            .dropWell()
             .clipShape(RoundedRectangle(cornerRadius: Drop.wellRadius, style: .continuous))
     }
 
@@ -147,9 +94,7 @@ struct WorktreeOverlay: View {
                     VStack(alignment: .leading, spacing: 6) {
                         DropEyebrow("Committed")
                             .padding(.horizontal, 10)
-                        ForEach(Array(snap.commits.enumerated()), id: \.element.id) { i, c in
-                            commitRow(c).rollUp(delay: 0.18 + Double(min(i, 10)) * 0.035)
-                        }
+                        ForEach(snap.commits) { commitRow($0) }
                     }
                 }
                 if !snap.files.isEmpty {
@@ -157,15 +102,12 @@ struct WorktreeOverlay: View {
                         DropEyebrow("Working tree")
                             .padding(.horizontal, 10)
                             .padding(.bottom, 2)
-                        ForEach(Array(snap.files.enumerated()), id: \.element.id) { i, f in
-                            fileRow(f)
-                                .rollUp(delay: 0.20 + Double(min(i + snap.commits.count, 12)) * 0.035)
-                        }
+                        ForEach(snap.files) { fileRow($0) }
                     }
                 }
             }
             .padding(.horizontal, 6)
-            .padding(.vertical, 14)
+            .padding(.vertical, 12)
         }
         .scrollIndicators(.never)
     }
@@ -173,18 +115,18 @@ struct WorktreeOverlay: View {
     private func commitRow(_ c: WorktreeWatch.Commit) -> some View {
         HStack(alignment: .top, spacing: 9) {
             Text(c.id)
-                .font(Drop.mono(10))
-                .foregroundStyle(Theme.textSecondary.opacity(0.8))
+                .font(Drop.mono(11))
+                .foregroundStyle(Color.secondary)
                 .padding(.top, 1)
             VStack(alignment: .leading, spacing: 3) {
                 Text(c.subject)
                     .font(Drop.display(12, .medium))
-                    .foregroundStyle(Theme.textPrimary.opacity(0.92))
+                    .foregroundStyle(Color.primary.opacity(0.92))
                     .lineLimit(2)
                     .fixedSize(horizontal: false, vertical: true)
                 Text(verbatim: "\(c.files) file\(c.files == 1 ? "" : "s") · +\(c.added) −\(c.removed)")
-                    .font(Drop.mono(9.5))
-                    .foregroundStyle(Theme.textSecondary)
+                    .font(Drop.mono(10.5))
+                    .foregroundStyle(Color.secondary)
             }
             Spacer(minLength: 0)
         }
@@ -199,41 +141,39 @@ struct WorktreeOverlay: View {
         } label: {
             HStack(spacing: 9) {
                 Image(systemName: f.status.glyph)
-                    .font(.system(size: 8, weight: .bold))
+                    .font(.system(size: 10, weight: .semibold))
                     .foregroundStyle(statusColor(f.status))
-                    .frame(width: 11)
+                    .frame(width: 13)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(shortPath(f.path))
                         .font(Drop.mono(11.5))
-                        .foregroundStyle(Theme.textPrimary.opacity(0.92))
+                        .foregroundStyle(Color.primary.opacity(0.92))
                         .lineLimit(1)
                         .truncationMode(.head)
                     if let from = f.renamedFrom {
                         Text("was \(shortPath(from))")
-                            .font(Drop.mono(9.5))
-                            .foregroundStyle(Theme.textSecondary.opacity(0.8))
+                            .font(Drop.mono(10.5))
+                            .foregroundStyle(Color.secondary.opacity(0.8))
                             .lineLimit(1)
                             .truncationMode(.head)
                     }
                 }
                 Spacer(minLength: 4)
                 if f.staged {
-                    Text("staged")
-                        .font(Drop.display(8.5, .semibold))
-                        .foregroundStyle(Theme.textSecondary)
-                        .padding(.horizontal, 5).padding(.vertical, 1.5)
-                        .background(Capsule().fill(Theme.stroke))
+                    Text("Staged")
+                        .font(Drop.display(10.5, .regular))
+                        .foregroundStyle(Color.secondary)
                 }
                 if f.countsUnknown {
                     Text(f.isBinary ? "bin" : "—")
-                        .font(Drop.mono(9.5))
-                        .foregroundStyle(Theme.textSecondary)
+                        .font(Drop.mono(10.5))
+                        .foregroundStyle(Color.secondary)
                 } else {
                     HStack(spacing: 4) {
                         Text(verbatim: "+\(f.added ?? 0)").foregroundStyle(Self.addColor)
                         Text(verbatim: "−\(f.removed ?? 0)").foregroundStyle(Self.delColor)
                     }
-                    .font(Drop.mono(9.5, .medium))
+                    .font(Drop.mono(10.5, .medium))
                 }
             }
         }
@@ -243,7 +183,7 @@ struct WorktreeOverlay: View {
         switch s {
         case .added, .untracked: return Self.addColor
         case .deleted:           return Self.delColor
-        default:                 return Theme.textSecondary
+        default:                 return Color.secondary
         }
     }
 
@@ -272,25 +212,15 @@ struct WorktreeOverlay: View {
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                 .opacity(loadingDiff ? 0.4 : 1)
-                .animation(.easeOut(duration: 0.18), value: loadingDiff)
-                // Each file is its own view, so picking another one swaps
-                // the diff rather than rewriting it in place.
+                // Each file is its own view, so another one starts at its top.
                 .id(selected)
-                .transition(.liquidSwap)
             } else {
-                VStack(spacing: 10) {
-                    Image(systemName: "doc.text.magnifyingglass")
-                        .font(.system(size: 26, weight: .ultraLight))
-                        .foregroundStyle(Drop.sheen)
-                    Text("Pick a file to see what changed")
-                        .font(Drop.display(12, .regular))
-                        .foregroundStyle(Theme.textSecondary)
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .transition(.liquidSwap)
+                Text("Pick a file to see what changed")
+                    .font(Drop.display(12, .regular))
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
-        .animation(.spring(response: 0.5, dampingFraction: 0.82), value: selected)
     }
 
     private var diffLines: [String] {
@@ -302,16 +232,16 @@ struct WorktreeOverlay: View {
 
     private func diffColor(_ line: String) -> Color {
         if line.hasPrefix("+++") || line.hasPrefix("---") {
-            return Theme.textSecondary.opacity(0.7)
+            return Color.secondary.opacity(0.7)
         }
-        if line.hasPrefix("@@") { return Theme.accent.opacity(0.85) }
+        if line.hasPrefix("@@") { return Color.secondary }
         if line.hasPrefix("+") { return Self.addColor }
         if line.hasPrefix("-") { return Self.delColor }
         if line.hasPrefix("diff ") || line.hasPrefix("index ")
             || line.hasPrefix("new file") || line.hasPrefix("deleted file") {
-            return Theme.textSecondary.opacity(0.6)
+            return Color.secondary.opacity(0.6)
         }
-        return Theme.textPrimary.opacity(0.8)
+        return Color.primary.opacity(0.8)
     }
 
     private func loadDiff(_ f: WorktreeWatch.FileChange) {
@@ -330,8 +260,6 @@ struct WorktreeOverlay: View {
     }
 }
 
-/// File entry in the change list: lifts under the pointer; the selected one
-/// holds a sheen hairline.
 private struct ReviewFileRow<Label: View>: View {
     let selected: Bool
     let action: () -> Void
@@ -342,19 +270,13 @@ private struct ReviewFileRow<Label: View>: View {
         Button(action: action) {
             label
                 .padding(.horizontal, 10)
-                .padding(.vertical, 7)
+                .padding(.vertical, 6)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .background(RoundedRectangle(cornerRadius: 11, style: .continuous)
-                    .fill(Theme.selectionFill.opacity(selected || hovering ? 1 : 0)))
-                .overlay(RoundedRectangle(cornerRadius: 11, style: .continuous)
-                    .strokeBorder(Drop.sheen, lineWidth: 1)
-                    .opacity(selected ? 1 : 0))
-                .offset(x: hovering && !selected ? 3 : 0)
+                .glassFill(selected, hovering: hovering,
+                           in: RoundedRectangle(cornerRadius: Drop.wellRadius - 6, style: .continuous))
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .onHover { hovering = $0 }
-        .animation(.spring(response: 0.28, dampingFraction: 0.78), value: hovering)
-        .animation(.spring(response: 0.32, dampingFraction: 0.82), value: selected)
     }
 }

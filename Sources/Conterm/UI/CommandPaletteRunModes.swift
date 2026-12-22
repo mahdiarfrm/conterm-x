@@ -23,7 +23,7 @@ extension CommandPalette {
     @ViewBuilder var favoritesView: some View {
         ScrollViewReader { proxy in
             ScrollView {
-                VStack(spacing: 2) {
+                VStack(spacing: 0) {
                     let rows = filteredFavorites
                     ForEach(Array(rows.enumerated()), id: \.element) { index, command in
                         favoriteRow(command: command,
@@ -49,76 +49,39 @@ extension CommandPalette {
                                 }
                             }
                     } else if rows.isEmpty {
-                        Text("No favorites yet. Type a command and press Return to save it.")
-                            .font(.system(size: 11, design: .rounded))
-                            .foregroundStyle(Theme.textSecondary)
-                            .padding(20)
+                        emptyNote("No favorites yet. Type a command and press Return to save it.")
                     }
                 }
-                .padding(panelPadding)
+                .paletteList()
             }
             .frame(maxHeight: listMaxHeight)
             .onChange(of: state.paletteFocusedIndex) { _, i in
-                withAnimation(.easeOut(duration: 0.12)) {
-                    proxy.scrollTo("fav-\(i)", anchor: .center)
-                }
+                proxy.scrollTo("fav-\(i)")
             }
         }
     }
 
     @ViewBuilder
     func favoriteRow(command: String, isFocused: Bool) -> some View {
-        liquidFavoriteRow(command: command, isFocused: isFocused)
+        PaletteLine(symbol: "star", title: command, code: true) {}
+            .paletteRow(isFocused: isFocused)
     }
 
     @ViewBuilder
     func favoriteSaveRow(command: String, full: Bool, isFocused: Bool) -> some View {
-        liquidFavoriteSaveRow(command: command, full: full, isFocused: isFocused)
-    }
-
-    private func liquidFavoriteRow(command: String, isFocused: Bool) -> some View {
-        HStack(spacing: 8) {
-            Image(systemName: "star.fill")
-                .font(.system(size: PaletteMetrics.iconSize - 2, weight: .regular))
-                .foregroundStyle(isFocused ? Theme.textPrimary : Theme.textSecondary)
-                .frame(width: PaletteMetrics.iconColumn)
-            Text(command)
-                .font(Drop.mono(13.5))
-                .foregroundStyle(Theme.textPrimary)
-                .lineLimit(1)
-                .truncationMode(.tail)
-            Spacer()
-        }
-        .paletteRow(isFocused: isFocused)
-    }
-
-    private func liquidFavoriteSaveRow(command: String, full: Bool,
-                                       isFocused: Bool) -> some View {
-        HStack(spacing: 8) {
-            Image(systemName: full ? "exclamationmark.circle" : "plus.circle")
-                .font(.system(size: PaletteMetrics.iconSize, weight: .regular))
-                .foregroundStyle(isFocused ? Theme.textPrimary : Theme.textSecondary)
-                .frame(width: PaletteMetrics.iconColumn)
+        Group {
             if full {
-                Text("Favorites are full (\(FavoritesStore.limit)). ⌘⌫ removes one.")
-                    .font(.system(size: 13, design: .rounded))
-                    .foregroundStyle(Theme.textSecondary)
+                PaletteLine(symbol: "exclamationmark.circle",
+                            title: "Favorites are full", detail: "⌘⌫ removes one") { savedCount }
             } else {
-                Text("Save")
-                    .font(.system(size: 13, design: .rounded))
-                    .foregroundStyle(Theme.textSecondary)
-                Text(command)
-                    .font(Drop.mono(13.5))
-                    .foregroundStyle(Theme.textPrimary)
-                    .lineLimit(1)
-                    .truncationMode(.tail)
+                PaletteLine(symbol: "plus", title: "Save “\(command)”") { savedCount }
             }
-            Spacer()
-            Text("\(favorites.commands.count)/\(FavoritesStore.limit)")
-                .font(.system(size: 10, design: .rounded))
-                .foregroundStyle(Theme.textSecondary.opacity(0.75))
         }
         .paletteRow(isFocused: isFocused)
+    }
+
+    private var savedCount: some View {
+        Text("\(favorites.commands.count) of \(FavoritesStore.limit)").monospacedDigit()
     }
 
     func runFocusedFavorite() {
@@ -169,68 +132,47 @@ extension CommandPalette {
             runAllRow(command: command, count: runnable.count)
                 .onTapGesture { runInAllTerminals() }
             Text(Self.runAllScope(runnable))
-                .font(.system(size: 11, design: .rounded))
-                .foregroundStyle(Theme.textSecondary)
-                .padding(.horizontal, 12)
+                .font(.system(size: 12))
+                .foregroundStyle(.secondary)
+                .padding(.horizontal, PaletteMetrics.rowInset)
                 .padding(.vertical, 6)
             if !skipped.isEmpty {
                 PaletteSectionCaption(text: "Skipped")
-                    .padding(.horizontal, 12)
-                    .padding(.top, 6)
-                    .padding(.bottom, 2)
-                ScrollView {
+                DropScroll(maxHeight: 150) {
                     VStack(alignment: .leading, spacing: 3) {
                         ForEach(skipped) { target in
                             HStack(spacing: 6) {
                                 Text(target.label)
-                                    .foregroundStyle(Theme.textPrimary)
                                     .lineLimit(1)
                                     .truncationMode(.middle)
                                 Text(Self.skipReason(target.disposition))
-                                    .foregroundStyle(Theme.textSecondary)
+                                    .foregroundStyle(.secondary)
                                     .lineLimit(1)
                                 Spacer(minLength: 0)
                             }
-                            .font(.system(size: 11.5, design: .rounded))
+                            .font(.system(size: 12))
                         }
                     }
-                    .padding(.horizontal, 12)
+                    .padding(.horizontal, PaletteMetrics.rowInset)
                     .padding(.bottom, 6)
                 }
-                .frame(maxHeight: 150)
             }
         }
-        .padding(panelPadding)
+        .paletteList()
     }
 
     @ViewBuilder
     func runAllRow(command: String, count: Int) -> some View {
-        liquidRunAllRow(command: command, count: count)
-    }
-
-    private func liquidRunAllRow(command: String, count: Int) -> some View {
-        HStack(spacing: 8) {
-            Image(systemName: "play.fill")
-                .font(.system(size: PaletteMetrics.iconSize - 2, weight: .regular))
-                .foregroundStyle(Theme.textPrimary)
-                .frame(width: PaletteMetrics.iconColumn)
+        Group {
             if command.isEmpty {
-                Text("Type a command, then Return runs it everywhere")
-                    .font(.system(size: 13, design: .rounded))
-                    .foregroundStyle(Theme.textSecondary)
+                PaletteLine(symbol: "play", title: "Type a command, then Return runs it everywhere") {
+                    Text(Self.terminalCount(count))
+                }
             } else {
-                Text(command)
-                    .font(Drop.mono(13.5))
-                    .foregroundStyle(Theme.textPrimary)
-                    .lineLimit(1)
-                    .truncationMode(.tail)
+                PaletteLine(symbol: "play", title: command, code: true) {
+                    Text(Self.terminalCount(count))
+                }
             }
-            Spacer()
-            Text(Self.terminalCount(count))
-                .font(.system(size: 10, design: .rounded))
-                .foregroundStyle(Theme.textSecondary)
-                .padding(.horizontal, 6).padding(.vertical, 2)
-                .background(Capsule().fill(Theme.stroke))
         }
         .paletteRow(isFocused: true)
     }

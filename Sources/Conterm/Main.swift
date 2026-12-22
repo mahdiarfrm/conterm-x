@@ -83,7 +83,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         // under test opens looking like the Conterm X it was launched beside.
         InstanceState.seedIfNeeded()
         prefs = Preferences()
-        LiquidDropPipeline.prewarm()
         if InstanceState.isolated {
             clog("conterm: isolated instance — state under \(InstanceState.home)")
         } else if !InstanceState.ownsSession {
@@ -154,8 +153,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         // leaves it open, so its cost at rest can be measured — and the
         // surface captured — from outside without driving the UI. A value
         // is a surface name, optionally `name:argument`:
-        //   settings[:page]  about  palette  briefing  agents  activity
-        //   history  review  sessions  rename-session
+        //   settings[:page]  about  briefing  agents  activity
+        //   history  review  sessions  palette[:<mode>]  search  notifications
+        //   rename-tab  rename-session  edit-group  alert  dismiss
         // or a session step: window  tab  split  session[:<id>]  label:<name>  detach
         //   new-on:<host>  pick-host
         //   close-window  close-pane  quit
@@ -205,6 +205,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         }
     }
 
+    private static func paletteMode(_ name: String) -> AppState.PaletteMode? {
+        switch name {
+        case "agents":    .agents
+        case "history":   .shellHistory
+        case "ssh":       .sshHosts
+        case "clipboard": .clipboard
+        case "groups":    .groups
+        case "favorites": .favorites
+        case "run-all":   .runAll
+        default:          nil
+        }
+    }
+
     /// One step of CONTERM_OPEN_ON_LAUNCH.
     private func openForInspection(_ name: String, _ arg: String?) {
         guard let wc = windows.last else { return }
@@ -213,7 +226,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         case "settings":  SettingsWindow.shared.show(arg.flatMap(SettingsPage.init))
         case "about":     AboutPanel.shared.show()
         case "briefing":  state.openBriefing()
-        case "palette":   state.paletteOpen = true
+        case "palette":
+            state.paletteOpen = true
+            state.paletteMode = arg.flatMap(Self.paletteMode) ?? .commands
         case "agents":    state.openAgentCenter(tab: .live)
         case "activity":  state.openAgentCenter(tab: .activity)
         case "history":   state.openAgentToolsForActivePane()
@@ -222,6 +237,27 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
             state.paletteOpen = true
             state.paletteMode = .sessions
         case "rename-session": state.beginRenameSession()
+        case "rename-tab": state.selectedTab.map(state.beginRename)
+        case "edit-group": state.beginRenameGroup(tabGroups.create().id)
+        case "search":    state.openSearch(prefill: arg)
+        case "notifications": state.notificationsOpen = true
+        case "alert":
+            state.ask(DropAlert(topic: "Sessions", title: "End “build”?",
+                                message: "2 shells. Anything running in it stops.",
+                                tone: .bad, buttons: ["End Session", "Cancel"])) { _ in }
+        case "dismiss":
+            state.paletteOpen = false
+            state.searchOpen = false
+            state.notificationsOpen = false
+            state.agentCenterOpen = false
+            state.agentTools = nil
+            state.worktreeReview = nil
+            state.renameTarget = nil
+            state.renameSession = nil
+            state.renameGroupID = nil
+            if state.briefingOpen { state.closeBriefing() }
+            state.answerDropAlert()
+            state.answerClosePrompt(confirmed: false)
         case "window":    openNewWindow()
         case "group":
             if let tab = state.selectedTab {
@@ -608,11 +644,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
                 let step = 18.0
                 while self.paletteScrollAccum >= step {
                     self.paletteScrollAccum -= step
-                    self.state.paletteMoveVertical(-1)
+                    self.state.paletteFocusedIndex -= 1
                 }
                 while self.paletteScrollAccum <= -step {
                     self.paletteScrollAccum += step
-                    self.state.paletteMoveVertical(1)
+                    self.state.paletteFocusedIndex += 1
                 }
                 // Don't carry a partial step into the next gesture.
                 if event.phase == .ended || event.phase == .cancelled {
@@ -620,7 +656,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
                 }
             } else {
                 guard dy != 0 else { return nil }
-                self.state.paletteMoveVertical(dy > 0 ? -1 : 1)
+                self.state.paletteFocusedIndex += dy > 0 ? -1 : 1
             }
             return nil
         }
@@ -694,12 +730,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
                     return nil
                 }
                 switch event.keyCode {
-                case 126: self.state.paletteMoveVertical(-1); return nil
-                case 125: self.state.paletteMoveVertical(1);  return nil
-                // ←/→ walk the suggestion tray when it has focus;
-                // otherwise they stay with the text field's caret.
-                case 123: if self.state.paletteMoveHorizontal(-1) { return nil }
-                case 124: if self.state.paletteMoveHorizontal(1)  { return nil }
+                case 126: self.state.paletteFocusedIndex -= 1; return nil
+                case 125: self.state.paletteFocusedIndex += 1;  return nil
                 case 36:  self.state.paletteRunTick &+= 1;     return nil
                 default: break
                 }

@@ -1,189 +1,146 @@
 import SwiftUI
 
-/// Caption heading a palette result band (omni recents, SSH sections):
-/// one size-10 secondary style, so the modes' section captions stay
-/// visually consistent. Per-band paddings live at the call sites.
+/// Heading of a section in a palette list.
 struct PaletteSectionCaption: View {
     var text: String
-    var icon: String? = nil
-    var uppercased: Bool = false
 
     var body: some View {
-        HStack(spacing: 5) {
-            if let icon {
-                Image(systemName: icon)
-                    .font(.system(size: 9, weight: .semibold))
-            }
-            Text(text)
-                .font(.system(size: 10, weight: .semibold, design: .rounded))
-                .textCase(uppercased ? .uppercase : nil)
-                .kerning(uppercased ? 0.5 : 0)
-            Spacer(minLength: 0)
-        }
-        .foregroundStyle(Theme.textSecondary)
+        Text(text)
+            .font(.system(size: 11, weight: .semibold))
+            .foregroundStyle(.secondary)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, PaletteMetrics.rowInset)
+            .padding(.top, 9)
+            .padding(.bottom, 4)
+            .accessibilityAddTraits(.isHeader)
     }
 }
 
-// MARK: - Palette surfaces
-
-/// Spotlight's proportions: a 600 pt column, a tall capsule field, and a
-/// results panel of 48 pt rows with the icon in its own column.
+/// Spotlight's proportions: a wide panel, a tall field, one-line rows.
 enum PaletteMetrics {
-    static let width: CGFloat = 580
-    /// Spotlight's field is tall for its type: the text floats in a deep
-    /// capsule rather than filling it.
-    static let fieldHeight: CGFloat = 74
-    static let fieldInset: CGFloat = 30
-    static let fieldTextSize: CGFloat = 19
-    static let gap: CGFloat = 12
-    static let panelRadius: CGFloat = 30
-    static let panelPadding: CGFloat = 10
-    static let rowHeight: CGFloat = 42
-    static let rowRadius: CGFloat = 14
-    static let iconColumn: CGFloat = 38
-    static let iconSize: CGFloat = 15.5
+    static let width: CGFloat = 640
+    static let fieldHeight: CGFloat = 58
+    static let fieldTextSize: CGFloat = 20
+    /// Lines the field's symbol up with the rows' own.
+    static let fieldInset: CGFloat = panelPadding + rowInset
+    static let panelPadding: CGFloat = 8
+    static let rowInset: CGFloat = 12
+    static let rowHeight: CGFloat = 38
+    /// Concentric with the panel.
+    static let rowRadius: CGFloat = Glass.panelCorner - panelPadding
+    static let iconColumn: CGFloat = 20
+    static let iconSize: CGFloat = 14
     static let titleSize: CGFloat = 14
-    static let listMaxHeight: CGFloat = 398
-    /// The dim `PalettePresenter` lays over the scene.
-    static let sceneDim: Double = 0.28
+    static let detailSize: CGFloat = 12.5
+    /// Ends partway through a row, so a longer list looks cut off.
+    static let listMaxHeight: CGFloat = 428
 }
 
-/// One of the palette's floating drops: a calm `DropSurface` under the
-/// palette's own scene dim.
-struct PaletteSurface<Content: View>: View {
-    let cornerRadius: CGFloat
-    let bevel: CGFloat
-    var formDelay: Double = 0.16
-    var fadesEdges = false
-    @ViewBuilder var content: Content
-
-    var body: some View {
-        DropSurface(cornerRadius: cornerRadius, bevel: bevel,
-                    sceneDim: Float(PaletteMetrics.sceneDim),
-                    formDelay: formDelay, fadesEdges: fadesEdges) { content }
-    }
-}
-
-private struct PaletteSelectionKey: EnvironmentKey {
-    static let defaultValue: Namespace.ID? = nil
-}
-
-extension EnvironmentValues {
-    /// Namespace the palette's rows share, so the selection is one shape
-    /// that glides between them.
-    var paletteSelection: Namespace.ID? {
-        get { self[PaletteSelectionKey.self] }
-        set { self[PaletteSelectionKey.self] = newValue }
-    }
-}
-
-/// Row chrome: Spotlight's row height and the shared gliding selection.
-private struct PaletteRowChrome: ViewModifier {
-    let isFocused: Bool
-    @Environment(\.paletteSelection) private var selection
-
-    func body(content: Content) -> some View {
-        content
-            .padding(.leading, 6)
-            .padding(.trailing, 16)
-            .frame(minHeight: PaletteMetrics.rowHeight)
-            .background {
-                if isFocused {
-                    let shape = RoundedRectangle(cornerRadius: PaletteMetrics.rowRadius,
-                                                 style: .continuous)
-                    let fill = shape.fill(Theme.selectionFill)
-                    if let selection {
-                        fill.matchedGeometryEffect(id: "palette.selection", in: selection)
-                    } else {
-                        fill
-                    }
-                }
-            }
-            .contentShape(Rectangle())
-            .animation(Theme.Spring.snappy, value: isFocused)
+struct PaletteListHeight: PreferenceKey {
+    static let defaultValue: CGFloat = 0
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
+        value = max(value, nextValue())
     }
 }
 
 extension View {
+    /// A row's height, insets and mark.
     func paletteRow(isFocused: Bool) -> some View {
-        modifier(PaletteRowChrome(isFocused: isFocused))
+        padding(.horizontal, PaletteMetrics.rowInset)
+            .frame(minHeight: PaletteMetrics.rowHeight)
+            .glassFill(isFocused, in: RoundedRectangle(cornerRadius: PaletteMetrics.rowRadius,
+                                                       style: .continuous))
+            .contentShape(Rectangle())
+            .accessibilityElement(children: .combine)
+            .accessibilityAddTraits(isFocused ? [.isButton, .isSelected] : .isButton)
+    }
+
+    /// A list's rows: inset in the panel, and measured so it can hug them.
+    func paletteList() -> some View {
+        padding(PaletteMetrics.panelPadding)
+            .background(GeometryReader { geo in
+                Color.clear.preference(key: PaletteListHeight.self, value: geo.size.height)
+            })
     }
 }
 
-/// Trailing shortcut hint, set plain like Spotlight's ⌘1.
-struct PaletteKeyHint: View {
-    let text: String
-    init(_ text: String) { self.text = text }
+/// What every palette row is made of: a plain symbol, a title, a quiet
+/// detail after it on the same line, and whatever sits at the far end.
+struct PaletteLine<Icon: View, Trailing: View>: View {
+    let title: String
+    var detail: String? = nil
+    /// The title is a command or a path.
+    var code = false
+    @ViewBuilder var icon: Icon
+    @ViewBuilder var trailing: Trailing
 
     var body: some View {
-        Text(text)
-            .font(Drop.mono(11))
-            .foregroundStyle(Theme.textSecondary.opacity(0.8))
-            .fixedSize()
-    }
-}
-
-// MARK: - Suggestion circle
-
-/// One pick in the suggestion strip: a capsule carrying the command's
-/// glyph and its whole title, so nothing is abbreviated to fit a fixed
-/// cell. Chips surface in order on first appearance; focus is a brighter
-/// fill, nothing more.
-struct CircleSuggestion: View {
-    let command: Command
-    let index: Int
-    let isFocused: Bool
-    let action: () -> Void
-    @State private var hovering = false
-
-    @EnvironmentObject private var prefs: Preferences
-
-    var body: some View {
-        Button(action: action) {
-            HStack(spacing: 7) {
-                icon
-                    .frame(width: 16, height: 16)
-                Text(command.title)
-                    .font(Drop.display(12, .medium))
-                    .foregroundStyle(isFocused ? Theme.textPrimary : Theme.textSecondary)
-                    .lineLimit(1)
-                    .fixedSize()
+        HStack(spacing: 10) {
+            icon
+                .foregroundStyle(.secondary)
+                .frame(width: PaletteMetrics.iconColumn)
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Text(title)
+                    .font(.system(size: code ? 13 : PaletteMetrics.titleSize,
+                                  design: code ? .monospaced : .default))
+                    .foregroundStyle(.primary)
+                    .truncationMode(code ? .tail : .middle)
+                    .layoutPriority(1)
+                if let detail, !detail.isEmpty {
+                    Text(detail)
+                        .font(.system(size: PaletteMetrics.detailSize))
+                        .foregroundStyle(.secondary)
+                        .truncationMode(.tail)
+                }
             }
-            .padding(.leading, 11)
-            .padding(.trailing, 14)
-            .frame(height: 32)
-            .background(Capsule(style: .continuous)
-                .fill(isFocused ? Theme.strokeStrong
-                                : Theme.selectionFill.opacity(hovering ? 1 : 0.6)))
-            .contentShape(Capsule())
+            .lineLimit(1)
+            Spacer(minLength: 8)
+            trailing
+                .font(.system(size: 12))
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+                .fixedSize()
         }
-        .buttonStyle(.plain)
-        .focusable(false)
-        .onHover { hovering = $0 }
-        .help(command.subtitle ?? command.title)
-        .animation(Theme.Spring.snappy, value: isFocused)
-        .animation(.easeOut(duration: 0.12), value: hovering)
-        .rollUp(delay: 0.05 + Double(index) * 0.04, blurs: false)
+    }
+}
+
+extension PaletteLine where Icon == PaletteSymbol {
+    init(symbol: String, title: String, detail: String? = nil, code: Bool = false,
+         @ViewBuilder trailing: () -> Trailing) {
+        self.init(title: title, detail: detail, code: code,
+                  icon: { PaletteSymbol(name: symbol) }, trailing: trailing)
+    }
+}
+
+struct PaletteSymbol: View {
+    let name: String
+    var body: some View {
+        Image(systemName: name)
+            .font(.system(size: PaletteMetrics.iconSize, weight: .medium))
+    }
+}
+
+/// What an agent is up to, as a dot and a word.
+struct PaletteAgentState: View {
+    let phase: AgentStatus.Phase
+
+    var body: some View {
+        if let (label, color) = mark {
+            HStack(spacing: 5) {
+                DropGem(color: color)
+                Text(label)
+                    .foregroundStyle(phase == .attention ? AnyShapeStyle(color) : AnyShapeStyle(.secondary))
+            }
+        }
     }
 
-    @ViewBuilder
-    private var icon: some View {
-        let tint = isFocused ? Theme.accent : Theme.textSecondary
-        if let asset = command.assetName,
-           let templated = CommandRow.bundledTemplateImage(named: asset) {
-            Image(nsImage: templated)
-                .resizable()
-                .interpolation(.high)
-                .frame(width: 14, height: 14)
-                .foregroundStyle(tint)
-        } else if command.icon == RobotGlyph.iconName {
-            RobotGlyph(color: tint, size: 15)
-        } else if command.icon == TerraformMark.iconName {
-            TerraformGlyph(color: tint, size: 13)
-        } else {
-            Image(systemName: command.icon)
-                .font(.system(size: 12, weight: .medium))
-                .foregroundStyle(tint)
+    private var mark: (String, Color)? {
+        switch phase {
+        case .attention:   ("Needs you", Drop.warn)
+        case .working:     ("Working", .blue)
+        case .ready:       ("Ready", Drop.good)
+        case .interrupted: ("Stopped", .secondary)
+        case .idle:        nil
         }
     }
 }
@@ -204,9 +161,6 @@ struct RollUpReveal<Content: View>: View {
 
     @State private var shown = false
     @State private var ran = false
-    /// On a `LiquidDrop` card the reveal holds until the drop can carry
-    /// content; everywhere else this is always true.
-    @Environment(\.liquidRevealed) private var surfaceReady
 
     var body: some View {
         content
@@ -214,11 +168,10 @@ struct RollUpReveal<Content: View>: View {
             .opacity(shown ? 1 : 0)
             .offset(y: shown ? 0 : 9)
             .onAppear(perform: run)
-            .onChange(of: surfaceReady) { _, _ in run() }
     }
 
     private func run() {
-        guard surfaceReady, !ran else { return }
+        guard !ran else { return }
         ran = true
         withAnimation(.spring(response: 0.5, dampingFraction: 0.68).delay(delay)) {
             shown = true
@@ -278,7 +231,7 @@ struct Command: Identifiable {
     /// the SF Symbol `icon` is ignored. Used for the Cursor brand mark.
     let assetName: String?
     let title: String
-    /// Optional smaller, dimmer second line under the title. Used to
+    /// Optional quiet detail after the title. Used to
     /// describe what a mode-switching command does ("Connect to a
     /// saved host", "Jump to any pane", …) without cluttering the
     /// primary label with a `—` separator.
@@ -301,64 +254,33 @@ struct Command: Identifiable {
 
 struct CommandRow: View {
     let command: Command
-    let index: Int
     let isFocused: Bool
 
-    @EnvironmentObject private var prefs: Preferences
-
     var body: some View {
-        HStack(spacing: 8) {
+        PaletteLine(title: command.title, detail: command.subtitle) {
             commandIcon
-                .frame(width: PaletteMetrics.iconColumn)
-                .scaleEffect(isFocused ? 1.08 : 1.0)
-            VStack(alignment: .leading, spacing: 1) {
-                titleText
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-                if let sub = command.subtitle, !sub.isEmpty {
-                    Text(sub)
-                        .font(Drop.display(11.5, .regular))
-                        .foregroundStyle(Theme.textSecondary)
-                        .lineLimit(1)
-                }
-            }
-            Spacer()
-            if !command.shortcut.isEmpty {
-                PaletteKeyHint(command.shortcut)
-            }
+        } trailing: {
+            Text(command.shortcut)
         }
         .paletteRow(isFocused: isFocused)
-    }
-
-    private var titleText: some View {
-        Text(command.title)
-            .font(Drop.display(PaletteMetrics.titleSize, .regular))
-            .foregroundStyle(Theme.textPrimary)
     }
 
     @ViewBuilder
     private var commandIcon: some View {
         if let asset = command.assetName,
            let templated = Self.bundledTemplateImage(named: asset) {
-            // Render the brand mark as a template image so it picks up
-            // the row's tint (matches the rest of the palette icons).
             Image(nsImage: templated)
                 .resizable()
                 .interpolation(.high)
-                .frame(width: 17, height: 17)
-                .foregroundStyle(isFocused ? Theme.textPrimary : Theme.textSecondary)
+                .frame(width: 16, height: 16)
         } else if command.icon == RobotGlyph.iconName {
-            RobotGlyph(color: isFocused ? Theme.textPrimary : Theme.textSecondary,
-                       size: 17)
+            RobotGlyph(color: .secondary, size: 16)
         } else if command.icon == TerraformMark.iconName {
-            TerraformGlyph(color: isFocused ? Theme.textPrimary : Theme.textSecondary,
-                           size: 15)
+            TerraformGlyph(color: .secondary, size: 14)
         } else {
             // Always-safe fallback: the SF Symbol. We reach here when
             // the asset can't be loaded — which must NEVER crash.
-            Image(systemName: command.icon)
-                .font(.system(size: PaletteMetrics.iconSize, weight: .regular))
-                .foregroundStyle(isFocused ? Theme.textPrimary : Theme.textSecondary)
+            PaletteSymbol(name: command.icon)
         }
     }
 
@@ -417,29 +339,27 @@ struct GroupManageRow: View {
     @State private var name: String = ""
     @FocusState private var nameFocused: Bool
 
-    @EnvironmentObject private var prefs: Preferences
-
     var body: some View {
         let color = TabGroup.color(forKey: group.colorKey)
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 10) {
-                // Color swatch — tap to cycle through the palette.
+                // Tap to cycle through the palette.
                 Button(action: onRecolor) {
                     Circle()
                         .fill(color)
-                        .frame(width: 16, height: 16)
-                        .overlay(Circle().strokeBorder(Color.white.opacity(0.25), lineWidth: 0.5))
-                        .shadow(color: color.opacity(0.5), radius: 4)
+                        .frame(width: 14, height: 14)
+                        .frame(width: PaletteMetrics.iconColumn, height: 24)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .help("Change colour")
+                .accessibilityLabel("Change colour")
 
-                // Inline-editable name — commits on Enter / focus loss,
-                // WITHOUT closing the palette.
+                // Commits on Enter or when focus leaves, without closing
+                // the palette.
                 TextField("Group name", text: $name)
                     .textFieldStyle(.plain)
-                    .font(.system(size: 13, weight: .semibold, design: .rounded))
-                    .foregroundStyle(Theme.textPrimary)
+                    .font(.system(size: PaletteMetrics.titleSize))
                     .focused($nameFocused)
                     .onSubmit { commitName() }
                     .onChange(of: nameFocused) { _, focused in
@@ -447,59 +367,43 @@ struct GroupManageRow: View {
                     }
 
                 Text("\(tabs.count) tab\(tabs.count == 1 ? "" : "s")")
-                    .font(.system(size: 10, weight: .medium, design: .rounded))
-                    .foregroundStyle(Theme.textSecondary)
+                    .font(.system(size: 12))
+                    .foregroundStyle(.secondary)
                     .fixedSize()
 
-                Spacer(minLength: 4)
-
                 HStack(spacing: 2) {
-                    iconButton("chevron.up", disabled: isFirst, action: onMoveUp)
-                    iconButton("chevron.down", disabled: isLast, action: onMoveDown)
-                    iconButton("trash", danger: true, action: onDelete)
+                    iconButton("chevron.up", "Move up", disabled: isFirst, action: onMoveUp)
+                    iconButton("chevron.down", "Move down", disabled: isLast, action: onMoveDown)
+                    iconButton("trash", "Delete group", action: onDelete)
                 }
             }
+            .frame(minHeight: PaletteMetrics.rowHeight - 8)
 
-            // The tabs currently in this group — each removable.
-            if tabs.isEmpty {
-                Text("No tabs — right-click a session to add one")
-                    .font(.system(size: 10, design: .rounded))
-                    .foregroundStyle(Theme.textSecondary.opacity(0.7))
-                    .padding(.leading, 26)
-            } else {
-                ForEach(tabs) { tab in
-                    HStack(spacing: 6) {
-                        Image(systemName: "rectangle")
-                            .font(.system(size: 9))
-                            .foregroundStyle(Theme.textSecondary)
-                        Text(tab.title.isEmpty ? "shell" : tab.title)
-                            .font(.system(size: 11, design: .rounded))
-                            .foregroundStyle(Theme.textSecondary)
-                            .lineLimit(1)
-                        Spacer(minLength: 4)
-                        Button { onRemoveTab(tab) } label: {
-                            Image(systemName: "xmark.circle.fill")
-                                .font(.system(size: 11))
-                                .foregroundStyle(Theme.textSecondary.opacity(0.6))
+            // The tabs currently in this group, each removable.
+            Group {
+                if tabs.isEmpty {
+                    Text("No tabs. Right-click a session to add one.")
+                        .font(.system(size: 12))
+                        .foregroundStyle(.secondary)
+                } else {
+                    ForEach(tabs) { tab in
+                        HStack(spacing: 6) {
+                            Text(tab.title.isEmpty ? "shell" : tab.title)
+                                .font(.system(size: 12))
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1)
+                            Spacer(minLength: 4)
+                            iconButton("xmark", "Remove from group") { onRemoveTab(tab) }
                         }
-                        .buttonStyle(.plain)
-                        .help("Remove from group")
                     }
-                    .padding(.leading, 26)
-                    .padding(.trailing, 4)
                 }
             }
+            .padding(.leading, PaletteMetrics.iconColumn + 10)
         }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 11)
-        .background(
-            RoundedRectangle(cornerRadius: PaletteMetrics.rowRadius, style: .continuous)
-                .fill(Theme.selectionFill.opacity(hovering ? 1 : 0.45))
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: PaletteMetrics.rowRadius, style: .continuous)
-                .strokeBorder(color.opacity(0.35), lineWidth: 0.5)
-        )
+        .padding(.horizontal, PaletteMetrics.rowInset)
+        .padding(.vertical, 5)
+        .glassFill(false, hovering: hovering,
+                   in: RoundedRectangle(cornerRadius: PaletteMetrics.rowRadius, style: .continuous))
         .onHover { hovering = $0 }
         .onAppear { name = group.name }
         .onChange(of: group.name) { _, new in if !nameFocused { name = new } }
@@ -511,131 +415,59 @@ struct GroupManageRow: View {
         else if trimmed != group.name { onRename(trimmed) }
     }
 
-    private func iconButton(_ name: String, disabled: Bool = false,
-                            danger: Bool = false, action: @escaping () -> Void) -> some View {
+    private func iconButton(_ name: String, _ help: String, disabled: Bool = false,
+                            action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: name)
-                .font(.system(size: 11, weight: .semibold))
-                .foregroundStyle(disabled ? Theme.textSecondary.opacity(0.3)
-                                 : (danger ? Theme.warning : Theme.textSecondary))
+                .font(.system(size: 11, weight: .medium))
+                .foregroundStyle(.secondary)
+                .opacity(disabled ? 0.35 : 1)
                 .frame(width: 24, height: 22)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .disabled(disabled)
+        .help(help)
+        .accessibilityLabel(help)
     }
 }
 
 // MARK: - Sessions row
 
+/// An open pane. Observes it, so an agent changing state while the palette
+/// is open shows.
 struct SessionRowView: View {
     let row: CommandPalette.SessionRow
-    /// Color of the row's tab group, if any. Rendered as a thin
-    /// leading vertical bar so each row visually ties to its
-    /// section header — and the indicator is still visible even
-    /// when sections aren't shown.
+    /// The row's tab group, if any: the icon takes its colour.
     let groupColor: Color?
     let isFocused: Bool
 
-    @EnvironmentObject private var prefs: Preferences
-
     var body: some View {
-        HStack(alignment: .center, spacing: 10) {
-            // Group color bar at the leading edge. Width 2pt; full
-            // height of the row. When nil, take the same space with
-            // a transparent stand-in so rows align with/without one.
-            RoundedRectangle(cornerRadius: 1.5, style: .continuous)
-                .fill(groupColor ?? .clear)
-                .frame(width: 2.5, height: 26)
-                .opacity(isFocused ? 0.95 : 0.7)
-            // Leading icon — globe for SSH, folder for local cwd, with
-            // a soft halo when focused.
-            ZStack {
-                Circle()
-                    .fill(iconBg)
-                    .frame(width: 32, height: 32)
-                Image(systemName: leadingIcon)
-                    .font(.system(size: 14, weight: .semibold))
-                    .foregroundStyle(iconFg)
-            }
-            .scaleEffect(isFocused ? 1.06 : 1.0)
-            .shadow(color: isFocused ? Theme.accent.opacity(0.45) : .clear,
-                    radius: isFocused ? 8 : 0)
-
-            VStack(alignment: .leading, spacing: 2) {
-                HStack(spacing: 6) {
-                    Text(row.tabLabel)
-                        .font(Drop.display(15, .medium))
-                        .foregroundStyle(Theme.textPrimary)
-                        .lineLimit(1)
-                    if row.isCurrent {
-                        Text("here")
-                            .font(.system(size: 9, weight: .semibold, design: .rounded))
-                            .foregroundStyle(Theme.accent)
-                            .padding(.horizontal, 6).padding(.vertical, 1)
-                            .background(Capsule().fill(Theme.accent.opacity(0.18)))
-                    } else if row.isActive {
-                        Text("active")
-                            .font(.system(size: 9, weight: .medium, design: .rounded))
-                            .foregroundStyle(Theme.textSecondary)
-                            .padding(.horizontal, 6).padding(.vertical, 1)
-                            .background(Capsule().fill(Color.white.opacity(0.07)))
-                    }
-                }
-                HStack(spacing: 4) {
-                    if let host = row.remoteHost {
-                        Image(systemName: "network")
-                            .font(.system(size: 9))
-                        Text(host)
-                    } else {
-                        Image(systemName: "folder")
-                            .font(.system(size: 9))
-                        Text(row.dirLabel)
-                    }
-                }
-                .font(.system(size: 11, design: .rounded))
-                .foregroundStyle(Theme.textSecondary)
-                .lineLimit(1)
-            }
-
-            Spacer()
-
-            // Trailing locator chips: window/tab, then the pane number
-            // (its ⌥N index) shown as "pane N of M" when the tab is
-            // split, so it's clear these rows are individual panes
-            // inside a tab — grouping still operates on the whole tab.
-            HStack(spacing: 4) {
-                chip(row.session ?? "W\(row.windowIndex)")
-                chip("T\(row.tabIndex)")
-                chip(row.paneCount > 1
-                     ? "⌥\(row.paneIndex)·\(row.paneCount)"
-                     : "⌥\(row.paneIndex)")
+        PaletteLine(title: row.tabLabel, detail: row.remoteHost ?? row.dirLabel) {
+            PaletteSymbol(name: row.remoteHost != nil ? "network" : "macwindow")
+                .foregroundStyle(groupColor.map { AnyShapeStyle($0) } ?? AnyShapeStyle(.secondary))
+        } trailing: {
+            HStack(spacing: 12) {
+                if let pane = row.pane { LiveAgentState(pane: pane) }
+                Text(row.isCurrent ? "This pane" : row.place)
             }
         }
         .paletteRow(isFocused: isFocused)
     }
 
-    private var leadingIcon: String {
-        row.remoteHost != nil ? "globe" : "folder.fill"
+    private struct LiveAgentState: View {
+        @ObservedObject var pane: Pane
+        var body: some View { PaletteAgentState(phase: pane.agent.phase) }
     }
+}
 
-    private var iconBg: Color {
-        isFocused
-            ? Theme.accent.opacity(0.22)
-            : Color.white.opacity(0.06)
-    }
-
-    private var iconFg: Color {
-        isFocused ? Theme.accent : Theme.textSecondary
-    }
-
-    @ViewBuilder
-    private func chip(_ s: String) -> some View {
-        Text(s)
-            .font(Drop.mono(9.5, .medium))
-            .foregroundStyle(Theme.textSecondary)
-            .padding(.horizontal, 6).padding(.vertical, 2.5)
-            .background(Capsule().fill(Theme.stroke))
+extension CommandPalette.SessionRow {
+    /// Where the pane is, leaving out what goes without saying.
+    var place: String {
+        [session ?? (windowIndex > 1 ? "Window \(windowIndex)" : nil),
+         "Tab \(tabIndex)",
+         paneCount > 1 ? "Pane \(paneIndex) of \(paneCount)" : nil]
+            .compactMap { $0 }.joined(separator: " · ")
     }
 }
 
@@ -649,102 +481,16 @@ struct PaletteAgentRow: View {
     let row: CommandPalette.SessionRow
     let isFocused: Bool
 
-    @EnvironmentObject private var prefs: Preferences
-
     var body: some View {
-        let status = pane.agent
-        let accent = status.tool.glowColor
-        HStack(alignment: .center, spacing: 10) {
-            // Agent mark in a tinted halo; the halo carries the
-            // per-tool accent so the list scans by color.
-            ZStack {
-                Circle()
-                    .fill(accent.opacity(isFocused ? 0.26 : 0.14))
-                    .frame(width: 32, height: 32)
-                Image(systemName: status.tool.fallbackSymbol)
-                    .font(.system(size: 14, weight: .semibold))
-                    .foregroundStyle(accent)
-            }
-            .scaleEffect(isFocused ? 1.06 : 1.0)
-            .shadow(color: isFocused ? accent.opacity(0.45) : .clear,
-                    radius: isFocused ? 8 : 0)
-
-            VStack(alignment: .leading, spacing: 2) {
-                Text(status.label)
-                    .font(Drop.display(15, .medium))
-                    .foregroundStyle(Theme.textPrimary)
-                    .lineLimit(1)
-                HStack(spacing: 4) {
-                    Text(row.tabLabel)
-                    Text("·")
-                    if let host = row.remoteHost {
-                        Image(systemName: "network").font(.system(size: 9))
-                        Text(host)
-                    } else {
-                        Text(row.dirLabel)
-                    }
-                }
-                .font(.system(size: 11, design: .rounded))
-                .foregroundStyle(Theme.textSecondary)
-                .lineLimit(1)
-            }
-
-            Spacer()
-
-            phaseBadge(status.phase, accent: accent)
-
-            HStack(spacing: 4) {
-                chip(row.session ?? "W\(row.windowIndex)")
-                chip("T\(row.tabIndex)")
-                chip(row.paneCount > 1
-                     ? "⌥\(row.paneIndex)·\(row.paneCount)"
-                     : "⌥\(row.paneIndex)")
+        PaletteLine(title: pane.agent.label,
+                    detail: "\(row.tabLabel) · \(row.remoteHost ?? row.dirLabel)") {
+            AgentMark(tool: pane.agent.tool, size: 16)
+        } trailing: {
+            HStack(spacing: 12) {
+                PaletteAgentState(phase: pane.agent.phase)
+                Text(row.place)
             }
         }
         .paletteRow(isFocused: isFocused)
     }
-
-    @ViewBuilder
-    private func phaseBadge(_ phase: AgentStatus.Phase, accent: Color) -> some View {
-        switch phase {
-        case .attention:
-            Text("needs you")
-                .font(.system(size: 9, weight: .semibold, design: .rounded))
-                .foregroundStyle(accent)
-                .padding(.horizontal, 6).padding(.vertical, 2)
-                .background(Capsule().fill(accent.opacity(0.18)))
-        case .working:
-            Text("thinking")
-                .font(.system(size: 9, weight: .medium, design: .rounded))
-                .foregroundStyle(Theme.textSecondary)
-                .padding(.horizontal, 6).padding(.vertical, 2)
-                .background(Capsule().fill(Color.white.opacity(0.07)))
-        case .ready:
-            Text("ready")
-                .font(.system(size: 9, weight: .medium, design: .rounded))
-                .foregroundStyle(Theme.textSecondary)
-                .padding(.horizontal, 6).padding(.vertical, 2)
-                .background(Capsule().fill(Color.white.opacity(0.07)))
-        case .interrupted:
-            Text("interrupted")
-                .font(.system(size: 9, weight: .medium, design: .rounded))
-                .foregroundStyle(Theme.textSecondary)
-                .padding(.horizontal, 6).padding(.vertical, 2)
-                .background(Capsule().fill(Color.white.opacity(0.07)))
-        case .idle:
-            EmptyView()
-        }
-    }
-
-    @ViewBuilder
-    private func chip(_ s: String) -> some View {
-        Text(s)
-            .font(Drop.mono(9.5, .medium))
-            .foregroundStyle(Theme.textSecondary)
-            .padding(.horizontal, 6).padding(.vertical, 2.5)
-            .background(Capsule().fill(Theme.stroke))
-    }
 }
-
-// MARK: - Note editor (note-edit mode)
-

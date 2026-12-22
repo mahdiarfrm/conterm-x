@@ -5,24 +5,23 @@ import SwiftUI
 /// its output when opened. Calls in flight sit on top and keep counting;
 /// the rest are newest first.
 ///
-/// Built from the `Drop` kit: a masthead naming the working directory, a
-/// row of kind filters, then the calls in one well. Colour is reserved for
-/// state — a call in flight and a failed one; a clean finish stays quiet.
+/// Colour is for state: a call in flight and a failed one. A clean finish
+/// stays quiet.
 struct AgentToolOverlay: View {
     @EnvironmentObject var state: AppState
     let target: AppState.AgentToolsTarget
 
     var body: some View {
-        BriefingCard(width: 720) {
+        BriefingCard(width: 660) {
             if let pane = state.pane(id: target.paneID) {
                 AgentToolPanel(pane: pane, focus: target.runID)
             } else {
                 VStack(spacing: 0) {
-                    DropHeader(eyebrow: "History", title: "Pane closed",
-                               onClose: { state.closeAgentTools() }) {
-                        DropContext("Its record went with it.")
+                    DropHeader(title: "Agent Tools", onClose: { state.closeAgentTools() }) {
+                        EmptyView()
                     }
-                    DropStatement(symbol: "rectangle.slash", title: "That pane is gone")
+                    DropStatement(symbol: "macwindow", title: "That pane is closed",
+                                  message: "Its record went with it.")
                 }
             }
         }
@@ -59,7 +58,7 @@ private struct AgentToolPanel: View {
     var body: some View {
         VStack(spacing: 0) {
             header
-            if kinds.count > 1 { filters.rollUp(delay: 0.12) }
+            if kinds.count > 1 { filters }
             content
         }
         .onAppear {
@@ -77,9 +76,8 @@ private struct AgentToolPanel: View {
 
     private var header: some View {
         let running = pane.toolRuns.filter(\.isRunning).count
-        return DropHeader(eyebrow: "History",
-                          title: friendlyDirLabel(for: pane.cwd),
-                          gem: running > 0 ? Drop.good : nil,
+        return DropHeader(title: friendlyDirLabel(for: pane.cwd),
+                          gem: running > 0 ? .blue : nil,
                           gemHelp: running == 1 ? "1 call running" : "\(running) calls running",
                           onClose: { state.closeAgentTools() }) {
             HStack(spacing: 7) {
@@ -88,7 +86,7 @@ private struct AgentToolPanel: View {
                     Image(nsImage: img)
                         .resizable().interpolation(.high).aspectRatio(contentMode: .fit)
                         .frame(width: 13, height: 13)
-                        .foregroundStyle(Theme.textSecondary)
+                        .foregroundStyle(Color.secondary)
                 }
                 DropContext(subtitle(running: running))
             }
@@ -108,22 +106,20 @@ private struct AgentToolPanel: View {
 
     private var filters: some View {
         ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 7) {
+            HStack(spacing: 4) {
                 chip("All", nil, pane.toolRuns.count)
                 ForEach(kinds, id: \.kind) { entry in
                     chip(entry.kind.displayName, entry.kind, entry.count)
                 }
             }
-            .padding(.horizontal, Drop.inset)
-            // Room for the selected chip's stroke inside the scroll clip.
-            .padding(.vertical, 2)
+            .padding(.horizontal, Drop.inset - 4)
         }
-        .padding(.bottom, 18)
+        .padding(.bottom, 12)
     }
 
     private func chip(_ title: String, _ kind: AgentToolKind?, _ count: Int) -> some View {
         DropFilterChip(title: title, count: count, selected: filter == kind) {
-            withAnimation(Theme.Spring.snappy) { filter = kind }
+            filter = kind
         }
     }
 
@@ -138,18 +134,13 @@ private struct AgentToolPanel: View {
             } else {
                 DropBody(maxHeight: 540) {
                     DropWell {
-                        ForEach(Array(runs.enumerated()), id: \.element.id) { i, run in
-                            row(run, index: i)
-                        }
+                        ForEach(runs) { row($0) }
                     }
                 }
             }
         }
-        // A filter is a different list, not an edit of this one: the rows
-        // leave together and the new set surfaces in order.
+        // A filter is a different list, back at its top.
         .id(filter)
-        .transition(.liquidSwap)
-        .animation(.spring(response: 0.5, dampingFraction: 0.82), value: filter)
     }
 
     private func toggle(_ run: AgentToolRun) {
@@ -158,35 +149,35 @@ private struct AgentToolPanel: View {
         }
     }
 
-    private func row(_ run: AgentToolRun, index: Int) -> some View {
+    private func row(_ run: AgentToolRun) -> some View {
         let isOpen = expanded.contains(run.id)
         let isHover = hovered == run.id
         return VStack(alignment: .leading, spacing: 10) {
             Button { toggle(run) } label: {
-                HStack(alignment: .top, spacing: 14) {
+                HStack(alignment: .top, spacing: 12) {
                     AgentToolGlyph(kind: run.kind,
-                                   color: Theme.textPrimary.opacity(run.isRunning || isOpen ? 1 : 0.8),
+                                   color: Color.primary.opacity(run.isRunning || isOpen ? 1 : 0.8),
                                    size: 20)
                         .frame(width: 24, height: 24)
                         .padding(.top, 1)
-                    VStack(alignment: .leading, spacing: 5) {
+                    VStack(alignment: .leading, spacing: 3) {
                         HStack(spacing: 8) {
                             Text(run.kind.displayName)
-                                .font(Drop.display(13))
-                                .foregroundStyle(Theme.textPrimary)
+                                .font(Drop.display(13, .medium))
+                                .foregroundStyle(Color.primary)
                             Text(Self.relative.localizedString(for: run.startedAt, relativeTo: Date()))
-                                .font(Drop.mono(9.5))
-                                .foregroundStyle(Theme.textSecondary.opacity(0.8))
+                                .font(Drop.display(11, .regular))
+                                .foregroundStyle(Color.secondary)
                             Spacer(minLength: 4)
                             verdict(run)
                             Image(systemName: "chevron.right")
-                                .font(.system(size: 8, weight: .bold))
-                                .foregroundStyle(Theme.textSecondary.opacity(0.6))
+                                .font(.system(size: 10, weight: .semibold))
+                                .foregroundStyle(Color.secondary)
                                 .rotationEffect(.degrees(isOpen ? 90 : 0))
                         }
                         Text(run.command ?? run.kind.displayName)
                             .font(Drop.mono(11.5))
-                            .foregroundStyle(Theme.textPrimary.opacity(0.72))
+                            .foregroundStyle(Color.primary.opacity(0.72))
                             .lineLimit(isOpen ? 6 : 2)
                             .truncationMode(.tail)
                             .fixedSize(horizontal: false, vertical: true)
@@ -195,19 +186,14 @@ private struct AgentToolPanel: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            if isOpen { outputBox(run).transition(.liquidSwap) }
+            if isOpen { outputBox(run).transition(.opacity) }
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 11)
+        .padding(.horizontal, 10)
+        .padding(.vertical, 8)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(
-            RoundedRectangle(cornerRadius: 11, style: .continuous)
-                .fill(Theme.selectionFill.opacity(isOpen || isHover ? 1 : 0))
-        )
-        .offset(x: isHover && !isOpen ? 3 : 0)
+        .glassFill(false, hovering: isOpen || isHover,
+                   in: RoundedRectangle(cornerRadius: Drop.wellRadius - 4, style: .continuous))
         .onHover { hovered = $0 ? run.id : (hovered == run.id ? nil : hovered) }
-        .animation(.spring(response: 0.28, dampingFraction: 0.78), value: isHover)
-        .rollUp(delay: 0.12 + Double(min(index, 12)) * 0.035)
     }
 
     /// Elapsed while running, duration and outcome once done.
@@ -216,32 +202,26 @@ private struct AgentToolPanel: View {
         if run.isRunning {
             TimelineView(.periodic(from: .now, by: 1)) { tl in
                 HStack(spacing: 5) {
-                    Circle()
-                        .fill(Drop.good)
-                        .frame(width: 5, height: 5)
-                        .opacity(Int(tl.date.timeIntervalSinceReferenceDate) % 2 == 0 ? 1 : 0.35)
+                    DropGem(color: .blue)
                     Text(Self.duration(tl.date.timeIntervalSince(run.startedAt)))
-                        .font(Drop.mono(10, .medium))
-                        .foregroundStyle(Drop.good)
+                        .font(Drop.display(11, .medium))
+                        .monospacedDigit()
                 }
-                .padding(.horizontal, 9)
-                .padding(.vertical, 4)
-                .background(Capsule().fill(Drop.good.opacity(0.13)))
-                .overlay(Capsule().strokeBorder(Drop.good.opacity(0.22), lineWidth: 0.5))
             }
         } else {
             HStack(spacing: 7) {
                 if let d = run.duration {
                     Text(Self.duration(d))
-                        .font(Drop.mono(10, .medium))
-                        .foregroundStyle(Theme.textSecondary)
+                        .font(Drop.display(11, .regular))
+                        .monospacedDigit()
+                        .foregroundStyle(Color.secondary)
                 }
                 if run.failed {
-                    DropChip(text: "failed", symbol: "xmark", tint: Drop.bad)
+                    DropChip(text: "Failed", tint: Drop.bad)
                 } else {
                     Image(systemName: "checkmark")
-                        .font(.system(size: 9, weight: .bold))
-                        .foregroundStyle(Theme.textSecondary)
+                        .font(.system(size: 10, weight: .semibold))
+                        .foregroundStyle(Color.secondary)
                 }
             }
         }
@@ -261,20 +241,16 @@ private struct AgentToolPanel: View {
         }
         return ScrollView {
             Text(text)
-                .font(Drop.mono(10.5))
+                .font(Drop.mono(11))
                 .lineSpacing(2)
-                .foregroundStyle(dim ? Theme.textSecondary : Theme.textPrimary.opacity(0.88))
+                .foregroundStyle(dim ? Color.secondary : Color.primary.opacity(0.88))
                 .textSelection(.enabled)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(12)
         }
         .frame(maxHeight: 190)
-        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Theme.recessedWash))
-        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .strokeBorder(run.failed ? AnyShapeStyle(Drop.bad.opacity(0.35))
-                                             : AnyShapeStyle(Theme.stroke),
-                                  lineWidth: 0.5))
-        .padding(.leading, 38)
+        .dropWell(8)
+        .padding(.leading, 36)
     }
 
     private static func duration(_ s: TimeInterval) -> String {

@@ -88,11 +88,16 @@ final class DetachedSessions: ObservableObject {
     }
 
     /// "3 tabs · 5 shells", or what is left of it.
-    static func summary(_ s: Cx.SessionInfo) -> String {
+    static func size(_ s: Cx.SessionInfo) -> String {
         let live = s.live ?? 0
         let shells = live == 0 ? "not running"
             : live < s.panes.count ? "\(live) of \(s.panes.count) shells running"
             : live == 1 ? "1 shell" : "\(live) shells"
+        return [s.tabs > 1 ? "\(s.tabs) tabs" : nil, shells].compactMap { $0 }.joined(separator: " · ")
+    }
+
+    /// Its size, led by the agent in it.
+    static func summary(_ s: Cx.SessionInfo) -> String {
         let agent = s.agent.map { a in
             let name = AgentTool(rawValue: a.tool)?.displayName ?? AgentTool.generic.displayName
             switch a.phase {
@@ -101,6 +106,6 @@ final class DetachedSessions: ObservableObject {
             case .ready: return "\(name) is ready"
             }
         }
-        return [agent, s.tabs > 1 ? "\(s.tabs) tabs" : nil, shells, s.host.map { "on \($0)" }].compactMap { $0 }.joined(separator: " · ")
+        return [agent, size(s), s.host.map { "on \($0)" }].compactMap { $0 }.joined(separator: " · ")
     }
 }

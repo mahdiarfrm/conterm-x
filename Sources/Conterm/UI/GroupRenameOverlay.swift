@@ -1,9 +1,7 @@
 import AppKit
 import SwiftUI
 
-/// Tab-group editor as a small `DropSurface` panel: name, color, delete.
-/// Mirrors `RenameOverlay` (same proven focus path) but targets
-/// `TabGroupStore` instead of a `Tab`.
+/// Tab-group editor: name, color, delete.
 struct GroupRenameOverlay: View {
     @EnvironmentObject var state: AppState
     @EnvironmentObject var tabGroups: TabGroupStore
@@ -11,7 +9,6 @@ struct GroupRenameOverlay: View {
 
     @State private var name: String
     @State private var colorKey: String
-    @FocusState private var focused: Bool
 
     init(groupID: UUID) {
         self.groupID = groupID
@@ -22,73 +19,43 @@ struct GroupRenameOverlay: View {
         _colorKey = State(initialValue: g?.colorKey ?? TabGroup.colorKeys[0])
     }
 
-    /// Scene dim the presenter lays under this panel.
-    static let dim: Double = 0.28
-
     var body: some View {
-        DropSurface(cornerRadius: 28, bevel: 14, sceneDim: Float(Self.dim),
-                    formDelay: 0.08) {
-            VStack(alignment: .leading, spacing: 16) {
-                header
-                DropNameField(placeholder: "Group name", text: $name, focused: $focused,
+        PromptPanel(title: "Edit Group") {
+            VStack(alignment: .leading, spacing: 14) {
+                DropNameField(placeholder: "Name", text: $name,
                               onSubmit: commit,
                               onExit: { state.cancelRenameGroup() })
                 colorPicker
-                actions
             }
-            .padding(24)
-            .frame(width: 460)
-        }
-        .onAppear {
-            DispatchQueue.main.async { focused = true }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) {
-                focused = true
-            }
+        } buttons: {
+            DropButton(title: "Delete", tint: Drop.bad, fills: true, action: deleteGroup)
+            DropButton(title: "Cancel", fills: true) { state.cancelRenameGroup() }
+            DropButton(title: "Save", prominent: true, fills: true, action: commit)
         }
         .onChange(of: colorKey) { _, key in
             tabGroups.setColor(groupID, key: key)
         }
     }
 
-    private var header: some View {
-        HStack(spacing: 8) {
-            DropEyebrow("Edit group", tint: TabGroup.color(forKey: colorKey))
-                .animation(Theme.Spring.snappy, value: colorKey)
-            Spacer()
-            DropIconButton(symbol: "xmark", help: "Cancel (esc)") {
-                state.cancelRenameGroup()
-            }
-        }
-    }
-
     private var colorPicker: some View {
-        HStack(spacing: 10) {
+        HStack(spacing: 0) {
             ForEach(TabGroup.colorKeys, id: \.self) { key in
                 let isSel = key == colorKey
-                Button {
-                    colorKey = key
-                } label: {
+                Button { colorKey = key } label: {
                     Circle()
                         .fill(TabGroup.color(forKey: key))
                         .frame(width: 18, height: 18)
                         .padding(4)
                         .overlay(Circle().strokeBorder(
-                            Theme.textPrimary.opacity(isSel ? 0.85 : 0), lineWidth: 1.5))
+                            Color.primary.opacity(isSel ? 0.7 : 0), lineWidth: 2))
                         .contentShape(Circle())
                 }
                 .buttonStyle(.plain)
-                .animation(Theme.Spring.snappy, value: isSel)
+                .help(key.capitalized)
+                .accessibilityLabel(key.capitalized)
+                .accessibilityAddTraits(isSel ? .isSelected : [])
+                .frame(maxWidth: .infinity)
             }
-        }
-    }
-
-    private var actions: some View {
-        HStack(spacing: 8) {
-            DropButton(title: "Delete group", symbol: "trash", tint: Drop.bad,
-                       action: deleteGroup)
-            Spacer()
-            DropButton(title: "Cancel") { state.cancelRenameGroup() }
-            DropButton(title: "Save", prominent: true, action: commit)
         }
     }
 
