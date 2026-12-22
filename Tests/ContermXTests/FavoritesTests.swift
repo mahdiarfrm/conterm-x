@@ -1,6 +1,6 @@
 import Testing
 import Foundation
-@testable import Conterm
+@testable import ContermX
 
 /// The Favorites list and the Run in All Terminals rules. Each store test
 /// uses its own UserDefaults suite, so nothing touches the app's defaults.

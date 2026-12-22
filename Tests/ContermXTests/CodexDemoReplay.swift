@@ -1,6 +1,6 @@
 import Foundation
 import Testing
-@testable import Conterm
+@testable import ContermX
 
 /// Replays a captured hook stream through the pane's own handling and
 /// prints what the chrome would show at each step.

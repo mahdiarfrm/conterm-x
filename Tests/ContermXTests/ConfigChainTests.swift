@@ -1,7 +1,7 @@
 import Testing
 import Foundation
 import GhosttyKit
-@testable import Conterm
+@testable import ContermX
 
 /// The libghostty config chain: later files win, and the generated
 /// lastword block both parses clean and carries the correctness

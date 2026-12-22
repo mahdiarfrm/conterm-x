@@ -1,5 +1,5 @@
 import Testing
-@testable import Conterm
+@testable import ContermX
 
 /// The welcome's rules: which config answers fit what's on disk and
 /// how a run moves.

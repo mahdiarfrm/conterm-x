@@ -1,7 +1,7 @@
 import Foundation
 import GhosttyKit
 import Testing
-@testable import Conterm
+@testable import ContermX
 
 /// Follow-system mode rewrites the managed block with one slot's colors;
 /// `slotToApply` decides which slot, or whether to leave the block alone.

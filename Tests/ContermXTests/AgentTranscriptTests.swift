@@ -1,6 +1,6 @@
 import Testing
 import Foundation
-@testable import Conterm
+@testable import ContermX
 
 /// AgentTranscriptStore's incremental JSONL parsing: per-message token
 /// dedupe, the append/offset logic, task + shell-feed extraction, and

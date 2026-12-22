@@ -1,6 +1,6 @@
 import Testing
 import Foundation
-@testable import Conterm
+@testable import ContermX
 
 /// The pieces session restore leans on: the hook's per-pane agent record,
 /// the restore handoff a shell and the app race to claim, and the write

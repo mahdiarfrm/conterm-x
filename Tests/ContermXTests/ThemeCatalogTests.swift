@@ -1,6 +1,6 @@
 import Testing
 import Foundation
-@testable import Conterm
+@testable import ContermX
 
 /// Theme-id validation used when restoring a per-window theme: an id
 /// whose theme file is gone must not survive as a picker selection.

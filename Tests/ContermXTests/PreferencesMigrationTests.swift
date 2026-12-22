@@ -1,6 +1,6 @@
 import Testing
 import Foundation
-@testable import Conterm
+@testable import ContermX
 
 /// Preferences' load-time migrations and repairs: the solidGlass →
 /// glassMode migration, the palette-order splice for late-added

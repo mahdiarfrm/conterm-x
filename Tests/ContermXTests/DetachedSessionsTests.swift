@@ -1,7 +1,7 @@
 import CxCore
 import Foundation
 import Testing
-@testable import Conterm
+@testable import ContermX
 
 @MainActor
 @Suite struct DetachedSessionsTests {

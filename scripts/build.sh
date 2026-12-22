@@ -15,7 +15,7 @@ echo "==> swift build -c $CONFIG (arm64)"
 swift build -c "$CONFIG" --arch arm64
 
 BIN_PATH=$(swift build -c "$CONFIG" --arch arm64 --show-bin-path)
-EXE="$BIN_PATH/Conterm"
+EXE="$BIN_PATH/ContermX"
 
 if [[ ! -x "$EXE" ]]; then
     echo "Build did not produce $EXE" >&2
@@ -114,12 +114,12 @@ fi
 
 # Bundle app resources FLAT into Contents/Resources/ so they load via
 # Bundle.main with a plain path lookup. We deliberately do NOT rely on
-# SwiftPM's Conterm_Conterm.bundle + Bundle.module at runtime: that
+# SwiftPM's ContermX_ContermX.bundle + Bundle.module at runtime: that
 # accessor fatalError()s if it can't resolve the nested bundle, which
 # crashed the app on AirDropped / quarantined / translocated copies
 # (the nested bundle isn't reliably resolvable there). A flat copy +
 # nil-safe Bundle.main lookup degrades gracefully instead of crashing.
-for res in Sources/Conterm/Resources/*; do
+for res in Sources/ContermX/Resources/*; do
     [[ -e "$res" ]] || continue
     cp -R "$res" "$APP/Contents/Resources/"
 done
@@ -153,10 +153,10 @@ xattr -cr "$APP"
 # PROFILE=1: grant the task port so Instruments / xctrace can attach
 # and sample (hardened runtime denies it otherwise). Never ship a
 # profile build — debugger access to the process is a security hole.
-ENTITLEMENTS=Resources/Conterm.entitlements
+ENTITLEMENTS=Resources/ContermX.entitlements
 if [[ "${PROFILE:-0}" == "1" ]]; then
     ENTITLEMENTS=$(mktemp -t conterm-profile-entitlements)
-    plutil -convert xml1 -o "$ENTITLEMENTS" Resources/Conterm.entitlements
+    plutil -convert xml1 -o "$ENTITLEMENTS" Resources/ContermX.entitlements
     plutil -insert 'com\.apple\.security\.get-task-allow' -bool true "$ENTITLEMENTS"
     echo "PROFILE build: get-task-allow granted (Instruments can attach)"
 fi

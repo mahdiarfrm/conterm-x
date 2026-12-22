@@ -12,9 +12,9 @@ let terminal: [Target.Dependency] = ["GhosttyVTLib"]
 let serverLibraries: [LinkerSetting] = [.linkedLibrary("c++")]
 let appTargets: [Target] = [
     .executableTarget(
-        name: "Conterm",
+        name: "ContermX",
         dependencies: ["GhosttyKit", "CatchNSException", "CxCore"],
-        path: "Sources/Conterm",
+        path: "Sources/ContermX",
         resources: [
             .process("Resources"),
         ],
@@ -46,15 +46,15 @@ let appTargets: [Target] = [
         path: "GhosttyVTLib.xcframework"
     ),
     .testTarget(
-        name: "ContermTests",
-        dependencies: ["Conterm", "GhosttyKit"],
-        path: "Tests/ContermTests"
+        name: "ContermXTests",
+        dependencies: ["ContermX", "GhosttyKit"],
+        path: "Tests/ContermXTests"
     ),
 ]
 #endif
 
 let package = Package(
-    name: "Conterm",
+    name: "ContermX",
     platforms: [
         .macOS(.v14),
     ],

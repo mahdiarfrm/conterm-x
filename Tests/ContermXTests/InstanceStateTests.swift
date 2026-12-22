@@ -1,6 +1,6 @@
 import Foundation
 import Testing
-@testable import Conterm
+@testable import ContermX
 
 /// Which state home an instance resolves to, and the session lock that
 /// stops a second instance writing over the first one's windows.

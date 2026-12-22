@@ -299,7 +299,7 @@ struct CommandRow: View {
     ///
     /// IMPORTANT: this must not touch SwiftPM's `Bundle.module`. That
     /// accessor `fatalError()`s when it can't resolve the generated
-    /// `Conterm_Conterm.bundle`, which is exactly what happens on
+    /// `ContermX_ContermX.bundle`, which is exactly what happens on
     /// AirDropped / quarantined / translocated copies — it crashed the
     /// whole app the instant ⌘K rendered this row. We only ever read
     /// the flat copy in `Bundle.main` (Contents/Resources/<name>.png).

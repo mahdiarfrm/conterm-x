@@ -1,6 +1,6 @@
 import Testing
 import Foundation
-@testable import Conterm
+@testable import ContermX
 
 /// Structural behavior of the pane tree: split, close, focus, snapshot
 /// round-trips. Pure model layer — no surfaces are created; sound

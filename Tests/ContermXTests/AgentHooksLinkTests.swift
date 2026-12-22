@@ -1,6 +1,6 @@
 import Foundation
 import Testing
-@testable import Conterm
+@testable import ContermX
 
 /// Settings files kept in a dotfiles checkout are symlinks; hook writes
 /// land in the link's target so the link survives.

@@ -1,5 +1,5 @@
 import Testing
-@testable import Conterm
+@testable import ContermX
 
 @MainActor
 struct SettingsEntryTests {

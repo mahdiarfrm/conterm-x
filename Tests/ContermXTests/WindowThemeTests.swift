@@ -1,6 +1,6 @@
 import Testing
 import Foundation
-@testable import Conterm
+@testable import ContermX
 
 /// Per-window theme state transitions on AppState. No surfaces are
 /// created (ghostty is nil; the setters still update state), so the

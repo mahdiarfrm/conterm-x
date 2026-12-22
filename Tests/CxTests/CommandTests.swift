@@ -143,6 +143,15 @@ import Testing
         #expect(try String(contentsOfFile: file, encoding: .utf8) == "mine")
     }
 
+    /// A shell with much to load gets its command once it is ready for it.
+    @Test func runWaitsForASlowShell() throws {
+        let h = try Harness()
+        // Within the shell: a program it runs would show as busy.
+        try "zmodload zsh/zselect; zselect -t 400\n".write(toFile: h.dir.path + "/.zshrc", atomically: true, encoding: .utf8)
+        let r = try h.cx(["run", h.start().pane, "echo ready; false"])
+        #expect(r.out == "ready" && r.code == 1)
+    }
+
     @Test func splitStartsInItsNeighboursFolder() throws {
         let h = try Harness(), p = try h.start().pane
         try FileManager.default.createDirectory(atPath: h.dir.path + "/a b%20c", withIntermediateDirectories: true)

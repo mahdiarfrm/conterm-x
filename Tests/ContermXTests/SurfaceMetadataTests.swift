@@ -1,6 +1,6 @@
 import Testing
 import Foundation
-@testable import Conterm
+@testable import ContermX
 
 /// The pure OSC-title / pwd parsing helpers that feed pane title bars
 /// and SSH detection.

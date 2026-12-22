@@ -1,6 +1,6 @@
 import Foundation
 import Testing
-@testable import Conterm
+@testable import ContermX
 
 /// WorktreeWatch's git parsers. The three formats it reads are all
 /// delimiter games — NUL-separated status records, tab-separated numstat,

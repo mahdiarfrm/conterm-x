@@ -42,6 +42,12 @@ final class Pane {
         let shell = env["SHELL"].flatMap { access($0, X_OK) == 0 ? $0 : nil } ?? login
         let name = (shell as NSString).lastPathComponent
         let full = Self.environment(env, id: id, shell: shell, home: home)
+        announces = switch name {
+        case "zsh": full["ZDOTDIR"]?.hasSuffix("/shell-integration/zsh") == true
+        case "bash": full["GHOSTTY_BASH_INJECT"] != nil
+        case "fish": full["GHOSTTY_SHELL_INTEGRATION_XDG_DIR"] != nil
+        default: false
+        }
         // A leading dash is how a shell learns it is a login shell.
         pid = withCStrings(["-" + name] + (full["GHOSTTY_BASH_INJECT"] == nil ? [] : ["--posix"])) { argv in
             withCStrings(full.map { "\($0)=\($1)" }) { envp in
@@ -212,12 +218,16 @@ final class Pane {
     var running: Bool { activity.running(foreground: foreground) }
 
     /// Types a command as soon as the shell is ready for one: at its first
-    /// prompt, or after a moment for a shell that doesn't announce it.
+    /// prompt, or after a moment for a shell that doesn't announce it. One set
+    /// up to announce it may have much to load first.
     func typeWhenReady(_ command: String) {
         pendingCommand = command
-        if activity.atInput || created.timeIntervalSinceNow < -2 { return typePending() }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in self?.typePending() }
+        let left = created.timeIntervalSinceNow + (announces && !activity.reports ? 15 : 2)
+        if activity.atInput || left <= 0 { return typePending() }
+        DispatchQueue.main.asyncAfter(deadline: .now() + left) { [weak self] in self?.typePending() }
     }
+    /// Started with the script that marks prompts and commands.
+    private let announces: Bool
     private(set) var pendingCommand: String?
     private func typePending() {
         guard let c = pendingCommand, pid > 0 else { return }

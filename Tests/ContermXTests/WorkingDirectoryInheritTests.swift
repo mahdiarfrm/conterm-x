@@ -1,7 +1,7 @@
 import Testing
 import Foundation
 import GhosttyKit
-@testable import Conterm
+@testable import ContermX
 
 /// The `*-inherit-working-directory` keys. Conterm X reads them out of the
 /// resolved config to decide whether to hand a new surface a cwd of its

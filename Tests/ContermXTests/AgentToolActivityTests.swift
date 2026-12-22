@@ -1,6 +1,6 @@
 import Foundation
 import Testing
-@testable import Conterm
+@testable import ContermX
 
 /// Tool-call classification, the hook's wire format, and the pane's run
 /// list — the pieces between a Claude hook firing and a bubble appearing.

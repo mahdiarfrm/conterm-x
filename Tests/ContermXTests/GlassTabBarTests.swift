@@ -1,7 +1,7 @@
 import AppKit
 import SwiftUI
 import Testing
-@testable import Conterm
+@testable import ContermX
 
 /// The bar in a window of its own, off screen, given real mouse events.
 @MainActor

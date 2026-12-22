@@ -1,6 +1,6 @@
 import Foundation
 import Testing
-@testable import Conterm
+@testable import ContermX
 
 /// Pulling ssh targets out of a shell history. Every miss here is a machine you
 /// cannot find by name, with nothing to tell you it was left out.

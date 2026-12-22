@@ -1,6 +1,6 @@
 import Testing
 import Foundation
-@testable import Conterm
+@testable import ContermX
 
 /// File-layer behavior of SessionStore: write/load round-trip, legacy
 /// session-file decode, and the guards around missing/corrupt/empty
