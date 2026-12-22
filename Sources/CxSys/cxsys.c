@@ -1,3 +1,4 @@
+#define _GNU_SOURCE
 #include "cxsys.h"
 #include <errno.h>
 #include <fcntl.h>
@@ -7,7 +8,66 @@
 #include <sys/socket.h>
 #include <termios.h>
 #include <unistd.h>
+#ifdef __APPLE__
 #include <util.h>
+#else
+#include <pty.h>
+#include <sys/syscall.h>
+#endif
+
+#ifdef __APPLE__
+#define CX_CLOEXEC_DEFAULT POSIX_SPAWN_CLOEXEC_DEFAULT
+static void cloexec_all(void) {}
+#else
+// Linux can't have posix_spawn close what it isn't told about, so everything
+// but the std streams is marked beforehand.
+#define CX_CLOEXEC_DEFAULT 0
+#ifndef SYS_close_range
+#define SYS_close_range 436
+#endif
+#ifndef CLOSE_RANGE_CLOEXEC
+#define CLOSE_RANGE_CLOEXEC (1U << 2)
+#endif
+static void cloexec_all(void) {
+    if (syscall(SYS_close_range, 3, ~0U, CLOSE_RANGE_CLOEXEC) == 0) return;
+    // Before Linux 5.11.
+    int max_fd = getdtablesize();
+    if (max_fd > 65536) max_fd = 65536;
+    for (int i = 3; i < max_fd; i++) fcntl(i, F_SETFD, FD_CLOEXEC);
+}
+#endif
+
+int cx_socket(void) {
+    int fd = socket(AF_UNIX, SOCK_STREAM, 0);
+    if (fd < 0) return -1;
+    fcntl(fd, F_SETFD, FD_CLOEXEC);
+    cx_no_sigpipe(fd);
+    return fd;
+}
+
+void cx_no_sigpipe(int fd) {
+#ifdef __APPLE__
+    int on = 1;
+    setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &on, sizeof on);
+#else
+    // Not to be had for one socket there.
+    (void)fd;
+    signal(SIGPIPE, SIG_IGN);
+#endif
+}
+
+int cx_peer_uid(int fd, uid_t *uid) {
+#ifdef __APPLE__
+    gid_t gid;
+    return getpeereid(fd, uid, &gid);
+#else
+    struct ucred c;
+    socklen_t n = sizeof c;
+    if (getsockopt(fd, SOL_SOCKET, SO_PEERCRED, &c, &n) != 0) return -1;
+    *uid = c.uid;
+    return 0;
+#endif
+}
 
 pid_t cx_spawn_pty(const char *path, char *const argv[], char *const envp[],
                    const char *cwd, const char *fallback_cwd,
@@ -16,6 +76,7 @@ pid_t cx_spawn_pty(const char *path, char *const argv[], char *const envp[],
     struct winsize ws = {.ws_row = rows, .ws_col = cols, .ws_xpixel = xpix, .ws_ypixel = ypix};
     int max_fd = getdtablesize();
     if (max_fd > 4096) max_fd = 4096;
+    cloexec_all();
     int fd = -1;
     pid_t pid = forkpty(&fd, NULL, NULL, &ws);
     if (pid < 0) return -1;
@@ -71,7 +132,8 @@ int cx_spawn_detached(const char *path, char *const argv[], char *const envp[],
     posix_spawnattr_setsigmask(&at, &none);
     posix_spawnattr_setsigdefault(&at, &all);
     posix_spawnattr_setflags(&at, POSIX_SPAWN_SETSID | POSIX_SPAWN_SETSIGMASK |
-                                  POSIX_SPAWN_SETSIGDEF | POSIX_SPAWN_CLOEXEC_DEFAULT);
+                                  POSIX_SPAWN_SETSIGDEF | CX_CLOEXEC_DEFAULT);
+    cloexec_all();
     pid_t pid;
     int rc = posix_spawn(&pid, path, &fa, &at, argv, envp);
     posix_spawn_file_actions_destroy(&fa);
@@ -98,7 +160,8 @@ pid_t cx_spawn_piped(const char *path, char *const argv[], char *const envp[],
     sigfillset(&all);
     posix_spawnattr_setsigmask(&at, &none);
     posix_spawnattr_setsigdefault(&at, &all);
-    posix_spawnattr_setflags(&at, POSIX_SPAWN_SETSIGMASK | POSIX_SPAWN_SETSIGDEF | POSIX_SPAWN_CLOEXEC_DEFAULT);
+    posix_spawnattr_setflags(&at, POSIX_SPAWN_SETSIGMASK | POSIX_SPAWN_SETSIGDEF | CX_CLOEXEC_DEFAULT);
+    cloexec_all();
     pid_t pid;
     int rc = posix_spawn(&pid, path, &fa, &at, argv, envp);
     posix_spawn_file_actions_destroy(&fa);
@@ -111,8 +174,7 @@ pid_t cx_spawn_piped(const char *path, char *const argv[], char *const envp[],
         errno = rc;
         return -1;
     }
-    int on = 1;
-    setsockopt(s[0], SOL_SOCKET, SO_NOSIGPIPE, &on, sizeof on);
+    cx_no_sigpipe(s[0]);
     *out_fd = s[0];
     if (err_fd) *err_fd = e[0];
     return pid;

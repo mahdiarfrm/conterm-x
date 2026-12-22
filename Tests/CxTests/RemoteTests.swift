@@ -1,5 +1,4 @@
 import CxCore
-import Darwin
 import Foundation
 import Testing
 
@@ -108,12 +107,34 @@ import Testing
         #expect(try t.here.cx(["-S", "box", "ls"], env: ["CX_SSH": missing]).code == 1)
     }
 
+    /// A stand-in that answers as a machine of the given kind would.
+    private func ask(_ says: String, status: Int = 0, _ args: String...) throws -> (out: String, code: Int32) {
+        let h = try Harness(), ssh = h.dir.path + "/ssh"
+        try "#!/bin/sh\necho Welcome\n\(says.isEmpty ? "" : "echo '\(says)'")\nexit \(status)\n".write(toFile: ssh, atomically: true, encoding: .utf8)
+        chmod(ssh, 0o755)
+        return try h.cx(["-S", "box"] + args, env: ["CX_SSH": ssh])
+    }
+
+    @Test func hostWithoutTheToolsIsToldHowToGetThem() throws {
+        let r = try ask("", status: 127, "ls")
+        #expect(r.code == 1 && r.out.hasSuffix("cx -S box install"), "\(r)")
+    }
+
+    @Test func installKnowsWhereItCanGo() throws {
+        #expect(try ask("cx-host Darwin arm64", "install").out.contains("install the Conterm X app there"))
+        #expect(try ask("cx-host FreeBSD amd64", "install").out.contains("does not support"))
+        #expect(try ask("cx-host Linux armv7l", "install").out.contains("armv7l"))
+        #expect(try ask("cx-host Linux x86_64", "install").out.contains("no build for x86_64 Linux"))
+        #expect(try ask("cx-host Linux x86_64", "install", "/no/such.tar.gz").code == 1)
+    }
+
     /// The `cx proxy` that is a child of this pair's stand-in, found by the
     /// socket in its environment.
     private func killProxy(of t: Pair) throws {
         let p = Process(), out = Pipe()
         p.executableURL = URL(fileURLWithPath: "/bin/ps")
-        p.arguments = ["-Ewwo", "pid=,command=", "-U", String(getuid())]
+        // Both print the environment after the command.
+        p.arguments = [CxTools.isMac ? "-Ewwo" : "ewwo", "pid=,command=", "-U", String(getuid())]
         p.standardOutput = out
         try p.run()
         let text = String(decoding: out.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
@@ -121,7 +142,7 @@ import Testing
         let mine = text.split(separator: "\n").filter { $0.contains("cx proxy") && $0.contains("CX_SOCKET=\(t.there.socket) ") || $0.contains("cx proxy") && $0.hasSuffix("CX_SOCKET=\(t.there.socket)") }
         let pids = mine.compactMap { pid_t($0.trimmingCharacters(in: .whitespaces).prefix { $0.isNumber }) }
         #expect(pids.count == 1)
-        for p in pids { Darwin.kill(p, SIGKILL) }
+        for p in pids { sysKill(p, SIGKILL) }
     }
 
     @Test func aMissingMachineIsTriedLessAndLess() {

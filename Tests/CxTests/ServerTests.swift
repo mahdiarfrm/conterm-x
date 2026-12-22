@@ -1,5 +1,4 @@
 import CxCore
-import Darwin
 import Foundation
 import Testing
 
@@ -21,7 +20,7 @@ import Testing
         }
         /// Ends the server as a restart of the Mac would and brings up another.
         func restart(_ how: Int32 = SIGTERM) throws {
-            Darwin.kill(process.processIdentifier, how); process.waitUntilExit()
+            sysKill(process.processIdentifier, how); process.waitUntilExit()
             process = Process()
             try start(idle: "60", finish: "0.1")
         }

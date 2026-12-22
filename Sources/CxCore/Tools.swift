@@ -3,6 +3,14 @@ import Foundation
 
 /// Where this copy of the tools is, and what came with it.
 public enum CxTools {
+    public static var isMac: Bool {
+        #if os(macOS)
+        true
+        #else
+        false
+        #endif
+    }
+
     /// The folder `cx` and `cxd` are in.
     public static let directory: String = {
         #if canImport(Darwin)

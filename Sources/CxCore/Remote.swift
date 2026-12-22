@@ -14,7 +14,7 @@ public enum CxRemote {
     static let command = """
     exec sh -c 'for c in "$HOME/.local/share/conterm-x/Helpers/cx" /Applications/ContermX.app/Contents/Helpers/cx \
     "$HOME/Applications/ContermX.app/Contents/Helpers/cx" cx; do \
-    p=$(command -v "$c") && exec "$p" proxy; done; echo "cx: Conterm X is not installed on this machine" >&2; exit 127'
+    p=$(command -v "$c") && exec "$p" proxy; done; exit 127'
     """
 
     public static func isValid(_ host: String) -> Bool {
@@ -51,8 +51,6 @@ public enum CxRemote {
             }
         }
         guard pid > 0 else { throw CxSocket.Failure("cannot run \(ssh): \(String(cString: strerror(errno)))") }
-        // It ends when the socket closes; someone has to collect it.
-        Thread.detachNewThread { var s: Int32 = 0; while waitpid(pid, &s, 0) < 0, errno == EINTR {} }
         defer { if errors >= 0 { close(errors) } }
 
         // A byte at a time, so nothing after the greeting is swallowed.
@@ -63,10 +61,17 @@ public enum CxRemote {
             if n < 0 && errno == EINTR { continue }
             guard n == 1 else { break }
             line.append(b)
-            if line.suffix(want.count) == want[...] { return fd }
+            if line.suffix(want.count) == want[...] {
+                // It ends when the socket closes; someone has to collect it.
+                Thread.detachNewThread { _ = collect(pid) }
+                return fd
+            }
             if line.count > 1 << 16 { line.removeFirst(1 << 15) }
         }
         close(fd)
+        if collect(pid) == 127 {
+            throw CxSocket.Failure("Conterm X is not installed on \(host); to install it: cx -S \(host) install")
+        }
         var said = ""
         if errors >= 0 {
             // The shared connection can hold this open, so only what is there.
@@ -84,6 +89,29 @@ public enum CxRemote {
     /// Seconds to wait before trying a machine again. Less and less often: a
     /// login that keeps being refused looks like an attack to the other side.
     public static func retryDelay(after failures: Int) -> Int { min(5 << min(max(failures - 3, 0), 5), 120) }
+
+    /// Runs a line of `sh` on `host` and returns what it printed. The line may
+    /// hold no single quote: it is quoted for whatever shell the user has there.
+    static func run(_ host: String, _ line: String, input: FileHandle = .nullDevice) throws -> String {
+        let p = Process(), out = Pipe()
+        p.executableURL = URL(fileURLWithPath: ssh)
+        p.arguments = arguments(host, unattended: false) + ["--", host, "exec sh -c '\(line)'"]
+        p.standardInput = input
+        p.standardOutput = out
+        do { try p.run() } catch { throw CxSocket.Failure("cannot run \(ssh): \(error.localizedDescription)") }
+        let said = out.fileHandleForReading.readDataToEndOfFile()
+        p.waitUntilExit()
+        // What went wrong is on stderr already.
+        guard p.terminationStatus == 0 else { throw CxSocket.Failure("nothing was installed on \(host)") }
+        return String(decoding: said, as: UTF8.self)
+    }
+
+    /// Waits for a child to end. Its exit status, or -1 for a signal.
+    private static func collect(_ pid: pid_t) -> Int32 {
+        var s: Int32 = 0
+        while waitpid(pid, &s, 0) < 0 { if errno != EINTR { return -1 } }
+        return s & 0x7f == 0 ? (s >> 8) & 0xff : -1
+    }
 
     /// `cx proxy`: joins stdin and stdout to this machine's server.
     public static func proxy(server: String) throws -> Never {

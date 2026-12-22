@@ -95,7 +95,12 @@ struct InstanceStateTests {
         #expect(claim() == nil)
         // Releasing is what process exit does, so the next instance wins.
         close(first)
-        let second = try #require(claim())
-        close(second)
+        // A process another test is starting holds a copy until it execs.
+        var second = claim()
+        for _ in 0..<100 where second == nil {
+            usleep(10_000)
+            second = claim()
+        }
+        close(try #require(second))
     }
 }

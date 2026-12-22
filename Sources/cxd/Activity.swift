@@ -1,5 +1,4 @@
 import CxCore
-import Darwin
 import Foundation
 
 /// What is going on in a pane: the command its shell is running and what an

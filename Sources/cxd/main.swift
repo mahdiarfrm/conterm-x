@@ -1,5 +1,5 @@
 import CxCore
-import Darwin
+import CxSys
 import Foundation
 
 final class Server {
@@ -112,18 +112,17 @@ final class Server {
                                                 attributes: [.posixPermissions: 0o700])
         // The lock, not the socket file, decides who is the server: a crash
         // leaves the file behind, never the lock.
-        let lock = Darwin.open(path + ".lock", O_CREAT | O_RDWR | O_CLOEXEC, 0o600)
+        let lock = sysOpen(path + ".lock", O_CREAT | O_RDWR | O_CLOEXEC, 0o600)
         guard lock >= 0, flock(lock, LOCK_EX | LOCK_NB) == 0 else { log("already running"); exit(0) }
         sessions.load()
         saved.load(keeping: Set(sessions.list(live: [:]).flatMap(\.panes)))
         startSaving()
         unlink(path)
-        let fd = socket(AF_UNIX, SOCK_STREAM, 0)
-        _ = fcntl(fd, F_SETFD, FD_CLOEXEC)
+        let fd = cx_socket()
         let old = umask(0o177)
         let rc = try CxSocket.withAddress(path) { bind(fd, $0, $1) }
         umask(old)
-        guard rc == 0, Darwin.listen(fd, 64) == 0 else {
+        guard rc == 0, sysListen(fd, 64) == 0 else {
             throw CxSocket.Failure("bind \(path): \(String(cString: strerror(errno)))")
         }
         _ = fcntl(fd, F_SETFL, O_NONBLOCK)
@@ -167,10 +166,10 @@ final class Server {
     }
 
     private func accept(_ listener: Int32) {
-        let fd = Darwin.accept(listener, nil, nil)
+        let fd = sysAccept(listener)
         guard fd >= 0 else { return }
-        var uid: uid_t = 0, gid: gid_t = 0
-        guard getpeereid(fd, &uid, &gid) == 0, uid == getuid() else { close(fd); return }
+        var uid: uid_t = 0
+        guard cx_peer_uid(fd, &uid) == 0, uid == getuid() else { close(fd); return }
         _ = fcntl(fd, F_SETFD, FD_CLOEXEC)
         _ = fcntl(fd, F_SETFL, O_NONBLOCK)
         let c = Client(fd: fd, server: self)
@@ -187,6 +186,8 @@ func log(_ s: String) {
 signal(SIGPIPE, SIG_IGN)
 signal(SIGHUP, SIG_IGN)
 _ = chdir("/")
+// Found now: on Linux an update moves the running program's file away.
+_ = CxTools.directory
 let server = Server()
 do { try server.listen() } catch { log("\(error)"); exit(1) }
 dispatchMain()

@@ -1,5 +1,4 @@
 import CxCore
-import Darwin
 import Foundation
 import Testing
 
@@ -157,7 +156,7 @@ import Testing
         #expect(try h.call(.init(op: .list)).panes?.first { $0.id == p }?.cwd == h.dir.path)
     }
 
-    private static let bash = (["/opt/homebrew/bin/bash", "/usr/local/bin/bash"] as [String]).first { FileManager.default.isExecutableFile(atPath: $0) }
+    private static let bash = (["/opt/homebrew/bin/bash", "/usr/local/bin/bash"] + (CxTools.isMac ? [] : ["/bin/bash"])).first { FileManager.default.isExecutableFile(atPath: $0) }
 
     @Test(.enabled(if: bash != nil)) func bashReportsItsCommands() throws {
         let h = try Harness()

@@ -1,49 +1,67 @@
 // swift-tools-version:6.0
 import PackageDescription
 
+// Linux gets the server and its client only. There the headless terminal is a
+// plain archive, found through the -L that scripts/build-linux.sh passes.
+#if os(Linux)
+let terminal: [Target.Dependency] = []
+let serverLibraries: [LinkerSetting] = [.linkedLibrary("ghostty-vt")]
+let appTargets: [Target] = []
+#else
+let terminal: [Target.Dependency] = ["GhosttyVTLib"]
+let serverLibraries: [LinkerSetting] = [.linkedLibrary("c++")]
+let appTargets: [Target] = [
+    .executableTarget(
+        name: "Conterm",
+        dependencies: ["GhosttyKit", "CatchNSException", "CxCore"],
+        path: "Sources/Conterm",
+        resources: [
+            .process("Resources"),
+        ],
+        linkerSettings: [
+            .linkedFramework("AppKit"),
+            .linkedFramework("Carbon"),
+            .linkedFramework("CoreText"),
+            .linkedFramework("CoreGraphics"),
+            .linkedFramework("Metal"),
+            .linkedFramework("MetalKit"),
+            .linkedFramework("QuartzCore"),
+            .linkedFramework("IOKit"),
+            .linkedLibrary("c++"),
+        ]
+    ),
+    .target(
+        name: "CatchNSException",
+        path: "Sources/CatchNSException"
+    ),
+    .binaryTarget(
+        name: "GhosttyKit",
+        path: "GhosttyKit.xcframework"
+    ),
+    // The headless terminal, built by scripts/build-vt.sh from the same
+    // Ghostty commit. Never linked into the app: both archives carry
+    // Ghostty's internals and would collide.
+    .binaryTarget(
+        name: "GhosttyVTLib",
+        path: "GhosttyVTLib.xcframework"
+    ),
+    .testTarget(
+        name: "ContermTests",
+        dependencies: ["Conterm", "GhosttyKit"],
+        path: "Tests/ContermTests"
+    ),
+]
+#endif
+
 let package = Package(
     name: "Conterm",
     platforms: [
         .macOS(.v14),
     ],
-    targets: [
-        .executableTarget(
-            name: "Conterm",
-            dependencies: ["GhosttyKit", "CatchNSException", "CxCore"],
-            path: "Sources/Conterm",
-            resources: [
-                .process("Resources"),
-            ],
-            linkerSettings: [
-                .linkedFramework("AppKit"),
-                .linkedFramework("Carbon"),
-                .linkedFramework("CoreText"),
-                .linkedFramework("CoreGraphics"),
-                .linkedFramework("Metal"),
-                .linkedFramework("MetalKit"),
-                .linkedFramework("QuartzCore"),
-                .linkedFramework("IOKit"),
-                .linkedLibrary("c++"),
-            ]
-        ),
-        .target(
-            name: "CatchNSException",
-            path: "Sources/CatchNSException"
-        ),
-        .binaryTarget(
-            name: "GhosttyKit",
-            path: "GhosttyKit.xcframework"
-        ),
-        // The headless terminal, built by scripts/build-vt.sh from the same
-        // Ghostty commit. Never linked into the app: both archives carry
-        // Ghostty's internals and would collide.
-        .binaryTarget(
-            name: "GhosttyVTLib",
-            path: "GhosttyVTLib.xcframework"
-        ),
+    targets: appTargets + [
         .target(
             name: "GhosttyVT",
-            dependencies: ["GhosttyVTLib"],
+            dependencies: terminal,
             path: "Sources/GhosttyVT"
         ),
         .target(
@@ -60,7 +78,7 @@ let package = Package(
             dependencies: ["CxCore", "CxSys", "GhosttyVT"],
             path: "Sources/cxd",
             swiftSettings: [.swiftLanguageMode(.v5)],
-            linkerSettings: [.linkedLibrary("c++")]
+            linkerSettings: serverLibraries
         ),
         .executableTarget(
             name: "cx",
@@ -75,11 +93,6 @@ let package = Package(
             // would collide.
             dependencies: ["CxCore", "CxSys"],
             path: "Tests/CxTests"
-        ),
-        .testTarget(
-            name: "ContermTests",
-            dependencies: ["Conterm", "GhosttyKit"],
-            path: "Tests/ContermTests"
         ),
     ]
 )
