@@ -1,17 +1,19 @@
 // Draws the X of the Conterm X wordmark and sets it beside the script.
 //
-//   swift scripts/wordmark.swift <ICONS_FINAL/script.png> <out dir> [finish]
+//   swift scripts/wordmark.swift <ICONS_FINAL/script.png> <out dir>
 //
 // Writes, all on one canvas so they stack:
 //   text-logo.png    the script alone, white, for tinting
-//   text-logo-x.png  the X alone, in colour
+//   text-logo-x.png  the X alone, in graphite glass
+//   text-logo-x-ink.png  a smokier one for light pages
+//   text-logo-x-lit.png  the same X lit violet, which the app lets through
+//                    now and then
 //   wordmark.png     both, for dark pages; wordmark-ink.png for light ones
 import AppKit
 
 let args = CommandLine.arguments
 let script = NSBitmapImageRep(data: try! Data(contentsOf: URL(fileURLWithPath: args[1])))!.cgImage!
 let out = URL(fileURLWithPath: args[2])
-let finish = args.count > 3 ? args[3] : "red"
 
 let canvas = CGSize(width: 1190, height: 380)
 let scriptAt = CGRect(x: 0, y: 42, width: 912, height: 265)
@@ -49,12 +51,18 @@ func letter() -> CGPath {
 func rgb(_ h: UInt32, _ a: CGFloat = 1) -> CGColor {
     CGColor(srgbRed: CGFloat(h >> 16 & 255) / 255, green: CGFloat(h >> 8 & 255) / 255, blue: CGFloat(h & 255) / 255, alpha: a)
 }
-/// Dark at the top, lit from below: how a gel catches light.
-let body: [CGColor] = switch finish {
-case "blue": [rgb(0x0B3FA8), rgb(0x1E78E6), rgb(0x7CC8FF)]
-case "graphite": [rgb(0x5A5F66), rgb(0x9AA0A8), rgb(0xE9EDF1)]
-default: [rgb(0x9E0712), rgb(0xF5262C), rgb(0xFF8175)]
+/// What a finish is made of, from the top of the letter to its foot. Not
+/// opaque: the page shows through.
+struct Finish {
+    let body: [CGColor], glow: CGColor, edge: CGColor
 }
+let graphite = Finish(body: [rgb(0x3A3E46, 0.62), rgb(0x767C87, 0.5), rgb(0xC3CAD4, 0.62)],
+                      glow: rgb(0xE8EDF5, 0.5), edge: rgb(0x14161A, 0.5))
+/// Smokier, to hold its own on a light page.
+let smoke = Finish(body: [rgb(0x1D2025, 0.88), rgb(0x434851, 0.74), rgb(0x858D9A, 0.66)],
+                   glow: rgb(0xFFFFFF, 0.32), edge: rgb(0x0B0C0E, 0.5))
+let violet = Finish(body: [rgb(0x3B0AA8, 0.95), rgb(0x8A2BFF, 0.95), rgb(0xE39BFF, 0.95)],
+                    glow: rgb(0xFFC4FF, 0.75), edge: rgb(0x1E0066, 0.6))
 
 func image(_ draw: (CGContext) -> Void) -> CGImage {
     let c = CGContext(data: nil, width: Int(canvas.width), height: Int(canvas.height), bitsPerComponent: 8, bytesPerRow: 0,
@@ -67,37 +75,49 @@ func gradient(_ colors: [CGColor], _ at: [CGFloat]) -> CGGradient {
     CGGradient(colorsSpace: CGColorSpace(name: CGColorSpace.sRGB), colors: colors as CFArray, locations: at)!
 }
 
-let x: CGImage = image { c in
-    var t = CGAffineTransform(translationX: box.minX, y: box.minY).scaledBy(x: box.width / 100, y: box.height / 100)
-    let path = letter().copy(using: &t)!
-    let top = CGPoint(x: 0, y: box.maxY), bottom = CGPoint(x: 0, y: box.minY)
-    c.saveGState()
-    c.addPath(path); c.clip()
-    c.drawLinearGradient(gradient(body, [0, 0.52, 1]), start: top, end: bottom, options: [])
-    // The gloss: a pale sheet over the upper half with a curved lower edge.
-    c.saveGState()
-    let gloss = CGMutablePath()
-    gloss.addEllipse(in: CGRect(x: box.minX - 90, y: box.midY - 8, width: box.width + 180, height: box.height))
-    c.addPath(gloss); c.clip()
-    c.drawLinearGradient(gradient([rgb(0xFFFFFF, 0.5), rgb(0xFFFFFF, 0.1)], [0, 1]), start: top,
-                         end: CGPoint(x: 0, y: box.midY - 8), options: [])
-    c.restoreGState()
-    // Depth at the edge, drawn as the shadow of everything outside the letter.
-    c.setShadow(offset: CGSize(width: 0, height: -3), blur: 9, color: rgb(0x000000, 0.55))
-    let outside = CGMutablePath()
-    outside.addRect(box.insetBy(dx: -60, dy: -60)); outside.addPath(path)
-    c.addPath(outside); c.setFillColor(rgb(0)); c.fillPath(using: .evenOdd)
-    c.restoreGState()
+func glassX(_ f: Finish) -> CGImage {
+    image { c in
+        var t = CGAffineTransform(translationX: box.minX, y: box.minY).scaledBy(x: box.width / 100, y: box.height / 100)
+        let path = letter().copy(using: &t)!
+        let top = CGPoint(x: 0, y: box.maxY), bottom = CGPoint(x: 0, y: box.minY)
+        let outside = CGMutablePath()
+        outside.addRect(box.insetBy(dx: -60, dy: -60)); outside.addPath(path)
+        /// Light or shade let in from the edge: the shadow of all that isn't
+        /// the letter.
+        func inner(_ color: CGColor, blur: CGFloat, dx: CGFloat = 0, dy: CGFloat = 0) {
+            c.saveGState()
+            // Cast from off the canvas, so only the shadow is drawn.
+            var away = CGAffineTransform(translationX: 3000, y: 0)
+            c.setShadow(offset: CGSize(width: dx - 3000, height: dy), blur: blur, color: color)
+            c.addPath(outside.copy(using: &away)!); c.setFillColor(rgb(0)); c.fillPath(using: .evenOdd)
+            c.restoreGState()
+        }
+        c.addPath(path); c.clip()
+        c.drawLinearGradient(gradient(f.body, [0, 0.5, 1]), start: top, end: bottom, options: [])
+        inner(f.edge, blur: 26)
+        inner(f.glow, blur: 16, dx: 3, dy: 6)
+        // The gloss: a pale sheet over the upper half with a curved lower edge.
+        c.saveGState()
+        c.addEllipse(in: CGRect(x: box.minX - 90, y: box.midY - 8, width: box.width + 180, height: box.height)); c.clip()
+        c.drawLinearGradient(gradient([rgb(0xFFFFFF, 0.34), rgb(0xFFFFFF, 0.05)], [0, 1]), start: top,
+                             end: CGPoint(x: 0, y: box.midY - 8), options: [])
+        c.restoreGState()
+        // The rim, brightest where the light comes from and where it leaves.
+        c.addPath(path.copy(strokingWithWidth: 5, lineCap: .round, lineJoin: .round, miterLimit: 2)); c.clip()
+        c.drawLinearGradient(gradient([rgb(0xFFFFFF, 0.95), rgb(0xFFFFFF, 0.28), rgb(0xFFFFFF, 0.2), rgb(0xFFFFFF, 0.8)], [0, 0.38, 0.62, 1]),
+                             start: CGPoint(x: box.minX, y: box.maxY), end: CGPoint(x: box.maxX, y: box.minY), options: [])
+    }
 }
+let x = glassX(graphite), dark = glassX(smoke), lit = glassX(violet)
 let word = image { $0.draw(script, in: scriptAt) }
 let all = CGRect(origin: .zero, size: canvas)
 let both = image { c in c.draw(x, in: all); c.draw(word, in: all) }
 let ink = image { c in
     c.draw(word, in: all)
     c.setBlendMode(.sourceIn); c.setFillColor(rgb(0x1B1B1D)); c.fill(all)
-    c.setBlendMode(.destinationOver); c.draw(x, in: all)
+    c.setBlendMode(.destinationOver); c.draw(dark, in: all)
 }
 
-for (name, i) in [("text-logo.png", word), ("text-logo-x.png", x), ("wordmark.png", both), ("wordmark-ink.png", ink)] {
+for (name, i) in [("text-logo.png", word), ("text-logo-x.png", x), ("text-logo-x-ink.png", dark), ("text-logo-x-lit.png", lit), ("wordmark.png", both), ("wordmark-ink.png", ink)] {
     try! NSBitmapImageRep(cgImage: i).representation(using: .png, properties: [:])!.write(to: out.appendingPathComponent(name))
 }
