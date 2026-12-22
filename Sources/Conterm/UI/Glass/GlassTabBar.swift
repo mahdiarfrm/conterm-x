@@ -141,6 +141,7 @@ struct TabBubble: View {
     @EnvironmentObject var state: AppState
     @EnvironmentObject var tabGroups: TabGroupStore
     @Environment(\.accessibilityReduceMotion) private var still
+    @Environment(\.controlActiveState) private var active
     @State private var hovering = false
 
     private var selected: Bool { state.selectedID == tab.id }
@@ -175,7 +176,9 @@ struct TabBubble: View {
         .padding(.trailing, narrow ? 0 : tight && !hovering ? Self.side : Self.trailing)
         .frame(width: width, height: Glass.bar)
         .overlay(alignment: .trailing) { if !narrow { end } }
-        .glassFill(false, hovering: hovering && !selected)
+        // Glass loses its tint in a window behind others; the fill keeps the
+        // selection readable there.
+        .glassFill(selected && active == .inactive, hovering: hovering && !selected)
         .glassBubble(selected ? .selected : tint.map { .tinted($0.opacity(0.5)) } ?? .plain)
         .overlay(alignment: .bottom) {
             // A selected tab keeps its group's colour as a line.
