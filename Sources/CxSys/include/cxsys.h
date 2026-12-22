@@ -3,6 +3,13 @@
 #include <sys/types.h>
 #include <stdint.h>
 
+/// A local stream socket no child inherits, and whose peer going away is an
+/// error to handle and not a signal.
+int cx_socket(void);
+void cx_no_sigpipe(int fd);
+/// Who is at the other end of a local socket. Returns 0, or -1.
+int cx_peer_uid(int fd, uid_t *uid);
+
 /// Runs a program with its stdin and stdout on one end of a socket and gives
 /// back the other; `err_fd`, if wanted, reads its stderr. Returns the pid, or
 /// -1 with errno set.

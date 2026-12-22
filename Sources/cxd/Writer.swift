@@ -1,4 +1,4 @@
-import Darwin
+import CxCore
 import Foundation
 
 /// Non-blocking writes with a queue, so one slow peer never stalls the rest.
@@ -27,7 +27,7 @@ final class Writer {
         data.withUnsafeBytes { raw in
             var off = 0
             while off < raw.count {
-                let n = Darwin.write(fd, raw.baseAddress! + off, raw.count - off)
+                let n = sysWrite(fd, raw.baseAddress! + off, raw.count - off)
                 if n > 0 { off += n } else if n < 0 && errno == EINTR { continue } else {
                     if n < 0 && errno != EAGAIN { failed = true }
                     break

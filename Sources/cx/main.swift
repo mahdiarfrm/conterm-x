@@ -1,6 +1,5 @@
 import CxCore
 import CxSys
-import Darwin
 import Foundation
 
 func fail(_ s: String, _ code: Int32 = 1) -> Never {

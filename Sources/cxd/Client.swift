@@ -1,5 +1,4 @@
 import CxCore
-import Darwin
 import Foundation
 
 final class Client {
@@ -20,7 +19,7 @@ final class Client {
         writer = Writer(fd: fd)
         let r = DispatchSource.makeReadSource(fileDescriptor: fd, queue: .main)
         r.setEventHandler { [weak self] in self?.readable() }
-        r.setCancelHandler { Darwin.close(fd) }
+        r.setCancelHandler { sysClose(fd) }
         reader = r
         r.resume()
     }
@@ -143,7 +142,10 @@ final class Client {
             guard let id, server.sessions.get(id, live: [:]) != nil else {
                 return reply(.init(ok: false, error: "no such \(r.op == .show ? "session" : "pane"): \(r.id ?? "")"))
             }
-            do { try server.sessions.setOpen(id) } catch { return reply(.init(ok: false, error: "\(error)")) }
+            // With no app and no Mac to start one on, none will come to close it.
+            if server.hasApp || CxTools.isMac {
+                do { try server.sessions.setOpen(id) } catch { return reply(.init(ok: false, error: "\(error)")) }
+            }
             // No text means no app was there to act on it.
             ok.text = server.hasApp ? "app" : nil
             ok.session = id

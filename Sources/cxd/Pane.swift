@@ -1,6 +1,5 @@
 import CxCore
 import CxSys
-import Darwin
 import Foundation
 
 /// One shell, its pty and its screen. Everything runs on the main queue.
@@ -24,7 +23,7 @@ final class Pane {
     private var reader: DispatchSourceRead?
     private var readerPaused = false
     private var ending = false
-    private var process: DispatchSourceProcess?
+    private var process: ExitWatch?
     private var buffer = [UInt8](repeating: 0, count: 65536)
     private let startDir: String?
 
@@ -39,7 +38,7 @@ final class Pane {
 
         let pw = getpwuid(getuid())
         let home = pw.map { String(cString: $0.pointee.pw_dir) } ?? NSHomeDirectory()
-        let login = pw.map { String(cString: $0.pointee.pw_shell) } ?? "/bin/zsh"
+        let login = pw.map { String(cString: $0.pointee.pw_shell) } ?? (CxTools.isMac ? "/bin/zsh" : "/bin/sh")
         let shell = env["SHELL"].flatMap { access($0, X_OK) == 0 ? $0 : nil } ?? login
         let name = (shell as NSString).lastPathComponent
         let full = Self.environment(env, id: id, shell: shell, home: home)
@@ -64,18 +63,7 @@ final class Pane {
         screen.onMark = { [weak self] in self?.marked($0) }
         screen.onNotify = { [weak self] in self?.activity.notified($0) }
         startReading()
-        let p = DispatchSource.makeProcessSource(identifier: pid, eventMask: .exit, queue: .main)
-        p.setEventHandler { [weak self] in self?.finish() }
-        process = p
-        p.resume()
-    }
-
-    private static var isMac: Bool {
-        #if os(macOS)
-        true
-        #else
-        false
-        #endif
+        process = ExitWatch(pid) { [weak self] in self?.finish() }
     }
 
     /// Ghostty injects its shell integration into shells it starts itself.
@@ -100,7 +88,7 @@ final class Pane {
                 env["ZDOTDIR"] = dir
             }
         // The Mac's own bash is too old for it.
-        case "bash" where path != "/bin/bash" || !isMac:
+        case "bash" where path != "/bin/bash" || !CxTools.isMac:
             // In POSIX mode bash reads only `ENV`; the script there leaves
             // that mode and reads the usual files itself.
             let script = res + "/shell-integration/bash/ghostty.bash"
@@ -131,7 +119,7 @@ final class Pane {
 
     /// Returns false once there is nothing more to read for now.
     private func readOnce() -> Bool {
-        let n = Darwin.read(fd, &buffer, buffer.count)
+        let n = sysRead(fd, &buffer, buffer.count)
         if n > 0 {
             buffer.withUnsafeBytes { feed(UnsafeRawBufferPointer(rebasing: $0[0..<n])) }
             if let client {
@@ -351,12 +339,12 @@ final class Pane {
         // the pty, so a stalled client must not hold the reader back now.
         ending = true
         unpause()
-        Darwin.kill(-target, SIGHUP)
-        Darwin.kill(target, SIGHUP)
+        sysKill(-target, SIGHUP)
+        sysKill(target, SIGHUP)
         DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self] in
             guard let self, self.pid == target else { return }
-            Darwin.kill(-target, SIGKILL)
-            Darwin.kill(target, SIGKILL)
+            sysKill(-target, SIGKILL)
+            sysKill(target, SIGKILL)
         }
     }
 

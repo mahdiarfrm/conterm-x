@@ -1,5 +1,4 @@
 import CxSys
-import Darwin
 import Foundation
 
 public enum CxSocket {
@@ -15,7 +14,13 @@ public enum CxSocket {
     /// `CX_SOCKET` wins so a dev instance or a test never meets the real server.
     public static var path: String {
         if let p = ProcessInfo.processInfo.environment["CX_SOCKET"], !p.isEmpty { return p }
+        #if os(macOS)
         return NSHomeDirectory() + "/Library/Application Support/ContermX/cx.sock"
+        #else
+        // A relative one is to be ignored, says the XDG specification.
+        let state = ProcessInfo.processInfo.environment["XDG_STATE_HOME"].flatMap { $0.hasPrefix("/") ? $0 : nil }
+        return (state ?? NSHomeDirectory() + "/.local/state") + "/conterm-x/cx.sock"
+        #endif
     }
 
     public static func withAddress<R>(_ path: String, _ body: (UnsafePointer<sockaddr>, socklen_t) -> R) throws -> R {
@@ -32,12 +37,9 @@ public enum CxSocket {
 
     /// A connected blocking socket, or nil when no server is listening.
     public static func connect(_ path: String = path) throws -> Int32? {
-        let fd = socket(AF_UNIX, SOCK_STREAM, 0)
+        let fd = cx_socket()
         guard fd >= 0 else { throw Failure("socket: \(String(cString: strerror(errno)))") }
-        _ = fcntl(fd, F_SETFD, FD_CLOEXEC)
-        var on: Int32 = 1
-        setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &on, socklen_t(MemoryLayout<Int32>.size))
-        let rc = try withAddress(path) { Darwin.connect(fd, $0, $1) }
+        let rc = try withAddress(path) { sysConnect(fd, $0, $1) }
         if rc == 0 { return fd }
         let e = errno
         close(fd)
