@@ -53,6 +53,35 @@ the keyboard from where you are typing.
 To let agents use it, turn on **Let agents use terminals** in Settings →
 Integrations, or run `cx skill --install`.
 
+## Linux hosts
+
+Shells on a Linux machine can outlive the connection too. The server and `cx`
+run there; the app stays on your Mac.
+
+```sh
+cx -S myhost install                 # put them on the host, or update them
+P=$(cx -S myhost new build)          # a session on the host
+cx -S myhost run $P 'uname -a'
+cx -S myhost attach $P               # reconnects by itself when the network drops
+```
+
+`myhost` is anything `ssh` accepts, with your own config and keys. Nothing
+listens on the network and nothing needs root. The files go to
+`~/.local/share/conterm-x`, state to `~/.local/state/conterm-x`. They run on
+any distribution, on x86_64 and aarch64.
+
+Updating is safe while shells run: they stay on the old server, which is
+replaced once they have all ended. Some hosts end all your programs when you
+log out; `loginctl enable-linger` stops that.
+
+`install` uses the archive that came with the app. Without one, build it (this
+needs Docker), then build the app again or name the file:
+
+```sh
+bash scripts/build-linux.sh          # makes dist/conterm-x-linux-<arch>.tar.gz
+cx -S myhost install dist/conterm-x-linux-x86_64.tar.gz
+```
+
 ## Build
 
 Needs macOS 14 or later on Apple silicon, and Xcode or its Command Line Tools.
@@ -62,6 +91,7 @@ The first build also downloads `zig` and compiles Ghostty's terminal library.
 bash scripts/build.sh     # makes ContermX.app
 bash scripts/dev.sh       # runs a separate copy with its own state
 bash scripts/test.sh      # runs the tests
+bash scripts/build-linux.sh && bash scripts/test-linux.sh   # the server on Linux
 ```
 
 ## Next to Conterm

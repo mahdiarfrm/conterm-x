@@ -43,6 +43,8 @@ Manage
   rename <session> <name>         name a session
   kill <pane>                     end a pane's shell
   end <session>                   end a session and its shells
+  -S HOST install [archive]       put Conterm X on a Linux machine, or a newer
+                                  version; shells running there keep running
   skill [--install | --remove]    the guide for AI agents: print it, or add it
                                   to Claude Code and Codex
 
@@ -327,7 +329,9 @@ func show(_ op: Cx.Request.Op, _ id: String) throws {
     }
     if try ask(r).text != nil { return }
     let app = URL(fileURLWithPath: serverPath()).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-    guard app.pathExtension == "app" else { fail("the app is not running") }
+    guard app.pathExtension == "app" else {
+        fail(CxTools.isMac ? "the app is not running" : "no app is showing this machine; on your Mac, use cx -S with this host")
+    }
     let p = Process()
     p.executableURL = URL(fileURLWithPath: "/usr/bin/open")
     // A copy with a state home of its own is another app to the user.
@@ -481,6 +485,10 @@ do {
         if a.flags.contains("--install") { for p in try CxSkill.install() { print("installed \(p)") } }
         else if a.flags.contains("--remove") { for p in CxSkill.remove() { print("removed \(p)") } }
         else { print(CxSkill.text, terminator: "") }
+    case "install":
+        let a = parse()
+        guard let there = host else { fail("install needs a machine: cx -S HOST install", 64) }
+        print(try CxInstall.install(on: there, archive: a.words.first))
     case "help", "-h", "--help": print(usage)
     default: fail("unknown command \(verb)\n\(usage)", 64)
     }
