@@ -33,7 +33,10 @@ final class NotificationStore: ObservableObject {
     private var lastBannerAt: [AgentTool: Date] = [:]
     private let bannerThrottle: TimeInterval = 8
 
-    init() {
+    /// `system` false keeps to itself: Notification Center only answers a
+    /// process with an app bundle, which tests don't have.
+    init(system: Bool = true) {
+        guard system else { return }
         // On a Developer-ID build this raises the system permission prompt
         // at first launch. An ad-hoc build is refused outright
         // (UNErrorDomain 1, no prompt) — the legacy fallback in
