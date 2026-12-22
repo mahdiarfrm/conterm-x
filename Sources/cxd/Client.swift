@@ -69,6 +69,7 @@ final class Client {
                 i.session = server.sessions.session(of: i.id)
                 return i
             }.sorted { $0.created < $1.created }
+            ok.saved = Array(server.saved.ids)
         case .attach:
             guard let id = r.id, !id.isEmpty else { return reply(.init(ok: false, error: "attach needs a pane id")) }
             let size = r.size ?? Cx.Size(cols: 80, rows: 24)
@@ -95,7 +96,9 @@ final class Client {
             guard let id = r.id else { return reply(.init(ok: false, error: "end needs a session id")) }
             let s = server.sessions.get(id, live: server.panes)
             if r.onlyIfDead == true, (s?.live ?? 0) > 0 { break }
-            for p in Set((s?.panes ?? []) + (r.panes ?? [])) { server.panes[p]?.kill() }
+            for p in Set((s?.panes ?? []) + (r.panes ?? [])) {
+                if let live = server.panes[p] { live.kill() } else { server.saved.remove(p) }
+            }
             server.sessions.remove(id)
         case .watch:
             watching = true

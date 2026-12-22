@@ -6,6 +6,7 @@ final class Server {
     private(set) var panes: [String: Pane] = [:]
     let sessions = Sessions()
     let waiters = Waiters()
+    let saved = SavedPanes()
     private var clients: [ObjectIdentifier: Client] = [:]
     private var acceptor: DispatchSourceRead?
     private var idle: DispatchWorkItem?
@@ -16,18 +17,24 @@ final class Server {
     private let finishDelay = Double(ProcessInfo.processInfo.environment["CX_FINISH_DELAY"] ?? "") ?? 5
 
     func open(id: String, size: Cx.Size, cwd: String?, env: [String: String]) throws -> Pane {
-        let p = try Pane(id: id, size: size, cwd: cwd, env: env)
+        // A pane that was running when the Mac went down comes back where it
+        // was, with its history and its conversation.
+        let before = saved.get(id)
+        let p = try Pane(id: id, size: size, cwd: before?.cwd ?? cwd, env: env, history: before?.history)
+        if let line = SavedPanes.resume(before?.agent) { p.typeWhenReady(line) }
         p.onExit = { [weak self] p in
             guard let self else { return }
             var e = Cx.Event(.exited, pane: p.id, session: self.sessions.session(of: p.id))
             e.exitCode = p.exitStatus
             self.panes[p.id] = nil
             self.tell(e)
+            if let s = p.changesToSave() { self.saved.save(s) }
             self.checkIdle()
             // At a restart every shell ends moments before the server does.
             // The wait keeps that from looking like the user finishing.
             DispatchQueue.main.asyncAfter(deadline: .now() + self.finishDelay) {
                 self.sessions.dropFinished(after: p.id, live: self.panes)
+                if self.panes[p.id] == nil { self.saved.remove(p.id) }
             }
         }
         p.activity.onChange = { [weak self, weak p] kind in
@@ -105,6 +112,8 @@ final class Server {
         let lock = Darwin.open(path + ".lock", O_CREAT | O_RDWR | O_CLOEXEC, 0o600)
         guard lock >= 0, flock(lock, LOCK_EX | LOCK_NB) == 0 else { log("already running"); exit(0) }
         sessions.load()
+        saved.load(keeping: Set(sessions.list(live: [:]).flatMap(\.panes)))
+        startSaving()
         unlink(path)
         let fd = socket(AF_UNIX, SOCK_STREAM, 0)
         _ = fcntl(fd, F_SETFD, FD_CLOEXEC)
@@ -121,6 +130,37 @@ final class Server {
         s.resume()
         checkIdle()
         log("listening on \(path) as pid \(getpid())")
+    }
+
+    private var saver: DispatchSourceTimer?
+    private var terminate: DispatchSourceSignal?
+    private let saveEvery = Double(ProcessInfo.processInfo.environment["CX_SAVE_EVERY"] ?? "") ?? 30
+
+    private func startSaving() {
+        let t = DispatchSource.makeTimerSource(queue: .main)
+        t.schedule(deadline: .now() + saveEvery, repeating: saveEvery, leeway: .seconds(5))
+        t.setEventHandler { [weak self] in
+            // One at a time, so a keystroke never waits for all of them.
+            for p in self?.panes.values ?? [:].values {
+                DispatchQueue.main.async { [weak self, weak p] in
+                    if let s = p?.changesToSave() { self?.saved.save(s) }
+                }
+            }
+        }
+        t.resume()
+        saver = t
+        // How the Mac says it is shutting down.
+        signal(SIGTERM, SIG_IGN)
+        let s = DispatchSource.makeSignalSource(signal: SIGTERM, queue: .main)
+        s.setEventHandler { [weak self] in
+            guard let self else { exit(0) }
+            for p in self.panes.values { if let s = p.changesToSave() { self.saved.save(s) } }
+            log("told to stop; saved \(self.panes.count) panes")
+            unlink(CxSocket.path)
+            exit(0)
+        }
+        s.resume()
+        terminate = s
     }
 
     private func accept(_ listener: Int32) {

@@ -1224,9 +1224,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
             return .terminateNow
         }
 
-        let message = CxServer.toolPath == nil
-            ? "Running commands in your tabs will be ended."
-            : "Your shells keep running and come back when you reopen. Untick restore to end them."
         let restoreDefault = prefs?.rememberWindowState == true
 
         // The in-window prompt answers later, so this quit is cancelled and
@@ -1236,6 +1233,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         // screen has nowhere to ask: both get the system alert.
         let systemQuit = NSAppleEventManager.shared().currentAppleEvent?
             .attributeDescriptor(forKeyword: AEKeyword(0x7768_793F /* 'why?' */)) != nil
+        let message = CxServer.toolPath == nil
+            ? "Running commands in your tabs will be ended."
+            : systemQuit
+            ? "Your tabs, folders, history and Claude conversations come back when you reopen. Other running programs will be ended."
+            : "Your shells keep running and come back when you reopen. Untick restore to end them."
         guard !systemQuit, let host = frontWindow() else {
             guard let restore = Self.runCloseAlert(title: "Quit Conterm X?", message: message,
                                                    confirm: "Quit", restore: restoreDefault)

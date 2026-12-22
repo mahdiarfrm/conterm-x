@@ -20,14 +20,14 @@ import Testing
             try start(idle: idle, finish: finish)
         }
         /// Ends the server as a restart of the Mac would and brings up another.
-        func restart() throws {
-            process.terminate(); process.waitUntilExit()
+        func restart(_ how: Int32 = SIGTERM) throws {
+            Darwin.kill(process.processIdentifier, how); process.waitUntilExit()
             process = Process()
             try start(idle: "60", finish: "0.1")
         }
         private func start(idle: String, finish: String) throws {
             process.executableURL = URL(fileURLWithPath: Self.bin + "/cxd")
-            process.environment = ["CX_SOCKET": socket, "CX_IDLE_EXIT": idle, "CX_FINISH_DELAY": finish, "PATH": "/usr/bin:/bin"]
+            process.environment = ["CX_SOCKET": socket, "CX_IDLE_EXIT": idle, "CX_FINISH_DELAY": finish, "CX_SAVE_EVERY": "0.3", "PATH": "/usr/bin:/bin"]
             process.standardError = FileHandle.nullDevice
             try process.run()
             try wait("server up") { (try? CxSocket.connect(self.socket)).flatMap { $0 }.map { close($0); return true } ?? false }

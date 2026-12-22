@@ -111,6 +111,19 @@ final class Screen {
 
     var plainText: String { String(decoding: Self.format(term, GHOSTTY_FORMATTER_FORMAT_PLAIN), as: UTF8.self) }
 
+    /// The shell's history, coloured, and nothing of the terminal's state: for
+    /// showing above a new shell. What a full-screen program drew is left out.
+    func history() -> Data {
+        guard onAlternate else { return Self.format(term, GHOSTTY_FORMATTER_FORMAT_VT, modes: false, state: false) }
+        guard let clone = clone() else { return Data() }
+        defer { ghostty_terminal_free(clone) }
+        for seq in ["\u{1b}\\", "\u{1b}[?1049l"] {
+            let b = Array(seq.utf8)
+            ghostty_terminal_vt_write(clone, b, b.count)
+        }
+        return Self.format(clone, GHOSTTY_FORMATTER_FORMAT_VT, modes: false, state: false)
+    }
+
     /// Bytes that turn a fresh terminal of the same size into this one.
     func replay() -> Data {
         var out = Data("\u{1b}[H\u{1b}[2J\u{1b}[3J".utf8)
@@ -151,7 +164,8 @@ final class Screen {
         return t
     }
 
-    private static func format(_ t: GhosttyTerminal?, _ emit: GhosttyFormatterFormat, modes: Bool = true) -> Data {
+    private static func format(_ t: GhosttyTerminal?, _ emit: GhosttyFormatterFormat, modes: Bool = true,
+                               state: Bool = true) -> Data {
         var o = GhosttyFormatterTerminalOptions()
         o.size = MemoryLayout<GhosttyFormatterTerminalOptions>.size
         o.emit = emit
@@ -163,14 +177,14 @@ final class Screen {
         o.extra.scrolling_region = modes
         o.extra.tabstops = modes
         o.extra.keyboard = modes
-        o.extra.pwd = true
+        o.extra.pwd = state
         o.extra.screen.size = MemoryLayout<GhosttyFormatterScreenExtra>.size
-        o.extra.screen.cursor = true
-        o.extra.screen.style = true
-        o.extra.screen.hyperlink = true
-        o.extra.screen.protection = true
-        o.extra.screen.kitty_keyboard = true
-        o.extra.screen.charsets = true
+        o.extra.screen.cursor = state
+        o.extra.screen.style = state
+        o.extra.screen.hyperlink = state
+        o.extra.screen.protection = state
+        o.extra.screen.kitty_keyboard = state
+        o.extra.screen.charsets = state
         var f: GhosttyFormatter?
         guard ghostty_formatter_terminal_new(nil, &f, t, o) == GHOSTTY_SUCCESS else { return Data() }
         defer { ghostty_formatter_free(f) }

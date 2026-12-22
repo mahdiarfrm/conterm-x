@@ -74,10 +74,12 @@ enum CxServer {
         _ = call(r)
     }
 
-    /// Whether the server still holds this pane's shell.
+    /// Whether attaching brings the pane back as it was: the server has its
+    /// shell, or has kept its history from before a restart.
     static func isLive(_ pane: UUID) -> Bool {
         guard toolPath != nil else { return false }
-        return call(.init(op: .list))?.panes?.contains { $0.id == pane.uuidString } ?? false
+        guard let r = call(.init(op: .list)) else { return false }
+        return (r.panes ?? []).contains { $0.id == pane.uuidString } || r.saved?.contains(pane.uuidString) == true
     }
 
     /// End a pane's shell. For an explicit close only; quitting just detaches.

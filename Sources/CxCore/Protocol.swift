@@ -190,6 +190,8 @@ public enum Cx {
         public var created: Bool?
         public var panes: [PaneInfo]?
         public var sessions: [SessionInfo]?
+        /// `list`: panes not running that would come back as they were.
+        public var saved: [String]?
         public var text: String?
         public var serverPID: Int32?
         public var pane: String?

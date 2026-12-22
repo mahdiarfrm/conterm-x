@@ -30,7 +30,7 @@ final class Pane {
 
     static let highWater = 1 << 20, lowWater = 1 << 18
 
-    init(id: String, size: Cx.Size, cwd: String?, env: [String: String]) throws {
+    init(id: String, size: Cx.Size, cwd: String?, env: [String: String], history: Data? = nil) throws {
         self.id = id
         self.size = size
         self.startDir = cwd
@@ -54,6 +54,11 @@ final class Pane {
         screen.onReply = { [weak self] data in
             guard let self, self.client == nil else { return }
             self.writer.write(data)
+        }
+        if let history, !history.isEmpty {
+            // Before listening, so nothing in it is taken for news.
+            history.withUnsafeBytes { screen.write($0) }
+            Data("\u{1b}[0m\r\n".utf8).withUnsafeBytes { screen.write($0) }
         }
         screen.listen()
         screen.onMark = { [weak self] in self?.marked($0) }
@@ -273,6 +278,20 @@ final class Pane {
         d.withUnsafeBytes { s.write($0) }
         return Self.trimmed(s.plainText)
     }
+
+    /// What to keep of it, or nil when nothing changed since the last time.
+    func changesToSave() -> SavedPane? {
+        guard outputs != savedAt else { return nil }
+        savedAt = outputs
+        var h = screen.history()
+        // Whole lines from the end, if it is long.
+        if h.count > 2 << 20 {
+            h = Data(h.suffix(2 << 20))
+            if let nl = h.firstIndex(of: 0x0A) { h = Data(h[(nl + 1)...]) }
+        }
+        return SavedPane(id: id, cwd: cwd, history: h, agent: activity.agent)
+    }
+    private var savedAt = 0
 
     /// Without the blank lines a shell leaves on its way back to the prompt.
     private static func trimmed(_ s: String) -> String {
