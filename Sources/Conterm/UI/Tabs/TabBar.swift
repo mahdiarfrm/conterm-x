@@ -12,7 +12,6 @@ struct TabBar: View {
     /// the update pill — the pill itself observes the checker on its own.
     @ObservedObject private var updates = UpdateChecker.shared
 
-    @ObservedObject private var dropReadiness = LiquidDropReadiness.shared
 
     /// Explicit orientation — AppView renders both a horizontal and a
     /// vertical TabBar; the inactive one is collapsed to zero size.
@@ -442,9 +441,7 @@ struct TabBar: View {
                 .padding(.horizontal, Theme.ui(14))
                 .padding(.vertical, Theme.ui(14))
                 // Docked, the rows land on a raised plate over the window's
-                // glass. Floating, the panel is a `LiquidDrop` and the
-                // rows sit directly on it — a plate would wall off the
-                // refraction.
+                // glass. Floating, the panel is glass already.
                 .background { if !floatingPanel { sidebarPlate } }
             }
             // The base card's margin around the plate — the visible frame.
@@ -462,37 +459,8 @@ struct TabBar: View {
     }
 
     /// The surface the docked sidebar's rows sit on.
-    @ViewBuilder
     private var sidebarPlate: some View {
-        dropPlate
-    }
-
-    /// Liquid Drop's docked panel: the same Metal drop as the sliding one,
-    /// as a sheet — no panes lie under a docked sidebar, so there is
-    /// nothing to refract; the body lets the window's glass through and
-    /// the bevel carries the optics on light alone. Static once open. The
-    /// margin is trimmed so the layer stays clear of the traffic lights
-    /// and of the pane beside it. Until the pipeline is built — and
-    /// without Metal — the kit's lens stands in.
-    @ViewBuilder
-    private var dropPlate: some View {
-        if dropReadiness.ready {
-            let insets = EdgeInsets(top: 6, leading: 12, bottom: 12, trailing: 12)
-            LiquidDrop(open: true, cornerRadius: 34, light: prefs.lightGlass,
-                       flat: NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency,
-                       sheet: true, bevel: 18, calm: true, dispersion: 0.6,
-                       bleedInsets: insets, sceneDim: 0)
-                .padding(.top, -insets.top)
-                .padding(.leading, -insets.leading)
-                .padding(.bottom, -insets.bottom)
-                .padding(.trailing, -insets.trailing)
-        } else {
-            DropLens(shape: RoundedRectangle(cornerRadius: 34, style: .continuous),
-                     light: prefs.lightGlass, bed: prefs.lightGlass ? 0.30 : 0.26)
-                .shadow(color: .black.opacity(prefs.lightGlass ? 0.14 : 0.36),
-                        radius: 16, x: 0, y: 6)
-                .onAppear { dropReadiness.request() }
-        }
+        Color.clear.glassBubble(in: RoundedRectangle(cornerRadius: 34, style: .continuous))
     }
 
     /// Cascade for the auto-hide reveal: each list row fades and slides

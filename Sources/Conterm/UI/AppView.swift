@@ -11,8 +11,7 @@ struct AppView: View {
     /// Vertical auto-hide: is the floating sidebar currently slid in?
     /// Driven purely by left-edge / panel hover, never persisted.
     @State private var sidebarRevealed = false
-    @State private var sidebarDropMounted = false
-    @StateObject private var reduceTransparency = ReduceTransparencyObserver()
+    @State private var sidebarSurfaceMounted = false
 
     /// Pending left-edge reveal; cancelled when the cursor leaves the
     /// trigger strip before the dwell elapses.
@@ -95,8 +94,8 @@ struct AppView: View {
         .onChange(of: state.agentCenterOpen) { _, open in if !open { state.focusActiveSurface() } }
         // Always start collapsed when auto-hide turns on / orientation
         // leaves vertical, so it can't get stuck open.
-        .onChange(of: prefs.autoHideSidebar)  { _, _ in sidebarRevealed = false; sidebarDropMounted = false }
-        .onChange(of: prefs.tabOrientation)   { _, _ in sidebarRevealed = false; sidebarDropMounted = false }
+        .onChange(of: prefs.autoHideSidebar)  { _, _ in sidebarRevealed = false; sidebarSurfaceMounted = false }
+        .onChange(of: prefs.tabOrientation)   { _, _ in sidebarRevealed = false; sidebarSurfaceMounted = false }
         .onChange(of: state.launchOverlayVisible) { _, vis in if !vis { state.focusActiveSurface() } }
         .onChange(of: state.setupWizardVisible) { _, vis in if !vis { state.focusActiveSurface() } }
     }
@@ -270,9 +269,9 @@ struct AppView: View {
     // MARK: - Floating vertical sidebar (auto-hide)
 
     private func revealSidebar() {
-        sidebarDropMounted = true
-        // The drop mounts closed and opens on the next pass, so it has a
-        // collapsed state to grow from.
+        sidebarSurfaceMounted = true
+        // Mounts hidden and shows on the next pass, so it has a state to
+        // come from.
         DispatchQueue.main.async {
             withAnimation(Theme.Spring.soft) { sidebarRevealed = true }
         }
@@ -281,7 +280,7 @@ struct AppView: View {
     private func hideSidebar() {
         withAnimation(Theme.Spring.soft) { sidebarRevealed = false }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.7) {
-            if !sidebarRevealed { sidebarDropMounted = false }
+            if !sidebarRevealed { sidebarSurfaceMounted = false }
         }
     }
 
@@ -325,18 +324,15 @@ struct AppView: View {
                         .transition(.opacity)
                 }
 
-                // The panel itself: the real vertical TabBar on a
-                // `LiquidDrop` that swells out of the edge pill and
-                // collapses back into it. The bar carries its own
-                // margins, so the drop hugs it; +8 covers the trailing
-                // resize handle. Only the rows fade and slide — the
-                // surface's motion is the drop's own.
+                // The panel itself: the real vertical TabBar on glass. The
+                // bar carries its own margins, so the glass hugs it; +8
+                // covers the trailing resize handle.
                 TabBar(orientation: .vertical, revealed: sidebarRevealed,
                        floatingPanel: true)
                     .frame(width: prefs.sidebarWidth + 8)
                     .frame(maxHeight: .infinity)
                     .modifier(FloatingSidebarSurface(
-                        revealed: sidebarRevealed, drop: floatingSidebarCard))
+                        revealed: sidebarRevealed, surface: floatingSidebarCard))
                     // The card starts below the lights pill (pill bottom
                     // ≈ 40pt) so the pill is unambiguously the window's,
                     // never straddling the card's corner curve.
@@ -358,40 +354,15 @@ struct AppView: View {
         }
     }
 
-    /// The sliding panel's surface. The drop refracts the panes it covers;
-    /// collapsed, it is the thin pill on the window's left edge, so opening
-    /// reads as that pill swelling into the panel. Without Metal it falls
-    /// back to the flat overlay bed, faded with the rows.
+    /// The sliding panel's surface. Mounted only from reveal until it has
+    /// gone again: a hidden panel keeps no glass in the window.
     @ViewBuilder
     private var floatingSidebarCard: some View {
-        if LiquidDrop.isAvailable {
-            // Mounted only from reveal until the collapse has played: a
-            // hidden panel keeps no Metal layer in the window. The margin is
-            // trimmed on the top and leading edges so the layer never
-            // reaches under the traffic lights, whose own glass samples
-            // what lies beneath them.
-            if sidebarDropMounted {
-                let insets = EdgeInsets(top: 4, leading: 6,
-                                        bottom: 8, trailing: LiquidDropView.bleed)
-                LiquidDrop(open: sidebarRevealed, cornerRadius: 40,
-                           light: prefs.lightGlass, flat: reduceTransparency.reduced,
-                           bevel: 18,
-                           collapseAnchor: CGPoint(x: 0, y: 0.5),
-                           collapsedHalfSize: CGSize(width: 3, height: 24),
-                           dispersion: 0.6, bleedInsets: insets,
-                           sceneDim: 0)
-                    .padding(.top, -insets.top)
-                    .padding(.leading, -insets.leading)
-                    .padding(.bottom, -insets.bottom)
-                    .padding(.trailing, -insets.trailing)
-            }
-        } else {
-            OverlayPanelBackground()
-                .clipShape(RoundedRectangle(cornerRadius: 40, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: 40, style: .continuous)
-                    .strokeBorder(Theme.strokeStrong, lineWidth: 1))
-                .shadow(color: .black.opacity(0.5), radius: 28, x: 8, y: 0)
+        if sidebarSurfaceMounted {
+            Color.clear
+                .glassPanel(corner: 40)
                 .opacity(sidebarRevealed ? 1 : 0)
+                .offset(x: sidebarRevealed ? 0 : -28)
         }
     }
 
@@ -431,113 +402,95 @@ struct AppView: View {
     }
 
 
-    /// Command palette. `PalettePresenter` owns its mount, dim and the
-    /// open/close sequencing of its drops.
-    @ViewBuilder
     private var paletteOverlay: some View {
-        PalettePresenter()
+        PanelPresenter(item: state.paletteOpen ? true : nil, alignment: .top, insets: EdgeInsets(),
+                       onDismiss: { state.togglePalette() }) { _ in
+            // A fifth of the way down, as Spotlight sits. Only mounted while
+            // open, over the presenter's scrim.
+            GeometryReader { geo in
+                CommandPalette()
+                    .frame(maxWidth: .infinity)
+                    .padding(.top, geo.size.height / 5)
+                    .padding(.bottom, 24)
+            }
+        }
     }
 
-    /// Find bar. No scrim in either style: the match highlights live in the
-    /// terminal's own renderer, so the bar floats top-trailing while the
-    /// pane stays fully visible and interactive underneath.
-    @ViewBuilder
+    /// Find bar. No scrim: the match highlights live in the terminal's own
+    /// renderer, so the pane under the bar stays visible and interactive.
     private var searchOverlay: some View {
-        DropPanelPresenter(item: state.searchOpen ? true : nil,
-                           alignment: .topTrailing,
-                           insets: EdgeInsets(top: 52, leading: 0, bottom: 0, trailing: 14),
-                           onDismiss: { state.closeSearch() }) { _ in
+        PanelPresenter(item: state.searchOpen ? true : nil,
+                       alignment: .topTrailing, insets: PanelInsets.popover, dim: nil,
+                       onDismiss: { state.closeSearch() }) { _ in
             SearchOverlay()
         }
     }
 
-    @ViewBuilder
     private var worktreeOverlay: some View {
-        BriefingPresenter(item: state.worktreeReview,
-                          onDismiss: { state.closeWorktreeReview() }) { root in
+        PanelPresenter(item: state.worktreeReview,
+                       onDismiss: { state.closeWorktreeReview() }) { root in
             WorktreeOverlay(root: root)
-                .environmentObject(state)
         }
     }
 
-    @ViewBuilder
     private var agentToolsOverlay: some View {
-        BriefingPresenter(item: state.agentTools,
-                          onDismiss: { state.closeAgentTools() }) { target in
+        PanelPresenter(item: state.agentTools,
+                       onDismiss: { state.closeAgentTools() }) { target in
             AgentToolOverlay(target: target)
-                .environmentObject(state)
         }
     }
 
     private var closePromptOverlay: some View {
-        BriefingPresenter(item: state.closePrompt, alignment: .center,
-                          insets: EdgeInsets(top: 0, leading: 0, bottom: 60, trailing: 0),
-                          onDismiss: { state.answerClosePrompt(confirmed: false) }) { prompt in
+        PanelPresenter(item: state.closePrompt, dim: 0.2,
+                       onDismiss: { state.answerClosePrompt(confirmed: false) }) { prompt in
             ClosePromptOverlay(prompt: prompt)
-                .environmentObject(state)
         }
     }
 
     private var dropAlertOverlay: some View {
-        BriefingPresenter(item: state.dropAlert, alignment: .center,
-                          insets: EdgeInsets(top: 0, leading: 0, bottom: 60, trailing: 0),
-                          onDismiss: { state.answerDropAlert() }) { alert in
+        PanelPresenter(item: state.dropAlert, dim: 0.2,
+                       onDismiss: { state.answerDropAlert() }) { alert in
             DropAlertOverlay(alert: alert)
-                .environmentObject(state)
         }
     }
 
-    @ViewBuilder
     private var briefingOverlay: some View {
-        BriefingPresenter(item: state.briefingOpen ? true : nil,
-                          onDismiss: { state.closeBriefing() }) { _ in
+        PanelPresenter(item: state.briefingOpen ? true : nil,
+                       onDismiss: { state.closeBriefing() }) { _ in
             BriefingOverlay()
-                .environmentObject(state)
         }
     }
 
-    /// Notification center. Anchored to the bell that opens it so it
-    /// reads as dropping out of the pill: top-trailing for the
-    /// horizontal toolbar bell; bottom-leading in both sidebar modes
-    /// (vertical + agents), whose bell sits in the bottom action
-    /// cluster. Soft dim — terminal stays readable behind it (same
-    /// restraint as search, not the palette).
-    @ViewBuilder
+    /// Notification center, dropping from the bell that opens it: top right
+    /// under the horizontal bar, bottom left in the sidebar layouts, whose
+    /// bell sits in the bottom row.
     private var notificationsOverlay: some View {
-        let bottomLeft = prefs.tabOrientation != .horizontal
-        DropPanelPresenter(
+        let sidebar = prefs.tabOrientation != .horizontal
+        return PanelPresenter(
             item: state.notificationsOpen ? true : nil,
-            alignment: bottomLeft ? .bottomLeading : .topTrailing,
-            insets: bottomLeft
-                ? EdgeInsets(top: 0, leading: 16, bottom: 52, trailing: 0)
-                : EdgeInsets(top: 52, leading: 0, bottom: 0, trailing: 16),
-            dim: NotificationsOverlay.dim,
-            onDismiss: { withAnimation(Theme.Spring.snappy) { state.notificationsOpen = false } }
+            alignment: sidebar ? .bottomLeading : .topTrailing,
+            insets: sidebar ? PanelInsets.sidebarPopover : PanelInsets.popover,
+            dim: 0,
+            onDismiss: { state.notificationsOpen = false }
         ) { _ in
             NotificationsOverlay()
         }
     }
 
-    /// Agent command center, docked to the right rail: a briefing card.
-    @ViewBuilder
     private var agentCenterOverlay: some View {
-        BriefingPresenter(item: state.agentCenterOpen ? true : nil,
-                          alignment: .topTrailing,
-                          insets: EdgeInsets(top: 52, leading: 0, bottom: 24, trailing: 16),
-                          onDismiss: { state.toggleAgentCenter() }) { _ in
+        PanelPresenter(item: state.agentCenterOpen ? true : nil,
+                       alignment: .topTrailing, insets: PanelInsets.popover, dim: 0,
+                       onDismiss: { state.toggleAgentCenter() }) { _ in
             AgentCenterView()
         }
     }
 
-    /// Liquid Drop: keyed by tab id (the presenter needs an `Equatable`
-    /// item); the panel outlives `renameTarget` by the length of its
-    /// collapse, so the tab is looked up rather than captured.
-    @ViewBuilder
+    /// Keyed by tab id (the presenter needs an `Equatable` item); the panel
+    /// outlives `renameTarget` by its way out, so the tab is looked up
+    /// rather than captured.
     private var renameOverlay: some View {
-        DropPanelPresenter(item: state.renameTarget?.id,
-                           insets: EdgeInsets(top: 90, leading: 0, bottom: 0, trailing: 0),
-                           dim: RenameOverlay.dim,
-                           onDismiss: { state.cancelRename() }) { id in
+        PanelPresenter(item: state.renameTarget?.id,
+                       onDismiss: { state.cancelRename() }) { id in
             if let tab = state.tabs.first(where: { $0.id == id }) {
                 RenameOverlay(tab: tab)
                     .id(id)
@@ -545,30 +498,25 @@ struct AppView: View {
         }
     }
 
-    @ViewBuilder
     private var groupRenameOverlay: some View {
-        DropPanelPresenter(item: state.renameGroupID,
-                           insets: EdgeInsets(top: 90, leading: 0, bottom: 0, trailing: 0),
-                           dim: GroupRenameOverlay.dim,
-                           onDismiss: { state.cancelRenameGroup() }) { gid in
+        PanelPresenter(item: state.renameGroupID,
+                       onDismiss: { state.cancelRenameGroup() }) { gid in
             GroupRenameOverlay(groupID: gid)
                 .id(gid)
         }
     }
 
     private var sessionRenameOverlay: some View {
-        DropPanelPresenter(item: state.renameSession,
-                           insets: EdgeInsets(top: 90, leading: 0, bottom: 0, trailing: 0),
-                           dim: RenameOverlay.dim,
-                           onDismiss: { state.cancelRenameSession() }) { target in
+        PanelPresenter(item: state.renameSession,
+                       onDismiss: { state.cancelRenameSession() }) { target in
             SessionRenameOverlay(target: target)
                 .id(target.id)
         }
     }
 
     private var settingsOverlay: some View {
-        BriefingPresenter(item: state.settingsOpen ? true : nil,
-                          onDismiss: { state.toggleSettings() }) { _ in
+        PanelPresenter(item: state.settingsOpen ? true : nil,
+                       onDismiss: { state.toggleSettings() }) { _ in
             SettingsPanel()
         }
     }
@@ -596,18 +544,17 @@ struct AppView: View {
     }
 }
 
-/// The slide-out sidebar's surface and reveal: the rows fade and nudge in
-/// while the `LiquidDrop` behind them does its own morph.
-private struct FloatingSidebarSurface<Drop: View>: ViewModifier {
+/// The slide-out sidebar's rows fade and slide in, over their surface.
+private struct FloatingSidebarSurface<Surface: View>: ViewModifier {
     let revealed: Bool
-    let drop: Drop
+    let surface: Surface
 
     func body(content: Content) -> some View {
         content
             .clipShape(RoundedRectangle(cornerRadius: 40, style: .continuous))
             .opacity(revealed ? 1 : 0)
             .offset(x: revealed ? 0 : -28)
-            .background(drop)
+            .background(surface)
     }
 }
 

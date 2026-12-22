@@ -49,15 +49,11 @@ struct AgentBrandMark: View {
 
 // MARK: - Overlay (right rail)
 
-/// The agent command center overlay — the live roster as a `Drop` card
-/// docked to the right rail: masthead, a tally of who is doing what, then
-/// the agent cards. Only the masthead's context line, the tally and the row
-/// list observe the roster, so the 2-second token refresh re-renders those
-/// and leaves the card's surface alone.
+/// The agent command center: every live agent, dropping from the bar. Only
+/// the header and the row list observe the roster, so the 2-second token
+/// refresh re-renders those and leaves the panel alone.
 struct AgentCenterView: View {
-    /// The roster cards keep the width they have always had; the card grows
-    /// by the kit's inset on each side.
-    static var width: CGFloat { Theme.ui(444) + Drop.inset * 2 }
+    static var width: CGFloat { Theme.ui(420) }
 
     var body: some View {
         BriefingCard(width: Self.width) {
@@ -79,29 +75,24 @@ private struct AgentCenterHeader: View {
     @ObservedObject private var background = BackgroundAgents.shared
 
     var body: some View {
-        DropHeader(eyebrow: "Command center", title: "Agents",
-                   gem: gem, gemHelp: summary,
-                   onClose: { state.toggleAgentCenter() }) {
+        DropHeader(title: "Agents", onClose: { state.toggleAgentCenter() }) {
             DropContext(summary)
         }
     }
 
-    /// Amber while anyone is waiting on the user, green while anyone is
-    /// running, unlit otherwise.
-    private var gem: Color? {
-        if center.entries.contains(where: { $0.phase == .attention }) { return Drop.warn }
-        if center.entries.contains(where: { $0.phase == .working }) { return Drop.good }
-        return center.entries.isEmpty ? nil : Theme.textSecondary.opacity(0.6)
-    }
-
+    /// Who is doing what: the phases that have anyone in them.
     private var summary: String {
-        let live = center.entries.count
+        let phases: [(AgentStatus.Phase, String)] = [
+            (.attention, "waiting for you"), (.working, "working"),
+            (.ready, "ready"), (.interrupted, "stopped"),
+        ]
+        var parts = phases.compactMap { phase, label in
+            let n = center.entries.filter { $0.phase == phase }.count
+            return n > 0 ? "\(n) \(label)" : nil
+        }
         let bg = background.sessions.count
-        if live == 0 && bg == 0 { return "Nothing running." }
-        var parts: [String] = []
-        if live > 0 { parts.append("\(live) in pane\(live == 1 ? "" : "s")") }
         if bg > 0 { parts.append("\(bg) in the background") }
-        return parts.joined(separator: "  ·  ")
+        return parts.isEmpty ? "None running" : parts.joined(separator: " · ")
     }
 }
 
@@ -120,7 +111,6 @@ private struct AgentRosterList: View {
             EmptyAgents()
         } else {
             DropBody(maxHeight: Theme.ui(520)) {
-                if !center.entries.isEmpty { tally }
                 GroupedRoster(entries: center.entries, onDrop: true) { entry in
                     state.agentCenterOpen = false
                     AgentCenter.shared.jump(to: entry)
@@ -129,50 +119,25 @@ private struct AgentRosterList: View {
         }
     }
 
-    /// Who is doing what, as figures: the phases that have anyone in them.
-    private var tally: some View {
-        let phases: [(AgentStatus.Phase, String)] = [
-            (.attention, "Need you"), (.working, "Working"),
-            (.ready, "Ready"), (.interrupted, "Stopped"),
-        ]
-        return HStack(alignment: .top, spacing: 34) {
-            ForEach(phases, id: \.1) { phase, label in
-                let n = center.entries.filter { $0.phase == phase }.count
-                if n > 0 {
-                    VStack(alignment: .leading, spacing: 2) {
-                        DropFigure(value: Double(n), color: agentVisual(phase).color)
-                        Text(label.uppercased())
-                            .font(Drop.mono(8.5, .medium))
-                            .kerning(1.6)
-                            .foregroundStyle(Theme.textSecondary.opacity(0.8))
-                    }
-                }
-            }
-            Spacer(minLength: 0)
-        }
-        .rollUp(delay: 0.08, blurs: false)
-    }
 }
 
 /// The kit's quiet statement, with the agent mark where its symbol goes.
 private struct EmptyAgents: View {
     var body: some View {
-        VStack(spacing: 12) {
-            AgentBrandMark(color: Theme.textSecondary, size: 30)
-                .rollUp(delay: 0.10)
+        VStack(spacing: 6) {
+            AgentBrandMark(color: .secondary, size: 28)
+                .padding(.bottom, 4)
             Text("No agents running")
-                .font(Drop.display(17, .medium))
-                .foregroundStyle(Theme.textPrimary)
-                .rollUp(delay: 0.16)
+                .font(Drop.display(13))
             Text("Start Claude Code, Codex or opencode in a pane.")
                 .font(Drop.display(12, .regular))
-                .foregroundStyle(Theme.textSecondary)
-                .rollUp(delay: 0.22)
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
         }
         .frame(maxWidth: .infinity)
         .padding(.horizontal, Drop.inset)
-        .padding(.top, 30)
-        .padding(.bottom, 60)
+        .padding(.top, 20)
+        .padding(.bottom, 36)
     }
 }
 
@@ -210,7 +175,7 @@ struct AgentSidebar: View {
     @EnvironmentObject var state: AppState
     @EnvironmentObject var prefs: Preferences
 
-    /// How far Liquid Drop's sidebar cards darken their glass: enough for
+    /// How far the sidebar's cards darken their glass: enough for
     /// body text over the window's backdrop.
     static let lensBed = 0.34
     @ObservedObject private var center = AgentCenter.shared
@@ -608,7 +573,7 @@ struct GroupedRoster: View {
                                  total: entries.count,
                                  floating: floating,
                                  current: entry.id == currentPaneID) { onJump(entry) }
-                        .modifier(RosterArrival(index: number - 1, onDrop: onDrop, sidebar: floating))
+                        .modifier(RosterArrival(index: number - 1, sidebar: floating))
                         .transition(rowTransition)
                 }
             }
@@ -620,11 +585,11 @@ struct GroupedRoster: View {
             }
             if !headless.isEmpty {
                 BackgroundSessionsBand(sessions: headless, floating: floating, onDrop: onDrop)
-                    .modifier(RosterArrival(index: entries.count, onDrop: onDrop, sidebar: floating))
+                    .modifier(RosterArrival(index: entries.count, sidebar: floating))
                     .transition(rowTransition)
             }
         }
-        // Liquid Drop's sidebar: an agent starting or ending buds its card
+        // The sidebar: an agent starting or ending buds its card
         // in or draws it out, and the rest of the column closes up on a
         // spring instead of jumping.
         .animation(floating ? Theme.Spring.soft : nil,
@@ -642,17 +607,13 @@ struct GroupedRoster: View {
 }
 
 
-/// Staggered arrival for the roster's cards: the command center's roll up
-/// with its drop, the agents sidebar's settle in with `SidebarArrival`.
+/// The agents sidebar's cards settle in one after another.
 private struct RosterArrival: ViewModifier {
     let index: Int
-    let onDrop: Bool
     let sidebar: Bool
 
     func body(content: Content) -> some View {
-        if onDrop {
-            content.rollUp(delay: 0.14 + Double(min(index, 10)) * 0.045, blurs: false)
-        } else if sidebar {
+        if sidebar {
             content.modifier(SidebarArrival(index: index + 1))
         } else {
             content
@@ -660,7 +621,7 @@ private struct RosterArrival: ViewModifier {
     }
 }
 
-/// Liquid Drop's entrance for a piece of the agents sidebar: it settles in
+/// The entrance for a piece of the agents sidebar: it settles in
 /// from `edge`, each piece a beat after the one before. One-shot on
 /// appearance — opacity, offset and scale only, nothing left running.
 /// Reduce Motion places the piece directly.
@@ -876,33 +837,13 @@ private struct AgentRowView: View {
         .fixedSize(horizontal: false, vertical: true)
         .padding(.horizontal, Theme.ui(14))
         .padding(.vertical, Theme.ui(13))
-        .background(cardBackground)
-        // Signature: only agents that need you carry a soft accent edge, so
-        // the roster reads "who needs me" at a glance — everything else calm.
-        .overlay(alignment: .leading) {
-            if entry.phase == .attention {
-                RoundedRectangle(cornerRadius: 1.5, style: .continuous)
-                    .fill(v.color)
-                    .frame(width: Theme.ui(3))
-                    .padding(.vertical, Theme.ui(13))
-                    .shadow(color: v.color.opacity(0.6), radius: 4)
-            }
-        }
-        .overlay { if current { focusRim } }
-        // Floating cards lift off the bare sidebar glass with a soft shadow.
-        .shadow(color: floating ? .black.opacity(0.28) : .clear,
-                radius: floating ? 9 : 0, y: floating ? 4 : 0)
-        // Focus glow rides outside the drop shadow so the halo tints the
-        // glass around the card, not the card's own shadow.
-        .shadow(color: current ? Theme.highlight.opacity(0.35) : .clear,
-                radius: current ? 9 : 0)
-        .animation(Theme.Spring.snappy, value: current)
+        .dropWell()
     }
 
-    /// Liquid Drop's agents sidebar draws the card from the `Drop` kit.
+    /// The agents sidebar draws the card from the `Drop` kit.
     private var lifts: Bool { floating }
 
-    // MARK: Liquid Drop sidebar card
+    // MARK: Sidebar card
 
     /// One agent as a lens on the sidebar's glass, set in the kit's type
     /// with room around each part: who and where, its state, what it is
@@ -1058,44 +999,10 @@ private struct AgentRowView: View {
                         .background(Capsule().fill(AgentColor.working))
                 }
                 .buttonStyle(.plain)
-                .transition(.liquidSwap)
+                .transition(.opacity)
             }
         }
         .animation(Theme.Spring.snappy, value: reply.isEmpty)
-    }
-
-    /// Two concentric strokes matching the pane tile's focus rim: a wide
-    /// soft band under a bright hairline. Each stroke's corner radius sheds
-    /// its inset — a rounded rect held at full radius on an inset frame
-    /// bows off the curve and opens a gap at every corner.
-    private var focusRim: some View {
-        ZStack {
-            RoundedRectangle(cornerRadius: 11.5, style: .continuous)
-                .stroke(Theme.highlight.opacity(0.20), lineWidth: 3)
-                .padding(1.5)
-            RoundedRectangle(cornerRadius: 12.25, style: .continuous)
-                .stroke(Theme.highlight.opacity(0.75), lineWidth: 1.5)
-                .padding(0.75)
-        }
-        .allowsHitTesting(false)
-    }
-
-    @ViewBuilder
-    private var cardBackground: some View {
-        let shape = RoundedRectangle(cornerRadius: 13, style: .continuous)
-        if floating {
-            // A darkened lens; the focused card is the lit one.
-            DropLens(shape: shape, lit: current, light: prefs.lightGlass,
-                     bed: AgentSidebar.lensBed, gathers: false)
-        } else if floating {
-            // Solid card so the text reads on the window glass behind it.
-            shape.fill(Theme.panelBed)
-                .overlay(shape.strokeBorder(Theme.strokeStrong, lineWidth: 0.75))
-        } else {
-            shape.fill(entry.isCurrent ? Theme.selectionFill
-                                       : Theme.selectionFill.opacity(0.45))
-                .overlay(shape.strokeBorder(Theme.stroke, lineWidth: 0.75))
-        }
     }
 
     // [mark+#] name / context ............. status · jump
@@ -1202,15 +1109,13 @@ private struct AgentRowView: View {
     }
 
     private var statusChip: some View {
-        Text(v.label.uppercased())
-            .font(.system(size: Theme.ui(9.5), weight: .bold))
-            .tracking(0.4)
-            .foregroundStyle(v.color)
-            .fixedSize()
-            .padding(.horizontal, Theme.ui(7)).padding(.vertical, Theme.ui(3))
-            .background(Capsule().fill(v.color.opacity(0.16)))
-            .shadow(color: entry.phase == .attention ? v.color.opacity(0.45) : .clear,
-                    radius: entry.phase == .attention ? 5 : 0)
+        HStack(spacing: Theme.ui(5)) {
+            DropGem(color: v.color)
+            Text(v.label)
+                .font(.system(size: Theme.ui(12)))
+                .foregroundStyle(entry.phase == .attention ? AnyShapeStyle(v.color) : AnyShapeStyle(.secondary))
+        }
+        .fixedSize()
     }
 
     private var jumpButton: some View {

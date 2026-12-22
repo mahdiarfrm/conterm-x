@@ -212,25 +212,6 @@ private struct RealLiquidGlass: View {
     }
 }
 
-// MARK: - Frosted Liquid Glass panel (live overlay glass)
-
-// MARK: - Overlay panel backdrop (modal panels over the terminal)
-
-/// Backdrop for floating overlay panels (Settings, Search, Notifications,
-/// Rename, GroupRename, floating sidebar card).
-///
-/// A solid card, since these panels cover the streaming terminal, the one
-/// place live glass re-lenses every frame.
-struct OverlayPanelBackground: View {
-    @EnvironmentObject private var prefs: Preferences
-
-    var body: some View {
-        (prefs.lightGlass
-            ? Color(red: 0.96, green: 0.97, blue: 0.98)
-            : Color(red: 0.05, green: 0.05, blue: 0.06))
-    }
-}
-
 // MARK: - Chrome capsules (flat lenses on the glass sheet)
 
 // Every chrome control — tab pills, action clusters, pane badges, the

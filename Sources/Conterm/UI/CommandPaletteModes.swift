@@ -100,13 +100,14 @@ extension CommandPalette {
     @ViewBuilder var sessionsView: some View {
         ScrollViewReader { proxy in
             ScrollView {
-                VStack(spacing: 2) {
+                VStack(spacing: 0) {
                     let rows = filteredSessions
                     // Only emit section headers when there's actually
                     // more than one bucket to look at — a window with
                     // zero groups + only ungrouped panes shouldn't get
                     // a redundant "Ungrouped" header.
                     let showSections = anyGroupsPresent(rows)
+                    if !showSections, !rows.isEmpty { PaletteSectionCaption(text: "Open") }
                     ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
                         if showSections,
                            index == 0
@@ -139,21 +140,14 @@ extension CommandPalette {
                     }
                     detachedSection(offset: rows.count)
                     if rows.isEmpty && filteredDetached.isEmpty {
-                        Text(query.isEmpty
-                             ? "No open panes."
-                             : "Nothing matches “\(query)”.")
-                            .font(.system(size: 11, design: .rounded))
-                            .foregroundStyle(Theme.textSecondary)
-                            .padding(20)
+                        emptyNote("No open panes")
                     }
                 }
-                .padding(panelPadding)
+                .paletteList()
             }
             .frame(maxHeight: listMaxHeight)
             .onChange(of: state.paletteFocusedIndex) { _, i in
-                withAnimation(.easeOut(duration: 0.12)) {
-                    proxy.scrollTo("ses-\(i)", anchor: .center)
-                }
+                proxy.scrollTo("ses-\(i)")
             }
             .onAppear { detached.refresh() }
         }
@@ -209,21 +203,11 @@ extension CommandPalette {
     @ViewBuilder var agentsView: some View {
         let rows = filteredAgents
         if rows.isEmpty {
-            // Outside the ScrollView: a greedy scroll container would
-            // stretch the bubble to its 360pt cap for one line of
-            // text. Full width keeps the bubble from shrinking to a
-            // sliver; content-hugging height keeps it shallow.
-            Text(query.isEmpty
-                 ? "No agents running."
-                 : "Nothing matches “\(query)”.")
-                .font(.system(size: 11, design: .rounded))
-                .foregroundStyle(Theme.textSecondary)
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 26)
+            emptyNote("No agents running")
         } else {
             ScrollViewReader { proxy in
                 ScrollView {
-                    VStack(spacing: 2) {
+                    VStack(spacing: 0) {
                         ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
                             if let pane = row.pane {
                                 PaletteAgentRow(
@@ -241,13 +225,11 @@ extension CommandPalette {
                             }
                         }
                     }
-                    .padding(panelPadding)
+                    .paletteList()
                 }
                 .frame(maxHeight: listMaxHeight)
                 .onChange(of: state.paletteFocusedIndex) { _, i in
-                    withAnimation(.easeOut(duration: 0.12)) {
-                        proxy.scrollTo("agent-\(i)", anchor: .center)
-                    }
+                    proxy.scrollTo("agent-\(i)")
                 }
             }
         }
@@ -264,28 +246,10 @@ extension CommandPalette {
     // MARK: - Groups mode (manage tab groups)
 
     var groupsHeader: some View {
-        HStack(spacing: 14) {
-            Image(systemName: "square.stack.3d.up")
-                .foregroundStyle(Drop.sheen)
-                .font(.system(size: 16, weight: .regular))
-            Text("Tab Groups")
-                .font(Drop.display(24, .regular))
-                .foregroundStyle(Theme.textPrimary)
+        HStack(spacing: 10) {
+            token
             Spacer()
-            Button {
-                _ = tabGroups.create()
-            } label: {
-                HStack(spacing: 4) {
-                    Image(systemName: "plus")
-                    Text("New")
-                }
-                .font(.system(size: 11, weight: .semibold, design: .rounded))
-                .foregroundStyle(Theme.accent)
-                .padding(.horizontal, 9).padding(.vertical, 4)
-                .background(Capsule().fill(Theme.accentSoft))
-            }
-            .buttonStyle(.plain)
-            keyHint("esc")
+            DropButton(title: "New Group", symbol: "plus") { _ = tabGroups.create() }
         }
         .padding(.horizontal, PaletteMetrics.fieldInset)
         .frame(height: PaletteMetrics.fieldHeight)
@@ -293,13 +257,9 @@ extension CommandPalette {
 
     @ViewBuilder var groupsView: some View {
         ScrollView {
-            VStack(spacing: 6) {
+            VStack(spacing: 0) {
                 if tabGroups.groups.isEmpty {
-                    Text("No groups yet. Tap New, or right-click a session to start one.")
-                        .font(.system(size: 11, design: .rounded))
-                        .foregroundStyle(Theme.textSecondary)
-                        .frame(maxWidth: .infinity)
-                        .padding(24)
+                    emptyNote("No groups yet. Make one here, or right-click a session.")
                 } else {
                     ForEach(Array(tabGroups.groups.enumerated()), id: \.element.id) { index, group in
                         GroupManageRow(
@@ -321,7 +281,7 @@ extension CommandPalette {
                     }
                 }
             }
-            .padding(panelPadding)
+            .paletteList()
         }
         .frame(maxHeight: listMaxHeight)
     }
@@ -391,22 +351,13 @@ extension CommandPalette {
     @ViewBuilder
     func sessionSectionHeader(groupID: UUID?, count: Int) -> some View {
         let group = groupID.flatMap { tabGroups.group(id: $0) }
-        let color: Color = group.map { TabGroup.color(forKey: $0.colorKey) }
-                                ?? Theme.textSecondary
-        let label = group?.name ?? "Ungrouped"
-        HStack(spacing: 7) {
-            Circle()
-                .fill(color)
-                .frame(width: 8, height: 8)
-                .shadow(color: color.opacity(0.5), radius: 3)
-            Text(label)
-                .font(.system(size: 11, weight: .semibold, design: .rounded))
-                .foregroundStyle(Theme.textPrimary)
-            Text("·")
-                .foregroundStyle(Theme.textSecondary)
+        HStack(spacing: 6) {
+            if let group { DropGem(color: TabGroup.color(forKey: group.colorKey)) }
+            Text(group?.name ?? "Ungrouped")
+                .font(.system(size: 11, weight: .semibold))
             Text("\(count)")
-                .font(.system(size: 10, weight: .medium, design: .rounded))
-                .foregroundStyle(Theme.textSecondary)
+                .font(.system(size: 11))
+                .monospacedDigit()
             Spacer()
             // Edit affordance — only on real groups. Opens the
             // rename / color / delete overlay. Discoverable click
@@ -415,18 +366,19 @@ extension CommandPalette {
                 Button {
                     beginGroupEdit(gid)
                 } label: {
-                    Image(systemName: "slider.horizontal.3")
-                        .font(.system(size: 10, weight: .semibold))
-                        .foregroundStyle(Theme.textSecondary)
-                        .padding(4)
+                    Image(systemName: "ellipsis")
+                        .font(.system(size: 11, weight: .medium))
+                        .frame(width: 24, height: 16)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .help("Rename, recolor, or delete this group")
+                .accessibilityLabel("Edit group")
             }
         }
-        .padding(.horizontal, 12)
-        .padding(.top, 10)
+        .foregroundStyle(.secondary)
+        .padding(.horizontal, PaletteMetrics.rowInset)
+        .padding(.top, 9)
         .padding(.bottom, 4)
         .contentShape(Rectangle())
         .contextMenu {
@@ -480,7 +432,7 @@ extension CommandPalette {
     @ViewBuilder var shellHistoryView: some View {
         ScrollViewReader { proxy in
             ScrollView {
-                VStack(spacing: 2) {
+                VStack(spacing: 0) {
                     let rows = filteredShellHistory
                     ForEach(Array(rows.prefix(500).enumerated()), id: \.element.id) { index, entry in
                         historyRow(entry: entry,
@@ -494,44 +446,22 @@ extension CommandPalette {
                             }
                     }
                     if rows.isEmpty {
-                        Text(query.isEmpty
-                             ? "No shell history found in ~/.zsh_history or ~/.bash_history."
-                             : "Nothing matches “\(query)”.")
-                            .font(.system(size: 11, design: .rounded))
-                            .foregroundStyle(Theme.textSecondary)
-                            .padding(20)
+                        emptyNote("No shell history found in ~/.zsh_history or ~/.bash_history")
                     }
                 }
-                .padding(panelPadding)
+                .paletteList()
             }
             .frame(maxHeight: listMaxHeight)
             .onChange(of: state.paletteFocusedIndex) { _, i in
-                withAnimation(.easeOut(duration: 0.12)) {
-                    proxy.scrollTo("hist-\(i)", anchor: .center)
-                }
+                proxy.scrollTo("hist-\(i)")
             }
         }
     }
 
     @ViewBuilder
     func historyRow(entry: HistoryEntry, isFocused: Bool) -> some View {
-        liquidHistoryRow(entry: entry, isFocused: isFocused)
-    }
-
-    private func liquidHistoryRow(entry: HistoryEntry, isFocused: Bool) -> some View {
-        HStack(spacing: 8) {
-            Image(systemName: "chevron.right")
-                .font(.system(size: 14, weight: .semibold))
-                .foregroundStyle(isFocused ? Theme.textPrimary : Theme.textSecondary)
-                .frame(width: PaletteMetrics.iconColumn)
-            Text(entry.command)
-                .font(Drop.mono(13.5))
-                .foregroundStyle(Theme.textPrimary)
-                .lineLimit(1)
-                .truncationMode(.tail)
-            Spacer()
-        }
-        .paletteRow(isFocused: isFocused)
+        PaletteLine(symbol: "clock", title: entry.command, code: true) {}
+            .paletteRow(isFocused: isFocused)
     }
 
     func runFocusedHistoryEntry() {
@@ -559,7 +489,7 @@ extension CommandPalette {
     @ViewBuilder var clipboardView: some View {
         ScrollViewReader { proxy in
             ScrollView {
-                VStack(spacing: 2) {
+                VStack(spacing: 0) {
                     let rows = filteredClipboard
                     ForEach(Array(rows.enumerated()), id: \.element.id) { index, entry in
                         clipboardRow(entry: entry,
@@ -573,39 +503,22 @@ extension CommandPalette {
                             }
                     }
                     if rows.isEmpty {
-                        Text(query.isEmpty
-                             ? "Nothing copied from a pane yet — copies land here for this session."
-                             : "Nothing matches “\(query)”.")
-                            .font(.system(size: 11, design: .rounded))
-                            .foregroundStyle(Theme.textSecondary)
-                            .padding(20)
+                        emptyNote("Nothing copied from a pane yet")
                     } else if query.isEmpty {
                         Button {
                             ClipboardHistory.shared.clear()
                         } label: {
-                            HStack(spacing: 6) {
-                                Image(systemName: "trash")
-                                    .font(.system(size: 10, weight: .medium))
-                                Text("Clear history")
-                                    .font(.system(size: 11, weight: .medium,
-                                                  design: .rounded))
-                                Spacer()
-                            }
-                            .foregroundStyle(Theme.textSecondary)
-                            .padding(.horizontal, 10)
-                            .padding(.vertical, 6)
-                            .contentShape(Rectangle())
+                            PaletteLine(symbol: "trash", title: "Clear History") {}
+                                .paletteRow(isFocused: false)
                         }
                         .buttonStyle(.plain)
                     }
                 }
-                .padding(panelPadding)
+                .paletteList()
             }
             .frame(maxHeight: listMaxHeight)
             .onChange(of: state.paletteFocusedIndex) { _, i in
-                withAnimation(.easeOut(duration: 0.12)) {
-                    proxy.scrollTo("clip-\(i)", anchor: .center)
-                }
+                proxy.scrollTo("clip-\(i)")
             }
         }
     }
@@ -613,33 +526,11 @@ extension CommandPalette {
     @ViewBuilder
     func clipboardRow(entry: ClipboardHistory.Entry,
                       isFocused: Bool) -> some View {
-        liquidClipboardRow(entry: entry, isFocused: isFocused)
-    }
-
-    private func liquidClipboardRow(entry: ClipboardHistory.Entry,
-                                    isFocused: Bool) -> some View {
-        HStack(spacing: 8) {
-            Image(systemName: "doc.on.clipboard")
-                .font(.system(size: PaletteMetrics.iconSize, weight: .regular))
-                .foregroundStyle(isFocused ? Theme.textPrimary : Theme.textSecondary)
-                .frame(width: PaletteMetrics.iconColumn)
-            Text(entry.preview)
-                .font(Drop.mono(13.5))
-                .foregroundStyle(Theme.textPrimary)
-                .lineLimit(1)
-                .truncationMode(.tail)
-            Spacer()
-            if entry.lineCount > 1 {
-                Text("\(entry.lineCount) lines")
-                    .font(.system(size: 9.5, design: .rounded))
-                    .foregroundStyle(Theme.textSecondary)
-                    .padding(.horizontal, 6).padding(.vertical, 2)
-                    .background(Capsule().fill(Theme.stroke))
+        PaletteLine(symbol: "doc.on.clipboard", title: entry.preview, code: true) {
+            HStack(spacing: 12) {
+                if entry.lineCount > 1 { Text("\(entry.lineCount) lines") }
+                Text(Self.clipRelative.localizedString(for: entry.at, relativeTo: Date()))
             }
-            Text(Self.clipRelative.localizedString(for: entry.at,
-                                                   relativeTo: Date()))
-                .font(.system(size: 10, design: .rounded))
-                .foregroundStyle(Theme.textSecondary.opacity(0.75))
         }
         .paletteRow(isFocused: isFocused)
     }
@@ -721,9 +612,8 @@ extension CommandPalette {
             await MainActor.run {
                 Self.lastSSHRows = rows
                 cachedAllSSHRows = rows
-                // The suggestion tray can hold ssh rows, so its count is
-                // only final once these land.
-                syncTrayState(focusTray: false)
+                // The suggestions can hold ssh rows.
+                refreshSuggestions()
             }
         }
     }
@@ -743,12 +633,7 @@ extension CommandPalette {
                 VStack(spacing: 0) {
                     let rows = filteredSSHRows
                     if rows.isEmpty {
-                        Text(query.isEmpty
-                             ? "No SSH hosts found in ~/.ssh/config."
-                             : "Nothing matches “\(query)”.")
-                            .font(.system(size: 11, design: .rounded))
-                            .foregroundStyle(Theme.textSecondary)
-                            .padding(20)
+                        emptyNote("No SSH hosts found in ~/.ssh/config")
                     } else {
                         ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
                             // Insert a "Recents" / "All hosts" header
@@ -771,49 +656,24 @@ extension CommandPalette {
                         }
                     }
                 }
-                .padding(panelPadding)
+                .paletteList()
             }
             .frame(maxHeight: listMaxHeight)
             .onChange(of: state.paletteFocusedIndex) { _, i in
-                withAnimation(.easeOut(duration: 0.12)) {
-                    proxy.scrollTo("ssh-\(i)", anchor: .center)
-                }
+                proxy.scrollTo("ssh-\(i)")
             }
         }
     }
 
     func sshSectionHeader(_ label: String) -> some View {
         PaletteSectionCaption(text: label)
-            .padding(.horizontal, 12)
-            .padding(.top, 8)
-            .padding(.bottom, 4)
     }
 
     @ViewBuilder
     func sshHostRow(row: SSHRow, isFocused: Bool) -> some View {
-        liquidSSHHostRow(row: row, isFocused: isFocused)
-    }
-
-    private func liquidSSHHostRow(row: SSHRow, isFocused: Bool) -> some View {
-        HStack(spacing: 8) {
-            Image(systemName: row.isRecent ? "clock" : "network")
-                .font(.system(size: PaletteMetrics.iconSize, weight: .regular))
-                .foregroundStyle(isFocused ? Theme.textPrimary : Theme.textSecondary)
-                .frame(width: PaletteMetrics.iconColumn)
-            VStack(alignment: .leading, spacing: 1) {
-                Text(row.host.alias)
-                    .font(Drop.display(PaletteMetrics.titleSize, .regular))
-                    .foregroundStyle(Theme.textPrimary)
-                if let h = row.host.hostname, h != row.host.alias {
-                    Text(h)
-                        .font(.system(size: 11, design: .rounded))
-                        .foregroundStyle(Theme.textSecondary)
-                        .lineLimit(1)
-                }
-            }
-            Spacer()
-        }
-        .paletteRow(isFocused: isFocused)
+        PaletteLine(symbol: "network", title: row.host.alias,
+                    detail: row.host.hostname == row.host.alias ? nil : row.host.hostname) {}
+            .paletteRow(isFocused: isFocused)
     }
 
     func connectFocusedSSHHost() {

@@ -5,8 +5,7 @@ import SwiftUI
 /// with a glass-chrome window: big icon, version + libghostty build facts,
 /// links, credits, laid out in the `Drop` kit's language. It is its own
 /// window with nothing of ours behind it, so the surface is the system
-/// material, not a `LiquidDrop` — a drop refracts panes, and there are none
-/// here.
+/// material.
 @MainActor
 final class AboutPanel {
     static let shared = AboutPanel()

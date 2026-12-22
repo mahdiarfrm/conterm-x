@@ -7,77 +7,54 @@ extension CommandPalette {
     // MARK: - Commands mode
 
     @ViewBuilder var commandsView: some View {
-        ScrollViewReader { proxy in
-            ScrollView {
-                VStack(spacing: 2) {
-                    ForEach(Array(filteredCommands.enumerated()), id: \.element.id) { index, command in
-                        // Section markers: a "Recently used" caption above the
-                        // top-picks band, and a divider where the latest-used
-                        // list begins. Decorations only — they take no focus
-                        // index, so keyboard nav over the rows is unaffected.
-                        if let band = cachedRecentBand {
-                            if index == band.lowerBound {
-                                omniSectionLabel("Recently used")
-                            } else if index == band.upperBound {
-                                omniSectionDivider
+        let rows = filteredCommands
+        if rows.isEmpty {
+            emptyNote("No commands")
+        } else {
+            ScrollViewReader { proxy in
+                ScrollView {
+                    VStack(spacing: 0) {
+                        ForEach(Array(rows.enumerated()), id: \.element.id) { index, command in
+                            // Headings take no focus index, so keyboard
+                            // moves over the rows are unaffected.
+                            if let heading = heading(at: index) {
+                                PaletteSectionCaption(text: heading)
                             }
-                        }
-                        CommandRow(
-                            command: command,
-                            index: index,
-                            isFocused: !state.paletteTrayFocused
-                                && index == state.paletteFocusedIndex
-                        )
-                        .id("cmd-\(index)")
-                        .opacity(appeared ? 1 : 0)
-                        .offset(y: appeared ? 0 : 10)
-                        .animation(
-                            .spring(response: 0.30, dampingFraction: 0.86)
-                                .delay(min(Double(index) * 0.016, 0.10)),
-                            value: appeared)
-                        .onTapGesture { runCommand(command) }
-                        .onHover { hovering in
-                            if hovering && state.paletteHoverArmed {
-                                state.paletteTrayFocused = false
-                                state.paletteFocusedIndex = index
-                            }
+                            CommandRow(command: command,
+                                       isFocused: index == state.paletteFocusedIndex)
+                                .id("cmd-\(index)")
+                                .onTapGesture { runCommand(command) }
+                                .onHover { hovering in
+                                    if hovering && state.paletteHoverArmed {
+                                        state.paletteFocusedIndex = index
+                                    }
+                                }
                         }
                     }
+                    .paletteList()
                 }
-                .padding(panelPadding)
-            }
-            .frame(maxHeight: listMaxHeight)
-            .onChange(of: state.paletteFocusedIndex) { _, i in
-                withAnimation(.easeOut(duration: 0.12)) {
-                    proxy.scrollTo("cmd-\(i)", anchor: .center)
+                .frame(maxHeight: listMaxHeight)
+                .onChange(of: state.paletteFocusedIndex) { _, i in
+                    // From the top, so the first heading comes back too.
+                    if i == 0 { proxy.scrollTo("cmd-0", anchor: .bottom) } else { proxy.scrollTo("cmd-\(i)") }
                 }
             }
         }
     }
 
-    /// Caption that heads the omni "Recently used" band.
-    func omniSectionLabel(_ text: String) -> some View {
-        PaletteSectionCaption(text: text, icon: "clock.arrow.circlepath",
-                              uppercased: true)
-            .padding(.horizontal, 10)
-            .padding(.top, 4)
-            .padding(.bottom, 2)
-    }
-
-    /// Hairline between the top picks and the latest-used list.
-    var omniSectionDivider: some View {
-        Rectangle()
-            .fill(Theme.stroke)
-            .frame(height: 1)
-            .padding(.horizontal, 10)
-            .padding(.vertical, 4)
+    /// At rest: what you use most, then every other command. Searching: the
+    /// matches you have picked before, then the rest.
+    private func heading(at index: Int) -> String? {
+        let lead = query.isEmpty ? cachedSuggestions.count : cachedRecentBand?.count ?? 0
+        guard lead > 0 else { return nil }
+        if index == 0 { return query.isEmpty ? "Suggestions" : "Recently used" }
+        return index == lead ? (query.isEmpty ? "Commands" : "Results") : nil
     }
 
     var filteredCommands: [Command] {
-        // Empty query keeps the command list in its configured order —
-        // learned picks live in the suggestion strip above, not here.
-        guard !query.isEmpty else { return commands }
-        return cachedOmniResults
+        guard query.isEmpty else { return cachedOmniResults }
+        let led = Set(cachedSuggestions.map(\.id))
+        return cachedSuggestions + commands.filter { !led.contains($0.id) }
     }
 
     // MARK: - Omni search
@@ -90,6 +67,7 @@ extension CommandPalette {
 
 
     func refreshOmniSources() {
+        refreshSuggestions()
         refreshSSHRowsIfNeeded()
         // The cwd scan stats and sorts every directory entry — kept off
         // the open path so a huge directory can't stall the palette
@@ -97,7 +75,10 @@ extension CommandPalette {
         let cwd = state.selectedTab?.paneTree.activePane?.cwd
         Task.detached(priority: .userInitiated) {
             let files = Self.loadRecentFiles(in: cwd)
-            await MainActor.run { cachedCwdFiles = files }
+            await MainActor.run {
+                cachedCwdFiles = files
+                refreshSuggestions()
+            }
         }
     }
 
@@ -207,7 +188,7 @@ extension CommandPalette {
     func fileResultRow(_ f: CwdFile) -> Command {
         Command(id: "file.\(f.path)", icon: "doc",
                 title: f.name,
-                subtitle: "File · \(Self.ageFormatter.localizedString(for: f.mtime, relativeTo: Date())) · ↩ types the path",
+                subtitle: "File · \(Self.ageFormatter.localizedString(for: f.mtime, relativeTo: Date())) · types its path",
                 shortcut: "",
                 run: { [weak state] in
                     guard let state else { return }
@@ -230,91 +211,23 @@ extension CommandPalette {
         return f
     }()
 
-    /// The suggestion strip's seven picks: the strongest frecency keys,
-    /// resolved back into rows; keys whose target no longer exists
-    /// resolve to nil and drop out. Until the learned picks fill all
-    /// seven slots, the core destinations pad the strip.
-    func suggestionRows() -> [Command] {
+    /// The five strongest frecency keys, resolved back into rows; keys whose
+    /// target no longer exists drop out. Until there are five, the core
+    /// destinations fill in.
+    func refreshSuggestions() {
+        // Not under the user's hands: a late source must not move a row they
+        // are about to pick.
+        guard state.paletteFocusedIndex == 0 else { return }
         var rows: [Command] = []
         var seen = Set<String>()
-        for key in FrecencyStore.shared.top(20) where rows.count < 7 {
-            if let row = resolveSuggestion(key),
-               seen.insert(row.id).inserted {
-                rows.append(row)
-            }
+        for key in FrecencyStore.shared.top(20) where rows.count < 5 {
+            if let row = resolveSuggestion(key), seen.insert(row.id).inserted { rows.append(row) }
         }
-        for id in ["sessions", "agents", "ssh_hosts", "shell_history",
-                   "tab_groups", "settings", "tabs_orientation", "new_tab",
-                   "reveal_finder"]
-        where rows.count < 7 {
-            if !seen.contains(id),
-               let c = commands.first(where: { $0.id == id }) {
-                seen.insert(id)
-                rows.append(c)
-            }
+        let all = commands
+        for id in ["sessions", "agents", "ssh_hosts", "shell_history", "settings"] where rows.count < 5 {
+            if let c = all.first(where: { $0.id == id }), seen.insert(id).inserted { rows.append(c) }
         }
-        return rows
-    }
-
-    /// Mirror the tray's visibility into AppState so the event
-    /// monitor can route ↑/↓/←/→ between the two zones.
-    func syncTrayState(focusTray: Bool) {
-        let visible = state.paletteMode == .commands && query.isEmpty
-        state.paletteTrayCount = visible ? suggestionRows().count : 0
-        if state.paletteTrayCount == 0 {
-            state.paletteTrayFocused = false
-        } else if focusTray {
-            state.paletteTrayFocused = true
-            state.paletteTrayIndex = 0
-        }
-        if state.paletteTrayIndex >= max(state.paletteTrayCount, 1) {
-            state.paletteTrayIndex = 0
-        }
-    }
-
-    /// The learned picks on their own drop, between the search bar and the
-    /// results panel: a caption over a wrapping row of chips. ←/→ walk the
-    /// chips; ↓ drops into the list.
-    @ViewBuilder var suggestionStrip: some View {
-        liquidSuggestionStrip
-    }
-
-    @ViewBuilder private var liquidSuggestionStrip: some View {
-        let rows = suggestionRows()
-        if !rows.isEmpty {
-            PaletteSurface(cornerRadius: 28, bevel: 16, formDelay: 0.12) {
-                VStack(alignment: .leading, spacing: 12) {
-                    DropEyebrow("Suggestions")
-                        .rollUp(delay: 0.04, blurs: false)
-                    // Learned picks as chips with their full titles, wrapping
-                    // onto as many lines as they need. The tray's keyboard
-                    // focus walks them in reading order.
-                    DropFlow(spacing: 7) {
-                        ForEach(Array(rows.enumerated()), id: \.element.id) { i, cmd in
-                            CircleSuggestion(
-                                command: cmd,
-                                index: i,
-                                isFocused: state.paletteTrayFocused
-                                    && state.paletteTrayIndex == i
-                            ) {
-                                runCommand(cmd)
-                            }
-                            .onHover { hovering in
-                                if hovering && state.paletteHoverArmed {
-                                    state.paletteTrayFocused = true
-                                    state.paletteTrayIndex = i
-                                }
-                            }
-                        }
-                    }
-                }
-                .padding(.horizontal, 24)
-                .padding(.top, 18)
-                .padding(.bottom, 20)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .fixedSize(horizontal: false, vertical: true)
-            }
-        }
+        cachedSuggestions = rows
     }
 
     func resolveSuggestion(_ key: String) -> Command? {
@@ -572,12 +485,6 @@ extension CommandPalette {
     }
 
     func runFocusedCommand() {
-        if state.paletteTrayCount > 0, state.paletteTrayFocused {
-            let rows = suggestionRows()
-            guard !rows.isEmpty else { return }
-            runCommand(rows[min(state.paletteTrayIndex, rows.count - 1)])
-            return
-        }
         let list = filteredCommands
         guard !list.isEmpty else { return }
         var i = state.paletteFocusedIndex % list.count
