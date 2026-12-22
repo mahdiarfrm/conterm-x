@@ -28,9 +28,8 @@ jobs:
           path: GhosttyKit.xcframework
           key: ghosttykit-${{ hashFiles('scripts/setup.sh', 'scripts/ghostty-pin.sh') }}
 
-      # Ghostty.app is not installed on the runner; setup.sh warns and
-      # skips the shell-integration/terminfo/default-conf refresh, which
-      # build+test don't need.
+      # Without a Ghostty.app here, setup.sh takes the shell integration, which
+      # the server's tests need, from Ghostty's source.
       - name: Fetch GhosttyKit
         run: bash scripts/setup.sh
 

@@ -34,7 +34,7 @@ struct AgentsPage: View {
             }
             Section("Tools") {
                 SettingToggle(.agentToolBubbles,
-                              "Show terraform, kubectl, docker, ssh and git calls beside the agent. Click one for its output.")
+                              "The commands an agent runs, such as terraform, kubectl or ssh, shown at the top right of its pane.")
                 row(.cxSkill, "Teaches Claude Code and Codex to open splits, run commands and read output.", skill) { on in
                     if on {
                         do { try CxSkill.install(home: InstanceState.userHome) } catch { clog("conterm: \(error)") }

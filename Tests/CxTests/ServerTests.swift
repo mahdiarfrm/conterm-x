@@ -180,12 +180,14 @@ import Testing
         try h.waitText("v", "beta")
         #expect(!(try h.text("v").contains("before7")))
         let mid = try mirror(h, "v", settle: "beta")
-        #expect(try h.text(mid) == h.text("v"))
+        // Each may be a moment ahead of the other.
+        try h.wait("both the same") { try h.text(mid) == h.text("v") }
         try h.send(mid, "Ogamma\u{1b}")
         try h.waitText("v", "gamma")
         try h.send(mid, ":wq\r")
         try h.waitText(mid, "before7")
-        #expect(try h.text(mid) == h.text("v"))
+        // Each may be a moment ahead of the other.
+        try h.wait("both the same") { try h.text(mid) == h.text("v") }
         #expect(try String(contentsOfFile: h.dir.path + "/f.txt", encoding: .utf8).hasPrefix("gamma\nalpha"))
     }
 

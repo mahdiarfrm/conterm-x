@@ -430,7 +430,7 @@ final class PendingRestore {
 }
 
 /// AppKit owner of a tab's pane tree. Lays out each pane's SurfaceHostView by
-/// explicit frame and draws the dividers itself (no sibling NSViews near the
+/// explicit frame and draws the gaps' grabber itself (no sibling NSViews near the
 /// surfaces — see the divider dead-end note). A surviving pane is only
 /// reframed across splits/closes, never reparented, so libghostty's IOSurface
 /// stays attached: no blank panes, and the frame always tracks the real slot.
@@ -460,13 +460,17 @@ final class PaneTreeView: NSView {
     }
     private var drag: DragState?
 
-    private let dividerThickness: CGFloat = 6
+    /// The boundary under the pointer, which shows a grabber.
+    private var hoveredDivider: PaneNode?
+    private var dividerAreas: [NSTrackingArea] = []
 
-    /// Reach on each side of the drawn divider where the resize cursor shows
+    private let dividerThickness = Glass.gap
+
+    /// Reach on each side of the gap where the resize cursor shows
     /// and a drag grabs the boundary. It overhangs the neighboring panes, so
     /// `hitTest` must claim those points for self — otherwise the surface
     /// underneath takes the click as a selection and the boundary never moves.
-    private let dividerGrab: CGFloat = 6
+    private let dividerGrab: CGFloat = 5
 
     init(app: Ghostty.App, state: AppState, notifications: NotificationStore, prefs: Preferences) {
         self.app = app
@@ -475,7 +479,7 @@ final class PaneTreeView: NSView {
         self.prefs = prefs
         super.init(frame: .zero)
         wantsLayer = true
-        layer?.backgroundColor = .clear   // glass shows through the gaps
+        layer?.backgroundColor = .clear   // the window shows through the gaps
         // Re-apply the opaque/clear pane backing to live panes whenever
         // `opaquePanes` flips, so the setting reaches existing panes. The
         // publisher fires before the value commits, so re-apply on the
@@ -498,7 +502,7 @@ final class PaneTreeView: NSView {
 
     /// Re-run each live box's layout so it re-reads `prefs.opaquePanes`
     /// and repaints its backing. Frames are unchanged, so this only
-    /// refreshes the tile color.
+    /// refreshes the card's colour and corner.
     private func applyPaneBacking() {
         for box in boxes.values { box.needsLayout = true }
     }
@@ -566,6 +570,7 @@ final class PaneTreeView: NSView {
             }
             box.index = i + 1
             box.isActivePane = (pane.id == activeID)
+            box.isAlone = leaves.count == 1
         }
         needsLayout = true
 
@@ -591,6 +596,7 @@ final class PaneTreeView: NSView {
         needsDisplay = true
         // The divider rects moved; refresh the resize-cursor regions to match.
         window?.invalidateCursorRects(for: self)
+        updateTrackingAreas()
     }
 
     /// Pure layout: fills `out` with each leaf's frame and records the divider
@@ -627,19 +633,35 @@ final class PaneTreeView: NSView {
         }
     }
 
+    /// The gap itself is the divider; only the one in use shows a grabber.
     override func draw(_ dirtyRect: NSRect) {
-        // Divider hairlines. Pane borders/halo are drawn by each PaneBox's
-        // chrome overlay.
-        NSColor.white.withAlphaComponent(0.10).setFill()
-        for d in dividers {
-            let line: CGRect
-            if d.axis == .horizontal {
-                line = CGRect(x: d.rect.midX - 0.4, y: d.rect.minY, width: 0.8, height: d.rect.height)
-            } else {
-                line = CGRect(x: d.rect.minX, y: d.rect.midY - 0.4, width: d.rect.width, height: 0.8)
-            }
-            line.fill()
+        guard let node = drag?.node ?? hoveredDivider,
+              let d = dividers.first(where: { $0.node === node }) else { return }
+        let size = d.axis == .horizontal ? CGSize(width: 4, height: 36) : CGSize(width: 36, height: 4)
+        let rect = CGRect(x: d.rect.midX - size.width / 2, y: d.rect.midY - size.height / 2,
+                          width: size.width, height: size.height)
+        NSColor.labelColor.withAlphaComponent(0.4).setFill()
+        NSBezierPath(roundedRect: rect, xRadius: 2, yRadius: 2).fill()
+    }
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        dividerAreas.forEach(removeTrackingArea)
+        dividerAreas = dividers.map {
+            NSTrackingArea(rect: $0.rect.insetBy(dx: -dividerGrab, dy: -dividerGrab),
+                           options: [.mouseEnteredAndExited, .activeInKeyWindow], owner: self)
         }
+        dividerAreas.forEach(addTrackingArea)
+    }
+
+    override func mouseEntered(with event: NSEvent) { trackDivider(event) }
+    override func mouseExited(with event: NSEvent) { trackDivider(event) }
+
+    private func trackDivider(_ event: NSEvent) {
+        let node = divider(at: convert(event.locationInWindow, from: nil))?.node
+        guard node !== hoveredDivider else { return }
+        hoveredDivider = node
+        needsDisplay = true
     }
 
     /// Exchange two leaves' panes in the model. The boxes themselves are
@@ -764,6 +786,8 @@ final class PaneTreeView: NSView {
 
     override func mouseUp(with event: NSEvent) {
         drag = nil
+        trackDivider(event)
+        needsDisplay = true
     }
 }
 
@@ -780,6 +804,9 @@ final class PaneBox: NSView {
 
     var index: Int = 0 { didSet { if index != oldValue { refreshChrome() } } }
     var isActivePane: Bool = false { didSet { if isActivePane != oldValue { refreshChrome() } } }
+    /// The tab's only pane: there is no focus to show.
+    var isAlone: Bool = true { didSet { if isAlone != oldValue { refreshChrome() } } }
+    private var isHovered: Bool = false { didSet { if isHovered != oldValue { refreshChrome() } } }
     /// Another pane's tile is hovering this one in a reposition drag —
     /// chrome shows the drop ring.
     private var isDropTarget: Bool = false {
@@ -790,15 +817,6 @@ final class PaneBox: NSView {
     /// box's tree — e.g. a drag from another window.
     var onPaneDrop: ((UUID) -> Bool)?
 
-    /// Static painted tile material: a vertical gradient with a grain
-    /// wash and a hairline top light, so an opaque tile reads as a
-    /// designed surface instead of a flat black rectangle. All layers
-    /// are static content — they composite once and never re-render
-    /// while the terminal streams.
-    private let tileGradient = CAGradientLayer()
-    private let tileGrain = CALayer()
-    private let tileTopLight = CALayer()
-
     init(pane: Pane, host: Ghostty.SurfaceHostView, prefs: Preferences, tab: Tab?) {
         self.pane = pane
         self.host = host
@@ -806,9 +824,9 @@ final class PaneBox: NSView {
         self.tab = tab
         // Normal hosting view: PaneChrome marks its decorative layers
         // non-interactive so clicks fall through to the surface, while the
-        // title-bar pill stays tappable (collapse toggle).
+        // chips stay clickable.
         self.chrome = NSHostingView(rootView: PaneChrome(
-            pane: pane, prefs: prefs, isActive: false, index: 0,
+            pane: pane, prefs: prefs, isActive: false, isAlone: true, isHovered: false, index: 0,
             dropTargeted: false,
             recomputeAgentPhase: { [weak tab] in tab?.recomputeAgentPhase() }))
         // The tile can reach into the window's title-bar band; with safe
@@ -818,39 +836,12 @@ final class PaneBox: NSView {
         chrome.safeAreaRegions = []
         super.init(frame: .zero)
         wantsLayer = true
-        // Rounded tile behind the surface. masksToBounds stays false so the
-        // chrome's focus halo isn't clipped; the surface clips itself below.
-        // Every rounded layer here carries the continuous curve: the
-        // SwiftUI chrome traces `.continuous` shapes, and CA's default
-        // circular arc parts from that squircle at the corners.
+        // The card behind the surface, which clips itself below. Every rounded
+        // layer here carries the continuous curve: the SwiftUI chrome traces
+        // `.continuous` shapes, and CA's default circular arc parts from that
+        // squircle at the corners.
         layer?.cornerRadius = Theme.paneCorner
         layer?.cornerCurve = .continuous
-
-        tileGradient.cornerRadius = Theme.paneCorner
-        tileGradient.cornerCurve = .continuous
-        tileGradient.masksToBounds = true
-        // Anchored around Theme.paneTile: a touch of top light falling to
-        // a deeper floor, so the tile has depth under a translucent
-        // terminal background.
-        tileGradient.colors = [
-            NSColor(calibratedRed: 0.085, green: 0.095, blue: 0.125, alpha: 1).cgColor,
-            NSColor(calibratedRed: 0.050, green: 0.055, blue: 0.075, alpha: 1).cgColor,
-            NSColor(calibratedRed: 0.035, green: 0.040, blue: 0.058, alpha: 1).cgColor,
-        ]
-        tileGradient.locations = [0, 0.35, 1]
-        tileGradient.startPoint = CGPoint(x: 0.5, y: 0)
-        tileGradient.endPoint = CGPoint(x: 0.5, y: 1)
-        layer?.insertSublayer(tileGradient, at: 0)
-
-        tileGrain.cornerRadius = Theme.paneCorner
-        tileGrain.cornerCurve = .continuous
-        tileGrain.masksToBounds = true
-        tileGrain.backgroundColor = NSColor(patternImage: Self.grainImage).cgColor
-        tileGrain.opacity = 0.045
-        layer?.insertSublayer(tileGrain, above: tileGradient)
-
-        tileTopLight.backgroundColor = NSColor.white.withAlphaComponent(0.07).cgColor
-        layer?.insertSublayer(tileTopLight, above: tileGrain)
 
         host.wantsLayer = true
         // Sits 1 pt inside the tile (see `layout`), so it sheds 1 pt of
@@ -864,7 +855,12 @@ final class PaneBox: NSView {
         // file types, so pane drags fall through to the box; file drags
         // keep landing on the surface (scp upload path).
         registerForDraggedTypes([PaneDrag.pasteboardType])
+        addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect],
+                                       owner: self))
     }
+
+    override func mouseEntered(with event: NSEvent) { isHovered = true }
+    override func mouseExited(with event: NSEvent) { isHovered = false }
 
     required init?(coder: NSCoder) { nil }
     override var isFlipped: Bool { true }
@@ -885,50 +881,12 @@ final class PaneBox: NSView {
         hasMounted = true
     }
 
-    /// One shared noise tile; drawn once, repeated as a pattern.
-    private static let grainImage: NSImage = {
-        let side = 96
-        let img = NSImage(size: NSSize(width: side, height: side))
-        img.lockFocus()
-        NSColor.clear.setFill()
-        NSRect(x: 0, y: 0, width: side, height: side).fill()
-        var rng = SystemRandomNumberGenerator()
-        for _ in 0..<900 {
-            let x = Int.random(in: 0..<side, using: &rng)
-            let y = Int.random(in: 0..<side, using: &rng)
-            NSColor.white.withAlphaComponent(.random(in: 0.25...1, using: &rng)).setFill()
-            NSRect(x: x, y: y, width: 1, height: 1).fill()
-        }
-        img.unlockFocus()
-        return img
-    }()
-
     override func layout() {
         super.layout()
-        let solid = prefs.opaquePanes
-        layer?.backgroundColor = NSColor.clear.cgColor
-        // Manually-added sublayers get CA's default implicit actions
-        // (AppKit only suppresses them for the view's own backing
-        // layer); without the guard the tile trails the pane frame by
-        // 0.25 s through divider drags and live resize.
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        tileGradient.isHidden = !solid
-        tileGrain.isHidden = !solid
-        tileTopLight.isHidden = !solid
-        tileGradient.frame = bounds
-        tileGrain.frame = bounds
-        // Hairline light along the tile's top edge, inset past the corners.
-        tileTopLight.frame = CGRect(x: Theme.paneCorner, y: 0,
-                                    width: max(0, bounds.width - Theme.paneCorner * 2),
-                                    height: 1)
-        // Re-apply the (user-tunable) corner so a radius change reaches live
-        // tiles on relayout, not just freshly-built ones.
+        // Re-read here so a changed setting reaches live panes too.
+        layer?.backgroundColor = prefs.opaquePanes ? NSColor(Theme.paneTile).cgColor : nil
         layer?.cornerRadius = Theme.paneCorner
-        tileGradient.cornerRadius = Theme.paneCorner
-        tileGrain.cornerRadius = Theme.paneCorner
         host.layer?.cornerRadius = max(0, Theme.paneCorner - 1)
-        CATransaction.commit()
         // Lent out to a preview: leave it alone rather than fight for its frame.
         if host.superview === self { host.frame = bounds.insetBy(dx: 1, dy: 1) }
         chrome.frame = bounds
@@ -936,7 +894,8 @@ final class PaneBox: NSView {
 
     private func refreshChrome() {
         chrome.rootView = PaneChrome(
-            pane: pane, prefs: prefs, isActive: isActivePane, index: index,
+            pane: pane, prefs: prefs, isActive: isActivePane, isAlone: isAlone,
+            isHovered: isHovered, index: index,
             dropTargeted: isDropTarget,
             recomputeAgentPhase: { [weak tab] in tab?.recomputeAgentPhase() })
     }
@@ -970,49 +929,28 @@ final class PaneBox: NSView {
     }
 }
 
-/// The per-pane overlay lifted out of the old PaneView: dim / border / focus
-/// halo, the floating title bar, the agent pill, and the command-result badge.
-/// Click-through; keyboard focus is driven by PaneTreeView, not here.
+/// What is drawn over a pane: its edge and dimming, the row of chips at the
+/// top right, and how the last command or upload ended at the bottom.
+/// Keyboard focus is driven by PaneTreeView, not here.
+///
+/// It covers the whole pane, so nothing in it but the chips may take hits:
+/// one hit-testable background or bare GeometryReader makes the hosting view
+/// claim every click, and the terminal below never sees the mouse.
 struct PaneChrome: View {
     @ObservedObject var pane: Pane
     @ObservedObject var prefs: Preferences
     var isActive: Bool
+    var isAlone: Bool
+    var isHovered: Bool
     var index: Int
     /// A pane-reposition drag is hovering this tile (drop = swap).
     var dropTargeted: Bool
     var recomputeAgentPhase: () -> Void
     @State private var commandBadge: Pane.CommandResult?
     @State private var attentionGen = 0
-
-    /// Tool bubbles take the pill's own height, measured rather than
-    /// assumed, so the row reads as one set whatever the label's metrics.
-    @State private var pillHeight: CGFloat = 36
-    /// Widths that place the agent cluster: its own, the pane title pill's
-    /// beside it, and the chrome's. See `clusterShift`.
-    @State private var clusterWidth: CGFloat = 0
-    @State private var titleWidth: CGFloat = 0
-    @State private var chromeWidth: CGFloat = 0
-    /// Between the pill and the first bubble, and between bubbles.
-    private static let bubbleGap: CGFloat = 8
-    /// The bubbles beside the pill, one per kind in flight.
+    @State private var chipCollapsed = false
+    /// The bubbles beside the agent's chip, one per kind in flight.
     @StateObject private var liveBubbles = LiveToolBubbles()
-
-    private var finishedTools: [AgentToolRun] {
-        prefs.agentToolBubbles ? pane.toolRuns.filter { !$0.isRunning } : []
-    }
-
-    /// The window state that owns this pane; nil during teardown.
-    private var owningState: AppState? {
-        (NSApp.delegate as? AppDelegate)?.windows.first { wc in
-            wc.state.tabs.contains { t in
-                t.paneTree.root.leaves().contains { $0.id == pane.id }
-            }
-        }?.state
-    }
-
-    private func openTools(_ run: AgentToolRun?) {
-        owningState?.openAgentTools(paneID: pane.id, runID: run?.id)
-    }
 
     /// `.key` only when this view's window is key and the app is frontmost.
     /// The attention pulse is gated on it: an off-screen animation still
@@ -1023,216 +961,142 @@ struct PaneChrome: View {
     /// pressure) so a hot machine sheds the pulse.
     @State private var systemLite = false
 
-    /// How a chip joins and leaves the pill's row. It buds off
-    /// the pill; Reduce Motion and a machine under power or thermal pressure
-    /// get a plain scale-and-fade.
-    private func chipTransition(pillEdge: HorizontalEdge) -> AnyTransition {
-        if reduceMotion || systemLite {
-            return .scale(scale: 0.3).combined(with: .opacity)
+    private var finishedTools: Int {
+        prefs.agentToolBubbles ? pane.toolRuns.filter { !$0.isRunning }.count : 0
+    }
+
+    private var attention: Bool { pane.agent.phase == .attention }
+
+    /// The window state and tab that own this pane; nil during teardown.
+    private var owner: (state: AppState, tab: Tab)? {
+        for wc in (NSApp.delegate as? AppDelegate)?.windows ?? [] {
+            if let tab = wc.state.tabs.first(where: { $0.paneTree.root.findLeaf(of: pane.id) != nil }) {
+                return (wc.state, tab)
+            }
         }
-        return .gooBud(pillEdge: pillEdge, gap: Self.bubbleGap)
+        return nil
     }
 
-    @ViewBuilder private func historyChip() -> some View {
-        AgentToolHistoryButton(count: finishedTools.count,
-                               height: pillHeight) { openTools(nil) }
+    private func openTools(_ run: AgentToolRun?) {
+        owner?.state.openAgentTools(paneID: pane.id, runID: run?.id)
     }
 
-    @ViewBuilder private func agentPill() -> some View {
-        AgentPill(status: pane.agent)
+    private func split(_ axis: SplitAxis) {
+        guard let (state, tab) = owner else { return }
+        tab.paneTree.focus(pane)
+        state.splitSelected(direction: axis)
     }
 
-    @ViewBuilder private func toolBubble(_ item: LiveToolBubbles.Item) -> some View {
-        AgentToolBubble(run: item.run, count: item.count, size: pillHeight) {
-            openTools(item.run)
-        }
+    private func close() {
+        guard let (state, tab) = owner else { return }
+        state.closePane(tab: tab, paneID: pane.id)
     }
 
-    /// The attention rim animates only when it can actually be seen and the
-    /// machine isn't asking for less motion; otherwise it holds steady lit.
-    private var pulsesOnAttention: Bool {
-        prefs.blinkOnAttention && activeState == .key && !reduceMotion && !systemLite
+    /// One stroke along the card's edge, inside it.
+    private func edge(_ color: Color, width: CGFloat) -> some View {
+        RoundedRectangle(cornerRadius: Theme.paneCorner, style: .continuous)
+            .strokeBorder(color, lineWidth: width)
     }
 
-    /// One rim stroke concentric with the tile. `inset` is the stroke's
-    /// centerline distance inside the tile edge; the radius must shed
-    /// the same amount, since a rounded rect held at full radius on an
-    /// inset frame bows off the curve it traces and opens a wedge of
-    /// backdrop at every corner.
-    private func rim<S: ShapeStyle>(_ style: S, width: CGFloat,
-                                    inset: CGFloat) -> some View {
-        RoundedRectangle(cornerRadius: max(0, Theme.paneCorner - inset),
-                         style: .continuous)
-            .stroke(style, lineWidth: width)
-            .padding(inset)
-    }
-
-    private static let attentionAmber = NSColor(red: 1.0, green: 0.62, blue: 0.18, alpha: 1)
-
-    /// The "needs you" rim at a given point in its cycle — `phase` 0…1.
-    private func attentionRim(_ phase: Double) -> some View {
-        let amber = Color(nsColor: Self.attentionAmber)
-        return ZStack {
-            rim(amber.opacity(0.10 + 0.30 * phase), width: 3.5, inset: 1.75)
-            rim(amber.opacity(0.35 + 0.55 * phase), width: 1.6, inset: 0.8)
-        }
-    }
-
-    /// `attentionRim` swinging through its whole cycle, played by the
-    /// render server (see `AttentionPulse`).
-    private var attentionPulse: some View {
-        let corner = AttentionPulse.Layer.Shape.roundedRect(cornerRadius: Theme.paneCorner)
+    /// "Needs you", readable from across the room: a line and a soft light
+    /// that spills into the gap. It breathes only while it can be seen and
+    /// the Mac isn't asking for less motion; otherwise it stays fully lit.
+    private var attentionEdge: some View {
+        let breathes = activeState == .key && !reduceMotion && !systemLite
         return AttentionPulse(layers: [
-            .init(shape: corner, color: Self.attentionAmber, lineWidth: 3.5, opacity: 0.10...0.40),
-            .init(shape: corner, color: Self.attentionAmber, lineWidth: 1.6, opacity: 0.35...0.90),
-        ], period: 2 * .pi / 3.4)
+            .init(shape: .roundedRect(cornerRadius: Theme.paneCorner), color: NSColor(Glass.attention),
+                  lineWidth: 2, opacity: breathes ? 0.45...1 : 1...1,
+                  glowOpacity: 0.8...0.8, glowRadius: 7...7),
+        ], period: 2.4)
     }
 
-    /// How far the agent cluster moves left of centre to clear the pane
-    /// title pill pinned top-trailing. Centred while the two fit side by
-    /// side; past that the cluster gives way, never beyond the leading
-    /// inset — a pane too narrow for both lets them meet rather than push
-    /// the cluster off the pane.
-    private var clusterShift: CGFloat {
-        guard prefs.showPaneTitleBar, titleWidth > 0, chromeWidth > 0 else { return 0 }
-        let reserved = titleWidth + 12 + Self.bubbleGap
-        let overlap = (chromeWidth + clusterWidth) / 2 - (chromeWidth - reserved)
-        let room = max(0, (chromeWidth - clusterWidth) / 2 - 12)
-        return min(max(0, overlap), room)
+    /// The chips in one row, the pane's own last. A pane too narrow for the
+    /// words keeps the marks.
+    private var chips: some View {
+        ViewThatFits(in: .horizontal) {
+            chipRow(compact: false)
+            chipRow(compact: true)
+        }
+        .padding(.top, 8).padding(.horizontal, 8)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
     }
+
+    private func chipRow(compact: Bool) -> some View {
+        GlassGroup(spacing: 0) {
+            HStack(spacing: 6) {
+                if pane.agent.phase != .idle {
+                    if finishedTools > 0, !compact {
+                        GlassButton(symbol: "clock.arrow.circlepath", help: "What the agent did in this pane",
+                                    count: finishedTools, size: Glass.chip) { openTools(nil) }
+                            .paneChip()
+                            .transition(chipTransition)
+                    }
+                    ForEach(compact ? [] : liveBubbles.items) { item in
+                        AgentToolBubble(run: item.run, count: item.count) { openTools(item.run) }
+                            .transition(chipTransition)
+                    }
+                    Button { owner?.state.openAgentCenter(tab: .live) } label: {
+                        AgentPill(status: pane.agent, compact: compact)
+                    }
+                    .buttonStyle(.plain)
+                    .help("Show all agents")
+                    .transition(chipTransition)
+                }
+                if prefs.showPaneTitleBar {
+                    PaneTitleChip(cwd: pane.cwd, remoteHost: pane.remoteHost, index: index,
+                                  alone: isAlone, isActive: isActive, hovering: isHovered,
+                                  collapsed: compact ? .constant(true) : $chipCollapsed,
+                                  dragPayload: PaneDrag.payload(for: pane.id),
+                                  onSplit: split, onClose: close)
+                }
+            }
+        }
+    }
+
+    private var chipTransition: AnyTransition {
+        reduceMotion ? .opacity : .scale(scale: 0.7).combined(with: .opacity)
+    }
+
+    private func motion(_ spring: Animation) -> Animation? { reduceMotion ? nil : spring }
 
     var body: some View {
-        let corner = Theme.paneCorner
+        let card = RoundedRectangle(cornerRadius: Theme.paneCorner, style: .continuous)
         ZStack {
-            // Decorative layers — non-interactive so clicks reach the surface.
             Group {
-                if !isActive {
-                    // Full-bleed: an inset dim leaves a sliver of lit
-                    // content at the tile edge and corners, which reads as
-                    // a stray bright rim against the backdrop's top band.
-                    RoundedRectangle(cornerRadius: corner, style: .continuous)
-                        .fill(Color.black.opacity(0.32))
-                }
-                // Inactive tiles carry only a whisper of definition. The
-                // additive stroke is focus-only — plusLighter lights up
-                // over the aurora backdrop, so on an inactive tile it
-                // reads as a stray white edge where the tile meets the
-                // window's bright top band.
-                rim(isActive ? Color.white.opacity(0.55) : Color.white.opacity(0.05),
-                    width: isActive ? 1 : 0.5,
-                    inset: isActive ? 0.5 : 0.25)
-                if isActive {
-                    rim(Color.white.opacity(0.32), width: 1.5, inset: 0.75)
-                        .blendMode(.plusLighter)
-                    rim(Theme.highlight.opacity(0.18),
-                        width: 3, inset: 1.5)
-                    rim(Theme.highlight.opacity(0.75), width: 1.5, inset: 0.75)
-                }
+                // A pane that needs you is never dimmed.
+                if !isActive, !attention { card.fill(Color.black.opacity(0.12)) }
+                edge(.white.opacity(isActive && !isAlone ? 0.32 : 0.08), width: isActive && !isAlone ? 1 : 0.5)
                 if dropTargeted {
-                    RoundedRectangle(cornerRadius: corner, style: .continuous)
-                        .fill(Theme.highlight.opacity(0.10))
-                    rim(Theme.highlight.opacity(0.9), width: 2, inset: 1)
+                    card.fill(Color.white.opacity(0.10))
+                    edge(.white.opacity(0.7), width: 2)
                 }
-                // "Claude needs you": an amber rim until you look. The loop is
-                // scoped inside this branch, so it only runs while the pane is
-                // in attention and stops the moment the state clears. When the
-                // pulse is gated off the rim holds mid-brightness, so the
-                // signal survives without a render loop.
-                if pane.agent.phase == .attention, prefs.blinkOnAttention {
-                    if pulsesOnAttention {
-                        attentionPulse
-                    } else {
-                        attentionRim(0.5)
-                    }
-                }
+                if attention, prefs.blinkOnAttention { attentionEdge }
                 if let badge = commandBadge {
-                    Group {
-                        CommandBadge(result: badge)
-                    }
-                        .padding(.bottom, 10).padding(.trailing, 12)
+                    CommandBadge(result: badge)
+                        .padding(8)
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
+                        .transition(chipTransition)
                 }
-                // scp drop-upload: bottom-center, clear of the command
-                // badge (trailing).
                 if let upload = pane.upload {
                     UploadBadge(upload: upload)
-                        .padding(.bottom, 10)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity,
-                               alignment: .bottom)
-                        .transition(.opacity.combined(with: .scale(scale: 0.9)))
-                        .animation(Theme.Spring.snappy, value: upload)
+                        .frame(maxWidth: 280)
+                        .padding(8)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+                        .transition(chipTransition)
                 }
             }
             .allowsHitTesting(false)
 
-            // Agent status pill — the on-pane "thinking" indicator. Interactive:
-            // click it to open the agent rail. The pill sits
-            // between what is done and what is running: finished calls fold
-            // into the History capsule on its left, calls in flight hang off
-            // its right as bubbles, and the whole cluster stays centred —
-            // the pane's top-leading corner belongs to the window's floating
-            // traffic-light pill in the sidebar layouts. Keyed on the set of
-            // kinds, so a count or transcript write doesn't re-trigger the
-            // spring. Chips bud off the pill and merge back into it (see
-            // `GooBridge`); the row's spring drives that too, so the liquid
-            // stays attached to the pill as it slides.
-            if pane.agent.phase != .idle {
-                HStack(spacing: Self.bubbleGap) {
-                    if !finishedTools.isEmpty {
-                        historyChip()
-                            .transition(chipTransition(pillEdge: .trailing))
-                    }
-                    Button {
-                        owningState?.openAgentCenter(tab: .live)
-                    } label: {
-                        agentPill()
-                    }
-                    .buttonStyle(.plain)
-                    .help("Show all agents")
-                    .measureSize(PillHeightKey.self) { $0.height }
-                    ForEach(liveBubbles.items) { item in
-                        toolBubble(item)
-                            .transition(chipTransition(pillEdge: .leading))
-                    }
-                }
-                .onPreferenceChange(PillHeightKey.self) { h in
-                    if h > 0, abs(h - pillHeight) > 0.5 { pillHeight = h }
-                }
-                .measureSize(ClusterWidthKey.self) { $0.width }
-                .onPreferenceChange(ClusterWidthKey.self) { w in
-                    if abs(w - clusterWidth) > 0.5 { clusterWidth = w }
-                }
-                .offset(x: -clusterShift)
-                .animation(Theme.Spring.bouncy, value: clusterShift)
-                .padding(.top, 10)
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-                .animation(Theme.Spring.bouncy, value: liveBubbles.items.map(\.id))
-                .animation(Theme.Spring.bouncy, value: finishedTools.isEmpty)
-            }
-
-            // The title-bar pill stays interactive (tap toggles collapse).
-            if prefs.showPaneTitleBar {
-                HStack(spacing: 6) {
-                    PaneTitleBar(dirLabel: friendlyDirLabel(for: pane.cwd),
-                                 remoteHost: pane.remoteHost,
-                                 index: index, isActive: isActive,
-                                 dragPayload: PaneDrag.payload(for: pane.id))
-                }
-                .measureSize(TitleWidthKey.self) { $0.width }
-                .onPreferenceChange(TitleWidthKey.self) { w in
-                    if abs(w - titleWidth) > 0.5 { titleWidth = w }
-                }
-                .padding(.top, 10).padding(.trailing, 12)
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
-            }
+            chips
         }
-        .measureSize(ChromeWidthKey.self) { $0.width }
-        .onPreferenceChange(ChromeWidthKey.self) { w in
-            if abs(w - chromeWidth) > 0.5 { chromeWidth = w }
-        }
-        .animation(Theme.Spring.snappy, value: pane.agent)
-        .animation(Theme.Spring.snappy, value: pane.toolRuns)
-        .animation(Theme.Spring.soft, value: isActive)
+        .environment(\.overStreamingPane, pane.agent.phase == .working)
+        .animation(motion(Theme.Spring.snappy), value: pane.agent.phase)
+        .animation(motion(Theme.Spring.snappy), value: pane.upload)
+        .animation(motion(Theme.Spring.snappy), value: liveBubbles.items.map(\.id))
+        .animation(motion(Theme.Spring.snappy), value: finishedTools)
+        .animation(motion(Theme.Spring.snappy), value: isActive)
+        .animation(motion(Theme.Spring.snappy), value: isHovered)
+        .animation(motion(Theme.Spring.snappy), value: chipCollapsed)
         .onAppear { liveBubbles.sync(prefs.agentToolBubbles ? pane.toolRuns : []) }
         .onChange(of: pane.toolRuns) { _, runs in
             liveBubbles.sync(prefs.agentToolBubbles ? runs : [])
@@ -1244,11 +1108,11 @@ struct PaneChrome: View {
         .onChange(of: pane.lastCommand) { _, result in
             guard prefs.commandAlerts, let result,
                   result.failed || result.durationSeconds >= 2 else { return }
-            withAnimation(Theme.Spring.snappy) { commandBadge = result }
+            withAnimation(motion(Theme.Spring.snappy)) { commandBadge = result }
             Task { @MainActor in
                 try? await Task.sleep(nanoseconds: 5_000_000_000)
                 if commandBadge?.at == result.at {
-                    withAnimation(Theme.Spring.snappy) { commandBadge = nil }
+                    withAnimation(motion(Theme.Spring.snappy)) { commandBadge = nil }
                 }
             }
         }
@@ -1276,62 +1140,6 @@ struct PaneChrome: View {
                 }
             }
         }
-    }
-}
-
-/// The agent pill's rendered height, read by the chrome to size the tool
-/// bubbles beside it.
-private struct ClusterWidthKey: PreferenceKey {
-    static let defaultValue: CGFloat = 0
-    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
-        value = max(value, nextValue())
-    }
-}
-
-private struct TitleWidthKey: PreferenceKey {
-    static let defaultValue: CGFloat = 0
-    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
-        value = max(value, nextValue())
-    }
-}
-
-private struct ChromeWidthKey: PreferenceKey {
-    static let defaultValue: CGFloat = 0
-    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
-        value = max(value, nextValue())
-    }
-}
-
-private struct PillHeightKey: PreferenceKey {
-    static let defaultValue: CGFloat = 0
-    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
-        value = max(value, nextValue())
-    }
-}
-
-/// Reports a view's size through a preference key. Measuring readers
-/// must never take hits: PaneChrome overlays the whole pane, and a
-/// hit-testable reader makes its NSHostingView claim every click, so
-/// the SurfaceView below never receives mouse events. Always measure through
-/// this modifier; never add a bare GeometryReader background in
-/// PaneChrome.
-private struct MeasureSize<K: PreferenceKey>: ViewModifier
-    where K.Value == CGFloat {
-    let key: K.Type
-    let dimension: (CGSize) -> CGFloat
-
-    func body(content: Content) -> some View {
-        content.background(GeometryReader { g in
-            Color.clear.preference(key: key, value: dimension(g.size))
-        }.allowsHitTesting(false))
-    }
-}
-
-private extension View {
-    func measureSize<K: PreferenceKey>(
-        _ key: K.Type, _ dimension: @escaping (CGSize) -> CGFloat
-    ) -> some View where K.Value == CGFloat {
-        modifier(MeasureSize(key: key, dimension: dimension))
     }
 }
 

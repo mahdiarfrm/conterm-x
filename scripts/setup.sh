@@ -91,19 +91,29 @@ if [[ -n "$GHOSTTY_RES_REFRESH" && -d "$GHOSTTY_RES" ]]; then
     rm -rf Resources/ghostty
     cp -R "$GHOSTTY_RES" Resources/ghostty
     echo "OK: copied shell-integration from $GHOSTTY_RES ($(du -sh Resources/ghostty | cut -f1))"
-
-    # Quiet the progress message in the bundled ssh() wrappers so the
-    # terminfo install runs silently. Failure warnings are kept.
-    sed -i '' '/Setting up xterm-ghostty terminfo on/d' \
-        Resources/ghostty/shell-integration/bash/ghostty.bash \
-        Resources/ghostty/shell-integration/zsh/ghostty-integration \
-        Resources/ghostty/shell-integration/fish/vendor_conf.d/ghostty-shell-integration.fish \
-        Resources/ghostty/shell-integration/elvish/lib/ghostty-integration.elv \
-        Resources/ghostty/shell-integration/nushell/vendor/autoload/ghostty.nu 2>/dev/null || true
-    echo "OK: stripped 'Setting up xterm-ghostty terminfo' progress echo from wrappers"
-elif [[ -n "$GHOSTTY_RES_REFRESH" ]]; then
-    echo "WARN: $GHOSTTY_RES not found — install the Ghostty app once so we can borrow its shell-integration scripts. Cursor & title reporting will be broken without it."
 fi
+# Without a matching Ghostty.app (CI, a fresh clone) the scripts come from the
+# pinned source; only its themes are then missing.
+if [[ ! -d Resources/ghostty/shell-integration ]]; then
+    SI="$(mktemp -d)"
+    git -C "$SI" init -q
+    git -C "$SI" fetch -q --depth 1 --filter=blob:none https://github.com/ghostty-org/ghostty "$GHOSTTY_KIT_COMMIT"
+    git -C "$SI" checkout -q FETCH_HEAD -- src/shell-integration
+    mkdir -p Resources/ghostty
+    cp -R "$SI/src/shell-integration" Resources/ghostty/shell-integration
+    rm -rf "$SI"
+    echo "OK: fetched shell-integration from Ghostty ${GHOSTTY_KIT_COMMIT:0:7}; no themes without a Ghostty ${GHOSTTY_PIN_SEMVER} app"
+fi
+
+# Quiet the progress message in the bundled ssh() wrappers so the
+# terminfo install runs silently. Failure warnings are kept.
+sed -i '' '/Setting up xterm-ghostty terminfo on/d' \
+    Resources/ghostty/shell-integration/bash/ghostty.bash \
+    Resources/ghostty/shell-integration/zsh/ghostty-integration \
+    Resources/ghostty/shell-integration/fish/vendor_conf.d/ghostty-shell-integration.fish \
+    Resources/ghostty/shell-integration/elvish/lib/ghostty-integration.elv \
+    Resources/ghostty/shell-integration/nushell/vendor/autoload/ghostty.nu 2>/dev/null || true
+echo "OK: stripped 'Setting up xterm-ghostty terminfo' progress echo from wrappers"
 
 # Also copy the compiled `xterm-ghostty` terminfo. Without it,
 # ncurses on the user's machine can't resolve the TERM that

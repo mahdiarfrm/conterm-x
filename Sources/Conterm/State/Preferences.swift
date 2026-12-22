@@ -215,7 +215,7 @@ final class Preferences: ObservableObject {
     }
     /// A bubble beside a pane's agent pill for each infrastructure call in
     /// flight (terraform, kubectl, docker, ssh…), and the finished ones as
-    /// a row of history at the pane's top-left.
+    /// a row of history at the pane's top right.
     @Published var agentToolBubbles: Bool {
         didSet { ud.set(agentToolBubbles, forKey: K.agentToolBubbles) }
     }

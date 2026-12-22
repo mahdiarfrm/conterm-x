@@ -418,6 +418,10 @@ extension Ghostty {
             # clipboard (and Clipboard History, fed by the write callback)
             # in step with the selection.
             copy-on-select = clipboard
+
+            # Keep text clear of the pane's edge and round corners.
+            window-padding-x = 8
+            window-padding-y = 6
             """
         }
 
