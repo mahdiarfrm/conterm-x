@@ -59,7 +59,7 @@ struct SettingsEntry: Identifiable {
         case glassMode, lightGlass, glassiness, opaquePanes, paneCornerRadius, uiScale
         case theme, themeFromConfig, followSystemAppearance
         case tabLayout, tabNumbersOnly, fitTabsToTitles
-        case autoHideSidebar, showLayoutSwitcher, accent, newTabAccent
+        case autoHideSidebar, showLayoutSwitcher
         case fontFamily, fontSize, showPaneTitleBar, remoteArrowKeys, launchCommandDelay, lowPowerRendering
         case claude, codex, opencode, cxSkill, agentToolBubbles
         case commandAlerts, blinkOnAttention, briefingEnabled, briefingAfterHours
@@ -156,8 +156,6 @@ struct SettingsEntry: Identifiable {
               toggle: \.autoHideSidebar),
         .init(.showLayoutSwitcher, "Layout switcher", .tabs, "vertical toolbar horizontal agents segments",
               toggle: \.showLayoutSwitcher),
-        .init(.accent, "Toolbar color", .tabs, "vertical accent action cluster pill tint"),
-        .init(.newTabAccent, "New tab button color", .tabs, "vertical accent plus tint"),
 
         .init(.fontFamily, "Font", .terminal, "family typeface monospaced"),
         .init(.fontSize, "Font size", .terminal, "text points bigger smaller"),

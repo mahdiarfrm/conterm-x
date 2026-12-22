@@ -182,46 +182,24 @@ struct AgentSidebar: View {
     @ObservedObject private var background = BackgroundAgents.shared
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Theme.ui(10)) {
-            // Clearance for the floating traffic-lights pill (glass shows).
-            Rectangle().fill(Color.clear).frame(height: Theme.ui(56))
-
-            // Floating title pill — the lockup plus its two controls.
-            HStack(spacing: Theme.ui(8)) {
-                AgentBanner(count: center.entries.count) {
-                    AgentBrandMark(color: Theme.accent, size: Theme.ui(18))
+        SidebarPanel {
+            VStack(spacing: Theme.ui(8)) {
+                HStack(spacing: Theme.ui(4)) {
+                    AgentBanner(count: center.entries.count) {
+                        AgentBrandMark(color: Theme.accent, size: Theme.ui(18))
+                    }
+                    Spacer(minLength: 4)
+                    PanesMenu()
+                    AddAgentMenu()
                 }
-                Spacer(minLength: 4)
-                PanesMenu()
-                AddAgentMenu()
+                .padding(.leading, Theme.ui(10))
+                if center.entries.isEmpty && background.sessions.isEmpty {
+                    EmptyAgents().frame(maxHeight: .infinity)
+                } else if let tree = state.selectedTab?.paneTree {
+                    SidebarRoster(tree: tree, entries: center.entries)
+                }
             }
-            .padding(.leading, Theme.ui(15)).padding(.trailing, Theme.ui(9)).padding(.vertical, Theme.ui(9))
-            .background {
-                DropLens(shape: Capsule(style: .continuous),
-                         light: prefs.lightGlass, bed: Self.lensBed)
-            }
-            .shadow(color: .black.opacity(0.22), radius: 8, y: 3)
-            .modifier(SidebarArrival(index: 0))
-
-            // Floating cards.
-            if center.entries.isEmpty && background.sessions.isEmpty {
-                EmptyAgents().frame(maxHeight: .infinity)
-            } else if let tree = state.selectedTab?.paneTree {
-                SidebarRoster(tree: tree, entries: center.entries)
-            }
-
-            // Floating layout switcher + notification bell.
-            HStack(spacing: Theme.ui(8)) {
-                LayoutModeSwitcher()
-                SidebarNotificationBell()
-                Spacer(minLength: 0)
-            }
-            .modifier(SidebarArrival(index: 2, edge: .bottom))
         }
-        .padding(.leading, Theme.ui(12))
-        .padding(.trailing, Theme.ui(8))
-        .padding(.bottom, Theme.ui(12))
-        .frame(width: prefs.sidebarWidth)
         .onAppear { AgentCenter.shared.beginObserving() }
         .onDisappear { AgentCenter.shared.endObserving() }
     }
@@ -377,51 +355,6 @@ private struct AddAgentMenu: View {
     }
 }
 
-/// A quiet dropdown of every pane in this window — agent mode replaces the
-/// tab bar, so this is how you still see and jump to your panes.
-/// Bell beside the layout switcher in the agents sidebar — the layout
-/// has no tab bar, so this is its route to the notification center.
-/// Same toggle as the toolbar bell, wearing the switcher's glass-lens
-/// bed so the bottom row reads as one control group. The panel anchors
-/// bottom-leading in this mode, rising from the bell.
-private struct SidebarNotificationBell: View {
-    @EnvironmentObject var state: AppState
-    @EnvironmentObject var prefs: Preferences
-    @EnvironmentObject var notifications: NotificationStore
-
-    var body: some View {
-        Button {
-            withAnimation(Theme.Spring.bouncy) {
-                state.notificationsOpen.toggle()
-            }
-            NSApp.keyWindow?.makeFirstResponder(nil)
-        } label: {
-            HStack(spacing: Theme.ui(4)) {
-                Image(systemName: notifications.unreadCount > 0
-                      ? "bell.badge.fill" : "bell")
-                    .font(.system(size: Theme.ui(12.5), weight: .semibold))
-                if notifications.unreadCount > 0 {
-                    Text("\(min(notifications.unreadCount, 99))")
-                        .font(.system(size: Theme.ui(11), weight: .bold, design: .rounded))
-                        .monospacedDigit()
-                        // Rigid: sidebar compression must not ellipsize the count.
-                        .fixedSize()
-                }
-            }
-            .foregroundStyle(notifications.unreadCount > 0
-                ? Theme.accent : Theme.textSecondary)
-            .padding(.horizontal, Theme.ui(12))
-            // Level with LayoutModeSwitcher (24pt segments + 3pt bed).
-            .frame(height: Theme.ui(30))
-            .background(ChromeLens(shape: Capsule()))
-            .contentShape(Capsule())
-        }
-        .buttonStyle(.plain)
-        .fixedSize()
-        .help("Notifications")
-    }
-}
-
 private struct PanesMenu: View {
     @EnvironmentObject var state: AppState
 
@@ -473,68 +406,6 @@ private struct PanesMenu: View {
         state.select(tab.id)
         if let pane { tab.paneTree.focus(pane) }
         state.focusActiveSurface()
-    }
-}
-
-/// Horizontal / Vertical / Agents three-way switch — a real segmented
-/// control, not a cycle.
-struct LayoutModeSwitcher: View {
-    @EnvironmentObject var prefs: Preferences
-    @EnvironmentObject var state: AppState
-
-    var body: some View {
-        HStack(spacing: Theme.ui(2)) {
-            seg(.horizontal) { Image(systemName: "rectangle.split.1x2")
-                .font(.system(size: Theme.ui(14), weight: .semibold)) }
-            seg(.vertical) { Image(systemName: "sidebar.left")
-                .font(.system(size: Theme.ui(14), weight: .semibold)) }
-            // The robot art is wider than tall, so it needs a larger box
-            // than the SF symbols to read at the same visual size.
-            seg(.agents) { AgentBrandMark(color: iconColor(.agents), size: Theme.ui(22)) }
-        }
-        .padding(Theme.ui(3))
-        // The same flat glass-lens bed the other toolbar pills wear, so it
-        // reads cleanly on dark AND light glass (a hardcoded black/white
-        // wash washed out in light mode).
-        .background(ChromeLens(shape: Capsule()))
-    }
-
-    /// The picked segment: a small lit drop.
-    @ViewBuilder
-    private func segmentBed(_ on: Bool) -> some View {
-        if on {
-            DropLens(shape: Capsule(), lit: true, light: prefs.lightGlass)
-        } else {
-            Color.clear
-        }
-    }
-
-    private func iconColor(_ m: Preferences.TabOrientation) -> Color {
-        prefs.tabOrientation == m ? Theme.accent : Theme.textSecondary
-    }
-
-    private func seg<Icon: View>(_ mode: Preferences.TabOrientation,
-                                 @ViewBuilder icon: () -> Icon) -> some View {
-        let on = prefs.tabOrientation == mode
-        return Button {
-            withAnimation(Theme.Spring.soft) { prefs.tabOrientation = mode }
-        } label: {
-            icon()
-                .foregroundStyle(iconColor(mode))
-                // Segment height + the bed's padding lands the switcher at
-                // TabBar.heavyPillHeight, level with the action cluster.
-                .frame(width: Theme.ui(34), height: Theme.ui(24))
-                // Selected segment lifts on a brighter lens (adaptive) so it
-                // reads as picked without an accent blob that goes muddy in
-                // light mode.
-                .background(segmentBed(on))
-                // Whole segment frame is the tap target: a clear-filled
-                // capsule doesn't hit-test, so the bed between glyphs needs
-                // an explicit content shape.
-                .contentShape(Capsule())
-        }
-        .buttonStyle(.plain)
-        .help(mode.label)
     }
 }
 

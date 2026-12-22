@@ -3,15 +3,9 @@ import Foundation
 @testable import ContermX
 
 /// Structural behavior of the pane tree: split, close, focus, snapshot
-/// round-trips. Pure model layer — no surfaces are created; sound
-/// effects are disabled via their UserDefaults gate so `split`/`close`
-/// never start an audio engine in the test runner.
+/// round-trips. Pure model layer — no surfaces are created.
 @MainActor
 @Suite struct PaneTreeTests {
-
-    init() {
-        UserDefaults.standard.set(false, forKey: "conterm.soundEffects")
-    }
 
     // MARK: - Initial state
 

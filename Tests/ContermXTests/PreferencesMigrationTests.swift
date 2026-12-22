@@ -26,7 +26,7 @@ import Foundation
     /// `values` (all others removed), restoring a clean slate after.
     private func withDefaults(_ values: [String: Any],
                               _ body: (UserDefaults) throws -> Void) rethrows {
-        let ud = UserDefaults.standard
+        let ud = InstanceState.defaults
         for k in Self.touchedKeys { ud.removeObject(forKey: k) }
         for (k, v) in values { ud.set(v, forKey: k) }
         defer { for k in Self.touchedKeys { ud.removeObject(forKey: k) } }
@@ -195,13 +195,13 @@ extension UIScaleSuites {
     @Suite struct ChromeScaleTests {
         private func withScale(_ v: Double?, _ body: () -> Void) {
             let key = "conterm.uiScale"
-            let old = UserDefaults.standard.object(forKey: key)
-            if let v { UserDefaults.standard.set(v, forKey: key) }
-            else { UserDefaults.standard.removeObject(forKey: key) }
+            let old = InstanceState.defaults.object(forKey: key)
+            if let v { InstanceState.defaults.set(v, forKey: key) }
+            else { InstanceState.defaults.removeObject(forKey: key) }
             Theme.reloadUIScale()
             body()
-            if let old { UserDefaults.standard.set(old, forKey: key) }
-            else { UserDefaults.standard.removeObject(forKey: key) }
+            if let old { InstanceState.defaults.set(old, forKey: key) }
+            else { InstanceState.defaults.removeObject(forKey: key) }
             Theme.reloadUIScale()
         }
 
@@ -228,17 +228,10 @@ extension UIScaleSuites {
         }
 
         @Test func sharedChromeMetricsFollowTheScale() {
-            // The bar height and the pill corner are read by layout code that never
-            // sees a font size, so they have to scale at their source or the chrome
-            // shrinks around bars that don't.
-            withScale(nil) {
-                #expect(Theme.tabBarHeight == 42)
-                #expect(Theme.pillCorner == 18)
-            }
-            withScale(1.25) {
-                #expect(Theme.tabBarHeight == 52.5)
-                #expect(Theme.pillCorner == 22.5)
-            }
+            // Read by layout code that never sees a font size, so it has to scale
+            // at its source or the chrome shrinks around bars that don't.
+            withScale(nil) { #expect(Glass.chip == 24) }
+            withScale(1.25) { #expect(Glass.chip == 30) }
         }
 
         @Test func scalesUpAndDownFromTheSameSource() {

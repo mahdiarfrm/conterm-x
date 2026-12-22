@@ -6,7 +6,8 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 CONFIG="${CONFIG:-release}"
-APP="ContermX.app"
+# Elsewhere when the one here is open: replacing a running app breaks it.
+APP="${APP:-ContermX.app}"
 
 bash scripts/setup.sh
 bash scripts/build-vt.sh

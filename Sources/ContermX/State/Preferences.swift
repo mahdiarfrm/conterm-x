@@ -33,30 +33,6 @@ final class Preferences: ObservableObject {
         tabOrientation = all[(i + 1) % all.count]
     }
 
-    /// Accent for the action cluster (bell / search / ⌘K) and the new-tab
-    /// `+`. `mono` returns both to plain glass; a colour gives the cluster a
-    /// saturated fill and lights the `+` in its yellow. Colours are kept
-    /// dark/saturated enough for white glyphs.
-    enum ActionAccent: String, CaseIterable, Identifiable {
-        case mono, red, orange, yellow, green, blue, purple, pink
-        var id: String { rawValue }
-        var isColored: Bool { self != .mono }
-        var label: String { self == .mono ? "Mono" : rawValue.capitalized }
-        /// Saturated fill for the action cluster; nil = monochrome glass.
-        var fill: Color? {
-            switch self {
-            case .mono:   return nil
-            case .red:    return Color(red: 1.00, green: 0.18, blue: 0.18)
-            case .orange: return Color(red: 1.00, green: 0.50, blue: 0.16)
-            case .yellow: return Color(red: 0.945, green: 0.835, blue: 0.0)
-            case .green:  return Color(red: 0.26, green: 0.74, blue: 0.40)
-            case .blue:   return Color(red: 0.24, green: 0.52, blue: 1.00)
-            case .purple: return Color(red: 0.58, green: 0.40, blue: 1.00)
-            case .pink:   return Color(red: 0.97, green: 0.34, blue: 0.62)
-            }
-        }
-    }
-
     @Published var tabOrientation: TabOrientation {
         didSet { ud.set(tabOrientation.rawValue, forKey: K.orientation) }
     }
@@ -324,17 +300,6 @@ final class Preferences: ObservableObject {
         didSet { ud.set(diagnosticLogging, forKey: K.diagnosticLogging) }
     }
 
-    /// Accent for the action cluster + new-tab `+`. `mono` = plain glass;
-    /// a colour fills the cluster and lights the `+` yellow.
-    @Published var actionAccent: ActionAccent {
-        didSet { ud.set(actionAccent.rawValue, forKey: K.actionAccent) }
-    }
-    /// Color of the new-tab + disc, chosen independently of the action
-    /// cluster's accent. `.mono` = a plain glass disc.
-    @Published var newTabAccent: ActionAccent {
-        didSet { ud.set(newTabAccent.rawValue, forKey: K.newTabAccent) }
-    }
-
     /// Paint each pane on a solid opaque backing instead of letting a
     /// translucent terminal reveal the window material behind it. Purely
     /// visual — translucent panes measure power-equivalent to opaque ones
@@ -407,8 +372,6 @@ final class Preferences: ObservableObject {
         // over; the setting narrowed to the arrow bindings once
         // `ssh-terminfo` came off the default feature set.
         static let remoteArrowKeys  = "conterm.sshCompatMode"
-        static let actionAccent     = "conterm.actionAccent"
-        static let newTabAccent     = "conterm.newTabAccent"
         static let opaquePanes      = "conterm.opaquePanes"
         static let diagnosticLogging = "conterm.diagnosticLogging"
     }
@@ -513,12 +476,6 @@ final class Preferences: ObservableObject {
             ?? (ud.object(forKey: K.solidGlass) as? Bool).map { $0 ? GlassMode.solid : .glass }
             ?? .blur
         self.remoteArrowKeys        = ud.object(forKey: K.remoteArrowKeys) as? Bool ?? false
-        self.actionAccent           = ActionAccent(
-            rawValue: ud.string(forKey: K.actionAccent) ?? ActionAccent.red.rawValue
-        ) ?? .red
-        self.newTabAccent           = ActionAccent(
-            rawValue: ud.string(forKey: K.newTabAccent) ?? ActionAccent.yellow.rawValue
-        ) ?? .yellow
         self.opaquePanes            = ud.object(forKey: K.opaquePanes) as? Bool ?? false
         self.diagnosticLogging      = ud.object(forKey: K.diagnosticLogging) as? Bool ?? false
         refreshPaneBlurFromConfig()

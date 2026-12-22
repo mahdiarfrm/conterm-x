@@ -42,9 +42,6 @@ enum Theme {
     static let accent        = dynamic(
         light: NSColor(calibratedRed: 0.10, green: 0.12, blue: 0.16, alpha: 1.0),
         dark:  NSColor(calibratedRed: 0.92, green: 0.96, blue: 1.00, alpha: 1.0))
-    static let accentSoft    = dynamic(
-        light: NSColor(white: 0.0, alpha: 0.10),
-        dark:  NSColor(white: 1.0, alpha: 0.14))
     static let highlight     = Color(red: 0.85, green: 0.95, blue: 1.00)
 
     static let warning       = Color(red: 1.00, green: 0.80, blue: 0.55)
@@ -157,13 +154,11 @@ enum Theme {
     }
     // Capsule-adjacent on a ~28 pt tab pill. Scales with the chrome: a pill at
     // 0.85 with an unscaled corner reads as a rounded rectangle, not a capsule.
-    static var pillCorner:      CGFloat { ui(18) }
     // Must clear the tallest thing the horizontal bar holds — a two-line pill
     // (title over directory) inside a group tray, which adds ui(3) of padding
     // around it. `AppView` clips the bar to this height, so anything over it is
     // shaved at both edges. Everything in that stack scales, so the headroom
     // here holds at every scale.
-    static var tabBarHeight:    CGFloat { ui(42) }
 
     // Springs — three flavors that get reused everywhere.
     enum Spring {

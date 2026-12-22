@@ -870,7 +870,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
 
     /// Standard macOS behavior: double-click the title-bar strip
     /// (top ~30 pt of the window content area) to zoom. Our SwiftUI
-    /// `.gesture(TapGesture(count: 2))` is attached to the TabBar
+    /// `.gesture(TapGesture(count: 2))` is attached to the tab bar
     /// only, which leaves the corners (above the traffic lights and
     /// to the far right of the bar) unhandled. This monitor catches
     /// any left-mouse-down with clickCount == 2 in that top strip

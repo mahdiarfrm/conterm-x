@@ -26,8 +26,8 @@ struct GlassTabBar: View {
                             .glassBubble()
                     }
                 }
-                if updates.wantsAttention { UpdateIndicatorButton(compact: true) }
-                BarActions()
+                if updates.wantsAttention { UpdateButton().glassBubble() }
+                BarActions().glassBubble()
             }
         }
         .padding(.leading, fullScreen ? Glass.gap : 80)
@@ -66,7 +66,9 @@ struct GlassTabBar: View {
                         ForEach(row.tabs) { tab in
                             TabBubble(tab: tab, width: width[tab.id] ?? TabWidths.least,
                                       tint: row.group.map { TabGroup.color(forKey: $0.colorKey) })
-                                .modifier(TabDropTarget(accent: .primary.opacity(0.5), corner: Glass.bar / 2) { drop($0, on: tab) })
+                                .modifier(TabDropTarget(accent: .primary.opacity(0.5), corner: Glass.bar / 2) { id in
+                                    withAnimation(Theme.Spring.snappy) { state.place(id, on: tab, in: tabGroups) }
+                                })
                                 .id(tab.id)
                         }
                     }
@@ -84,15 +86,6 @@ struct GlassTabBar: View {
         .animation(Theme.Spring.snappy, value: state.tabs.map(\.id))
         .animation(Theme.Spring.snappy, value: state.tabs.map(\.groupID))
         .animation(Theme.Spring.snappy, value: state.selectedID)
-    }
-
-    /// Onto a tab: takes its place, and joins its group or leaves its own.
-    private func drop(_ id: UUID, on target: Tab) {
-        guard id != target.id, let tab = state.tabs.first(where: { $0.id == id }) else { return }
-        withAnimation(Theme.Spring.snappy) {
-            if tab.groupID != target.groupID { tabGroups.assign(tab, to: target.groupID) }
-            state.moveTab(id, to: target.id)
-        }
     }
 
     private func drop(_ id: UUID, into group: TabGroup) {
@@ -166,7 +159,7 @@ struct TabBubble: View {
             if narrow {
                 Text("\(number)").monospacedDigit()
             } else {
-                PaneNamed(tab: tab, tree: tab.paneTree, selected: selected)
+                PaneNamed(tab: tab, tree: tab.paneTree)
                 Spacer(minLength: 0)
             }
         }
@@ -175,7 +168,11 @@ struct TabBubble: View {
         .padding(.leading, narrow ? 0 : Self.side)
         .padding(.trailing, narrow ? 0 : tight && !hovering ? Self.side : Self.trailing)
         .frame(width: width, height: Glass.bar)
-        .overlay(alignment: .trailing) { if !narrow { end } }
+        .overlay(alignment: .trailing) {
+            if !narrow, hovering || !tight {
+                TabEnd(number: number, hovering: hovering).frame(width: Self.trailing).padding(.trailing, Theme.ui(3))
+            }
+        }
         // Glass loses its tint in a window behind others; the fill keeps the
         // selection readable there.
         .glassFill(selected && active == .inactive, hovering: hovering && !selected)
@@ -194,32 +191,46 @@ struct TabBubble: View {
         }
         .onHover { hovering = $0 }
         .animation(still ? nil : Theme.Spring.snappy, value: hovering)
-        .contextMenu {
-            Button("Rename…") { state.beginRename(tab) }
-            Button("Close Tab") { state.closeTab(tab) }
-            Divider()
-            TabGroupMenu(tab: tab)
-        }
-        .help(TabName(tab).full)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(TabName(tab).full + (tab.agentPhase == .attention ? ", an agent needs you" : ""))
-        .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
-        .accessibilityAction { state.select(tab.id) }
-        .accessibilityAction(named: "Close") { state.closeTab(tab) }
+        .modifier(TabActions(tab: tab, selected: selected))
         .transition(still ? .opacity : .scale(scale: 0.8).combined(with: .opacity))
     }
+}
 
-    /// The shortcut at rest, the way to close it under the pointer.
-    private var end: some View {
-        Group {
-            if hovering {
-                Image(systemName: "xmark").font(.system(size: Theme.ui(9.5), weight: .bold)).foregroundStyle(.secondary)
-            } else if number <= 9, !tight {
-                Text("⌘\(number)").font(.system(size: Theme.ui(10.5), weight: .medium)).foregroundStyle(.tertiary)
-            }
+/// A tab's end: the shortcut at rest, the way to close it under the pointer.
+struct TabEnd: View {
+    let number: Int
+    let hovering: Bool
+
+    var body: some View {
+        if hovering {
+            Image(systemName: "xmark").font(.system(size: Theme.ui(9.5), weight: .bold)).foregroundStyle(.secondary)
+        } else if number <= 9 {
+            Text("⌘\(number)").font(.system(size: Theme.ui(10.5), weight: .medium)).foregroundStyle(.tertiary)
         }
-        .frame(width: Self.trailing)
-        .padding(.trailing, Theme.ui(3))
+    }
+}
+
+/// What can be done with a tab besides selecting it, by menu and VoiceOver.
+struct TabActions: ViewModifier {
+    @ObservedObject var tab: Tab
+    let selected: Bool
+    @EnvironmentObject var state: AppState
+
+    func body(content: Content) -> some View {
+        let name = TabName(tab).full
+        content
+            .contextMenu {
+                Button("Rename…") { state.beginRename(tab) }
+                Button("Close Tab") { state.closeTab(tab) }
+                Divider()
+                TabGroupMenu(tab: tab)
+            }
+            .help(name)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(name + (tab.agentPhase == .attention ? ", an agent needs you" : ""))
+            .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
+            .accessibilityAction { state.select(tab.id) }
+            .accessibilityAction(named: "Close") { state.closeTab(tab) }
     }
 }
 
@@ -243,25 +254,26 @@ struct TabName {
 }
 
 /// The name, following the active pane as it moves about.
-private struct PaneNamed: View {
+struct PaneNamed: View {
     @ObservedObject var tab: Tab
     @ObservedObject var tree: PaneTree
-    let selected: Bool
+    /// The name only, for a row that says the rest below it.
+    var brief = false
 
     var body: some View {
-        if let pane = tree.activePane { Label(tab: tab, pane: pane, selected: selected) } else { Text(tab.title) }
+        if let pane = tree.activePane { Label(tab: tab, pane: pane, brief: brief) } else { Text(tab.title) }
     }
 
     private struct Label: View {
         @ObservedObject var tab: Tab
         @ObservedObject var pane: Pane
-        let selected: Bool
+        let brief: Bool
 
         var body: some View {
             let n = TabName(tab)
             HStack(spacing: Theme.ui(5)) {
                 Text(n.main).layoutPriority(1)
-                if !n.detail.isEmpty { Text(n.detail).fontWeight(.regular).foregroundStyle(.secondary) }
+                if !brief, !n.detail.isEmpty { Text(n.detail).fontWeight(.regular).foregroundStyle(.secondary) }
             }
             .lineLimit(1)
         }
@@ -269,7 +281,7 @@ private struct PaneNamed: View {
 }
 
 /// What an agent in the tab is up to; nothing when there is nothing to say.
-private struct TabMark: View {
+struct TabMark: View {
     @ObservedObject var tab: Tab
     @Environment(\.accessibilityReduceMotion) private var still
     @Environment(\.controlActiveState) private var active
@@ -377,20 +389,10 @@ private struct SessionBubble: View {
     @EnvironmentObject var state: AppState
     @State private var hovering = false
 
-    /// Its name, and the machine it is on when that isn't this one.
-    private var name: String? {
-        let parts = [state.sessionLabel, state.host].compactMap { $0 }
-        return parts.isEmpty ? nil : parts.joined(separator: " · ")
-    }
+    private var name: String? { state.sessionBarName }
 
     var body: some View {
-        Button {
-            withAnimation(Theme.Spring.soft) {
-                state.paletteMode = .sessions
-                state.paletteOpen = true
-            }
-            NSApp.keyWindow?.makeFirstResponder(nil)
-        } label: {
+        Button { state.openSessions() } label: {
             HStack(spacing: Theme.ui(6)) {
                 Image(systemName: state.host == nil ? "macwindow.on.rectangle" : "network").font(.system(size: Theme.ui(12.5), weight: .medium))
                 if let name {
@@ -407,17 +409,63 @@ private struct SessionBubble: View {
         .buttonStyle(.plain)
         .glassBubble()
         .onHover { hovering = $0 }
-        .help("Sessions")
-        .accessibilityLabel(name.map { "Session \($0)" } ?? "Sessions")
-        .contextMenu {
-            Button("Rename Session…") { state.beginRenameSession() }
-            Button("Detach Session") { (NSApp.delegate as? AppDelegate)?.detachSession(nil) }
+        .modifier(SessionMenu())
+    }
+}
+
+struct SessionMenu: ViewModifier {
+    @EnvironmentObject var state: AppState
+
+    func body(content: Content) -> some View {
+        content
+            .help("Sessions")
+            .accessibilityLabel(state.sessionBarName.map { "Session \($0)" } ?? "Sessions")
+            .contextMenu {
+                Button("Rename Session…") { state.beginRenameSession() }
+                Button("Detach Session") { (NSApp.delegate as? AppDelegate)?.detachSession(nil) }
+            }
+    }
+}
+
+extension AppState {
+    /// The session's name, and the machine it is on when that isn't this one.
+    var sessionBarName: String? {
+        let parts = [sessionLabel, host].compactMap { $0 }
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
+    }
+
+    func openSessions() {
+        withAnimation(Theme.Spring.soft) {
+            paletteMode = .sessions
+            paletteOpen = true
+        }
+        NSApp.keyWindow?.makeFirstResponder(nil)
+    }
+
+    /// A tab dropped on another takes its place, and joins its group or
+    /// leaves its own.
+    func place(_ id: UUID, on target: Tab, in groups: TabGroupStore) {
+        guard id != target.id, let tab = tabs.first(where: { $0.id == id }) else { return }
+        if tab.groupID != target.groupID { groups.assign(tab, to: target.groupID) }
+        moveTab(id, to: target.id)
+    }
+}
+
+/// There is a new version, or one is being fetched.
+struct UpdateButton: View {
+    @ObservedObject private var updates = UpdateChecker.shared
+
+    var body: some View {
+        let ready = updates.phase == .available
+        GlassButton(symbol: ready ? "arrow.down.circle.fill" : "arrow.triangle.2.circlepath",
+                    help: ready ? "Update Conterm X" : "Updating…", tint: ready ? .accentColor : nil) {
+            if ready { updates.promptInstall() }
         }
     }
 }
 
 /// Agents, notifications and the palette, in one bubble.
-private struct BarActions: View {
+struct BarActions: View {
     @EnvironmentObject var state: AppState
     @EnvironmentObject var notifications: NotificationStore
     @ObservedObject private var agents = AgentCenter.shared
@@ -441,7 +489,6 @@ private struct BarActions: View {
                 NSApp.keyWindow?.makeFirstResponder(nil)
             }
         }
-        .glassBubble()
         .animation(Theme.Spring.snappy, value: agents.runningCount > 0)
     }
 }

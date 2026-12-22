@@ -212,55 +212,6 @@ private struct RealLiquidGlass: View {
     }
 }
 
-// MARK: - Chrome capsules (flat lenses on the glass sheet)
-
-// Every chrome control — tab pills, action clusters, pane badges, the
-// agent-pill bed — is a flat translucent fill, NEVER `NSGlassEffectView` /
-// `.glassEffect`. The window already carries one sheet of real Liquid Glass
-// (`LiquidGlassBackdrop`); a second glass view nested inside it both pays a
-// per-frame re-lens AND draws the black-line artifacts AppKit produces when
-// glass stacks on glass. A flat tint instead reads as a lens *on* the sheet:
-// over the top bar the desktop shows through it, over a pane it's a clean
-// dark capsule — and it costs nothing per frame. The exception is the chips
-// floating on a pane (`ChipGlass` in `PaneChromeViews.swift`): they sit over
-// the opaque terminal tile, never over the sheet, so their glass is not
-// nested and re-lenses only the small area under each chip.
-
-/// Hairline top-edge highlight for a chrome capsule — the "wet" light that
-/// catches the rim. Used with `.blendMode(.plusLighter)` so it only ever
-/// brightens.
-@MainActor
-func chromeEdge(_ prefs: Preferences) -> [Color] {
-    prefs.lightGlass
-        ? [Color.white.opacity(0.85), Color.white.opacity(0.20)]
-        : [Color.white.opacity(0.30), Color.white.opacity(0.06)]
-}
-
-extension View {
-    /// Wrap a pill/capsule control in the flat chrome capsule.
-    func glassPill() -> some View {
-        modifier(GlassPillModifier())
-    }
-
-    /// Conditionally wrap in a glass pill — when `enabled` is false the
-    /// view is returned bare (used by the unified toolbar bar, which
-    /// supplies a single shared surface instead of one per icon).
-    @ViewBuilder
-    func glassPill(enabled: Bool) -> some View {
-        if enabled { glassPill() } else { self }
-    }
-}
-
-private struct GlassPillModifier: ViewModifier {
-    @EnvironmentObject private var prefs: Preferences
-
-    @ViewBuilder
-    func body(content: Content) -> some View {
-        content.background(ChromeLens(shape: Capsule(style: .continuous)))
-    }
-
-}
-
 /// Shown under the window-material picker while Glass is chosen: Glass
 /// samples and refracts the live desktop, which asks more of the GPU and
 /// the battery than Blur's frosted material. One colour, glyph included —
@@ -276,19 +227,6 @@ struct GlassCostNote: View {
         }
         .foregroundStyle(Theme.textSecondary)
         .transition(.opacity)
-    }
-}
-
-/// A chrome control's bed on the kit's lens.
-/// `selected` is the picked segment of a switcher, or a lit control.
-struct ChromeLens<S: InsettableShape>: View {
-    @EnvironmentObject private var prefs: Preferences
-    let shape: S
-    var selected = false
-
-    var body: some View {
-        DropLens(shape: shape, lit: selected, light: prefs.lightGlass,
-                 bed: prefs.lightGlass ? 0 : 0.14)
     }
 }
 

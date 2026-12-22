@@ -194,7 +194,7 @@ struct AppView: View {
             // in agents mode. Conditionally mounting AgentSidebar here
             // doesn't shift `paneArea`'s index — it lives in the VStack.
             ZStack {
-                TabBar()
+                GlassSidebar()
                     .opacity(showVerticalSidebar ? 1 : 0)
                     .allowsHitTesting(showVerticalSidebar)
                 if isAgents { AgentSidebar() }
@@ -241,25 +241,11 @@ struct AppView: View {
     @ViewBuilder
     private var floatingTopLeftLightsPill: some View {
         let isVertical = prefs.tabOrientation == .vertical
-        // Show in BOTH auto-hide states. The pill lives at fixed
-        // window coordinates, so it stays aligned with the native
-        // traffic lights regardless of sidebar width — which the
-        // inline (sidebar-interior) version did not survive on
-        // resize.
-        if isVertical {
-            ZStack(alignment: .topLeading) {
-                // The capsule's midline sits on the lights' circle-center
-                // row, and its 8pt inner padding starts at the close
-                // button's left edge (WindowChrome.trafficLightLeftX =
-                // leading 6 + padding 8) — the lights read as wrapped by
-                // the pill, not floating near it.
-                FloatingLightsAutohidePill()
-                    .padding(.leading, 6)
-                    .padding(.top, WindowChrome.trafficLightCenterY - 16)
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-            .allowsHitTesting(true)
-            .transition(.opacity)
+        // The sidebar holds the lights itself whenever it is there.
+        if isVertical, prefs.autoHideSidebar, !sidebarRevealed {
+            HiddenSidebarLights()
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                .transition(.opacity)
         }
     }
 
@@ -321,21 +307,11 @@ struct AppView: View {
                         .transition(.opacity)
                 }
 
-                // The panel itself: the real vertical TabBar on glass. The
-                // bar carries its own margins, so the glass hugs it; +8
-                // covers the trailing resize handle.
-                TabBar(revealed: sidebarRevealed,
-                       floatingPanel: true)
+                GlassSidebar(floating: true)
                     .frame(width: prefs.sidebarWidth + 8)
-                    .frame(maxHeight: .infinity)
                     .modifier(FloatingSidebarSurface(
                         revealed: sidebarRevealed, surface: floatingSidebarCard))
-                    // The card starts below the lights pill (pill bottom
-                    // ≈ 40pt) so the pill is unambiguously the window's,
-                    // never straddling the card's corner curve.
-                    .padding(.top, 46)
-                    .padding(.bottom, 8)
-                    .padding(.leading, 6)
+                    .padding(Glass.gap)
                     .onHover { hovering in
                         if hovering { revealSidebar() } else { hideSidebar() }
                     }
@@ -357,7 +333,7 @@ struct AppView: View {
     private var floatingSidebarCard: some View {
         if sidebarSurfaceMounted {
             Color.clear
-                .glassPanel(corner: 40)
+                .glassPanel(corner: Glass.windowCorner - 4)
                 .opacity(sidebarRevealed ? 1 : 0)
                 .offset(x: sidebarRevealed ? 0 : -28)
         }

@@ -18,7 +18,7 @@ import GhosttyKit
 
     private func withDefaults(_ values: [String: Any],
                               _ body: () throws -> Void) rethrows {
-        let ud = UserDefaults.standard
+        let ud = InstanceState.defaults
         for k in Self.touchedKeys { ud.removeObject(forKey: k) }
         for (k, v) in values { ud.set(v, forKey: k) }
         defer { for k in Self.touchedKeys { ud.removeObject(forKey: k) } }
