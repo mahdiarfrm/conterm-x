@@ -7,8 +7,8 @@
 
 A macOS terminal whose shells outlive its windows. Conterm X is derived from
 [Conterm](https://github.com/mahdiarfrm/conterm): the same
-[libghostty](https://ghostty.org) core and Liquid Drop design, with most of the
-extras removed and a session server added.
+[libghostty](https://ghostty.org) core, with most of the extras removed, a
+session server added and a new look in macOS 26's Liquid Glass.
 
 > Early work. It builds and runs; there is no release yet.
 
@@ -21,8 +21,8 @@ extras removed and a session server added.
   tabs and splits included, from **Sessions** in `⌘K`. Sessions can be named.
 - **`cx` on the command line.** Run commands in a pane and get their output,
   open splits, tabs and sessions, wait for things to finish. See below.
-- **Sessions on other machines.** A window's shells can run on any Mac with
-  Conterm X that you reach over SSH. They keep running there when you close the
+- **Sessions on other machines.** A window's shells can run on any Mac or
+  Linux machine with Conterm X that you reach over SSH. They keep running there when you close the
   window or lose the network.
 - **Agents, with or without a window.** What Claude Code, Codex and opencode
   are doing is known to the server, so a detached one can still tell you it
@@ -38,7 +38,8 @@ opencode.
 Closing a pane or a tab ends its shell. Closing a window or quitting leaves
 shells running, unless you turn that off when asked. `⌘W` on a window's last
 pane counts as closing the pane.
-Shells do not survive a restart of the Mac yet.
+Restarting the Mac ends every shell. Windows, tabs and splits come back with
+fresh shells in the same folders, under what was on screen before.
 
 ## `cx`
 
@@ -73,7 +74,7 @@ window runs on the host. Closed ones are listed under **Sessions** with the
 host's name.
 
 To let agents use it, turn on **Let agents use terminals** in Settings →
-Integrations, or run `cx skill --install`.
+Agents, or run `cx skill --install`.
 
 ## Linux hosts
 
@@ -128,7 +129,7 @@ agent integration on or off in one app applies to both.
 
 | Path | Holds |
 |---|---|
-| `Sources/Conterm` | The app |
+| `Sources/ContermX` | The app |
 | `Sources/cxd` | The session server |
 | `Sources/cx` | The command-line client |
 | `Sources/CxCore`, `Sources/CxSys` | What the server and client share |
