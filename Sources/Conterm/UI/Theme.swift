@@ -34,23 +34,8 @@ enum Theme {
     static let backdropDarkNS  = NSColor(calibratedRed: 0.06, green: 0.07, blue: 0.10, alpha: 1)
     static let backdropLight   = Color(nsColor: backdropLightNS)
 
-    /// Solid bed for the pane-floating chips (the dir/title pill, the
-    /// command-result badge). Opaque so they read as solid chips over the
-    /// terminal, a step lighter than `paneTile` for separation.
-    static let paneTitleBar  = Color(red: 0.12, green: 0.13, blue: 0.16)
-
-    /// Bed for the title pill while the pane is SSH'd. Same lightness as
-    /// `paneTitleBar` but pushed cool/blue so a remote pane reads as
-    /// remote at a glance, with no per-frame cost.
-    static let paneRemoteBar = Color(red: 0.07, green: 0.13, blue: 0.20)
-
-    /// SSH cyan, on the dark pill bed — the remote-state hue for the
-    /// glyph glow, border, and connect sweep.
+    /// The remote-state hue.
     static let sshAccent     = Color(red: 0.45, green: 0.85, blue: 1.0)
-    /// SSH blue for the collapsed (light) pill, where the bright cyan
-    /// would wash out against white.
-    static let sshAccentDeep = Color(red: 0.10, green: 0.50, blue: 0.95)
-
     /// Accent: near-white cool on dark glass, near-black cool on light
     /// glass. Stays neutral (not a saturated blue) so it doesn't tint
     /// the whole UI in light mode.
@@ -62,11 +47,6 @@ enum Theme {
         dark:  NSColor(white: 1.0, alpha: 0.14))
     static let highlight     = Color(red: 0.85, green: 0.95, blue: 1.00)
 
-    /// Non-adaptive accent for chrome that floats over the dark terminal
-    /// in BOTH appearances (pane title pill, suggestion strip). The
-    /// regular `accent` flips near-black in light mode and would vanish
-    /// against the dark bed — this stays the cool near-white.
-    static let accentOnDark  = Color(red: 0.92, green: 0.96, blue: 1.00)
     static let warning       = Color(red: 1.00, green: 0.80, blue: 0.55)
 
     static let textPrimary   = dynamic(
@@ -113,16 +93,9 @@ enum Theme {
     // corner stays moderate so the curve doesn't crowd whatever sits in
     // the corners (traffic lights, the collapse chevron).
     static let windowCorner:    CGFloat = 20
-    /// Gap between the pane tile and the window edge.
-    static let paneInset:       CGFloat = 12
-    /// The tile's curve reads as the window's own: equal radii, so both
-    /// corners turn at the same rate. This trades a constant gutter for
-    /// matched curvature — the gutter widens by √2 where the corners
-    /// turn, which a concentric radius (`windowCorner - paneInset`)
-    /// would hold flat at the cost of a visibly tighter tile corner.
+    /// The pane's corner.
     /// User-tunable (Settings ▸ Appearance ▸ Pane corner radius), clamped to a
-    /// sane range. Defaults to the window's own radius so the tile curve reads
-    /// as the window's; lower it toward the system radius for tighter corners.
+    /// sane range.
     /// Backed by UserDefaults so every call site — SwiftUI and the AppKit tile
     /// layers — shares one value without threading a binding through all 9.
     ///
@@ -174,9 +147,8 @@ enum Theme {
     static func ui(_ size: CGFloat) -> CGFloat {
         (size * uiScale * 2).rounded() / 2
     }
-    /// Pane tile corner radius when the user hasn't chosen one: a step
-    /// tighter than the window's, so the tile reads as set into the frame.
-    static let defaultPaneCorner: CGFloat = 14
+    /// Pane corner radius when the user hasn't chosen one.
+    static let defaultPaneCorner = Glass.paneCorner
 
     private static func loadPaneCorner() -> CGFloat {
         guard let v = InstanceState.defaults.object(forKey: "conterm.paneCornerRadius") as? Double

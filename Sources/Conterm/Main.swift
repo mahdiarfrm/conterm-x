@@ -214,6 +214,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         case "window":    openNewWindow()
         case "tab":       state.addTab()
         case "split":     state.splitSelected(direction: .horizontal)
+        case "split-down": state.splitSelected(direction: .vertical)
         case "session":
             DetachedSessions.shared.refresh()
             let rows = DetachedSessions.shared.rows

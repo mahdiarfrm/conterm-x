@@ -314,12 +314,12 @@ struct AppView: View {
                 // "There's a hidden sidebar here" affordance — a faint
                 // pill on the edge, only while collapsed.
                 if !sidebarRevealed {
-                    // Centered in the 12pt gutter between the window edge
+                    // Centered in the gap between the window edge
                     // and the pane tile.
                     Capsule()
                         .fill(Color.white.opacity(0.16))
                         .frame(width: 3, height: 42)
-                        .padding(.leading, 4.5)
+                        .padding(.leading, (Glass.gap - 3) / 2)
                         .frame(maxHeight: .infinity, alignment: .center)
                         .allowsHitTesting(false)
                         .transition(.opacity)
@@ -420,14 +420,14 @@ struct AppView: View {
                 }
             }
         }
-        .padding(.horizontal, Theme.paneInset)
-        .padding(.bottom, Theme.paneInset)
+        .padding(.horizontal, Glass.gap)
+        .padding(.bottom, Glass.gap)
         // Sidebar modes have no tab bar above, so the tile floats in an
         // even frame on all sides — a tighter top inset leaves the
         // tile's stroke riding the window edge as a stray hairline.
         // Horizontal mode keeps 4 pt; the tab bar's tuned spacing above
         // supplies the rest.
-        .padding(.top, isSidebar ? Theme.paneInset : 4)
+        .padding(.top, isSidebar ? Glass.gap : 4)
     }
 
 

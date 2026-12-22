@@ -94,7 +94,7 @@ final class Pane: ObservableObject, Identifiable {
     /// OSC the agents' hooks emit (see ClaudeIntegration /
     /// OpenCodeIntegration). The pill stays visible the whole time the
     /// agent is running — `.ready` while it waits, `.working` while it
-    /// thinks (rotating neon), `.attention` when it needs you — and
+    /// thinks, `.attention` when it needs you — and
     /// only vanishes (`.idle`) when the session ends.
     @Published var agent: AgentStatus = .idle {
         didSet {
