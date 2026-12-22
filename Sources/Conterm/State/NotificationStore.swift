@@ -56,10 +56,6 @@ final class NotificationStore: ObservableObject {
         Briefing.shared.record(kind: kind ?? (tool == .generic ? .run : .agent),
                                title: title, message: message)
         if items.count > cap { items.removeLast(items.count - cap) }
-        // Soft in-app chime, separate from the macOS banner sound
-        // below (which only fires when Conterm isn't frontmost).
-        // A no-op when SFX are disabled.
-
         // Banner only when the user isn't looking at Conterm — the
         // whole point is "tell me when I've stepped away from a long
         // agent run". Frontmost → the in-app pill/center already shows

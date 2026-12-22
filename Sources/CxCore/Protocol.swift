@@ -19,6 +19,7 @@ public enum Cx {
         case resize = 0x52  // R: client -> server, four UInt16s
         case exit = 0x58    // X: server -> client, Int32 status
         case detach = 0x44  // D: server -> client, another client took over
+        case event = 0x45   // E: server -> client, after `watch`
     }
 
     public struct Size: Codable, Equatable, Sendable {
@@ -42,7 +43,8 @@ public enum Cx {
     }
 
     public struct Request: Codable, Sendable {
-        public enum Op: String, Codable, Sendable { case attach, list, kill, send, read, ping, sessions, session, put, end }
+        public enum Op: String, Codable, Sendable { case attach, list, kill, send, read, ping, sessions, session, put, end,
+                                                      new, tab, split, run, wait, report, show, focus, watch, rename }
         public var v = Cx.protocolVersion
         public var op: Op
         public var id: String?
@@ -59,7 +61,71 @@ public enum Cx {
         public var panes: [String]?
         /// `end`: forget the session only if none of its shells is running.
         public var onlyIfDead: Bool?
+        /// `new`: the session's name. `tab`: the session to add to.
+        public var label: String?
+        public var sessionID: String?
+        /// Variables for the new shell, over what it would have had.
+        public var set: [String: String]?
+        /// `split`: beside the pane, or under it.
+        public var axis: Axis?
+        public var until: Until?
+        public var agent: Agent?
         public init(op: Op, id: String? = nil) { self.op = op; self.id = id }
+    }
+
+    public enum Axis: String, Codable, Sendable { case horizontal, vertical }
+
+    /// What `wait` waits for.
+    public enum Until: String, Codable, Sendable {
+        /// The shell is back at its prompt.
+        case idle
+        /// The pane is gone.
+        case exit
+        /// The pane's agent stopped working: finished, or needs an answer.
+        case agent
+        /// `text` appears on the screen or in the history.
+        case text
+    }
+
+    /// What an AI agent in a pane last said it was doing.
+    public struct Agent: Codable, Sendable, Equatable {
+        public enum Phase: String, Codable, Sendable { case ready, working, attention }
+        public var tool: String
+        public var phase: Phase
+        public var transcript: String?
+        public init(tool: String, phase: Phase, transcript: String? = nil) {
+            self.tool = tool; self.phase = phase; self.transcript = transcript
+        }
+    }
+
+    /// Where a pane started from the command line goes in its session:
+    /// split off `beside`, or a tab of its own.
+    public struct Placement: Codable, Sendable, Equatable {
+        public var pane: String
+        public var beside: String?
+        public var axis: Axis?
+        public var cwd: String?
+        public init(pane: String, beside: String? = nil, axis: Axis? = nil, cwd: String? = nil) {
+            self.pane = pane; self.beside = beside; self.axis = axis; self.cwd = cwd
+        }
+    }
+
+    /// Sent to `watch` as things happen.
+    public struct Event: Codable, Sendable {
+        public enum Kind: String, Codable, Sendable {
+            case opened, exited, command, agent, placed, show, focus, renamed
+        }
+        public var event: Kind
+        public var pane: String?
+        public var session: String?
+        public var agent: Agent?
+        public var command: String?
+        public var exitCode: Int32?
+        public var placement: Placement?
+        public var label: String?
+        public init(_ event: Kind, pane: String? = nil, session: String? = nil) {
+            self.event = event; self.pane = pane; self.session = session
+        }
     }
 
     public struct PaneInfo: Codable, Sendable {
@@ -70,6 +136,13 @@ public enum Cx {
         public var cwd: String?
         public var title: String?
         public var created: Date
+        public var session: String?
+        /// Whether a command is running rather than the prompt waiting.
+        public var running: Bool?
+        /// The last command the shell reported, and how it ended.
+        public var command: String?
+        public var exitCode: Int32?
+        public var agent: Agent?
         public init(id: String, pid: Int32, size: Size, attached: Bool,
                     cwd: String?, title: String?, created: Date) {
             self.id = id; self.pid = pid; self.size = size; self.attached = attached
@@ -93,9 +166,14 @@ public enum Cx {
         public var updated: Date
         /// The app's own description of tabs, splits and history.
         public var layout: Data?
+        /// Panes started from the command line that the layout doesn't have
+        /// yet. The server's to keep: `put` can't change them.
+        public var added: [Placement]?
         /// Filled in by the server when it answers.
         public var live: Int?
         public var attached: Int?
+        /// The agent in it that most wants the user, if there is one.
+        public var agent: Agent?
         public init(id: String, label: String?, title: String, cwd: String?, tabs: Int,
                     panes: [String], open: Bool, updated: Date = Date(), layout: Data? = nil) {
             self.id = id; self.label = label; self.title = title; self.cwd = cwd
@@ -114,6 +192,9 @@ public enum Cx {
         public var sessions: [SessionInfo]?
         public var text: String?
         public var serverPID: Int32?
+        public var pane: String?
+        public var session: String?
+        public var exitCode: Int32?
         public init(ok: Bool, error: String? = nil) { self.ok = ok; self.error = error }
     }
 

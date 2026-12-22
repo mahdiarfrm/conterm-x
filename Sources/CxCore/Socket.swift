@@ -8,6 +8,10 @@ public enum CxSocket {
         public init(_ d: String) { description = d }
     }
 
+    public struct TimedOut: Error, CustomStringConvertible {
+        public var description: String { "timed out" }
+    }
+
     /// `CX_SOCKET` wins so a dev instance or a test never meets the real server.
     public static var path: String {
         if let p = ProcessInfo.processInfo.environment["CX_SOCKET"], !p.isEmpty { return p }
@@ -93,7 +97,7 @@ public enum CxSocket {
             var p = pollfd(fd: fd, events: Int16(POLLIN), revents: 0)
             let r = poll(&p, 1, timeoutMS)
             if r < 0 && errno == EINTR { continue }
-            guard r > 0 else { throw Failure("server did not answer") }
+            guard r > 0 else { throw TimedOut() }
             let n = read(fd, &buf, buf.count)
             if n < 0 && errno == EINTR { continue }
             guard n > 0 else { throw Failure("server closed the connection") }

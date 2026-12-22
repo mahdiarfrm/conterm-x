@@ -5,6 +5,7 @@ import Foundation
 final class Server {
     private(set) var panes: [String: Pane] = [:]
     let sessions = Sessions()
+    let waiters = Waiters()
     private var clients: [ObjectIdentifier: Client] = [:]
     private var acceptor: DispatchSourceRead?
     private var idle: DispatchWorkItem?
@@ -18,7 +19,10 @@ final class Server {
         let p = try Pane(id: id, size: size, cwd: cwd, env: env)
         p.onExit = { [weak self] p in
             guard let self else { return }
+            var e = Cx.Event(.exited, pane: p.id, session: self.sessions.session(of: p.id))
+            e.exitCode = p.exitStatus
             self.panes[p.id] = nil
+            self.tell(e)
             self.checkIdle()
             // At a restart every shell ends moments before the server does.
             // The wait keeps that from looking like the user finishing.
@@ -26,19 +30,63 @@ final class Server {
                 self.sessions.dropFinished(after: p.id, live: self.panes)
             }
         }
+        p.activity.onChange = { [weak self, weak p] kind in
+            guard let self, let p else { return }
+            var e = Cx.Event(kind, pane: p.id, session: self.sessions.session(of: p.id))
+            if kind == .agent { e.agent = p.activity.agent }
+            else { e.command = p.activity.command; e.exitCode = p.activity.exitCode }
+            self.tell(e)
+        }
         panes[id] = p
+        tell(Cx.Event(.opened, pane: id))
         log("open \(id) pid \(p.pid)")
         return p
     }
 
-    func drop(_ c: Client) { clients[ObjectIdentifier(c)] = nil; checkIdle() }
+    func drop(_ c: Client) {
+        clients[ObjectIdentifier(c)] = nil
+        waiters.drop(c)
+        checkIdle()
+    }
+
+    /// Watching is not using: a watcher alone doesn't keep the server up.
+    private var inUse: Bool { !panes.isEmpty || clients.values.contains { !$0.watching } }
+
+    func tell(_ e: Cx.Event) {
+        guard let d = try? JSONEncoder().encode(e) else { return }
+        for c in clients.values where c.watching { c.sendEvent(d) }
+    }
+    /// Whether an app is there to act on `show` and `focus`.
+    var hasApp: Bool { clients.values.contains { $0.isApp } }
+
+    /// A pane started from the command line, with its place in a session.
+    func start(_ r: Cx.Request, in session: String, beside: Pane?) throws -> Pane {
+        // The nearest shell the app started knows the app's terminal
+        // settings; without one the client's own suggestion has to do.
+        let recorded = sessions.get(session, live: panes)?.panes ?? []
+        let like = beside ?? recorded.lazy.compactMap { self.panes[$0] }.first
+            ?? panes.values.filter { $0.baseEnv["GHOSTTY_RESOURCES_DIR"] != nil }.max { $0.created < $1.created }
+        var env = like?.baseEnv ?? r.env ?? [:]
+        for k in ["CONTERM_RESTORE_COMMAND", "CONTERM_RESTORE_SCROLLBACK"] { env[k] = nil }
+        env.merge(r.set ?? [:]) { $1 }
+        let cwd = r.cwd ?? beside?.cwd
+        let p = try open(id: UUID().uuidString, size: beside?.size ?? .init(cols: 100, rows: 30), cwd: cwd, env: env)
+        let title = r.text ?? cwd.map { ($0 as NSString).lastPathComponent } ?? "Session"
+        let place = Cx.Placement(pane: p.id, beside: beside?.id, axis: beside == nil ? nil : r.axis ?? .horizontal, cwd: cwd)
+        do { try sessions.add(place, to: session, label: r.label, title: title) } catch { p.kill(); throw error }
+        if let c = r.text, !c.isEmpty { p.typeWhenReady(c) }
+        var e = Cx.Event(.placed, pane: p.id, session: session)
+        e.placement = place
+        tell(e)
+        return p
+    }
 
     func checkIdle() {
         idle?.cancel()
         idle = nil
-        guard panes.isEmpty, clients.isEmpty else { return }
+        guard !inUse else { return }
         let w = DispatchWorkItem { [weak self] in
-            guard let self, self.panes.isEmpty, self.clients.isEmpty else { return }
+            guard let self, !self.inUse else { return }
             unlink(CxSocket.path)
             log("idle, leaving")
             exit(0)

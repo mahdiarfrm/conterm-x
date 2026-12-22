@@ -1,0 +1,159 @@
+import CxCore
+import Darwin
+import Foundation
+import Testing
+
+/// The parts of `cx` that drive panes, through the real tools.
+@Suite struct CommandTests {
+    typealias Harness = ServerTests.Harness
+
+    @Test func runReturnsOutputAndStatus() throws {
+        let h = try Harness(), p = try h.start().pane
+        let a = try h.cx(["run", p, "printf 'one\\ntwo\\n'; (exit 7)"])
+        #expect(a.out == "one\ntwo" && a.code == 7)
+        let b = try h.cx(["run", p, "true"])
+        #expect(b.out == "" && b.code == 0)
+        let c = try h.cx(["run", p, "--", "echo", "it's", "a b"])
+        #expect(c.out == "it's a b")
+        let several = try h.cx(["run", p, "for i in 1 2; do\necho n$i\ndone"])
+        #expect(several.out == "n1\nn2")
+        // Past one read, so a mark can fall anywhere in it.
+        let long = try h.cx(["run", p, "seq 1 30000"])
+        #expect(long.out.hasSuffix("29999\n30000") && long.out.hasPrefix("1\n2\n"))
+    }
+
+    @Test func runWorksWithoutPromptReports() throws {
+        let h = try Harness()
+        do { _ = try h.attach("plain-sh") }
+        let r = try h.cx(["run", "plain-sh", "sleep 0.4; touch done"])
+        #expect(r.code == 0)
+        #expect(FileManager.default.fileExists(atPath: h.dir.path + "/done"))
+    }
+
+    @Test func busyPaneIsRefusedAndTimesOut() throws {
+        let h = try Harness(), p = try h.start("sleep 30").pane
+        try h.wait("started") { try h.call(.init(op: .list)).panes?.first?.command == "sleep 30" }
+        let r = try h.cx(["run", p, "echo no"])
+        #expect(r.code == 1 && r.out.contains("busy: sleep 30"))
+        #expect(try h.cx(["wait", p, "--timeout", "0.3"]).code == 124)
+        #expect(try h.cx(["key", p, "ctrl-c"]).code == 0)
+        #expect(try h.cx(["wait", p, "--timeout", "5"]).code == 0)
+        #expect(try h.call(.init(op: .list)).panes?.first?.exitCode == 130)
+    }
+
+    @Test func waitSeesTextAndExit() throws {
+        let h = try Harness(), p = try h.start("sleep 0.5; echo rea''dy").pane
+        #expect(try h.cx(["wait", p, "--text", "ready", "--timeout", "10"]).code == 0)
+        try h.send(p, "exit\n")
+        #expect(try h.cx(["wait", p, "--exit", "--timeout", "10"]).code == 0)
+    }
+
+    @Test func splitTabAndNewJoinSessions() throws {
+        let h = try Harness()
+        let first = try h.cx(["new", "build box"]).out
+        let split = try h.cx(["split", "--down"], pane: first).out
+        let tab = try h.cx(["tab", "-e", "GREETING=hi", "--", "echo $GREETING-$CX_PANE"], pane: first).out
+        try h.waitText(tab, "hi-\(tab)")
+        let all = try h.call(.init(op: .sessions)).sessions ?? []
+        let s = try #require(all.first)
+        #expect(all.count == 1 && s.label == "build box" && s.tabs == 2 && s.live == 3)
+        #expect(s.added == [.init(pane: first, cwd: h.real), .init(pane: split, beside: first, axis: .vertical, cwd: h.real),
+                            .init(pane: tab, cwd: h.real)])
+        // The app saving a layout that has only some of them keeps the rest.
+        var layout = Cx.SessionInfo(id: s.id, label: s.label, title: "t", cwd: nil, tabs: 1, panes: [first, split], open: true)
+        layout.added = []
+        var put = Cx.Request(op: .put); put.session = layout
+        #expect(try h.call(put).ok)
+        let after = try #require(try h.call(.init(op: .sessions)).sessions?.first)
+        #expect(after.added?.map(\.pane) == [tab] && after.panes == [first, split, tab])
+        #expect(try h.cx(["rename", "build box", "ci"]).code == 0)
+        #expect(try h.cx(["end", "ci"]).code == 0)
+        try h.wait("ended") { try h.call(.init(op: .list)).panes?.isEmpty == true }
+    }
+
+    @Test func agentStatusComesFromTheTerminal() throws {
+        let h = try Harness(), p = try h.start().pane
+        func agent() throws -> Cx.Agent? { try h.call(.init(op: .list)).panes?.first?.agent }
+        // What a hook does, from a program that then keeps running.
+        try h.send(p, "printf '\\e]9;conterm-agent:claude:prompt:/t/a.jsonl\\a'; sleep 30\r")
+        try h.wait("working") { try agent()?.phase == .working }
+        #expect(try agent()?.transcript == "/t/a.jsonl")
+        #expect(try h.cx(["wait", p, "--agent", "--timeout", "0.3"]).code == 124)
+        #expect(try h.cx(["report", "attention", p, "--tool", "claude"]).code == 0)
+        #expect(try h.cx(["wait", p, "--agent", "--timeout", "5"]).out == "attention")
+        // Killed without a word, it is gone once the prompt is back.
+        #expect(try h.cx(["key", p, "ctrl-c"]).code == 0)
+        try h.wait("cleared") { try agent() == nil }
+    }
+
+    @Test func reportsCannotCarryEscapes() throws {
+        let h = try Harness(), p = try h.start().pane
+        #expect(try h.cx(["report", "working", p, "--tool", "x\u{07}\u{1b}]2;owned\u{07}"]).code == 0)
+        try h.wait("reported") { try h.call(.init(op: .list)).panes?.first?.agent != nil }
+        let info = try h.call(.init(op: .list)).panes?.first
+        #expect(info?.agent?.tool == "x2owned" && info?.title?.contains("owned") != true)
+    }
+
+    @Test func watchersHearWhatHappens() throws {
+        let h = try Harness()
+        let fd = try #require(try CxSocket.connect(h.socket))
+        defer { close(fd) }
+        _ = CxSocket.writeAll(fd, try Cx.frame(json: Cx.Request(op: .watch)))
+        let made = try h.start("true")
+        var parser = Cx.Parser(), kinds: [Cx.Event.Kind] = [], buf = [UInt8](repeating: 0, count: 4096)
+        var ended = false
+        while !ended {
+            var p = pollfd(fd: fd, events: Int16(POLLIN), revents: 0)
+            guard poll(&p, 1, 8000) > 0 else { throw CxSocket.Failure("no event; had \(kinds)") }
+            let n = read(fd, &buf, buf.count)
+            try #require(n > 0)
+            parser.push(Data(buf[0..<n]))
+            while let (kind, payload) = try parser.next() {
+                guard kind == .event else { continue }
+                let e = try JSONDecoder().decode(Cx.Event.self, from: payload)
+                kinds.append(e.event)
+                #expect(e.pane == made.pane)
+                if e.event == .placed { #expect(e.session == made.session) }
+                if e.event == .command, e.exitCode == 0 { ended = true }
+            }
+        }
+        #expect(kinds == [.opened, .placed, .command, .command])
+    }
+
+    @Test func watchingAloneDoesNotHoldTheServer() throws {
+        let h = try Harness(idle: "0.3")
+        let fd = try #require(try CxSocket.connect(h.socket))
+        defer { close(fd) }
+        _ = CxSocket.writeAll(fd, try Cx.frame(json: Cx.Request(op: .watch)))
+        try h.wait("exit") { !h.process.isRunning }
+    }
+
+    @Test func skillInstallsAndLeavesOthersAlone() throws {
+        let home = NSTemporaryDirectory() + "cxskill-\(UUID().uuidString)"
+        defer { try? FileManager.default.removeItem(atPath: home) }
+        #expect(throws: (any Error).self) { try CxSkill.install(home: home) }
+        try FileManager.default.createDirectory(atPath: home + "/.claude", withIntermediateDirectories: true)
+        let file = home + "/.claude/skills/cx/SKILL.md"
+        #expect(try CxSkill.install(home: home) == [file] && CxSkill.isInstalled(home: home))
+        #expect(CxSkill.text.hasPrefix("---\nname: cx\n"))
+        #expect(CxSkill.remove(home: home) == [file] && !CxSkill.isInstalled(home: home))
+        try FileManager.default.createDirectory(atPath: home + "/.claude/skills/cx", withIntermediateDirectories: true)
+        try "mine".write(toFile: file, atomically: true, encoding: .utf8)
+        #expect(throws: (any Error).self) { try CxSkill.install(home: home) }
+        #expect(CxSkill.remove(home: home).isEmpty)
+        #expect(try String(contentsOfFile: file, encoding: .utf8) == "mine")
+    }
+
+    @Test func splitStartsInItsNeighboursFolder() throws {
+        let h = try Harness(), p = try h.start().pane
+        try FileManager.default.createDirectory(atPath: h.dir.path + "/a b%20c", withIntermediateDirectories: true)
+        #expect(try h.cx(["run", p, "cd 'a b%20c'"]).code == 0)
+        try h.wait("folder") { try h.call(.init(op: .list)).panes?.first?.cwd == h.real + "/a b%20c" }
+        let q = try h.cx(["split", p]).out
+        #expect(try h.cx(["run", q, "pwd"]).out == h.real + "/a b%20c")
+        // Another machine's folder is not one of ours.
+        try h.send(p, "printf '\\e]7;file://elsewhere.example/srv\\a'; sleep 9\r")
+        usleep(300_000)
+        #expect(try h.call(.init(op: .list)).panes?.first { $0.id == p }?.cwd == h.dir.path)
+    }
+}

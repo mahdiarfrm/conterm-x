@@ -1,3 +1,4 @@
+import CxCore
 import SwiftUI
 
 /// Settings: one `LiquidDrop` holding the section list on the left and the
@@ -20,6 +21,7 @@ struct SettingsPanel: View {
     @State private var codexIntegrationOn = false
     @State private var codexAwaitsTrust = false
     @State private var openCodeIntegrationOn = false
+    @State private var cxSkillOn = CxSkill.isInstalled(home: InstanceState.userHome)
     @State private var themeFilter: String = ""
 
     enum Section: String, CaseIterable, Identifiable {
@@ -682,6 +684,19 @@ struct SettingsPanel: View {
                             if on { OpenCodeIntegration.install() }
                             else  { OpenCodeIntegration.uninstall() }
                             openCodeIntegrationOn = OpenCodeIntegration.isInstalled
+                        }
+                    ))
+                    .toggleStyle(.drop)
+                    .labelsHidden()
+                }
+                SettingsRow(title: "Let agents use terminals",
+                            subtitle: "Add a skill to Claude Code and Codex that teaches them the cx command: opening splits, running commands and reading output in Conterm X.") {
+                    Toggle("", isOn: Binding(
+                        get: { cxSkillOn },
+                        set: { on in
+                            if on { do { try CxSkill.install(home: InstanceState.userHome) } catch { clog("conterm: \(error)") } }
+                            else { CxSkill.remove(home: InstanceState.userHome) }
+                            cxSkillOn = CxSkill.isInstalled(home: InstanceState.userHome)
                         }
                     ))
                     .toggleStyle(.drop)

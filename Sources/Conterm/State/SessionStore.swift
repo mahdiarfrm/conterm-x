@@ -76,6 +76,19 @@ enum SessionStore {
         case split(axis: String, fraction: Double,
                    first: PaneTreeSnapshot, second: PaneTreeSnapshot)
 
+        /// This tree with `leaf` split off the pane `id`; nil if it isn't here.
+        func splitting(_ id: String, axis: Cx.Axis, with leaf: PaneTreeSnapshot) -> PaneTreeSnapshot? {
+            switch self {
+            case .leaf(_, _, _, let mine):
+                guard mine == id else { return nil }
+                return .split(axis: axis.rawValue, fraction: 0.5, first: self, second: leaf)
+            case .split(let a, let f, let one, let two):
+                if let new = one.splitting(id, axis: axis, with: leaf) { return .split(axis: a, fraction: f, first: new, second: two) }
+                if let new = two.splitting(id, axis: axis, with: leaf) { return .split(axis: a, fraction: f, first: one, second: new) }
+                return nil
+            }
+        }
+
         private enum Kind: String, Codable {
             case leaf, split
         }
@@ -189,10 +202,32 @@ enum SessionStore {
 
     /// A stored session as a window to open.
     static func window(from info: Cx.SessionInfo) -> Window? {
-        guard let data = info.layout, var w = try? JSONDecoder().decode(Window.self, from: data) else { return nil }
+        var w: Window
+        if let data = info.layout {
+            guard let stored = try? JSONDecoder().decode(Window.self, from: data) else { return nil }
+            w = stored
+        } else {
+            // Started from the command line and never shown.
+            w = Window(frame: "", tabs: [], selectedIndex: 0)
+        }
+        for p in info.added ?? [] { place(p, in: &w, title: info.title) }
+        guard !w.tabs.isEmpty else { return nil }
         w.sessionID = info.id
         w.label = info.label
         return w
+    }
+
+    private static func place(_ p: Cx.Placement, in w: inout Window, title: String) {
+        let leaf = PaneTreeSnapshot.leaf(cwd: p.cwd, scrollback: nil, agentSession: nil, paneID: p.pane)
+        if let beside = p.beside {
+            for i in w.tabs.indices {
+                guard let tree = w.tabs[i].tree?.splitting(beside, axis: p.axis ?? .horizontal, with: leaf) else { continue }
+                w.tabs[i].tree = tree
+                return
+            }
+        }
+        w.tabs.append(Tab(title: title, customTitle: false, cwd: p.cwd,
+                          indexLabel: "Terminal \(w.tabs.count + 1)", tree: leaf))
     }
 
     /// A window for a shell that no session accounts for.

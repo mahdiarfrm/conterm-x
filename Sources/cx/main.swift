@@ -11,14 +11,45 @@ func fail(_ s: String, _ code: Int32 = 1) -> Never {
 let usage = """
 usage: cx <command>
 
-  attach <pane> [--existing]   attach this terminal, starting a shell if needed
-  ls [--json]                  list running panes
-  sessions [--json]            list sessions, open and detached
-  read <pane>                  print a pane's screen and history
-  send <pane> <text>           type text into a pane
-  kill <pane>                  end a pane's shell
+Look
+  ls                              running panes, with what each is doing
+  sessions                        sessions, open and detached
+  read [pane] [--lines N]         a pane's screen and history as text
+  events                          follow what happens, one JSON object a line
 
-A pane is its full ID or a unique prefix of at least four characters.
+Start
+  new [name] [-- command]         a new session, detached
+  tab [-s session] [-- command]   a new tab in a session
+  split [pane] [--down] [-- command]
+                                  split a pane: right, or down
+    each also takes --cwd DIR and -e NAME=VALUE
+
+Drive
+  run <pane> <command>            run a command, print its output, exit with
+                                  its status (--timeout S)
+  send <pane> <text> [--enter]    type text
+  key <pane> <key>...             press keys: enter tab esc space backspace
+                                  up down left right ctrl-c ctrl-d ...
+  wait <pane> [--idle | --agent | --exit | --text TEXT] [--timeout S]
+                                  wait for the prompt (the default), for an
+                                  agent to stop working, for the pane to end,
+                                  or for text to appear
+  report working|attention|ready|end [pane] [--tool NAME]
+                                  show a status on a pane, as agents do
+
+Manage
+  open <session>                  show a session in the app
+  focus <pane>                    bring a pane to the front in the app
+  attach <pane> [--existing]      attach this terminal
+  rename <session> <name>         name a session
+  kill <pane>                     end a pane's shell
+  end <session>                   end a session and its shells
+  skill [--install | --remove]    the guide for AI agents: print it, or add it
+                                  to Claude Code and Codex
+
+A pane or session is its full ID or the start of it, four characters at
+least; a session is also its name. A pane left out is the one cx runs in.
+--json prints any answer as JSON. A wait that times out exits with 124.
 """
 
 func serverPath() -> String {
@@ -37,19 +68,127 @@ func currentSize() -> Cx.Size {
     return Cx.Size(cols: c == 0 ? 80 : c, rows: r == 0 ? 24 : r, xpix: x, ypix: y)
 }
 
-func request(_ r: Cx.Request) throws -> Cx.Reply {
+func request(_ r: Cx.Request, timeout: Double? = 5) throws -> Cx.Reply {
     guard let fd = try CxSocket.connect() else { return Cx.Reply(ok: false, error: "no server is running") }
     defer { close(fd) }
-    return try CxSocket.call(fd, r)
+    return try CxSocket.call(fd, r, timeoutMS: timeout.map { Int32(min($0 * 1000, 2e9)) } ?? -1)
+}
+
+/// The answer, or the refusal as an error.
+func ask(_ r: Cx.Request, timeout: Double? = 5) throws -> Cx.Reply {
+    let reply = try request(r, timeout: timeout)
+    if !reply.ok { fail(reply.error ?? "refused") }
+    return reply
+}
+
+func pick(_ arg: String, from ids: [String], _ what: String) -> String {
+    if ids.contains(arg) { return arg }
+    let hits = arg.count >= 4 ? ids.filter { $0.lowercased().hasPrefix(arg.lowercased()) } : []
+    if hits.count > 1 { fail("\(arg) matches \(hits.count) \(what)s", 3) }
+    guard let hit = hits.first else { fail("no such \(what): \(arg)", 2) }
+    return hit
 }
 
 func resolve(_ arg: String) throws -> String {
-    let ids = (try request(.init(op: .list)).panes ?? []).map(\.id)
-    if ids.contains(arg) { return arg }
-    let hits = arg.count >= 4 ? ids.filter { $0.lowercased().hasPrefix(arg.lowercased()) } : []
-    if hits.count > 1 { fail("\(arg) matches \(hits.count) panes", 3) }
-    guard let hit = hits.first else { fail("no such pane: \(arg)", 2) }
-    return hit
+    pick(arg, from: (try request(.init(op: .list)).panes ?? []).map(\.id), "pane")
+}
+
+func resolveSession(_ arg: String) throws -> String {
+    let all = try ask(.init(op: .sessions)).sessions ?? []
+    let named = all.filter { $0.label == arg }
+    if named.count > 1 { fail("\(named.count) sessions are named \(arg)", 3) }
+    return named.first?.id ?? pick(arg, from: all.map(\.id), "session")
+}
+
+/// The pane this runs in.
+func here() -> String {
+    guard let p = ProcessInfo.processInfo.environment["CX_PANE"], !p.isEmpty else {
+        fail("not inside a pane; name one", 64)
+    }
+    return p
+}
+
+/// Arguments after the command: words, options, and what follows `--`.
+struct Arguments {
+    var words: [String] = []
+    var flags: Set<String> = []
+    var values: [String: [String]] = [:]
+    var command: String?
+
+    static let valued: Set = ["--lines", "--cwd", "-e", "-s", "--timeout", "--text", "--tool"]
+    init(_ a: [String], flags allowed: Set<String>) {
+        var i = 0
+        while i < a.count {
+            let x = a[i]
+            i += 1
+            if x == "--" {
+                let rest = Array(a[i...])
+                // One argument is a command line; several are its words.
+                command = rest.count == 1 ? rest[0] : rest.map(Self.quoted).joined(separator: " ")
+                break
+            }
+            if x.hasPrefix("-"), x.count > 1, allowed.contains(x) {
+                if Self.valued.contains(x) {
+                    guard i < a.count else { fail("\(x) needs a value", 64) }
+                    values[x, default: []].append(a[i])
+                    i += 1
+                } else { flags.insert(x) }
+            } else if x.hasPrefix("--") { fail("unknown option \(x)", 64) } else { words.append(x) }
+        }
+    }
+    func word(_ i: Int) -> String { words.count > i ? words[i] : { fail("missing argument; see cx help", 64) }() }
+    func number(_ k: String) -> Double? {
+        guard let v = values[k]?.last else { return nil }
+        guard let n = Double(v), n >= 0, n.isFinite else { fail("\(k) needs a number", 64) }
+        return n
+    }
+    static func quoted(_ s: String) -> String {
+        let plain = CharacterSet(charactersIn: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-+=./:,@%")
+        if !s.isEmpty, s.unicodeScalars.allSatisfy(plain.contains) { return s }
+        return "'" + s.replacingOccurrences(of: "'", with: "'\\''") + "'"
+    }
+}
+
+/// What a shell needs when no pane of the app's is there to copy from: the
+/// user's basics, and the terminal the app will show it in. Nothing else of
+/// the caller's, which may be an agent with variables of its own.
+func basicEnvironment() -> [String: String] {
+    let mine = ProcessInfo.processInfo.environment
+    var env = mine.filter { k, _ in
+        ["HOME", "USER", "LOGNAME", "SHELL", "PATH", "LANG", "TMPDIR", "SSH_AUTH_SOCK"].contains(k) || k.hasPrefix("LC_")
+    }
+    let contents = URL(fileURLWithPath: serverPath()).deletingLastPathComponent().deletingLastPathComponent().path
+    let res = contents + "/Resources"
+    if access(res + "/terminfo", R_OK) == 0, access(res + "/ghostty", R_OK) == 0 {
+        env["TERM"] = "xterm-ghostty"
+        env["TERMINFO"] = res + "/terminfo"
+        env["COLORTERM"] = "truecolor"
+        env["TERM_PROGRAM"] = "ghostty"
+        env["GHOSTTY_RESOURCES_DIR"] = res + "/ghostty"
+    }
+    return env
+}
+
+let keys: [String: String] = [
+    "enter": "\r", "tab": "\t", "esc": "\u{1b}", "space": " ", "backspace": "\u{7f}",
+    "up": "\u{1b}[A", "down": "\u{1b}[B", "right": "\u{1b}[C", "left": "\u{1b}[D",
+    "home": "\u{1b}[H", "end": "\u{1b}[F", "pageup": "\u{1b}[5~", "pagedown": "\u{1b}[6~",
+    "delete": "\u{1b}[3~", "shift-tab": "\u{1b}[Z",
+]
+func bytes(forKey k: String) -> String {
+    let k = k.lowercased()
+    if let s = keys[k] { return s }
+    if k.hasPrefix("ctrl-"), k.utf8.count == 6, let c = k.utf8.last, (0x61...0x7A).contains(c) {
+        return String(UnicodeScalar(c - 0x60))
+    }
+    fail("unknown key \(k)", 64)
+}
+
+func printJSON<T: Encodable>(_ v: T) throws {
+    let e = JSONEncoder()
+    e.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
+    e.dateEncodingStrategy = .iso8601
+    print(String(decoding: try e.encode(v), as: UTF8.self))
 }
 
 nonisolated(unsafe) var winchPipe: [Int32] = [-1, -1]
@@ -117,49 +256,181 @@ func attach(_ id: String, existingOnly: Bool) throws -> Never {
     }
 }
 
+func status(_ p: Cx.PaneInfo) -> String {
+    if let a = p.agent { return "\(a.tool) \(a.phase.rawValue)" }
+    if p.running == true { return p.command.map { "running \($0)" } ?? "running" }
+    return p.exitCode.map { $0 == 0 ? "idle" : "idle, last exit \($0)" } ?? "idle"
+}
+
+/// Asks for a new pane, starting the server if need be, and says which.
+func start(_ op: Cx.Request.Op, _ a: Arguments, json: Bool, _ fill: (inout Cx.Request) throws -> Void) throws {
+    close(try CxSocket.connectOrStart(server: serverPath()))
+    var r = Cx.Request(op: op)
+    // A split starts where its neighbour is; the rest where cx was run.
+    r.cwd = a.values["--cwd"]?.last.map { URL(fileURLWithPath: $0).standardizedFileURL.path }
+        ?? (op == .split ? nil : FileManager.default.currentDirectoryPath)
+    if let d = r.cwd {
+        var dir: ObjCBool = false
+        guard FileManager.default.fileExists(atPath: d, isDirectory: &dir), dir.boolValue else { fail("no such folder: \(d)", 2) }
+    }
+    r.env = basicEnvironment()
+    r.text = a.command
+    for pair in a.values["-e"] ?? [] {
+        guard let eq = pair.firstIndex(of: "="), eq != pair.startIndex else { fail("-e needs NAME=VALUE", 64) }
+        r.set = (r.set ?? [:]).merging([String(pair[..<eq]): String(pair[pair.index(after: eq)...])]) { $1 }
+    }
+    try fill(&r)
+    let reply = try ask(r)
+    if json { try printJSON(["pane": reply.pane, "session": reply.session]) } else { print(reply.pane ?? "") }
+}
+
+/// `open` and `focus`: the app acts on the server's word, and is started
+/// when it isn't there to hear it.
+func show(_ op: Cx.Request.Op, _ id: String) throws {
+    if try ask(.init(op: op, id: id)).text != nil { return }
+    let app = URL(fileURLWithPath: serverPath()).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+    guard app.pathExtension == "app" else { fail("the app is not running") }
+    let p = Process()
+    p.executableURL = URL(fileURLWithPath: "/usr/bin/open")
+    // A copy with a state home of its own is another app to the user.
+    let own = ProcessInfo.processInfo.environment["CONTERM_STATE_HOME"].map { ["-n", "--env", "CONTERM_STATE_HOME=\($0)"] }
+    p.arguments = (own ?? []) + [app.path]
+    try p.run()
+    p.waitUntilExit()
+    if p.terminationStatus != 0 { fail("cannot open \(app.path)") }
+}
+
+func events() throws -> Never {
+    guard let fd = try CxSocket.connect() else { fail("no server is running") }
+    guard CxSocket.writeAll(fd, try Cx.frame(json: Cx.Request(op: .watch))) else { fail("server closed the connection") }
+    setvbuf(stdout, nil, _IOLBF, 0)
+    var parser = Cx.Parser()
+    var buf = [UInt8](repeating: 0, count: 65536)
+    while true {
+        let n = read(fd, &buf, buf.count)
+        if n < 0 && errno == EINTR { continue }
+        guard n > 0 else { exit(0) }
+        parser.push(Data(buf[0..<n]))
+        while let (kind, payload) = try parser.next() {
+            if kind == .event { print(String(decoding: payload, as: UTF8.self)) }
+        }
+    }
+}
+
 signal(SIGPIPE, SIG_IGN)
-let args = Array(CommandLine.arguments.dropFirst())
-func arg(_ i: Int) -> String { args.count > i ? args[i] : { fail(usage, 64) }() }
+var args = Array(CommandLine.arguments.dropFirst())
+let verb = args.isEmpty ? "help" : args.removeFirst()
+// Only before `--`: after it the word belongs to the command.
+let ownEnd = args.firstIndex(of: "--") ?? args.count
+let json = args[..<ownEnd].contains("--json")
+if json { args = args[..<ownEnd].filter { $0 != "--json" } + args[ownEnd...] }
+func parse(_ flags: Set<String> = []) -> Arguments { Arguments(args, flags: flags) }
+func done(_ r: Cx.Reply) throws { if json { try printJSON(r) } }
 
 do {
-    switch args.first {
+    switch verb {
     case "attach":
-        let existing = args.contains("--existing")
-        try attach(existing ? resolve(arg(1)) : arg(1), existingOnly: existing)
+        let a = parse(["--existing"])
+        let existing = a.flags.contains("--existing")
+        try attach(existing ? resolve(a.word(0)) : a.word(0), existingOnly: existing)
     case "ls":
-        let r = try request(.init(op: .list))
-        let panes = r.panes ?? []
-        if args.contains("--json") {
-            let e = JSONEncoder()
-            e.outputFormatting = [.prettyPrinted, .sortedKeys]
-            e.dateEncodingStrategy = .iso8601
-            print(String(decoding: try e.encode(panes), as: UTF8.self))
-        } else {
-            for p in panes {
-                print("\(p.id)  \(p.attached ? "attached" : "detached")  \(p.size.cols)x\(p.size.rows)  pid \(p.pid)  \(p.title ?? p.cwd ?? "")")
-            }
+        _ = parse()
+        let panes = try request(.init(op: .list)).panes ?? []
+        if json { try printJSON(panes); break }
+        for p in panes {
+            print("\(p.id)  \(p.attached ? "attached" : "detached")  \(p.size.cols)x\(p.size.rows)  pid \(p.pid)  [\(status(p))]  \(p.title ?? p.cwd ?? "")")
         }
     case "sessions":
+        _ = parse()
+        // Nothing running is an answer, not a failure.
         let r = try request(.init(op: .sessions))
-        if !r.ok { fail(r.error ?? "refused") }
         let all = r.sessions ?? []
-        if args.contains("--json") {
-            let e = JSONEncoder()
-            e.outputFormatting = [.prettyPrinted, .sortedKeys]
-            e.dateEncodingStrategy = .iso8601
-            print(String(decoding: try e.encode(all), as: UTF8.self))
-        } else {
-            for s in all {
-                print("\(s.id)  \(s.open ? "open" : "detached")  tabs \(s.tabs)  running \(s.live ?? 0)/\(s.panes.count)  \(s.name)")
-            }
+        if json { try printJSON(all); break }
+        for s in all {
+            print("\(s.id)  \(s.open ? "open" : "detached")  tabs \(s.tabs)  running \(s.live ?? 0)/\(s.panes.count)  \(s.name)")
         }
-    case "read", "kill", "send":
-        var r = Cx.Request(op: .init(rawValue: args[0])!, id: try resolve(arg(1)))
-        if args[0] == "send" { r.text = arg(2) }
-        let reply = try request(r)
-        if !reply.ok { fail(reply.error ?? "refused") }
-        if let t = reply.text { print(t) }
-    case nil, "help", "-h", "--help": print(usage)
-    default: fail("unknown command \(args[0])\n\(usage)", 64)
+    case "events": try events()
+    case "read":
+        let a = parse(["--lines"])
+        var r = try ask(.init(op: .read, id: a.words.isEmpty ? here() : resolve(a.word(0))))
+        if let n = a.number("--lines") {
+            var lines = (r.text ?? "").components(separatedBy: "\n")
+            while lines.last?.isEmpty == true { lines.removeLast() }
+            r.text = lines.suffix(Int(min(n, 1e9))).joined(separator: "\n")
+        }
+        if json { try printJSON(r) } else { print(r.text ?? "") }
+    case "new":
+        let a = parse(["--cwd", "-e"])
+        try start(.new, a, json: json) { $0.label = a.words.isEmpty ? nil : a.words.joined(separator: " ") }
+    case "tab":
+        let a = parse(["--cwd", "-e", "-s"])
+        try start(.tab, a, json: json) { r in
+            if let s = a.values["-s"]?.last { r.sessionID = try resolveSession(s); return }
+            let me = here()
+            guard let s = try ask(.init(op: .list)).panes?.first(where: { $0.id == me })?.session else {
+                fail("this pane is in no session; use -s")
+            }
+            r.sessionID = s
+        }
+    case "split":
+        let a = parse(["--cwd", "-e", "--down", "--right"])
+        try start(.split, a, json: json) {
+            $0.id = a.words.isEmpty ? here() : try resolve(a.word(0))
+            $0.axis = a.flags.contains("--down") ? .vertical : .horizontal
+        }
+    case "run":
+        let a = parse(["--timeout"])
+        var r = Cx.Request(op: .run, id: try resolve(a.word(0)))
+        guard let c = a.command ?? (a.words.count > 1 ? a.words.dropFirst().joined(separator: " ") : nil) else { fail("run needs a command", 64) }
+        r.text = c
+        let reply = try ask(r, timeout: a.number("--timeout"))
+        if json { try printJSON(reply) } else if let t = reply.text, !t.isEmpty { print(t) }
+        exit(reply.exitCode ?? 0)
+    case "send":
+        let a = parse(["--enter"])
+        var r = Cx.Request(op: .send, id: try resolve(a.word(0)))
+        r.text = (a.command ?? a.word(1)) + (a.flags.contains("--enter") ? "\r" : "")
+        try done(ask(r))
+    case "key":
+        let a = parse()
+        var r = Cx.Request(op: .send, id: try resolve(a.word(0)))
+        _ = a.word(1)
+        r.text = a.words.dropFirst().map(bytes(forKey:)).joined()
+        try done(ask(r))
+    case "wait":
+        let a = parse(["--idle", "--agent", "--exit", "--text", "--timeout"])
+        // One that is gone already has ended, if its ID is given in full.
+        if a.flags.contains("--exit"), UUID(uuidString: a.word(0)) != nil,
+           try request(.init(op: .list)).panes?.contains(where: { $0.id == a.word(0) }) != true { break }
+        var r = Cx.Request(op: .wait, id: try resolve(a.word(0)))
+        r.text = a.values["--text"]?.last
+        r.until = r.text != nil ? .text : a.flags.contains("--agent") ? .agent : a.flags.contains("--exit") ? .exit : .idle
+        let reply = try ask(r, timeout: a.number("--timeout"))
+        if json { try printJSON(reply) } else if r.until == .agent { print(reply.text ?? "ended") }
+    case "report":
+        let a = parse(["--tool"])
+        var r = Cx.Request(op: .report, id: a.words.count > 1 ? try resolve(a.word(1)) : here())
+        if a.word(0) != "end" {
+            guard let phase = Cx.Agent.Phase(rawValue: a.word(0)) else { fail("report working, attention, ready or end", 64) }
+            r.agent = .init(tool: a.values["--tool"]?.last ?? "generic", phase: phase)
+        } else { r.agent = nil }
+        try done(ask(r))
+    case "open": try show(.show, resolveSession(parse().word(0)))
+    case "focus": try show(.focus, resolve(parse().word(0)))
+    case "rename":
+        let a = parse()
+        _ = a.word(1)
+        var r = Cx.Request(op: .rename, id: try resolveSession(a.word(0)))
+        r.label = a.words.dropFirst().joined(separator: " ")
+        try done(ask(r))
+    case "kill": try done(ask(.init(op: .kill, id: resolve(parse().word(0)))))
+    case "end": try done(ask(.init(op: .end, id: resolveSession(parse().word(0)))))
+    case "skill":
+        let a = parse(["--install", "--remove"])
+        if a.flags.contains("--install") { for p in try CxSkill.install() { print("installed \(p)") } }
+        else if a.flags.contains("--remove") { for p in CxSkill.remove() { print("removed \(p)") } }
+        else { print(CxSkill.text, terminator: "") }
+    case "help", "-h", "--help": print(usage)
+    default: fail("unknown command \(verb)\n\(usage)", 64)
     }
-} catch { fail("\(error)") }
+} catch let e as CxSocket.TimedOut { fail(e.description, 124) } catch { fail("\(error)") }

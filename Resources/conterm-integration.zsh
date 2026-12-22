@@ -42,3 +42,14 @@ if [[ -n "$CONTERM_RESTORE_COMMAND" ]]; then
     precmd_functions=(_conterm_restore_precmd $precmd_functions)
 fi
 builtin unset CONTERM_RESTORE_COMMAND
+
+# The command line being run, for `cx ls` and anything waiting on it. Ghostty's
+# own hook marks the start of a command without saying which.
+if [[ -n "$CX_PANE" ]]; then
+    _conterm_cmdline_preexec() {
+        builtin emulate -L zsh -o extended_glob -o no_multibyte
+        local MATCH MBEGIN MEND s="${1[1,2000]}"
+        builtin print -rnu "${_ghostty_fd:-1}" -- $'\e]133;C;cmdline_url='"${s//(#m)[^a-zA-Z0-9_.~-]/%${(l:2::0:)$(([##16]#MATCH))}}"$'\a'
+    }
+    preexec_functions+=(_conterm_cmdline_preexec)
+fi

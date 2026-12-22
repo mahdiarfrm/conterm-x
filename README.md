@@ -14,8 +14,11 @@ extras removed and a session server added.
   it again and every pane comes back as it was, scrollback included.
 - **Windows are sessions.** Close one and its shells keep running; reopen it,
   tabs and splits included, from **Sessions** in `⌘K`. Sessions can be named.
-- **`cx` on the command line.** List, start, attach to and end those shells
-  from any terminal.
+- **`cx` on the command line.** Run commands in a pane and get their output,
+  open splits, tabs and sessions, wait for things to finish. See below.
+- **Agents, with or without a window.** What Claude Code, Codex and opencode
+  are doing is known to the server, so a detached one can still tell you it
+  needs you.
 - **Less in the app.** No Orbit, routines, widgets, host, Kubernetes,
   container, Ansible or Terraform views, notes, calculator, sounds, phone
   pairing or Classic style.
@@ -28,6 +31,27 @@ Closing a pane or a tab ends its shell. Closing a window or quitting leaves
 shells running, unless you turn that off when asked. `⌘W` on a window's last
 pane counts as closing the pane.
 Shells do not survive a restart of the Mac yet.
+
+## `cx`
+
+Inside a Conterm X pane `cx` is on the `PATH`. Elsewhere, link it once:
+`ln -s /path/to/ContermX.app/Contents/Helpers/cx ~/.local/bin/cx`.
+
+```sh
+cx new build --cwd ~/app -- make     # a detached session running make
+P=$(cx split --down)                 # split this pane; prints the new one's ID
+cx run $P 'npm test'                 # run, print the output, return its status
+cx send $P 'npm run dev' --enter
+cx wait $P --text 'ready in' --timeout 60
+cx ls                                # every pane and what it is doing
+cx open build                        # show the session in the app
+```
+
+`cx help` lists the rest, and every command takes `--json`. New panes never take
+the keyboard from where you are typing.
+
+To let agents use it, turn on **Let agents use terminals** in Settings →
+Integrations, or run `cx skill --install`.
 
 ## Build
 

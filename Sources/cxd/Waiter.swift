@@ -1,0 +1,42 @@
+import CxCore
+import Foundation
+
+/// Requests answered later: `wait` and `run`. Looked at a few times a second
+/// while there are any, less often when looking is itself slow.
+final class Waiters {
+    private struct Waiter {
+        weak var client: Client?
+        let check: () -> Cx.Reply?
+    }
+    private var all: [Waiter] = []
+    private var scheduled = false
+
+    /// `check` returns the answer once there is one.
+    func add(_ client: Client, _ check: @escaping () -> Cx.Reply?) {
+        if let r = check() { client.reply(r); return }
+        all.append(Waiter(client: client, check: check))
+        schedule(0.05)
+    }
+
+    func drop(_ c: Client) { all.removeAll { $0.client == nil || $0.client === c } }
+
+    private func schedule(_ delay: Double) {
+        guard !scheduled else { return }
+        scheduled = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in self?.look() }
+    }
+
+    private func look() {
+        scheduled = false
+        let start = DispatchTime.now()
+        all.removeAll { w in
+            guard let c = w.client else { return true }
+            guard let r = w.check() else { return false }
+            c.reply(r)
+            return true
+        }
+        guard !all.isEmpty else { return }
+        let took = Double(DispatchTime.now().uptimeNanoseconds - start.uptimeNanoseconds) / 1e9
+        schedule(max(0.05, took * 10))
+    }
+}

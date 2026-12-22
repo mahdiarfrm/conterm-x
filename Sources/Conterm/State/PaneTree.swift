@@ -438,28 +438,40 @@ final class PaneTree: ObservableObject {
         guard case .leaf(let existing) = activeLeafNode.kind else { return false }
 
         let newPane = Pane()
-        newPane.surfaceContext = .split
         if Ghostty.App.shared?.inheritWorkingDirectory.applies(to: .split) ?? true {
             newPane.startingDir = existing.cwd
         }
         clog("conterm: split newPane.startingDir=\(newPane.startingDir ?? "<nil>")")
-        // Re-key the active leaf node into a split: its place in the tree
-        // is taken over by transforming THIS node from a leaf to a split
-        // whose children are two fresh leaf nodes (old + new).
+        insert(newPane, at: activeLeafNode, axis: axis, firstFraction: firstFraction)
+        activePaneID = newPane.id
+        return true
+    }
+
+    /// Puts an existing pane beside another. Focus stays where it is: this is
+    /// for panes the user didn't just ask for.
+    @discardableResult
+    func insert(_ pane: Pane, beside id: UUID, axis: SplitAxis) -> Bool {
+        guard let node = root.findLeaf(of: id) else { return false }
+        insert(pane, at: node, axis: axis, firstFraction: 0.5)
+        return true
+    }
+
+    private func insert(_ newPane: Pane, at leaf: PaneNode, axis: SplitAxis, firstFraction: CGFloat) {
+        guard case .leaf(let existing) = leaf.kind else { return }
+        newPane.surfaceContext = .split
+        // Re-key the leaf node into a split: its place in the tree is taken
+        // over by transforming THIS node from a leaf to a split whose
+        // children are two fresh leaf nodes (old + new).
         let oldLeafNode = PaneNode(kind: .leaf(existing))
         let newLeafNode = PaneNode(kind: .leaf(newPane))
         // Animate SwiftUI observers of the mutation (tab-bar state, focus
         // scrim); the panes themselves are relaid out instantly by
         // PaneTreeView, off the animation path.
         withAnimation(Theme.Spring.crisp) {
-            activeLeafNode.kind = .split(axis: axis,
-                                          first: oldLeafNode,
-                                          second: newLeafNode)
-            activeLeafNode.firstFraction = min(max(firstFraction, 0.1), 0.9)
-            self.activePaneID = newPane.id
+            leaf.kind = .split(axis: axis, first: oldLeafNode, second: newLeafNode)
+            leaf.firstFraction = min(max(firstFraction, 0.1), 0.9)
         }
         revision &+= 1
-        return true
     }
 
     /// Close the pane with the given id. Returns true if a pane survived

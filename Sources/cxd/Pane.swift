@@ -12,6 +12,12 @@ final class Pane {
     let screen: Screen
     private(set) var client: Client?
     var onExit: ((Pane) -> Void)?
+    private(set) var exitStatus: Int32?
+    let activity = Activity()
+    /// Counts reads, so a search of the screen is repeated only when it changed.
+    private(set) var outputs = 0
+    /// What the shell was started with, for one started beside it.
+    let baseEnv: [String: String]
 
     private var fd: Int32 = -1
     private var writer: Writer!
@@ -28,6 +34,7 @@ final class Pane {
         self.id = id
         self.size = size
         self.startDir = cwd
+        baseEnv = env
         screen = Screen(size: size)
 
         let pw = getpwuid(getuid())
@@ -48,6 +55,9 @@ final class Pane {
             guard let self, self.client == nil else { return }
             self.writer.write(data)
         }
+        screen.listen()
+        screen.onMark = { [weak self] in self?.marked($0) }
+        screen.onNotify = { [weak self] in self?.activity.notified($0) }
         startReading()
         let p = DispatchSource.makeProcessSource(identifier: pid, eventMask: .exit, queue: .main)
         p.setEventHandler { [weak self] in self?.finish() }
@@ -55,11 +65,23 @@ final class Pane {
         p.resume()
     }
 
+    private static let toolDir: String = {
+        var size: UInt32 = 4096
+        var buf = [CChar](repeating: 0, count: 4096)
+        _NSGetExecutablePath(&buf, &size)
+        return URL(fileURLWithPath: String(cString: buf)).resolvingSymlinksInPath().deletingLastPathComponent().path
+    }()
+
     /// Ghostty injects its shell integration into shells it starts itself.
     /// It started `cx` here, so the injection is repeated for the real shell.
     static func environment(_ base: [String: String], id: String, shell: String) -> [String: String] {
         var env = base
         env["CX_PANE"] = id
+        // Agent hooks find the pane by this one.
+        if UUID(uuidString: id) != nil { env["CONTERM_PANE_ID"] = id }
+        // Last, so it only makes `cx` available and shadows nothing.
+        let dirs = (env["PATH"] ?? "/usr/bin:/bin:/usr/sbin:/sbin").split(separator: ":").map(String.init)
+        if !dirs.contains(toolDir) { env["PATH"] = (dirs + [toolDir]).joined(separator: ":") }
         env["CX_SOCKET"] = CxSocket.path
         env["TERM"] = env["TERM"] ?? "xterm-256color"
         env["SHLVL"] = nil
@@ -84,13 +106,15 @@ final class Pane {
     private func readOnce() -> Bool {
         let n = Darwin.read(fd, &buffer, buffer.count)
         if n > 0 {
-            buffer.withUnsafeBytes { screen.write(UnsafeRawBufferPointer(rebasing: $0[0..<n])) }
+            buffer.withUnsafeBytes { feed(UnsafeRawBufferPointer(rebasing: $0[0..<n])) }
             if let client {
                 if !ending { client.send(.output, Data(buffer[0..<n])) }
                 // A program printing faster than the screen can draw waits,
                 // exactly as it would on a terminal of its own.
                 if !ending, client.writer.pending > Self.highWater { pause() }
             }
+            flushInjected()
+            outputs += 1
             return true
         }
         if n < 0 && (errno == EINTR) { return true }
@@ -110,6 +134,7 @@ final class Pane {
         var status: Int32 = 0
         waitpid(pid, &status, 0)
         let code = (status & 0x7f) == 0 ? (status >> 8) & 0xff : 128 + (status & 0x7f)
+        exitStatus = Int32(code)
         pid = -1
         process?.cancel()
         stopReading()
@@ -138,6 +163,13 @@ final class Pane {
         }
         unpause()
         new.send(.output, screen.replay())
+        // The screen says nothing of an agent's state, so an app that just
+        // drew the pane is told once it has.
+        if activity.agent != nil {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
+                if let self, self.activity.agent != nil { self.activity.onChange?(.agent) }
+            }
+        }
     }
 
     func detach(_ c: Client) {
@@ -153,7 +185,120 @@ final class Pane {
         _ = cx_set_winsize(fd, s.cols, s.rows, s.xpix, s.ypix)
     }
 
-    func input(_ d: Data) { writer.write(d) }
+    func input(_ d: Data) {
+        if d.contains(0x0D) || d.contains(0x0A) { activity.submitted() }
+        writer.write(d)
+    }
+
+    // MARK: Commands
+
+    /// Whether a program other than the shell holds the terminal.
+    private var foreground: Bool { let g = tcgetpgrp(fd); return g > 0 && g != pid }
+    var running: Bool { activity.running(foreground: foreground) }
+
+    /// Types a command as soon as the shell is ready for one: at its first
+    /// prompt, or after a moment for a shell that doesn't announce it.
+    func typeWhenReady(_ command: String) {
+        pendingCommand = command
+        if activity.atInput || created.timeIntervalSinceNow < -2 { return typePending() }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in self?.typePending() }
+    }
+    private(set) var pendingCommand: String?
+    private func typePending() {
+        guard let c = pendingCommand, pid > 0 else { return }
+        pendingCommand = nil
+        // Pasted as one, a command of several lines runs as one.
+        activity.typed = c
+        let several = c.contains("\n") && activity.reports
+        input(Data(((several ? "\u{1b}[200~\(c)\u{1b}[201~" : c) + "\r").utf8))
+    }
+
+    private func marked(_ m: Screen.Mark) {
+        activity.mark(m)
+        switch m {
+        case .input: DispatchQueue.main.async { [weak self] in self?.typePending() }
+        case .output: if capturing { captured = Data(); startsHere = true }
+        case .finished: if captured != nil { output = render(captured!); captured = nil; capturing = false }
+        case .prompt: break
+        }
+    }
+
+    /// The next command's output, kept for `run`. Bounded: past the limit
+    /// only the end is kept, which is where results are.
+    private var capturing = false
+    func captureNext() { capturing = true; output = nil }
+    private(set) var output: String?
+    private var captured: Data?
+    private var startsHere = false
+    private static let captureLimit = 4 << 20
+
+    /// Hands output to the screen in pieces that each start at a prompt mark,
+    /// so a mark's callback says exactly where in the output it was.
+    private func feed(_ raw: UnsafeRawBufferPointer) {
+        guard capturing else { screen.write(raw); return }
+        var starts = [0]
+        let mark: [UInt8] = [0x1B, 0x5D, 0x31, 0x33, 0x33, 0x3B]  // ESC ] 133 ;
+        var i = 1
+        while i + mark.count <= raw.count {
+            if raw[i] == 0x1B, (1..<mark.count).allSatisfy({ raw[i + $0] == mark[$0] }) { starts.append(i) }
+            i += 1
+        }
+        for (k, s) in starts.enumerated() {
+            let piece = UnsafeRawBufferPointer(rebasing: raw[s..<(k + 1 < starts.count ? starts[k + 1] : raw.count)])
+            startsHere = false
+            screen.write(piece)
+            guard captured != nil else { continue }
+            var d = Data(piece)
+            if startsHere {
+                // Everything up to the end of the mark is not output.
+                if let bel = d.firstIndex(of: 0x07) { d = Data(d[(bel + 1)...]) }
+                else if let st = d.range(of: Data([0x1B, 0x5C])) { d = Data(d[st.upperBound...]) }
+            }
+            captured!.append(d)
+            if captured!.count > Self.captureLimit { captured = Data(captured!.suffix(Self.captureLimit / 2)) }
+        }
+    }
+
+    /// Output as it would read on screen: colours and redrawn lines resolved.
+    private func render(_ d: Data) -> String {
+        // Most output is plain lines, maybe coloured. That needs no screen,
+        // whose history is limited.
+        let text = String(decoding: d, as: UTF8.self)
+            .replacingOccurrences(of: "\u{1b}\\[[0-9;:]*m", with: "", options: .regularExpression)
+            .replacingOccurrences(of: "\r\n", with: "\n")
+        if !text.unicodeScalars.contains(where: { $0.value < 0x20 && $0 != "\n" && $0 != "\t" }) {
+            return Self.trimmed(text)
+        }
+        let s = Screen(size: size, history: 64 << 20)
+        d.withUnsafeBytes { s.write($0) }
+        return Self.trimmed(s.plainText)
+    }
+
+    /// Without the blank lines a shell leaves on its way back to the prompt.
+    private static func trimmed(_ s: String) -> String {
+        guard let end = s.lastIndex(where: { !$0.isWhitespace }) else { return "" }
+        return String(s[...end])
+    }
+
+    // MARK: Reports from outside the pane
+
+    private var injected: [Data] = []
+
+    /// Adds a report to the pane's output, as if a program in it had written
+    /// it, so the screen and an attached app both learn of it.
+    func inject(_ report: String) {
+        injected.append(Data(report.utf8))
+        flushInjected()
+    }
+    private func flushInjected() {
+        guard !injected.isEmpty, !screen.midSequence else { return }
+        let all = injected
+        injected = []
+        for d in all {
+            d.withUnsafeBytes { screen.write($0) }
+            client?.send(.output, d)
+        }
+    }
 
     func kill() {
         guard pid > 0 else { return }
@@ -171,8 +316,33 @@ final class Pane {
         }
     }
 
+    var cwd: String? { screen.pwd.flatMap(Self.localPath) ?? startDir }
+
+    /// Shells report their folder as a URL naming the machine, so one inside
+    /// ssh isn't mistaken for a folder here.
+    static func localPath(_ reported: String) -> String? {
+        if reported.hasPrefix("/") { return reported }
+        guard let r = reported.range(of: "://") else { return nil }
+        let rest = reported[r.upperBound...]
+        guard let slash = rest.firstIndex(of: "/") else { return nil }
+        let host = rest[..<slash].lowercased()
+        var name = [CChar](repeating: 0, count: 256)
+        gethostname(&name, 255)
+        let mine = String(cString: name).lowercased()
+        func short(_ s: String) -> Substring { s.prefix { $0 != "." } }
+        guard host.isEmpty || host == "localhost" || short(host) == short(mine) else { return nil }
+        let path = String(rest[slash...])
+        // kitty's scheme carries the path as it is.
+        return reported.hasPrefix("file:") ? path.removingPercentEncoding ?? path : path
+    }
+
     var info: Cx.PaneInfo {
-        Cx.PaneInfo(id: id, pid: pid, size: size, attached: client != nil,
-                    cwd: screen.pwd ?? startDir, title: screen.title, created: created)
+        var i = Cx.PaneInfo(id: id, pid: pid, size: size, attached: client != nil,
+                            cwd: cwd, title: screen.title, created: created)
+        i.running = running
+        i.command = activity.command
+        i.exitCode = activity.exitCode
+        i.agent = activity.agent
+        return i
     }
 }

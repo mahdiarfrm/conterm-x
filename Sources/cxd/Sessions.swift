@@ -38,6 +38,8 @@ final class Sessions {
         let mine = s.panes.compactMap { live[$0] }
         s.live = mine.count
         s.attached = mine.filter { $0.client != nil }.count
+        let agents = mine.compactMap(\.activity.agent)
+        s.agent = agents.first { $0.phase == .attention } ?? agents.first { $0.phase == .working } ?? agents.first
         return s
     }
 
@@ -48,6 +50,42 @@ final class Sessions {
         s.id = id
         s.live = nil
         s.attached = nil
+        s.agent = nil
+        // What the layout now shows is placed; the rest still waits.
+        let waiting = (records[id]?.added ?? []).filter { !s.panes.contains($0.pane) }
+        s.added = waiting.isEmpty ? nil : waiting
+        s.panes += waiting.map(\.pane)
+        try store(s)
+    }
+
+    /// Puts a pane started from the command line into a session, or into a
+    /// new one when `id` has no record.
+    func add(_ p: Cx.Placement, to id: String, label: String?, title: String) throws {
+        var s = records[id] ?? Cx.SessionInfo(id: id, label: label, title: title, cwd: p.cwd,
+                                              tabs: 0, panes: [], open: false)
+        s.added = (s.added ?? []) + [p]
+        s.panes.append(p.pane)
+        if p.beside == nil { s.tabs += 1 }
+        s.updated = Date()
+        try store(s)
+    }
+
+    func rename(_ id: String, _ label: String?) throws {
+        guard var s = records[id] else { return }
+        s.label = label
+        try store(s)
+    }
+
+    func setOpen(_ id: String) throws {
+        guard var s = records[id], !s.open else { return }
+        s.open = true
+        try store(s)
+    }
+
+    func session(of pane: String) -> String? { records.values.first { $0.panes.contains(pane) }?.id }
+
+    private func store(_ s: Cx.SessionInfo) throws {
+        let id = s.id
         try FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true,
                                                 attributes: [.posixPermissions: 0o700])
         // Scrollback is in here, so only the user may read it; the folder's
@@ -65,6 +103,13 @@ final class Sessions {
     /// A session nobody has open ends when its last shell does. One that is
     /// open belongs to the app, which decides for itself.
     func dropFinished(after pane: String, live: [String: Pane]) {
+        // A pane that ended before the app ever showed it leaves no trace.
+        for var s in records.values where s.added?.contains(where: { $0.pane == pane }) == true {
+            s.added?.removeAll { $0.pane == pane }
+            if s.added?.isEmpty == true { s.added = nil }
+            s.panes.removeAll { $0 == pane }
+            if s.panes.isEmpty { remove(s.id) } else { try? store(s) }
+        }
         for s in records.values where !s.open && s.panes.contains(pane) {
             if !s.panes.contains(where: { live[$0] != nil }) { log("session \(s.id) finished"); remove(s.id) }
         }

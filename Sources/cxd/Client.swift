@@ -10,6 +10,8 @@ final class Client {
     private var reader: DispatchSourceRead?
     private weak var pane: Pane?
     private var closing = false
+    private(set) var watching = false
+    private(set) var isApp = false
     private var buffer = [UInt8](repeating: 0, count: 65536)
 
     init(fd: Int32, server: Server) {
@@ -23,9 +25,14 @@ final class Client {
         r.resume()
     }
 
+    /// One that has stopped reading is let go rather than remembered for.
+    func sendEvent(_ d: Data) {
+        if writer.pending > 1 << 20 { close() } else { send(.event, d) }
+    }
+
     func send(_ kind: Cx.Kind, _ data: Data) { writer.write(Cx.frame(kind, data)) }
 
-    private func reply(_ r: Cx.Reply) { if let d = try? Cx.frame(json: r) { writer.write(d) } }
+    func reply(_ r: Cx.Reply) { if let d = try? Cx.frame(json: r) { writer.write(d) } }
 
     private func readable() {
         let n = read(fd, &buffer, buffer.count)
@@ -57,7 +64,11 @@ final class Client {
         var ok = Cx.Reply(ok: true)
         switch r.op {
         case .ping: ok.serverPID = getpid()
-        case .list: ok.panes = server.panes.values.map(\.info).sorted { $0.created < $1.created }
+        case .list: ok.panes = server.panes.values.map {
+                var i = $0.info
+                i.session = server.sessions.session(of: i.id)
+                return i
+            }.sorted { $0.created < $1.created }
         case .attach:
             guard let id = r.id, !id.isEmpty else { return reply(.init(ok: false, error: "attach needs a pane id")) }
             let size = r.size ?? Cx.Size(cols: 80, rows: 24)
@@ -86,17 +97,129 @@ final class Client {
             if r.onlyIfDead == true, (s?.live ?? 0) > 0 { break }
             for p in Set((s?.panes ?? []) + (r.panes ?? [])) { server.panes[p]?.kill() }
             server.sessions.remove(id)
-        case .kill, .send, .read:
+        case .watch:
+            watching = true
+            isApp = r.label == "app"
+            server.checkIdle()
+        case .new, .tab, .split:
+            do {
+                var beside: Pane?
+                var session = UUID().uuidString
+                if r.op == .split {
+                    guard let p = r.id.flatMap({ server.panes[$0] }) else {
+                        return reply(.init(ok: false, error: "no such pane: \(r.id ?? "")"))
+                    }
+                    beside = p
+                    if let s = server.sessions.session(of: p.id) { session = s }
+                    else if p.client != nil { return reply(.init(ok: false, error: "that pane is not in a session")) }
+                    else {
+                        // A shell on its own becomes a session to be split.
+                        try server.sessions.add(.init(pane: p.id, cwd: p.cwd), to: session, label: nil, title: p.screen.title ?? "Shell")
+                    }
+                } else if r.op == .tab {
+                    guard let id = r.sessionID, server.sessions.get(id, live: [:]) != nil else {
+                        return reply(.init(ok: false, error: "no such session: \(r.sessionID ?? "")"))
+                    }
+                    session = id
+                }
+                let p = try server.start(r, in: session, beside: beside)
+                ok.pane = p.id
+                ok.session = session
+            } catch { return reply(.init(ok: false, error: "\(error)")) }
+        case .show, .focus:
+            let id = r.op == .show ? r.id : r.id.flatMap { server.sessions.session(of: $0) }
+            guard let id, server.sessions.get(id, live: [:]) != nil else {
+                return reply(.init(ok: false, error: "no such \(r.op == .show ? "session" : "pane"): \(r.id ?? "")"))
+            }
+            do { try server.sessions.setOpen(id) } catch { return reply(.init(ok: false, error: "\(error)")) }
+            // No text means no app was there to act on it.
+            ok.text = server.hasApp ? "app" : nil
+            ok.session = id
+            server.tell(.init(r.op == .show ? .show : .focus, pane: r.op == .focus ? r.id : nil, session: id))
+        case .rename:
+            guard let id = r.id, server.sessions.get(id, live: [:]) != nil else {
+                return reply(.init(ok: false, error: "no such session: \(r.id ?? "")"))
+            }
+            let name = r.label?.trimmingCharacters(in: .whitespacesAndNewlines)
+            let label = name?.isEmpty == false ? name : nil
+            do { try server.sessions.rename(id, label) } catch { return reply(.init(ok: false, error: "\(error)")) }
+            var e = Cx.Event(.renamed, session: id)
+            e.label = label
+            server.tell(e)
+        case .wait:
+            guard let id = r.id, let p = server.panes[id] else {
+                return reply(.init(ok: false, error: "no such pane: \(r.id ?? "")"))
+            }
+            return wait(for: p, r)
+        case .kill, .send, .read, .report, .run:
             guard let p = r.id.flatMap({ server.panes[$0] }) else {
                 return reply(.init(ok: false, error: "no such pane: \(r.id ?? "")"))
             }
             switch r.op {
             case .kill: p.kill()
             case .send: p.input(Data((r.text ?? "").utf8))
+            case .report:
+                // It becomes part of an escape sequence; nothing in it may end one.
+                let tool = (r.agent?.tool ?? "generic").filter { $0.isLetter || $0.isNumber || $0 == "-" }
+                p.inject("\u{1b}]9;conterm-agent:\(tool):\(r.agent.map { Self.word($0.phase) } ?? "end"):\u{07}")
+            case .run: return run(p, r.text ?? "")
             default: ok.text = p.screen.plainText
             }
         }
         reply(ok)
+    }
+
+    private static func word(_ p: Cx.Agent.Phase) -> String {
+        switch p { case .ready: "idle"; case .working: "prompt"; case .attention: "attention" }
+    }
+
+    private func wait(for p: Pane, _ r: Cx.Request) {
+        let id = p.id, until = r.until ?? .idle, text = r.text ?? ""
+        var seen = -1
+        server.waiters.add(self) { [weak p, unowned server] in
+            var ok = Cx.Reply(ok: true)
+            guard let p, server.panes[id] === p else {
+                if until == .exit { return ok }
+                return .init(ok: false, error: "the pane ended")
+            }
+            switch until {
+            case .exit: return nil
+            case .idle:
+                guard p.pendingCommand == nil, !p.running else { return nil }
+                ok.exitCode = p.activity.exitCode
+            case .agent:
+                // One that has yet to report is still starting.
+                guard p.pendingCommand == nil, !p.activity.agentWorking,
+                      p.activity.agent != nil || !p.running else { return nil }
+                ok.text = p.activity.agent?.phase.rawValue
+            case .text:
+                guard p.outputs != seen else { return nil }
+                seen = p.outputs
+                guard p.screen.plainText.contains(text) else { return nil }
+            }
+            return ok
+        }
+    }
+
+    /// Types a command and answers when it is done, with its output.
+    private func run(_ p: Pane, _ command: String) {
+        guard p.pendingCommand == nil, !p.running else {
+            return reply(.init(ok: false, error: "the pane is busy\(p.activity.command.map { ": \($0)" } ?? "")"))
+        }
+        let id = p.id, before = p.activity.finished
+        p.captureNext()
+        p.typeWhenReady(command)
+        server.waiters.add(self) { [weak p, unowned server] in
+            guard let p, server.panes[id] === p else { return .init(ok: false, error: "the shell ended") }
+            guard p.pendingCommand == nil else { return nil }
+            var ok = Cx.Reply(ok: true)
+            if p.activity.reports {
+                guard p.activity.finished > before else { return nil }
+                ok.exitCode = p.activity.exitCode
+                ok.text = p.output
+            } else if p.running { return nil }
+            return ok
+        }
     }
 
     func closeAfterFlush() {

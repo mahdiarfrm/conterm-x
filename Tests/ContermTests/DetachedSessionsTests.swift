@@ -53,4 +53,36 @@ import Testing
         s.layout = Data("{".utf8)
         #expect(SessionStore.window(from: s) == nil)
     }
+
+    @Test func summaryPutsTheAgentFirst() {
+        var s = session("s", ["a"], live: 1)
+        s.agent = .init(tool: "claude", phase: .attention)
+        #expect(DetachedSessions.summary(s) == "\(AgentTool.claude.displayName) needs you · 1 shell")
+    }
+
+    @Test func placementsLandInTheStoredLayout() throws {
+        let ids = (0..<4).map { _ in UUID().uuidString }
+        var s = session(UUID().uuidString, ids)
+        s.added = [.init(pane: ids[0], cwd: "/a"), .init(pane: ids[1], beside: ids[0], axis: .vertical, cwd: "/b"),
+                   .init(pane: ids[2], beside: ids[1], axis: .horizontal), .init(pane: ids[3], beside: "gone")]
+        let w = try #require(SessionStore.window(from: s))
+        // The last one's neighbour is no more, so it gets a tab.
+        #expect(w.tabs.count == 2)
+        let tree = PaneNode.from(snapshot: try #require(w.tabs[0].tree))
+        #expect(tree.leaves().map(\.id.uuidString) == Array(ids[0...2]))
+        guard case .split(let outer, _, let second) = tree.kind, case .split(let inner, _, _) = second.kind else {
+            Issue.record("not nested"); return
+        }
+        #expect(outer == .vertical && inner == .horizontal)
+        s.added = nil
+        #expect(SessionStore.window(from: s) == nil)
+    }
+
+    @Test func insertingAPaneKeepsFocus() {
+        let tree = PaneTree()
+        let first = tree.activePaneID, new = Pane()
+        #expect(tree.insert(new, beside: first, axis: .horizontal))
+        #expect(tree.activePaneID == first && tree.root.leaves().map(\.id) == [first, new.id])
+        #expect(!tree.insert(Pane(), beside: UUID(), axis: .horizontal))
+    }
 }

@@ -999,6 +999,64 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         CxServer.layoutChanged()
     }
 
+    // MARK: Server events
+
+    /// Agents in sessions no window shows, to tell a change from a repeat.
+    private var hiddenAgents: [String: Cx.Agent.Phase] = [:]
+
+    private func handle(_ e: Cx.Event) {
+        let wc = windows.first { $0.state.sessionID.uuidString == e.session }
+        switch e.event {
+        case .placed:
+            if let p = e.placement { wc?.state.adopt(p) }
+        case .show, .focus:
+            // With two copies running, the one showing it answers, else the
+            // one that keeps the session.
+            guard let id = e.session, wc != nil || InstanceState.ownsSession,
+                  let info = CxServer.session(id) else { return }
+            openSession(info)
+            NSApp.activate(ignoringOtherApps: true)
+            if let pane = e.pane.flatMap(UUID.init(uuidString:)) {
+                windows.first { $0.state.sessionID.uuidString == id }?.state.jumpToPane(pane)
+            }
+        case .renamed:
+            if let wc, wc.state.sessionLabel != e.label { wc.state.sessionLabel = e.label }
+        case .agent: agentReported(e)
+        case .exited: e.pane.map { hiddenAgents[$0] = nil }
+        case .opened, .command: break
+        }
+    }
+
+    private func agentReported(_ e: Cx.Event) {
+        guard let id = e.pane else { return }
+        let shown = windows.lazy.flatMap(\.state.tabs).flatMap { $0.paneTree.root.leaves() }
+            .first { $0.id.uuidString == id }
+        if let shown {
+            // The terminal passes these on too, but only one a second for the
+            // whole app; what it drops arrives here.
+            let word = switch e.agent?.phase {
+            case .working: "prompt"
+            case .attention: "attention"
+            case .ready: "idle"
+            case nil: "end"
+            }
+            let tool = e.agent?.tool ?? shown.agent.tool.rawValue
+            shown.controller?.onAgentNotify?("", "conterm-agent:\(tool):\(word):\(e.agent?.transcript ?? "")")
+            hiddenAgents[id] = nil
+            return
+        }
+        let before = hiddenAgents.updateValue(e.agent?.phase ?? .ready, forKey: id)
+        guard InstanceState.ownsSession, let agent = e.agent, let session = e.session,
+              agent.phase != before, let notifications else { return }
+        let tool = AgentTool(rawValue: agent.tool) ?? .generic
+        let name = CxServer.session(session)?.name ?? "a detached session"
+        if agent.phase == .attention {
+            notifications.post(tool: tool, title: "\(tool.displayName) needs you", message: "Waiting in \(name)")
+        } else if agent.phase == .ready, before == .working {
+            notifications.post(tool: tool, title: "\(tool.displayName) finished", message: "In \(name)")
+        }
+    }
+
     func labelSession(_ id: String, _ label: String?) {
         if let wc = windows.first(where: { $0.state.sessionID.uuidString == id }) {
             wc.state.sessionLabel = label
@@ -1121,6 +1179,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         timer.tolerance = 15
         RunLoop.main.add(timer, forMode: .common)
         sessionAutosave = timer
+        ServerEvents.shared.onEvent = { [weak self] in self?.handle($0) }
+        ServerEvents.shared.start()
         CxServer.saveLayout = { [weak self] in self?.autosaveSession() }
     }
 

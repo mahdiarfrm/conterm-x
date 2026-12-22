@@ -13,11 +13,17 @@ final class Screen {
     /// with a client attached, that client's terminal answers instead.
     var onReply: ((Data) -> Void)?
 
-    init(size: Cx.Size) {
+    enum Mark { case prompt, input, output(command: String?), finished(exit: Int32?) }
+    /// The shell reported a step of a command (OSC 133).
+    var onMark: ((Mark) -> Void)?
+    /// A desktop notification (OSC 9), which is how agent hooks report.
+    var onNotify: ((String) -> Void)?
+
+    init(size: Cx.Size, history: Int = 10 << 20) {
         guard ghostty_terminal_new(nil, &term, size.cols, size.rows) == GHOSTTY_SUCCESS else {
             fatalError("cannot allocate a terminal")
         }
-        var scrollback = 10 << 20
+        var scrollback = history
         var continuation = 1 << 20
         ghostty_terminal_set(term, GHOSTTY_TERMINAL_OPT_SCROLLBACK_MAX_BYTES, &scrollback)
         ghostty_terminal_set(term, GHOSTTY_TERMINAL_OPT_CONTINUATION_MAX_BYTES, &continuation)
@@ -41,6 +47,43 @@ final class Screen {
         ghostty_terminal_set(term, GHOSTTY_TERMINAL_OPT_DEVICE_ATTRIBUTES, unsafeBitCast(attrs, to: UnsafeRawPointer.self))
     }
 
+    /// Set apart from `init`: a throwaway screen has no use for them.
+    func listen() {
+        let mark: GhosttyTerminalSemanticPromptFn = { _, ud, e in
+            guard let ud, let e = e?.pointee else { return }
+            let me = Unmanaged<Screen>.fromOpaque(ud).takeUnretainedValue()
+            switch e.kind {
+            case GHOSTTY_SEMANTIC_PROMPT_PROMPT_START:
+                if e.prompt_kind == GHOSTTY_SEMANTIC_PROMPT_PROMPT_PRIMARY { me.onMark?(.prompt) }
+            case GHOSTTY_SEMANTIC_PROMPT_INPUT_START: me.onMark?(.input)
+            case GHOSTTY_SEMANTIC_PROMPT_OUTPUT_START: me.onMark?(.output(command: Screen.text(e.command)))
+            case GHOSTTY_SEMANTIC_PROMPT_COMMAND_END: me.onMark?(.finished(exit: e.has_exit_code ? e.exit_code : nil))
+            default: break
+            }
+        }
+        ghostty_terminal_set(term, GHOSTTY_TERMINAL_OPT_SEMANTIC_PROMPT, unsafeBitCast(mark, to: UnsafeRawPointer.self))
+        let notify: GhosttyTerminalDesktopNotificationFn = { _, ud, n in
+            guard let ud, let n = n?.pointee, let body = Screen.text(n.body) else { return }
+            Unmanaged<Screen>.fromOpaque(ud).takeUnretainedValue().onNotify?(body)
+        }
+        ghostty_terminal_set(term, GHOSTTY_TERMINAL_OPT_DESKTOP_NOTIFICATION, unsafeBitCast(notify, to: UnsafeRawPointer.self))
+    }
+
+    private static func text(_ s: GhosttyString) -> String? {
+        guard let p = s.ptr, s.len > 0 else { return nil }
+        return String(decoding: UnsafeBufferPointer(start: p, count: s.len), as: UTF8.self)
+    }
+
+    /// Whether the last write ended inside an escape sequence, where nothing
+    /// may be inserted.
+    var midSequence: Bool {
+        var p: UnsafeMutablePointer<UInt8>?
+        var n = 0
+        guard ghostty_terminal_continuation_alloc(term, nil, &p, &n) == GHOSTTY_SUCCESS, let p else { return false }
+        ghostty_free(nil, p, n)
+        return n > 0
+    }
+
     deinit { ghostty_terminal_free(term) }
 
     func write(_ data: UnsafeRawBufferPointer) {
@@ -56,8 +99,8 @@ final class Screen {
 
     private func string(_ key: GhosttyTerminalData) -> String? {
         var s = GhosttyString()
-        guard ghostty_terminal_get(term, key, &s) == GHOSTTY_SUCCESS, let p = s.ptr, s.len > 0 else { return nil }
-        return String(decoding: UnsafeBufferPointer(start: p, count: s.len), as: UTF8.self)
+        guard ghostty_terminal_get(term, key, &s) == GHOSTTY_SUCCESS else { return nil }
+        return Self.text(s)
     }
 
     private var onAlternate: Bool {

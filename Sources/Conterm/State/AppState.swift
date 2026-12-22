@@ -1,4 +1,5 @@
 import AppKit
+import CxCore
 import Combine
 import Foundation
 import SwiftUI
@@ -259,10 +260,7 @@ final class AppState: ObservableObject {
                 }
             }
         if let r = restore, !r.tabs.isEmpty {
-            // Rehydrate every saved tab. Each tab gets a fresh PaneTree
-            // with one leaf seeded to the saved cwd. Pane splits aren't
-            // restored (yet) — the snapshot only carries the active
-            // pane's cwd per tab.
+            // Rehydrate every saved tab, splits included.
             for entry in r.tabs {
                 let title = entry.customTitle ? entry.title : entry.indexLabel
                 let tab = Tab(indexLabel: entry.indexLabel,
@@ -1309,6 +1307,37 @@ final class AppState: ObservableObject {
         guard let tab = selectedTab else { return }
         tab.paneTree.split(axis: axis)
         focusActiveSurface()
+        refreshAfterRelayout(tab)
+    }
+
+    /// Shows a pane the server started for `cx`: a split beside its
+    /// neighbour, or a tab. Neither selection nor focus moves, since the user
+    /// may be typing.
+    func adopt(_ p: Cx.Placement) {
+        guard let id = UUID(uuidString: p.pane),
+              !tabs.contains(where: { $0.paneTree.root.findLeaf(of: id) != nil }) else { return }
+        let pane = Pane(id: id)
+        pane.startingDir = p.cwd
+        pane.cwd = p.cwd
+        if let beside = p.beside.flatMap(UUID.init(uuidString:)),
+           let tab = tabs.first(where: { $0.paneTree.root.findLeaf(of: beside) != nil }) {
+            tab.paneTree.insert(pane, beside: beside, axis: p.axis == .vertical ? .vertical : .horizontal)
+            refreshAfterRelayout(tab)
+        } else {
+            let inUse = Set(tabs.map(\.indexLabel))
+            let n = (1...).first { !inUse.contains("Terminal \($0)") }!
+            let tab = Tab(indexLabel: "Terminal \(n)", customTitle: nil)
+            pane.surfaceContext = .tab
+            let tree = PaneTree()
+            tree.root = PaneNode(kind: .leaf(pane))
+            tree.activePaneID = id
+            tab.paneTree = tree
+            withAnimation(Theme.Spring.crisp) { tabs.append(tab) }
+        }
+        CxServer.layoutChanged()
+    }
+
+    private func refreshAfterRelayout(_ tab: Tab) {
         // After SwiftUI commits the tree restructure (one async hop)
         // and AppKit finishes the reparent layout pass (second hop),
         // refresh every surface in the tab. The old pane's

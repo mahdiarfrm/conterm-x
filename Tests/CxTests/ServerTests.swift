@@ -41,6 +41,8 @@ import Testing
             defer { close(fd) }
             return try CxSocket.call(fd, r)
         }
+        /// The folder as a program in it sees it.
+        var real: String { String(cString: realpath(dir.path, nil)) }
         func text(_ id: String) throws -> String { try call(.init(op: .read, id: id)).text ?? "" }
         func send(_ id: String, _ s: String) throws {
             var r = Cx.Request(op: .send, id: id); r.text = s
@@ -54,6 +56,32 @@ import Testing
         var env: [String: String] {
             ["SHELL": "/bin/sh", "PS1": "$ ", "TERM": "xterm-256color", "HOME": dir.path,
              "PATH": "/usr/bin:/bin", "LANG": "en_US.UTF-8"]
+        }
+        /// zsh with Ghostty's integration, which reports prompts and commands.
+        var zsh: [String: String] {
+            env.merging(["SHELL": "/bin/zsh", "GHOSTTY_RESOURCES_DIR": Self.resources]) { $1 }
+        }
+        static let resources = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().appendingPathComponent("Resources/ghostty").path
+        /// Runs the real `cx`; its output, and its exit status.
+        func cx(_ args: [String], pane: String? = nil) throws -> (out: String, code: Int32) {
+            let p = Process(), pipe = Pipe()
+            p.executableURL = URL(fileURLWithPath: Self.bin + "/cx")
+            p.arguments = args
+            p.environment = zsh.merging(["CX_SOCKET": socket]) { $1 }
+            if let pane { p.environment?["CX_PANE"] = pane }
+            p.currentDirectoryURL = dir
+            p.standardOutput = pipe
+            p.standardError = pipe
+            try p.run()
+            let d = pipe.fileHandleForReading.readDataToEndOfFile()
+            p.waitUntilExit()
+            return (String(decoding: d, as: UTF8.self).trimmingCharacters(in: .newlines), p.terminationStatus)
+        }
+        func start(_ command: String? = nil) throws -> (pane: String, session: String) {
+            var r = Cx.Request(op: .new); r.env = zsh; r.cwd = dir.path; r.text = command
+            let reply = try call(r)
+            return (try #require(reply.pane), try #require(reply.session))
         }
         func attach(_ id: String, _ size: Cx.Size = .init(cols: 80, rows: 24)) throws -> Attached {
             let fd = try #require(try CxSocket.connect(socket))

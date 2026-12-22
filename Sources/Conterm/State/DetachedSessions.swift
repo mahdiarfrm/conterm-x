@@ -53,6 +53,14 @@ final class DetachedSessions: ObservableObject {
         let shells = live == 0 ? "not running"
             : live < s.panes.count ? "\(live) of \(s.panes.count) shells running"
             : live == 1 ? "1 shell" : "\(live) shells"
-        return s.tabs > 1 ? "\(s.tabs) tabs · \(shells)" : shells
+        let agent = s.agent.map { a in
+            let name = AgentTool(rawValue: a.tool)?.displayName ?? AgentTool.generic.displayName
+            switch a.phase {
+            case .attention: return "\(name) needs you"
+            case .working: return "\(name) is working"
+            case .ready: return "\(name) is ready"
+            }
+        }
+        return [agent, s.tabs > 1 ? "\(s.tabs) tabs" : nil, shells].compactMap { $0 }.joined(separator: " · ")
     }
 }
