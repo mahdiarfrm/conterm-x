@@ -1,0 +1,233 @@
+import CxCore
+import Darwin
+import Foundation
+import Testing
+
+/// Drives a real `cxd` on a private socket, the way `cx` and the app do.
+@Suite struct ServerTests {
+    final class Harness {
+        let dir: URL
+        let socket: String
+        let process = Process()
+        static let bin = ProcessInfo.processInfo.environment["CX_TEST_BIN"]
+            ?? URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+                .deletingLastPathComponent().appendingPathComponent(".build/debug").path
+
+        init(idle: String = "60") throws {
+            dir = URL(fileURLWithPath: "/tmp/cxt-\(UUID().uuidString.prefix(8))")
+            try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+            socket = dir.path + "/s"
+            process.executableURL = URL(fileURLWithPath: Self.bin + "/cxd")
+            process.environment = ["CX_SOCKET": socket, "CX_IDLE_EXIT": idle, "PATH": "/usr/bin:/bin"]
+            process.standardError = FileHandle.nullDevice
+            try process.run()
+            try wait("server up") { (try? CxSocket.connect(self.socket)).flatMap { $0 }.map { close($0); return true } ?? false }
+        }
+        deinit {
+            if process.isRunning { process.terminate(); process.waitUntilExit() }
+            try? FileManager.default.removeItem(at: dir)
+        }
+        func call(_ r: Cx.Request) throws -> Cx.Reply {
+            let fd = try #require(try CxSocket.connect(socket))
+            defer { close(fd) }
+            return try CxSocket.call(fd, r)
+        }
+        func text(_ id: String) throws -> String { try call(.init(op: .read, id: id)).text ?? "" }
+        func send(_ id: String, _ s: String) throws {
+            var r = Cx.Request(op: .send, id: id); r.text = s
+            #expect(try call(r).ok)
+        }
+        func waitText(_ id: String, _ s: String) throws { try wait("'\(s)' in \(id)") { try self.text(id).contains(s) } }
+        func wait(_ what: String, _ body: () throws -> Bool) throws {
+            for _ in 0..<500 { if try body() { return }; usleep(10_000) }
+            throw CxSocket.Failure("timed out waiting for \(what)")
+        }
+        var env: [String: String] {
+            ["SHELL": "/bin/sh", "PS1": "$ ", "TERM": "xterm-256color", "HOME": dir.path,
+             "PATH": "/usr/bin:/bin", "LANG": "en_US.UTF-8"]
+        }
+        func attach(_ id: String, _ size: Cx.Size = .init(cols: 80, rows: 24)) throws -> Attached {
+            let fd = try #require(try CxSocket.connect(socket))
+            var r = Cx.Request(op: .attach, id: id)
+            r.size = size; r.env = env; r.cwd = dir.path
+            let a = Attached(fd: fd)
+            _ = CxSocket.writeAll(fd, try Cx.frame(json: r))
+            guard let (_, p) = try a.next() else { throw CxSocket.Failure("no reply") }
+            a.reply = try JSONDecoder().decode(Cx.Reply.self, from: p)
+            #expect(a.reply?.ok == true)
+            return a
+        }
+    }
+
+    final class Attached {
+        let fd: Int32
+        var reply: Cx.Reply?
+        private var parser = Cx.Parser()
+        init(fd: Int32) { self.fd = fd }
+        deinit { close(fd) }
+        func type(_ s: String) { _ = CxSocket.writeAll(fd, Cx.frame(.input, Data(s.utf8))) }
+        func next(timeoutMS: Int32 = 5000) throws -> (Cx.Kind, Data)? {
+            var buf = [UInt8](repeating: 0, count: 65536)
+            while true {
+                if let f = try parser.next() { return f }
+                var p = pollfd(fd: fd, events: Int16(POLLIN), revents: 0)
+                guard poll(&p, 1, timeoutMS) > 0 else { return nil }
+                let n = read(fd, &buf, buf.count)
+                guard n > 0 else { return nil }
+                parser.push(Data(buf[0..<n]))
+            }
+        }
+        func until(_ s: String) throws -> Data {
+            var all = Data()
+            while let (k, d) = try next() {
+                if k == .output { all.append(d) }
+                if all.range(of: Data(s.utf8)) != nil { return all }
+            }
+            throw CxSocket.Failure("never saw \(s)")
+        }
+    }
+
+    @Test func shellOutlivesItsClient() throws {
+        let h = try Harness()
+        do {
+            let a = try h.attach("one")
+            #expect(a.reply?.created == true)
+            a.type("X=kept; echo ready-$X\n")
+            _ = try a.until("ready-kept")
+        }
+        try h.wait("detach") { try h.call(.init(op: .list)).panes?.first?.attached == false }
+        let pid = try h.call(.init(op: .list)).panes?.first?.pid
+        let b = try h.attach("one")
+        #expect(b.reply?.created == false)
+        _ = try b.until("ready-kept")
+        b.type("echo again-$X\n")
+        _ = try b.until("again-kept")
+        #expect(try h.call(.init(op: .list)).panes?.first?.pid == pid)
+    }
+
+    /// Output that arrives while nobody is attached is in the next replay.
+    @Test func workContinuesDetached() throws {
+        let h = try Harness()
+        do { let a = try h.attach("job"); a.type("sleep 0.5; echo fin$((40+2))\n"); _ = try a.until("sleep") }
+        try h.waitText("job", "fin42")
+        _ = try h.attach("job").until("fin42")
+    }
+
+    /// Replays `id` into a second terminal and compares what each shows.
+    private func mirror(_ h: Harness, _ id: String, _ size: Cx.Size = .init(cols: 80, rows: 24), settle: String) throws -> String {
+        let b = try h.attach("mirror-\(UUID().uuidString.prefix(4))-\(id)", size)
+        let mid = try #require(try h.call(.init(op: .list)).panes?.last?.id)
+        b.type("exec \(Harness.bin)/cx attach \(id)\n")
+        try h.waitText(mid, settle)
+        usleep(200_000)
+        return mid
+    }
+
+    @Test func replayMatchesScreenAndHistory() throws {
+        let h = try Harness()
+        let a = try h.attach("src")
+        a.type("i=0; while [ $i -lt 300 ]; do printf '\\033[3%dmline %d\\033[0m déjà 漢字\\n' $((i%8)) $i; i=$((i+1)); done; echo end$((1+1))\n")
+        _ = try a.until("end2")
+        let mid = try mirror(h, "src", settle: "end2")
+        let (x, y) = (try h.text("src"), try h.text(mid))
+        #expect(x == y)
+        #expect(x.contains("line 0 déjà 漢字") && x.contains("line 299"))
+    }
+
+    /// The case the formatter alone gets wrong: history behind vim.
+    @Test func replayKeepsHistoryBehindVim() throws {
+        let h = try Harness()
+        try "alpha\nbeta\n".write(toFile: h.dir.path + "/f.txt", atomically: true, encoding: .utf8)
+        let a = try h.attach("v")
+        a.type("echo before$((3+4)); vim -u NONE f.txt\n")
+        try h.waitText("v", "beta")
+        #expect(!(try h.text("v").contains("before7")))
+        let mid = try mirror(h, "v", settle: "beta")
+        #expect(try h.text(mid) == h.text("v"))
+        try h.send(mid, "Ogamma\u{1b}")
+        try h.waitText("v", "gamma")
+        try h.send(mid, ":wq\r")
+        try h.waitText(mid, "before7")
+        #expect(try h.text(mid) == h.text("v"))
+        #expect(try String(contentsOfFile: h.dir.path + "/f.txt", encoding: .utf8).hasPrefix("gamma\nalpha"))
+    }
+
+    @Test func exitStatusReachesTheClient() throws {
+        let h = try Harness()
+        let a = try h.attach("x")
+        a.type("exit 7\n")
+        var code: Data?
+        while let (k, d) = try a.next() { if k == .exit { code = d; break } }
+        #expect(code == Data([7, 0, 0, 0]))
+        #expect(try h.call(.init(op: .list)).panes?.isEmpty == true)
+    }
+
+    @Test func newestClientTakesOver() throws {
+        let h = try Harness()
+        let a = try h.attach("p")
+        let b = try h.attach("p")
+        var last: Cx.Kind?
+        while let (k, _) = try a.next(timeoutMS: 1000) { last = k }
+        #expect(last == .detach)
+        b.type("echo mine$((1+1))\n")
+        _ = try b.until("mine2")
+    }
+
+    @Test func resizeReachesTheProgram() throws {
+        let h = try Harness()
+        let a = try h.attach("r")
+        _ = CxSocket.writeAll(a.fd, Cx.frame(.resize, Cx.Size(cols: 132, rows: 50).data))
+        a.type("stty size\n")
+        _ = try a.until("50 132")
+    }
+
+    /// With no terminal attached the server answers; attached, it stays quiet.
+    @Test func queriesAreAnsweredExactlyOnce() throws {
+        let h = try Harness()
+        func ask(_ n: Int) -> String { "stty -echo raw min 0 time 5; printf '\\033[6n'; dd bs=64 count=1 2>/dev/null | od -c | head -1; stty sane; echo done$((\(n)+0))\n" }
+        do { let a = try h.attach("q"); a.type("echo hi$((1+1))\n"); _ = try a.until("hi2")
+            a.type(ask(8))
+            let seen = String(decoding: try a.until("done8"), as: UTF8.self)
+            #expect(!seen.contains(";   1   R"))
+        }
+        try h.wait("detach") { try h.call(.init(op: .list)).panes?.first?.attached == false }
+        try h.send("q", ask(9))
+        try h.waitText("q", "done9")
+        #expect(try h.text("q").contains("033   ["))
+    }
+
+    /// A client that stops reading must not grow the server without bound,
+    /// nor stop it serving others.
+    @Test func stalledClientIsBounded() throws {
+        let h = try Harness()
+        let a = try h.attach("y")
+        a.type("yes 0123456789012345678901234567890123456789\n")
+        usleep(1_500_000)
+        #expect(try h.attach("other").reply?.ok == true)
+        let ps = Process(), out = Pipe()
+        ps.executableURL = URL(fileURLWithPath: "/bin/ps")
+        ps.arguments = ["-o", "rss=", "-p", "\(h.process.processIdentifier)"]
+        ps.standardOutput = out
+        try ps.run(); ps.waitUntilExit()
+        let kb = Int(String(decoding: out.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+            .trimmingCharacters(in: .whitespacesAndNewlines)) ?? .max
+        #expect(kb < 200_000, "server grew to \(kb) KB")
+        #expect(try h.call(.init(op: .kill, id: "y")).ok)
+        try h.wait("kill") { try h.call(.init(op: .list)).panes?.contains { $0.id == "y" } == false }
+    }
+
+    @Test func idleServerLeavesAndBusyOneStays() throws {
+        let idle = try Harness(idle: "0.3"), busy = try Harness(idle: "0.3")
+        do { _ = try busy.attach("b") }
+        try idle.wait("exit") { !idle.process.isRunning }
+        #expect(busy.process.isRunning)
+    }
+
+    @Test func foreignProtocolIsRefusedPolitely() throws {
+        let h = try Harness()
+        var r = Cx.Request(op: .ping); r.v = 99
+        let reply = try h.call(r)
+        #expect(!reply.ok && reply.error?.contains("99") == true)
+        #expect(try h.call(.init(op: .ping)).serverPID == h.process.processIdentifier)
+    }
+}

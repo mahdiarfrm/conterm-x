@@ -1,0 +1,111 @@
+import CxSys
+import Darwin
+import Foundation
+
+public enum CxSocket {
+    public struct Failure: Error, CustomStringConvertible {
+        public let description: String
+        public init(_ d: String) { description = d }
+    }
+
+    /// `CX_SOCKET` wins so a dev instance or a test never meets the real server.
+    public static var path: String {
+        if let p = ProcessInfo.processInfo.environment["CX_SOCKET"], !p.isEmpty { return p }
+        return NSHomeDirectory() + "/Library/Application Support/ConTermX/cx.sock"
+    }
+
+    public static func withAddress<R>(_ path: String, _ body: (UnsafePointer<sockaddr>, socklen_t) -> R) throws -> R {
+        var a = sockaddr_un()
+        a.sun_family = sa_family_t(AF_UNIX)
+        let bytes = Array(path.utf8)
+        let cap = MemoryLayout.size(ofValue: a.sun_path)
+        guard bytes.count < cap else { throw Failure("socket path is too long (\(bytes.count) bytes, limit \(cap - 1)): \(path)") }
+        withUnsafeMutableBytes(of: &a.sun_path) { $0.copyBytes(from: bytes) }
+        return withUnsafePointer(to: &a) {
+            $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { body($0, socklen_t(MemoryLayout<sockaddr_un>.size)) }
+        }
+    }
+
+    /// A connected blocking socket, or nil when no server is listening.
+    public static func connect(_ path: String = path) throws -> Int32? {
+        let fd = socket(AF_UNIX, SOCK_STREAM, 0)
+        guard fd >= 0 else { throw Failure("socket: \(String(cString: strerror(errno)))") }
+        _ = fcntl(fd, F_SETFD, FD_CLOEXEC)
+        var on: Int32 = 1
+        setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &on, socklen_t(MemoryLayout<Int32>.size))
+        let rc = try withAddress(path) { Darwin.connect(fd, $0, $1) }
+        if rc == 0 { return fd }
+        let e = errno
+        close(fd)
+        if e == ENOENT || e == ECONNREFUSED { return nil }
+        throw Failure("connect \(path): \(String(cString: strerror(e)))")
+    }
+
+    /// Connect, starting `cxd` first when nothing is listening.
+    public static func connectOrStart(server: String) throws -> Int32 {
+        if let fd = try connect() { return fd }
+        let dir = (path as NSString).deletingLastPathComponent
+        try FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true,
+                                                attributes: [.posixPermissions: 0o700])
+        var env = ProcessInfo.processInfo.environment
+        env["CX_SOCKET"] = path
+        let rc = withCStrings([server]) { argv in
+            withCStrings(env.map { "\($0)=\($1)" }) { envp in
+                cx_spawn_detached(server, argv, envp, dir + "/cxd.log")
+            }
+        }
+        guard rc == 0 else { throw Failure("cannot start \(server): \(String(cString: strerror(rc)))") }
+        for _ in 0..<300 {
+            if let fd = try connect() { return fd }
+            usleep(10_000)
+        }
+        throw Failure("cxd did not start; see \(dir)/cxd.log")
+    }
+
+    public static func writeAll(_ fd: Int32, _ data: Data) -> Bool {
+        data.withUnsafeBytes { raw in
+            var off = 0
+            while off < raw.count {
+                let n = write(fd, raw.baseAddress! + off, raw.count - off)
+                if n > 0 { off += n; continue }
+                if n < 0 && errno == EINTR { continue }
+                if n < 0 && errno == EAGAIN {
+                    var p = pollfd(fd: fd, events: Int16(POLLOUT), revents: 0)
+                    poll(&p, 1, -1)
+                    continue
+                }
+                return false
+            }
+            return true
+        }
+    }
+
+    /// One request, one reply.
+    public static func call(_ fd: Int32, _ request: Cx.Request, timeoutMS: Int32 = 5000) throws -> Cx.Reply {
+        guard writeAll(fd, try Cx.frame(json: request)) else { throw Failure("server closed the connection") }
+        var parser = Cx.Parser()
+        var buf = [UInt8](repeating: 0, count: 65536)
+        while true {
+            if let (kind, payload) = try parser.next() {
+                guard kind == .json else { continue }
+                return try JSONDecoder().decode(Cx.Reply.self, from: payload)
+            }
+            var p = pollfd(fd: fd, events: Int16(POLLIN), revents: 0)
+            let r = poll(&p, 1, timeoutMS)
+            if r < 0 && errno == EINTR { continue }
+            guard r > 0 else { throw Failure("server did not answer") }
+            let n = read(fd, &buf, buf.count)
+            if n < 0 && errno == EINTR { continue }
+            guard n > 0 else { throw Failure("server closed the connection") }
+            parser.push(Data(buf[0..<n]))
+        }
+    }
+}
+
+/// Runs `body` with a NULL-terminated C array of `strings`.
+public func withCStrings<R>(_ strings: [String], _ body: (UnsafePointer<UnsafeMutablePointer<CChar>?>) -> R) -> R {
+    var p: [UnsafeMutablePointer<CChar>?] = strings.map { strdup($0) }
+    p.append(nil)
+    defer { p.forEach { free($0) } }
+    return p.withUnsafeBufferPointer { body($0.baseAddress!) }
+}

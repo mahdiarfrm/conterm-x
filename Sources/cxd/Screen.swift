@@ -1,0 +1,140 @@
+import CxCore
+import Foundation
+import GhosttyVT
+
+/// A headless copy of one pane's terminal, kept by Ghostty's own parser.
+///
+/// It exists for two moments: a client attaching, which is sent this screen
+/// as VT, and a program asking the terminal a question while no client is
+/// there to answer. The rest of the time it only listens.
+final class Screen {
+    private var term: GhosttyTerminal?
+    /// Answers to terminal queries. The owner decides whether they are sent:
+    /// with a client attached, that client's terminal answers instead.
+    var onReply: ((Data) -> Void)?
+
+    init(size: Cx.Size) {
+        guard ghostty_terminal_new(nil, &term, size.cols, size.rows) == GHOSTTY_SUCCESS else {
+            fatalError("cannot allocate a terminal")
+        }
+        var scrollback = 10 << 20
+        var continuation = 1 << 20
+        ghostty_terminal_set(term, GHOSTTY_TERMINAL_OPT_SCROLLBACK_MAX_BYTES, &scrollback)
+        ghostty_terminal_set(term, GHOSTTY_TERMINAL_OPT_CONTINUATION_MAX_BYTES, &continuation)
+        ghostty_terminal_set(term, GHOSTTY_TERMINAL_OPT_USERDATA, Unmanaged.passUnretained(self).toOpaque())
+        let reply: GhosttyTerminalWritePtyFn = { _, ud, data, len in
+            guard let ud, let data else { return }
+            Unmanaged<Screen>.fromOpaque(ud).takeUnretainedValue().onReply?(Data(bytes: data, count: len))
+        }
+        ghostty_terminal_set(term, GHOSTTY_TERMINAL_OPT_WRITE_PTY, unsafeBitCast(reply, to: UnsafeRawPointer.self))
+        // fish and others block at startup until DA1 is answered.
+        let attrs: GhosttyTerminalDeviceAttributesFn = { _, _, out in
+            guard let out else { return false }
+            out.pointee = GhosttyDeviceAttributes()
+            out.pointee.primary.conformance_level = 62
+            out.pointee.primary.features.0 = 22
+            out.pointee.primary.num_features = 1
+            out.pointee.secondary.device_type = 1
+            out.pointee.secondary.firmware_version = 10
+            return true
+        }
+        ghostty_terminal_set(term, GHOSTTY_TERMINAL_OPT_DEVICE_ATTRIBUTES, unsafeBitCast(attrs, to: UnsafeRawPointer.self))
+    }
+
+    deinit { ghostty_terminal_free(term) }
+
+    func write(_ data: UnsafeRawBufferPointer) {
+        ghostty_terminal_vt_write(term, data.bindMemory(to: UInt8.self).baseAddress, data.count)
+    }
+
+    func resize(_ s: Cx.Size) {
+        ghostty_terminal_resize(term, s.cols, s.rows, UInt32(s.xpix / s.cols), UInt32(s.ypix / s.rows))
+    }
+
+    var title: String? { string(GHOSTTY_TERMINAL_DATA_TITLE) }
+    var pwd: String? { string(GHOSTTY_TERMINAL_DATA_PWD) }
+
+    private func string(_ key: GhosttyTerminalData) -> String? {
+        var s = GhosttyString()
+        guard ghostty_terminal_get(term, key, &s) == GHOSTTY_SUCCESS, let p = s.ptr, s.len > 0 else { return nil }
+        return String(decoding: UnsafeBufferPointer(start: p, count: s.len), as: UTF8.self)
+    }
+
+    private var onAlternate: Bool {
+        var s = GHOSTTY_TERMINAL_SCREEN_PRIMARY
+        ghostty_terminal_get(term, GHOSTTY_TERMINAL_DATA_ACTIVE_SCREEN, &s)
+        return s == GHOSTTY_TERMINAL_SCREEN_ALTERNATE
+    }
+
+    var plainText: String { String(decoding: Self.format(term, GHOSTTY_FORMATTER_FORMAT_PLAIN), as: UTF8.self) }
+
+    /// Bytes that turn a fresh terminal of the same size into this one.
+    func replay() -> Data {
+        var out = Data("\u{1b}[H\u{1b}[2J\u{1b}[3J".utf8)
+        // The formatter writes only the active screen. With vim open that
+        // would lose the shell's history behind it, so a clone leaves the
+        // alternate screen and supplies the primary one first.
+        if onAlternate, let clone = clone() {
+            for seq in ["\u{1b}\\", "\u{1b}[?1049l"] {
+                let b = Array(seq.utf8)
+                ghostty_terminal_vt_write(clone, b, b.count)
+            }
+            // Modes belong to the live screen and follow with it.
+            out.append(Self.format(clone, GHOSTTY_FORMATTER_FORMAT_VT, modes: false))
+            ghostty_terminal_free(clone)
+        }
+        out.append(Self.format(term, GHOSTTY_FORMATTER_FORMAT_VT))
+        if let title { out.append(Data("\u{1b}]2;\(title)\u{1b}\\".utf8)) }
+        // A sequence cut in half at this moment finishes in the next output.
+        var p: UnsafeMutablePointer<UInt8>?
+        var n = 0
+        if ghostty_terminal_continuation_alloc(term, nil, &p, &n) == GHOSTTY_SUCCESS, let p {
+            out.append(p, count: n)
+            ghostty_free(nil, p, n)
+        }
+        return out
+    }
+
+    private func clone() -> GhosttyTerminal? {
+        var p: UnsafeMutablePointer<UInt8>?
+        var n = 0
+        guard ghostty_snapshot_encode_alloc(term, nil, &p, &n) == GHOSTTY_SUCCESS, let p else { return nil }
+        defer { ghostty_free(nil, p, n) }
+        var dec: GhosttySnapshotDecoder?
+        guard ghostty_snapshot_decoder_new_buf(nil, &dec, p, n) == GHOSTTY_SUCCESS else { return nil }
+        defer { ghostty_snapshot_decoder_free(dec) }
+        var t: GhosttyTerminal?
+        guard ghostty_snapshot_decoder_decode(dec, &t) == GHOSTTY_SUCCESS else { return nil }
+        return t
+    }
+
+    private static func format(_ t: GhosttyTerminal?, _ emit: GhosttyFormatterFormat, modes: Bool = true) -> Data {
+        var o = GhosttyFormatterTerminalOptions()
+        o.size = MemoryLayout<GhosttyFormatterTerminalOptions>.size
+        o.emit = emit
+        o.trim = emit == GHOSTTY_FORMATTER_FORMAT_PLAIN
+        o.unwrap = true  // soft wraps stay soft, so the copy still reflows
+        o.extra.size = MemoryLayout<GhosttyFormatterTerminalExtra>.size
+        // Not the palette: it would pin the server's colours over the theme.
+        o.extra.modes = modes
+        o.extra.scrolling_region = modes
+        o.extra.tabstops = modes
+        o.extra.keyboard = modes
+        o.extra.pwd = true
+        o.extra.screen.size = MemoryLayout<GhosttyFormatterScreenExtra>.size
+        o.extra.screen.cursor = true
+        o.extra.screen.style = true
+        o.extra.screen.hyperlink = true
+        o.extra.screen.protection = true
+        o.extra.screen.kitty_keyboard = true
+        o.extra.screen.charsets = true
+        var f: GhosttyFormatter?
+        guard ghostty_formatter_terminal_new(nil, &f, t, o) == GHOSTTY_SUCCESS else { return Data() }
+        defer { ghostty_formatter_free(f) }
+        var p: UnsafeMutablePointer<UInt8>?
+        var n = 0
+        guard ghostty_formatter_format_alloc(f, nil, &p, &n) == GHOSTTY_SUCCESS, let p else { return Data() }
+        defer { ghostty_free(nil, p, n) }
+        return Data(bytes: p, count: n)
+    }
+}

@@ -1,0 +1,46 @@
+.build/
+.swiftpm/
+Package.resolved
+build/
+dist/
+release/
+Conterm.app/
+*.app/
+*.dSYM
+*.zip
+GhosttyKit.xcframework/
+GhosttyKit.xcframework.tar.gz
+Resources/ghostty/
+ICONS_FINAL.prev/
+.DS_Store
+.claude/
+promo/
+conterm_video/
+
+# Local diagnostics and working notes (not for the public repo)
+/scripts/conterm-monitor.sh
+/scripts/diag-wakeups.sh
+# docs/ holds two unrelated things: the published site (index.html,
+# assets/) and working notes. Ignore every note by shape rather than by
+# name — a new one is out of the repo from its first save, which is the
+# only point at which keeping it out still works.
+/docs/*.md
+conterm-monitor-*.log
+archive/
+.build-ghostty/
+
+# Second instance for testing: renamed app copy and its isolated state home.
+ContermDev.app/
+.dev-home/
+
+# Local test state: config snapshots, logs and sandbox homes captured from a
+# real run. These carry session scrollback and cwds, so they stay out of the
+# repo by shape rather than by name.
+.test-*/
+
+# Demo screenshots: staged app copy output (scripts/demo/screenshots.sh).
+.demo-shots/
+
+# Headless VT library and its build tree (scripts/build-vt.sh).
+GhosttyVTLib.xcframework/
+.build-vt/

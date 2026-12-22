@@ -1,0 +1,19 @@
+#ifndef CXSYS_H
+#define CXSYS_H
+#include <sys/types.h>
+#include <stdint.h>
+
+/// Start `path` on a new pty as a session leader. Returns the pid and stores
+/// the pty's controlling side in `*out_fd`; -1 with errno set on failure.
+/// Swift cannot fork safely, so everything between fork and exec lives here.
+pid_t cx_spawn_pty(const char *path, char *const argv[], char *const envp[],
+                   const char *cwd, const char *fallback_cwd,
+                   uint16_t cols, uint16_t rows, uint16_t xpix, uint16_t ypix,
+                   int *out_fd);
+int cx_set_winsize(int fd, uint16_t cols, uint16_t rows, uint16_t xpix, uint16_t ypix);
+int cx_get_winsize(int fd, uint16_t *cols, uint16_t *rows, uint16_t *xpix, uint16_t *ypix);
+/// Start `path` detached in its own session, with std streams on /dev/null
+/// (stderr on `log_path` when given). Returns 0, or an errno value.
+int cx_spawn_detached(const char *path, char *const argv[], char *const envp[],
+                      const char *log_path);
+#endif

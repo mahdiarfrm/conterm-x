@@ -1,0 +1,79 @@
+#include "cxsys.h"
+#include <errno.h>
+#include <fcntl.h>
+#include <signal.h>
+#include <spawn.h>
+#include <sys/ioctl.h>
+#include <termios.h>
+#include <unistd.h>
+#include <util.h>
+
+pid_t cx_spawn_pty(const char *path, char *const argv[], char *const envp[],
+                   const char *cwd, const char *fallback_cwd,
+                   uint16_t cols, uint16_t rows, uint16_t xpix, uint16_t ypix,
+                   int *out_fd) {
+    struct winsize ws = {.ws_row = rows, .ws_col = cols, .ws_xpixel = xpix, .ws_ypixel = ypix};
+    int max_fd = getdtablesize();
+    if (max_fd > 4096) max_fd = 4096;
+    int fd = -1;
+    pid_t pid = forkpty(&fd, NULL, NULL, &ws);
+    if (pid < 0) return -1;
+    if (pid == 0) {
+        // Child: async-signal-safe calls only.
+        for (int s = 1; s < NSIG; s++) signal(s, SIG_DFL);
+        sigset_t none;
+        sigemptyset(&none);
+        sigprocmask(SIG_SETMASK, &none, NULL);
+        for (int i = 3; i < max_fd; i++) close(i);
+        if (!cwd || chdir(cwd) != 0) {
+            if (fallback_cwd) (void)chdir(fallback_cwd);
+        }
+        execve(path, argv, envp);
+        _exit(127);
+    }
+    struct termios t;
+    if (tcgetattr(fd, &t) == 0) {
+        t.c_iflag |= IUTF8;  // backspace erases whole characters, as Ghostty sets it
+        tcsetattr(fd, TCSANOW, &t);
+    }
+    fcntl(fd, F_SETFD, FD_CLOEXEC);
+    fcntl(fd, F_SETFL, fcntl(fd, F_GETFL) | O_NONBLOCK);
+    *out_fd = fd;
+    return pid;
+}
+
+int cx_set_winsize(int fd, uint16_t cols, uint16_t rows, uint16_t xpix, uint16_t ypix) {
+    struct winsize ws = {.ws_row = rows, .ws_col = cols, .ws_xpixel = xpix, .ws_ypixel = ypix};
+    return ioctl(fd, TIOCSWINSZ, &ws);
+}
+
+int cx_get_winsize(int fd, uint16_t *cols, uint16_t *rows, uint16_t *xpix, uint16_t *ypix) {
+    struct winsize ws;
+    if (ioctl(fd, TIOCGWINSZ, &ws) != 0) return -1;
+    *cols = ws.ws_col; *rows = ws.ws_row; *xpix = ws.ws_xpixel; *ypix = ws.ws_ypixel;
+    return 0;
+}
+
+int cx_spawn_detached(const char *path, char *const argv[], char *const envp[],
+                      const char *log_path) {
+    posix_spawn_file_actions_t fa;
+    posix_spawnattr_t at;
+    posix_spawn_file_actions_init(&fa);
+    posix_spawnattr_init(&at);
+    posix_spawn_file_actions_addopen(&fa, 0, "/dev/null", O_RDONLY, 0);
+    posix_spawn_file_actions_addopen(&fa, 1, "/dev/null", O_WRONLY, 0);
+    posix_spawn_file_actions_addopen(&fa, 2, log_path ? log_path : "/dev/null",
+                                     O_WRONLY | O_CREAT | O_APPEND, 0600);
+    sigset_t none, all;
+    sigemptyset(&none);
+    sigfillset(&all);
+    posix_spawnattr_setsigmask(&at, &none);
+    posix_spawnattr_setsigdefault(&at, &all);
+    posix_spawnattr_setflags(&at, POSIX_SPAWN_SETSID | POSIX_SPAWN_SETSIGMASK |
+                                  POSIX_SPAWN_SETSIGDEF | POSIX_SPAWN_CLOEXEC_DEFAULT);
+    pid_t pid;
+    int rc = posix_spawn(&pid, path, &fa, &at, argv, envp);
+    posix_spawn_file_actions_destroy(&fa);
+    posix_spawnattr_destroy(&at);
+    return rc;
+}
