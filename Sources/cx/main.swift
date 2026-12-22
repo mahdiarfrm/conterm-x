@@ -148,7 +148,10 @@ struct Arguments {
             } else if x.hasPrefix("--") { fail("unknown option \(x)", 64) } else { words.append(x) }
         }
     }
-    func word(_ i: Int) -> String { words.count > i ? words[i] : { fail("missing argument; see cx help", 64) }() }
+    func word(_ i: Int) -> String {
+        guard words.count > i else { fail("missing argument; see cx help", 64) }
+        return words[i]
+    }
     func number(_ k: String) -> Double? {
         guard let v = values[k]?.last else { return nil }
         guard let n = Double(v), n >= 0, n.isFinite else { fail("\(k) needs a number", 64) }
