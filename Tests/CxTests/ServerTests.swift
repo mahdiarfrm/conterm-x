@@ -27,7 +27,7 @@ import Testing
         }
         private func start(idle: String, finish: String) throws {
             process.executableURL = URL(fileURLWithPath: Self.bin + "/cxd")
-            process.environment = ["CX_SOCKET": socket, "CX_IDLE_EXIT": idle, "CX_FINISH_DELAY": finish, "CX_SAVE_EVERY": "0.3", "PATH": "/usr/bin:/bin"]
+            process.environment = ["HOME": dir.path, "CX_SOCKET": socket, "CX_IDLE_EXIT": idle, "CX_FINISH_DELAY": finish, "CX_SAVE_EVERY": "0.3", "PATH": "/usr/bin:/bin"]
             process.standardError = FileHandle.nullDevice
             try process.run()
             try wait("server up") { (try? CxSocket.connect(self.socket)).flatMap { $0 }.map { close($0); return true } ?? false }
@@ -64,11 +64,11 @@ import Testing
         static let resources = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
             .deletingLastPathComponent().appendingPathComponent("Resources/ghostty").path
         /// Runs the real `cx`; its output, and its exit status.
-        func cx(_ args: [String], pane: String? = nil) throws -> (out: String, code: Int32) {
+        func cx(_ args: [String], pane: String? = nil, env more: [String: String] = [:]) throws -> (out: String, code: Int32) {
             let p = Process(), pipe = Pipe()
             p.executableURL = URL(fileURLWithPath: Self.bin + "/cx")
             p.arguments = args
-            p.environment = zsh.merging(["CX_SOCKET": socket]) { $1 }
+            p.environment = zsh.merging(["CX_SOCKET": socket]) { $1 }.merging(more) { $1 }
             if let pane { p.environment?["CX_PANE"] = pane }
             p.currentDirectoryURL = dir
             p.standardOutput = pipe

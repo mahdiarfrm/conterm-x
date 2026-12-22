@@ -29,6 +29,8 @@ import Testing
         try h.waitText(p.pane, "KEPT-42")
         let r = try h.cx(["run", p.pane, "pwd"])
         #expect(r.out == h.real + "/work")
+        // No gap of empty rows between the old history and the new prompt.
+        #expect(try !h.text(p.pane).contains("\n\n\n"))
         // Its history once, above the new prompt.
         #expect(try h.text(p.pane).components(separatedBy: "KEPT-42").count == 2)
         _ = a

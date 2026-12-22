@@ -4,6 +4,7 @@
 #include <signal.h>
 #include <spawn.h>
 #include <sys/ioctl.h>
+#include <sys/socket.h>
 #include <termios.h>
 #include <unistd.h>
 #include <util.h>
@@ -76,4 +77,43 @@ int cx_spawn_detached(const char *path, char *const argv[], char *const envp[],
     posix_spawn_file_actions_destroy(&fa);
     posix_spawnattr_destroy(&at);
     return rc;
+}
+
+pid_t cx_spawn_piped(const char *path, char *const argv[], char *const envp[],
+                     int *out_fd, int *err_fd) {
+    int s[2], e[2] = {-1, -1};
+    if (socketpair(AF_UNIX, SOCK_STREAM, 0, s) != 0) return -1;
+    if (err_fd && pipe(e) != 0) { close(s[0]); close(s[1]); return -1; }
+    fcntl(s[0], F_SETFD, FD_CLOEXEC);
+    if (err_fd) fcntl(e[0], F_SETFD, FD_CLOEXEC);
+    posix_spawn_file_actions_t fa;
+    posix_spawnattr_t at;
+    posix_spawn_file_actions_init(&fa);
+    posix_spawnattr_init(&at);
+    posix_spawn_file_actions_adddup2(&fa, s[1], 0);
+    posix_spawn_file_actions_adddup2(&fa, s[1], 1);
+    posix_spawn_file_actions_adddup2(&fa, err_fd ? e[1] : 2, 2);
+    sigset_t none, all;
+    sigemptyset(&none);
+    sigfillset(&all);
+    posix_spawnattr_setsigmask(&at, &none);
+    posix_spawnattr_setsigdefault(&at, &all);
+    posix_spawnattr_setflags(&at, POSIX_SPAWN_SETSIGMASK | POSIX_SPAWN_SETSIGDEF | POSIX_SPAWN_CLOEXEC_DEFAULT);
+    pid_t pid;
+    int rc = posix_spawn(&pid, path, &fa, &at, argv, envp);
+    posix_spawn_file_actions_destroy(&fa);
+    posix_spawnattr_destroy(&at);
+    close(s[1]);
+    if (err_fd) close(e[1]);
+    if (rc != 0) {
+        close(s[0]);
+        if (err_fd) close(e[0]);
+        errno = rc;
+        return -1;
+    }
+    int on = 1;
+    setsockopt(s[0], SOL_SOCKET, SO_NOSIGPIPE, &on, sizeof on);
+    *out_fd = s[0];
+    if (err_fd) *err_fd = e[0];
+    return pid;
 }

@@ -9,6 +9,8 @@ public enum Cx {
     /// Bumped only for changes an older peer would misread. New optional
     /// JSON fields do not count: the server outlives app updates, so an old
     /// server and a new client is the normal case, not an edge case.
+    /// How `cx -S host attach` exits when the host can't be reached.
+    public static let unreachableExit: Int32 = 253
     public static let protocolVersion = 1
     public static let maxFrame = 64 << 20
 
@@ -69,6 +71,8 @@ public enum Cx {
         /// `split`: beside the pane, or under it.
         public var axis: Axis?
         public var until: Until?
+        /// `show`, `focus`: the machine it is on, when not this one.
+        public var host: String?
         public var agent: Agent?
         public init(op: Op, id: String? = nil) { self.op = op; self.id = id }
     }
@@ -119,6 +123,8 @@ public enum Cx {
         public var pane: String?
         public var session: String?
         public var agent: Agent?
+        /// `show`, `focus`: the machine it is on, when not this one.
+        public var host: String?
         public var command: String?
         public var exitCode: Int32?
         public var placement: Placement?
@@ -172,6 +178,9 @@ public enum Cx {
         /// Filled in by the server when it answers.
         public var live: Int?
         public var attached: Int?
+        /// The machine it is on, when not this one. This is then only the app's
+        /// note of a window it had open; the session itself is over there.
+        public var host: String?
         /// The agent in it that most wants the user, if there is one.
         public var agent: Agent?
         public init(id: String, label: String?, title: String, cwd: String?, tabs: Int,

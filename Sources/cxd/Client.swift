@@ -130,6 +130,15 @@ final class Client {
                 ok.session = session
             } catch { return reply(.init(ok: false, error: "\(error)")) }
         case .show, .focus:
+            // One on another machine is for the app to look up.
+            if let host = r.host {
+                var e = Cx.Event(r.op == .show ? .show : .focus, pane: r.op == .focus ? r.id : nil,
+                                 session: r.op == .show ? r.id : r.sessionID)
+                e.host = host
+                ok.text = server.hasApp ? "app" : nil
+                server.tell(e)
+                break
+            }
             let id = r.op == .show ? r.id : r.id.flatMap { server.sessions.session(of: $0) }
             guard let id, server.sessions.get(id, live: [:]) != nil else {
                 return reply(.init(ok: false, error: "no such \(r.op == .show ? "session" : "pane"): \(r.id ?? "")"))

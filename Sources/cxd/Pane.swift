@@ -42,9 +42,9 @@ final class Pane {
         let login = pw.map { String(cString: $0.pointee.pw_shell) } ?? "/bin/zsh"
         let shell = env["SHELL"].flatMap { access($0, X_OK) == 0 ? $0 : nil } ?? login
         let name = (shell as NSString).lastPathComponent
-        let full = Self.environment(env, id: id, shell: name)
+        let full = Self.environment(env, id: id, shell: shell, home: home)
         // A leading dash is how a shell learns it is a login shell.
-        pid = withCStrings(["-" + name]) { argv in
+        pid = withCStrings(["-" + name] + (full["GHOSTTY_BASH_INJECT"] == nil ? [] : ["--posix"])) { argv in
             withCStrings(full.map { "\($0)=\($1)" }) { envp in
                 cx_spawn_pty(shell, argv, envp, cwd, home, size.cols, size.rows, size.xpix, size.ypix, &fd)
             }
@@ -70,32 +70,54 @@ final class Pane {
         p.resume()
     }
 
-    private static let toolDir: String = {
-        var size: UInt32 = 4096
-        var buf = [CChar](repeating: 0, count: 4096)
-        _NSGetExecutablePath(&buf, &size)
-        return URL(fileURLWithPath: String(cString: buf)).resolvingSymlinksInPath().deletingLastPathComponent().path
-    }()
+    private static var isMac: Bool {
+        #if os(macOS)
+        true
+        #else
+        false
+        #endif
+    }
 
     /// Ghostty injects its shell integration into shells it starts itself.
     /// It started `cx` here, so the injection is repeated for the real shell.
-    static func environment(_ base: [String: String], id: String, shell: String) -> [String: String] {
+    static func environment(_ base: [String: String], id: String, shell path: String, home: String) -> [String: String] {
         var env = base
         env["CX_PANE"] = id
         // Agent hooks find the pane by this one.
         if UUID(uuidString: id) != nil { env["CONTERM_PANE_ID"] = id }
         // Last, so it only makes `cx` available and shadows nothing.
         let dirs = (env["PATH"] ?? "/usr/bin:/bin:/usr/sbin:/sbin").split(separator: ":").map(String.init)
-        if !dirs.contains(toolDir) { env["PATH"] = (dirs + [toolDir]).joined(separator: ":") }
+        if !dirs.contains(CxTools.directory) { env["PATH"] = (dirs + [CxTools.directory]).joined(separator: ":") }
         env["CX_SOCKET"] = CxSocket.path
         env["TERM"] = env["TERM"] ?? "xterm-256color"
         env["SHLVL"] = nil
-        if shell == "zsh", let res = env["GHOSTTY_RESOURCES_DIR"] {
+        guard let res = env["GHOSTTY_RESOURCES_DIR"] else { return env }
+        switch (path as NSString).lastPathComponent {
+        case "zsh":
             let dir = res + "/shell-integration/zsh"
             if access(dir + "/.zshenv", R_OK) == 0, env["ZDOTDIR"] != dir {
                 if let old = env["ZDOTDIR"] { env["GHOSTTY_ZSH_ZDOTDIR"] = old }
                 env["ZDOTDIR"] = dir
             }
+        // The Mac's own bash is too old for it.
+        case "bash" where path != "/bin/bash" || !isMac:
+            // In POSIX mode bash reads only `ENV`; the script there leaves
+            // that mode and reads the usual files itself.
+            let script = res + "/shell-integration/bash/ghostty.bash"
+            guard access(script, R_OK) == 0 else { break }
+            if let old = env["ENV"] { env["GHOSTTY_BASH_ENV"] = old }
+            env["ENV"] = script
+            env["GHOSTTY_BASH_INJECT"] = "1"
+            if env["HISTFILE"] == nil {
+                env["HISTFILE"] = (env["HOME"] ?? home) + "/.bash_history"
+                env["GHOSTTY_BASH_UNEXPORT_HISTFILE"] = "1"
+            }
+        case "fish":
+            let dir = res + "/shell-integration"
+            env["GHOSTTY_SHELL_INTEGRATION_XDG_DIR"] = dir
+            let old = env["XDG_DATA_DIRS"] ?? "/usr/local/share:/usr/share"
+            if !old.split(separator: ":").contains(Substring(dir)) { env["XDG_DATA_DIRS"] = dir + ":" + old }
+        default: break
         }
         return env
     }
@@ -284,6 +306,9 @@ final class Pane {
         guard outputs != savedAt else { return nil }
         savedAt = outputs
         var h = screen.history()
+        // Without the empty rows under the prompt, which would push the new one
+        // to the bottom of the window.
+        while let last = h.last, last == 0x0A || last == 0x0D || last == 0x20 { h.removeLast() }
         // Whole lines from the end, if it is long.
         if h.count > 2 << 20 {
             h = Data(h.suffix(2 << 20))

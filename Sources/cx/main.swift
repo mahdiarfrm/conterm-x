@@ -9,7 +9,7 @@ func fail(_ s: String, _ code: Int32 = 1) -> Never {
 }
 
 let usage = """
-usage: cx <command>
+usage: cx [-S host] <command>
 
 Look
   ls                              running panes, with what each is doing
@@ -49,16 +49,27 @@ Manage
 
 A pane or session is its full ID or the start of it, four characters at
 least; a session is also its name. A pane left out is the one cx runs in.
+-S HOST does it on another machine that has Conterm X, over your own ssh.
 --json prints any answer as JSON. A wait that times out exits with 124.
 """
 
 func serverPath() -> String {
     if let p = ProcessInfo.processInfo.environment["CX_SERVER"], !p.isEmpty { return p }
-    var size: UInt32 = 4096
-    var buf = [CChar](repeating: 0, count: 4096)
-    _NSGetExecutablePath(&buf, &size)
-    let me = URL(fileURLWithPath: String(cString: buf)).resolvingSymlinksInPath()
-    return me.deletingLastPathComponent().appendingPathComponent("cxd").path
+    return CxTools.directory + "/cxd"
+}
+
+/// The machine named with `-S`, if any.
+nonisolated(unsafe) var host: String?
+
+/// Our server, started if it isn't running, or the one on `host`.
+func connectOrStart() throws -> Int32 {
+    if let host { return try CxRemote.connect(host) }
+    return try CxSocket.connectOrStart(server: serverPath())
+}
+
+func connect() throws -> Int32? {
+    if let host { return try CxRemote.connect(host) }
+    return try CxSocket.connect()
 }
 
 func currentSize() -> Cx.Size {
@@ -69,7 +80,7 @@ func currentSize() -> Cx.Size {
 }
 
 func request(_ r: Cx.Request, timeout: Double? = 5) throws -> Cx.Reply {
-    guard let fd = try CxSocket.connect() else { return Cx.Reply(ok: false, error: "no server is running") }
+    guard let fd = try connect() else { return Cx.Reply(ok: false, error: "no server is running") }
     defer { close(fd) }
     return try CxSocket.call(fd, r, timeoutMS: timeout.map { Int32(min($0 * 1000, 2e9)) } ?? -1)
 }
@@ -102,6 +113,7 @@ func resolveSession(_ arg: String) throws -> String {
 
 /// The pane this runs in.
 func here() -> String {
+    if let host { fail("name a pane on \(host)", 64) }
     guard let p = ProcessInfo.processInfo.environment["CX_PANE"], !p.isEmpty else {
         fail("not inside a pane; name one", 64)
     }
@@ -149,26 +161,6 @@ struct Arguments {
     }
 }
 
-/// What a shell needs when no pane of the app's is there to copy from: the
-/// user's basics, and the terminal the app will show it in. Nothing else of
-/// the caller's, which may be an agent with variables of its own.
-func basicEnvironment() -> [String: String] {
-    let mine = ProcessInfo.processInfo.environment
-    var env = mine.filter { k, _ in
-        ["HOME", "USER", "LOGNAME", "SHELL", "PATH", "LANG", "TMPDIR", "SSH_AUTH_SOCK"].contains(k) || k.hasPrefix("LC_")
-    }
-    let contents = URL(fileURLWithPath: serverPath()).deletingLastPathComponent().deletingLastPathComponent().path
-    let res = contents + "/Resources"
-    if access(res + "/terminfo", R_OK) == 0, access(res + "/ghostty", R_OK) == 0 {
-        env["TERM"] = "xterm-ghostty"
-        env["TERMINFO"] = res + "/terminfo"
-        env["COLORTERM"] = "truecolor"
-        env["TERM_PROGRAM"] = "ghostty"
-        env["GHOSTTY_RESOURCES_DIR"] = res + "/ghostty"
-    }
-    return env
-}
-
 let keys: [String: String] = [
     "enter": "\r", "tab": "\t", "esc": "\u{1b}", "space": " ", "backspace": "\u{7f}",
     "up": "\u{1b}[A", "down": "\u{1b}[B", "right": "\u{1b}[C", "left": "\u{1b}[D",
@@ -193,9 +185,10 @@ func printJSON<T: Encodable>(_ v: T) throws {
 
 nonisolated(unsafe) var winchPipe: [Int32] = [-1, -1]
 
-func attach(_ id: String, existingOnly: Bool) throws -> Never {
+func attach(_ id: String, existingOnly: Bool, cwd: String?) throws -> Never {
     guard isatty(STDIN_FILENO) == 1 else { fail("attach needs a terminal") }
-    let fd = try CxSocket.connectOrStart(server: serverPath())
+    var fd: Int32
+    do { fd = try connectOrStart() } catch { fail("\(error)", host == nil ? 1 : Cx.unreachableExit) }
     // Before the size is read, so a resize in between is not missed.
     pipe(&winchPipe)
     for f in winchPipe { _ = fcntl(f, F_SETFL, O_NONBLOCK) }
@@ -214,10 +207,35 @@ func attach(_ id: String, existingOnly: Bool) throws -> Never {
 
     var req = Cx.Request(op: .attach, id: id)
     req.size = currentSize()
-    req.cwd = FileManager.default.currentDirectoryPath
-    req.env = ProcessInfo.processInfo.environment
+    req.cwd = cwd ?? (host == nil ? FileManager.default.currentDirectoryPath : nil)
+    req.env = host == nil ? ProcessInfo.processInfo.environment : CxTools.travellingEnvironment()
     req.existingOnly = existingOnly
     guard CxSocket.writeAll(fd, try Cx.frame(json: req)) else { leave(1, "server closed the connection") }
+
+    /// The network went, or the Mac slept. The shell is still there, so keep
+    /// trying until it is back or ctrl-c says to stop.
+    func again(_ old: Int32) -> Int32 {
+        close(old)
+        func say(_ s: String) { _ = CxSocket.writeAll(STDOUT_FILENO, Data(s.utf8)) }
+        say("\u{1b}[0m\r\n[lost \(host!), reconnecting; ctrl-c to stop]")
+        while true {
+            if let new = try? CxRemote.connect(host!, unattended: true, timeout: 5) {
+                req.size = currentSize()
+                if let f = try? Cx.frame(json: req), CxSocket.writeAll(new, f) {
+                    say("\u{1b}c")  // the replay expects an empty terminal
+                    return new
+                }
+                close(new)
+            }
+            var p = pollfd(fd: STDIN_FILENO, events: Int16(POLLIN), revents: 0)
+            if poll(&p, 1, 2000) > 0 {
+                var b = [UInt8](repeating: 0, count: 256)
+                let n = read(STDIN_FILENO, &b, b.count)
+                if n <= 0 { leave(0) }
+                if b[0..<n].contains(3) { leave(Cx.unreachableExit, "stopped; the shell is still running on \(host!)") }
+            }
+        }
+    }
 
     var parser = Cx.Parser()
     var buf = [UInt8](repeating: 0, count: 65536)
@@ -233,13 +251,20 @@ func attach(_ id: String, existingOnly: Bool) throws -> Never {
         if fds[1].revents != 0 {
             let n = read(STDIN_FILENO, &buf, buf.count)
             if n > 0 {
-                if !CxSocket.writeAll(fd, Cx.frame(.input, Data(buf[0..<n]))) { leave(1, "server closed the connection") }
+                // A connection that is gone is dealt with below, where it reads as ended.
+                if !CxSocket.writeAll(fd, Cx.frame(.input, Data(buf[0..<n]))), host == nil { leave(1, "server closed the connection") }
             } else if n == 0 || (errno != EINTR && errno != EAGAIN) { leave(0) }  // the terminal went away: detach
         }
         if fds[0].revents != 0 {
             let n = read(fd, &buf, buf.count)
             if n < 0 && errno == EINTR { continue }
-            guard n > 0 else { leave(1, "lost the server") }
+            if n <= 0 {
+                guard host != nil else { leave(1, "lost the server") }
+                fd = again(fd)
+                fds[0].fd = fd
+                parser = Cx.Parser()
+                continue
+            }
             parser.push(Data(buf[0..<n]))
             while let (kind, payload) = try parser.next() {
                 switch kind {
@@ -264,16 +289,22 @@ func status(_ p: Cx.PaneInfo) -> String {
 
 /// Asks for a new pane, starting the server if need be, and says which.
 func start(_ op: Cx.Request.Op, _ a: Arguments, json: Bool, _ fill: (inout Cx.Request) throws -> Void) throws {
-    close(try CxSocket.connectOrStart(server: serverPath()))
+    close(try connectOrStart())
     var r = Cx.Request(op: op)
     // A split starts where its neighbour is; the rest where cx was run.
+    if let host {
+        // A path there is not ours to check, nor is where we are of use.
+        r.cwd = a.values["--cwd"]?.last
+        guard r.cwd.map({ $0.hasPrefix("/") || $0.hasPrefix("~") }) ?? true else { fail("--cwd needs a full path on \(host)", 64) }
+    } else {
     r.cwd = a.values["--cwd"]?.last.map { URL(fileURLWithPath: $0).standardizedFileURL.path }
         ?? (op == .split ? nil : FileManager.default.currentDirectoryPath)
     if let d = r.cwd {
         var dir: ObjCBool = false
         guard FileManager.default.fileExists(atPath: d, isDirectory: &dir), dir.boolValue else { fail("no such folder: \(d)", 2) }
     }
-    r.env = basicEnvironment()
+    }
+    r.env = host == nil ? CxTools.basicEnvironment(tools: (serverPath() as NSString).deletingLastPathComponent) : CxTools.travellingEnvironment()
     r.text = a.command
     for pair in a.values["-e"] ?? [] {
         guard let eq = pair.firstIndex(of: "="), eq != pair.startIndex else { fail("-e needs NAME=VALUE", 64) }
@@ -287,7 +318,15 @@ func start(_ op: Cx.Request.Op, _ a: Arguments, json: Bool, _ fill: (inout Cx.Re
 /// `open` and `focus`: the app acts on the server's word, and is started
 /// when it isn't there to hear it.
 func show(_ op: Cx.Request.Op, _ id: String) throws {
-    if try ask(.init(op: op, id: id)).text != nil { return }
+    var r = Cx.Request(op: op, id: id)
+    if let there = host {
+        // It is our own app that shows it.
+        if op == .focus { r.sessionID = try ask(.init(op: .list)).panes?.first { $0.id == id }?.session }
+        r.host = there
+        host = nil
+        close(try connectOrStart())
+    }
+    if try ask(r).text != nil { return }
     let app = URL(fileURLWithPath: serverPath()).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
     guard app.pathExtension == "app" else { fail("the app is not running") }
     let p = Process()
@@ -298,10 +337,17 @@ func show(_ op: Cx.Request.Op, _ id: String) throws {
     try p.run()
     p.waitUntilExit()
     if p.terminationStatus != 0 { fail("cannot open \(app.path)") }
+    guard r.host != nil else { return }
+    // Nothing here records that one, so say it again once the app listens.
+    for _ in 0..<50 {
+        usleep(200_000)
+        if try ask(r).text != nil { return }
+    }
+    fail("the app did not answer")
 }
 
 func events() throws -> Never {
-    guard let fd = try CxSocket.connect() else { fail("no server is running") }
+    guard let fd = try connect() else { fail("no server is running") }
     guard CxSocket.writeAll(fd, try Cx.frame(json: Cx.Request(op: .watch))) else { fail("server closed the connection") }
     setvbuf(stdout, nil, _IOLBF, 0)
     var parser = Cx.Parser()
@@ -319,6 +365,11 @@ func events() throws -> Never {
 
 signal(SIGPIPE, SIG_IGN)
 var args = Array(CommandLine.arguments.dropFirst())
+if args.first == "-S" {
+    guard args.count > 1, CxRemote.isValid(args[1]) else { fail("-S needs a host", 64) }
+    host = args[1]
+    args.removeFirst(2)
+}
 let verb = args.isEmpty ? "help" : args.removeFirst()
 // Only before `--`: after it the word belongs to the command.
 let ownEnd = args.firstIndex(of: "--") ?? args.count
@@ -330,9 +381,10 @@ func done(_ r: Cx.Reply) throws { if json { try printJSON(r) } }
 do {
     switch verb {
     case "attach":
-        let a = parse(["--existing"])
+        let a = parse(["--existing", "--cwd"])
         let existing = a.flags.contains("--existing")
-        try attach(existing ? resolve(a.word(0)) : a.word(0), existingOnly: existing)
+        try attach(existing ? resolve(a.word(0)) : a.word(0), existingOnly: existing, cwd: a.values["--cwd"]?.last)
+    case "proxy": try CxRemote.proxy(server: serverPath())
     case "ls":
         _ = parse()
         let panes = try request(.init(op: .list)).panes ?? []

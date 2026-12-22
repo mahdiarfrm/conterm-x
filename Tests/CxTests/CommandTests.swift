@@ -156,4 +156,15 @@ import Testing
         usleep(300_000)
         #expect(try h.call(.init(op: .list)).panes?.first { $0.id == p }?.cwd == h.dir.path)
     }
+
+    private static let bash = (["/opt/homebrew/bin/bash", "/usr/local/bin/bash"] as [String]).first { FileManager.default.isExecutableFile(atPath: $0) }
+
+    @Test(.enabled(if: bash != nil)) func bashReportsItsCommands() throws {
+        let h = try Harness()
+        try "export FROM_PROFILE=yes\n".write(toFile: h.dir.path + "/.bash_profile", atomically: true, encoding: .utf8)
+        let p = try h.cx(["new", "-e", "GHOSTTY_RESOURCES_DIR=\(Harness.resources)"], env: ["SHELL": try #require(Self.bash), "HOME": h.dir.path]).out
+        let r = try h.cx(["run", p, "echo $FROM_PROFILE; echo $HISTFILE; shopt -qo posix; echo $?; (exit 7)"])
+        #expect(r.out == "yes\n\(h.dir.path)/.bash_history\n1")
+        #expect(r.code == 7)
+    }
 }

@@ -20,6 +20,9 @@ final class Server {
         // A pane that was running when the Mac went down comes back where it
         // was, with its history and its conversation.
         let before = saved.get(id)
+        // Asked for from another machine: the user's basics are to be had here.
+        let env = env["HOME"] == nil ? CxTools.basicEnvironment().merging(env) { $1 } : env
+        let cwd = cwd.map { $0 == "~" || $0.hasPrefix("~/") ? (env["HOME"] ?? NSHomeDirectory()) + $0.dropFirst() : $0 }
         let p = try Pane(id: id, size: size, cwd: before?.cwd ?? cwd, env: env, history: before?.history)
         if let line = SavedPanes.resume(before?.agent) { p.typeWhenReady(line) }
         p.onExit = { [weak self] p in

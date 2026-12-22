@@ -3,6 +3,12 @@
 #include <sys/types.h>
 #include <stdint.h>
 
+/// Runs a program with its stdin and stdout on one end of a socket and gives
+/// back the other; `err_fd`, if wanted, reads its stderr. Returns the pid, or
+/// -1 with errno set.
+pid_t cx_spawn_piped(const char *path, char *const argv[], char *const envp[],
+                     int *out_fd, int *err_fd);
+
 /// Start `path` on a new pty as a session leader. Returns the pid and stores
 /// the pty's controlling side in `*out_fd`; -1 with errno set on failure.
 /// Swift cannot fork safely, so everything between fork and exec lives here.
