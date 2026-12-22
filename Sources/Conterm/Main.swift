@@ -47,7 +47,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
            let wc = windows.first(where: { $0.window === key }) {
             return wc.state
         }
-        return windows.first?.state
+        return (frontTerminal ?? windows.first)?.state
+    }
+
+    /// The terminal window nearest the front, for when Settings or About is
+    /// the key window.
+    private var frontTerminal: WindowController? {
+        NSApp.orderedWindows.lazy
+            .compactMap { w in self.windows.first { $0.window === w } }
+            .first { $0.window.isVisible }
     }
 
     var window: NSWindow? {
@@ -146,11 +154,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         // leaves it open, so its cost at rest can be measured — and the
         // surface captured — from outside without driving the UI. A value
         // is a surface name, optionally `name:argument`:
-        //   settings[:section]  palette  briefing  agents  activity
+        //   settings[:page]  about  palette  briefing  agents  activity
         //   history  review  sessions  rename-session
         // or a session step: window  tab  split  session[:<id>]  label:<name>  detach
         //   new-on:<host>  pick-host
         //   close-window  close-pane  quit
+        // or a key press in the key window, ⌘ first if held: key:⌘w  key:esc
         // Several, separated by commas, run 1.5 s apart.
         // CONTERM_OPEN_DELAY overrides the wait (seconds, default 6).
         let env = ProcessInfo.processInfo.environment
@@ -201,7 +210,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         guard let wc = windows.last else { return }
         let state = wc.state
         switch name {
-        case "settings":  state.openSettings(section: arg)
+        case "settings":  SettingsWindow.shared.show(arg.flatMap(SettingsPage.init))
+        case "about":     AboutPanel.shared.show()
         case "briefing":  state.openBriefing()
         case "palette":   state.paletteOpen = true
         case "agents":    state.openAgentCenter(tab: .live)
@@ -235,8 +245,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
             wc.window.close()
         case "close-window": wc.window.performClose(nil)
         case "close-pane": state.closeActivePaneOrTab()
+        case "key":       arg.map(pressForInspection)
         case "quit":      NSApp.terminate(nil)
         default: break
+        }
+    }
+
+    /// Queued like a real press, so it meets the key monitor and the menus.
+    private func pressForInspection(_ key: String) {
+        guard let window = NSApp.keyWindow else { return clog("conterm: no key window for \(key)") }
+        let character = key == "esc" ? "\u{1b}" : String(key.suffix(1))
+        for type in [NSEvent.EventType.keyDown, .keyUp] {
+            guard let event = NSEvent.keyEvent(
+                with: type, location: .zero, modifierFlags: key.hasPrefix("⌘") ? .command : [],
+                timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+                context: nil, characters: character, charactersIgnoringModifiers: character,
+                isARepeat: false, keyCode: key == "esc" ? 53 : 0) else { return }
+            NSApp.postEvent(event, atStart: false)
         }
     }
 
@@ -299,6 +324,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
                 }
                 self.windows.removeAll { $0.window === closing }
                 self.watchRemoteHosts()
+                // Settings or About left open would keep an app without
+                // terminals running.
+                if self.windows.isEmpty { UtilityWindow.closeAll() }
                 // Agent presence is counted across `windows`, so it is
                 // recounted once this one is out.
                 AgentCenter.shared.noteAgentActivity()
@@ -375,13 +403,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
     /// Checks the View menu's mode items against the state they mirror, and
     /// greys out what needs a window when none is open.
     func validateMenuItem(_ item: NSMenuItem) -> Bool {
+        let windowless: Set<Selector> = [
+            #selector(newWindow(_:)), #selector(showAboutPanel(_:)),
+            #selector(checkForUpdates(_:)), #selector(quitOrCloseWindow(_:)),
+            #selector(openProjectPage(_:)), #selector(openIssues(_:)),
+        ]
         guard !windows.isEmpty, state != nil else {
-            let windowless: Set<Selector> = [
-                #selector(newWindow(_:)), #selector(showAboutPanel(_:)),
-                #selector(checkForUpdates(_:)), #selector(quitOrCloseWindow(_:)),
-                #selector(openProjectPage(_:)), #selector(openIssues(_:)),
-            ]
             return item.action.map(windowless.contains) ?? false
+        }
+        // With Settings or About in front, what acts on a terminal is off:
+        // its shortcut would change a window the user isn't looking at.
+        if NSApp.keyWindow is UtilityWindow {
+            let anywhere: Set<Selector> = [
+                #selector(openSettings(_:)), #selector(showShortcuts(_:)),
+                #selector(reloadConfiguration(_:)), #selector(closeActive(_:)),
+                #selector(closeWindow(_:)), #selector(setLayout(_:)),
+                #selector(toggleAutoHideSidebar(_:)),
+            ]
+            guard let action = item.action,
+                  windowless.contains(action) || anywhere.contains(action) else { return false }
         }
         // Disabled, their ⌘G chords pass through to the terminal.
         if item.action == #selector(findNext(_:)) || item.action == #selector(findPrevious(_:)) {
@@ -410,7 +450,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
 
     @objc func newWindow(_ sender: Any?)         { openNewWindow() }
     @objc func newTab(_ sender: Any?)            { state.addTab() }
-    @objc func closeActive(_ sender: Any?)       { state.closeActivePaneOrTab() }
+    @objc func closeActive(_ sender: Any?) {
+        if let utility = NSApp.keyWindow as? UtilityWindow { return utility.performClose(sender) }
+        state.closeActivePaneOrTab()
+    }
     /// Close only the focused window (⌘⇧W). Routes through performClose so
     /// windowShouldClose can confirm; never quits the app.
     @objc func closeWindow(_ sender: Any?)       { NSApp.keyWindow?.performClose(nil) }
@@ -432,10 +475,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         state.togglePalette()
         NSApp.keyWindow?.makeFirstResponder(nil)
     }
-    @objc func openSettings(_ sender: Any?)      {
-        state.toggleSettings()
-        NSApp.keyWindow?.makeFirstResponder(nil)
-    }
+    @objc func openSettings(_ sender: Any?)      { SettingsWindow.shared.show() }
     @objc func renameTab(_ sender: Any?) {
         guard let tab = state.selectedTab else { return }
         state.beginRename(tab)
@@ -515,10 +555,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
     @objc func openInFinder(_ sender: Any?)  { state.openCurrentDir(in: .finder) }
     @objc func openInCursor(_ sender: Any?)  { state.openCurrentDir(in: .cursor) }
     @objc func openInVSCode(_ sender: Any?)  { state.openCurrentDir(in: .vscode) }
-    @objc func showShortcuts(_ sender: Any?) {
-        state.openSettings(section: SettingsPanel.Section.shortcuts.rawValue)
-        NSApp.keyWindow?.makeFirstResponder(nil)
-    }
+    @objc func showShortcuts(_ sender: Any?) { SettingsWindow.shared.show(.shortcuts) }
     @objc func openProjectPage(_ sender: Any?)  { open("https://github.com/mahdiarfrm/conterm-x") }
     @objc func openIssues(_ sender: Any?)       { open("https://github.com/mahdiarfrm/conterm-x/issues") }
     private func open(_ url: String) {
@@ -532,7 +569,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         // palette is open hover is suppressed so a stationary cursor
         // can't override arrow-key navigation.
         mouseMovedMonitor = NSEvent.addLocalMonitorForEvents(matching: [.mouseMoved]) { [weak self] event in
-            guard let self else { return event }
+            guard let self, self.state != nil else { return event }
             if self.state.paletteOpen, !self.state.paletteHoverArmed {
                 self.state.paletteHoverArmed = true
             }
@@ -560,7 +597,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         // `scrollingDeltaY` (not the deprecated `deltaY`) honors the
         // system natural-scroll direction in both paths.
         scrollMonitor = NSEvent.addLocalMonitorForEvents(matching: [.scrollWheel]) { [weak self] event in
-            guard let self, self.state != nil else { return event }
+            guard let self, self.state != nil, !(event.window is UtilityWindow) else { return event }
             guard self.state.paletteOpen else { return event }
             let dy = event.scrollingDeltaY
             if event.hasPreciseScrollingDeltas {
@@ -589,6 +626,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
 
         eventMonitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown]) { [weak self] event in
             guard let self else { return event }
+            if let utility = NSApp.keyWindow as? UtilityWindow { return utility.route(event) }
             // During the last-window-close race `state` (windows.first?.state)
             // is nil; a dispatched key event would otherwise crash on the IUO.
             guard self.state != nil else { return event }
@@ -631,10 +669,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
             }
 
             // Esc: bump the palette's tick so it can unwind one level
-            // before closing. Settings panel still just closes outright.
+            // before closing.
             if event.keyCode == 53 {
                 if self.state.paletteOpen      { self.state.paletteEscTick &+= 1; return nil }
-                if self.state.settingsOpen     { self.state.toggleSettings();     return nil }
                 if self.state.searchOpen       { self.state.toggleSearch();       return nil }
                 if self.state.agentTools != nil { self.state.closeAgentTools(); return nil }
                 if self.state.agentCenterOpen  { self.state.toggleAgentCenter();  return nil }
@@ -663,20 +700,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
                 case 123: if self.state.paletteMoveHorizontal(-1) { return nil }
                 case 124: if self.state.paletteMoveHorizontal(1)  { return nil }
                 case 36:  self.state.paletteRunTick &+= 1;     return nil
-                default: break
-                }
-            }
-
-            // Settings panel: arrow keys move the sidebar selection.
-            // Tab also cycles forward (Shift+Tab backward). 48 = Tab.
-            if self.state.settingsOpen {
-                switch event.keyCode {
-                case 126: self.state.settingsNavDelta -= 1; return nil
-                case 125: self.state.settingsNavDelta += 1; return nil
-                case 48: // Tab
-                    let dir = event.modifierFlags.contains(.shift) ? -1 : 1
-                    self.state.settingsNavDelta += dir
-                    return nil
                 default: break
                 }
             }
@@ -717,8 +740,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
             // the terminal untouched. 126 = ↑, 125 = ↓.
             if cmd && !opt && !ctrl && !shift,
                event.keyCode == 126 || event.keyCode == 125,
-               !self.state.paletteOpen, !self.state.settingsOpen,
-               !self.state.searchOpen,
+               !self.state.paletteOpen, !self.state.searchOpen,
                let surface = self.state.selectedTab?.paneTree.activePane?.controller {
                 let delta = event.keyCode == 126 ? "-1" : "1"
                 if surface.performBindingAction("jump_to_prompt:\(delta)") {
@@ -792,10 +814,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
                 return nil
             case "t": self.state.addTab();                                  return nil
             case "w": self.state.closeActivePaneOrTab();                    return nil
-            case ",":
-                self.state.toggleSettings()
-                NSApp.keyWindow?.makeFirstResponder(nil)
-                return nil
+            case ",": SettingsWindow.shared.show();                         return nil
             case "d": self.state.splitSelected(direction: .horizontal);     return nil
             case "f":
                 self.state.toggleSearch()
@@ -1134,15 +1153,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
     /// else the first visible and not minimised.
     private func frontWindow() -> WindowController? {
         let host = windows.first { $0.window === NSApp.keyWindow }
-            ?? windows.first { $0.window.isVisible && !$0.window.isMiniaturized }
+            ?? frontTerminal
         guard let host, host.window.isVisible, !host.window.isMiniaturized else { return nil }
         return host
     }
 
-    /// Where a `DropAlert` is asked; nil when no window is on screen or the
-    /// front one is already asking something.
+    /// Where a `DropAlert` is asked; nil when no window is on screen, the
+    /// front one is already asking something, or the question comes from
+    /// Settings, which would cover it.
     func alertHost() -> WindowController? {
-        guard let host = frontWindow(), host.state.dropAlert == nil,
+        guard !(NSApp.keyWindow is UtilityWindow), let host = frontWindow(), host.state.dropAlert == nil,
               host.state.closePrompt == nil else { return nil }
         return host
     }

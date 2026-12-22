@@ -131,7 +131,7 @@ final class Preferences: ObservableObject {
         let light = !ThemeCatalog.systemIsDark
         if lightGlass != light { lightGlass = light }
     }
-    /// Theme source. OFF (default): the Settings ▸ Appearance picker owns
+    /// Theme source. OFF (default): the Settings ▸ Theme picker owns
     /// the terminal colors (written as a managed block in the conterm
     /// config). ON: defer to the user's own Ghostty config — the picker
     /// is disabled and its managed block is removed, so a hand-tuned
@@ -281,18 +281,6 @@ final class Preferences: ObservableObject {
     @Published var autoHideSidebar: Bool {
         didSet { ud.set(autoHideSidebar, forKey: K.autoHideSidebar) }
     }
-    /// Horizontal mode only: tuck the tab bar's trailing toolbar cluster
-    /// (layout switcher, bell / search / ⌘K) away, leaving
-    /// the collapse chevron as the way back. Frees the bar for tab pills.
-    @Published var toolbarCollapsed: Bool {
-        didSet { ud.set(toolbarCollapsed, forKey: K.toolbarCollapsed) }
-    }
-    /// Show the collapse chevron at the bar's trailing edge. Hiding it
-    /// also brings the cluster back — with no chevron there'd be no way
-    /// to re-expand from the bar.
-    @Published var showToolbarCollapse: Bool {
-        didSet { ud.set(showToolbarCollapse, forKey: K.showToolbarCollapse) }
-    }
     /// Horizontal tab pills hug their titles: no share of the bar's spare
     /// width, and no space kept for the ⌘N badge and close button on tabs
     /// that aren't selected — the close button shows over the pill's end
@@ -401,8 +389,6 @@ final class Preferences: ObservableObject {
         static let briefingEnabled  = "conterm.briefingEnabled"
         static let briefingAfterHours = "conterm.briefingAfterHours"
         static let autoHideSidebar  = "conterm.autoHideSidebar"
-        static let toolbarCollapsed = "conterm.toolbarCollapsed"
-        static let showToolbarCollapse = "conterm.showToolbarCollapse"
         static let fitTabsToTitles  = "conterm.fitTabsToTitles"
         static let tabNumbersOnly   = "conterm.tabNumbersOnly"
         static let lowPowerRendering = "conterm.lowPowerRendering"
@@ -514,8 +500,6 @@ final class Preferences: ObservableObject {
         self.briefingEnabled        = ud.object(forKey: K.briefingEnabled) as? Bool ?? true
         self.briefingAfterHours     = ud.object(forKey: K.briefingAfterHours) as? Double ?? 3
         self.autoHideSidebar        = ud.object(forKey: K.autoHideSidebar) as? Bool ?? false
-        self.toolbarCollapsed       = ud.object(forKey: K.toolbarCollapsed) as? Bool ?? true
-        self.showToolbarCollapse    = ud.object(forKey: K.showToolbarCollapse) as? Bool ?? true
         self.fitTabsToTitles        = ud.object(forKey: K.fitTabsToTitles) as? Bool ?? false
         self.tabNumbersOnly         = ud.object(forKey: K.tabNumbersOnly) as? Bool ?? false
         self.lowPowerRendering      = ud.object(forKey: K.lowPowerRendering) as? Bool ?? true

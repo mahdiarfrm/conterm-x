@@ -1,0 +1,84 @@
+import SwiftUI
+
+struct AboutPage: View {
+    var body: some View {
+        Form {
+            Section {
+                HStack(spacing: 14) {
+                    AppIconImage(size: 64)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Conterm X").font(.title2.weight(.semibold))
+                        Text("A macOS terminal built on libghostty.").foregroundStyle(.secondary)
+                    }
+                }
+                .padding(.vertical, 4)
+            }
+            Section {
+                LabeledContent("Version", value: AppInfo.version)
+                LabeledContent("libghostty", value: AppInfo.libghostty)
+                LabeledContent("Core build", value: AppInfo.coreBuild)
+                LabeledContent("License", value: "MIT")
+            }
+            Section {
+                LabeledContent("Source code") { Link("GitHub", destination: AppInfo.project) }
+                LabeledContent("Problems and ideas") { Link("Report a bug", destination: AppInfo.issues) }
+            }
+            Section {
+                ForEach(AppInfo.credits, id: \.self) { Text($0) }
+            } header: {
+                Text("Credits")
+            } footer: {
+                Text(AppInfo.copyright)
+            }
+        }
+    }
+}
+
+/// Facts about this build, for Settings and the About window.
+@MainActor
+enum AppInfo {
+    static let project = URL(string: "https://github.com/mahdiarfrm/conterm-x")!
+    static let issues = URL(string: "https://github.com/mahdiarfrm/conterm-x/issues")!
+    static let copyright = "© 2026 Mahdiyar Faramarzpour"
+    static let credits = [
+        "libghostty, the terminal core, by Mitchell Hashimoto.",
+        "Ghostty's shell integration scripts for zsh and bash.",
+    ]
+
+    /// From Info.plist, so it follows every build.
+    static var version: String {
+        (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "0.0"
+    }
+
+    /// Without the build metadata: `1.4.0-main+83fb956` reads `1.4.0-main`.
+    static var libghostty: String {
+        let raw = Ghostty.buildInfo.version
+        let core = raw.split(separator: "+", maxSplits: 1).first.map(String.init) ?? raw
+        return String(core.trimmingCharacters(in: CharacterSet(charactersIn: "-")).prefix(14))
+    }
+
+    /// libghostty's `ghostty_build_mode_e`, in header order.
+    static var coreBuild: String {
+        switch Ghostty.buildInfo.mode.rawValue {
+        case 0:  "Debug"
+        case 1:  "Release, safe"
+        case 2:  "Release, fast"
+        case 3:  "Release, small"
+        default: "Unknown"
+        }
+    }
+}
+
+struct AppIconImage: View {
+    let size: CGFloat
+
+    var body: some View {
+        if let icon = NSImage(named: "AppIcon") {
+            Image(nsImage: icon)
+                .resizable()
+                .interpolation(.high)
+                .frame(width: size, height: size)
+                .accessibilityHidden(true)
+        }
+    }
+}

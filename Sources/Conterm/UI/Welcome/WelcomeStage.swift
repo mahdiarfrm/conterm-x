@@ -384,7 +384,7 @@ struct WelcomeStage: View {
                                options: [(false, "Dark"), (true, "Light")])
                         .disabled(prefs.followSystemAppearance)
                     if prefs.followSystemAppearance {
-                        Text("Follows macOS Light and Dark (Settings ▸ Appearance ▸ Theme).")
+                        Text("Follows macOS Light and Dark (Settings ▸ Theme).")
                             .font(Drop.display(11.5, .regular))
                             .foregroundStyle(Theme.textSecondary)
                     }

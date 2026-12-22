@@ -1,7 +1,7 @@
 import AppKit
 import Foundation
 
-/// Opt-in diagnostic log. Disabled by default; the Settings → Config →
+/// Opt-in diagnostic log. Disabled by default; the Settings ▸ Advanced ▸
 /// "Diagnostic logging" toggle flips the `conterm.diagnosticLogging`
 /// default. While enabled, `clog` appends timestamped lines to
 /// `~/Library/Logs/ContermX/conterm.log` on a private serial queue;
