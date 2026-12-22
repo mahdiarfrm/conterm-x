@@ -32,6 +32,13 @@ ln -s ContermX "$APP/Contents/MacOS/ghostty"
 # The session server and its client. Each pane runs `cx attach`.
 mkdir -p "$APP/Contents/Helpers"
 cp "$BIN_PATH/cx" "$BIN_PATH/cxd" "$APP/Contents/Helpers/"
+# What `cx -S host install` puts on a Linux host, if it has been built.
+for f in dist/conterm-x-linux-*.tar.gz; do
+    [[ -f "$f" ]] || continue
+    mkdir -p "$APP/Contents/Resources/linux"
+    cp "$f" "$APP/Contents/Resources/linux/"
+    echo "OK: bundled $(basename "$f")"
+done
 cp Resources/Info.plist "$APP/Contents/Info.plist"
 cp Resources/PrivacyInfo.xcprivacy "$APP/Contents/Resources/PrivacyInfo.xcprivacy"
 echo -n "APPL????" > "$APP/Contents/PkgInfo"

@@ -42,3 +42,6 @@ ContermXDev.app/
 # Headless VT library and its build tree (scripts/build-vt.sh).
 GhosttyVTLib.xcframework/
 .build-vt/
+
+# Downloads and libraries of scripts/build-linux.sh.
+.build-linux/
