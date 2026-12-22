@@ -136,6 +136,8 @@ extension Ghostty {
         /// switch). Set before `start(view:)`; read once at surface
         /// creation.
         var paneID: UUID?
+        /// The machine its shell is on, when not this one.
+        var host: String?
         /// A restored pane's handoff variable (`RestoreHandoff`), exported
         /// into the shell at start.
         var restoreEnvironment: (String, String)?
@@ -194,7 +196,7 @@ extension Ghostty {
             // The nested `withCString`s keep every C string alive across
             // the surface_new call (libghostty copies them).
             func withDir<R>(_ body: (UnsafePointer<CChar>?) -> R) -> R {
-                if let dir = startingDir, !dir.isEmpty {
+                if host == nil, let dir = startingDir, !dir.isEmpty {
                     return dir.withCString { body($0) }
                 }
                 return body(nil)
@@ -209,9 +211,9 @@ extension Ghostty {
                 env.append(("CONTERM_USER_HOME", InstanceState.userHome))
             }
             // The pane shows a shell the server owns, when there is one.
-            let command = paneID.flatMap(CxServer.attachCommand(for:)).map { strdup($0)! }
+            let command = paneID.flatMap { CxServer.attachCommand(for: $0, on: host, cwd: startingDir) }.map { strdup($0)! }
             defer { free(command) }
-            if command != nil { env.append(("CX_SOCKET", CxServer.socketPath)) }
+            if command != nil, host == nil { env.append(("CX_SOCKET", CxServer.socketPath)) }
             let owned = env.map { (strdup($0.0)!, strdup($0.1)!) }
             defer { owned.forEach { free($0.0); free($0.1) } }
             var vars = owned.map { ghostty_env_var_s(key: UnsafePointer($0.0), value: UnsafePointer($0.1)) }
@@ -789,16 +791,14 @@ extension Ghostty {
                 onStartSearch?(needle)
 
             case .childExited:
-
                 // Ghostty holds a surface open after a command of its
-
                 // own choosing exits; here that command stands in for
-
                 // the shell, so the pane goes with it. If it was the
-
-                // server that went, the pane stays to show the error.
-
-                if CxServer.toolPath != nil, CxServer.panes() != nil { requestedClose() }
+                // server that went, the pane stays to show the error. (Its
+                // exit status is no help: `login` is in between.)
+                if host != nil || CxServer.toolPath != nil && CxServer.panes() != nil {
+                    requestedClose()
+                }
 
             case .endSearch:
                 onEndSearch?()

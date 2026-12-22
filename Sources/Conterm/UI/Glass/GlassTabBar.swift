@@ -374,6 +374,12 @@ private struct SessionBubble: View {
     @EnvironmentObject var state: AppState
     @State private var hovering = false
 
+    /// Its name, and the machine it is on when that isn't this one.
+    private var name: String? {
+        let parts = [state.sessionLabel, state.host].compactMap { $0 }
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
+    }
+
     var body: some View {
         Button {
             withAnimation(Theme.Spring.soft) {
@@ -383,13 +389,13 @@ private struct SessionBubble: View {
             NSApp.keyWindow?.makeFirstResponder(nil)
         } label: {
             HStack(spacing: Theme.ui(6)) {
-                Image(systemName: "macwindow.on.rectangle").font(.system(size: Theme.ui(12.5), weight: .medium))
-                if let name = state.sessionLabel {
+                Image(systemName: state.host == nil ? "macwindow.on.rectangle" : "network").font(.system(size: Theme.ui(12.5), weight: .medium))
+                if let name {
                     Text(name).font(.system(size: Theme.ui(12.5), weight: .semibold)).lineLimit(1)
                         .frame(maxWidth: Theme.ui(140)).fixedSize()
                 }
             }
-            .padding(.horizontal, state.sessionLabel == nil ? 0 : Theme.ui(12))
+            .padding(.horizontal, name == nil ? 0 : Theme.ui(12))
             .frame(minWidth: Glass.bar)
             .frame(height: Glass.bar)
             .glassFill(false, hovering: hovering)
@@ -399,7 +405,7 @@ private struct SessionBubble: View {
         .glassBubble()
         .onHover { hovering = $0 }
         .help("Sessions")
-        .accessibilityLabel(state.sessionLabel.map { "Session \($0)" } ?? "Sessions")
+        .accessibilityLabel(name.map { "Session \($0)" } ?? "Sessions")
         .contextMenu {
             Button("Rename Session…") { state.beginRenameSession() }
             Button("Detach Session") { (NSApp.delegate as? AppDelegate)?.detachSession(nil) }

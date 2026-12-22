@@ -21,6 +21,9 @@ extras removed and a session server added.
   tabs and splits included, from **Sessions** in `⌘K`. Sessions can be named.
 - **`cx` on the command line.** Run commands in a pane and get their output,
   open splits, tabs and sessions, wait for things to finish. See below.
+- **Sessions on other machines.** A window's shells can run on any Mac with
+  Conterm X that you reach over SSH. They keep running there when you close the
+  window or lose the network.
 - **Agents, with or without a window.** What Claude Code, Codex and opencode
   are doing is known to the server, so a detached one can still tell you it
   needs you.
@@ -54,6 +57,20 @@ cx open build                        # show the session in the app
 
 `cx help` lists the rest, and every command takes `--json`. New panes never take
 the keyboard from where you are typing.
+
+### Other machines
+
+`cx -S host` does any of this on another machine that has Conterm X, over your
+own `ssh`, with its config and keys. Nothing listens on the network.
+
+```sh
+cx -S studio new build -- make       # a session on the machine `studio`
+cx -S studio open build              # show it in a window here
+```
+
+In the app, choose **New Session on Host…** in `⌘K`. Every tab and split of that
+window runs on the host. Closed ones are listed under **Sessions** with the
+host's name.
 
 To let agents use it, turn on **Let agents use terminals** in Settings →
 Integrations, or run `cx skill --install`.

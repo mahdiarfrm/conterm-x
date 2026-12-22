@@ -1,0 +1,320 @@
+import CxCore
+import Foundation
+
+/// The servers on other machines that sessions have been opened on. Each is
+/// asked in the background, one question at a time, so a slow or missing
+/// machine never holds up the app.
+@MainActor
+final class RemoteHosts: ObservableObject {
+    static let shared = RemoteHosts()
+
+    struct Host {
+        var sessions: [Cx.SessionInfo] = []
+        var panes: [Cx.PaneInfo] = []
+        /// Why it couldn't be asked, the last time it was.
+        var error: String?
+    }
+    /// Every known machine with what it last said.
+    @Published private(set) var hosts: [String: Host]
+
+    var onEvent: ((String, Cx.Event) -> Void)?
+    /// The machine can be reached, for the first time or again.
+    var onConnect: ((String) -> Void)?
+    /// What a machine had on record for a session just before it was sent
+    /// ours, with the name both now have.
+    var onRecord: ((String, Cx.SessionInfo) -> Void)?
+
+    private static let key = "conterm.remoteHosts"
+    private var queues: [String: DispatchQueue] = [:]
+    private var watches: [String: HostWatch] = [:]
+    private var refreshing: Set<String> = []
+
+    private init() {
+        let known = InstanceState.defaults.stringArray(forKey: Self.key) ?? []
+        hosts = Dictionary(uniqueKeysWithValues: Set(known).filter(CxRemote.isValid).map { ($0, Host()) })
+    }
+
+    func remember(_ host: String) {
+        guard hosts[host] == nil else { return }
+        hosts[host] = Host()
+        saveKnown()
+    }
+
+    func forget(_ host: String) {
+        hosts[host] = nil
+        saveKnown()
+        DetachedSessions.shared.update()
+    }
+
+    private func saveKnown() { InstanceState.defaults.set(hosts.keys.sorted(), forKey: Self.key) }
+
+    // MARK: Asking
+
+    /// Runs `work` on a connection to `host`. It throws only when the machine
+    /// can't be reached; a refusal is an answer.
+    private func ask<T: Sendable>(_ host: String, _ work: @escaping @Sendable (Int32) throws -> T,
+                                  then: @escaping @MainActor (Result<T, any Error>) -> Void) {
+        let queue = queues[host] ?? DispatchQueue(label: "conterm.remote.\(host)", qos: .userInitiated)
+        queues[host] = queue
+        queue.async {
+            let result = Result<T, any Error> {
+                let fd = try CxRemote.connect(host, unattended: true)
+                defer { close(fd) }
+                return try work(fd)
+            }
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated {
+                    if case .failure(let e) = result { self.note(host, error: "\(e)") } else { self.note(host, error: nil) }
+                    then(result)
+                }
+            }
+        }
+    }
+
+    private func note(_ host: String, error: String?) {
+        guard hosts[host] != nil, hosts[host]?.error != error else { return }
+        hosts[host]?.error = error
+        DetachedSessions.shared.update()
+    }
+
+    func refresh() { hosts.keys.forEach(refresh) }
+
+    func refresh(_ host: String) {
+        guard hosts[host] != nil, refreshing.insert(host).inserted else { return }
+        ask(host, { fd in
+            (try CxSocket.call(fd, .init(op: .sessions)).sessions ?? [], try CxSocket.call(fd, .init(op: .list)).panes ?? [])
+        }) { [self] r in
+            refreshing.remove(host)
+            guard case .success(let (sessions, panes)) = r, hosts[host] != nil else { return }
+            hosts[host]?.sessions = sessions
+            hosts[host]?.panes = panes
+            DetachedSessions.shared.update()
+        }
+    }
+
+    /// A session with its layout, or the shell `pane` when no session has it;
+    /// nil when the machine knows neither.
+    func session(_ id: String?, pane: String? = nil, on host: String,
+                 then: @escaping @MainActor (Result<Cx.SessionInfo?, any Error>) -> Void) {
+        remember(host)
+        ask(host, { fd in
+            if let id, let s = try CxSocket.call(fd, .init(op: .session, id: id)).sessions?.first { return s }
+            return try CxSocket.call(fd, .init(op: .list)).panes?.first { $0.id == pane ?? id }.map(DetachedSessions.loose)
+        }) { [self] (r: Result<Cx.SessionInfo?, any Error>) in
+            then(r.map { found in
+                guard var s = found else { return nil }
+                agreed.updateValue(s.label, forKey: s.id)
+                s.host = host
+                return s
+            })
+        }
+    }
+
+    // MARK: Records
+
+    /// The name of each session when both machines last had the same one. It
+    /// tells a rename there from a rename here.
+    private var agreed: [String: String?] = [:]
+    private var sending: Set<String> = []
+    /// The newest record of a session whose last one is still on its way.
+    private var waiting: [String: Cx.SessionInfo] = [:]
+
+    nonisolated static func label(ours: String?, theirs: String?, agreed: String?) -> String? {
+        theirs == agreed ? ours : theirs
+    }
+
+    func put(_ s: Cx.SessionInfo, on host: String) {
+        remember(host)
+        guard sending.insert(s.id).inserted else { waiting[s.id] = s; return }
+        if !s.open { showAsLeft(s, on: host) }
+        let known = agreed[s.id] ?? s.label
+        ask(host, { fd in
+            var there = try CxSocket.call(fd, .init(op: .session, id: s.id)).sessions?.first
+            var mine = s
+            mine.host = nil
+            mine.open = false
+            if let theirs = there { mine.label = Self.label(ours: s.label, theirs: theirs.label, agreed: known) }
+            var r = Cx.Request(op: .put)
+            r.session = mine
+            let ok = try CxSocket.call(fd, r).ok
+            there?.label = mine.label
+            there?.layout = nil
+            return (ok: ok, label: mine.label, there: there)
+        }) { [self] r in
+            sending.remove(s.id)
+            if case .success(let got) = r, got.ok {
+                agreed.updateValue(got.label, forKey: s.id)
+                if let there = got.there { onRecord?(host, there) }
+                if !s.open { refresh(host) }
+            } else {
+                SessionStore.forgetSent(s.id)
+            }
+            if let next = waiting.removeValue(forKey: s.id) { put(next, on: host) }
+        }
+    }
+
+    /// Lists a session at once as its window closes, ahead of the answer.
+    private func showAsLeft(_ s: Cx.SessionInfo, on host: String) {
+        var row = s
+        row.layout = nil
+        row.host = nil
+        row.live = s.panes.count
+        row.attached = 0
+        hosts[host]?.sessions.removeAll { $0.id == s.id }
+        hosts[host]?.sessions.insert(row, at: 0)
+    }
+
+    func rename(_ id: String, _ label: String?, on host: String) {
+        var r = Cx.Request(op: .rename, id: id)
+        r.label = label
+        if let i = hosts[host]?.sessions.firstIndex(where: { $0.id == id }) { hosts[host]?.sessions[i].label = label }
+        ask(host, { [r] in try CxSocket.call($0, r).ok }) { self.refreshOrReport($0, host) }
+    }
+
+    // MARK: Ending
+
+    /// What was asked to end and has not been confirmed, as `cx` arguments.
+    private var unfinished: [UUID: (host: String, arguments: [String])] = [:]
+
+    func end(_ id: String, panes: [String], on host: String) {
+        var r = Cx.Request(op: .end, id: id)
+        r.panes = panes
+        // One still to be sent would bring the record back.
+        waiting[id] = nil
+        hosts[host]?.sessions.removeAll { $0.id == id }
+        hosts[host]?.panes.removeAll { panes.contains($0.id) }
+        finish(r, on: host, ["end", id])
+    }
+
+    func kill(_ pane: UUID, on host: String) {
+        finish(.init(op: .kill, id: pane.uuidString), on: host, ["kill", pane.uuidString])
+    }
+
+    /// Forget a session whose shells have all exited.
+    func forgetIfDead(_ id: String, on host: String) {
+        var r = Cx.Request(op: .end, id: id)
+        r.onlyIfDead = true
+        waiting[id] = nil
+        ask(host, { [r] in try CxSocket.call($0, r).ok }) { _ in self.refresh(host) }
+    }
+
+    private func finish(_ r: Cx.Request, on host: String, _ arguments: [String]) {
+        let key = UUID()
+        unfinished[key] = (host, arguments)
+        ask(host, { try CxSocket.call($0, r).ok }) { [self] in
+            unfinished[key] = nil
+            refreshOrReport($0, host)
+        }
+    }
+
+    private func refreshOrReport(_ r: Result<Bool, any Error>, _ host: String) {
+        guard case .failure(let e) = r else { return refresh(host) }
+        DropAlert(topic: "Sessions", title: "Can't reach \(host)",
+                  message: "The change was not made there. \(e)", tone: .bad).ask()
+    }
+
+    /// The app is going: what is still to be ended is left to `cx`, which
+    /// needs nobody to wait for it.
+    func handOver() {
+        guard let tool = CxServer.toolPath else { return }
+        for (host, arguments) in unfinished.values {
+            let p = Process()
+            p.executableURL = URL(fileURLWithPath: tool)
+            p.arguments = ["-S", host] + arguments
+            p.environment = ProcessInfo.processInfo.environment.merging(["SSH_ASKPASS_REQUIRE": "never"]) { $1 }
+            p.standardInput = FileHandle.nullDevice
+            p.standardOutput = FileHandle.nullDevice
+            p.standardError = FileHandle.nullDevice
+            try? p.run()
+        }
+    }
+
+    // MARK: Watching
+
+    /// Follows the machines that have a window open, and only those.
+    func watch(_ wanted: Set<String>) {
+        for (host, w) in watches where !wanted.contains(host) {
+            w.stop()
+            watches[host] = nil
+        }
+        for host in wanted where watches[host] == nil {
+            remember(host)
+            let w = HostWatch(host: host, changed: { [weak self] error in
+                self?.note(host, error: error)
+                if error == nil { self?.onConnect?(host) }
+            }, event: { [weak self] in self?.onEvent?(host, $0) })
+            watches[host] = w
+            w.start()
+        }
+    }
+}
+
+/// One machine's events, read on a thread of its own for as long as it is
+/// wanted. A lost connection is tried again.
+private final class HostWatch: @unchecked Sendable {
+    private let host: String
+    private let changed: @MainActor (String?) -> Void
+    private let event: @MainActor (Cx.Event) -> Void
+    private let lock = NSLock()
+    private var fd: Int32 = -1
+    private var stopped = false
+
+    init(host: String, changed: @escaping @MainActor (String?) -> Void, event: @escaping @MainActor (Cx.Event) -> Void) {
+        self.host = host
+        self.changed = changed
+        self.event = event
+    }
+
+    func start() { Thread.detachNewThread { self.run() } }
+
+    func stop() {
+        lock.withLock {
+            stopped = true
+            // Ends the read; the thread closes it.
+            if fd >= 0 { shutdown(fd, SHUT_RDWR) }
+        }
+    }
+
+    private var isStopped: Bool { lock.withLock { stopped } }
+
+    private func deliver(_ body: @escaping @MainActor () -> Void) {
+        DispatchQueue.main.async { MainActor.assumeIsolated { if !self.isStopped { body() } } }
+    }
+
+    private func run() {
+        var failures = 0
+        while !isStopped {
+            do {
+                let new = try CxRemote.connect(host, unattended: true)
+                failures = 0
+                lock.withLock { fd = new }
+                if !isStopped { listen(new) }
+                lock.withLock { fd = -1; _ = close(new) }
+            } catch {
+                failures += 1
+                deliver { self.changed("\(error)") }
+            }
+            if !isStopped { sleep(UInt32(CxRemote.retryDelay(after: failures))) }
+        }
+    }
+
+    private func listen(_ fd: Int32) {
+        // Not as an app: `cx open` over there is for the app over there.
+        guard let ask = try? Cx.frame(json: Cx.Request(op: .watch)), CxSocket.writeAll(fd, ask) else { return }
+        deliver { self.changed(nil) }
+        var parser = Cx.Parser()
+        var buf = [UInt8](repeating: 0, count: 65536)
+        while true {
+            let n = read(fd, &buf, buf.count)
+            if n < 0 && errno == EINTR { continue }
+            guard n > 0 else { return }
+            parser.push(Data(buf[0..<n]))
+            do {
+                while let (kind, payload) = try parser.next() {
+                    guard kind == .event, let e = try? JSONDecoder().decode(Cx.Event.self, from: payload) else { continue }
+                    deliver { self.event(e) }
+                }
+            } catch { return }
+        }
+    }
+}

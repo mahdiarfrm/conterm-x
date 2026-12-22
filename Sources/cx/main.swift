@@ -40,7 +40,8 @@ Drive
 Manage
   open <session>                  show a session in the app
   focus <pane>                    bring a pane to the front in the app
-  attach <pane> [--existing]      attach this terminal
+  attach <pane> [--existing]      attach this terminal (--retry keeps trying a
+                                  host that can't be reached)
   rename <session> <name>         name a session
   kill <pane>                     end a pane's shell
   end <session>                   end a session and its shells
@@ -188,10 +189,31 @@ func printJSON<T: Encodable>(_ v: T) throws {
 
 nonisolated(unsafe) var winchPipe: [Int32] = [-1, -1]
 
-func attach(_ id: String, existingOnly: Bool, cwd: String?) throws -> Never {
+/// The first connection of an attached terminal. With `retry` a machine that
+/// can't be reached is waited for, and the reason stays on screen.
+func connectToAttach(retry: Bool) -> Int32 {
+    do { return try connectOrStart() } catch {
+        guard let host, retry else { fail("\(error)", host == nil ? 1 : Cx.unreachableExit) }
+        FileHandle.standardError.write(Data("cx: \(error)\n[waiting for \(host); return to try now, ctrl-c to close]\n".utf8))
+        var failures = 1
+        while true {
+            var p = pollfd(fd: STDIN_FILENO, events: Int16(POLLIN), revents: 0)
+            let asked = poll(&p, 1, Int32(CxRemote.retryDelay(after: failures) * 1000)) > 0
+            if asked {
+                var b = [UInt8](repeating: 0, count: 256)
+                if read(STDIN_FILENO, &b, b.count) <= 0 { exit(0) }
+            }
+            // Only someone who is there can give ssh a password.
+            guard let fd = try? CxRemote.connect(host, unattended: !asked) else { failures += 1; continue }
+            _ = CxSocket.writeAll(STDOUT_FILENO, Data("\u{1b}c".utf8))  // the replay expects an empty terminal
+            return fd
+        }
+    }
+}
+
+func attach(_ id: String, existingOnly: Bool, retry: Bool, cwd: String?) throws -> Never {
     guard isatty(STDIN_FILENO) == 1 else { fail("attach needs a terminal") }
-    var fd: Int32
-    do { fd = try connectOrStart() } catch { fail("\(error)", host == nil ? 1 : Cx.unreachableExit) }
+    var fd = connectToAttach(retry: retry)
     // Before the size is read, so a resize in between is not missed.
     pipe(&winchPipe)
     for f in winchPipe { _ = fcntl(f, F_SETFL, O_NONBLOCK) }
@@ -221,6 +243,7 @@ func attach(_ id: String, existingOnly: Bool, cwd: String?) throws -> Never {
         close(old)
         func say(_ s: String) { _ = CxSocket.writeAll(STDOUT_FILENO, Data(s.utf8)) }
         say("\u{1b}[0m\r\n[lost \(host!), reconnecting; ctrl-c to stop]")
+        var failures = 0
         while true {
             if let new = try? CxRemote.connect(host!, unattended: true, timeout: 5) {
                 req.size = currentSize()
@@ -231,7 +254,9 @@ func attach(_ id: String, existingOnly: Bool, cwd: String?) throws -> Never {
                 close(new)
             }
             var p = pollfd(fd: STDIN_FILENO, events: Int16(POLLIN), revents: 0)
-            if poll(&p, 1, 2000) > 0 {
+            // Quick while it may be a blip; any key tries at once.
+            failures += 1
+            if poll(&p, 1, failures <= 10 ? 2000 : Int32(CxRemote.retryDelay(after: failures - 10) * 1000)) > 0 {
                 var b = [UInt8](repeating: 0, count: 256)
                 let n = read(STDIN_FILENO, &b, b.count)
                 if n <= 0 { leave(0) }
@@ -384,9 +409,9 @@ func done(_ r: Cx.Reply) throws { if json { try printJSON(r) } }
 do {
     switch verb {
     case "attach":
-        let a = parse(["--existing", "--cwd"])
+        let a = parse(["--existing", "--retry", "--cwd"])
         let existing = a.flags.contains("--existing")
-        try attach(existing ? resolve(a.word(0)) : a.word(0), existingOnly: existing, cwd: a.values["--cwd"]?.last)
+        try attach(existing ? resolve(a.word(0)) : a.word(0), existingOnly: existing, retry: a.flags.contains("--retry"), cwd: a.values["--cwd"]?.last)
     case "proxy": try CxRemote.proxy(server: serverPath())
     case "ls":
         _ = parse()

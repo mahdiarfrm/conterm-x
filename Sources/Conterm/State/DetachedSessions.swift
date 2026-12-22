@@ -8,6 +8,10 @@ import CxCore
 final class DetachedSessions: ObservableObject {
     static let shared = DetachedSessions()
     @Published private(set) var rows: [Cx.SessionInfo] = []
+    /// Machines whose sessions can't be listed, and why.
+    @Published private(set) var unreachable: [(host: String, error: String)] = []
+    private var sessions: [Cx.SessionInfo] = []
+    private var panes: [Cx.PaneInfo] = []
 
     /// Sessions this app let go of a moment ago. A closed window's surfaces
     /// are freed a couple of seconds later, and until then the server still
@@ -16,11 +20,25 @@ final class DetachedSessions: ObservableObject {
     func noteReleased(_ id: String) { released[id] = Date() }
 
     func refresh() {
+        sessions = CxServer.sessions() ?? []
+        panes = CxServer.panes() ?? []
+        update()
+        // These answer later, and `update` runs again then.
+        RemoteHosts.shared.refresh()
+    }
+
+    /// Lists again from what is already known.
+    func update() {
         let states = (NSApp.delegate as? AppDelegate)?.windows.map(\.state) ?? []
-        rows = Self.rows(sessions: CxServer.sessions() ?? [], panes: CxServer.panes() ?? [],
-                         shownSessions: Set(states.map(\.sessionID.uuidString)),
-                         shownPanes: Set(states.flatMap(\.tabs)
-                            .flatMap { $0.paneTree.root.leaves() }.map(\.id.uuidString)))
+        let shown = Set(states.map(\.sessionID.uuidString))
+        let shownPanes = Set(states.flatMap(\.tabs).flatMap { $0.paneTree.root.leaves() }.map(\.id.uuidString))
+        let hosts = RemoteHosts.shared.hosts.sorted { $0.key < $1.key }
+        // What an unreachable machine last had can't be opened now.
+        rows = Self.merged(Self.rows(sessions: sessions, panes: panes, shownSessions: shown, shownPanes: shownPanes),
+                           hosts.filter { $0.value.error == nil }.map { host, h in
+            (host, Self.rows(sessions: h.sessions, panes: h.panes, shownSessions: shown, shownPanes: shownPanes))
+        })
+        unreachable = hosts.compactMap { host, h in h.error.map { (host, $0) } }
         released = released.filter { $0.value.timeIntervalSinceNow > -5 }
         for i in rows.indices where released[rows[i].id] != nil { rows[i].attached = 0 }
     }
@@ -33,18 +51,40 @@ final class DetachedSessions: ObservableObject {
         let loose = panes.filter {
             !$0.attached && !recorded.contains($0.id) && !shownPanes.contains($0.id)
                 && UUID(uuidString: $0.id) != nil
-        }.map { p in
-            var s = Cx.SessionInfo(id: p.id, label: nil, title: p.title ?? "Shell", cwd: p.cwd, tabs: 1,
-                                   panes: [p.id], open: false, updated: p.created)
-            s.live = 1
-            s.attached = 0
-            return s
+        }.map(Self.loose)
+        // One with a host is only a note of a window; its machine lists it.
+        return sessions.filter { $0.host == nil && !shownSessions.contains($0.id) } + loose
+    }
+
+    nonisolated static func loose(_ p: Cx.PaneInfo) -> Cx.SessionInfo {
+        var s = Cx.SessionInfo(id: p.id, label: nil, title: p.title ?? "Shell", cwd: p.cwd, tabs: 1,
+                               panes: [p.id], open: false, updated: p.created)
+        s.live = 1
+        s.attached = 0
+        return s
+    }
+
+    /// Ours, then each machine's. One machine known by two names is listed once.
+    static func merged(_ local: [Cx.SessionInfo], _ remote: [(host: String, rows: [Cx.SessionInfo])]) -> [Cx.SessionInfo] {
+        var seen = Set(local.map(\.id))
+        return local + remote.flatMap { host, rows in
+            rows.filter { seen.insert($0.id).inserted }.map { r in
+                var r = r
+                r.host = host
+                return r
+            }
         }
-        return sessions.filter { !shownSessions.contains($0.id) } + loose
+    }
+
+    /// End a listed session, wherever it is.
+    static func end(_ s: Cx.SessionInfo) {
+        if let host = s.host { RemoteHosts.shared.end(s.id, panes: s.panes, on: host) }
+        else { CxServer.end(s.id, panes: s.panes) }
+        SessionStore.forgetSent(s.id)
     }
 
     static func matches(_ s: Cx.SessionInfo, _ query: String) -> Bool {
-        query.isEmpty || [s.name, s.title, s.cwd ?? ""].contains { $0.localizedCaseInsensitiveContains(query) }
+        query.isEmpty || [s.name, s.title, s.cwd ?? "", s.host ?? ""].contains { $0.localizedCaseInsensitiveContains(query) }
     }
 
     /// "3 tabs · 5 shells", or what is left of it.
@@ -61,6 +101,6 @@ final class DetachedSessions: ObservableObject {
             case .ready: return "\(name) is ready"
             }
         }
-        return [agent, s.tabs > 1 ? "\(s.tabs) tabs" : nil, shells].compactMap { $0 }.joined(separator: " · ")
+        return [agent, s.tabs > 1 ? "\(s.tabs) tabs" : nil, shells, s.host.map { "on \($0)" }].compactMap { $0 }.joined(separator: " · ")
     }
 }

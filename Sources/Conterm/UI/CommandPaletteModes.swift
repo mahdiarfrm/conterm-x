@@ -1,3 +1,4 @@
+import CxCore
 import SwiftUI
 
 /// The palette's non-command modes: sessions, agents (fleet view),
@@ -745,7 +746,8 @@ extension CommandPalette {
                     if rows.isEmpty {
                         Text(query.isEmpty
                              ? "No SSH hosts found in ~/.ssh/config."
-                             : "Nothing matches “\(query)”.")
+                             : typedSessionHost.map { "Press Return to start a session on \($0)." }
+                                ?? "Nothing matches “\(query)”.")
                             .font(.system(size: 11, design: .rounded))
                             .foregroundStyle(Theme.textSecondary)
                             .padding(20)
@@ -763,6 +765,9 @@ extension CommandPalette {
                                        isFocused: index == state.paletteFocusedIndex)
                                 .id("ssh-\(index)")
                                 .onTapGesture { connectToSSHHost(row.host) }
+                                .contextMenu {
+                                    Button("New Session Here") { startSession(on: row.host.alias) }
+                                }
                                 .onHover { hovering in
                                     if hovering && state.paletteHoverArmed {
                                 state.paletteFocusedIndex = index
@@ -818,13 +823,20 @@ extension CommandPalette {
 
     func connectFocusedSSHHost() {
         let rows = filteredSSHRows
+        if let host = typedSessionHost { return startSession(on: host) }
         guard !rows.isEmpty else { return }
         var i = state.paletteFocusedIndex % rows.count
         if i < 0 { i += rows.count }
         connectToSSHHost(rows[i].host)
     }
 
+    /// A host typed in full that no list has, when choosing one for a session.
+    var typedSessionHost: String? {
+        state.pickingSessionHost && filteredSSHRows.isEmpty && CxRemote.isValid(query) ? query : nil
+    }
+
     func connectToSSHHost(_ host: SSHHost) {
+        if state.pickingSessionHost { return startSession(on: host.alias) }
         SSHRecents.push(host.alias)
         Self.runInNewTab(state: state, command: "ssh \(host.alias)")
     }

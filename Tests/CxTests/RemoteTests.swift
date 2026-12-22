@@ -88,6 +88,18 @@ import Testing
         #expect(try t.there.call(.init(op: .list)).panes?.count == 1)
     }
 
+    @Test func attachWaitsForAHostThatIsDown() throws {
+        let t = try Pair(), far = try t.there.start("echo FAR-SHELL").pane
+        try "".write(toFile: t.there.dir.path + "/down", atomically: true, encoding: .utf8)
+        let near = try t.here.start("CX_SSH='\(t.ssh)' '\(Harness.bin)/cx' -S box attach \(far) --retry").pane
+        try t.here.waitText(near, "[waiting for box")
+        #expect(try t.here.text(near).contains("cannot reach Conterm X on box"))
+        try FileManager.default.removeItem(atPath: t.there.dir.path + "/down")
+        try t.here.send(near, "\r")
+        try t.here.waitText(near, "FAR-SHELL\n")
+        #expect(try !t.here.text(near).contains("waiting for"))
+    }
+
     @Test func unreachableHostSaysWhy() throws {
         let t = try Pair()
         try "".write(toFile: t.there.dir.path + "/down", atomically: true, encoding: .utf8)
@@ -110,5 +122,11 @@ import Testing
         let pids = mine.compactMap { pid_t($0.trimmingCharacters(in: .whitespaces).prefix { $0.isNumber }) }
         #expect(pids.count == 1)
         for p in pids { Darwin.kill(p, SIGKILL) }
+    }
+
+    @Test func aMissingMachineIsTriedLessAndLess() {
+        #expect((0...3).allSatisfy { CxRemote.retryDelay(after: $0) == 5 })
+        #expect(CxRemote.retryDelay(after: 5) == 20)
+        #expect(CxRemote.retryDelay(after: 1000) == 120)
     }
 }

@@ -338,21 +338,22 @@ final class PaneNode: ObservableObject, Identifiable {
 
     /// Build a Codable snapshot of this subtree. Used by SessionStore
     /// to persist pane splits / fractions / cwds across launches.
-    func toSnapshot() -> SessionStore.PaneTreeSnapshot {
+    /// Without `scrollback`, whoever keeps the shells keeps that too.
+    func toSnapshot(scrollback: Bool = true) -> SessionStore.PaneTreeSnapshot {
         switch kind {
         case .leaf(let p):
             // A running Claude agent restores via `claude --resume`; only
             // capture scrollback for plain panes (the agent redraws its own).
             let session = Self.agentSessionID(for: p)
             return .leaf(cwd: p.cwd,
-                         scrollback: session == nil ? p.controller?.captureScrollback() : nil,
+                         scrollback: scrollback && session == nil ? p.controller?.captureScrollback() : nil,
                          agentSession: session,
                          paneID: p.id.uuidString)
         case .split(let axis, let a, let b):
             return .split(axis: axis.rawValue,
                           fraction: firstFraction,
-                          first: a.toSnapshot(),
-                          second: b.toSnapshot())
+                          first: a.toSnapshot(scrollback: scrollback),
+                          second: b.toSnapshot(scrollback: scrollback))
         }
     }
 

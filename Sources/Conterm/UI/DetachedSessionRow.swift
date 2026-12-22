@@ -68,6 +68,7 @@ extension CommandPalette {
     @ViewBuilder
     func detachedSection(offset: Int) -> some View {
         let rows = filteredDetached
+        unreachableHosts
         if !rows.isEmpty {
             HStack(spacing: 7) {
                 Text("Detached")
@@ -116,10 +117,7 @@ extension CommandPalette {
 
     /// Asked only when something is still running in it.
     private func confirmEnd(_ s: Cx.SessionInfo) {
-        let end = {
-            CxServer.end(s.id, panes: s.panes)
-            SessionStore.forgetSent(s.id)
-        }
+        let end = { DetachedSessions.end(s) }
         guard (s.live ?? 0) > 0 else { end(); detached.refresh(); clampFocus(); return }
         state.togglePalette()
         DropAlert(topic: "Sessions", title: "End “\(s.name)”?",

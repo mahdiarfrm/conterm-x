@@ -81,6 +81,10 @@ public enum CxRemote {
         throw CxSocket.Failure(said.isEmpty ? "cannot reach Conterm X on \(host)" : said)
     }
 
+    /// Seconds to wait before trying a machine again. Less and less often: a
+    /// login that keeps being refused looks like an attack to the other side.
+    public static func retryDelay(after failures: Int) -> Int { min(5 << min(max(failures - 3, 0), 5), 120) }
+
     /// `cx proxy`: joins stdin and stdout to this machine's server.
     public static func proxy(server: String) throws -> Never {
         let fd = try CxSocket.connectOrStart(server: server)

@@ -21,8 +21,22 @@ enum CxServer {
     static let socketPath: String = InstanceState.home == NSHomeDirectory()
         ? CxSocket.path : InstanceState.configPath("cx.sock")
 
-    static func attachCommand(for pane: UUID) -> String? {
-        toolPath.map { "'" + $0.replacingOccurrences(of: "'", with: "'\\''") + "' attach \(pane.uuidString)" }
+    static func attachCommand(for pane: UUID, on host: String? = nil, cwd: String? = nil) -> String? {
+        toolPath.map { attachCommand(tool: $0, pane: pane, host: host, cwd: cwd) }
+    }
+
+    /// `cwd` is for a shell on another machine. Here the surface's own
+    /// directory says it.
+    static func attachCommand(tool: String, pane: UUID, host: String?, cwd: String?) -> String {
+        var words = [shellQuote(tool)]
+        if let host { words += ["-S", shellQuote(host)] }
+        words += ["attach", pane.uuidString]
+        if host != nil {
+            // Or the pane would close before its error could be read.
+            words.append("--retry")
+            if let cwd, !cwd.isEmpty { words += ["--cwd", shellQuote(cwd)] }
+        }
+        return words.joined(separator: " ")
     }
 
     /// Brings the server up, for reading its sessions before any pane has
