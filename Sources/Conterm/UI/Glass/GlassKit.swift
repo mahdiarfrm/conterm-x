@@ -64,7 +64,7 @@ private struct GlassBubble<S: Shape>: ViewModifier {
     private var tint: Color? {
         switch look {
         case .plain: nil
-        case .selected: Color.white.opacity(scheme == .dark ? 0.20 : 0.70)
+        case .selected: Color.white.opacity(scheme == .dark ? 0.30 : 0.80)
         case .tinted(let c): c.opacity(scheme == .dark ? 0.45 : 0.35)
         }
     }

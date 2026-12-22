@@ -1,24 +1,12 @@
 import SwiftUI
 
-/// Horizontal row OR vertical column of glass tab pills. Each TabPill
-/// paints its own selection chrome (no global matched-geometry blob —
-/// the pills *are* the selection indicator, layered glass on top of
-/// layered glass).
+/// The vertical layout's sidebar: tabs, groups as folders, and the actions at
+/// the bottom. The horizontal layout is `GlassTabBar`.
 struct TabBar: View {
     @EnvironmentObject var state: AppState
     @EnvironmentObject var prefs: Preferences
     @EnvironmentObject var tabGroups: TabGroupStore
-    /// Only to decide whether the tucked bar reserves a trailing slot for
-    /// the update pill — the pill itself observes the checker on its own.
-    @ObservedObject private var updates = UpdateChecker.shared
-
     @ObservedObject private var dropReadiness = LiquidDropReadiness.shared
-
-    /// Explicit orientation — AppView renders both a horizontal and a
-    /// vertical TabBar; the inactive one is collapsed to zero size.
-    /// Passing the orientation here (rather than reading from prefs)
-    /// guarantees each slot draws the correct variant.
-    var orientation: Preferences.TabOrientation = .horizontal
 
     /// Auto-hide slide state (floating sidebar only; inline bars stay
     /// true). The tab list cascades in row-by-row on reveal while the
@@ -32,315 +20,7 @@ struct TabBar: View {
     /// reserves the full lights band at its top.
     var floatingPanel: Bool = false
 
-    /// Measured width of the horizontal bar, used to shed toolbar width
-    /// before the labelled pills would be pushed off a narrow window.
-    @State private var barWidth: CGFloat = 0
-    private var compactPills: Bool {
-        barWidth > 0 && barWidth < 940
-    }
-
-    /// Measured width of the trailing toolbar cluster. Its size
-    /// varies with what it shows, so the mini-pill breakpoint uses the real
-    /// number.
-    @State private var clusterWidth: CGFloat = 0
-
-    /// Measured width of what stands in for the cluster while it's
-    /// tucked — nothing at all unless an update is pending. Measured,
-    /// not estimated: width reserved here that the bar doesn't spend is
-    /// width the pills never reclaim, and it shows as dead space in
-    /// front of the collapse chevron.
-    @State private var tuckedWidth: CGFloat = 0
-
-    /// Width the trailing side of the bar claims beyond the fixed
-    /// chrome, in whichever state it's in.
-    private var trailingWidth: CGFloat {
-        if tucked { return tuckedWidth }
-        return clusterWidth > 0 ? clusterWidth : 320
-    }
-
-    /// The toolbar cluster is tucked away behind the collapse chevron.
-    /// Hiding the chevron in Settings force-shows the cluster — with no
-    /// chevron there'd be no way to re-expand from the bar.
-    private var tucked: Bool {
-        prefs.toolbarCollapsed && prefs.showToolbarCollapse
-    }
-
-    /// An update pill wants space on the tucked bar's trailing side. Idle
-    /// checks show nothing, so the slot collapses and the chevron closes
-    /// up against the new-tab disc.
-    private var tuckedUpdateVisible: Bool {
-        switch updates.phase {
-        case .available, .downloading, .installing: return true
-        default:                                    return false
-        }
-    }
-
-    /// Narrowest width the bar can seat with every pill labelled — each
-    /// at `TabPill.minimumWidth`, its title shortened as far as it goes,
-    /// plus the strip's gap after each — with tray tags, the measured
-    /// cluster and fixed chrome. Full pills keep their badge and close
-    /// slot, both hidden by opacity rather than removed. Under "Fit tabs
-    /// to titles" every pill counts fitted except one, which counts full
-    /// — the costliest one, not the one selected, so whether the bar
-    /// shows labels or numbers depends on the tabs and not on which is
-    /// selected. A cluster measurement of 0 means the preference hasn't
-    /// landed yet, so assume a typical cluster rather than none. The base
-    /// covers the bar margins, new-tab disc, and collapse chevron.
-    private func neededWidth() -> CGFloat {
-        var needed: CGFloat = 90
-        needed += trailingWidth
-        var selectedExtra: CGFloat = 0
-        for (i, tab) in state.tabs.enumerated() {
-            let title = tab.title.isEmpty ? "shell" : tab.title
-            let full = TabPill.minimumWidth(title: title, index: i + 1, fitted: false)
-            if prefs.fitTabsToTitles {
-                let fitted = TabPill.minimumWidth(title: title, index: i + 1, fitted: true)
-                needed += fitted
-                selectedExtra = max(selectedExtra, full - fitted)
-            } else {
-                needed += full
-            }
-            needed += Theme.ui(6)
-        }
-        needed += selectedExtra
-        for g in tabGroups.groups
-        where state.tabs.contains(where: { $0.groupID == g.id }) {
-            needed += TabPill.textWidth(g.name, size: Theme.ui(11)) + Theme.ui(56)
-        }
-        return needed
-    }
-
-    /// "Fit tabs to titles" sizes this pill to its title alone. The
-    /// selected pill is exempt: its badge and close button always show.
-    private func fitsTitle(_ tab: Tab) -> Bool {
-        prefs.fitTabsToTitles && tab.id != state.selectedID
-    }
-
-    /// Number-only tab pills: when the bar can't give every tab a
-    /// labelled pill, even with titles shortened to six characters, all
-    /// pills collapse at once to dot + number. Flips with 24 points of
-    /// the bar still free rather than at its exact edge. Always on under
-    /// "Show tabs as numbers". Read once per body: it sums every pill's
-    /// measured width.
-    private var miniPills: Bool {
-        prefs.tabNumbersOnly || (barWidth > 0 && neededWidth() > barWidth - 24)
-    }
-
-    /// Explicit per-pill widths, starting from each pill's
-    /// `TabPill.idealWidth` (fitted or full, per `fitsTitle`). Spare
-    /// width is dealt to ALL pills equally on top, tray members
-    /// included — the HStack's own distribution can't reach across the
-    /// tray boundary (a tray counts as one child, starving its pills) —
-    /// except under "Fit tabs to titles", where pills keep their ideal
-    /// widths and the spare stays at the bar's end. Under-supply
-    /// shortens titles instead, to the length `titleCap` finds; when even
-    /// the shortest titles don't fit, pills compress proportionally and
-    /// the per-pill number rule and the global mini flip take over.
-    private func pillWidths(mini: Bool) -> [UUID: CGFloat] {
-        // Ahead of the bar-width guard: a number pill without a width
-        // fills whatever it is offered, so it needs one from the first
-        // frame.
-        if prefs.tabNumbersOnly { return numberPillWidths() }
-        guard barWidth > 0 else { return [:] }
-        if mini { return miniPillWidths() }
-        let pills = state.tabs.enumerated().map { i, tab in
-            (title: tab.title.isEmpty ? "shell" : tab.title, index: i + 1,
-             fitted: fitsTitle(tab))
-        }
-        let ids = state.tabs.map(\.id)
-        var ideals: [(UUID, CGFloat)] = zip(ids, pills).map { id, p in
-            (id, TabPill.idealWidth(title: p.title, index: p.index, fitted: p.fitted))
-        }
-        let total = ideals.reduce(0) { $0 + $1.1 }
-        var chrome: CGFloat = 90
-        chrome += trailingWidth
-        chrome += CGFloat(ideals.count) * Theme.ui(6)
-        for g in tabGroups.groups
-        where state.tabs.contains(where: { $0.groupID == g.id }) {
-            chrome += TabPill.textWidth(g.name, size: Theme.ui(11)) + Theme.ui(56)
-        }
-        let available = barWidth - chrome
-        guard total > 0, available > 0 else { return [:] }
-        if available >= total {
-            if prefs.fitTabsToTitles {
-                return Dictionary(uniqueKeysWithValues: ideals)
-            }
-            let bonus = (available - total) / CGFloat(ideals.count)
-            return Dictionary(uniqueKeysWithValues: ideals.map { ($0, $1 + bonus) })
-        }
-        if let cap = Self.titleCap(for: pills, available: available) {
-            ideals = zip(ids, pills).map { id, p in
-                (id, TabPill.idealWidth(
-                    title: p.title, index: p.index, fitted: p.fitted,
-                    titleCap: max(cap, TabPill.shortestTitleWidth(p.title, fitted: p.fitted))))
-            }
-            return Dictionary(uniqueKeysWithValues: ideals)
-        }
-        let scale = available / total
-        return Dictionary(uniqueKeysWithValues: ideals.map { ($0, $1 * scale) })
-    }
-
-    /// Number-only pills stretch to fill the bar instead of bunching at
-    /// its start: every pill gets the same share of the free width, and
-    /// none drops below `TabPill.miniWidth`. Same chrome as the labelled
-    /// case — the margins, tray tags and the gap after each pill.
-    private func miniPillWidths() -> [UUID: CGFloat] {
-        var chrome: CGFloat = 90 + trailingWidth + CGFloat(state.tabs.count) * Theme.ui(6)
-        for g in tabGroups.groups
-        where state.tabs.contains(where: { $0.groupID == g.id }) {
-            chrome += TabPill.textWidth(g.name, size: Theme.ui(11)) + Theme.ui(56)
-        }
-        let share = Self.miniShare(available: barWidth - chrome, count: state.tabs.count)
-        return Dictionary(uniqueKeysWithValues: state.tabs.enumerated().map { i, tab in
-            (tab.id, max(share, TabPill.miniWidth(index: i + 1)))
-        })
-    }
-
-    /// "Show tabs as numbers": every pill at its dot + number width, with
-    /// spare width left at the bar's end.
-    private func numberPillWidths() -> [UUID: CGFloat] {
-        Dictionary(uniqueKeysWithValues: state.tabs.enumerated().map { i, tab in
-            (tab.id, TabPill.miniWidth(index: i + 1))
-        })
-    }
-
-    /// Each number-only pill's even share of `available`, rounded down
-    /// to a whole point so the shares never sum past it.
-    static func miniShare(available: CGFloat, count: Int) -> CGFloat {
-        guard count > 0, available > 0 else { return 0 }
-        return floor(available / CGFloat(count))
-    }
-
-    /// The title width to cut long titles to so every pill fits in
-    /// `available`: titles shorter than it stay whole, and none is cut
-    /// below `TabPill.shortestTitleWidth`. Nil when even the shortest
-    /// titles don't fit.
-    static func titleCap(for pills: [(title: String, index: Int, fitted: Bool)],
-                         available: CGFloat) -> CGFloat? {
-        func total(_ cap: CGFloat) -> CGFloat {
-            pills.reduce(0) { sum, p in
-                sum + TabPill.idealWidth(
-                    title: p.title, index: p.index, fitted: p.fitted,
-                    titleCap: max(cap, TabPill.shortestTitleWidth(p.title, fitted: p.fitted)))
-            }
-        }
-        guard total(0) <= available else { return nil }
-        // `total` only grows with the cap, so halve the range until it's
-        // within a hundredth of a point.
-        var lo: CGFloat = 0
-        var hi = pills.map { TabPill.titleWidth($0.title, fitted: $0.fitted) }.max() ?? 0
-        while hi - lo > 0.01 {
-            let mid = (lo + hi) / 2
-            if total(mid) <= available { lo = mid } else { hi = mid }
-        }
-        return lo
-    }
-
-    var body: some View {
-        Group {
-            switch orientation {
-            case .horizontal: horizontal
-            case .vertical:   vertical
-            // Agents mode uses AgentSidebar, not the tab bar; TabBar is
-            // only ever instantiated as horizontal or vertical.
-            case .agents:     EmptyView()
-            }
-        }
-        .animation(Theme.Spring.soft, value: orientation)
-    }
-
-    // MARK: - Horizontal
-
-    private var horizontal: some View {
-        let mini = miniPills
-        let widths = pillWidths(mini: mini)
-        return HStack(spacing: Theme.ui(6)) {
-            HStack(spacing: Theme.ui(6)) {
-                // The directory line under each title costs no width — it
-                // head-truncates to the pill — so it rides along whenever
-                // the pills are labelled at all.
-                ForEach(ungroupedTabs) { tab in
-                    pillCell(for: tab, draggable: true, mini: mini,
-                             showDir: !mini, fitted: !mini && fitsTitle(tab),
-                             width: widths[tab.id])
-                }
-                ForEach(tabGroups.groups) { group in
-                    horizontalGroupTray(group, mini: mini, widths: widths)
-                }
-            }
-            .backgroundPreferenceValue(TabSelectionFrameKey.self) { dropSelection($0) }
-            .animation(Theme.Spring.soft, value: state.selectedID)
-            .animation(Theme.Spring.soft, value: state.tabs.map(\.id))
-            .animation(Theme.Spring.soft, value: state.tabs.map(\.groupID))
-            .animation(Theme.Spring.soft, value: tabGroups.groups)
-            .animation(Theme.Spring.soft, value: mini)
-            .animation(Theme.Spring.soft, value: prefs.fitTabsToTitles)
-            // The pill strip's gaps must not double as window-drag
-            // handles — a near-miss on a tight pill would yank the
-            // window instead of starting a tab drag.
-            .background(WindowDragBlocker())
-            // Content-hugging pills need this: without it the HStack
-            // splits free width EQUALLY between the strip and the
-            // trailing Spacer, compressing pills to numbers while the
-            // bar shows empty space. Priority sizes the strip at its
-            // natural width first; the Spacer gets true leftovers.
-            .layoutPriority(1)
-
-            // The new-tab disc stays grouped with the pills; the Spacer
-            // below opens the gap between that group and the trailing
-            // chevron (and the update pill, when one is pending).
-            NewTabButton { state.addTab() }
-                .padding(.leading, Theme.ui(2))
-
-            Spacer(minLength: 0)
-            if tucked {
-                // A pending update rides the tucked bar's trailing side by
-                // the chevron — rendered only while one is pending, so an
-                // empty slot never widens the gap the Spacer already opens.
-                if tuckedUpdateVisible {
-                    UpdateIndicatorButton(compact: true)
-                        .background(GeometryReader { proxy in
-                            Color.clear.preference(key: TuckedTrailingWidthKey.self,
-                                                   value: proxy.size.width)
-                        })
-                }
-            } else {
-                fusedToolbarCluster
-                    .background(GeometryReader { proxy in
-                        Color.clear.preference(key: ToolbarClusterWidthKey.self,
-                                               value: proxy.size.width)
-                    })
-                    .transition(.move(edge: .trailing).combined(with: .opacity))
-                    // Same tier as the pill strip, so the Spacer between
-                    // them can't starve either side.
-                    .layoutPriority(1)
-            }
-            if prefs.showToolbarCollapse {
-                ToolbarCollapseButton()
-            }
-        }
-        .animation(Theme.Spring.crisp, value: prefs.toolbarCollapsed)
-        .animation(Theme.Spring.crisp, value: prefs.showToolbarCollapse)
-        .padding(.horizontal, Theme.ui(8))
-        .frame(height: Theme.tabBarHeight)
-        .background(GeometryReader { proxy in
-            Color.clear.preference(key: TabBarWidthKey.self, value: proxy.size.width)
-        })
-        .onPreferenceChange(TabBarWidthKey.self) { barWidth = $0 }
-        // Keep the last real measurement through a collapse (the pref
-        // reverts to 0 while the cluster is out of the tree): on
-        // re-expand the pills then know their final widths immediately,
-        // so the whole bar settles in ONE animation instead of
-        // re-dealing once the cluster has re-measured mid-flight.
-        .onPreferenceChange(ToolbarClusterWidthKey.self) {
-            if $0 > 0 { clusterWidth = $0 }
-        }
-        // Unlike the cluster's, this measurement tracks 0 faithfully —
-        // 0 is its resting value, and a stale width held past an
-        // update's install would keep the pills short of the chevron.
-        .onPreferenceChange(TuckedTrailingWidthKey.self) { tuckedWidth = $0 }
-        .animation(Theme.Spring.snappy, value: compactPills)
-    }
+    var body: some View { vertical }
 
     // MARK: - Vertical
 
@@ -376,7 +56,7 @@ struct TabBar: View {
                     VStack(alignment: .leading, spacing: Theme.ui(3)) {
                         let ungrouped = ungroupedTabs
                         ForEach(Array(ungrouped.enumerated()), id: \.element.id) { i, tab in
-                            pillCell(for: tab, draggable: true)
+                            pillCell(for: tab)
                                 .frame(maxWidth: .infinity)
                                 // Dropping one loose tab on another forms a
                                 // fresh group of the two.
@@ -525,85 +205,6 @@ struct TabBar: View {
         state.tabs.filter { tabGroups.group(id: $0.groupID) == nil }
     }
 
-    /// Horizontal-bar group: the group's pills sit together on one
-    /// tinted tray with a name tag at its leading edge, so the group
-    /// reads as a single object rather than scattered pills sharing a
-    /// stripe. The tag opens the rename/color editor; the tray accepts
-    /// tab drops and carries the group's context menu.
-    @ViewBuilder
-    private func horizontalGroupTray(_ group: TabGroup, mini: Bool,
-                                     widths: [UUID: CGFloat] = [:]) -> some View {
-        let groupTabs = state.tabs.filter { $0.groupID == group.id }
-        if !groupTabs.isEmpty {
-            let color = TabGroup.color(forKey: group.colorKey)
-            let corner = Theme.pillCorner + Theme.ui(3)
-            HStack(spacing: Theme.ui(5)) {
-                Button { state.beginRenameGroup(group.id) } label: {
-                    HStack(spacing: Theme.ui(5)) {
-                        Circle()
-                            .fill(color)
-                            .frame(width: Theme.ui(7), height: Theme.ui(7))
-                            .shadow(color: color.opacity(0.6), radius: 2)
-                        Text(group.name)
-                            .font(.system(size: Theme.ui(11), weight: .semibold, design: .rounded))
-                            .foregroundStyle(Theme.textPrimary)
-                            .lineLimit(1)
-                            .fixedSize()
-                    }
-                    .padding(.leading, Theme.ui(9))
-                    .padding(.trailing, Theme.ui(4))
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .help("Rename / recolor group")
-                ForEach(groupTabs) { tab in
-                    pillCell(for: tab, inGroupFolder: true, draggable: true,
-                             mini: mini, showDir: !mini,
-                             fitted: !mini && fitsTitle(tab),
-                             width: widths[tab.id])
-                }
-            }
-            .padding(Theme.ui(3))
-            .background(
-                RoundedRectangle(cornerRadius: corner, style: .continuous)
-                    .fill(LinearGradient(colors: [color.opacity(0.16), color.opacity(0.07)],
-                                           startPoint: .top, endPoint: .bottom))
-            )
-            // A rim lit from the top-leading corner, like the
-            // drop's — the group colour where the light lands, gone by the
-            // far corner.
-            .overlay(
-                RoundedRectangle(cornerRadius: corner, style: .continuous)
-                    .strokeBorder(
-                        LinearGradient(colors: [color.opacity(0.50), color.opacity(0.08)],
-                                             startPoint: .topLeading, endPoint: .bottomTrailing),
-                        lineWidth: 1)
-            )
-            .contextMenu {
-                Button("Rename / Color…") { state.beginRenameGroup(group.id) }
-                Button("Ungroup Tabs") {
-                    withAnimation(Theme.Spring.soft) {
-                        for t in groupTabs { tabGroups.assign(t, to: nil) }
-                    }
-                }
-            }
-            .modifier(TabDropTarget(accent: color, corner: corner) {
-                assignDropped($0, to: group.id)
-            })
-            // Same zero minimum as a fitted pill (see `pillCell`): a
-            // tray of one short fitted pill is wide for its tag but has
-            // almost no give, so without it the strip would size the tray
-            // first, from a share under its width. Not in number mode,
-            // where the tray must not shrink its pills under their numbers.
-            .frame(minWidth: prefs.fitTabsToTitles && !mini && !widths.isEmpty ? 0 : nil)
-            // The tray holding the selected pill needs the same head
-            // start as a bare selected pill (see `pillCell`): the strip
-            // sizes the tray as one child.
-            .layoutPriority(prefs.fitTabsToTitles && !widths.isEmpty
-                            && groupTabs.contains(where: { $0.id == state.selectedID }) ? 1 : 0)
-        }
-    }
-
     /// One collapsible group folder: a header that owns the group color, with
     /// its tabs nested under a colored tree guide when expanded.
     @ViewBuilder
@@ -642,7 +243,7 @@ struct TabBar: View {
                                 startPoint: .top, endPoint: .bottom))
                             .frame(width: Theme.ui(2))
                             .padding(.vertical, Theme.ui(3))
-                        pillCell(for: tab, inGroupFolder: true, draggable: true)
+                        pillCell(for: tab)
                             .frame(maxWidth: .infinity)
                             .modifier(TabDropTarget(accent: color,
                                                     corner: Theme.pillCorner) {
@@ -679,61 +280,17 @@ struct TabBar: View {
 
     // MARK: - One row
 
-    @ViewBuilder
-    private func pillCell(for tab: Tab, compact: Bool = false,
-                          inGroupFolder: Bool = false,
-                          draggable: Bool = false,
-                          mini: Bool = false,
-                          showDir: Bool = false,
-                          fitted: Bool = false,
-                          width: CGFloat? = nil) -> some View {
-        let index = (state.tabs.firstIndex(where: { $0.id == tab.id }) ?? 0) + 1
+    private func pillCell(for tab: Tab) -> some View {
         let selected = state.selectedID == tab.id
-        TabPill(
-            tab: tab,
-            index: index,
-            isSelected: selected,
-            onSelect:   { state.select(tab.id) },
-            onClose:    { state.closeTab(tab) },
-            onBeginRename: { state.beginRename(tab) },
-            compact: compact,
-            inGroupFolder: inGroupFolder,
-            draggable: draggable,
-            mini: mini,
-            showDir: showDir,
-            fitted: fitted
-        )
-        // Ideal/max only, never min: a hard `frame(width:)` makes the
-        // pill rigid, and the window enforces its SwiftUI content's
-        // minimum — re-expanding the toolbar would then grow the whole
-        // window instead of compressing the pills.
-        //
-        // Fitted pills do set a minimum, of zero. The strip's HStack
-        // sizes its least flexible children first, each from an equal
-        // share of what's left, and takes "flexible" to mean max minus
-        // min. Left to their content's minimums, fitted pills, the full
-        // selected pill and trays don't sort by width, so a wide child
-        // with little give is sized early and takes a share under the
-        // width it was dealt. From zero, every child's give is its
-        // width: narrow ones go first and each gets what it was dealt.
-        // Number pills keep their content's minimum: from zero, a share
-        // under `TabPill.miniWidth` would squeeze a pill under its dot and
-        // number, and the number would draw over the next pill.
-        .frame(minWidth: prefs.fitTabsToTitles && !mini && width != nil ? 0 : nil,
-               idealWidth: width, maxWidth: width)
-        // The selection is one drop drawn by the strip, under the pill
-        // reported here.
-        .anchorPreference(key: TabSelectionFrameKey.self, value: .bounds) {
-            selected ? $0 : nil
-        }
-        // Among fitted pills the selected one is the odd one out: the
-        // widest, yet with little give, since its badge and close slot
-        // can't compress. Without priority the strip's HStack would size
-        // it ahead of longer-titled fitted pills, from an equal share of
-        // the bar that on a busy bar is under the width it was dealt.
-        // Priority has the HStack size it first, from everything the
-        // others can spare.
-        .layoutPriority(selected && prefs.fitTabsToTitles && width != nil ? 1 : 0)
+        return TabPill(tab: tab,
+                       index: (state.tabs.firstIndex { $0.id == tab.id } ?? 0) + 1,
+                       isSelected: selected,
+                       onSelect: { state.select(tab.id) },
+                       onClose: { state.closeTab(tab) },
+                       onBeginRename: { state.beginRename(tab) })
+            // The selection is one shape drawn by the list, under the card
+            // reported here.
+            .anchorPreference(key: TabSelectionFrameKey.self, value: .bounds) { selected ? $0 : nil }
     }
 
     /// Liquid Drop's selection, laid under a strip of pills.
@@ -742,7 +299,7 @@ struct TabBar: View {
             if let anchor {
                 TabDropSelection(target: geo[anchor], tint: selectionColor,
                                  light: prefs.lightGlass,
-                                 sidebar: orientation == .vertical)
+                                 sidebar: true)
             }
         }
     }
@@ -862,38 +419,6 @@ struct TabBar: View {
     private static var selectionBleedX: CGFloat { Theme.ui(12) }
     private static var selectionBleedTop: CGFloat { Theme.ui(8) }
 
-    private var shortcutHint: some View {
-        ShortcutHintButton()
-    }
-
-    /// The top-right controls. The action icons (auto-hide in vertical,
-    /// bell, search, ⌘K) live together in ONE unified dark Liquid Glass
-    /// bar with a hairline border — the macOS 26 grouped-toolbar look.
-    private var fusedToolbarCluster: some View {
-        // One gap everywhere, so the update pill, the layout switcher and
-        // the action bar read as one evenly-set row.
-        HStack(spacing: Theme.ui(5)) {
-            UpdateIndicatorButton(compact: compactPills)
-            if prefs.showLayoutSwitcher { LayoutModeSwitcher() }
-            actionBar
-        }
-    }
-
-    /// Unified action bar: bare icon buttons on a single glass surface.
-    private var actionBar: some View {
-        HStack(spacing: Theme.ui(2)) {
-            if orientation == .vertical {
-                AutoHideToggleButton(bare: true)
-            }
-            AgentToolbarPill(bare: true)
-            NotificationBell(bare: true)
-            SearchHintButton(bare: true)
-            ShortcutHintButton(bare: true, compact: orientation == .vertical || compactPills)
-        }
-        .padding(.horizontal, Theme.ui(5))
-        .frame(height: TabBar.heavyPillHeight)
-        .modifier(ActionBarGlass())
-    }
 }
 
 
@@ -1167,70 +692,7 @@ private struct NotificationBell: View {
     }
 }
 
-/// Toolbar pill that appears ONLY when an update is waiting (or is
-/// being installed). A neutral Liquid Glass capsule with an accent
-/// download glyph and a softly pulsing accent ring — glanceable without
-/// nagging. Click → confirm + install & relaunch.
-/// Reports the horizontal tab bar's width up to `TabBar` so it can collapse
-/// the labelled toolbar pills when the window gets narrow.
-private struct TabBarWidthKey: PreferenceKey {
-    static let defaultValue: CGFloat = 0
-    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
-        value = max(value, nextValue())
-    }
-}
-
-/// Measured width of the horizontal bar's toolbar cluster — feeds the
-/// mini-pill breakpoint. Reverts to 0 while the cluster is collapsed.
-private struct ToolbarClusterWidthKey: PreferenceKey {
-    static let defaultValue: CGFloat = 0
-    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
-        value = max(value, nextValue())
-    }
-}
-
-/// Measured width of the tucked bar's trailing slot — 0 unless an
-/// update pill is showing. Feeds the same width deal as the cluster.
-private struct TuckedTrailingWidthKey: PreferenceKey {
-    static let defaultValue: CGFloat = 0
-    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
-        value = max(value, nextValue())
-    }
-}
-
-/// Trailing chevron pill on the horizontal bar: tucks the toolbar
-/// cluster (layout switcher, bell / search / ⌘K) out of
-/// the bar and brings it back, freeing the row for tab pills. The
-/// vertical sidebar never shows it — its cluster lives in the bottom
-/// plate and doesn't crowd the tabs.
-private struct ToolbarCollapseButton: View {
-    @EnvironmentObject var prefs: Preferences
-    @State private var hovering = false
-
-    var body: some View {
-        Button {
-            withAnimation(Theme.Spring.crisp) { prefs.toolbarCollapsed.toggle() }
-        } label: {
-            Image(systemName: "chevron.right")
-                .font(.system(size: Theme.ui(11), weight: .semibold))
-                .foregroundStyle(hovering ? Theme.textPrimary : Theme.textSecondary)
-                .rotationEffect(.degrees(prefs.toolbarCollapsed ? 180 : 0))
-                // Equal sides turn the glass capsule into a full circle.
-                .frame(width: TabBar.toolbarPillHeight,
-                       height: TabBar.toolbarPillHeight)
-                .glassPill()
-                .contentShape(Circle())
-        }
-        .buttonStyle(.plain)
-        .help(prefs.toolbarCollapsed ? "Show toolbar" : "Hide toolbar")
-        .onHover { hovering = $0 }
-        .scaleEffect(hovering ? 1.12 : 1.0)
-        .animation(Theme.Spring.snappy, value: hovering)
-        .animation(Theme.Spring.crisp, value: prefs.toolbarCollapsed)
-    }
-}
-
-private struct UpdateIndicatorButton: View {
+struct UpdateIndicatorButton: View {
     @EnvironmentObject var updates: UpdateChecker
     @Environment(\.controlActiveState) private var controlActive
     @State private var hovering = false

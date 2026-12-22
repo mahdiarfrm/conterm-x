@@ -1303,6 +1303,14 @@ final class AppState: ObservableObject {
     }
 
     /// Split the active pane in the selected tab.
+    /// Puts a tab where another one is, the rest making room.
+    func moveTab(_ id: UUID, to target: UUID) {
+        guard let from = tabs.firstIndex(where: { $0.id == id }),
+              let to = tabs.firstIndex(where: { $0.id == target }), from != to else { return }
+        tabs.move(fromOffsets: [from], toOffset: to > from ? to + 1 : to)
+        CxServer.layoutChanged()
+    }
+
     func splitSelected(direction axis: SplitAxis) {
         guard let tab = selectedTab else { return }
         tab.paneTree.split(axis: axis)

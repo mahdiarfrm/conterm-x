@@ -1,0 +1,438 @@
+import SwiftUI
+
+/// The top row in the horizontal layout: the session, a bubble per tab, and
+/// the window's few actions.
+struct GlassTabBar: View {
+    @EnvironmentObject var state: AppState
+    @EnvironmentObject var prefs: Preferences
+    @EnvironmentObject var tabGroups: TabGroupStore
+    @ObservedObject private var updates = UpdateChecker.shared
+    @State private var fullScreen = false
+
+    /// Bubbles are centred on the traffic lights.
+    private static let lightsCentre: CGFloat = 25
+    static var topInset: CGFloat { max(4, lightsCentre - Glass.bar / 2) }
+
+    var body: some View {
+        GlassGroup {
+            HStack(spacing: Glass.gap) {
+                SessionBubble()
+                // What is left between the two ends, measured, so tabs never
+                // push the window wider.
+                GeometryReader { p in
+                    HStack(spacing: Glass.gap) {
+                        tabs(room: p.size.width - Glass.bar - Glass.gap)
+                        GlassButton(symbol: "plus", help: "New Tab (⌘T)") { state.addTab() }
+                            .glassBubble()
+                    }
+                }
+                if updates.wantsAttention { UpdateIndicatorButton(compact: true) }
+                BarActions()
+            }
+        }
+        .padding(.leading, fullScreen ? Glass.gap : 80)
+        .padding(.trailing, Glass.gap)
+        .frame(height: Glass.bar)
+        .padding(.top, Self.topInset)
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didEnterFullScreenNotification)) { if isOurs($0) { fullScreen = true } }
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.willExitFullScreenNotification)) { if isOurs($0) { fullScreen = false } }
+    }
+
+    private func isOurs(_ n: Notification) -> Bool {
+        (NSApp.delegate as? AppDelegate)?.windows.first { $0.state === state }?.window === n.object as? NSWindow
+    }
+
+    // MARK: Tabs
+
+    /// Loose tabs, then each group behind its name.
+    private var ordered: [(group: TabGroup?, tabs: [Tab])] {
+        [(nil, state.tabs.filter { tabGroups.group(id: $0.groupID) == nil })]
+            + tabGroups.groups.map { g in (g, state.tabs.filter { $0.groupID == g.id }) }.filter { !$0.1.isEmpty }
+    }
+
+    private func tabs(room: CGFloat) -> some View {
+        let rows = ordered
+        let all = rows.flatMap(\.tabs)
+        let names = rows.compactMap(\.group).reduce(0) { $0 + GroupBubble.width($1.name) + Glass.gap }
+        let widths = TabWidths.fit(ideal: all.map { TabBubble.idealWidth($0) }, room: room - names, gap: Glass.gap,
+                                   style: prefs.tabNumbersOnly ? .numbers : prefs.fitTabsToTitles ? .titles : .equal)
+        let width = Dictionary(uniqueKeysWithValues: zip(all.map(\.id), widths))
+        let total = widths.reduce(names) { $0 + $1 + Glass.gap } - Glass.gap
+        return ScrollViewReader { scroll in
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: Glass.gap) {
+                    ForEach(rows, id: \.group?.id) { row in
+                        if let g = row.group { GroupBubble(group: g, tabs: row.tabs) { drop($0, into: g) } }
+                        ForEach(row.tabs) { tab in
+                            TabBubble(tab: tab, width: width[tab.id] ?? TabWidths.least,
+                                      tint: row.group.map { TabGroup.color(forKey: $0.colorKey) })
+                                .modifier(TabDropTarget(accent: .primary.opacity(0.5), corner: Glass.bar / 2) { drop($0, on: tab) })
+                                .id(tab.id)
+                        }
+                    }
+                }
+            }
+            .scrollDisabled(total <= room)
+            .scrollClipDisabled(total <= room)
+            .onChange(of: state.selectedID) { _, id in
+                if let id { withAnimation(Theme.Spring.snappy) { scroll.scrollTo(id) } }
+            }
+        }
+        // No wider than the tabs, so the + sits right after the last one.
+        .frame(width: max(0, min(total, room)))
+        .background(WindowDragBlocker())
+        .animation(Theme.Spring.snappy, value: state.tabs.map(\.id))
+        .animation(Theme.Spring.snappy, value: state.tabs.map(\.groupID))
+        .animation(Theme.Spring.snappy, value: state.selectedID)
+    }
+
+    /// Onto a tab: takes its place, and joins its group or leaves its own.
+    private func drop(_ id: UUID, on target: Tab) {
+        guard id != target.id, let tab = state.tabs.first(where: { $0.id == id }) else { return }
+        withAnimation(Theme.Spring.snappy) {
+            if tab.groupID != target.groupID { tabGroups.assign(tab, to: target.groupID) }
+            state.moveTab(id, to: target.id)
+        }
+    }
+
+    private func drop(_ id: UUID, into group: TabGroup) {
+        guard let tab = state.tabs.first(where: { $0.id == id }) else { return }
+        withAnimation(Theme.Spring.snappy) { tabGroups.assign(tab, to: group.id) }
+    }
+}
+
+/// How wide each tab is.
+enum TabWidths {
+    enum Style { case equal, titles, numbers }
+    /// Room for a mark and a number.
+    static var least: CGFloat { Theme.ui(46) }
+    static var most: CGFloat { Theme.ui(230) }
+
+    /// Equal shares, or each to its title with only the longest cut back.
+    /// When even the least doesn't fit the row scrolls.
+    static func fit(ideal: [CGFloat], room: CGFloat, gap: CGFloat, style: Style) -> [CGFloat] {
+        guard !ideal.isEmpty else { return [] }
+        let free = room - gap * CGFloat(ideal.count - 1)
+        switch style {
+        case .numbers: return ideal.map { _ in least }
+        case .equal:
+            let share = (free / CGFloat(ideal.count)).rounded(.down)
+            return ideal.map { _ in min(max(share, least), most) }
+        case .titles:
+            let want = ideal.map { min(max($0, least), most) }
+            guard want.reduce(0, +) > free else { return want }
+            // Fill from the shortest up; whoever is longer shares the rest.
+            var left = free, cap = most
+            for (i, w) in want.sorted().enumerated() {
+                cap = left / CGFloat(want.count - i)
+                if w > cap { break }
+                left -= w
+            }
+            return want.map { max(min($0, cap.rounded(.down)), least) }
+        }
+    }
+}
+
+/// One tab.
+struct TabBubble: View {
+    @ObservedObject var tab: Tab
+    let width: CGFloat
+    var tint: Color?
+    @EnvironmentObject var state: AppState
+    @EnvironmentObject var tabGroups: TabGroupStore
+    @Environment(\.accessibilityReduceMotion) private var still
+    @State private var hovering = false
+
+    private var selected: Bool { state.selectedID == tab.id }
+    private var number: Int { (state.tabs.firstIndex { $0.id == tab.id } ?? 0) + 1 }
+    private var narrow: Bool { width < Theme.ui(58) }
+    /// Too tight to spend on the shortcut: the name gets the room, and the X
+    /// lies over its end under the pointer.
+    private var tight: Bool { width < Theme.ui(120) }
+    private static var side: CGFloat { Theme.ui(12) }
+    private static var trailing: CGFloat { Theme.ui(26) }
+
+    static func idealWidth(_ tab: Tab) -> CGFloat {
+        let n = TabName(tab)
+        let font = NSFont.systemFont(ofSize: Theme.ui(12.5), weight: .semibold)
+        let text = [n.main, n.detail].filter { !$0.isEmpty }.joined(separator: " ")
+        return ceil((text as NSString).size(withAttributes: [.font: font]).width) + side + trailing + Theme.ui(24)
+    }
+
+    var body: some View {
+        HStack(spacing: Theme.ui(7)) {
+            TabMark(tab: tab)
+            if narrow {
+                Text("\(number)").monospacedDigit()
+            } else {
+                PaneNamed(tab: tab, tree: tab.paneTree, selected: selected)
+                Spacer(minLength: 0)
+            }
+        }
+        .font(.system(size: Theme.ui(12.5), weight: selected ? .semibold : .medium))
+        .foregroundStyle(selected ? .primary : .secondary)
+        .padding(.leading, narrow ? 0 : Self.side)
+        .padding(.trailing, narrow ? 0 : tight && !hovering ? Self.side : Self.trailing)
+        .frame(width: width, height: Glass.bar)
+        .overlay(alignment: .trailing) { if !narrow { end } }
+        .glassFill(false, hovering: hovering && !selected)
+        .glassBubble(selected ? .selected : tint.map { .tinted($0.opacity(0.5)) } ?? .plain)
+        .overlay(alignment: .bottom) {
+            // A selected tab keeps its group's colour as a line.
+            if selected, let tint { Capsule().fill(tint).frame(width: Theme.ui(16), height: 2).padding(.bottom, 3) }
+        }
+        .contentShape(Capsule())
+        // Selects on the press itself, and starts a drag if it travels.
+        .overlay {
+            ClickCatcher(onSingle: { state.select(tab.id) }, onDouble: {},
+                         trailingZoneWidth: hovering && !narrow ? Self.trailing : 0,
+                         onTrailingClick: { state.closeTab(tab) },
+                         dragPayload: TabDrag.payload(for: tab.id), dragCornerRadius: Glass.bar / 2)
+        }
+        .onHover { hovering = $0 }
+        .animation(still ? nil : Theme.Spring.snappy, value: hovering)
+        .contextMenu {
+            Button("Rename…") { state.beginRename(tab) }
+            Button("Close Tab") { state.closeTab(tab) }
+            Divider()
+            TabGroupMenu(tab: tab)
+        }
+        .help(TabName(tab).full)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(TabName(tab).full + (tab.agentPhase == .attention ? ", an agent needs you" : ""))
+        .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
+        .accessibilityAction { state.select(tab.id) }
+        .accessibilityAction(named: "Close") { state.closeTab(tab) }
+        .transition(still ? .opacity : .scale(scale: 0.8).combined(with: .opacity))
+    }
+
+    /// The shortcut at rest, the way to close it under the pointer.
+    private var end: some View {
+        Group {
+            if hovering {
+                Image(systemName: "xmark").font(.system(size: Theme.ui(9.5), weight: .bold)).foregroundStyle(.secondary)
+            } else if number <= 9, !tight {
+                Text("⌘\(number)").font(.system(size: Theme.ui(10.5), weight: .medium)).foregroundStyle(.tertiary)
+            }
+        }
+        .frame(width: Self.trailing)
+        .padding(.trailing, Theme.ui(3))
+    }
+}
+
+/// What a tab is called: its own name if it was given one, else where it is.
+@MainActor
+struct TabName {
+    let main: String
+    let detail: String
+    let full: String
+
+    init(_ tab: Tab) {
+        let pane = tab.paneTree.activePane, n = tab.paneTree.root.leaves().count
+        let host = pane?.remoteHost.flatMap { $0.isEmpty ? nil : $0 }
+        let path = pane?.cwd.map { ($0 as NSString).abbreviatingWithTildeInPath }
+        let place = host ?? path.map { $0 == "~" ? $0 : ($0 as NSString).lastPathComponent }
+        let named = tab.customTitle && !tab.title.isEmpty
+        main = named ? tab.title : place ?? tab.title
+        detail = named ? place ?? "" : n > 1 ? "\(n) panes" : ""
+        full = [named ? tab.title : nil, host, path].compactMap { $0 }.joined(separator: " · ")
+    }
+}
+
+/// The name, following the active pane as it moves about.
+private struct PaneNamed: View {
+    @ObservedObject var tab: Tab
+    @ObservedObject var tree: PaneTree
+    let selected: Bool
+
+    var body: some View {
+        if let pane = tree.activePane { Label(tab: tab, pane: pane, selected: selected) } else { Text(tab.title) }
+    }
+
+    private struct Label: View {
+        @ObservedObject var tab: Tab
+        @ObservedObject var pane: Pane
+        let selected: Bool
+
+        var body: some View {
+            let n = TabName(tab)
+            HStack(spacing: Theme.ui(5)) {
+                Text(n.main).layoutPriority(1)
+                if !n.detail.isEmpty { Text(n.detail).fontWeight(.regular).foregroundStyle(.secondary) }
+            }
+            .lineLimit(1)
+        }
+    }
+}
+
+/// What an agent in the tab is up to; nothing when there is nothing to say.
+private struct TabMark: View {
+    @ObservedObject var tab: Tab
+    @Environment(\.accessibilityReduceMotion) private var still
+    @Environment(\.controlActiveState) private var active
+    @EnvironmentObject var prefs: Preferences
+
+    var body: some View {
+        switch tab.agentPhase {
+        case .attention:
+            Group {
+                if prefs.blinkOnAttention, !still, active == .key {
+                    AttentionPulse(layers: [.init(shape: .circle, color: .systemOrange, opacity: 0.45...1,
+                                                  glowOpacity: 0...0, glowRadius: 0...0)], period: 1.8)
+                } else { Circle().fill(.orange) }
+            }
+            .frame(width: Theme.ui(8), height: Theme.ui(8))
+        case .working:
+            WorkingArc().frame(width: Theme.ui(11), height: Theme.ui(11))
+        default: EmptyView()
+        }
+    }
+}
+
+/// A turning arc, moved by the render server.
+struct WorkingArc: NSViewRepresentable {
+    @Environment(\.accessibilityReduceMotion) private var still
+
+    func makeNSView(context: Context) -> Arc { Arc() }
+    func updateNSView(_ v: Arc, context: Context) { v.turning = !still }
+
+    final class Arc: NSView {
+        var turning = true { didSet { if turning != oldValue { spin() } } }
+        private let arc = CAShapeLayer()
+
+        override init(frame: NSRect) {
+            super.init(frame: frame)
+            wantsLayer = true
+            arc.fillColor = nil
+            arc.lineWidth = 1.6
+            arc.lineCap = .round
+            layer?.addSublayer(arc)
+        }
+        required init?(coder: NSCoder) { nil }
+
+        override func hitTest(_ point: NSPoint) -> NSView? { nil }
+        override func layout() {
+            super.layout()
+            arc.frame = bounds
+            arc.path = CGPath(ellipseIn: bounds.insetBy(dx: 1, dy: 1), transform: nil)
+            arc.strokeEnd = 0.7
+            colour()
+        }
+        override func viewDidChangeEffectiveAppearance() { super.viewDidChangeEffectiveAppearance(); colour() }
+        override func viewDidMoveToWindow() { super.viewDidMoveToWindow(); spin() }
+
+        private func colour() {
+            effectiveAppearance.performAsCurrentDrawingAppearance { arc.strokeColor = NSColor.secondaryLabelColor.cgColor }
+        }
+        private func spin() {
+            arc.removeAllAnimations()
+            guard turning, window != nil else { return }
+            let a = CABasicAnimation(keyPath: "transform.rotation.z")
+            a.fromValue = 0; a.toValue = -2 * Double.pi; a.duration = 1.1; a.repeatCount = .infinity
+            // A small arc doesn't need every frame of a 120 Hz screen.
+            a.preferredFrameRateRange = .init(minimum: 15, maximum: 30, preferred: 30)
+            arc.add(a, forKey: "turn")
+        }
+    }
+}
+
+/// A group's name, ahead of its tabs.
+private struct GroupBubble: View {
+    let group: TabGroup
+    let tabs: [Tab]
+    let onDrop: @MainActor (UUID) -> Void
+    @EnvironmentObject var state: AppState
+    @EnvironmentObject var tabGroups: TabGroupStore
+
+    private static var font: NSFont { .systemFont(ofSize: Theme.ui(12), weight: .semibold) }
+    static func width(_ name: String) -> CGFloat {
+        min(ceil((name as NSString).size(withAttributes: [.font: font]).width), Theme.ui(120)) + Theme.ui(24)
+    }
+
+    var body: some View {
+        Button { state.beginRenameGroup(group.id) } label: {
+            Text(group.name)
+                .font(Font(Self.font))
+                .lineLimit(1)
+                .padding(.horizontal, Theme.ui(12))
+                .frame(width: Self.width(group.name), height: Glass.bar)
+                .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .glassBubble(.tinted(TabGroup.color(forKey: group.colorKey)))
+        .help("Rename or recolour the group")
+        .contextMenu {
+            Button("Rename / Color…") { state.beginRenameGroup(group.id) }
+            Button("Ungroup Tabs") { for t in tabs { tabGroups.assign(t, to: nil) } }
+        }
+        .modifier(TabDropTarget(accent: .primary.opacity(0.5), corner: Glass.bar / 2, onTab: onDrop))
+    }
+}
+
+/// The session this window shows, and the way to the others.
+private struct SessionBubble: View {
+    @EnvironmentObject var state: AppState
+    @State private var hovering = false
+
+    var body: some View {
+        Button {
+            withAnimation(Theme.Spring.soft) {
+                state.paletteMode = .sessions
+                state.paletteOpen = true
+            }
+            NSApp.keyWindow?.makeFirstResponder(nil)
+        } label: {
+            HStack(spacing: Theme.ui(6)) {
+                Image(systemName: "macwindow.on.rectangle").font(.system(size: Theme.ui(12.5), weight: .medium))
+                if let name = state.sessionLabel {
+                    Text(name).font(.system(size: Theme.ui(12.5), weight: .semibold)).lineLimit(1)
+                        .frame(maxWidth: Theme.ui(140)).fixedSize()
+                }
+            }
+            .padding(.horizontal, state.sessionLabel == nil ? 0 : Theme.ui(12))
+            .frame(minWidth: Glass.bar)
+            .frame(height: Glass.bar)
+            .glassFill(false, hovering: hovering)
+            .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .glassBubble()
+        .onHover { hovering = $0 }
+        .help("Sessions")
+        .accessibilityLabel(state.sessionLabel.map { "Session \($0)" } ?? "Sessions")
+        .contextMenu {
+            Button("Rename Session…") { state.beginRenameSession() }
+            Button("Detach Session") { (NSApp.delegate as? AppDelegate)?.detachSession(nil) }
+        }
+    }
+}
+
+/// Agents, notifications and the palette, in one bubble.
+private struct BarActions: View {
+    @EnvironmentObject var state: AppState
+    @EnvironmentObject var notifications: NotificationStore
+    @ObservedObject private var agents = AgentCenter.shared
+
+    var body: some View {
+        HStack(spacing: 0) {
+            if agents.runningCount > 0 {
+                GlassButton(symbol: "sparkles", help: "Agents", count: agents.runningCount) {
+                    if state.agentCenterOpen { state.toggleAgentCenter(); return }
+                    state.openAgentCenter(tab: .live)
+                    NSApp.keyWindow?.makeFirstResponder(nil)
+                }
+            }
+            GlassButton(symbol: notifications.unreadCount > 0 ? "bell.badge" : "bell", help: "Notifications",
+                        count: min(notifications.unreadCount, 99)) {
+                withAnimation(Theme.Spring.snappy) { state.notificationsOpen.toggle() }
+                NSApp.keyWindow?.makeFirstResponder(nil)
+            }
+            GlassButton(symbol: "magnifyingglass", help: "Commands (⌘K)") {
+                state.togglePalette()
+                NSApp.keyWindow?.makeFirstResponder(nil)
+            }
+        }
+        .glassBubble()
+        .animation(Theme.Spring.snappy, value: agents.runningCount > 0)
+    }
+}

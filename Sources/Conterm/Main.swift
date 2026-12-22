@@ -212,6 +212,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
             state.paletteMode = .sessions
         case "rename-session": state.beginRenameSession()
         case "window":    openNewWindow()
+        case "group":
+            if let tab = state.selectedTab {
+                let g = tabGroups.create()
+                tabGroups.assign(tab, to: g.id)
+            }
         case "tab":       state.addTab()
         case "split":     state.splitSelected(direction: .horizontal)
         case "session":

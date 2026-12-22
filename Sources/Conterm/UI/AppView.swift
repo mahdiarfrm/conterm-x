@@ -145,13 +145,14 @@ struct AppView: View {
     /// floor or nothing reads through the cells.
     private var classicBlurBackdrop: some View {
         let seeThroughPanes = !prefs.opaquePanes
-        return GlassBackground(material: seeThroughPanes ? .hudWindow
+        // The HUD plate is a mid grey in light mode, whatever is behind it.
+        return GlassBackground(material: seeThroughPanes && !prefs.lightGlass ? .hudWindow
                                                          : .underWindowBackground,
                         forcedAppearance: prefs.lightGlass ? .aqua : .darkAqua)
             .overlay(
                 (prefs.lightGlass
                     ? Theme.backdropLight
-                        .opacity((seeThroughPanes ? 0.04 : 0.10) + 0.35 * prefs.glassiness)
+                        .opacity(0.30 + 0.35 * prefs.glassiness)
                     : Color(red: 0.05, green: 0.06, blue: 0.09)
                         .opacity((seeThroughPanes ? 0.06 : 0.20) + 0.40 * prefs.glassiness))
             )
@@ -196,7 +197,7 @@ struct AppView: View {
             // in agents mode. Conditionally mounting AgentSidebar here
             // doesn't shift `paneArea`'s index — it lives in the VStack.
             ZStack {
-                TabBar(orientation: .vertical)
+                TabBar()
                     .opacity(showVerticalSidebar ? 1 : 0)
                     .allowsHitTesting(showVerticalSidebar)
                 if isAgents { AgentSidebar() }
@@ -205,9 +206,7 @@ struct AppView: View {
             .clipped()
 
             VStack(spacing: 0) {
-                TabBar(orientation: .horizontal)
-                    .padding(.top, hideTabBar ? 0 : 6)
-                    .padding(.leading, hideTabBar ? 0 : 78)
+                GlassTabBar()
                     .gesture(
                         TapGesture(count: 2).onEnded { _ in
                             NSApp.keyWindow?.performZoom(nil)
@@ -331,7 +330,7 @@ struct AppView: View {
                 // margins, so the drop hugs it; +8 covers the trailing
                 // resize handle. Only the rows fade and slide — the
                 // surface's motion is the drop's own.
-                TabBar(orientation: .vertical, revealed: sidebarRevealed,
+                TabBar(revealed: sidebarRevealed,
                        floatingPanel: true)
                     .frame(width: prefs.sidebarWidth + 8)
                     .frame(maxHeight: .infinity)
