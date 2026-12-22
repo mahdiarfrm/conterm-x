@@ -33,7 +33,7 @@ import Testing
     @Test func everythingWorksOnTheOtherMachine() throws {
         let t = try Pair()
         try FileManager.default.createDirectory(atPath: t.there.dir.path + "/proj", withIntermediateDirectories: true)
-        let p = try t.cx("new", "far", "--cwd", "~/proj", "-e", "GHOSTTY_RESOURCES_DIR=\(Harness.resources)").out
+        let p = try t.cx("new", "far", "--cwd", "~/proj", "-e", "SHELL=/bin/zsh", "-e", "GHOSTTY_RESOURCES_DIR=\(Harness.resources)").out
         #expect(try t.there.call(.init(op: .list)).panes?.map(\.id) == [p])
         #expect(try t.here.call(.init(op: .list)).panes?.isEmpty == true)
         let r = try t.cx("run", p, "pwd; echo $HOME; false")

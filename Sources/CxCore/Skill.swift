@@ -85,7 +85,7 @@ public enum CxSkill {
     ## Run commands in a pane
 
     ```sh
-    cx run $P 'npm test' --timeout 600     # prints the output, exits with its status
+    cx run $P 'npm test' --timeout 600     # prints the output, exits with its status (125: ended, status unknown)
     ```
 
     `run` needs a pane at its prompt and refuses a busy one. For a program that

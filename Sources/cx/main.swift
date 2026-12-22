@@ -25,7 +25,8 @@ Start
 
 Drive
   run <pane> <command>            run a command, print its output, exit with
-                                  its status (--timeout S)
+                                  its status, or 125 if the shell can't tell
+                                  (--timeout S)
   send <pane> <text> [--enter]    type text
   key <pane> <key>...             press keys: enter tab esc space backspace
                                   up down left right ctrl-c ctrl-d ...
@@ -468,7 +469,11 @@ do {
         r.text = c
         let reply = try ask(r, timeout: a.number("--timeout"))
         if json { try printJSON(reply) } else if let t = reply.text, !t.isEmpty { print(t) }
-        exit(reply.exitCode ?? 0)
+        // Not 0: whoever asked would take it for success.
+        guard let code = reply.exitCode else {
+            fail("the command has ended, but this shell doesn't report output or status; zsh, fish and bash 4 or later do", 125)
+        }
+        exit(code)
     case "send":
         let a = parse(["--enter"])
         var r = Cx.Request(op: .send, id: try resolve(a.word(0)))

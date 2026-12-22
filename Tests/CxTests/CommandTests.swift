@@ -25,7 +25,8 @@ import Testing
         let h = try Harness()
         do { _ = try h.attach("plain-sh") }
         let r = try h.cx(["run", "plain-sh", "sleep 0.4; touch done"])
-        #expect(r.code == 0)
+        // Ended, with nobody to say how: not to be taken for success.
+        #expect(r.code == 125)
         #expect(FileManager.default.fileExists(atPath: h.dir.path + "/done"))
     }
 
