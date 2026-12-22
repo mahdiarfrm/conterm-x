@@ -6,7 +6,7 @@ import SwiftUI
 
 /// Loads the theme catalog, bundled libghostty themes
 /// (`Conterm.app/Contents/Resources/ghostty/themes/`) plus the user's own
-/// (`~/.config/conterm-x/themes`), and parses each file just enough to render a swatch grid in Settings → Appearance.
+/// (`~/.config/conterm-x/themes`), and parses each file just enough to render a swatch grid in Settings ▸ Theme.
 @MainActor
 final class ThemeCatalog: ObservableObject {
     struct Theme: Identifiable, Hashable {
@@ -29,7 +29,7 @@ final class ThemeCatalog: ObservableObject {
 
     /// Init is intentionally cheap — it only reads ONE config line.
     /// Parsing the ~460 bundled theme files is deferred to the first
-    /// time Settings → Appearance asks for them (`ensureLoaded`), and
+    /// time Settings ▸ Theme asks for them (`ensureLoaded`), and
     /// even then it runs OFF the main thread. Doing it in init() blocked
     /// the main thread during `applicationDidFinishLaunching`, freezing
     /// the launch animation (and tripping the OS launch watchdog on

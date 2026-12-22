@@ -1,161 +1,44 @@
 import SwiftUI
 
-/// App-settings rows for the omni search: every palette-reachable
-/// setting, its keywords, and the flip-in-place vs open-Settings
-/// behavior.
+/// Settings in the palette's search, from the same table Settings itself is
+/// built on (`SettingsEntry`).
 extension CommandPalette {
-    /// One settings row: static match fields plus a builder that reads
-    /// live state (On/Off, the current mode) only when the row matches.
-    struct SettingsItem {
-        let title: String
-        let kw: String
-        let section: SettingsPanel.Section
-        let make: @MainActor () -> Command
-    }
+    typealias SettingsItem = SettingsEntry
 
-    /// App-settings results for the omni search. Bool prefs flip in
-    /// place (the row's subtitle shows the live state and what ↩ does);
-    /// richer controls — theme, accents, sliders, the config file —
-    /// open Settings to their section. `kw` widens what each row
-    /// matches beyond its visible title. The table is built once per
-    /// palette open; a keystroke only filters it and materializes the
-    /// few matching rows.
+    /// An on/off setting flips in place, and its subtitle says what ↩ does;
+    /// everything else opens Settings at its row.
     @MainActor
     func settingsResults(matching ql: String) -> [Command] {
-        if cachedSettingsItems.isEmpty { cachedSettingsItems = settingsItems() }
-        return cachedSettingsItems.filter { item in
-            item.title.lowercased().contains(ql)
-            || item.kw.contains(ql)
-            || item.section.label.lowercased().contains(ql)
-        }.map { $0.make() }
+        if cachedSettingsItems.isEmpty { cachedSettingsItems = SettingsEntry.available }
+        return SettingsEntry.search(ql, in: cachedSettingsItems).map(command)
     }
 
     @MainActor
-    private func settingsItems() -> [SettingsItem] {
-        typealias Sec = SettingsPanel.Section
+    private func command(_ entry: SettingsEntry) -> Command {
         let prefs = self.prefs
-        let state = self.state
-
-        func toggle(_ id: String, _ title: String, _ kw: String,
-                    _ section: Sec, _ icon: String,
-                    _ isOn: @autoclosure @escaping @MainActor () -> Bool,
-                    _ set: @escaping @MainActor (Bool) -> Void) -> SettingsItem {
-            SettingsItem(title: title, kw: kw, section: section, make: {
-                let on = isOn()
-                return Command(
-                    id: "set.\(id)", icon: icon, title: title,
-                    subtitle: "Settings · \(section.label) · \(on ? "On" : "Off") — ↩ turns \(on ? "off" : "on")",
-                    shortcut: "", run: { set(!on) })
-            })
-        }
-        func open(_ id: String, _ title: String, _ kw: String,
-                  _ section: Sec, _ icon: String, note: String? = nil) -> SettingsItem {
-            SettingsItem(title: title, kw: kw, section: section, make: {
-                Command(
-                    id: "set.\(id)", icon: icon, title: title,
-                    subtitle: "Settings · \(section.label)" + (note.map { " · \($0)" } ?? ""),
-                    shortcut: "", run: { [weak state] in
-                        state?.openSettings(section: section.rawValue)
-                    })
-            })
-        }
-        // Window mode is tri-state (glass / blur / solid), so its row
-        // cycles through the modes — every mode stays reachable from the
-        // search, and no mode is silently discarded on a round trip.
-        func windowMode() -> SettingsItem {
-            SettingsItem(title: "Window mode",
-                         kw: "glass blur solid opaque window mode frost flat",
-                         section: .appearance, make: {
-                let mode = prefs.glassMode
-                let all = Preferences.GlassMode.allCases
-                let next = all[(all.firstIndex(of: mode)! + 1) % all.count]
-                return Command(
-                    id: "set.glassMode", icon: "macwindow", title: "Window mode",
-                    subtitle: "Settings · Appearance · \(mode.rawValue.capitalized) — ↩ switches to \(next.rawValue.capitalized)",
-                    shortcut: "", run: { prefs.glassMode = next })
-            })
+        let place = "Settings · \(entry.page.label)"
+        func row(_ subtitle: String, _ run: @escaping () -> Void) -> Command {
+            Command(id: "set.\(entry.id.rawValue)", icon: entry.symbol, title: entry.title,
+                    subtitle: subtitle, shortcut: "", run: run)
         }
 
-        var items: [SettingsItem] = [
-            // Appearance
-            open("theme", "Theme", "colors palette swatch dark light scheme",
-                 .appearance, "paintpalette.fill"),
-            toggle("themeFromConfig", "Use theme from terminal config",
-                   "colors palette ghostty source defer", .appearance, "paintpalette",
-                   prefs.themeFromConfig) { prefs.themeFromConfig = $0 },
-            prefs.followSystemAppearance
-                ? open("lightGlass", "Light glass", "appearance white tint mode bright",
-                       .appearance, "sun.max", note: "Follows macOS")
-                : toggle("lightGlass", "Light glass", "appearance white tint mode bright",
-                         .appearance, "sun.max", prefs.lightGlass) { prefs.lightGlass = $0 },
-            windowMode(),
-            open("glassiness", "Glass frost", "blur frost transparency clear",
-                 .appearance, "drop"),
-            open("backgroundBlur", "Background blur", "desktop blur radius wallpaper",
-                 .appearance, "drop.circle"),
-            open("accent", "Accent color", "action cluster tint new tab plus",
-                 .appearance, "paintbrush"),
-            // Tabs
-            open("tabLayout", "Tab layout", "horizontal vertical sidebar agents orientation",
-                 .tabs, "rectangle.lefthalf.inset.filled"),
-            toggle("autoHideSidebar", "Auto-hide sidebar",
-                   "vertical collapse edge reveal", .tabs, "sidebar.left",
-                   prefs.autoHideSidebar) { prefs.autoHideSidebar = $0 },
-            // Panes
-            toggle("opaquePanes", "Solid panes",
-                   "opaque backing translucent tile glass", .panes, "rectangle.split.2x1.fill",
-                   prefs.opaquePanes) { prefs.opaquePanes = $0 },
-            toggle("showPaneTitleBar", "Pane title bar",
-                   "directory name header dir chip", .panes, "macwindow.badge.plus",
-                   prefs.showPaneTitleBar) { prefs.showPaneTitleBar = $0 },
-            toggle("commandAlerts", "Command alerts",
-                   "osc 133 result badge notification finished", .panes, "bell.badge",
-                   prefs.commandAlerts) { prefs.commandAlerts = $0 },
-            toggle("lowPowerRendering", "Low power rendering",
-                   "vsync battery performance idle", .panes, "bolt.badge.automatic",
-                   prefs.lowPowerRendering) {
-                       prefs.lowPowerRendering = $0
-                       Ghostty.App.shared?.reloadConfig()
-                   },
-            // Window
-            toggle("rememberWindowState", "Remember window size & position",
-                   "frame restore relaunch", .window, "macwindow",
-                   prefs.rememberWindowState) { prefs.rememberWindowState = $0 },
-            toggle("confirmBeforeQuit", "Confirm before quit",
-                   "cmd q dialog save session", .window, "xmark.shield",
-                   prefs.confirmBeforeQuit) { prefs.confirmBeforeQuit = $0 },
-            // Launch
-            toggle("launchAnimation", "Launch animation",
-                   "splash intro startup", .launch, "sparkles",
-                   prefs.launchAnimationEnabled) { prefs.launchAnimationEnabled = $0 },
-            // Shortcuts / config / about
-            open("shortcuts", "Keyboard shortcuts", "keys bindings hotkeys",
-                 .shortcuts, "keyboard"),
-            toggle("remoteArrowKeys", "Remote arrow keys",
-                   "ssh vim tmux word jump motion csi", .config, "arrow.left.arrow.right",
-                   prefs.remoteArrowKeys) {
-                       prefs.remoteArrowKeys = $0
-                       Ghostty.App.shared?.reloadConfig()
-                   },
-            toggle("useDefaultConfig", "Safe mode",
-                   "ignore config recovery default boot", .config, "shield",
-                   prefs.useDefaultConfig) {
-                       prefs.useDefaultConfig = $0
-                       Ghostty.App.shared?.reloadConfig()
-                   },
-            toggle("diagnosticLogging", "Diagnostic logging",
-                   "debug log clog troubleshoot", .config, "ladybug",
-                   prefs.diagnosticLogging) { prefs.diagnosticLogging = $0 },
-            open("config", "Config file", "ghostty conterm edit reference",
-                 .config, "doc.text"),
-            open("about", "About Conterm X", "version license credits libghostty",
-                 .about, "info.circle"),
-        ]
-        if UpdateChecker.repo != nil {
-            items.append(toggle("autoCheckUpdates", "Check for updates automatically",
-                   "github release new version daily", .launch, "arrow.down.circle",
-                   prefs.autoCheckUpdates) { prefs.autoCheckUpdates = $0 })
+        if entry.id == .lightGlass, prefs.followSystemAppearance {
+            return row("\(place) · Follows macOS") { SettingsWindow.shared.show(at: entry) }
         }
-        return items
+        // Three materials, so ↩ moves to the next one.
+        if entry.id == .glassMode {
+            let all = Preferences.GlassMode.allCases
+            let next = all[(all.firstIndex(of: prefs.glassMode)! + 1) % all.count]
+            return row("\(place) · \(prefs.glassMode.rawValue.capitalized) — ↩ switches to \(next.rawValue.capitalized)") {
+                prefs.glassMode = next
+            }
+        }
+        if let toggle = entry.toggle {
+            let on = prefs[keyPath: toggle]
+            return row("\(place) · \(on ? "On" : "Off") — ↩ turns \(on ? "off" : "on")") {
+                entry.set(!on, in: prefs)
+            }
+        }
+        return row(place) { SettingsWindow.shared.show(at: entry) }
     }
 }

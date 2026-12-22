@@ -69,9 +69,8 @@ struct AppView: View {
                 groupRenameOverlay.windowBound().id("overlay.groupRename").zIndex(13)
                 sessionRenameOverlay.windowBound().id("overlay.sessionRename").zIndex(13)
                 paletteOverlay.windowBound().id("overlay.palette").zIndex(20)
-                settingsOverlay.windowBound().id("overlay.settings").zIndex(21)
                 launchOverlay.windowBound().id("overlay.launch").zIndex(30)
-                // Over the palette and Settings, under the quit prompt and
+                // Over the palette, under the quit prompt and
                 // alerts, which can still be raised while it's up.
                 setupWizardOverlay.windowBound().id("overlay.setup").zIndex(22)
             }
@@ -89,7 +88,6 @@ struct AppView: View {
         // stolen the responder closes or rearranges the view tree.
         .onChange(of: prefs.tabOrientation) { _, _ in state.focusActiveSurface() }
         .onChange(of: state.paletteOpen)    { _, open in if !open { state.focusActiveSurface() } }
-        .onChange(of: state.settingsOpen)   { _, open in if !open { state.focusActiveSurface() } }
         .onChange(of: state.searchOpen)     { _, open in if !open { state.focusActiveSurface() } }
         .onChange(of: state.notificationsOpen) { _, open in if !open { state.focusActiveSurface() } }
         .onChange(of: state.agentCenterOpen) { _, open in if !open { state.focusActiveSurface() } }
@@ -563,13 +561,6 @@ struct AppView: View {
                            onDismiss: { state.cancelRenameSession() }) { target in
             SessionRenameOverlay(target: target)
                 .id(target.id)
-        }
-    }
-
-    private var settingsOverlay: some View {
-        BriefingPresenter(item: state.settingsOpen ? true : nil,
-                          onDismiss: { state.toggleSettings() }) { _ in
-            SettingsPanel()
         }
     }
 

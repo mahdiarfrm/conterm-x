@@ -131,7 +131,7 @@ final class Preferences: ObservableObject {
         let light = !ThemeCatalog.systemIsDark
         if lightGlass != light { lightGlass = light }
     }
-    /// Theme source. OFF (default): the Settings ▸ Appearance picker owns
+    /// Theme source. OFF (default): the Settings ▸ Theme picker owns
     /// the terminal colors (written as a managed block in the conterm
     /// config). ON: defer to the user's own Ghostty config — the picker
     /// is disabled and its managed block is removed, so a hand-tuned

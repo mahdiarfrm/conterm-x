@@ -13,11 +13,6 @@ final class AppState: ObservableObject {
         didSet { syncSurfaceOcclusion() }
     }
     @Published var paletteOpen: Bool = false
-    @Published var settingsOpen: Bool = false
-    /// Section the Settings panel should open to (a `SettingsPanel.Section`
-    /// rawValue), set by the command palette's settings search.
-    /// SettingsPanel reads + clears it on appear / change.
-    @Published var requestedSettingsSection: String?
     @Published var launchOverlayVisible: Bool = false
 
     /// Index of the focused row in the palette (0-based). Updated by the
@@ -120,12 +115,6 @@ final class AppState: ObservableObject {
     }
     /// The run on screen while the welcome is up.
     @Published private(set) var welcomeFlow: WelcomeFlow?
-
-    /// Signed deltas from arrow-key navigation in the settings panel.
-    /// Settings panel observes the value (not just the change) so it
-    /// can move its sidebar selection up/down by the cumulative
-    /// amount since open. Reset each time settings opens.
-    @Published var settingsNavDelta: Int = 0
 
     /// Current palette mode. Controls what the palette renders and how
     /// arrow/enter/esc are interpreted.
@@ -310,7 +299,7 @@ final class AppState: ObservableObject {
             withAnimation(.easeOut(duration: 0.15)) { self?.setupWizardVisible = false }
         }
         welcomeFlow = flow
-        if settingsOpen { toggleSettings() }
+        SettingsWindow.shared.close()
         if paletteOpen { togglePalette() }
         NSApp.keyWindow?.makeFirstResponder(nil)
     }
@@ -462,19 +451,8 @@ final class AppState: ObservableObject {
             .compactMap(\.controller)
     }
 
-    func toggleSettings() {
-        withAnimation(Theme.Spring.bouncy) { settingsOpen.toggle() }
-    }
-
-    /// Open Settings, optionally jumping to a specific section (a
-    /// `SettingsPanel.Section` rawValue). Used by the command palette's
-    /// settings results. A no-op-to-reopen if already open — it just
-    /// navigates.
-    func openSettings(section: String? = nil) {
-        requestedSettingsSection = section
-        guard !settingsOpen else { return }
-        withAnimation(Theme.Spring.bouncy) { settingsOpen = true }
-    }
+    /// The palette's Settings command.
+    func toggleSettings() { SettingsWindow.shared.show() }
 
     func toggleAgentCenter() {
         withAnimation(Theme.Spring.bouncy) { agentCenterOpen.toggle() }
@@ -1414,7 +1392,7 @@ final class AppState: ObservableObject {
         // Bail while any focused overlay owns the keyboard, otherwise a
         // stray focus retry yanks first responder back to the terminal
         // and typing lands there instead of the overlay's TextField.
-        if paletteOpen || settingsOpen || searchOpen || setupWizardVisible
+        if paletteOpen || searchOpen || setupWizardVisible
            || renameTarget != nil || renameGroupID != nil || renameSession != nil {
             return
         }

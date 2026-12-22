@@ -2,7 +2,7 @@ import AppKit
 import Foundation
 
 /// Enumerates monospaced font families installed on the system. Used by
-/// Settings → Appearance → Font to populate the family picker.
+/// Settings ▸ Terminal to populate the family picker.
 @MainActor
 final class FontCatalog: ObservableObject {
     @Published private(set) var families: [String] = []
