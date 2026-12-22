@@ -88,8 +88,7 @@ import Foundation
 
     private var expectedAfterShellHistory: [String] {
         ["sessions", "shell_history", "clipboard_history", "agents",
-         "agent_next", "agent_changes", "briefing", "notes", "open_vscode",
-         "fleet_run", "terraform_plan"]
+         "agent_next", "agent_changes", "briefing", "notes", "open_vscode"]
     }
 
     @Test func agentsSplicedAfterSessionsWhenNoShellHistory() {
@@ -97,8 +96,7 @@ import Foundation
                         ["sessions", "notes"]]) { _ in
             #expect(Preferences().paletteCommandOrder
                     == ["sessions", "agents", "agent_next", "agent_changes",
-                        "briefing", "notes", "open_vscode", "fleet_run",
-                        "terraform_plan", "clipboard_history"])
+                        "briefing", "notes", "open_vscode", "clipboard_history"])
         }
     }
 
@@ -107,8 +105,7 @@ import Foundation
                         ["notes", "themes"]]) { _ in
             #expect(Preferences().paletteCommandOrder
                     == ["notes", "themes", "agents", "agent_next",
-                        "agent_changes", "briefing", "open_vscode",
-                        "fleet_run", "terraform_plan", "clipboard_history"])
+                        "agent_changes", "briefing", "open_vscode", "clipboard_history"])
         }
     }
 
@@ -118,7 +115,7 @@ import Foundation
             #expect(Preferences().paletteCommandOrder
                     == ["agents", "agent_next", "agent_changes", "briefing",
                         "sessions", "shell_history", "clipboard_history",
-                        "open_vscode", "fleet_run", "terraform_plan"])
+                        "open_vscode"])
         }
     }
 
@@ -128,31 +125,18 @@ import Foundation
             #expect(Preferences().paletteCommandOrder
                     == ["reveal_finder", "open_cursor", "open_vscode",
                         "agents", "agent_next", "agent_changes", "briefing",
-                        "notes", "fleet_run", "terraform_plan",
-                        "clipboard_history"])
-        }
-    }
-
-    @Test func fleetRunSplicedDirectlyAfterSSH() {
-        withDefaults(["conterm.paletteCommandOrder":
-                        ["sessions", "agents", "ssh_hosts", "notes",
-                        "open_vscode"]]) { _ in
-            #expect(Preferences().paletteCommandOrder
-                    == ["sessions", "agents", "agent_next", "agent_changes",
-                        "briefing", "ssh_hosts", "fleet_run",
-                        "terraform_plan", "notes", "open_vscode",
+                        "notes",
                         "clipboard_history"])
         }
     }
 
     @Test func clipboardSplicedDirectlyAfterShellHistory() {
         withDefaults(["conterm.paletteCommandOrder":
-                        ["agents", "shell_history", "ssh_hosts", "fleet_run",
+                        ["agents", "shell_history", "ssh_hosts",
                         "open_vscode"]]) { _ in
             #expect(Preferences().paletteCommandOrder
                     == ["agents", "agent_next", "agent_changes", "briefing",
-                        "shell_history", "clipboard_history", "ssh_hosts",
-                        "fleet_run", "terraform_plan", "open_vscode"])
+                        "shell_history", "clipboard_history", "ssh_hosts", "open_vscode"])
         }
     }
 
@@ -161,19 +145,7 @@ import Foundation
                         ["agents", "agent_next", "notes"]]) { _ in
             #expect(Preferences().paletteCommandOrder
                     == ["agents", "agent_next", "agent_changes", "briefing",
-                        "notes", "open_vscode", "fleet_run",
-                        "terraform_plan", "clipboard_history"])
-        }
-    }
-
-    @Test func terraformSplicedDirectlyAfterFleetRun() {
-        withDefaults(["conterm.paletteCommandOrder":
-                        ["ssh_hosts", "fleet_run", "agents", "agent_next",
-                        "agent_changes", "briefing", "notes"]]) { _ in
-            #expect(Preferences().paletteCommandOrder
-                    == ["ssh_hosts", "fleet_run", "terraform_plan", "agents",
-                        "agent_next", "agent_changes", "briefing", "notes",
-                        "open_vscode", "clipboard_history"])
+                        "notes", "open_vscode", "clipboard_history"])
         }
     }
 
@@ -195,31 +167,6 @@ import Foundation
     @Test func emptyOrderStaysEmpty() {
         withDefaults([:]) { _ in
             #expect(Preferences().paletteCommandOrder == [])
-        }
-    }
-
-    // MARK: - Widget-rail seed
-
-    @Test func widgetsSeedFromLegacyStatsFlag() {
-        withDefaults([:]) { _ in
-            #expect(Preferences().enabledWidgets == ["systemStats"])
-        }
-        withDefaults(["conterm.showSystemStats": false]) { _ in
-            #expect(Preferences().enabledWidgets == [])
-        }
-    }
-
-    @Test func storedWidgetListBeatsLegacyFlag() {
-        withDefaults(["conterm.enabledWidgets": ["clock"],
-                      "conterm.showSystemStats": true]) { _ in
-            #expect(Preferences().enabledWidgets == ["clock"])
-        }
-    }
-
-    @Test func retiredAgentStatusWidgetStripped() {
-        withDefaults(["conterm.enabledWidgets": ["agentStatus", "clock"]]) { ud in
-            #expect(Preferences().enabledWidgets == ["clock"])
-            #expect(ud.stringArray(forKey: "conterm.enabledWidgets") == ["clock"])
         }
     }
 

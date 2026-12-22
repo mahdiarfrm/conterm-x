@@ -55,25 +55,17 @@ struct AppView: View {
                 // exit on screen.
                 searchOverlay.windowBound().id("overlay.search").zIndex(10)
                 notificationsOverlay.windowBound().id("overlay.notifications").zIndex(11)
-                // Orbit renders inside `content`, at the bottom of this stack, so
-                // this sits above it and the map's "Overview" opens over the mode
-                // rather than behind it.
-                hostOverviewOverlay.windowBound().id("overlay.hostOverview").zIndex(16)
-                ansibleCockpitOverlay.windowBound().id("overlay.ansible").zIndex(13)
                 // Opened from the agent center (14) and the briefing (15),
                 // so it sits above both — a review that appears behind the
                 // thing you clicked reads as nothing having happened.
                 worktreeOverlay.windowBound().id("overlay.worktree").zIndex(17)
-                terraformOverlay.windowBound().id("overlay.terraform").zIndex(13)
                 agentToolsOverlay.windowBound().id("overlay.agentTools").zIndex(13)
                 briefingOverlay.windowBound().id("overlay.briefing").zIndex(15)
                 closePromptOverlay.windowBound().id("overlay.closePrompt").zIndex(25)
                 // Over Settings, which backup and update checks are asked from.
                 dropAlertOverlay.windowBound().id("overlay.alert").zIndex(26)
-                clusterOverviewOverlay.windowBound().id("overlay.cluster").zIndex(13)
                 agentCenterOverlay.windowBound().id("overlay.agentCenter").zIndex(14)
                 renameOverlay.windowBound().id("overlay.rename").zIndex(12)
-                fleetRunOverlay.windowBound().id("overlay.fleet").zIndex(12)
                 groupRenameOverlay.windowBound().id("overlay.groupRename").zIndex(13)
                 paletteOverlay.windowBound().id("overlay.palette").zIndex(20)
                 settingsOverlay.windowBound().id("overlay.settings").zIndex(21)
@@ -85,8 +77,6 @@ struct AppView: View {
             .windowBound()
             .zIndex(10)
         }
-        // Widget popovers, over everything they can be opened beside.
-        .overlayPreferenceValue(DropPopoverKey.self) { DropPopoverLayer(items: $0) }
         // Color scheme follows the Glass tint: light tint → light
         // appearance so the adaptive Theme colors flip to DARK text
         // (legible on the light glass), dark tint → dark appearance
@@ -102,7 +92,6 @@ struct AppView: View {
         .onChange(of: state.searchOpen)     { _, open in if !open { state.focusActiveSurface() } }
         .onChange(of: state.notificationsOpen) { _, open in if !open { state.focusActiveSurface() } }
         .onChange(of: state.agentCenterOpen) { _, open in if !open { state.focusActiveSurface() } }
-        .onChange(of: state.orbitOpen) { _, open in if !open { state.focusActiveSurface() } }
         // Always start collapsed when auto-hide turns on / orientation
         // leaves vertical, so it can't get stuck open.
         .onChange(of: prefs.autoHideSidebar)  { _, _ in sidebarRevealed = false; sidebarDropMounted = false }
@@ -130,7 +119,7 @@ struct AppView: View {
             // Fully opaque window: no desktop read-through anywhere.
             solidBackdrop
         case .blur:
-            // Classic behind-window frosted material; the desktop shows
+            // Standard behind-window frosted material; the desktop shows
             // through the top bar + gaps. Follows-window-active-state
             // flattens it whenever the window isn't key.
             classicBlurBackdrop
@@ -188,22 +177,18 @@ struct AppView: View {
         let mode = prefs.tabOrientation
         let isVertical = mode == .vertical
         let isAgents = mode == .agents
-        // Orbit is its own full-bleed layout mode: entering it collapses the tab
-        // bar AND the sidebar so the canvas fills the whole content region — the
-        // app frame reconfigures into Orbit, it isn't a page laid over the panes.
-        let orbitMode = state.orbitOpen
         // Both vertical-tabs and agents place a left sidebar; the top tab
-        // bar is hidden in either — and in Orbit, everything collapses.
+        // bar is hidden in either.
         let isSidebar = isVertical || isAgents
-        let hideTabBar = isSidebar || orbitMode
+        let hideTabBar = isSidebar
         // Auto-hide (vertical tabs only): the inline sidebar leaves the
         // layout entirely so the terminal gets the full width; it
         // comes back as the floating overlay on left-edge hover.
         let sidebarFloating = isVertical && prefs.autoHideSidebar
-        let showVerticalSidebar = isVertical && !sidebarFloating && !orbitMode
+        let showVerticalSidebar = isVertical && !sidebarFloating
         // The agent sidebar is always shown in agents mode (it's the
         // window's navigator, not a tab list that can be single-hidden).
-        let showSidebarSlot = (showVerticalSidebar || isAgents) && !orbitMode
+        let showSidebarSlot = showVerticalSidebar || isAgents
         return HStack(spacing: 0) {
             // Left sidebar slot: the vertical tab bar (always mounted, per
             // positional identity) with the agent navigator layered over it
@@ -242,24 +227,11 @@ struct AppView: View {
                     // = 10.
                     .padding(.bottom, hideTabBar ? 0 : 2)
 
-                // Orbit is its own full-bleed layout mode: the tab bar and
-                // sidebar collapsed above, so the canvas fills the content edge
-                // to edge — the frame reconfigures into Orbit. Panes stay mounted
-                // beneath, hidden, so their surfaces survive.
-                ZStack {
-                    paneArea.id("paneArea")
-                    if state.orbitOpen {
-                        OrbitOverlay()
-                            .transition(.opacity)
-                            .zIndex(1)
-                    }
-                }
-                .animation(Theme.Spring.soft, value: orbitMode)
+                paneArea.id("paneArea")
             }
         }
         .animation(Theme.Spring.soft, value: sidebarFloating)
         .animation(Theme.Spring.soft, value: prefs.tabOrientation)
-        .animation(Theme.Spring.soft, value: orbitMode)
     }
 
     // MARK: - Floating lights+autohide pill (vertical tabs)
@@ -276,8 +248,8 @@ struct AppView: View {
         // window coordinates, so it stays aligned with the native
         // traffic lights regardless of sidebar width — which the
         // inline (sidebar-interior) version did not survive on
-        // resize. Hidden in Orbit — that mode collapses all sidebars.
-        if isVertical && !state.orbitOpen {
+        // resize.
+        if isVertical {
             ZStack(alignment: .topLeading) {
                 // The capsule's midline sits on the lights' circle-center
                 // row, and its 8pt inner padding starts at the close
@@ -316,7 +288,7 @@ struct AppView: View {
     /// cursor hits the left edge. Only exists in vertical + auto-hide.
     @ViewBuilder
     private var floatingSidebar: some View {
-        if prefs.tabOrientation == .vertical && prefs.autoHideSidebar && !state.orbitOpen {
+        if prefs.tabOrientation == .vertical && prefs.autoHideSidebar {
             ZStack(alignment: .leading) {
                 // Invisible left-edge trigger. Thin so it barely
                 // shadows the terminal's click area.
@@ -363,9 +335,7 @@ struct AppView: View {
                     .frame(width: prefs.sidebarWidth + 8)
                     .frame(maxHeight: .infinity)
                     .modifier(FloatingSidebarSurface(
-                        liquidDrop: prefs.liquidDrop, revealed: sidebarRevealed,
-                        hiddenOffset: -(prefs.sidebarWidth + 40),
-                        drop: floatingSidebarCard, classic: classicFloatingSidebarCard))
+                        revealed: sidebarRevealed, drop: floatingSidebarCard))
                     // The card starts below the lights pill (pill bottom
                     // ≈ 40pt) so the pill is unambiguously the window's,
                     // never straddling the card's corner curve.
@@ -415,76 +385,13 @@ struct AppView: View {
                     .padding(.trailing, -insets.trailing)
             }
         } else {
-            OverlayPanelBackground(cornerRadius: 40)
+            OverlayPanelBackground()
                 .clipShape(RoundedRectangle(cornerRadius: 40, style: .continuous))
                 .overlay(RoundedRectangle(cornerRadius: 40, style: .continuous)
                     .strokeBorder(Theme.strokeStrong, lineWidth: 1))
                 .shadow(color: .black.opacity(0.5), radius: 28, x: 8, y: 0)
                 .opacity(sidebarRevealed ? 1 : 0)
         }
-    }
-
-    /// Classic interface style. The sliding panel's material: a sheet of glass lit from the
-    /// top-leading corner it emerges from. A sheen falls diagonally away
-    /// from that corner, the base sinks into shade toward the bottom
-    /// (where the pinned console docks), and the rim highlight follows
-    /// the same light — brightest around the lit corner, gone before the
-    /// trailing edge. Without the ramps the card reads as a flat slab.
-    private var classicFloatingSidebarCard: some View {
-        OverlayPanelBackground(cornerRadius: 40)
-        // plusLighter only ever brightens — effectively invisible on the
-        // light material, which needs no lift.
-        .overlay {
-            LinearGradient(
-                stops: [
-                    .init(color: .white.opacity(0.08), location: 0),
-                    .init(color: .white.opacity(0.03), location: 0.30),
-                    .init(color: .clear, location: 0.62),
-                ],
-                startPoint: .topLeading, endPoint: .bottom)
-            .blendMode(.plusLighter)
-        }
-        .overlay(
-            LinearGradient(
-                colors: [.clear,
-                         .black.opacity(prefs.lightGlass ? 0.05 : 0.16)],
-                startPoint: .center, endPoint: .bottom)
-        )
-        // Aurora: two large, static pools of the chrome's iridescent hues
-        // — cyan where the light enters, violet in the shade — so the
-        // panel reads as glass holding light, not a neutral slab. Static
-        // gradients render once; no per-frame cost.
-        .overlay {
-            RadialGradient(
-                colors: [Color(red: 0.55, green: 0.85, blue: 1.0)
-                            .opacity(prefs.lightGlass ? 0.08 : 0.17), .clear],
-                center: UnitPoint(x: 0.12, y: 0.04),
-                startRadius: 0, endRadius: 340)
-            .blendMode(.plusLighter)
-        }
-        .overlay {
-            RadialGradient(
-                colors: [Color(red: 0.72, green: 0.58, blue: 1.0)
-                            .opacity(prefs.lightGlass ? 0.06 : 0.13), .clear],
-                center: UnitPoint(x: 0.92, y: 0.96),
-                startRadius: 0, endRadius: 400)
-            .blendMode(.plusLighter)
-        }
-        .clipShape(RoundedRectangle(cornerRadius: 40, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 40, style: .continuous)
-                .strokeBorder(Theme.strokeStrong, lineWidth: 1)
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 40, style: .continuous)
-                .stroke(LinearGradient(colors: [Color.white.opacity(0.35), .clear],
-                                       startPoint: .topLeading, endPoint: .center),
-                        lineWidth: 1)
-                .blendMode(.plusLighter)
-                .allowsHitTesting(false)
-        )
-        // The window shadow lives on the clipped composite at the call
-        // site — cast here it would be clipped away with the overflow.
     }
 
     /// All tabs stay mounted; we just bring the selected one to the front
@@ -523,44 +430,11 @@ struct AppView: View {
     }
 
 
-    /// Command palette. Liquid Drop: `PalettePresenter` owns its mount, dim
-    /// and the open/close sequencing of its drops. Classic: a bouncy spring
-    /// on the way in and a snappier ease-out on the way out — the entrance
-    /// stays playful while the close feels quick (a slow close reads as
-    /// sluggish).
+    /// Command palette. `PalettePresenter` owns its mount, dim and the
+    /// open/close sequencing of its drops.
     @ViewBuilder
     private var paletteOverlay: some View {
-        if prefs.liquidDrop {
-            PalettePresenter()
-        } else if state.paletteOpen {
-            ZStack {
-                Color.black.opacity(0.28)
-                    .ignoresSafeArea()
-                    .onTapGesture { state.togglePalette() }
-                    .transition(.asymmetric(
-                        insertion: .opacity.animation(.easeOut(duration: 0.14)),
-                        removal:   .opacity.animation(.easeIn(duration: 0.16))
-                    ))
-                VStack {
-                    CommandPalette()
-                        .padding(.top, 70)
-                        // Close mirrors the open: a gentle shrink-and-fade
-                        // back toward the top, so dismissal reads as the
-                        // palette receding rather than vanishing.
-                        .transition(.asymmetric(
-                            insertion: .scale(scale: 0.97, anchor: .top)
-                                .combined(with: .opacity)
-                                .animation(.spring(response: 0.26,
-                                                    dampingFraction: 0.82)),
-                            removal: .scale(scale: 0.96, anchor: .top)
-                                .combined(with: .opacity)
-                                .animation(.easeIn(duration: 0.16))
-                        ))
-                    Spacer()
-                }
-                .frame(maxWidth: .infinity)
-            }
-        }
+        PalettePresenter()
     }
 
     /// Find bar. No scrim in either style: the match highlights live in the
@@ -568,136 +442,29 @@ struct AppView: View {
     /// pane stays fully visible and interactive underneath.
     @ViewBuilder
     private var searchOverlay: some View {
-        if prefs.liquidDrop {
-            DropPanelPresenter(item: state.searchOpen ? true : nil,
-                               alignment: .topTrailing,
-                               insets: EdgeInsets(top: 52, leading: 0, bottom: 0, trailing: 14),
-                               onDismiss: { state.closeSearch() }) { _ in
-                SearchOverlay()
-            }
-        } else if state.searchOpen {
-            VStack {
-                HStack {
-                    Spacer()
-                    ClassicSearchOverlay()
-                        .padding(.top, 52)
-                        .padding(.trailing, 14)
-                        .transition(.asymmetric(
-                            insertion: .scale(scale: 0.96, anchor: .topTrailing)
-                                .combined(with: .opacity)
-                                .animation(.spring(response: 0.4,
-                                                    dampingFraction: 0.78)),
-                            removal: .opacity
-                                .animation(.easeOut(duration: 0.15))
-                        ))
-                }
-                Spacer()
-            }
-        }
-    }
-
-    // The briefing cards exist in both interface styles. Liquid Drop
-    // presents through `BriefingPresenter` (a drop that morphs open);
-    // Classic through `ClassicBriefingPresenter` (condense-from-blur, glass
-    // at rest), whose card builder also receives the `glassLive` flag.
-
-    /// Host Overview. `.id(target)` gives each target its own probe
-    /// lifecycle.
-    @ViewBuilder
-    private var hostOverviewOverlay: some View {
-        if prefs.liquidDrop {
-            BriefingPresenter(item: state.hostOverview,
-                              onDismiss: { state.closeHostOverview() }) { request in
-                HostOverviewOverlay(target: request.target)
-                    .id(request.target)
-            }
-        } else {
-            ClassicBriefingPresenter(item: state.hostOverview,
-                                     onDismiss: { state.closeHostOverview() }) { request, glass in
-                ClassicHostOverviewOverlay(target: request.target, glassLive: glass)
-                    .id(request.target)
-            }
-        }
-    }
-
-    @ViewBuilder
-    private var clusterOverviewOverlay: some View {
-        if prefs.liquidDrop {
-            BriefingPresenter(item: state.clusterOverviewOpen ? true : nil,
-                              onDismiss: { state.closeClusterOverview() }) { _ in
-                ClusterOverviewOverlay()
-            }
-        } else {
-            ClassicBriefingPresenter(item: state.clusterOverviewOpen ? true : nil,
-                                     onDismiss: { state.closeClusterOverview() }) { _, glass in
-                ClassicClusterOverviewOverlay(glassLive: glass)
-            }
-        }
-    }
-
-    @ViewBuilder
-    private var ansibleCockpitOverlay: some View {
-        if prefs.liquidDrop {
-            BriefingPresenter(item: state.ansibleCockpit,
-                              onDismiss: { state.closeAnsibleCockpit() }) { target in
-                AnsibleCockpitOverlay(target: target)
-            }
-        } else {
-            ClassicBriefingPresenter(item: state.ansibleCockpit,
-                                     onDismiss: { state.closeAnsibleCockpit() }) { target, glass in
-                ClassicAnsibleCockpitOverlay(target: target, glassLive: glass)
-            }
+        DropPanelPresenter(item: state.searchOpen ? true : nil,
+                           alignment: .topTrailing,
+                           insets: EdgeInsets(top: 52, leading: 0, bottom: 0, trailing: 14),
+                           onDismiss: { state.closeSearch() }) { _ in
+            SearchOverlay()
         }
     }
 
     @ViewBuilder
     private var worktreeOverlay: some View {
-        if prefs.liquidDrop {
-            BriefingPresenter(item: state.worktreeReview,
-                              onDismiss: { state.closeWorktreeReview() }) { root in
-                WorktreeOverlay(root: root)
-                    .environmentObject(state)
-            }
-        } else {
-            ClassicBriefingPresenter(item: state.worktreeReview,
-                                     onDismiss: { state.closeWorktreeReview() }) { root, glass in
-                ClassicWorktreeOverlay(root: root, glassLive: glass)
-                    .environmentObject(state)
-            }
-        }
-    }
-
-    @ViewBuilder
-    private var terraformOverlay: some View {
-        if prefs.liquidDrop {
-            BriefingPresenter(item: state.terraformCockpit,
-                              onDismiss: { state.closeTerraformCockpit() }) { target in
-                TerraformCockpitOverlay(target: target)
-                    .environmentObject(state)
-            }
-        } else {
-            ClassicBriefingPresenter(item: state.terraformCockpit,
-                                     onDismiss: { state.closeTerraformCockpit() }) { target, glass in
-                ClassicTerraformCockpitOverlay(target: target, glassLive: glass)
-                    .environmentObject(state)
-            }
+        BriefingPresenter(item: state.worktreeReview,
+                          onDismiss: { state.closeWorktreeReview() }) { root in
+            WorktreeOverlay(root: root)
+                .environmentObject(state)
         }
     }
 
     @ViewBuilder
     private var agentToolsOverlay: some View {
-        if prefs.liquidDrop {
-            BriefingPresenter(item: state.agentTools,
-                              onDismiss: { state.closeAgentTools() }) { target in
-                AgentToolOverlay(target: target)
-                    .environmentObject(state)
-            }
-        } else {
-            ClassicBriefingPresenter(item: state.agentTools,
-                                     onDismiss: { state.closeAgentTools() }) { target, glass in
-                ClassicAgentToolOverlay(target: target, glassLive: glass)
-                    .environmentObject(state)
-            }
+        BriefingPresenter(item: state.agentTools,
+                          onDismiss: { state.closeAgentTools() }) { target in
+            AgentToolOverlay(target: target)
+                .environmentObject(state)
         }
     }
 
@@ -721,18 +488,10 @@ struct AppView: View {
 
     @ViewBuilder
     private var briefingOverlay: some View {
-        if prefs.liquidDrop {
-            BriefingPresenter(item: state.briefingOpen ? true : nil,
-                              onDismiss: { state.closeBriefing() }) { _ in
-                BriefingOverlay()
-                    .environmentObject(state)
-            }
-        } else {
-            ClassicBriefingPresenter(item: state.briefingOpen ? true : nil,
-                                     onDismiss: { state.closeBriefing() }) { _, glass in
-                ClassicBriefingOverlay(glassLive: glass)
-                    .environmentObject(state)
-            }
+        BriefingPresenter(item: state.briefingOpen ? true : nil,
+                          onDismiss: { state.closeBriefing() }) { _ in
+            BriefingOverlay()
+                .environmentObject(state)
         }
     }
 
@@ -745,103 +504,27 @@ struct AppView: View {
     @ViewBuilder
     private var notificationsOverlay: some View {
         let bottomLeft = prefs.tabOrientation != .horizontal
-        if prefs.liquidDrop {
-            DropPanelPresenter(
-                item: state.notificationsOpen ? true : nil,
-                alignment: bottomLeft ? .bottomLeading : .topTrailing,
-                insets: bottomLeft
-                    ? EdgeInsets(top: 0, leading: 16, bottom: 52, trailing: 0)
-                    : EdgeInsets(top: 52, leading: 0, bottom: 0, trailing: 16),
-                dim: NotificationsOverlay.dim,
-                onDismiss: { withAnimation(Theme.Spring.snappy) { state.notificationsOpen = false } }
-            ) { _ in
-                NotificationsOverlay()
-            }
-        } else if state.notificationsOpen {
-            let corner: Alignment = bottomLeft ? .bottomLeading : .topTrailing
-            ZStack(alignment: corner) {
-                Color.black.opacity(0.14)
-                    .ignoresSafeArea()
-                    .onTapGesture { withAnimation(Theme.Spring.snappy) { state.notificationsOpen = false } }
-                    .transition(.opacity.animation(.easeOut(duration: 0.16)))
-                ClassicNotificationsOverlay()
-                    .padding(bottomLeft ? .bottom : .top, 52)
-                    .padding(bottomLeft ? .leading : .trailing, 16)
-                    .transition(.asymmetric(
-                        insertion: .scale(scale: 0.94,
-                                          anchor: bottomLeft ? .bottomLeading : .topTrailing)
-                            .combined(with: .opacity)
-                            .combined(with: .move(edge: bottomLeft ? .bottom : .top))
-                            .animation(.spring(response: 0.40,
-                                                dampingFraction: 0.80)),
-                        removal: .opacity
-                            .animation(.easeOut(duration: 0.14))
-                    ))
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: corner)
+        DropPanelPresenter(
+            item: state.notificationsOpen ? true : nil,
+            alignment: bottomLeft ? .bottomLeading : .topTrailing,
+            insets: bottomLeft
+                ? EdgeInsets(top: 0, leading: 16, bottom: 52, trailing: 0)
+                : EdgeInsets(top: 52, leading: 0, bottom: 0, trailing: 16),
+            dim: NotificationsOverlay.dim,
+            onDismiss: { withAnimation(Theme.Spring.snappy) { state.notificationsOpen = false } }
+        ) { _ in
+            NotificationsOverlay()
         }
     }
 
-    /// Agent command center, docked to the right rail: a briefing card in
-    /// Liquid Drop, a flat panel over a dismiss scrim in Classic.
+    /// Agent command center, docked to the right rail: a briefing card.
     @ViewBuilder
     private var agentCenterOverlay: some View {
-        if prefs.liquidDrop {
-            BriefingPresenter(item: state.agentCenterOpen ? true : nil,
-                              alignment: .topTrailing,
-                              insets: EdgeInsets(top: 52, leading: 0, bottom: 24, trailing: 16),
-                              onDismiss: { state.toggleAgentCenter() }) { _ in
-                AgentCenterView()
-            }
-        } else if state.agentCenterOpen {
-            ZStack(alignment: .topTrailing) {
-                Color.black.opacity(0.14)
-                    .ignoresSafeArea()
-                    .onTapGesture { state.toggleAgentCenter() }
-                    .transition(.opacity.animation(.easeOut(duration: 0.16)))
-                ClassicAgentCenterView()
-                    .padding(.top, 52)
-                    .padding(.trailing, 16)
-                    .transition(.asymmetric(
-                        insertion: .scale(scale: 0.94, anchor: .topTrailing)
-                            .combined(with: .opacity)
-                            .combined(with: .move(edge: .trailing))
-                            .animation(.spring(response: 0.40, dampingFraction: 0.82)),
-                        removal: .opacity.animation(.easeOut(duration: 0.14))))
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
-        }
-    }
-
-    @ViewBuilder
-    private var fleetRunOverlay: some View {
-        if prefs.liquidDrop {
-            BriefingPresenter(item: state.fleetRunOpen ? true : nil,
-                              insets: EdgeInsets(top: 70, leading: 0, bottom: 24, trailing: 0),
-                              onDismiss: { state.closeFleetRun() }) { _ in
-                FleetRunOverlay()
-            }
-        } else if state.fleetRunOpen {
-            ZStack {
-                Color.black.opacity(0.28)
-                    .ignoresSafeArea()
-                    .onTapGesture { state.closeFleetRun() }
-                    .transition(.opacity.animation(.easeOut(duration: 0.18)))
-                VStack {
-                    ClassicFleetRunOverlay()
-                        .padding(.top, 90)
-                        .transition(.asymmetric(
-                            insertion: .scale(scale: 0.96, anchor: .top)
-                                .combined(with: .opacity)
-                                .animation(.spring(response: 0.4,
-                                                    dampingFraction: 0.78)),
-                            removal: .opacity
-                                .animation(.easeOut(duration: 0.15))
-                        ))
-                    Spacer()
-                }
-                .frame(maxWidth: .infinity)
-            }
+        BriefingPresenter(item: state.agentCenterOpen ? true : nil,
+                          alignment: .topTrailing,
+                          insets: EdgeInsets(top: 52, leading: 0, bottom: 24, trailing: 16),
+                          onDismiss: { state.toggleAgentCenter() }) { _ in
+            AgentCenterView()
         }
     }
 
@@ -850,99 +533,32 @@ struct AppView: View {
     /// collapse, so the tab is looked up rather than captured.
     @ViewBuilder
     private var renameOverlay: some View {
-        if prefs.liquidDrop {
-            DropPanelPresenter(item: state.renameTarget?.id,
-                               insets: EdgeInsets(top: 90, leading: 0, bottom: 0, trailing: 0),
-                               dim: RenameOverlay.dim,
-                               onDismiss: { state.cancelRename() }) { id in
-                if let tab = state.tabs.first(where: { $0.id == id }) {
-                    RenameOverlay(tab: tab)
-                        .id(id)
-                }
-            }
-        } else if let tab = state.renameTarget {
-            classicRenameScrim(onDismiss: { state.cancelRename() }) {
-                ClassicRenameOverlay(tab: tab)
+        DropPanelPresenter(item: state.renameTarget?.id,
+                           insets: EdgeInsets(top: 90, leading: 0, bottom: 0, trailing: 0),
+                           dim: RenameOverlay.dim,
+                           onDismiss: { state.cancelRename() }) { id in
+            if let tab = state.tabs.first(where: { $0.id == id }) {
+                RenameOverlay(tab: tab)
+                    .id(id)
             }
         }
     }
 
     @ViewBuilder
     private var groupRenameOverlay: some View {
-        if prefs.liquidDrop {
-            DropPanelPresenter(item: state.renameGroupID,
-                               insets: EdgeInsets(top: 90, leading: 0, bottom: 0, trailing: 0),
-                               dim: GroupRenameOverlay.dim,
-                               onDismiss: { state.cancelRenameGroup() }) { gid in
-                GroupRenameOverlay(groupID: gid)
-                    .id(gid)
-            }
-        } else if let gid = state.renameGroupID {
-            classicRenameScrim(onDismiss: { state.cancelRenameGroup() }) {
-                ClassicGroupRenameOverlay(groupID: gid)
-            }
+        DropPanelPresenter(item: state.renameGroupID,
+                           insets: EdgeInsets(top: 90, leading: 0, bottom: 0, trailing: 0),
+                           dim: GroupRenameOverlay.dim,
+                           onDismiss: { state.cancelRenameGroup() }) { gid in
+            GroupRenameOverlay(groupID: gid)
+                .id(gid)
         }
     }
 
-    /// Classic mount shared by the two rename panels: a dismiss scrim and
-    /// the panel springing in from the top.
-    private func classicRenameScrim<Panel: View>(onDismiss: @escaping () -> Void,
-                                                 @ViewBuilder panel: () -> Panel) -> some View {
-        ZStack {
-            Color.black.opacity(0.28)
-                .ignoresSafeArea()
-                .onTapGesture(perform: onDismiss)
-                .transition(.opacity.animation(.easeOut(duration: 0.18)))
-            VStack {
-                panel()
-                    .padding(.top, 90)
-                    .transition(.asymmetric(
-                        insertion: .scale(scale: 0.96, anchor: .top)
-                            .combined(with: .opacity)
-                            .animation(.spring(response: 0.4,
-                                                dampingFraction: 0.78)),
-                        removal: .opacity
-                            .animation(.easeOut(duration: 0.15))
-                    ))
-                Spacer()
-            }
-            .frame(maxWidth: .infinity)
-        }
-    }
-
-    /// Settings in the chosen interface style. The Liquid Drop presenter
-    /// stays mounted in both styles and is simply given nothing to show in
-    /// Classic: it opens on a *change* of its item, so switching style with
-    /// Settings open has to reach it as one — a presenter mounted with its
-    /// item already set would never open.
     private var settingsOverlay: some View {
-        ZStack {
-        BriefingPresenter(item: state.settingsOpen && prefs.liquidDrop ? true : nil,
+        BriefingPresenter(item: state.settingsOpen ? true : nil,
                           onDismiss: { state.toggleSettings() }) { _ in
             SettingsPanel()
-        }
-        if state.settingsOpen, !prefs.liquidDrop {
-            ZStack {
-                // Dim the world behind the panel so eyes go to the panel.
-                Color.black.opacity(0.35)
-                    .onTapGesture { state.toggleSettings() }
-                ClassicSettingsPanel()
-                    .padding(.top, 70)
-                    // Same receding close as the palette: shrink-and-
-                    // fade toward where it came from.
-                    .transition(.asymmetric(
-                        insertion: .scale(scale: 0.97)
-                            .combined(with: .opacity)
-                            .animation(.spring(response: 0.26,
-                                                dampingFraction: 0.82)),
-                        removal: .scale(scale: 0.96)
-                            .combined(with: .opacity)
-                            .animation(.easeIn(duration: 0.16))
-                    ))
-                    .frame(maxHeight: .infinity, alignment: .top)
-            }
-            .transition(.opacity.animation(.easeInOut(duration: 0.14)))
-        }
         }
     }
 
@@ -950,8 +566,7 @@ struct AppView: View {
     @ViewBuilder
     private var launchOverlay: some View {
         if state.launchOverlayVisible {
-            LaunchOverlayHost(light: prefs.lightGlass,
-                              playSound: prefs.launchSoundEnabled) {
+            LaunchOverlayHost(light: prefs.lightGlass) {
                 state.dismissLaunchOverlay()
             }
             .transition(.opacity)
@@ -970,35 +585,18 @@ struct AppView: View {
     }
 }
 
-/// The slide-out sidebar's surface and reveal, per interface style. Liquid
-/// Drop: the rows fade and nudge in while the `LiquidDrop` behind them does
-/// its own morph. Classic: the whole card — rows, material and shadow —
-/// slides in from beyond the window edge.
-private struct FloatingSidebarSurface<Drop: View, Classic: View>: ViewModifier {
-    let liquidDrop: Bool
+/// The slide-out sidebar's surface and reveal: the rows fade and nudge in
+/// while the `LiquidDrop` behind them does its own morph.
+private struct FloatingSidebarSurface<Drop: View>: ViewModifier {
     let revealed: Bool
-    let hiddenOffset: CGFloat
     let drop: Drop
-    let classic: Classic
 
     func body(content: Content) -> some View {
-        if liquidDrop {
-            content
-                .clipShape(RoundedRectangle(cornerRadius: 40, style: .continuous))
-                .opacity(revealed ? 1 : 0)
-                .offset(x: revealed ? 0 : -28)
-                .background(drop)
-        } else {
-            content
-                .background(classic)
-                // Keep the inner plate's drop shadow from bleeding past the
-                // card's corners; the window shadow is cast by the clipped
-                // composite.
-                .clipShape(RoundedRectangle(cornerRadius: 40, style: .continuous))
-                .shadow(color: .black.opacity(0.5), radius: 28, x: 8, y: 0)
-                .offset(x: revealed ? 0 : hiddenOffset)
-                .opacity(revealed ? 1 : 0)
-        }
+        content
+            .clipShape(RoundedRectangle(cornerRadius: 40, style: .continuous))
+            .opacity(revealed ? 1 : 0)
+            .offset(x: revealed ? 0 : -28)
+            .background(drop)
     }
 }
 

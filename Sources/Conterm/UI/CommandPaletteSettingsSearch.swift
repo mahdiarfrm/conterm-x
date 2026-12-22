@@ -78,9 +78,6 @@ extension CommandPalette {
 
         var items: [SettingsItem] = [
             // Appearance
-            toggle("interfaceStyle", "Liquid Drop interface",
-                   "design style classic glass look refract", .appearance, "drop.halffull",
-                   prefs.liquidDrop) { prefs.interfaceStyle = $0 ? .liquidDrop : .classic },
             open("theme", "Theme", "colors palette swatch dark light scheme",
                  .appearance, "paintpalette.fill"),
             toggle("themeFromConfig", "Use theme from terminal config",
@@ -101,19 +98,6 @@ extension CommandPalette {
             // Tabs
             open("tabLayout", "Tab layout", "horizontal vertical sidebar agents orientation",
                  .tabs, "rectangle.lefthalf.inset.filled"),
-            // Widgets — toggle a pill in/out of the rail; manage + reorder
-            // in Settings ▸ Widgets.
-            open("widgets", "Widgets", "rail manage reorder pills tab bar",
-                 .widgets, "square.grid.2x2"),
-            toggle("widget.systemStats", "System stats widget",
-                   "cpu memory network ram bar", .widgets, "chart.bar",
-                   prefs.isWidgetEnabled("systemStats")) { prefs.setWidget("systemStats", enabled: $0) },
-            toggle("widget.clock", "Clock widget", "time date hour minute",
-                   .widgets, "clock", prefs.isWidgetEnabled("clock")) { prefs.setWidget("clock", enabled: $0) },
-            toggle("widget.battery", "Battery widget", "charge power laptop percent",
-                   .widgets, "battery.100", prefs.isWidgetEnabled("battery")) { prefs.setWidget("battery", enabled: $0) },
-            toggle("widget.gitStatus", "Git status widget", "branch dirty ahead behind repo",
-                   .widgets, "arrow.triangle.branch", prefs.isWidgetEnabled("gitStatus")) { prefs.setWidget("gitStatus", enabled: $0) },
             toggle("autoHideSidebar", "Auto-hide sidebar",
                    "vertical collapse edge reveal", .tabs, "sidebar.left",
                    prefs.autoHideSidebar) { prefs.autoHideSidebar = $0 },
@@ -144,13 +128,6 @@ extension CommandPalette {
             toggle("launchAnimation", "Launch animation",
                    "splash intro startup", .launch, "sparkles",
                    prefs.launchAnimationEnabled) { prefs.launchAnimationEnabled = $0 },
-            toggle("launchSound", "Launch sound", "chime startup audio",
-                   .launch, "speaker.wave.2", prefs.launchSoundEnabled) { prefs.launchSoundEnabled = $0 },
-            toggle("soundEffects", "UI sound effects", "clicks sounds feedback",
-                   .launch, "speaker.wave.1", prefs.soundEffectsEnabled) { prefs.soundEffectsEnabled = $0 },
-            toggle("autoCheckUpdates", "Check for updates automatically",
-                   "github release new version daily", .launch, "arrow.down.circle",
-                   prefs.autoCheckUpdates) { prefs.autoCheckUpdates = $0 },
             // Shortcuts / config / about
             open("shortcuts", "Keyboard shortcuts", "keys bindings hotkeys",
                  .shortcuts, "keyboard"),
@@ -171,18 +148,13 @@ extension CommandPalette {
                    prefs.diagnosticLogging) { prefs.diagnosticLogging = $0 },
             open("config", "Config file", "ghostty conterm edit reference",
                  .config, "doc.text"),
-            open("about", "About Conterm", "version license credits libghostty",
+            open("about", "About Conterm X", "version license credits libghostty",
                  .about, "info.circle"),
         ]
-        // Glass panels is a Classic-only setting: Liquid Drop panels are
-        // always glass.
-        if !prefs.liquidDrop,
-           let after = items.firstIndex(where: { $0.title == "Window mode" }) {
-            items.insert(toggle("liquidGlassPanels", "Liquid glass panels",
-                                "frosted overlay command palette settings", .appearance,
-                                "drop.fill",
-                                prefs.liquidGlassPanels) { prefs.liquidGlassPanels = $0 },
-                         at: after + 1)
+        if UpdateChecker.repo != nil {
+            items.append(toggle("autoCheckUpdates", "Check for updates automatically",
+                   "github release new version daily", .launch, "arrow.down.circle",
+                   prefs.autoCheckUpdates) { prefs.autoCheckUpdates = $0 })
         }
         return items
     }

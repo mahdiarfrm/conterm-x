@@ -11,7 +11,7 @@ public enum CxSocket {
     /// `CX_SOCKET` wins so a dev instance or a test never meets the real server.
     public static var path: String {
         if let p = ProcessInfo.processInfo.environment["CX_SOCKET"], !p.isEmpty { return p }
-        return NSHomeDirectory() + "/Library/Application Support/ConTermX/cx.sock"
+        return NSHomeDirectory() + "/Library/Application Support/ContermX/cx.sock"
     }
 
     public static func withAddress<R>(_ path: String, _ body: (UnsafePointer<sockaddr>, socklen_t) -> R) throws -> R {

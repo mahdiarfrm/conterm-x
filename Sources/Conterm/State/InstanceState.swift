@@ -42,7 +42,7 @@ enum InstanceState {
     /// One preferences domain per state home, so two sandboxes are separate
     /// from each other as well as from the real one.
     static func suiteName(for home: String) -> String {
-        "app.conterm.instance" + home.replacingOccurrences(of: "/", with: "-")
+        "app.conterm-x.instance" + home.replacingOccurrences(of: "/", with: "-")
     }
 
     /// This instance runs beside another one's state rather than on it.
@@ -67,16 +67,6 @@ enum InstanceState {
     /// The user's files come from somewhere other than the real home.
     static var stagedUserHome: Bool { userHome != NSHomeDirectory() }
 
-    /// This Mac's name as Conterm shows and advertises it. A staged home is
-    /// a stand-in for someone else's machine, so it never shows the real
-    /// one: `CONTERM_MACHINE_NAME`, or a generic name.
-    static var machineName: String {
-        if stagedUserHome {
-            return ProcessInfo.processInfo.environment["CONTERM_MACHINE_NAME"] ?? "Studio Mac"
-        }
-        return Host.current().localizedName ?? ProcessInfo.processInfo.hostName
-    }
-
     /// `ssh` / `scp` resolve their config and known hosts from the passwd
     /// home, never `$HOME`; a staged home has to name its own.
     static var sshArguments: [String] {
@@ -85,20 +75,20 @@ enum InstanceState {
                 "-o", "UserKnownHostsFile=\(userHome)/.ssh/known_hosts"]
     }
 
-    /// `~/Library/Application Support/Conterm`: routines, frecency, the
+    /// `~/Library/Application Support/ContermX`: routines, frecency, the
     /// companion's inbox and mirrors. An isolated instance keeps its own,
     /// like its session and log.
     static var supportDirectory: URL {
         if isolated {
-            return URL(fileURLWithPath: "\(home)/Library/Application Support/Conterm",
+            return URL(fileURLWithPath: "\(home)/Library/Application Support/ContermX",
                        isDirectory: true)
         }
         return FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("Conterm", isDirectory: true)
+            .appendingPathComponent("ContermX", isDirectory: true)
     }
 
     /// Session, notes, tab groups, workspaces, and the user config file.
-    static var configDir: String { "\(home)/.config/conterm" }
+    static var configDir: String { "\(home)/.config/conterm-x" }
 
     static func configPath(_ name: String) -> String { "\(configDir)/\(name)" }
 
@@ -106,9 +96,9 @@ enum InstanceState {
     /// apps' lines don't interleave in the file you are reading to debug
     /// one of them.
     static var logsDirectory: URL {
-        if isolated { return URL(fileURLWithPath: "\(home)/Logs/Conterm") }
+        if isolated { return URL(fileURLWithPath: "\(home)/Logs/ContermX") }
         return FileManager.default.urls(for: .libraryDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("Logs/Conterm", isDirectory: true)
+            .appendingPathComponent("Logs/ContermX", isDirectory: true)
     }
 
     /// Preferences domain. Both instances carry the same bundle id, so
@@ -143,7 +133,7 @@ enum InstanceState {
         guard !fm.fileExists(atPath: marker) else { return }
         fm.createFile(atPath: marker, contents: Data())
 
-        let real = "\(NSHomeDirectory())/.config/conterm"
+        let real = "\(NSHomeDirectory())/.config/conterm-x"
         try? fm.createDirectory(atPath: configDir, withIntermediateDirectories: true)
         for name in seedList {
             let from = "\(real)/\(name)"

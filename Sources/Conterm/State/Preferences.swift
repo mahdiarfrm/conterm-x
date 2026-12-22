@@ -63,16 +63,6 @@ final class Preferences: ObservableObject {
     @Published var launchAnimationEnabled: Bool {
         didSet { ud.set(launchAnimationEnabled, forKey: K.launchAnim) }
     }
-    @Published var launchSoundEnabled: Bool {
-        didSet { ud.set(launchSoundEnabled, forKey: K.launchSound) }
-    }
-    /// Quick UI sound effects on pane / tab / palette events. The
-    /// `SoundEffects` engine reads this same UserDefaults key
-    /// directly so it doesn't need a Preferences reference on the
-    /// playback path.
-    @Published var soundEffectsEnabled: Bool {
-        didSet { ud.set(soundEffectsEnabled, forKey: K.soundEffects) }
-    }
     @Published var hasLaunched: Bool {
         didSet { ud.set(hasLaunched, forKey: K.launched) }
     }
@@ -166,32 +156,9 @@ final class Preferences: ObservableObject {
     @Published var glassMode: GlassMode {
         didSet { ud.set(glassMode.rawValue, forKey: K.glassMode) }
     }
-    /// The look of everything that floats over the terminal — cards,
-    /// Settings, the palette, panels, pane pills, the tab bar's selection.
-    /// - `liquidDrop`: Metal-rendered glass that refracts the panes behind
-    ///   it (`LiquidDropView`) with the `Drop` kit's content language.
-    ///   Measured against Classic with panels open over streaming panes,
-    ///   the two cost the same within noise.
-    /// - `classic`: the flat cards and system materials that preceded it
-    ///   (`UI/Classic/`).
-    /// Both are complete; call sites branch on `liquidDrop`.
-    enum InterfaceStyle: String, CaseIterable {
-        case liquidDrop, classic
-    }
-    @Published var interfaceStyle: InterfaceStyle {
-        didSet { ud.set(interfaceStyle.rawValue, forKey: K.interfaceStyle) }
-    }
-    var liquidDrop: Bool { interfaceStyle == .liquidDrop }
 
-    /// Classic only: use real Liquid Glass (macOS 26 `NSGlassEffectView`)
-    /// for the modal overlay panels. OFF (default) paints them as solid
-    /// cards: cheaper, since these panels cover the streaming terminal —
-    /// the one place live glass re-lenses every frame.
-    @Published var liquidGlassPanels: Bool {
-        didSet { ud.set(liquidGlassPanels, forKey: K.liquidGlassPanels) }
-    }
     /// "Safe mode" recovery switch. OFF by default: Conterm uses your
-    /// config (~/.config/conterm/config has top priority). Turn ON to
+    /// config (~/.config/conterm-x/config has top priority). Turn ON to
     /// boot on Ghostty's genuine defaults and ignore your config —
     /// useful when a config edit breaks the terminal so you can fix
     /// the file. Applied live via a config reload.
@@ -236,7 +203,7 @@ final class Preferences: ObservableObject {
     @Published var showPaneTitleBar: Bool {
         didSet { ud.set(showPaneTitleBar, forKey: K.showPaneTitleBar) }
     }
-    /// Show the layout-mode switcher (horizontal / vertical / agents / orbit) in
+    /// Show the layout-mode switcher (horizontal / vertical / agents) in
     /// the toolbar. OFF hides it for people who stick with one layout.
     @Published var showLayoutSwitcher: Bool {
         didSet { ud.set(showLayoutSwitcher, forKey: K.showLayoutSwitcher) }
@@ -271,7 +238,7 @@ final class Preferences: ObservableObject {
         }
     }
     /// Seconds to wait after a new tab's surface mounts before typing an
-    /// auto-run command (an SSH shortcut, an Orbit connect, a fleet run)
+    /// auto-run command (an SSH shortcut, an agent)
     /// into it. Surface-mounted ≠ shell-ready: a heavy `.zshrc` can still be
     /// loading, and a command typed too early is lost. Raise it for slow
     /// shell startups. Read statically by the spawn helpers via
@@ -293,88 +260,6 @@ final class Preferences: ObservableObject {
     @Published var autoCheckUpdates: Bool {
         didSet { ud.set(autoCheckUpdates, forKey: K.autoCheckUpdates) }
     }
-    /// Show the live system-stats widget (CPU/RAM/Net) in the tab bar.
-    /// Legacy flag — kept only to seed `enabledWidgets` once. Widget
-    /// visibility is now driven by `enabledWidgets`.
-    @Published var showSystemStats: Bool {
-        didSet { ud.set(showSystemStats, forKey: K.showSystemStats) }
-    }
-    /// Ordered list of enabled tab-bar widgets (`WidgetKind` rawValues).
-    /// Single source of truth for what the widget rail renders and in
-    /// what order.
-    @Published var enabledWidgets: [String] {
-        didSet { ud.set(enabledWidgets, forKey: K.enabledWidgets) }
-    }
-    /// Per-metric visibility for the System Stats widget.
-    @Published var statsShowCPU: Bool {
-        didSet { ud.set(statsShowCPU, forKey: K.statsShowCPU) }
-    }
-    @Published var statsShowMemory: Bool {
-        didSet { ud.set(statsShowMemory, forKey: K.statsShowMemory) }
-    }
-    @Published var statsShowNetwork: Bool {
-        didSet { ud.set(statsShowNetwork, forKey: K.statsShowNetwork) }
-    }
-    /// Clock widget options.
-    @Published var clock24Hour: Bool {
-        didSet { ud.set(clock24Hour, forKey: K.clock24Hour) }
-    }
-    @Published var clockShowSeconds: Bool {
-        didSet { ud.set(clockShowSeconds, forKey: K.clockShowSeconds) }
-    }
-    @Published var clockShowDate: Bool {
-        didSet { ud.set(clockShowDate, forKey: K.clockShowDate) }
-    }
-    /// Contexts: comma-separated substrings (case-insensitive) that mark
-    /// a kubectl context as production — red pill text, PROD badge, and
-    /// the focused pane's glow all key off a match.
-    @Published var kubeDangerPatterns: String {
-        didSet {
-            ud.set(kubeDangerPatterns, forKey: K.kubeDangerPatterns)
-            // Deferred: this fires mid-keystroke from a TextField binding,
-            // and the watch republishes to every pane's chrome — publishing
-            // inside the same view update is an AttributeGraph hazard.
-            DispatchQueue.main.async { KubeContextWatch.shared.settingsChanged() }
-        }
-    }
-    /// Contexts: explicit kubeconfig paths, colon-separated. Empty falls
-    /// back to $KUBECONFIG (rarely visible to a GUI app) and then
-    /// ~/.kube/config.
-    @Published var kubeConfigPaths: String {
-        didSet {
-            ud.set(kubeConfigPaths, forKey: K.kubeConfigPaths)
-            DispatchQueue.main.async { KubeContextWatch.shared.settingsChanged() }
-        }
-    }
-    /// Off (default): a context switch from the widget applies only to
-    /// the focused pane — exported into that shell's KUBECONFIG — so
-    /// new panes start on the default context. On: switches write the
-    /// global kubeconfig and stick everywhere.
-    @Published var kubeRememberContext: Bool {
-        didSet { ud.set(kubeRememberContext, forKey: K.kubeRememberContext) }
-    }
-    /// Publish this Mac's sessions for Conterm on iOS, act on what it asks,
-    /// and advertise the Mac on the local network so the phone can find it.
-    ///
-    /// Off until asked for. All three cost something continuously — a timer
-    /// walking every pane, a directory watch, a Bonjour advertisement — and
-    /// most people will never install the phone app.
-    @Published var companionEnabled: Bool {
-        didSet {
-            ud.set(companionEnabled, forKey: K.companionEnabled)
-            companionEnabled ? AppDelegate.startCompanion() : AppDelegate.stopCompanion()
-        }
-    }
-    /// Terraform cockpit: save each `terraform plan` to a plan file the
-    /// app reads back as a card. Terraform prints its own "Saved the plan
-    /// to…" lines when a plan is saved, so this is the one integration
-    /// that changes what the console shows — hence a switch.
-    @Published var terraformCockpit: Bool {
-        didSet {
-            ud.set(terraformCockpit, forKey: K.terraformCockpit)
-            TerraformCenter.syncEnabledMarker(terraformCockpit)
-        }
-    }
     /// Summarise what happened while the app went unattended.
     @Published var briefingEnabled: Bool {
         didSet {
@@ -389,35 +274,7 @@ final class Preferences: ObservableObject {
             Briefing.shared.afterHours = briefingAfterHours
         }
     }
-    /// Cluster pulse: poll kubectl for pod health across all
-    /// namespaces (pill gem, warning notifications). Off by default —
-    /// it's network traffic against the cluster.
-    @Published var kubeWatchCluster: Bool {
-        didSet {
-            ud.set(kubeWatchCluster, forKey: K.kubeWatchCluster)
-            DispatchQueue.main.async { ClusterPulse.shared.settingsChanged() }
-        }
-    }
 
-    /// Whether a widget kind is in the enabled rail.
-    func isWidgetEnabled(_ id: String) -> Bool { enabledWidgets.contains(id) }
-    /// Add / remove a widget kind, preserving order (appends on enable).
-    func setWidget(_ id: String, enabled: Bool) {
-        var list = enabledWidgets
-        if enabled {
-            if !list.contains(id) { list.append(id) }
-        } else {
-            list.removeAll { $0 == id }
-        }
-        enabledWidgets = list
-    }
-    /// Reorder an enabled widget by one slot.
-    func moveWidget(_ id: String, by delta: Int) {
-        guard let i = enabledWidgets.firstIndex(of: id) else { return }
-        let j = i + delta
-        guard j >= 0, j < enabledWidgets.count else { return }
-        enabledWidgets.swapAt(i, j)
-    }
     /// Vertical mode only: collapse the sidebar out of the layout so the
     /// terminal uses the full width, and float it back in (over the
     /// terminal, on the glass layer) when the cursor hits the left edge.
@@ -425,7 +282,7 @@ final class Preferences: ObservableObject {
         didSet { ud.set(autoHideSidebar, forKey: K.autoHideSidebar) }
     }
     /// Horizontal mode only: tuck the tab bar's trailing toolbar cluster
-    /// (stats widgets, layout switcher, bell / search / ⌘K) away, leaving
+    /// (layout switcher, bell / search / ⌘K) away, leaving
     /// the collapse chevron as the way back. Frees the bar for tab pills.
     @Published var toolbarCollapsed: Bool {
         didSet { ud.set(toolbarCollapsed, forKey: K.toolbarCollapsed) }
@@ -471,7 +328,7 @@ final class Preferences: ObservableObject {
             ud.set(remoteArrowKeys, forKey: K.remoteArrowKeys)
         }
     }
-    /// Write internal diagnostics to ~/Library/Logs/Conterm/conterm.log.
+    /// Write internal diagnostics to ~/Library/Logs/ContermX/conterm.log.
     /// A development aid, OFF by default. `clog` reads this same
     /// UserDefaults key directly (via `DiagnosticLog`) so the logging
     /// path needs no Preferences reference.
@@ -520,13 +377,9 @@ final class Preferences: ObservableObject {
             ?? launchCommandDelayDefault
     }
 
-    /// For readers that outlive the views holding `Preferences`.
-    static var storedWidgets: [String] { InstanceState.defaults.stringArray(forKey: K.enabledWidgets) ?? [] }
-
     private enum K {
         static let orientation = "conterm.tabOrientation"
         static let launchAnim  = "conterm.launchAnimation"
-        static let launchSound = "conterm.launchSound"
         static let launched    = "conterm.hasLaunched"
         static let sidebar     = "conterm.sidebarWidth"
         static let glassiness       = "conterm.glassiness"
@@ -545,22 +398,8 @@ final class Preferences: ObservableObject {
         static let launchCommandDelay = "conterm.launchCommandDelay"
         static let commandAlerts    = "conterm.commandAlerts"
         static let autoCheckUpdates  = "conterm.autoCheckUpdates"
-        static let showSystemStats  = "conterm.showSystemStats"
-        static let enabledWidgets   = "conterm.enabledWidgets"
-        static let statsShowCPU     = "conterm.statsShowCPU"
-        static let statsShowMemory  = "conterm.statsShowMemory"
-        static let statsShowNetwork = "conterm.statsShowNetwork"
-        static let clock24Hour      = "conterm.clock24Hour"
-        static let clockShowSeconds = "conterm.clockShowSeconds"
-        static let clockShowDate    = "conterm.clockShowDate"
-        static let kubeDangerPatterns = "conterm.kubeDangerPatterns"
-        static let companionEnabled = "conterm.companionEnabled"
-        static let terraformCockpit = "conterm.terraformCockpit"
         static let briefingEnabled  = "conterm.briefingEnabled"
         static let briefingAfterHours = "conterm.briefingAfterHours"
-        static let kubeConfigPaths  = "conterm.kubeConfigPaths"
-        static let kubeRememberContext = "conterm.kubeRememberContext"
-        static let kubeWatchCluster = "conterm.kubeWatchCluster"
         static let autoHideSidebar  = "conterm.autoHideSidebar"
         static let toolbarCollapsed = "conterm.toolbarCollapsed"
         static let showToolbarCollapse = "conterm.showToolbarCollapse"
@@ -578,8 +417,6 @@ final class Preferences: ObservableObject {
         static let manualThemeFromConfig = "conterm.manualThemeFromConfig"
         static let solidGlass        = "conterm.solidGlass"   // pre-glassMode migration source
         static let glassMode         = "conterm.glassMode"
-        static let interfaceStyle    = "conterm.interfaceStyle"
-        static let liquidGlassPanels = "conterm.liquidGlassPanels"
         // Stored under the pre-rename name so an existing opt-in carries
         // over; the setting narrowed to the arrow bindings once
         // `ssh-terminfo` came off the default feature set.
@@ -587,7 +424,6 @@ final class Preferences: ObservableObject {
         static let actionAccent     = "conterm.actionAccent"
         static let newTabAccent     = "conterm.newTabAccent"
         static let opaquePanes      = "conterm.opaquePanes"
-        static let soundEffects     = "conterm.soundEffects"
         static let diagnosticLogging = "conterm.diagnosticLogging"
     }
 
@@ -597,8 +433,6 @@ final class Preferences: ObservableObject {
             rawValue: ud.string(forKey: K.orientation) ?? TabOrientation.horizontal.rawValue
         ) ?? .horizontal
         self.launchAnimationEnabled = ud.object(forKey: K.launchAnim) as? Bool ?? true
-        self.launchSoundEnabled     = ud.object(forKey: K.launchSound) as? Bool ?? true
-        self.soundEffectsEnabled    = ud.object(forKey: K.soundEffects) as? Bool ?? true
         self.hasLaunched            = ud.bool(forKey: K.launched)
         // Clamp on load so a stale persisted value below the current
         // drag-handle minimum can't slip past — narrow sidebars push
@@ -629,12 +463,6 @@ final class Preferences: ObservableObject {
                                at: anchor.map { $0 + 1 } ?? storedOrder.endIndex)
             ud.set(storedOrder, forKey: K.paletteOrder)
         }
-        if !storedOrder.isEmpty, !storedOrder.contains("fleet_run") {
-            let anchor = storedOrder.firstIndex(of: "ssh_hosts")
-            storedOrder.insert("fleet_run",
-                               at: anchor.map { $0 + 1 } ?? storedOrder.endIndex)
-            ud.set(storedOrder, forKey: K.paletteOrder)
-        }
         if !storedOrder.isEmpty, !storedOrder.contains("clipboard_history") {
             let anchor = storedOrder.firstIndex(of: "shell_history")
             storedOrder.insert("clipboard_history",
@@ -650,12 +478,6 @@ final class Preferences: ObservableObject {
         if !storedOrder.isEmpty, !storedOrder.contains("agent_changes") {
             let anchor = storedOrder.firstIndex(of: "agent_next")
             storedOrder.insert("agent_changes",
-                               at: anchor.map { $0 + 1 } ?? storedOrder.endIndex)
-            ud.set(storedOrder, forKey: K.paletteOrder)
-        }
-        if !storedOrder.isEmpty, !storedOrder.contains("terraform_plan") {
-            let anchor = storedOrder.firstIndex(of: "fleet_run")
-            storedOrder.insert("terraform_plan",
                                at: anchor.map { $0 + 1 } ?? storedOrder.endIndex)
             ud.set(storedOrder, forKey: K.paletteOrder)
         }
@@ -689,41 +511,8 @@ final class Preferences: ObservableObject {
         self.launchCommandDelay     = ud.object(forKey: K.launchCommandDelay) as? Double ?? Self.launchCommandDelayDefault
         self.commandAlerts          = ud.object(forKey: K.commandAlerts) as? Bool ?? true
         self.autoCheckUpdates       = ud.object(forKey: K.autoCheckUpdates) as? Bool ?? true
-        self.showSystemStats        = ud.object(forKey: K.showSystemStats) as? Bool ?? true
-        // Seed the enabled-widget rail once from the legacy stats flag so
-        // existing users keep their widget; thereafter `enabledWidgets`
-        // is authoritative. Strip `agentStatus` (not a current widget
-        // kind) so the stored list stays valid.
-        var widgets = ud.stringArray(forKey: K.enabledWidgets)
-            ?? ((ud.object(forKey: K.showSystemStats) as? Bool ?? true) ? ["systemStats"] : [])
-        widgets.removeAll { $0 == "agentStatus" }
-        // Superseded widget ids stay valid across updates: the combined
-        // `contexts` maps to kubernetes + containers in place, and
-        // `docker` to its runtime-agnostic successor.
-        if let i = widgets.firstIndex(of: "contexts") {
-            widgets.replaceSubrange(i...i, with: ["kubernetes", "containers"])
-        }
-        if let i = widgets.firstIndex(of: "docker") {
-            widgets[i] = "containers"
-        }
-        // Every widget beyond the stats pill ships off, the self-hiding
-        // ones included: a rail is something to opt into, not to prune.
-        self.enabledWidgets = widgets
-        ud.set(widgets, forKey: K.enabledWidgets)
-        self.statsShowCPU           = ud.object(forKey: K.statsShowCPU) as? Bool ?? true
-        self.statsShowMemory        = ud.object(forKey: K.statsShowMemory) as? Bool ?? true
-        self.statsShowNetwork       = ud.object(forKey: K.statsShowNetwork) as? Bool ?? true
-        self.clock24Hour            = ud.object(forKey: K.clock24Hour) as? Bool ?? false
-        self.clockShowSeconds       = ud.object(forKey: K.clockShowSeconds) as? Bool ?? false
-        self.clockShowDate          = ud.object(forKey: K.clockShowDate) as? Bool ?? false
-        self.kubeDangerPatterns     = ud.string(forKey: K.kubeDangerPatterns) ?? "prod"
-        self.kubeConfigPaths        = ud.string(forKey: K.kubeConfigPaths) ?? ""
-        self.kubeRememberContext    = ud.object(forKey: K.kubeRememberContext) as? Bool ?? false
-        self.companionEnabled       = ud.object(forKey: K.companionEnabled) as? Bool ?? false
-        self.terraformCockpit       = ud.object(forKey: K.terraformCockpit) as? Bool ?? true
         self.briefingEnabled        = ud.object(forKey: K.briefingEnabled) as? Bool ?? true
         self.briefingAfterHours     = ud.object(forKey: K.briefingAfterHours) as? Double ?? 3
-        self.kubeWatchCluster       = ud.object(forKey: K.kubeWatchCluster) as? Bool ?? false
         self.autoHideSidebar        = ud.object(forKey: K.autoHideSidebar) as? Bool ?? false
         self.toolbarCollapsed       = ud.object(forKey: K.toolbarCollapsed) as? Bool ?? true
         self.showToolbarCollapse    = ud.object(forKey: K.showToolbarCollapse) as? Bool ?? true
@@ -739,9 +528,6 @@ final class Preferences: ObservableObject {
         self.glassMode              = GlassMode(rawValue: ud.string(forKey: K.glassMode) ?? "")
             ?? (ud.object(forKey: K.solidGlass) as? Bool).map { $0 ? GlassMode.solid : .glass }
             ?? .blur
-        self.interfaceStyle         = InterfaceStyle(rawValue: ud.string(forKey: K.interfaceStyle) ?? "")
-            ?? .liquidDrop
-        self.liquidGlassPanels      = ud.object(forKey: K.liquidGlassPanels) as? Bool ?? false
         self.remoteArrowKeys        = ud.object(forKey: K.remoteArrowKeys) as? Bool ?? false
         self.actionAccent           = ActionAccent(
             rawValue: ud.string(forKey: K.actionAccent) ?? ActionAccent.red.rawValue

@@ -214,69 +214,20 @@ private struct RealLiquidGlass: View {
 
 // MARK: - Frosted Liquid Glass panel (live overlay glass)
 
-/// Real macOS 26 Liquid Glass for small pane chrome — a frosted,
-/// refractive `.regular` `NSGlassEffectView` with a tint so the capsule
-/// reads as a distinct piece of glass. It re-lenses the terminal behind it
-/// every frame, so it is kept to small surfaces.
-struct PaneLiquidGlass: NSViewRepresentable {
-    let cornerRadius: CGFloat
-    /// 0 = clear, 1 = heaviest frost the tint applies.
-    var frostiness: Double = 0.8
-    /// Follow the chrome's dark/light tint.
-    var light: Bool = false
-
-    func makeNSView(context: Context) -> NSView {
-        if #available(macOS 26, *) {
-            let g = NSGlassEffectView()
-            g.cornerRadius = cornerRadius
-            apply(to: g)
-            return g
-        }
-        return NSView()
-    }
-
-    func updateNSView(_ nsView: NSView, context: Context) {
-        if #available(macOS 26, *), let g = nsView as? NSGlassEffectView {
-            g.cornerRadius = cornerRadius
-            apply(to: g)
-        }
-    }
-
-    @available(macOS 26, *)
-    private func apply(to g: NSGlassEffectView) {
-        g.style = .regular
-        let a = 0.12 + frostiness * 0.32
-        g.tintColor = light
-            ? Theme.backdropLightNS.withAlphaComponent(a)
-            : Theme.backdropDarkNS.withAlphaComponent(a)
-    }
-}
-
 // MARK: - Overlay panel backdrop (modal panels over the terminal)
 
 /// Backdrop for floating overlay panels (Settings, Search, Notifications,
 /// Rename, GroupRename, floating sidebar card).
 ///
-/// `Glass panels` off (default): a solid card — cheaper, since these panels
-/// cover the streaming terminal, the one place live glass re-lenses every
-/// frame. On: real frosted Liquid Glass (macOS 26+).
+/// A solid card, since these panels cover the streaming terminal, the one
+/// place live glass re-lenses every frame.
 struct OverlayPanelBackground: View {
-    let cornerRadius: CGFloat
-    /// Frost density for the live-glass variant.
-    var frostiness: Double = 0.8
-
     @EnvironmentObject private var prefs: Preferences
 
     var body: some View {
-        if prefs.liquidGlassPanels, #available(macOS 26, *) {
-            PaneLiquidGlass(cornerRadius: cornerRadius,
-                            frostiness: frostiness,
-                            light: prefs.lightGlass)
-        } else {
-            (prefs.lightGlass
-                ? Color(red: 0.96, green: 0.97, blue: 0.98)
-                : Color(red: 0.05, green: 0.05, blue: 0.06))
-        }
+        (prefs.lightGlass
+            ? Color(red: 0.96, green: 0.97, blue: 0.98)
+            : Color(red: 0.05, green: 0.05, blue: 0.06))
     }
 }
 
@@ -293,17 +244,6 @@ struct OverlayPanelBackground: View {
 // floating on a pane (`ChipGlass` in `PaneChromeViews.swift`): they sit over
 // the opaque terminal tile, never over the sheet, so their glass is not
 // nested and re-lenses only the small area under each chip.
-
-/// Translucent capsule/rect fill for a chrome control. `selected` lifts it
-/// a touch so an active control reads as more present without changing the
-/// material.
-@MainActor
-func chromeFill(_ prefs: Preferences, selected: Bool = false) -> Color {
-    if prefs.lightGlass {
-        return Color.white.opacity(selected ? 0.58 : 0.40)
-    }
-    return Color.black.opacity(selected ? 0.32 : 0.20)
-}
 
 /// Hairline top-edge highlight for a chrome capsule — the "wet" light that
 /// catches the rim. Used with `.blendMode(.plusLighter)` so it only ever
@@ -335,26 +275,9 @@ private struct GlassPillModifier: ViewModifier {
 
     @ViewBuilder
     func body(content: Content) -> some View {
-        if prefs.liquidDrop {
-            content.background(ChromeLens(shape: Capsule(style: .continuous)))
-        } else {
-            classic(content)
-        }
+        content.background(ChromeLens(shape: Capsule(style: .continuous)))
     }
 
-    private func classic(_ content: Content) -> some View {
-        content
-            .background(Capsule(style: .continuous).fill(chromeFill(prefs)))
-            .overlay(
-                Capsule(style: .continuous)
-                    .strokeBorder(
-                        LinearGradient(colors: chromeEdge(prefs),
-                                       startPoint: .top, endPoint: .bottom),
-                        lineWidth: 0.5)
-                    .blendMode(.plusLighter)
-                    .allowsHitTesting(false)
-            )
-    }
 }
 
 /// Shown under the window-material picker while Glass is chosen: Glass
@@ -375,8 +298,7 @@ struct GlassCostNote: View {
     }
 }
 
-/// A chrome control's bed in the current interface style: the kit's lens in
-/// Liquid Drop, the flat chrome fill with its wet top edge in Classic.
+/// A chrome control's bed on the kit's lens.
 /// `selected` is the picked segment of a switcher, or a lit control.
 struct ChromeLens<S: InsettableShape>: View {
     @EnvironmentObject private var prefs: Preferences
@@ -384,20 +306,8 @@ struct ChromeLens<S: InsettableShape>: View {
     var selected = false
 
     var body: some View {
-        if prefs.liquidDrop {
-            DropLens(shape: shape, lit: selected, light: prefs.lightGlass,
-                     bed: prefs.lightGlass ? 0 : 0.14)
-        } else {
-            shape.fill(chromeFill(prefs, selected: selected))
-                .overlay(
-                    shape.strokeBorder(
-                        LinearGradient(colors: chromeEdge(prefs),
-                                       startPoint: .top, endPoint: .bottom),
-                        lineWidth: 0.5)
-                    .blendMode(.plusLighter)
-                )
-                .allowsHitTesting(false)
-        }
+        DropLens(shape: shape, lit: selected, light: prefs.lightGlass,
+                 bed: prefs.lightGlass ? 0 : 0.14)
     }
 }
 

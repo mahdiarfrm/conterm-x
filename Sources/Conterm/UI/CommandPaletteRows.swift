@@ -138,17 +138,7 @@ struct CircleSuggestion: View {
 
     @EnvironmentObject private var prefs: Preferences
 
-    /// The interface style picks the row: this one on a Liquid Drop, its
-    /// Classic counterpart otherwise.
     var body: some View {
-        if prefs.liquidDrop {
-            liquidBody
-        } else {
-            ClassicCircleSuggestion(command: command, index: index, isFocused: isFocused, action: action)
-        }
-    }
-
-    @ViewBuilder private var liquidBody: some View {
         Button(action: action) {
             HStack(spacing: 7) {
                 icon
@@ -252,7 +242,7 @@ struct RollUpText: View {
     var startDelay: Double = 0.0
     var step: Double = 0.045
     /// Letters come out of a blur. Off by default: a word's worth of
-    /// animated blurs at once costs frames; Classic's short captions keep it.
+    /// animated blurs at once costs frames.
     var blurs = false
 
     init(_ text: String, font: Font, color: Color,
@@ -316,17 +306,7 @@ struct CommandRow: View {
 
     @EnvironmentObject private var prefs: Preferences
 
-    /// The interface style picks the row: this one on a Liquid Drop, its
-    /// Classic counterpart otherwise.
     var body: some View {
-        if prefs.liquidDrop {
-            liquidBody
-        } else {
-            ClassicCommandRow(command: command, index: index, isFocused: isFocused)
-        }
-    }
-
-    @ViewBuilder private var liquidBody: some View {
         HStack(spacing: 8) {
             commandIcon
                 .frame(width: PaletteMetrics.iconColumn)
@@ -350,30 +330,10 @@ struct CommandRow: View {
         .paletteRow(isFocused: isFocused)
     }
 
-    /// The calculator row reads as "your input → result": equation
-    /// dim and light, answer prominent. Everything else is the plain
-    /// rounded title.
-    @ViewBuilder
     private var titleText: some View {
-        if command.id == "calc",
-           let r = command.title.range(of: " = ", options: .backwards) {
-            Text(calcTitle(expr: String(command.title[..<r.lowerBound]),
-                           answer: String(command.title[r.upperBound...])))
-        } else {
-            Text(command.title)
-                .font(Drop.display(PaletteMetrics.titleSize, .regular))
-                .foregroundStyle(Theme.textPrimary)
-        }
-    }
-
-    private func calcTitle(expr: String, answer: String) -> AttributedString {
-        var e = AttributedString(expr + " = ")
-        e.font = .system(size: 14, weight: .light, design: .rounded)
-        e.foregroundColor = Theme.textSecondary.opacity(0.85)
-        var a = AttributedString(answer)
-        a.font = .system(size: 15, weight: .semibold, design: .rounded)
-        a.foregroundColor = Theme.textPrimary
-        return e + a
+        Text(command.title)
+            .font(Drop.display(PaletteMetrics.titleSize, .regular))
+            .foregroundStyle(Theme.textPrimary)
     }
 
     @ViewBuilder
@@ -421,7 +381,7 @@ struct CommandRow: View {
     /// AirDropped / quarantined / translocated copies — it crashed the
     /// whole app the instant ⌘K rendered this row. We only ever read
     /// the flat copy in `Bundle.main` (Contents/Resources/<name>.png).
-    /// Also used by widgets that carry a brand mark (ansible, cursor…).
+    /// Also used by other rows that carry a brand mark.
     @MainActor
     static func bundledTemplateImage(named name: String) -> NSImage? {
         if let cached = imageCache[name] { return cached }
@@ -436,95 +396,6 @@ struct CommandRow: View {
         }()
         imageCache[name] = img
         return img
-    }
-}
-
-struct NewNoteRow: View {
-    let isFocused: Bool
-
-    @EnvironmentObject private var prefs: Preferences
-
-    /// The interface style picks the row: this one on a Liquid Drop, its
-    /// Classic counterpart otherwise.
-    var body: some View {
-        if prefs.liquidDrop {
-            liquidBody
-        } else {
-            ClassicNewNoteRow(isFocused: isFocused)
-        }
-    }
-
-    @ViewBuilder private var liquidBody: some View {
-        HStack(spacing: 8) {
-            Image(systemName: "square.and.pencil")
-                .font(.system(size: PaletteMetrics.iconSize, weight: .regular))
-                .frame(width: PaletteMetrics.iconColumn)
-                .foregroundStyle(isFocused ? Theme.textPrimary : Theme.textSecondary)
-                .scaleEffect(isFocused ? 1.08 : 1.0)
-            Text("New note")
-                .font(Drop.display(PaletteMetrics.titleSize, .regular))
-                .foregroundStyle(Theme.textPrimary)
-            Spacer()
-            PaletteKeyHint("⏎")
-        }
-        .paletteRow(isFocused: isFocused)
-    }
-}
-
-struct NoteRow: View {
-    let note: Note
-    let isFocused: Bool
-
-    @EnvironmentObject private var prefs: Preferences
-
-    /// The interface style picks the row: this one on a Liquid Drop, its
-    /// Classic counterpart otherwise.
-    var body: some View {
-        if prefs.liquidDrop {
-            liquidBody
-        } else {
-            ClassicNoteRow(note: note, isFocused: isFocused)
-        }
-    }
-
-    @ViewBuilder private var liquidBody: some View {
-        HStack(alignment: .center, spacing: 8) {
-            Image(systemName: "doc.text")
-                .font(.system(size: PaletteMetrics.iconSize, weight: .regular))
-                .frame(width: PaletteMetrics.iconColumn)
-                .foregroundStyle(isFocused ? Theme.textPrimary : Theme.textSecondary)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(note.title)
-                    .font(Drop.display(PaletteMetrics.titleSize, .regular))
-                    .foregroundStyle(Theme.textPrimary)
-                    .lineLimit(1)
-                if !note.preview.isEmpty {
-                    Text(note.preview)
-                        .font(Drop.display(11.5, .regular))
-                        .foregroundStyle(Theme.textSecondary)
-                        .lineLimit(1)
-                }
-            }
-            Spacer()
-            Text(formatDate(note.modified))
-                .font(Drop.mono(10.5))
-                .foregroundStyle(Theme.textSecondary)
-        }
-        .paletteRow(isFocused: isFocused)
-    }
-
-    private static let shortDateFormatter: DateFormatter = {
-        let f = DateFormatter()
-        f.dateStyle = .short
-        return f
-    }()
-
-    private func formatDate(_ d: Date) -> String {
-        let interval = Date().timeIntervalSince(d)
-        if interval < 60 { return "just now" }
-        if interval < 3600 { return "\(Int(interval/60))m ago" }
-        if interval < 86400 { return "\(Int(interval/3600))h ago" }
-        return Self.shortDateFormatter.string(from: d)
     }
 }
 
@@ -548,20 +419,7 @@ struct GroupManageRow: View {
 
     @EnvironmentObject private var prefs: Preferences
 
-    /// The interface style picks the row: this one on a Liquid Drop, its
-    /// Classic counterpart otherwise.
     var body: some View {
-        if prefs.liquidDrop {
-            liquidBody
-        } else {
-            ClassicGroupManageRow(group: group, tabs: tabs, isFirst: isFirst, isLast: isLast,
-                                  onRecolor: onRecolor, onRename: onRename,
-                                  onMoveUp: onMoveUp, onMoveDown: onMoveDown,
-                                  onDelete: onDelete, onRemoveTab: onRemoveTab)
-        }
-    }
-
-    @ViewBuilder private var liquidBody: some View {
         let color = TabGroup.color(forKey: group.colorKey)
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 10) {
@@ -681,17 +539,7 @@ struct SessionRowView: View {
 
     @EnvironmentObject private var prefs: Preferences
 
-    /// The interface style picks the row: this one on a Liquid Drop, its
-    /// Classic counterpart otherwise.
     var body: some View {
-        if prefs.liquidDrop {
-            liquidBody
-        } else {
-            ClassicSessionRowView(row: row, groupColor: groupColor, isFocused: isFocused)
-        }
-    }
-
-    @ViewBuilder private var liquidBody: some View {
         HStack(alignment: .center, spacing: 10) {
             // Group color bar at the leading edge. Width 2pt; full
             // height of the row. When nil, take the same space with
@@ -803,17 +651,7 @@ struct PaletteAgentRow: View {
 
     @EnvironmentObject private var prefs: Preferences
 
-    /// The interface style picks the row: this one on a Liquid Drop, its
-    /// Classic counterpart otherwise.
     var body: some View {
-        if prefs.liquidDrop {
-            liquidBody
-        } else {
-            ClassicPaletteAgentRow(pane: pane, row: row, isFocused: isFocused)
-        }
-    }
-
-    @ViewBuilder private var liquidBody: some View {
         let status = pane.agent
         let accent = status.tool.glowColor
         HStack(alignment: .center, spacing: 10) {
@@ -909,80 +747,4 @@ struct PaletteAgentRow: View {
 }
 
 // MARK: - Note editor (note-edit mode)
-
-struct NoteEditor: View {
-    let noteID: UUID
-    let initialContent: String
-    let onDelete: () -> Void
-    let onCommit: (String) -> Void
-
-    @State private var content: String
-    @FocusState private var editorFocused: Bool
-
-    init(noteID: UUID, initialContent: String,
-         onDelete: @escaping () -> Void,
-         onCommit: @escaping (String) -> Void) {
-        self.noteID = noteID
-        self.initialContent = initialContent
-        self.onDelete = onDelete
-        self.onCommit = onCommit
-        self._content = State(initialValue: initialContent)
-    }
-
-    var body: some View {
-        VStack(spacing: 0) {
-            // Toolbar
-            HStack(spacing: 8) {
-                Image(systemName: "doc.text")
-                    .foregroundStyle(Theme.accent)
-                    .font(.system(size: 13, weight: .semibold))
-                Text(content
-                        .split(whereSeparator: \.isNewline)
-                        .first.map(String.init)?
-                        .trimmingCharacters(in: .whitespaces) ?? "Untitled")
-                    .font(.system(size: 13, weight: .semibold, design: .rounded))
-                    .foregroundStyle(Theme.textPrimary)
-                    .lineLimit(1)
-                Spacer()
-                Button(action: onDelete) {
-                    HStack(spacing: 6) {
-                        Image(systemName: "trash")
-                        Text("Delete")
-                        Text("⌘⌫")
-                            .font(.system(size: 9, weight: .medium, design: .monospaced))
-                            .foregroundStyle(Theme.textSecondary)
-                    }
-                    .font(.system(size: 11, weight: .medium, design: .rounded))
-                    .foregroundStyle(Theme.warning)
-                    .padding(.horizontal, 8).padding(.vertical, 4)
-                    .background(Capsule().fill(Color.white.opacity(0.06)))
-                }
-                .buttonStyle(.plain)
-                Text("esc")
-                    .font(.system(size: 10, weight: .medium, design: .rounded))
-                    .foregroundStyle(Theme.textSecondary)
-                    .padding(.horizontal, 6).padding(.vertical, 2)
-                    .background(Capsule().fill(Theme.stroke))
-            }
-            .padding(.horizontal, 14)
-            .padding(.vertical, 10)
-
-            Divider().opacity(0.4)
-
-            // Editor
-            TextEditor(text: $content)
-                .focused($editorFocused)
-                .font(.system(size: 14, design: .rounded))
-                .foregroundStyle(Theme.textPrimary)
-                .scrollContentBackground(.hidden)
-                .padding(8)
-                .onChange(of: content) { _, new in
-                    onCommit(new)
-                }
-        }
-        .onAppear {
-            DispatchQueue.main.async { editorFocused = true }
-        }
-    }
-}
 

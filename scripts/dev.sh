@@ -16,7 +16,7 @@
 #                                  first install: default settings, no
 #                                  seeded config, the welcome flow
 #
-# The copy is renamed so it reads as "Conterm Dev" in the Dock and in `ps`,
+# The copy is renamed so it reads as "Conterm X Dev" in the Dock and in `ps`,
 # and carries its own bundle id — two identical icons is its own kind of
 # confusion. `~/.conterm` is deliberately shared with the real instance:
 # those files are the shell integration's rendezvous and are keyed by pane
@@ -26,23 +26,23 @@ set -uo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 
-APP="ContermDev.app"
-BIN="$APP/Contents/MacOS/ContermDev"
+APP="ContermXDev.app"
+BIN="$APP/Contents/MacOS/ContermXDev"
 STATE="${CONTERM_DEV_HOME:-$ROOT/.dev-home}"
-LOG="$STATE/Logs/Conterm/conterm.log"
+LOG="$STATE/Logs/ContermX/conterm.log"
 
 make_copy() {
     rm -rf "$APP"
-    cp -R Conterm.app "$APP"
-    mv "$APP/Contents/MacOS/Conterm" "$APP/Contents/MacOS/ContermDev"
+    cp -R ContermX.app "$APP"
+    mv "$APP/Contents/MacOS/ContermX" "$APP/Contents/MacOS/ContermXDev"
     # The shell integration's ssh wrapper runs "$GHOSTTY_BIN_DIR/ghostty";
     # the link has to follow the renamed binary.
-    ln -sfn ContermDev "$APP/Contents/MacOS/ghostty"
+    ln -sfn ContermXDev "$APP/Contents/MacOS/ghostty"
     P="$APP/Contents/Info.plist"
-    /usr/libexec/PlistBuddy -c "Set :CFBundleExecutable ContermDev" "$P"
-    /usr/libexec/PlistBuddy -c "Set :CFBundleName Conterm Dev" "$P"
-    /usr/libexec/PlistBuddy -c "Set :CFBundleDisplayName Conterm Dev" "$P"
-    /usr/libexec/PlistBuddy -c "Set :CFBundleIdentifier app.conterm.Conterm.dev" "$P"
+    /usr/libexec/PlistBuddy -c "Set :CFBundleExecutable ContermXDev" "$P"
+    /usr/libexec/PlistBuddy -c "Set :CFBundleName Conterm X Dev" "$P"
+    /usr/libexec/PlistBuddy -c "Set :CFBundleDisplayName Conterm X Dev" "$P"
+    /usr/libexec/PlistBuddy -c "Set :CFBundleIdentifier app.conterm.ContermX.dev" "$P"
     # Ad-hoc is enough: this never leaves the machine.
     codesign --force --deep --sign - "$APP" >/dev/null 2>&1
 }
@@ -53,7 +53,7 @@ launch() {
     CONTERM_STATE_HOME="$STATE" nohup "./$BIN" >"$STATE/stdout.log" 2>&1 &
     disown 2>/dev/null || true
     sleep 2
-    PID=$(pgrep -f ContermDev | head -1)
+    PID=$(pgrep -f ContermXDev | head -1)
     echo "==> running as pid ${PID:-?}"
     echo "    state  $STATE"
     echo "    log    $LOG"
@@ -62,7 +62,7 @@ launch() {
 case "${1:-start}" in
 start)
     # Replacing the bundle under a running copy leaves it half-deleted.
-    pkill -f ContermDev 2>/dev/null && { echo "==> stopping the previous one"; sleep 1; }
+    pkill -f ContermXDev 2>/dev/null && { echo "==> stopping the previous one"; sleep 1; }
     echo "==> building"
     bash scripts/build.sh >/dev/null 2>&1 || { bash scripts/build.sh; exit 1; }
     echo "==> making the dev copy"
@@ -73,17 +73,17 @@ run)
     launch
     ;;
 stop)
-    pkill -f ContermDev && echo "==> stopped" || echo "==> not running"
+    pkill -f ContermXDev && echo "==> stopped" || echo "==> not running"
     ;;
 log)
     [[ -f "$LOG" ]] || { echo "no log yet at $LOG"; exit 1; }
     tail -f "$LOG"
     ;;
 reset)
-    pkill -f ContermDev 2>/dev/null
+    pkill -f ContermXDev 2>/dev/null
     rm -rf "$STATE"
     # The preferences suite is named for the state home, so it has to go too.
-    defaults delete "app.conterm.instance$(echo "$STATE" | tr '/' '-')" 2>/dev/null
+    defaults delete "app.conterm-x.instance$(echo "$STATE" | tr '/' '-')" 2>/dev/null
     echo "==> cleared $STATE"
     ;;
 fresh)
@@ -92,17 +92,17 @@ fresh)
     # preferences start from the defaults. What stays real is everything
     # outside Conterm's own state — ~/.claude, ~/.ssh, kubeconfigs — since
     # a first install sees those too.
-    pkill -f ContermDev 2>/dev/null && sleep 1
+    pkill -f ContermXDev 2>/dev/null && sleep 1
     rm -rf "$STATE"
-    defaults delete "app.conterm.instance$(echo "$STATE" | tr '/' '-')" 2>/dev/null
+    defaults delete "app.conterm-x.instance$(echo "$STATE" | tr '/' '-')" 2>/dev/null
     mkdir -p "$STATE"
     touch "$STATE/.conterm-instance-seeded"
     echo "==> fresh state at $STATE"
-    # The copy follows the build: a Conterm.app newer than the dev binary is
+    # The copy follows the build: a ContermX.app newer than the dev binary is
     # what you meant to test.
     if [[ ! -x "$BIN" ]]; then
         echo "==> building"; bash scripts/build.sh >/dev/null 2>&1 && make_copy
-    elif [[ "Conterm.app/Contents/MacOS/Conterm" -nt "$BIN" ]]; then
+    elif [[ "ContermX.app/Contents/MacOS/ContermX" -nt "$BIN" ]]; then
         echo "==> refreshing the dev copy"; make_copy
     fi
     launch

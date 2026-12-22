@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# Builds Conterm.app from a SwiftPM executable. We can't use xcodebuild
+# Builds ContermX.app from a SwiftPM executable. We can't use xcodebuild
 # (Command Line Tools only), so we hand-assemble the .app bundle.
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
 
 CONFIG="${CONFIG:-release}"
-APP="Conterm.app"
+APP="ContermX.app"
 
 bash scripts/setup.sh
 bash scripts/build-vt.sh
@@ -25,10 +25,10 @@ fi
 echo "==> assembling $APP"
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
-cp "$EXE" "$APP/Contents/MacOS/Conterm"
+cp "$EXE" "$APP/Contents/MacOS/ContermX"
 # libghostty's shell integration calls "$GHOSTTY_BIN_DIR/ghostty +ssh" (and
 # other `+` actions); the binary runs those itself (ContermApp.main).
-ln -s Conterm "$APP/Contents/MacOS/ghostty"
+ln -s ContermX "$APP/Contents/MacOS/ghostty"
 # The session server and its client. Each pane runs `cx attach`.
 mkdir -p "$APP/Contents/Helpers"
 cp "$BIN_PATH/cx" "$BIN_PATH/cxd" "$APP/Contents/Helpers/"
@@ -130,12 +130,12 @@ fi
 # (14.0) there instead of the SDK it linked against, so stamp the real one.
 # Before codesign, because rewriting a load command invalidates a signature.
 SDK_VERSION="$(xcrun --sdk macosx --show-sdk-version)"
-STAMPED="$(otool -l "$APP/Contents/MacOS/Conterm" | awk '/LC_BUILD_VERSION/{f=1} f&&/ sdk /{print $2; exit}')"
+STAMPED="$(otool -l "$APP/Contents/MacOS/ContermX" | awk '/LC_BUILD_VERSION/{f=1} f&&/ sdk /{print $2; exit}')"
 if [[ -n "$SDK_VERSION" && "$STAMPED" != "$SDK_VERSION" ]]; then
     echo "==> stamp SDK $SDK_VERSION (was $STAMPED)"
-    MINOS="$(otool -l "$APP/Contents/MacOS/Conterm" | awk '/LC_BUILD_VERSION/{f=1} f&&/ minos /{print $2; exit}')"
+    MINOS="$(otool -l "$APP/Contents/MacOS/ContermX" | awk '/LC_BUILD_VERSION/{f=1} f&&/ minos /{print $2; exit}')"
     vtool -set-build-version macos "$MINOS" "$SDK_VERSION" -replace \
-          -output "$APP/Contents/MacOS/Conterm" "$APP/Contents/MacOS/Conterm" 2>/dev/null
+          -output "$APP/Contents/MacOS/ContermX" "$APP/Contents/MacOS/ContermX" 2>/dev/null
 fi
 
 echo "==> codesign"
@@ -165,12 +165,12 @@ IDENTITY="Conterm Signing"
 TOOL_IDENTITY=-
 security find-identity -v -p codesigning 2>/dev/null | grep -q "$IDENTITY" && TOOL_IDENTITY="$IDENTITY"
 for tool in cx cxd; do
-    codesign --force --sign "$TOOL_IDENTITY" --identifier "app.conterm.$tool" \
+    codesign --force --sign "$TOOL_IDENTITY" --identifier "app.conterm-x.$tool" \
         --options runtime --timestamp=none "$APP/Contents/Helpers/$tool"
 done
 if security find-identity -v -p codesigning 2>/dev/null | grep -q "$IDENTITY"; then
     if codesign --force --sign "$IDENTITY" \
-        --identifier app.conterm.Conterm \
+        --identifier app.conterm.ContermX \
         --entitlements "$ENTITLEMENTS" \
         --options runtime \
         --timestamp=none \
@@ -178,13 +178,13 @@ if security find-identity -v -p codesigning 2>/dev/null | grep -q "$IDENTITY"; t
         echo "OK: signed with '$IDENTITY' (stable TCC identity)"
     else
         echo "WARN: '$IDENTITY' signing failed — falling back to ad-hoc." >&2
-        codesign --force --sign - --identifier app.conterm.Conterm \
+        codesign --force --sign - --identifier app.conterm.ContermX \
             --entitlements "$ENTITLEMENTS" --options runtime "$APP"
     fi
 else
-    DR='designated => identifier "app.conterm.Conterm"'
+    DR='designated => identifier "app.conterm.ContermX"'
     if codesign --force --sign - \
-        --identifier app.conterm.Conterm \
+        --identifier app.conterm.ContermX \
         --requirements "=$DR" \
         --entitlements "$ENTITLEMENTS" \
         --options runtime \
@@ -198,4 +198,4 @@ else
 fi
 
 echo "OK: ./$APP"
-echo "Run with: open ./$APP   (or ./$APP/Contents/MacOS/Conterm for console logs)"
+echo "Run with: open ./$APP   (or ./$APP/Contents/MacOS/ContermX for console logs)"

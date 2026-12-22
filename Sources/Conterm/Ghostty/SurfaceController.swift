@@ -113,8 +113,6 @@ extension Ghostty {
         /// The pane's SSH target when one is live (nil for local shells)
         /// and the action opening its Host Overview — both feed the
         /// surface's right-click menu.
-        var hostOverviewTarget: (() -> String?)?
-        var onHostOverview: (() -> Void)?
 
         /// Dropped file paths, offered before the local path-paste.
         /// Returns true when consumed (SSH panes upload via scp);

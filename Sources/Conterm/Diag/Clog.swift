@@ -4,7 +4,7 @@ import Foundation
 /// Opt-in diagnostic log. Disabled by default; the Settings → Config →
 /// "Diagnostic logging" toggle flips the `conterm.diagnosticLogging`
 /// default. While enabled, `clog` appends timestamped lines to
-/// `~/Library/Logs/Conterm/conterm.log` on a private serial queue;
+/// `~/Library/Logs/ContermX/conterm.log` on a private serial queue;
 /// while disabled it returns after a single UserDefaults read, so call
 /// sites can stay in place at negligible cost.
 enum DiagnosticLog {

@@ -104,7 +104,6 @@ func makePaneSurface(pane: Pane,
         DispatchQueue.main.async {
             guard let pane, let tab = owningTab else { return }
             if tab.paneTree.activePaneID != pane.id {
-                SoundEffects.shared.play(.paneSwitch)
             }
             tab.paneTree.focus(pane)
         }
@@ -216,14 +215,9 @@ func makePaneSurface(pane: Pane,
         let flat = total == len
         if pane?.noScrollback != flat { pane?.noScrollback = flat }
     }
-    controller.hostOverviewTarget = { [weak pane] in pane?.remoteHost }
     controller.onFileDrop = { [weak pane, weak state] paths in
         guard let pane, let state else { return false }
         return state.uploadDroppedFiles(paths, to: pane)
-    }
-    controller.onHostOverview = { [weak pane, weak state] in
-        guard let host = pane?.remoteHost else { return }
-        state?.openHostOverview(paneHost: host)
     }
     controller.onCommandFinished = { [weak pane, weak owningTab, weak state, notifications, prefs] exitCode, durationNs in
         DispatchQueue.main.async {
@@ -232,8 +226,7 @@ func makePaneSurface(pane: Pane,
                 pane.agent = .idle
                 owningTab?.recomputeAgentPhase()
             }
-            // Record the result unconditionally (Orbit's run-result capture reads
-            // it); only the badge/notification is gated behind commandAlerts.
+            // Record the result unconditionally ; only the badge/notification is gated behind commandAlerts.
             let result = Pane.CommandResult(exitCode: exitCode, durationNs: durationNs, at: Date())
             pane.lastCommand = result
             guard prefs.commandAlerts else { return }
@@ -258,9 +251,6 @@ func makePaneSurface(pane: Pane,
     // A fresh surface starts from the app-level (global) config. If
     // this window carries its own theme, layer it on now — splits
     // and new tabs in a themed window open themed, not global.
-    // Tab panes only: Orbit's floating terminals belong to no tab,
-    // so `AppState.liveControllers` never re-themes them; they stay
-    // on the global theme rather than freezing at creation time.
     if owningTab != nil,
        let themeID = state.effectiveWindowThemeID,
        !state.prefs.themeFromConfig {
@@ -562,9 +552,6 @@ final class PaneTreeView: NSView {
                     self?.swapPanes(dragged, with: pane.id) ?? false
                 }
                 boxes[pane.id] = box
-                // `PaneMounts` is the one place that knows where a pane's
-                // terminal is mounted; this is where a tile claims to be home.
-                PaneMounts.shared.registerTile(pane.id, box)
                 addSubview(box)
             }
             box.index = i + 1
@@ -656,7 +643,6 @@ final class PaneTreeView: NSView {
               case .leaf(let pb) = nb.kind else { return false }
         na.kind = .leaf(pb)
         nb.kind = .leaf(pa)
-        SoundEffects.shared.play(.paneSwitch)
         tree.revision &+= 1
         return true
     }
@@ -907,26 +893,8 @@ final class PaneBox: NSView {
         return img
     }()
 
-    /// Take the host view back from wherever it was lent to. The same view and
-    /// the same surface — nothing is rebuilt, which is the whole point.
-    func reclaimHost() {
-        guard host.superview !== self else { return }
-        addSubview(host, positioned: .below, relativeTo: nil)
-        needsLayout = true
-        layoutSubtreeIfNeeded()
-    }
-
-
     override func layout() {
         super.layout()
-        // The registry is the truth about where this pane's terminal lives. If
-        // it says home and the view isn't here, some path dropped it between
-        // sites — re-adopt rather than draw an empty tile for the rest of the
-        // session. Cannot fight the cockpit dock or a window: while either
-        // holds the view, `isHome` is false.
-        if PaneMounts.shared.isHome(pane.id), host.superview !== self {
-            addSubview(host, positioned: .below, relativeTo: nil)
-        }
         let solid = prefs.opaquePanes
         layer?.backgroundColor = NSColor.clear.cgColor
         // Manually-added sublayers get CA's default implicit actions
@@ -998,12 +966,6 @@ final class PaneBox: NSView {
 struct PaneChrome: View {
     @ObservedObject var pane: Pane
     @ObservedObject var prefs: Preferences
-    // The kubectl context is machine-global, so the danger tint keys off
-    // one shared watch. Only real context changes republish, so this
-    // costs the chrome nothing between switches.
-    @ObservedObject private var kube = KubeContextWatch.shared
-    // Run state republishes at most once per tail tick.
-    @ObservedObject private var ansible = AnsibleCenter.shared
     var isActive: Bool
     var index: Int
     /// A pane-reposition drag is hovering this tile (drop = swap).
@@ -1051,50 +1013,28 @@ struct PaneChrome: View {
     /// pressure) so a hot machine sheds the pulse.
     @State private var systemLite = false
 
-    /// How a chip joins and leaves the pill's row. Budding off the pill is
-    /// Liquid Drop's; Classic, Reduce Motion and a machine under power or
-    /// thermal pressure get a plain scale-and-fade.
+    /// How a chip joins and leaves the pill's row. It buds off
+    /// the pill; Reduce Motion and a machine under power or thermal pressure
+    /// get a plain scale-and-fade.
     private func chipTransition(pillEdge: HorizontalEdge) -> AnyTransition {
-        if !prefs.liquidDrop {
-            return .asymmetric(insertion: .scale(scale: 0.1).combined(with: .opacity),
-                               removal: .scale(scale: 0.3).combined(with: .opacity))
-        }
         if reduceMotion || systemLite {
             return .scale(scale: 0.3).combined(with: .opacity)
         }
         return .gooBud(pillEdge: pillEdge, gap: Self.bubbleGap)
     }
 
-    // The chips in the current interface style. The Classic forms are in
-    // `UI/Classic/ClassicPanePills.swift`.
-
     @ViewBuilder private func historyChip() -> some View {
-        if prefs.liquidDrop {
-            AgentToolHistoryButton(count: finishedTools.count,
-                                   height: pillHeight) { openTools(nil) }
-        } else {
-            ClassicAgentToolHistoryButton(count: finishedTools.count,
-                                          height: pillHeight) { openTools(nil) }
-        }
+        AgentToolHistoryButton(count: finishedTools.count,
+                               height: pillHeight) { openTools(nil) }
     }
 
     @ViewBuilder private func agentPill() -> some View {
-        if prefs.liquidDrop {
-            AgentPill(status: pane.agent)
-        } else {
-            ClassicAgentPill(status: pane.agent)
-        }
+        AgentPill(status: pane.agent)
     }
 
     @ViewBuilder private func toolBubble(_ item: LiveToolBubbles.Item) -> some View {
-        if prefs.liquidDrop {
-            AgentToolBubble(run: item.run, count: item.count, size: pillHeight) {
-                openTools(item.run)
-            }
-        } else {
-            ClassicAgentToolBubble(run: item.run, count: item.count, size: pillHeight) {
-                openTools(item.run)
-            }
+        AgentToolBubble(run: item.run, count: item.count, size: pillHeight) {
+            openTools(item.run)
         }
     }
 
@@ -1102,20 +1042,6 @@ struct PaneChrome: View {
     /// machine isn't asking for less motion; otherwise it holds steady lit.
     private var pulsesOnAttention: Bool {
         prefs.blinkOnAttention && activeState == .key && !reduceMotion && !systemLite
-    }
-
-    /// Focus-halo tint: red while this pane's kubectl points at
-    /// production — its session override when set, the global context
-    /// otherwise. SSH panes are exempt: their kubectl is the remote's,
-    /// so the local context says nothing about them. The focused pane
-    /// is where the next command lands, so it carries the warning;
-    /// inactive panes stay neutral to keep the signal sharp.
-    private var paneKubeDanger: Bool {
-        pane.remoteHost == nil
-            && KubeContextWatch.isDanger(pane.kubeSessionContext ?? kube.current)
-    }
-    private var focusTint: Color {
-        paneKubeDanger ? Color(red: 1.0, green: 0.30, blue: 0.30) : Theme.highlight
     }
 
     /// One rim stroke concentric with the tile. `inset` is the stroke's
@@ -1188,9 +1114,9 @@ struct PaneChrome: View {
                 if isActive {
                     rim(Color.white.opacity(0.32), width: 1.5, inset: 0.75)
                         .blendMode(.plusLighter)
-                    rim(focusTint.opacity(paneKubeDanger ? 0.30 : 0.18),
+                    rim(Theme.highlight.opacity(0.18),
                         width: 3, inset: 1.5)
-                    rim(focusTint.opacity(0.75), width: 1.5, inset: 0.75)
+                    rim(Theme.highlight.opacity(0.75), width: 1.5, inset: 0.75)
                 }
                 if dropTargeted {
                     RoundedRectangle(cornerRadius: corner, style: .continuous)
@@ -1211,17 +1137,13 @@ struct PaneChrome: View {
                 }
                 if let badge = commandBadge {
                     Group {
-                        if prefs.liquidDrop {
-                            CommandBadge(result: badge)
-                        } else {
-                            ClassicCommandBadge(result: badge)
-                        }
+                        CommandBadge(result: badge)
                     }
                         .padding(.bottom, 10).padding(.trailing, 12)
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
                 }
                 // scp drop-upload: bottom-center, clear of the command
-                // badge (trailing) and the ansible pill (leading).
+                // badge (trailing).
                 if let upload = pane.upload {
                     UploadBadge(upload: upload)
                         .padding(.bottom, 10)
@@ -1234,7 +1156,7 @@ struct PaneChrome: View {
             .allowsHitTesting(false)
 
             // Agent status pill — the on-pane "thinking" indicator. Interactive:
-            // click it to open Orbit focused on this session. The pill sits
+            // click it to open the agent rail. The pill sits
             // between what is done and what is running: finished calls fold
             // into the History capsule on its left, calls in flight hang off
             // its right as bubbles, and the whole cluster stays centred —
@@ -1251,12 +1173,12 @@ struct PaneChrome: View {
                             .transition(chipTransition(pillEdge: .trailing))
                     }
                     Button {
-                        owningState?.openOrbit(focusSession: pane.id)
+                        owningState?.openAgentCenter(tab: .live)
                     } label: {
                         agentPill()
                     }
                     .buttonStyle(.plain)
-                    .help("Open this session in Orbit")
+                    .help("Show all agents")
                     .measureSize(PillHeightKey.self) { $0.height }
                     ForEach(liveBubbles.items) { item in
                         toolBubble(item)
@@ -1278,36 +1200,9 @@ struct PaneChrome: View {
                 .animation(Theme.Spring.bouncy, value: finishedTools.isEmpty)
             }
 
-            // Ansible run badge — interactive, opens the cockpit;
-            // retires a minute after the run ends.
-            if let run = ansible.runs[pane.id], !run.badgeDismissed {
-                let openCockpit = {
-                    (NSApp.delegate as? AppDelegate)?.windows.first { wc in
-                        wc.state.tabs.contains { t in
-                            t.paneTree.root.leaves().contains { $0.id == pane.id }
-                        }
-                    }?.state.openAnsibleCockpit(paneID: pane.id)
-                }
-                Group {
-                    if prefs.liquidDrop {
-                        AnsiblePill(run: run) { openCockpit() }
-                    } else {
-                        ClassicAnsiblePill(run: run) { openCockpit() }
-                    }
-                }
-                .padding(.bottom, 10).padding(.leading, 12)
-                .frame(maxWidth: .infinity, maxHeight: .infinity,
-                       alignment: .bottomLeading)
-            }
-
-            // The title-bar pill stays interactive (tap toggles collapse);
-            // SSH panes gain the Host Overview affordance beside it.
+            // The title-bar pill stays interactive (tap toggles collapse).
             if prefs.showPaneTitleBar {
                 HStack(spacing: 6) {
-                    if pane.remoteHost != nil {
-                        HostInfoButton(action: { pane.controller?.onHostOverview?() },
-                                       light: prefs.lightGlass)
-                    }
                     PaneTitleBar(dirLabel: friendlyDirLabel(for: pane.cwd),
                                  remoteHost: pane.remoteHost,
                                  index: index, isActive: isActive,
@@ -1437,23 +1332,15 @@ struct PaneTreeHost: NSViewRepresentable {
     let state: AppState
     let notifications: NotificationStore
     let prefs: Preferences
-    /// Orbit is a full mode: while it's open the pane tree is hidden so its
-    /// surfaces leave compositing entirely — not just render-paused — and stop
-    /// warming the machine behind an opaque mode.
-    var hidden: Bool = false
 
     func makeNSView(context: Context) -> PaneTreeView {
         let v = PaneTreeView(app: app, state: state, notifications: notifications, prefs: prefs)
         v.bind(to: tree)
-        v.isHidden = hidden
         return v
     }
 
     // Layout self-drives off the PaneTree's objectWillChange; re-applying it here
     // ran every tab's PaneTreeView on every AppView re-render (the fast-tab-switch
-    // lag). Only the hide flag is cheap + idempotent, so it's the one thing safe
-    // to reconcile here — `isHidden` toggles compositing without a relayout.
-    func updateNSView(_ v: PaneTreeView, context: Context) {
-        if v.isHidden != hidden { v.isHidden = hidden }
-    }
+    // lag).
+    func updateNSView(_ v: PaneTreeView, context: Context) {}
 }

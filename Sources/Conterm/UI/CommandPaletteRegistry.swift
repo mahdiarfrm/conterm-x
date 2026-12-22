@@ -2,7 +2,7 @@ import SwiftUI
 
 /// The ⌘K registry + omni search: the command list, its user
 /// ordering, run dispatch, and the unified query across commands,
-/// SSH hosts, cwd files, shell history, notes, and the calculator.
+/// SSH hosts, cwd files and shell history.
 extension CommandPalette {
     // MARK: - Commands mode
 
@@ -123,8 +123,7 @@ extension CommandPalette {
     /// What the default ⌘K view shows. Empty query: learned top picks
     /// first, then the command list. Any query: a unified search
     /// across commands, SSH hosts, recent files in the pane's cwd,
-    /// shell history, and notes — plus a live calculator row when the
-    /// query is arithmetic. Everything is synthesized into `Command`
+    /// and shell history. Everything is synthesized into `Command`
     /// rows so focus, Enter, and rendering need no special cases.
     func omniResults(for q: String) -> (rows: [Command], recentBand: Range<Int>?) {
         let ql = q.lowercased()
@@ -161,12 +160,6 @@ extension CommandPalette {
             .prefix(8)
             .map { (cmd: historyResultRow($0), recency: $0.date) }
 
-        rows += state.notes.filtered(q).prefix(5)
-            .map { note -> (cmd: Command, recency: Date?) in
-                let c = noteResultRow(note)
-                return (cmd: c, recency: frec.entries[c.id]?.last)
-            }
-
         // App settings: a bool flips inline, a richer control opens
         // Settings to its section. Capped so a broad query can't bury
         // the other sources under the whole preference list.
@@ -197,32 +190,10 @@ extension CommandPalette {
                 if da != db { return da > db }
                 return a.offset < b.offset
             }
-        var ranked = topPicks.map(\.cmd) + rest.map(\.cmd)
-        var band: Range<Int>? = topPicks.isEmpty ? nil : 0 ..< topPicks.count
+        let ranked = topPicks.map(\.cmd) + rest.map(\.cmd)
+        let band: Range<Int>? = topPicks.isEmpty ? nil : 0 ..< topPicks.count
 
-        // The calculator/converter answer always leads — it's the one
-        // result the user can read without selecting anything.
-        if let a = QuickMath.answer(q) {
-            ranked.insert(calcResultRow(expression: q, answer: a), at: 0)
-            band = band.map { ($0.lowerBound + 1) ..< ($0.upperBound + 1) }
-        }
         return (rows: ranked, recentBand: band)
-    }
-
-    func calcResultRow(expression: String,
-                               answer: (display: String, insert: String)) -> Command {
-        let expr = expression.trimmingCharacters(in: .whitespaces)
-        // Title carries "expr = answer"; CommandRow renders the
-        // expression dim and light, the answer prominent.
-        return Command(id: "calc", icon: "equal.circle",
-                       title: "\(expr) = \(answer.display)",
-                       subtitle: "Calculator · ↩ types the result into the terminal",
-                       shortcut: "",
-                       run: { [weak state] in
-                           guard let state else { return }
-                           Self.insertInActivePane(state: state,
-                                                   text: answer.insert)
-                       })
     }
 
     func sshResultRow(_ host: SSHHost) -> Command {
@@ -253,22 +224,6 @@ extension CommandPalette {
                 run: { runHistory(entry) })
     }
 
-    func noteResultRow(_ note: Note) -> Command {
-        let firstLine = note.content
-            .split(separator: "\n", maxSplits: 1).first
-            .map(String.init)?
-            .trimmingCharacters(in: .whitespaces) ?? ""
-        return Command(id: "note.\(note.id.uuidString)", icon: "note.text",
-                       title: firstLine.isEmpty ? "Untitled note" : firstLine,
-                       subtitle: "Note · open in editor",
-                       shortcut: "",
-                       run: {
-                           withAnimation(Theme.Spring.soft) {
-                               state.paletteMode = .noteEdit(noteID: note.id)
-                           }
-                       })
-    }
-
     static let ageFormatter: RelativeDateTimeFormatter = {
         let f = RelativeDateTimeFormatter()
         f.unitsStyle = .abbreviated
@@ -288,7 +243,7 @@ extension CommandPalette {
                 rows.append(row)
             }
         }
-        for id in ["sessions", "agents", "notes", "ssh_hosts", "shell_history",
+        for id in ["sessions", "agents", "ssh_hosts", "shell_history",
                    "tab_groups", "settings", "tabs_orientation", "new_tab",
                    "reveal_finder"]
         where rows.count < 7 {
@@ -321,7 +276,7 @@ extension CommandPalette {
     /// results panel: a caption over a wrapping row of chips. ←/→ walk the
     /// chips; ↓ drops into the list.
     @ViewBuilder var suggestionStrip: some View {
-        if prefs.liquidDrop { liquidSuggestionStrip } else { classicSuggestionStrip }
+        liquidSuggestionStrip
     }
 
     @ViewBuilder private var liquidSuggestionStrip: some View {
@@ -363,7 +318,6 @@ extension CommandPalette {
     }
 
     func resolveSuggestion(_ key: String) -> Command? {
-        if key == "calc" { return nil }
         if key.hasPrefix("ssh.") {
             let alias = String(key.dropFirst(4))
             let host = cachedAllSSHRows.first { $0.host.alias == alias }?.host
@@ -379,12 +333,6 @@ extension CommandPalette {
             guard let f = cachedCwdFiles.first(where: { $0.path == path })
             else { return nil }   // only suggest files from the current cwd
             return fileResultRow(f)
-        }
-        if key.hasPrefix("note.") {
-            guard let id = UUID(uuidString: String(key.dropFirst(5))),
-                  let note = state.notes.notes.first(where: { $0.id == id })
-            else { return nil }
-            return noteResultRow(note)
         }
         return commands.first { $0.id == key }
     }
@@ -431,12 +379,6 @@ extension CommandPalette {
                             state.paletteMode = .sshHosts
                         }
                     }),
-            // runCommand already closes the palette before run() fires.
-            Command(id: "fleet_run", icon: "antenna.radiowaves.left.and.right",
-                    title: "Fleet Run",
-                    subtitle: "One command across many hosts — a pane per host",
-                    shortcut: "",
-                    run: { state.openFleetRun() }),
             Command(id: "run_all", icon: "rectangle.split.3x3",
                     title: "Run in All Terminals",
                     subtitle: "Type one command into every terminal at a prompt",
@@ -479,11 +421,6 @@ extension CommandPalette {
                     subtitle: "What the agent in this pane ran: terraform, kubectl, docker, ssh…",
                     shortcut: "",
                     run: { state.openAgentToolsForActivePane() }),
-            Command(id: "terraform_plan", icon: TerraformMark.iconName,
-                    title: "Terraform Plan",
-                    subtitle: "What the last plan creates and destroys",
-                    shortcut: "",
-                    run: { state.openTerraformPlan() }),
             Command(id: "briefing", icon: "sun.horizon",
                     title: "While You Were Away",
                     subtitle: "What happened while you were away",
@@ -514,23 +451,6 @@ extension CommandPalette {
                     run: {
                         state.togglePalette()
                         state.openAgentCenter(tab: .live)
-                    }),
-            Command(id: "notes", icon: "note.text",
-                    title: "Notes",
-                    subtitle: "Browse and edit your saved notes",
-                    shortcut: "",
-                    run: {
-                        withAnimation(Theme.Spring.soft) {
-                            state.paletteMode = .notesList
-                        }
-                    }),
-            Command(id: "new_note", icon: "square.and.pencil",
-                    title: "New Note", shortcut: "",
-                    run: {
-                        let n = state.notes.create()
-                        withAnimation(Theme.Spring.soft) {
-                            state.paletteMode = .noteEdit(noteID: n.id)
-                        }
                     }),
             Command(id: "new_tab", icon: "plus.square.on.square",
                     title: "New Tab", shortcut: "⌘T",
@@ -565,7 +485,7 @@ extension CommandPalette {
                     title: "Close Command Palette", shortcut: "⌘K",
                     run: { state.togglePalette() }),
             Command(id: "quit", icon: "power",
-                    title: "Quit Conterm", shortcut: "⌘Q",
+                    title: "Quit Conterm X", shortcut: "⌘Q",
                     run: { NSApp.terminate(nil) }),
         ]
         // Hidden commands (Settings → Palette) drop out of the ⌘K list;
@@ -603,7 +523,6 @@ extension CommandPalette {
         ("open_vscode",      "Open in VS Code",             "chevron.left.forwardslash.chevron.right"),
         ("sessions",         "Sessions",                    "rectangle.3.group"),
         ("ssh_hosts",        "SSH",                         "network"),
-        ("fleet_run",        "Fleet Run",                   "antenna.radiowaves.left.and.right"),
         ("run_all",          "Run in All Terminals",        "rectangle.split.3x3"),
         ("favorites",        "Favorites",                   "star"),
         ("tab_groups",       "Tab Groups",                  "square.stack.3d.up"),
@@ -613,10 +532,7 @@ extension CommandPalette {
         ("agent_next",       "Next Blocked Agent",          "bell.badge"),
         ("agent_changes",    "Review Changes",              "arrow.triangle.pull"),
         ("agent_tools",      "Agent Tools",                 "circle.hexagongrid"),
-        ("terraform_plan",   "Terraform Plan",              TerraformMark.iconName),
         ("briefing",         "While You Were Away",         "sun.horizon"),
-        ("notes",            "Notes",                       "note.text"),
-        ("new_note",         "New Note",                    "square.and.pencil"),
         ("new_tab",          "New Tab",                     "plus.square.on.square"),
         ("close_tab",        "Close Tab or Pane",           "xmark.square"),
         ("rename_tab",       "Rename Tab",                  "pencil"),
@@ -631,22 +547,17 @@ extension CommandPalette {
     func runCommand(_ command: Command) {
         // Commands that switch palette mode shouldn't close the
         // palette; omni rows whose run manages palette state itself
-        // (ssh/history close it via runInNewTab/runHistory, notes
-        // switch mode) must not be double-toggled.
-        let staysOpen = ["notes", "new_note", "sessions", "agents",
+        // (ssh/history close it via runInNewTab/runHistory) must not be double-toggled.
+        let staysOpen = ["sessions", "agents",
                          "shell_history", "ssh_hosts", "tab_groups",
                          "clipboard_history", "favorites", "run_all"]
         let managesPalette = command.id.hasPrefix("ssh.")
             || command.id.hasPrefix("hist.")
-            || command.id.hasPrefix("note.")
         if !staysOpen.contains(command.id) && !managesPalette {
             state.togglePalette()
         }
-        // Selection feeds the frecency ranking (skip the calculator —
-        // its row isn't resolvable as a suggestion).
-        if command.id != "calc" {
-            FrecencyStore.shared.bump(command.id)
-        }
+        // Selection feeds the frecency ranking.
+        FrecencyStore.shared.bump(command.id)
         command.run()
     }
 

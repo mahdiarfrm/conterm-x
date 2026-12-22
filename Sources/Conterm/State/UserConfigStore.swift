@@ -1,6 +1,6 @@
 import Foundation
 
-/// Read / write key=value lines in ~/.config/conterm/config. Used by
+/// Read / write key=value lines in ~/.config/conterm-x/config. Used by
 /// the Settings panel's theme + font controls so toggling a swatch
 /// rewrites a single line and triggers a libghostty config reload —
 /// without nuking the user's hand-written customization above.

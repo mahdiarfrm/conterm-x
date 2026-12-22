@@ -6,8 +6,8 @@ import Foundation
 ///
 ///   • App settings — every `conterm.*` UserDefaults key (Preferences).
 ///   • Sessions, notes, tab groups — the JSON stores under
-///     `~/.config/conterm/`.
-///   • Conterm config — `~/.config/conterm/config`.
+///     `~/.config/conterm-x/`.
+///   • Conterm config — `~/.config/conterm-x/config`.
 ///   • Ghostty config — `~/.config/ghostty/config`.
 ///
 /// The file is an XML property list (human-inspectable, type-exact for
@@ -96,7 +96,7 @@ enum BackupStore {
             return
         }
         let panel = NSSavePanel()
-        panel.title = "Back Up Conterm"
+        panel.title = "Back Up Conterm X"
         panel.nameFieldStringValue = defaultBackupName()
         panel.canCreateDirectories = true
         guard panel.runModal() == .OK, let url = panel.url else { return }
@@ -106,13 +106,13 @@ enum BackupStore {
 
     static func restoreWithPanel() {
         let panel = NSOpenPanel()
-        panel.title = "Restore Conterm"
+        panel.title = "Restore Conterm X"
         panel.allowsMultipleSelection = false
         panel.canChooseDirectories = false
         guard panel.runModal() == .OK, let url = panel.url,
               let data = try? Data(contentsOf: url) else { return }
         guard restore(from: data) else {
-            alert("Restore failed", "That file isn't a valid Conterm backup.")
+            alert("Restore failed", "That file isn't a valid Conterm X backup.")
             return
         }
         promptRelaunch()
@@ -123,7 +123,7 @@ enum BackupStore {
     private static func defaultBackupName() -> String {
         let f = DateFormatter()
         f.dateFormat = "yyyy-MM-dd"
-        return "Conterm-\(f.string(from: Date())).contermbackup"
+        return "ContermX-\(f.string(from: Date())).contermbackup"
     }
 
     private static func alert(_ title: String, _ message: String) {
@@ -132,7 +132,7 @@ enum BackupStore {
 
     private static func promptRelaunch() {
         DropAlert(topic: "Backup", title: "Backup restored",
-                  message: "Conterm needs to relaunch to apply the restored "
+                  message: "Conterm X needs to relaunch to apply the restored "
                       + "sessions and settings.",
                   buttons: ["Relaunch Now", "Later"]
         ).ask { if $0 == 0 { relaunch() } }

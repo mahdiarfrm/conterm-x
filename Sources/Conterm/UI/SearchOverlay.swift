@@ -157,7 +157,6 @@ private struct SearchBar: View {
         Button {
             guard state.searchScope != value else { return }
             state.searchScope = value
-            SoundEffects.shared.play(.toggle)
         } label: {
             Text(label)
                 .font(Drop.display(10, .semibold))

@@ -89,13 +89,6 @@ enum Theme {
     static let panelBed      = dynamic(
         light: NSColor(calibratedRed: 0.975, green: 0.978, blue: 0.985, alpha: 1.0),
         dark:  NSColor(calibratedRed: 0.04, green: 0.04, blue: 0.05, alpha: 1.0))
-    /// Opaque bed for a small raised chip (suggestion circle). Near-black
-    /// on dark to match the panels and the agent pill — the hairline rim
-    /// defines the disc — and near-white on light. Opaque so it neither
-    /// samples the backdrop nor needs a shadow.
-    static let chipBed       = dynamic(
-        light: NSColor(calibratedWhite: 0.88, alpha: 1.0),
-        dark:  NSColor(calibratedRed: 0.05, green: 0.055, blue: 0.07, alpha: 1.0))
     /// Opaque bed for a vertical-sidebar tab pill. The sidebar is a wide
     /// expanse where translucent pills over the desktop read as noise, so
     /// the pill goes opaque — near-white on light, the chrome grey on dark.
@@ -114,18 +107,6 @@ enum Theme {
     static let recessedWash  = dynamic(
         light: NSColor(white: 0.0, alpha: 0.06),
         dark:  NSColor(white: 0.0, alpha: 0.18))
-
-    /// Spectrum for iridescent rims — light caught in a glass edge.
-    /// Shared by the Host Overview card and its pane affordance so the
-    /// button visually promises the surface it opens.
-    static let iridescent: [Color] = [
-        Color(red: 0.55, green: 0.85, blue: 1.00).opacity(0.55),
-        Color(red: 0.72, green: 0.58, blue: 1.00).opacity(0.35),
-        Color(red: 1.00, green: 0.62, blue: 0.78).opacity(0.42),
-        Color(red: 1.00, green: 0.85, blue: 0.55).opacity(0.30),
-        Color(red: 0.58, green: 0.95, blue: 0.80).opacity(0.38),
-        Color(red: 0.55, green: 0.85, blue: 1.00).opacity(0.55),
-    ]
 
     // Geometry tokens shared across the chrome. Generously rounded —
     // the chrome's shapes read as soft glass, never boxes. The window

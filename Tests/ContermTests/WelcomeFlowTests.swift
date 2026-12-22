@@ -1,16 +1,14 @@
 import Testing
 @testable import Conterm
 
-/// The welcome's rules: which config answers fit what's on disk, how the
-/// widget picks merge into the enabled list, and how a run moves.
+/// The welcome's rules: which config answers fit what's on disk and
+/// how a run moves.
 @MainActor
 struct WelcomeFlowTests {
     private typealias Found = WelcomeFlow.Found
 
     private func flow(_ found: Found = Found(ghosttyConfig: "/g/config")) -> WelcomeFlow {
-        var picks = WelcomeFlow.Picks()
-        picks.sounds = false
-        return WelcomeFlow(picks: picks, found: found, isRerun: false)
+        WelcomeFlow(picks: WelcomeFlow.Picks(), found: found, isRerun: false)
     }
 
     // MARK: - Config answers
@@ -40,22 +38,6 @@ struct WelcomeFlowTests {
     @Test func aStepWithOneAnswerIsLeftOut() {
         #expect(!flow(Found()).steps.contains(.config))
         #expect(flow().steps == WelcomeFlow.Step.allCases)
-    }
-
-    // MARK: - Widgets
-
-    @Test func widgetsOutsideTheOfferKeepTheirPlace() {
-        let merged = WelcomeFlow.mergedWidgets(
-            current: ["notes", "clock", "github"],
-            picked: ["battery"])
-        // clock is offered and unpicked, so it goes; notes and github stay
-        // where they were; battery joins at the end.
-        #expect(merged == ["notes", "github", "battery"])
-    }
-
-    @Test func newlyPickedWidgetsFollowCatalogOrder() {
-        let merged = WelcomeFlow.mergedWidgets(current: [], picked: ["clock", "systemStats"])
-        #expect(merged == ["systemStats", "clock"])
     }
 
     // MARK: - Moving through a run

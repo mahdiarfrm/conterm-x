@@ -4,8 +4,7 @@ import SwiftUI
 /// One run of the welcome: its steps, where the run is, and every pick.
 /// Picks are held until Finish and written in one pass, so Back, Skip and
 /// quitting mid-run leave the app as it was. Owned by the window's
-/// AppState while the welcome is up; both interface styles show the same
-/// stage over it.
+/// AppState while the welcome is up.
 @MainActor
 final class WelcomeFlow: ObservableObject {
     enum Step: Int, CaseIterable {
@@ -35,17 +34,11 @@ final class WelcomeFlow: ObservableObject {
 
     struct Picks: Equatable {
         var config: ConfigChoice = .fresh
-        var style: Preferences.InterfaceStyle = .liquidDrop
         var lightGlass = false
         var glassMode: Preferences.GlassMode = .glass
         var opaquePanes = false
         var efficientRendering = true
-        /// Classic only.
-        var glassPanels = false
         var tabOrientation: Preferences.TabOrientation = .horizontal
-        /// `offeredWidgets` kinds (raw values) switched on.
-        var widgets: Set<String> = []
-        var sounds = true
         var launchAnimation = true
     }
 
@@ -56,12 +49,6 @@ final class WelcomeFlow: ObservableObject {
         /// Skipped or closed; nothing was written but completion.
         case leaving
     }
-
-    /// The widgets the Layout step offers. The rest keep whatever state
-    /// they have and stay in Settings.
-    static let offeredWidgets: [WidgetKind] = [
-        .systemStats, .clock, .battery, .gitStatus, .kubernetes, .containers,
-    ]
 
     let found: Found
     let configOptions: [ConfigChoice]
@@ -104,16 +91,11 @@ final class WelcomeFlow: ObservableObject {
         let found = Self.survey()
         var picks = Picks()
         picks.config = Self.defaultConfig(for: found)
-        picks.style = prefs.interfaceStyle
         picks.lightGlass = prefs.lightGlass
         picks.glassMode = prefs.glassMode
         picks.opaquePanes = prefs.opaquePanes
         picks.efficientRendering = prefs.lowPowerRendering
-        picks.glassPanels = prefs.liquidGlassPanels
         picks.tabOrientation = prefs.tabOrientation
-        picks.widgets = Set(prefs.enabledWidgets)
-            .intersection(Self.offeredWidgets.map(\.rawValue))
-        picks.sounds = prefs.soundEffectsEnabled
         picks.launchAnimation = prefs.launchAnimationEnabled
         self.init(picks: picks, found: found, isRerun: prefs.hasCompletedSetup,
                   prefs: prefs)
@@ -152,7 +134,6 @@ final class WelcomeFlow: ObservableObject {
     private func move(to target: Step) {
         direction = (steps.firstIndex(of: target) ?? 0) >= index ? 1 : -1
         withAnimation(WelcomeMotion.glide) { step = target }
-        if picks.sounds { SoundEffects.shared.play(.toggle) }
     }
 
     // MARK: - Ending
@@ -161,7 +142,6 @@ final class WelcomeFlow: ObservableObject {
     func finish() {
         guard phase == .running else { return }
         if let prefs { Self.apply(picks, isRerun: isRerun, to: prefs) }
-        if picks.sounds { SoundEffects.shared.play(.click) }
         phase = .finishing
     }
 
@@ -213,27 +193,12 @@ final class WelcomeFlow: ObservableObject {
         return found.ghosttyConfig != nil ? .link : .fresh
     }
 
-    /// The enabled widgets after a run: kinds outside the offered list keep
-    /// their state and place, offered kinds follow the picks, and a newly
-    /// picked kind joins at the end in the catalog's order.
-    static func mergedWidgets(current: [String], picked: Set<String>) -> [String] {
-        let offered = Set(offeredWidgets.map(\.rawValue))
-        let kept = current.filter { !offered.contains($0) || picked.contains($0) }
-        let added = WidgetKind.allCases.map(\.rawValue)
-            .filter { picked.contains($0) && !kept.contains($0) }
-        return kept + added
-    }
-
     static func apply(_ p: Picks, isRerun: Bool, to prefs: Preferences) {
-        prefs.interfaceStyle = p.style
         prefs.lightGlass = p.lightGlass
         prefs.glassMode = p.glassMode
         prefs.opaquePanes = p.opaquePanes
         prefs.lowPowerRendering = p.efficientRendering
-        if p.style == .classic { prefs.liquidGlassPanels = p.glassPanels }
         prefs.tabOrientation = p.tabOrientation
-        prefs.enabledWidgets = mergedWidgets(current: prefs.enabledWidgets, picked: p.widgets)
-        prefs.soundEffectsEnabled = p.sounds
         prefs.launchAnimationEnabled = p.launchAnimation
         // A first run leaves safe mode; a later run leaves it alone unless
         // it rewrites the config.

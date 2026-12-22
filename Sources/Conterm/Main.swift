@@ -22,7 +22,6 @@ struct ContermApp {
 final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuItemValidation {
     private(set) var prefs: Preferences!
     private var ghostty: Ghostty.App?
-    private var notes: NotesStore!
     private(set) var themes: ThemeCatalog!
     private(set) var fonts: FontCatalog!
     private(set) var notifications: NotificationStore!
@@ -35,7 +34,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
     private var titleBarClickMonitor: Any?
     private var scrollMonitor: Any?
     private var mouseMovedMonitor: Any?
-    private var flagsMonitor: Any?
     private var occlusionObservers: [NSObjectProtocol] = []
     /// Accumulated trackpad scroll travel (points) since the last
     /// palette focus step. A gentle two-finger scroll reports
@@ -86,35 +84,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
             clog("conterm: another instance owns the session — starting clean")
         }
         // Single-source migration: if the user finished setup before
-        // Conterm switched to reading ONLY ~/.config/conterm/config
+        // Conterm switched to reading ONLY ~/.config/conterm-x/config
         // and they relied on the old auto-loaded Ghostty config, add
         // a `config-file = ...ghostty/config` include so they don't
         // silently lose those settings under the new model.
         if prefs?.hasCompletedSetup == true {
             SetupAssistant.migrateToSingleSource()
         }
-        if prefs.companionEnabled { Self.startCompanion() }
         ghostty = Ghostty.App()
         // Register the sleep/wake gate early so its NSWorkspace observers
         // are live before the first sleep — it pauses every renderer
         // across the display-sleep boundary to avoid the renderer
         // use-after-free seen after long locked stretches.
         _ = PowerState.shared
-        notes = NotesStore()
-        // Pane ids are minted per process — pending kube session files
-        // from any previous run are unconsumable.
-        KubeContextWatch.sweepSessionFiles()
         themes = ThemeCatalog()
         themes.bind(prefs)
         fonts = FontCatalog()
         notifications = NotificationStore()
-        AnsibleCenter.shared.notifications = notifications
-        ClusterPulse.shared.notifications = notifications
-        RolloutWatch.shared.notifications = notifications
-        TerraformCenter.shared.notifications = notifications
-        // The shell hook can't read a preference, so the setting lives on
-        // disk as a marker file; keep it true to the preference at launch.
-        TerraformCenter.syncEnabledMarker(prefs?.terraformCockpit ?? true)
         tabGroups = TabGroupStore.shared
 
         // If the agent integrations are enabled, rewrite their on-disk
@@ -122,7 +108,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         // bug-fix update takes effect on next launch without the user
         // having to re-toggle the setting.
         AgentHooks.refreshIfInstalled()
-        ClaudeUsageTap.refreshIfInstalled()
         OpenCodeIntegration.refreshIfInstalled()
 
         MainMenu.install(delegate: self)
@@ -151,13 +136,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
             openNewWindow(showLaunchOverlay: prefs.shouldShowLaunchOverlay)
         }
 
-        // Reopen in Orbit when it was the active layer at last quit, so the
-        // mode survives a relaunch like the tab orientation does.
-        if InstanceState.defaults.bool(forKey: AppState.orbitWasOpenKey),
-           let first = windows.first {
-            DispatchQueue.main.async { first.state.openOrbit() }
-        }
-
         installShortcutMonitor()
         installTitleBarDoubleClickMonitor()
         installOcclusionCoordinator()
@@ -170,9 +148,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         // leaves it open, so its cost at rest can be measured — and the
         // surface captured — from outside without driving the UI. A value
         // is a surface name, optionally `name:argument`:
-        //   settings[:section]  palette  briefing  agents  activity  orbit
-        //   history  review  ansible  terraform  fleet
-        //   host:<ssh target>   cluster:<kube context>
+        //   settings[:section]  palette  briefing  agents  activity
+        //   history  review
         // CONTERM_OPEN_DELAY overrides the wait (seconds, default 6).
         let env = ProcessInfo.processInfo.environment
         if let request = env["CONTERM_OPEN_ON_LAUNCH"] {
@@ -188,14 +165,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
                 case "palette":   state.paletteOpen = true
                 case "agents":    state.openAgentCenter(tab: .live)
                 case "activity":  state.openAgentCenter(tab: .activity)
-                case "orbit":     state.openOrbit()
                 case "history":   state.openAgentToolsForActivePane()
                 case "review":    state.openWorktreeReviewForActivePane()
-                case "ansible":   state.openAnsibleLastReport()
-                case "terraform": state.openTerraformLastPlan()
-                case "fleet":     state.openFleetRun()
-                case "host":      if let arg { state.openHostOverview(paneHost: arg) }
-                case "cluster":   if let arg { state.openClusterOverview(context: arg) }
                 default: break
                 }
             }
@@ -230,11 +201,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         UpdateChecker.shared.beginPeriodicChecks { [weak prefs] in
             prefs?.autoCheckUpdates ?? false
         }
-
-        // Orbit's plan outlives the map: a run scheduled for later survives
-        // relaunch, so the engine picks it up here rather than waiting for
-        // someone to open Orbit. No-op (and no timer) when nothing is planned.
-        OrbitEngine.shared.kick()
     }
 
     /// Menu / manual "Check for Updates…". Always reports its result.
@@ -251,7 +217,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         let wc = WindowController(
             prefs: prefs,
             ghostty: ghostty,
-            notes: notes,
             themes: themes,
             fonts: fonts,
             notifications: notifications,
@@ -283,13 +248,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
                 // every close path — red button, ⌘⇧W, and the performClose
                 // that drains the last tab.
                 if let wc = self.windows.first(where: { $0.window === closing }) {
+                    // The layout keeps only the windows that remain, so this
+                    // one's shells would run on with nothing leading to them.
+                    if self.windows.count > 1 { self.endShells(of: wc) }
                     // An alert asked here is answered as cancelled, so
                     // whatever awaits it doesn't wait on a window that's gone.
                     wc.state.answerDropAlert()
                     for tab in wc.state.tabs {
                         for pane in tab.paneTree.root.leaves() {
-                            // Out of any cockpit dock or window it was mounted in first.
-                            PaneMounts.shared.forget(pane.id)
                             pane.controller?.forceFreeSurface()
                         }
                     }
@@ -385,8 +351,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
             let windowless: Set<Selector> = [
                 #selector(newWindow(_:)), #selector(showAboutPanel(_:)),
                 #selector(checkForUpdates(_:)), #selector(quitOrCloseWindow(_:)),
-                #selector(openProjectPage(_:)), #selector(openReleaseNotes(_:)),
-                #selector(openIssues(_:)),
+                #selector(openProjectPage(_:)), #selector(openIssues(_:)),
             ]
             return item.action.map(windowless.contains) ?? false
         }
@@ -395,15 +360,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
             return state.searchOpen
         }
         switch MenuTag(rawValue: item.tag) {
-        case .layoutHorizontal: item.state = check(prefs.tabOrientation == .horizontal && !state.orbitOpen)
-        case .layoutVertical:   item.state = check(prefs.tabOrientation == .vertical && !state.orbitOpen)
-        case .layoutAgents:     item.state = check(prefs.tabOrientation == .agents && !state.orbitOpen)
+        case .layoutHorizontal: item.state = check(prefs.tabOrientation == .horizontal)
+        case .layoutVertical:   item.state = check(prefs.tabOrientation == .vertical)
+        case .layoutAgents:     item.state = check(prefs.tabOrientation == .agents)
         case .autoHideSidebar:
             item.state = check(prefs.autoHideSidebar)
             return prefs.tabOrientation == .vertical
-        case .styleLiquidDrop:  item.state = check(prefs.interfaceStyle == .liquidDrop)
-        case .styleClassic:     item.state = check(prefs.interfaceStyle == .classic)
-        case .orbit:            item.state = check(state.orbitOpen)
         case nil: break
         }
         return true
@@ -415,12 +377,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
     /// app icon, name, version, copyright line. Name attribution lives
     /// in the copyright string only — no separate credits block.
     @objc func showAboutPanel(_ sender: Any?) {
-        // In the interface style current when it opens.
-        if prefs?.liquidDrop ?? true {
-            AboutPanel.shared.show()
-        } else {
-            ClassicAboutPanel.shared.show()
-        }
+        AboutPanel.shared.show()
     }
 
     @objc func newWindow(_ sender: Any?)         { openNewWindow() }
@@ -480,16 +437,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         case .layoutAgents:   mode = .agents
         default:              mode = .horizontal
         }
-        withAnimation(Theme.Spring.soft) { state.closeOrbit(); prefs.tabOrientation = mode }
+        withAnimation(Theme.Spring.soft) { prefs.tabOrientation = mode }
     }
     @objc func toggleAutoHideSidebar(_ sender: Any?) { prefs.autoHideSidebar.toggle() }
-    @objc func setInterfaceStyle(_ sender: NSMenuItem) {
-        prefs.interfaceStyle = MenuTag(rawValue: sender.tag) == .styleClassic ? .classic : .liquidDrop
-    }
-    @objc func toggleOrbit(_ sender: Any?) {
-        if state.orbitOpen { state.closeOrbit() } else { state.openOrbit() }
-        NSApp.keyWindow?.makeFirstResponder(nil)
-    }
     @objc func previousPrompt(_ sender: Any?) { jumpToPrompt(-1) }
     @objc func nextPrompt(_ sender: Any?)     { jumpToPrompt(1) }
     private func jumpToPrompt(_ delta: Int) {
@@ -507,12 +457,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
     @objc func showBriefing(_ sender: Any?)       { state.openBriefing() }
     @objc func showAgentHistory(_ sender: Any?)   { state.openAgentToolsForActivePane() }
     @objc func showWorktreeReview(_ sender: Any?) { state.openWorktreeReviewForActivePane() }
-    @objc func showAnsibleReport(_ sender: Any?)  { state.openAnsibleLastReport() }
-    @objc func showTerraformPlan(_ sender: Any?)  { state.openTerraformLastPlan() }
-    @objc func showFleetRun(_ sender: Any?) {
-        state.openFleetRun()
-        NSApp.keyWindow?.makeFirstResponder(nil)
-    }
     @objc func biggerText(_ sender: Any?)     { fontBinding("increase_font_size:1") }
     @objc func smallerText(_ sender: Any?)    { fontBinding("decrease_font_size:1") }
     @objc func actualSizeText(_ sender: Any?) { fontBinding("reset_font_size") }
@@ -536,10 +480,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
     @objc func showShellHistory(_ sender: Any?) { openPalette(.shellHistory) }
     @objc func showFavorites(_ sender: Any?)    { openPalette(.favorites) }
     @objc func showRunInAllTerminals(_ sender: Any?) { openPalette(.runAll) }
-    @objc func showNotes(_ sender: Any?)        { openPalette(.notesList) }
-    @objc func newNote(_ sender: Any?) {
-        openPalette(.noteEdit(noteID: state.notes.create().id))
-    }
     private func openPalette(_ mode: AppState.PaletteMode) {
         state.openPalette(mode: mode)
         NSApp.keyWindow?.makeFirstResponder(nil)
@@ -552,7 +492,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         NSApp.keyWindow?.makeFirstResponder(nil)
     }
     @objc func openProjectPage(_ sender: Any?)  { open("https://github.com/mahdiarfrm/conterm") }
-    @objc func openReleaseNotes(_ sender: Any?) { open("https://github.com/mahdiarfrm/conterm/releases") }
     @objc func openIssues(_ sender: Any?)       { open("https://github.com/mahdiarfrm/conterm/issues") }
     private func open(_ url: String) {
         if let u = URL(string: url) { NSWorkspace.shared.open(u) }
@@ -561,16 +500,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
     /// Catches app-level shortcuts before they reach the SurfaceView.
     /// `nil` swallows; returning the event lets it pass through.
     private func installShortcutMonitor() {
-        // ⌥ held: light up the per-node keys Orbit draws on its cards. The
-        // modifier that uses them is the one that shows them, so there is no
-        // mode to enter and nothing to remember.
-        flagsMonitor = NSEvent.addLocalMonitorForEvents(matching: [.flagsChanged]) { [weak self] event in
-            guard let self, self.state != nil, self.state.orbitOpen else { return event }
-            let held = event.modifierFlags.contains(.option)
-                && !event.modifierFlags.contains(.command)
-            if self.state.orbitHintsArmed != held { self.state.orbitHintsArmed = held }
-            return event
-        }
         // Re-arm palette hover on first mouse movement. While the
         // palette is open hover is suppressed so a stationary cursor
         // can't override arrow-key navigation.
@@ -673,61 +602,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
                 return nil
             }
 
-            // A dialog over Orbit owns the keyboard the same way: Esc cancels
-            // it, Return answers it, and no bare key reaches the map behind
-            // it. A field inside the dialog keeps its own keys, and ⇥ still
-            // moves between the dialog's controls.
-            if self.state.orbitOpen, OrbitDialogBus.shared.isOpen {
-                if event.keyCode == 53 { self.state.orbitEscTick &+= 1; return nil }
-                if !event.modifierFlags.contains(.command) {
-                    if event.keyCode == 48 || OrbitKey.isEditing { return event }
-                    if event.keyCode == 36 || event.keyCode == 76 {
-                        OrbitDialogBus.shared.returnTick &+= 1
-                    }
-                    return nil
-                }
-            }
-
-            // A widget popover is the innermost thing open; Esc closes it first.
-            if event.keyCode == 53, DropPopoverBus.shared.isOpen {
-                DropPopoverBus.shared.escTick &+= 1
-                return nil
-            }
-
             // Esc: bump the palette's tick so it can unwind one level
-            // (note-edit → notes-list → commands → closed). Settings
-            // panel still just closes outright.
+            // before closing. Settings panel still just closes outright.
             if event.keyCode == 53 {
                 if self.state.paletteOpen      { self.state.paletteEscTick &+= 1; return nil }
                 if self.state.settingsOpen     { self.state.toggleSettings();     return nil }
                 if self.state.searchOpen       { self.state.toggleSearch();       return nil }
-                if self.state.hostOverview != nil { self.state.closeHostOverview(); return nil }
-                if self.state.ansibleCockpit != nil { self.state.closeAnsibleCockpit(); return nil }
                 if self.state.agentTools != nil { self.state.closeAgentTools(); return nil }
-                if self.state.clusterOverviewOpen { self.state.closeClusterOverview(); return nil }
-                if self.state.fleetRunOpen { self.state.closeFleetRun(); return nil }
-                // Search is the innermost thing Orbit can have open, so it
-                // unwinds before the focus
-                // and the map's own selection.
-                if self.state.orbitOpen, self.state.orbitSearchOpen {
-                    self.state.toggleOrbitSearch()
-                    return nil
-                }
-                // Orbit itself stays open on Esc, but a session focus is a
-                // narrowed view you need a way out of.
-                if self.state.orbitOpen, self.state.orbitFocusSession != nil {
-                    self.state.orbitFocusSession = nil
-                    return nil
-                }
-                // Orbit stays open on Esc, but the map unwinds one step: the
-                // bar's aim, then the selection.
-                if self.state.orbitOpen {
-                    self.state.orbitEscTick &+= 1
-                    return nil
-                }
-                // Orbit is a layout mode, not a transient overlay — Esc doesn't
-                // leave it (use the mode switcher / Exit / ⌘⇧M). Esc still reaches
-                // the terminal inside a floating Connect pane.
                 if self.state.agentCenterOpen  { self.state.toggleAgentCenter();  return nil }
                 return event
             }
@@ -741,41 +622,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
                               !event.modifierFlags.contains(.option) &&
                               !event.modifierFlags.contains(.control) &&
                               !event.modifierFlags.contains(.shift)
-                // ⌘⌫ deletes the focused note (notes list / note edit) or
-                // favorite.
+                // ⌘⌫ deletes the focused favorite.
                 if event.keyCode == 51, cmdOnly {
                     self.state.paletteDeleteTick &+= 1
                     return nil
                 }
-                // Note-edit is a full multi-line text editor: Return, the
-                // arrows, and plain ⌫ belong to its caret, not to list
-                // navigation. Only Esc (unwind, above) and ⌘⌫ (delete)
-                // are intercepted there.
-                if !self.state.paletteMode.isNoteEdit {
-                    switch event.keyCode {
-                    case 126: self.state.paletteMoveVertical(-1); return nil
-                    case 125: self.state.paletteMoveVertical(1);  return nil
-                    // ←/→ walk the suggestion tray when it has focus;
-                    // otherwise they stay with the text field's caret.
-                    case 123: if self.state.paletteMoveHorizontal(-1) { return nil }
-                    case 124: if self.state.paletteMoveHorizontal(1)  { return nil }
-                    case 36:  self.state.paletteRunTick &+= 1;     return nil
-                    default: break
-                    }
-                }
-            }
-
-            // Orbit's search field owns the arrows and Return while it's up,
-            // for the same reason the palette does: the TextField consumes them
-            // first, so a SwiftUI parent never sees them.
-            // Routed through the panel's own bus rather than AppState: the map
-            // observes AppState, so publishing there would re-evaluate the
-            // whole canvas for every arrow key and make a held-down key crawl.
-            if self.state.orbitOpen, self.state.orbitSearchOpen {
                 switch event.keyCode {
-                case 126: OrbitSearchBus.shared.nav -= 1; return nil
-                case 125: OrbitSearchBus.shared.nav += 1; return nil
-                case 36:  OrbitSearchBus.shared.runTick &+= 1; return nil
+                case 126: self.state.paletteMoveVertical(-1); return nil
+                case 125: self.state.paletteMoveVertical(1);  return nil
+                // ←/→ walk the suggestion tray when it has focus;
+                // otherwise they stay with the text field's caret.
+                case 123: if self.state.paletteMoveHorizontal(-1) { return nil }
+                case 124: if self.state.paletteMoveHorizontal(1)  { return nil }
+                case 36:  self.state.paletteRunTick &+= 1;     return nil
                 default: break
                 }
             }
@@ -861,13 +720,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
                     self.state.selectPaneByIndex(digit)
                     return nil
                 }
-                // ⌥ and the letter on a node's card aims the bar at it.
-                if self.state.orbitOpen, !self.state.orbitSearchOpen,
-                   unshifted.count == 1, !OrbitKey.isEditing,
-                   OrbitOverlay.hintAlphabet.contains(Character(unshifted.lowercased())) {
-                    self.state.sendOrbitHint(unshifted.lowercased())
-                    return nil
-                }
             }
 
             // ⌘⇧D = horizontal split (down); ⌘D = vertical split (right).
@@ -886,47 +738,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
                 self.state.togglePalette(mode: key == "k" ? .favorites : .runAll)
                 NSApp.keyWindow?.makeFirstResponder(nil)
                 return nil
-            }
-            // ⌘⇧M = open the Connection Map.
-            if cmd && shift && key == "m" {
-                self.state.openOrbit()
-                NSApp.keyWindow?.makeFirstResponder(nil)
-                return nil
-            }
-            // ⌘K = find something on the map. Only inside Orbit: elsewhere the
-            // key belongs to the terminal.
-            if cmd && !opt && !ctrl && !shift && key == "k" && self.state.orbitOpen {
-                self.state.toggleOrbitSearch()
-                return nil
-            }
-            // ⇧⌘F fills Orbit's canvas with the docked terminal.
-            if cmd && shift && !opt && !ctrl && key == "f" && self.state.orbitOpen {
-                self.state.sendOrbitKey(.focusTerminal)
-                return nil
-            }
-            // Orbit's own shortcuts are bare keys: nothing on the canvas takes
-            // typed text unless a field is open, and a field owns them when it
-            // is. The search palette runs its own key handling, above.
-            if self.state.orbitOpen, !self.state.orbitSearchOpen,
-               !cmd, !opt, !ctrl, !OrbitKey.isEditing {
-                switch event.keyCode {
-                case 48:  // ⇥ — walk the graph
-                    self.state.sendOrbitKey(shift ? .prevNode : .nextNode)
-                    return nil
-                case 126: self.state.sendOrbitKey(.panUp);    return nil
-                case 125: self.state.sendOrbitKey(.panDown);  return nil
-                case 123: self.state.sendOrbitKey(.panLeft);  return nil
-                case 124: self.state.sendOrbitKey(.panRight); return nil
-                case 36:  self.state.sendOrbitKey(.primary);  return nil
-                default:
-                    // `characters` rather than the unshifted form, so `?` and
-                    // `+` are matched as typed.
-                    let typed = (event.characters ?? key).lowercased()
-                    if let k = OrbitKey.plain(typed) {
-                        self.state.sendOrbitKey(k)
-                        return nil
-                    }
-                }
             }
             // NB: modified Return (⌘/⌥-Return) is intentionally NOT
             // consumed here. It's handled in SurfaceView.keyDown — we
@@ -1117,9 +928,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         }
         let restoreDefault = prefs?.rememberWindowState == true
 
-        // Classic asks with the system alert; so does a window that can't
-        // show the in-window prompt.
-        guard prefs?.liquidDrop == true, sender.isVisible, !sender.isMiniaturized else {
+        // A window that can't show the in-window prompt asks with the
+        // system alert.
+        guard sender.isVisible, !sender.isMiniaturized else {
             guard let restore = Self.runCloseAlert(title: "Close this window?", message: message,
                                                    confirm: "Close", restore: restoreDefault)
             else { return false }
@@ -1140,6 +951,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         return false
     }
 
+    private func endShells(of wc: WindowController) {
+        for tab in wc.state.tabs { for pane in tab.paneTree.root.leaves() { CxServer.kill(pane.id) } }
+    }
+
     /// Persist a window close's session choice. willClose would otherwise
     /// re-save the remaining windows; suppress it once so the choice (incl.
     /// "don't save") stands. Closing the last window includes itself so its
@@ -1152,6 +967,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
             SessionStore.save(windows: toSave)
         } else if isLast {
             SessionStore.clear()
+            windows.forEach(endShells)
         }
         suppressAutoSaveOnce = true
     }
@@ -1200,7 +1016,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
 
     /// Why a second running copy of Conterm neither restores nor saves tabs.
     static let sessionOwnedElsewhere =
-        "Another copy of Conterm is running and keeps the session, so this one's tabs aren't saved."
+        "Another copy of Conterm X is running and keeps the session, so this one's tabs aren't saved."
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
         // Defensive: only terminate when WE have zero windows left.
@@ -1271,19 +1087,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
             return .terminateNow
         }
 
-        let message = "Running commands in your tabs will be ended."
+        let message = CxServer.toolPath == nil
+            ? "Running commands in your tabs will be ended."
+            : "Your shells keep running and come back when you reopen. Untick restore to end them."
         let restoreDefault = prefs?.rememberWindowState == true
 
         // The in-window prompt answers later, so this quit is cancelled and
         // re-issued on a yes. A quit the system is waiting on — log out,
         // restart, shut down carry a reason on the quit event — can't be
         // cancelled without aborting that, and a quit with no window on
-        // screen has nowhere to ask: both get the system alert, as does
-        // the Classic interface style.
+        // screen has nowhere to ask: both get the system alert.
         let systemQuit = NSAppleEventManager.shared().currentAppleEvent?
             .attributeDescriptor(forKeyword: AEKeyword(0x7768_793F /* 'why?' */)) != nil
-        guard prefs?.liquidDrop == true, !systemQuit, let host = frontWindow() else {
-            guard let restore = Self.runCloseAlert(title: "Quit Conterm?", message: message,
+        guard !systemQuit, let host = frontWindow() else {
+            guard let restore = Self.runCloseAlert(title: "Quit Conterm X?", message: message,
                                                    confirm: "Quit", restore: restoreDefault)
             else { return .terminateCancel }
             persistQuitChoice(restore: restore)
@@ -1311,44 +1128,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         if restore {
             SessionStore.save(windows: windows)
         } else {
-            // Fresh next launch — drop any saved snapshot.
+            // Fresh next launch — drop any saved snapshot, and end the shells
+            // it named: nothing would lead back to them.
             SessionStore.clear()
+            windows.forEach(endShells)
         }
         sessionDecisionMade = true
     }
 
-    /// Publish what this Mac is doing for Conterm on iOS to read over SSH,
-    /// watch for what it asks back, and announce the Mac on the local
-    /// network so the phone can find it without anyone typing a hostname
-    /// into a form. Files, not a server — see `RemoteStatePublisher`.
-    ///
-    /// All three are idempotent, so the preference can drive them directly.
-    /// An instance on a staged user home stands in for another machine: it
-    /// publishes its files but never announces itself or takes a pairing,
-    /// which would put this Mac's own name and login on the network.
-    static func startCompanion() {
-        RemoteStatePublisher.start()
-        RemoteControl.start()
-        guard !InstanceState.stagedUserHome else { return }
-        NearbyBeacon.shared.start()
-        PairingService.shared.start()
-    }
-
-    static func stopCompanion() {
-        PairingService.shared.stop()
-        NearbyBeacon.shared.stop()
-        RemoteControl.stop()
-        // Removes the published snapshot rather than leaving one frozen at
-        // the moment the switch went off: the phone should say "not
-        // running" rather than show a session list that no longer updates.
-        RemoteStatePublisher.clear()
-    }
-
     func applicationWillTerminate(_ notification: Notification) {
-        Self.stopCompanion()
-        // The plan's writes are coalesced to one per run-loop turn, so a
-        // just-queued schedule could still be pending here.
-        OrbitScheduler.shared.flush()
         // Best-effort second save in case applicationShouldTerminate was
         // bypassed (e.g. uncaught signal). Skip if we already made the
         // save/discard decision above, so a "don't restore" choice

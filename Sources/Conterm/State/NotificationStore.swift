@@ -13,7 +13,7 @@ struct AppNotification: Identifiable, Equatable {
 }
 
 /// App-wide notification center, shared across all windows (created
-/// once in AppDelegate, injected like ThemeCatalog/NotesStore). Fed by
+/// once in AppDelegate, injected like ThemeCatalog). Fed by
 /// agent state transitions (Claude / opencode finishing or needing
 /// you). Also posts a best-effort macOS banner — but only while the
 /// app is in the background, so it never nags while you're watching.
@@ -59,7 +59,6 @@ final class NotificationStore: ObservableObject {
         // Soft in-app chime, separate from the macOS banner sound
         // below (which only fires when Conterm isn't frontmost).
         // A no-op when SFX are disabled.
-        SoundEffects.shared.play(.notify)
 
         // Banner only when the user isn't looking at Conterm — the
         // whole point is "tell me when I've stepped away from a long

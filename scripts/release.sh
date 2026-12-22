@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Packages Conterm.app into a release zip (and optionally .dmg) with
+# Packages ContermX.app into a release zip (and optionally .dmg) with
 # a minimal install README. Run after scripts/build.sh has produced
-# a working ./Conterm.app.
+# a working ./ContermX.app.
 #
 # Usage:
 #   bash scripts/release.sh           # makes a .zip
@@ -10,8 +10,8 @@ set -euo pipefail
 
 cd "$(dirname "$0")/.."
 
-if [[ ! -d Conterm.app ]]; then
-    echo "Conterm.app not found — run scripts/build.sh first." >&2
+if [[ ! -d ContermX.app ]]; then
+    echo "ContermX.app not found — run scripts/build.sh first." >&2
     exit 1
 fi
 
@@ -22,7 +22,7 @@ OUT_DIR="release"
 # if VERSION is set explicitly, refuse to ship an artifact whose name
 # disagrees with what's actually inside the bundle.
 PLIST_VERSION=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" \
-    Conterm.app/Contents/Info.plist 2>/dev/null || true)
+    ContermX.app/Contents/Info.plist 2>/dev/null || true)
 VERSION="${VERSION:-${PLIST_VERSION:-$(date +%Y.%m.%d)}}"
 if [[ -n "$PLIST_VERSION" && "$VERSION" != "$PLIST_VERSION" ]]; then
     echo "VERSION=$VERSION doesn't match the built bundle (CFBundleShortVersionString=$PLIST_VERSION)." >&2
@@ -30,15 +30,15 @@ if [[ -n "$PLIST_VERSION" && "$VERSION" != "$PLIST_VERSION" ]]; then
     exit 1
 fi
 
-STAGE="$OUT_DIR/Conterm-$VERSION"
-ZIP="$OUT_DIR/Conterm-$VERSION.zip"
-DMG="$OUT_DIR/Conterm-$VERSION.dmg"
+STAGE="$OUT_DIR/ContermX-$VERSION"
+ZIP="$OUT_DIR/ContermX-$VERSION.zip"
+DMG="$OUT_DIR/ContermX-$VERSION.dmg"
 
 rm -rf "$OUT_DIR"
 mkdir -p "$STAGE"
 
 # Copy the app preserving extended attrs / symlinks / signature.
-ditto Conterm.app "$STAGE/Conterm.app"
+ditto ContermX.app "$STAGE/ContermX.app"
 
 # Write a simple install README inside the stage dir (shown in the
 # DMG window, and copied alongside the app).
@@ -46,7 +46,7 @@ cat > "$STAGE/README.txt" <<'EOF'
 Conterm — Install
 =================
 
-1) Drag Conterm.app onto the Applications folder (shown in this
+1) Drag ContermX.app onto the Applications folder (shown in this
    window).
 
 2) First launch only — macOS will say Conterm is from an
@@ -58,7 +58,7 @@ Conterm — Install
 
    If macOS still refuses, open Apple's Terminal.app and run:
 
-     xattr -dr com.apple.quarantine /Applications/Conterm.app
+     xattr -dr com.apple.quarantine /Applications/ContermX.app
 
    then open Conterm normally.
 
@@ -91,7 +91,7 @@ Keys
 
 Customization
 -------------
-Conterm reads config from ~/.config/conterm/config. Every Ghostty
+Conterm reads config from ~/.config/conterm-x/config. Every Ghostty
 config option works (font-size, cursor-style, background-opacity,
 …). Reference: https://ghostty.org/docs/config/reference
 
@@ -108,11 +108,11 @@ echo "OK: $ZIP ($(du -h "$ZIP" | cut -f1))"
 
 # Optional .dmg — only built when first arg is "dmg". Produces a
 # styled DMG: black window background, the Conterm text-logo at the
-# bottom, and Conterm.app / Applications / README.txt arranged for a
+# bottom, and ContermX.app / Applications / README.txt arranged for a
 # one-drag install.
 if [[ "$WANT_DMG" == "dmg" ]] && command -v hdiutil >/dev/null 2>&1; then
     echo "==> creating $DMG"
-    VOLNAME="Conterm"
+    VOLNAME="Conterm X"
 
     # Render the window background (black canvas + text-logo) into a
     # hidden .background folder inside the staged volume contents.
@@ -159,7 +159,7 @@ tell application "Finder"
         set icon size of opts to 112
         set text size of opts to 12
         set background picture of opts to file ".background:background.tiff"
-        set position of item "Conterm.app" of container window to {215, 200}
+        set position of item "ContermX.app" of container window to {215, 200}
         set position of item "Applications" of container window to {405, 200}
         set position of item "README.txt" of container window to {310, 360}
         update without registering applications

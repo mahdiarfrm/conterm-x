@@ -1,8 +1,8 @@
 # Third-party notices
 
-Conterm bundles and links the software below. Each licence requires its
+Conterm X bundles and links the software below. Each licence requires its
 notice to travel with the binary, so this file ships inside the app at
-`Conterm.app/Contents/Resources/NOTICE.md`.
+`ContermX.app/Contents/Resources/NOTICE.md`.
 
 ---
 
@@ -51,13 +51,3 @@ License 1.1; the full text ships beside the font as `michroma-OFL.txt`.
 <https://github.com/googlefonts/Michroma-font>
 
 Copyright 2011 The Michroma Project Authors.
-
----
-
-## Simple Icons
-
-Distribution marks on host cards are fetched at runtime from Simple Icons
-(CC0 1.0 Universal, public domain) and cached under Application Support. No
-Simple Icons artwork is bundled in the app.
-
-<https://github.com/simple-icons/simple-icons>

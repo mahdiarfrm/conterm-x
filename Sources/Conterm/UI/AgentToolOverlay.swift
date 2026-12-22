@@ -33,8 +33,6 @@ private struct AgentToolPanel: View {
     @ObservedObject var pane: Pane
     let focus: String?
     @EnvironmentObject var state: AppState
-    @ObservedObject private var terraform = TerraformCenter.shared
-    @ObservedObject private var ansible = AnsibleCenter.shared
 
     @State private var filter: AgentToolKind?
     /// Runs opened to their output. The one clicked to get here starts open.
@@ -94,19 +92,6 @@ private struct AgentToolPanel: View {
                 }
                 DropContext(subtitle(running: running))
             }
-        } controls: {
-            if terraform.plans[pane.id] != nil {
-                link("Terraform plan", .terraform) {
-                    state.closeAgentTools()
-                    state.openTerraformCockpit(paneID: pane.id)
-                }
-            }
-            if ansible.runs[pane.id] != nil {
-                link("Ansible cockpit", .ansible) {
-                    state.closeAgentTools()
-                    state.openAnsibleCockpit(paneID: pane.id)
-                }
-            }
         }
     }
 
@@ -117,11 +102,6 @@ private struct AgentToolPanel: View {
         parts.append(n == 1 ? "1 call" : "\(n) calls")
         if running > 0 { parts.append("\(running) running") }
         return parts.joined(separator: "  ·  ")
-    }
-
-    private func link(_ title: String, _ kind: AgentToolKind,
-                      action: @escaping () -> Void) -> some View {
-        HistoryLink(title: title, kind: kind, action: action)
     }
 
     // MARK: Filters
@@ -144,7 +124,6 @@ private struct AgentToolPanel: View {
     private func chip(_ title: String, _ kind: AgentToolKind?, _ count: Int) -> some View {
         DropFilterChip(title: title, count: count, selected: filter == kind) {
             withAnimation(Theme.Spring.snappy) { filter = kind }
-            SoundEffects.shared.play(.toggle)
         }
     }
 
@@ -177,7 +156,6 @@ private struct AgentToolPanel: View {
         withAnimation(Theme.Spring.snappy) {
             if expanded.contains(run.id) { expanded.remove(run.id) } else { expanded.insert(run.id) }
         }
-        SoundEffects.shared.play(.toggle)
     }
 
     private func row(_ run: AgentToolRun, index: Int) -> some View {
@@ -314,33 +292,3 @@ private struct AgentToolPanel: View {
     }()
 }
 
-/// Jump from the record to the cockpit a call belongs to. Carries the tool's
-/// own glyph, which an SF Symbol button can't.
-private struct HistoryLink: View {
-    let title: String
-    let kind: AgentToolKind
-    let action: () -> Void
-    @State private var hovering = false
-
-    var body: some View {
-        Button(action: action) {
-            HStack(spacing: 6) {
-                AgentToolGlyph(kind: kind, color: Theme.textPrimary, size: 11)
-                Text(title)
-                    .font(Drop.display(11, .semibold))
-                    .foregroundStyle(Theme.textPrimary)
-            }
-            .padding(.horizontal, 12)
-            .frame(height: 28)
-            .background(Capsule().fill(hovering ? Theme.strokeStrong : Theme.selectionFill))
-            .overlay(Capsule().strokeBorder(
-                hovering ? AnyShapeStyle(Drop.sheen) : AnyShapeStyle(Theme.stroke),
-                lineWidth: hovering ? 1 : 0.5))
-            .scaleEffect(hovering ? 1.03 : 1)
-            .contentShape(Capsule())
-        }
-        .buttonStyle(.plain)
-        .onHover { hovering = $0 }
-        .animation(.spring(response: 0.3, dampingFraction: 0.72), value: hovering)
-    }
-}

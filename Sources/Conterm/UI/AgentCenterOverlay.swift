@@ -176,7 +176,7 @@ private struct EmptyAgents: View {
     }
 }
 
-/// The "Agents" title lockup for the agents sidebar and the Classic command
+/// The "Agents" title lockup for the agents sidebar and the command
 /// center — restrained: the glyph, the title, and a quiet count chip.
 struct AgentBanner<Icon: View>: View {
     var count: Int
@@ -211,7 +211,7 @@ struct AgentSidebar: View {
     @EnvironmentObject var prefs: Preferences
 
     /// How far Liquid Drop's sidebar cards darken their glass: enough for
-    /// body text over the window's backdrop, short of the opaque Classic bed.
+    /// body text over the window's backdrop.
     static let lensBed = 0.34
     @ObservedObject private var center = AgentCenter.shared
     @ObservedObject private var background = BackgroundAgents.shared
@@ -232,14 +232,8 @@ struct AgentSidebar: View {
             }
             .padding(.leading, Theme.ui(15)).padding(.trailing, Theme.ui(9)).padding(.vertical, Theme.ui(9))
             .background {
-                if prefs.liquidDrop {
-                    DropLens(shape: Capsule(style: .continuous),
-                             light: prefs.lightGlass, bed: Self.lensBed)
-                } else {
-                    Capsule(style: .continuous).fill(Theme.panelBed)
-                        .overlay(Capsule(style: .continuous)
-                            .strokeBorder(Theme.strokeStrong, lineWidth: 1))
-                }
+                DropLens(shape: Capsule(style: .continuous),
+                         light: prefs.lightGlass, bed: Self.lensBed)
             }
             .shadow(color: .black.opacity(0.22), radius: 8, y: 3)
             .modifier(SidebarArrival(index: 0))
@@ -435,8 +429,6 @@ private struct SidebarNotificationBell: View {
             withAnimation(Theme.Spring.bouncy) {
                 state.notificationsOpen.toggle()
             }
-            SoundEffects.shared.play(
-                state.notificationsOpen ? .paletteOpen : .paletteClose)
             NSApp.keyWindow?.makeFirstResponder(nil)
         } label: {
             HStack(spacing: Theme.ui(4)) {
@@ -534,7 +526,6 @@ struct LayoutModeSwitcher: View {
             // The robot art is wider than tall, so it needs a larger box
             // than the SF symbols to read at the same visual size.
             seg(.agents) { AgentBrandMark(color: iconColor(.agents), size: Theme.ui(22)) }
-            orbitSeg
         }
         .padding(Theme.ui(3))
         // The same flat glass-lens bed the other toolbar pills wear, so it
@@ -543,48 +534,25 @@ struct LayoutModeSwitcher: View {
         .background(ChromeLens(shape: Capsule()))
     }
 
-    /// The picked segment: a brighter lens in Classic, a small lit drop in
-    /// Liquid Drop.
+    /// The picked segment: a small lit drop.
     @ViewBuilder
     private func segmentBed(_ on: Bool) -> some View {
-        if on, prefs.liquidDrop {
+        if on {
             DropLens(shape: Capsule(), lit: true, light: prefs.lightGlass)
         } else {
-            Capsule().fill(on ? chromeFill(prefs, selected: true) : Color.clear)
+            Color.clear
         }
     }
 
-    /// Orbit is a mode of its own, so while it is up no tab layout is the
-    /// current one — the tab bar it would describe isn't on screen. Without
-    /// this the stored orientation kept its accent and two segments read as
-    /// active at once.
     private func iconColor(_ m: Preferences.TabOrientation) -> Color {
-        prefs.tabOrientation == m && !state.orbitOpen ? Theme.accent : Theme.textSecondary
-    }
-
-    /// Orbit is a mode too — it rides the same switcher but toggles the Orbit
-    /// cockpit over the current layout rather than changing the tab bar.
-    private var orbitSeg: some View {
-        let on = state.orbitOpen
-        return Button {
-            if on { state.closeOrbit() } else { state.openOrbit() }
-        } label: {
-            // The mark art fills its box edge-to-edge, so it needs a smaller
-            // point size than the padded SF symbols to read at the same weight.
-            OrbitMark(color: on ? Theme.accent : Theme.textSecondary, size: Theme.ui(14))
-                .frame(width: Theme.ui(34), height: Theme.ui(24))
-                .background(segmentBed(on))
-                .contentShape(Capsule())
-        }
-        .buttonStyle(.plain)
-        .help("Orbit (⌘⇧M)")
+        prefs.tabOrientation == m ? Theme.accent : Theme.textSecondary
     }
 
     private func seg<Icon: View>(_ mode: Preferences.TabOrientation,
                                  @ViewBuilder icon: () -> Icon) -> some View {
-        let on = prefs.tabOrientation == mode && !state.orbitOpen
+        let on = prefs.tabOrientation == mode
         return Button {
-            withAnimation(Theme.Spring.soft) { state.closeOrbit(); prefs.tabOrientation = mode }
+            withAnimation(Theme.Spring.soft) { prefs.tabOrientation = mode }
         } label: {
             icon()
                 .foregroundStyle(iconColor(mode))
@@ -626,7 +594,7 @@ struct GroupedRoster: View {
 
     var body: some View {
         let groups = groupedByWorktree(entries)
-        let sidebarDrop = floating && prefs.liquidDrop
+        let sidebarDrop = floating
         VStack(spacing: sidebarDrop ? 14 : Theme.ui(floating ? 9 : (onDrop ? 10 : 7))) {
             ForEach(groups, id: \.key) { group in
                 if groups.count > 1 {
@@ -659,14 +627,14 @@ struct GroupedRoster: View {
         // Liquid Drop's sidebar: an agent starting or ending buds its card
         // in or draws it out, and the rest of the column closes up on a
         // spring instead of jumping.
-        .animation(floating && prefs.liquidDrop ? Theme.Spring.soft : nil,
+        .animation(floating ? Theme.Spring.soft : nil,
                    value: entries.map(\.id))
-        .animation(floating && prefs.liquidDrop ? Theme.Spring.soft : nil,
+        .animation(floating ? Theme.Spring.soft : nil,
                    value: background.sessions.map(\.id))
     }
 
     private var rowTransition: AnyTransition {
-        guard floating, prefs.liquidDrop else { return .identity }
+        guard floating else { return .identity }
         return .asymmetric(
             insertion: .scale(scale: 0.90, anchor: .top).combined(with: .opacity),
             removal: .scale(scale: 0.94).combined(with: .opacity))
@@ -695,7 +663,7 @@ private struct RosterArrival: ViewModifier {
 /// Liquid Drop's entrance for a piece of the agents sidebar: it settles in
 /// from `edge`, each piece a beat after the one before. One-shot on
 /// appearance — opacity, offset and scale only, nothing left running.
-/// Classic, and Reduce Motion, place the piece directly.
+/// Reduce Motion places the piece directly.
 struct SidebarArrival: ViewModifier {
     @EnvironmentObject private var prefs: Preferences
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -705,7 +673,7 @@ struct SidebarArrival: ViewModifier {
     @State private var arrived = false
 
     func body(content: Content) -> some View {
-        let animated = prefs.liquidDrop && !reduceMotion
+        let animated = !reduceMotion
         content
             .opacity(arrived || !animated ? 1 : 0)
             .offset(y: arrived || !animated ? 0 : (edge == .top ? -14 : 14))
@@ -729,7 +697,7 @@ private struct BackgroundSessionsBand: View {
     var onDrop: Bool = false
 
     var body: some View {
-        let sidebarDrop = floating && prefs.liquidDrop
+        let sidebarDrop = floating
         VStack(alignment: .leading, spacing: sidebarDrop ? 12 : Theme.ui(onDrop ? 9 : 6)) {
             if onDrop || sidebarDrop {
                 DropEyebrow(sessions.count == 1 ? "1 background session"
@@ -777,7 +745,6 @@ private struct BackgroundSessionsBand: View {
             }
             Spacer(minLength: 6)
             Button {
-                SoundEffects.shared.play(.click)
                 BackgroundAgents.shared.remove(session)
             } label: {
                 Image(systemName: "xmark")
@@ -789,7 +756,6 @@ private struct BackgroundSessionsBand: View {
             .buttonStyle(.plain)
             .help("Stop the session (stays resumable via claude --resume)")
             Button {
-                SoundEffects.shared.play(.click)
                 guard let wc = (NSApp.delegate as? AppDelegate)?.windows
                     .first(where: { $0.window.isKeyWindow })
                     ?? (NSApp.delegate as? AppDelegate)?.windows.first
@@ -888,7 +854,7 @@ private struct AgentRowView: View {
         if lifts { dropCard } else { card }
     }
 
-    /// The command center's row and Classic's sidebar card.
+    /// The command center's row.
     private var card: some View {
         VStack(alignment: .leading, spacing: Theme.ui(11)) {
             header
@@ -934,7 +900,7 @@ private struct AgentRowView: View {
     }
 
     /// Liquid Drop's agents sidebar draws the card from the `Drop` kit.
-    private var lifts: Bool { floating && prefs.liquidDrop }
+    private var lifts: Bool { floating }
 
     // MARK: Liquid Drop sidebar card
 
@@ -1117,7 +1083,7 @@ private struct AgentRowView: View {
     @ViewBuilder
     private var cardBackground: some View {
         let shape = RoundedRectangle(cornerRadius: 13, style: .continuous)
-        if floating, prefs.liquidDrop {
+        if floating {
             // A darkened lens; the focused card is the lit one.
             DropLens(shape: shape, lit: current, light: prefs.lightGlass,
                      bed: AgentSidebar.lensBed, gathers: false)

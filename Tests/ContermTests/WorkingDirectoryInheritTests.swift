@@ -58,7 +58,6 @@ struct WorkingDirectoryInheritTests {
     @Test func newTabPaneCarriesTheTabContext() throws {
         let state = AppState(prefs: Preferences(),
                              ghostty: nil,
-                             notesStore: NotesStore(),
                              showLaunchOverlay: false)
         let tab = state.addTab()
         let pane = try #require(tab.paneTree.root.leaves().first)

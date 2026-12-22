@@ -21,12 +21,10 @@ struct WelcomeWindowPreview: View {
     let size: CGSize
 
     private var light: Bool { picks.lightGlass }
-    private var drop: Bool { picks.style == .liquidDrop }
     private var side: Bool { picks.tabOrientation != .horizontal }
 
     private var ink: Color { light ? .black.opacity(0.88) : .white.opacity(0.96) }
     private var ink2: Color { light ? .black.opacity(0.55) : .white.opacity(0.55) }
-    private var hairline: Color { light ? .black.opacity(0.10) : .white.opacity(0.08) }
     private var tint: Color {
         light ? Color(red: 0.90, green: 0.92, blue: 0.96) : Color(red: 0.06, green: 0.07, blue: 0.10)
     }
@@ -93,7 +91,6 @@ struct WelcomeWindowPreview: View {
             tabPill.frame(maxWidth: .infinity)
             newTabDisc(size: 28)
             HStack(spacing: 5) {
-                ForEach(shownWidgets, id: \.self) { widgetPill($0) }
                 actionBar
             }
         }
@@ -132,12 +129,7 @@ struct WelcomeWindowPreview: View {
 
     @ViewBuilder
     private func selectedBed<S: InsettableShape>(_ shape: S) -> some View {
-        if drop {
-            DropLens(shape: shape, lit: true, light: light)
-        } else {
-            shape.fill(light ? Color.white.opacity(0.7) : Color.white.opacity(0.09))
-                .overlay(shape.strokeBorder(hairline, lineWidth: 0.75))
-        }
+        DropLens(shape: shape, lit: true, light: light)
     }
 
     private func newTabDisc(size: CGFloat) -> some View {
@@ -164,42 +156,7 @@ struct WelcomeWindowPreview: View {
 
     @ViewBuilder
     private func chromePill<S: InsettableShape>(_ shape: S) -> some View {
-        if drop {
-            DropLens(shape: shape, light: light, bed: light ? 0.2 : 0.25)
-        } else {
-            shape.fill(light ? Color.black.opacity(0.05) : Color.black.opacity(0.22))
-                .overlay(shape.strokeBorder(hairline, lineWidth: 0.75))
-        }
-    }
-
-    // MARK: - Widgets
-
-    private var shownWidgets: [WidgetKind] {
-        WelcomeFlow.offeredWidgets.filter { picks.widgets.contains($0.rawValue) }
-    }
-
-    private func widgetFace(_ kind: WidgetKind) -> (symbol: String, text: String) {
-        switch kind {
-        case .systemStats: return ("cpu", "12%  41%")
-        case .clock:       return ("clock", "14:32")
-        case .battery:     return ("battery.75percent", "86%")
-        case .gitStatus:   return ("arrow.triangle.branch", "main")
-        case .kubernetes:  return ("steeringwheel", "dev")
-        case .containers:  return ("shippingbox", "3")
-        default:           return ("square.grid.2x2", kind.title)
-        }
-    }
-
-    private func widgetPill(_ kind: WidgetKind) -> some View {
-        let face = widgetFace(kind)
-        return HStack(spacing: 5) {
-            Image(systemName: face.symbol).font(.system(size: 10, weight: .semibold))
-            Text(face.text).font(.system(size: 11, weight: .medium, design: .monospaced))
-        }
-        .foregroundStyle(ink2)
-        .padding(.horizontal, 10)
-        .frame(height: 30)
-        .background { chromePill(Capsule()) }
+        DropLens(shape: shape, light: light, bed: light ? 0.2 : 0.25)
     }
 
     // MARK: - Sidebar
@@ -247,23 +204,12 @@ struct WelcomeWindowPreview: View {
             .padding(.horizontal, 6)
             .padding(.top, 8)
             Spacer(minLength: 0)
-            if !shownWidgets.isEmpty {
-                DropFlow(spacing: 5) {
-                    ForEach(shownWidgets, id: \.self) { widgetPill($0) }
-                }
-                .padding(.bottom, 8)
-            }
             HStack { actionBar; Spacer() }
         }
         .padding(14)
         .frame(width: sidebarWidth, height: size.height - 44 - 14, alignment: .topLeading)
         .background {
-            if drop {
-                DropLens(shape: plate, light: light, bed: light ? 0.18 : 0.22, gathers: false)
-            } else {
-                plate.fill(light ? Color(white: 0.99).opacity(0.94)
-                                 : Color(red: 0.10, green: 0.105, blue: 0.125).opacity(0.94))
-            }
+            DropLens(shape: plate, light: light, bed: light ? 0.18 : 0.22, gathers: false)
         }
         .offset(x: 14, y: 44)
     }
@@ -414,12 +360,7 @@ struct WelcomeWindowPreview: View {
 
     @ViewBuilder
     private func paletteBed<S: InsettableShape>(_ shape: S) -> some View {
-        if drop {
-            DropLens(shape: shape, light: light, bed: light ? 0.55 : 0.6, gathers: false)
-        } else {
-            shape.fill(light ? Color.white.opacity(0.96) : Color(red: 0.11, green: 0.115, blue: 0.135).opacity(0.97))
-                .overlay(shape.strokeBorder(hairline, lineWidth: 0.75))
-        }
+        DropLens(shape: shape, light: light, bed: light ? 0.55 : 0.6, gathers: false)
     }
 
     private func paletteRow(_ symbol: String, _ title: String, _ keys: String, lit: Bool) -> some View {

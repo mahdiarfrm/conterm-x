@@ -12,17 +12,7 @@ struct TabBar: View {
     /// the update pill — the pill itself observes the checker on its own.
     @ObservedObject private var updates = UpdateChecker.shared
 
-    /// One shared glow capsule that physically glides from the old tab
-    /// to the new one on every switch (matchedGeometry). This is the
-    /// "selected" cue — so it's a single moving object, not each pill
-    /// independently flipping a static highlight.
-    @Namespace private var selectionNS
     @ObservedObject private var dropReadiness = LiquidDropReadiness.shared
-    /// Namespace for the macOS 26 fused-toolbar union — stats widget,
-    /// notification bell, search, ⌘K (and AutoHide toggle in vertical
-    /// mode) share this id so `GlassEffectContainer` + `glassEffectUnion`
-    /// merge them into one continuous Liquid Glass blob.
-    @Namespace private var toolbarGlassNS
 
     /// Explicit orientation — AppView renders both a horizontal and a
     /// vertical TabBar; the inactive one is collapsed to zero size.
@@ -44,22 +34,14 @@ struct TabBar: View {
 
     /// Measured width of the horizontal bar, used to shed toolbar width
     /// before the labelled pills would be pushed off a narrow window.
-    /// The pills compact at the wider breakpoint and the stats rail drops
-    /// at the narrower one: dropping the rail hands its width back to the
-    /// cluster, so the ⌘K label must already be compact or `ViewThatFits`
-    /// re-expands it as the window keeps shrinking. With no stats rail on
-    /// screen no width is ever handed back, so the pills can hold their
-    /// labels down to the lower bound.
     @State private var barWidth: CGFloat = 0
-    private var hideStats: Bool { barWidth > 0 && barWidth < 1080 }
     private var compactPills: Bool {
-        barWidth > 0 && barWidth < (prefs.enabledWidgets.isEmpty ? 940 : 1180)
+        barWidth > 0 && barWidth < 940
     }
 
-    /// Measured width of the trailing toolbar cluster. The cluster's
-    /// size swings hugely with the enabled widgets, so the mini-pill
-    /// breakpoint must use the real number — a fixed estimate either
-    /// never fires with widgets on or fires constantly without them.
+    /// Measured width of the trailing toolbar cluster. Its size
+    /// varies with what it shows, so the mini-pill breakpoint uses the real
+    /// number.
     @State private var clusterWidth: CGFloat = 0
 
     /// Measured width of what stands in for the cluster while it's
@@ -357,8 +339,6 @@ struct TabBar: View {
         // 0 is its resting value, and a stale width held past an
         // update's install would keep the pills short of the chevron.
         .onPreferenceChange(TuckedTrailingWidthKey.self) { tuckedWidth = $0 }
-        .animation(Theme.Spring.snappy, value: prefs.enabledWidgets)
-        .animation(Theme.Spring.snappy, value: hideStats)
         .animation(Theme.Spring.snappy, value: compactPills)
     }
 
@@ -435,15 +415,6 @@ struct TabBar: View {
                 .animation(Theme.Spring.soft, value: state.tabs.map(\.groupID))
                 .animation(Theme.Spring.soft, value: tabGroups.groups)
 
-                if !prefs.enabledWidgets.isEmpty {
-                    // Wrapping tray of natural-width pills; a clear gap
-                    // on both sides separates it from the scrolling tab
-                    // list and the switcher below.
-                    WidgetRail(compact: true)
-                        .padding(.top, Theme.ui(8))
-                        .padding(.bottom, Theme.ui(10))
-                        .transition(.opacity)
-                }
                 // Layout switcher above the bottom action bar.
                 HStack {
                     if prefs.showLayoutSwitcher { LayoutModeSwitcher() }
@@ -471,12 +442,11 @@ struct TabBar: View {
                 .padding(.horizontal, Theme.ui(14))
                 .padding(.vertical, Theme.ui(14))
                 // Docked, the rows land on a raised plate over the window's
-                // glass. Floating in Liquid Drop, the panel is a `LiquidDrop`
-                // and the rows sit directly on it — a plate would wall off
-                // the refraction. Classic floats the plate on its card.
-                .background { if !(floatingPanel && prefs.liquidDrop) { sidebarPlate } }
+                // glass. Floating, the panel is a `LiquidDrop` and the
+                // rows sit directly on it — a plate would wall off the
+                // refraction.
+                .background { if !floatingPanel { sidebarPlate } }
             }
-            .animation(Theme.Spring.snappy, value: prefs.enabledWidgets)
             // The base card's margin around the plate — the visible frame.
             // Trailing is slimmer because the resize handle's 8pt sits
             // beyond it, evening out the visual gap.
@@ -494,7 +464,7 @@ struct TabBar: View {
     /// The surface the docked sidebar's rows sit on.
     @ViewBuilder
     private var sidebarPlate: some View {
-        if prefs.liquidDrop { dropPlate } else { classicPlate }
+        dropPlate
     }
 
     /// Liquid Drop's docked panel: the same Metal drop as the sliding one,
@@ -523,59 +493,6 @@ struct TabBar: View {
                         radius: 16, x: 0, y: 6)
                 .onAppear { dropReadiness.request() }
         }
-    }
-
-    /// Classic's raised inner surface. A clear step lighter than the base card
-    /// and nearly opaque, so it casts a real shadow into the gap between
-    /// the two layers; its own top sheen and a hairline rim make it read
-    /// as material catching light, not a flat inset rectangle.
-    private var classicPlate: some View {
-        let corner: CGFloat = 34
-        let shape = RoundedRectangle(cornerRadius: corner, style: .continuous)
-        let rim = prefs.lightGlass
-            ? [Color.black.opacity(0.10), Color.black.opacity(0.03)]
-            : [Color.white.opacity(0.17), Color.white.opacity(0.04)]
-        return ZStack {
-            // The light between the surfaces: an iridescent bleed around
-            // the plate edge (same spectrum as the Host Overview rim and
-            // the card's aurora), wide and soft, filling the gap. Static
-            // — no per-frame cost.
-            shape
-                .stroke(AngularGradient(colors: Theme.iridescent,
-                                        center: .center, angle: .degrees(-60)),
-                        lineWidth: 7)
-                .blur(radius: 14)
-                .opacity(prefs.lightGlass ? 0.40 : 0.75)
-            // Contact seam: a tight dark line where the plate meets the
-            // gap, so the halo reads as light behind an edge, not a tint.
-            shape
-                .stroke(Color.black.opacity(prefs.lightGlass ? 0.15 : 0.55),
-                        lineWidth: 1.5)
-                .blur(radius: 3)
-            shape
-                .fill(Theme.dynamic(light: NSColor(calibratedWhite: 0.99, alpha: 1.0),
-                                    dark:  NSColor(calibratedRed: 0.10, green: 0.105,
-                                                   blue: 0.125, alpha: 1.0)))
-                .opacity(0.94)
-        }
-            .overlay(
-                // Top light on the plate itself, mirroring the card's
-                // sheen so both surfaces share one light source.
-                LinearGradient(
-                    stops: [.init(color: .white.opacity(0.05), location: 0),
-                            .init(color: .clear, location: 0.22)],
-                    startPoint: .top, endPoint: .bottom)
-                .blendMode(.plusLighter)
-                .clipShape(shape)
-            )
-            .overlay(
-                shape.strokeBorder(
-                    LinearGradient(colors: rim,
-                                   startPoint: .top, endPoint: .bottom),
-                    lineWidth: 0.75)
-            )
-            .shadow(color: .black.opacity(prefs.lightGlass ? 0.20 : 0.55),
-                    radius: 18, x: 0, y: 7)
     }
 
     /// Cascade for the auto-hide reveal: each list row fades and slides
@@ -649,23 +566,17 @@ struct TabBar: View {
             .padding(Theme.ui(3))
             .background(
                 RoundedRectangle(cornerRadius: corner, style: .continuous)
-                    .fill(prefs.liquidDrop
-                          ? LinearGradient(colors: [color.opacity(0.16), color.opacity(0.07)],
-                                           startPoint: .top, endPoint: .bottom)
-                          : LinearGradient(colors: [color.opacity(0.12), color.opacity(0.12)],
+                    .fill(LinearGradient(colors: [color.opacity(0.16), color.opacity(0.07)],
                                            startPoint: .top, endPoint: .bottom))
             )
-            // Liquid Drop: a rim lit from the top-leading corner, like the
+            // A rim lit from the top-leading corner, like the
             // drop's — the group colour where the light lands, gone by the
-            // far corner. Classic: an even stroke.
+            // far corner.
             .overlay(
                 RoundedRectangle(cornerRadius: corner, style: .continuous)
                     .strokeBorder(
-                        prefs.liquidDrop
-                            ? LinearGradient(colors: [color.opacity(0.50), color.opacity(0.08)],
-                                             startPoint: .topLeading, endPoint: .bottomTrailing)
-                            : LinearGradient(colors: [color.opacity(0.35), color.opacity(0.35)],
-                                             startPoint: .top, endPoint: .bottom),
+                        LinearGradient(colors: [color.opacity(0.50), color.opacity(0.08)],
+                                             startPoint: .topLeading, endPoint: .bottomTrailing),
                         lineWidth: 1)
             )
             .contextMenu {
@@ -727,9 +638,7 @@ struct TabBar: View {
                     HStack(spacing: Theme.ui(8)) {
                         RoundedRectangle(cornerRadius: 1, style: .continuous)
                             .fill(LinearGradient(
-                                colors: prefs.liquidDrop
-                                    ? [color.opacity(0.55), color.opacity(0.12)]
-                                    : [color.opacity(0.4), color.opacity(0.4)],
+                                colors: [color.opacity(0.55), color.opacity(0.12)],
                                 startPoint: .top, endPoint: .bottom))
                             .frame(width: Theme.ui(2))
                             .padding(.vertical, Theme.ui(3))
@@ -812,11 +721,10 @@ struct TabBar: View {
         // number, and the number would draw over the next pill.
         .frame(minWidth: prefs.fitTabsToTitles && !mini && width != nil ? 0 : nil,
                idealWidth: width, maxWidth: width)
-        // Classic's glow travels by matchedGeometry; Liquid Drop's drop is
-        // drawn once by the strip, under the pill reported here.
-        .background { if !prefs.liquidDrop { selectionGlow(selected, compact: compact) } }
+        // The selection is one drop drawn by the strip, under the pill
+        // reported here.
         .anchorPreference(key: TabSelectionFrameKey.self, value: .bounds) {
-            selected && prefs.liquidDrop ? $0 : nil
+            selected ? $0 : nil
         }
         // Among fitted pills the selected one is the odd one out: the
         // widest, yet with little give, since its badge and close slot
@@ -854,46 +762,6 @@ struct TabBar: View {
             return TabGroup.color(forKey: g.colorKey)
         }
         return Theme.accent
-    }
-
-    @ViewBuilder
-    private func selectionGlow(_ visible: Bool, compact: Bool = false) -> some View {
-        if visible {
-            let tint = selectionColor
-            if orientation == .vertical {
-                // Sidebar pills sit on the busy desktop glass, so the glow is
-                // a single wide, soft, rim-less colour tint that feathers
-                // into whatever shows through behind them.
-                RoundedRectangle(cornerRadius: Theme.pillCorner, style: .continuous)
-                    .fill(tint.opacity(0.12))
-                    .shadow(color: tint.opacity(0.38), radius: 9)
-                    .matchedGeometryEffect(id: "tab.selection", in: selectionNS)
-                    .animation(Theme.Spring.snappy, value: tint)
-                    .allowsHitTesting(false)
-            } else {
-                RoundedRectangle(cornerRadius: Theme.pillCorner, style: .continuous)
-                    // Soft accent/group-tinted fill + a brighter top edge,
-                    // lifted by a coloured glow. Reads as the selected pill
-                    // glowing in its colour instead of a plain white sheet.
-                    .fill(tint.opacity(compact ? 0.16 : 0.18))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: Theme.pillCorner,
-                                         style: .continuous)
-                            .stroke(
-                                LinearGradient(
-                                    colors: [tint.opacity(0.75),
-                                             tint.opacity(0.15)],
-                                    startPoint: .top, endPoint: .bottom),
-                                lineWidth: 1)
-                            .blendMode(.plusLighter)
-                    )
-                    .shadow(color: tint.opacity(0.45), radius: compact ? 4 : 10)
-                    .shadow(color: tint.opacity(0.20), radius: 2)
-                    .matchedGeometryEffect(id: "tab.selection", in: selectionNS)
-                    .animation(Theme.Spring.snappy, value: tint)
-                    .allowsHitTesting(false)
-            }
-        }
     }
 
     /// Resizes the vertical-tabs sidebar by dragging its trailing edge.
@@ -982,13 +850,9 @@ struct TabBar: View {
     /// fused Liquid Glass blob reads as one clean, uniform bar.
     static let toolbarPillHeight: CGFloat = 24
 
-    /// Height of the two heavyweight cluster members — the stats
-    /// widget and the red action bar — which deliberately stand
-    /// taller than the plain toolbar pills.
-    /// Scaled at its source, like `tabBarHeight` and `pillCorner`: the widget
-    /// pills match this to share one silhouette across the toolbar row, and
-    /// they scale, so a raw constant here made the row ragged at any interface
-    /// size but 1.
+    /// Height of the red action bar and the layout switcher, which stand
+    /// taller than the plain toolbar pills. Scaled at its source, like
+    /// `tabBarHeight` and `pillCorner`.
     static var heavyPillHeight: CGFloat { Theme.ui(30) }
 
     /// How far the sidebar list's clip reaches past its rows, so the
@@ -1002,21 +866,13 @@ struct TabBar: View {
         ShortcutHintButton()
     }
 
-    /// The top-right controls. The live stats widget stays its own
-    /// pill (it's information); the action icons (auto-hide in vertical,
+    /// The top-right controls. The action icons (auto-hide in vertical,
     /// bell, search, ⌘K) live together in ONE unified dark Liquid Glass
     /// bar with a hairline border — the macOS 26 grouped-toolbar look.
     private var fusedToolbarCluster: some View {
-        // One gap everywhere: matches WidgetRail's internal spacing so
-        // widget pills, the update pill, the layout switcher, and the
-        // action bar read as one evenly-set row.
+        // One gap everywhere, so the update pill, the layout switcher and
+        // the action bar read as one evenly-set row.
         HStack(spacing: Theme.ui(5)) {
-            // Stats are informational; drop them when narrow so the higher-
-            // priority ⌘K / action pills aren't pushed off the bar.
-            if orientation == .horizontal, !hideStats, !prefs.enabledWidgets.isEmpty {
-                WidgetRail(compact: false)
-                    .transition(.opacity.combined(with: .scale(scale: 0.9)))
-            }
             UpdateIndicatorButton(compact: compactPills)
             if prefs.showLayoutSwitcher { LayoutModeSwitcher() }
             actionBar
@@ -1087,13 +943,13 @@ private struct ActionBarGlass: ViewModifier {
                 )
         } else {
             // Flat capsule — a solid bed, or a tinted lens on the window
-            // glass sheet (see LiquidGlass `chromeFill`). Never its own glass.
-            if prefs.liquidDrop, !solid {
+            // glass sheet. Never its own glass.
+            if !solid {
                 content.background(ChromeLens(shape: Capsule(style: .continuous)))
             } else {
             content
                 .background(Capsule(style: .continuous)
-                    .fill(solid ? Theme.tabBed : chromeFill(prefs)))
+                    .fill(Theme.tabBed))
                 .overlay(
                     Capsule(style: .continuous)
                         .strokeBorder(
@@ -1204,9 +1060,7 @@ private struct SearchHintButton: View {
 /// Toolbar agent pill — appears only while agents are running (the cluster
 /// extends to make room), showing the stack mark + a live count. A click
 /// opens the agent command center — the count is a count of what that list
-/// holds — and lights the pill while it is open. Orbit, focused on the
-/// working session, is on the context menu; the layout switcher is its
-/// primary entry.
+/// holds — and lights the pill while it is open.
 private struct AgentToolbarPill: View {
     @EnvironmentObject var state: AppState
     @ObservedObject private var center = AgentCenter.shared
@@ -1244,13 +1098,7 @@ private struct AgentToolbarPill: View {
                     .contentShape(Capsule())
                 }
                 .buttonStyle(.plain)
-                .help("Agents (⌘⇧A) · right-click to see it in Orbit")
-                .contextMenu {
-                    Button("Open in Orbit") {
-                        state.openOrbit(focusSession: workingSessionID)
-                        NSApp.keyWindow?.makeFirstResponder(nil)
-                    }
-                }
+                .help("Agents (⌘⇧A)")
                 .onHover { hovering = $0 }
                 .scaleEffect(hovering ? 1.12 : 1.0)
                 .animation(Theme.Spring.snappy, value: hovering)
@@ -1266,14 +1114,6 @@ private struct AgentToolbarPill: View {
             : toolbarIconColor(hovering: hovering, onRed: onRedPill)
     }
 
-    /// The session to open Orbit on: one asking for attention first, else the
-    /// first working one, else any live agent.
-    private var workingSessionID: UUID? {
-        let e = center.entries
-        return (e.first { $0.phase == .attention }
-                ?? e.first { $0.phase == .working }
-                ?? e.first)?.id
-    }
 }
 
 /// Bell pill next to search. Glass capsule with an unread-count badge;
@@ -1290,8 +1130,6 @@ private struct NotificationBell: View {
             withAnimation(Theme.Spring.bouncy) {
                 state.notificationsOpen.toggle()
             }
-            SoundEffects.shared.play(
-                state.notificationsOpen ? .paletteOpen : .paletteClose)
             NSApp.keyWindow?.makeFirstResponder(nil)
         } label: {
             // Count is INLINE inside the capsule, never an overflowing
@@ -1361,7 +1199,7 @@ private struct TuckedTrailingWidthKey: PreferenceKey {
 }
 
 /// Trailing chevron pill on the horizontal bar: tucks the toolbar
-/// cluster (stats widgets, layout switcher, bell / search / ⌘K) out of
+/// cluster (layout switcher, bell / search / ⌘K) out of
 /// the bar and brings it back, freeing the row for tab pills. The
 /// vertical sidebar never shows it — its cluster lives in the bottom
 /// plate and doesn't crowd the tabs.
@@ -1461,7 +1299,7 @@ private struct UpdateIndicatorButton: View {
             .scaleEffect(hovering ? 1.1 : 1.0)
             .shadow(color: Theme.accent.opacity(pulse ? 0.45 : 0.18),
                     radius: pulse ? 7 : 3)
-            .help("A new version of Conterm is available")
+            .help("A new version of Conterm X is available")
             .onAppear { syncPulse() }
             .onChange(of: controlActive) { _, _ in syncPulse() }
             .animation(Theme.Spring.snappy, value: hovering)

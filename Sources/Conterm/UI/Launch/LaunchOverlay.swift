@@ -10,7 +10,6 @@ import SwiftUI
 /// gone.
 struct LaunchIntro: View {
     let light: Bool
-    let playSound: Bool
     let onFinish: () -> Void
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -48,7 +47,7 @@ struct LaunchIntro: View {
                 WelcomeGrain(light: light)
                     .opacity(groundOut ? 0 : 1)
                 ZStack(alignment: .topLeading) {
-                    DropEyebrow("Conterm", branded: true)
+                    DropEyebrow("Conterm X", branded: true)
                         .opacity(linesIn ? 1 : 0)
                         .offset(x: margin + 2, y: top - 40 + (linesIn ? 0 : 9))
                     mark
@@ -74,7 +73,6 @@ struct LaunchIntro: View {
             withAnimation(.easeOut(duration: 0.3)) {
                 auroraIn = true; bloom = 1; markIn = true; linesIn = true
             }
-            if playSound { LaunchChime.shared.play() }
             guard await pause(1100) else { return }
             withAnimation(.easeInOut(duration: 0.35)) {
                 wordsOut = true; groundOut = true; auroraIn = false
@@ -88,7 +86,6 @@ struct LaunchIntro: View {
         withAnimation(.timingCurve(0.45, 0, 0.35, 1, duration: 2.4)) { drifted = true }
         guard await pause(200) else { return }
         withAnimation(.easeOut(duration: 0.9)) { markIn = true }
-        if playSound { LaunchChime.shared.play() }
         guard await pause(350) else { return }
         withAnimation(.spring(response: 0.5, dampingFraction: 0.78)) { linesIn = true }
         guard await pause(850) else { return }
@@ -111,17 +108,15 @@ struct LaunchIntro: View {
 /// Mounts the launch animation with the tint latched, so changing it while
 /// the intro plays can't restyle it mid-sequence.
 struct LaunchOverlayHost: View {
-    let playSound: Bool
     let onFinish: () -> Void
     @State private var light: Bool
 
-    init(light: Bool, playSound: Bool, onFinish: @escaping () -> Void) {
+    init(light: Bool, onFinish: @escaping () -> Void) {
         _light = State(initialValue: light)
-        self.playSound = playSound
         self.onFinish = onFinish
     }
 
     var body: some View {
-        LaunchIntro(light: light, playSound: playSound, onFinish: onFinish)
+        LaunchIntro(light: light, onFinish: onFinish)
     }
 }

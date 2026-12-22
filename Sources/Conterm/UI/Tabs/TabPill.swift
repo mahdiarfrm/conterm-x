@@ -3,9 +3,8 @@ import SwiftUI
 
 /// A tab on whatever surface carries it. Selection is not drawn here —
 /// TabBar owns a single travelling selection that glides between pills.
-/// Liquid Drop: resting tabs are a faint wash and the selection is one
-/// small glass drop. Classic: a flat translucent lens with a wet top edge
-/// under a tinted glow. Number badge is a keycap-shaped chip on the right.
+/// Resting tabs are a faint wash and the selection is one small glass
+/// drop. Number badge is a keycap-shaped chip on the right.
 struct TabPill: View {
     @ObservedObject var tab: Tab
     var index: Int
@@ -72,9 +71,8 @@ struct TabPill: View {
     /// which is the expensive half of this function and returns the same answer
     /// every time.
     nonisolated(unsafe) private static var fontCache: [String: NSFont] = [:]
-    /// Measured widths, bounded. Every card on Orbit's canvas measures its
-    /// label, its subtitle and its tag on each layout pass, so the same handful
-    /// of strings is measured over and over as the map animates.
+    /// Measured widths, bounded. The same handful of titles is
+    /// measured on every layout pass.
     nonisolated(unsafe) private static var widthCache: [String: CGFloat] = [:]
 
     /// Width of `s` in the pills' system font, semibold by default — the
@@ -374,117 +372,17 @@ struct TabPill: View {
 
     // MARK: - Background
 
-    /// Liquid Drop: a resting wash only; the selection is TabBar's drop.
-    /// Classic horizontal: a flat tinted lens on the window glass sheet.
-    /// Classic vertical: bare rows, with an opaque bed, top sheen and border
-    /// on the selected card. In Classic the travelling accent glow (TabBar)
-    /// and `pillTrim` supply the selection cue on top.
+    /// A resting wash only; the selection is TabBar's drop.
     @ViewBuilder
     private var pillBackground: some View {
         let corner = Theme.pillCorner
-        if prefs.liquidDrop {
-            // Resting tabs are nearly bare on their surface: a faint wash
-            // marks the target (none in the sidebar's list), hover lifts it.
-            // The selected tab draws nothing here — its body is the
-            // travelling drop TabBar lays under it.
-            RoundedRectangle(cornerRadius: corner, style: .continuous)
-                .fill(Theme.selectionFill)
-                .opacity(isSelected ? 0 : (hovering ? 1 : (isSessionCard ? 0 : 0.45)))
-        } else if compact {
-            // Slim row, but each tab still reads as a bounded box: a faint
-            // resting bed + hairline edge so the boundary never vanishes —
-            // even mid-switch when the travelling selection glow has slid
-            // off this pill. Fill + edge lift on hover / selection.
-            RoundedRectangle(cornerRadius: corner, style: .continuous)
-                .fill(isSelected ? Color.white.opacity(0.09)
-                                 : (hovering ? Color.white.opacity(0.06)
-                                             : Color.white.opacity(0.035)))
-                .overlay(
-                    RoundedRectangle(cornerRadius: corner, style: .continuous)
-                        .strokeBorder(Color.white.opacity(isSelected ? 0.18 : 0.10),
-                                      lineWidth: 0.5)
-                )
-        } else if prefs.tabOrientation == .vertical {
-            // Quiet list, loud selection: resting rows are bare content on
-            // the panel surface — no bed, no border — so the sidebar reads
-            // as one sheet instead of a grid of outlined boxes. Hover
-            // raises a soft wash; only the selected card gets the opaque
-            // bed, top sheen, and border.
-            ZStack {
-                RoundedRectangle(cornerRadius: corner, style: .continuous)
-                    .fill(Theme.tabBed)
-                    .opacity(isSelected ? 1.0 : (hovering ? 0.55 : 0))
-                if isSelected {
-                    RoundedRectangle(cornerRadius: corner, style: .continuous)
-                        .fill(
-                            LinearGradient(
-                                colors: [Color.white.opacity(0.12), .clear],
-                                startPoint: .top, endPoint: .bottom
-                            )
-                        )
-                    RoundedRectangle(cornerRadius: corner, style: .continuous)
-                        .strokeBorder(
-                            Theme.dynamic(light: NSColor(white: 0.0, alpha: 0.14),
-                                          dark:  NSColor(white: 1.0, alpha: 0.16)),
-                            lineWidth: 0.75
-                        )
-                }
-            }
-        } else {
-            ZStack {
-                RoundedRectangle(cornerRadius: corner, style: .continuous)
-                    .fill(chromeFill(prefs, selected: isSelected))
-                    .opacity(isSelected ? 1.0 : (hovering ? 0.9 : 0.7))
-                pillTrim
-            }
-        }
-    }
-
-    /// Selected-accent wash + wet-glass edge highlight + outline —
-    /// shared by both background variants (rides on top of whatever
-    /// material is underneath).
-    private var pillTrim: some View {
-        let corner = Theme.pillCorner
-        return ZStack {
-            if isSelected {
-                RoundedRectangle(cornerRadius: corner, style: .continuous)
-                    .fill(
-                        LinearGradient(
-                            colors: [
-                                Color.white.opacity(0.18),
-                                Color.white.opacity(0.06),
-                            ],
-                            startPoint: .top, endPoint: .bottom
-                        )
-                    )
-            }
-            RoundedRectangle(cornerRadius: corner, style: .continuous)
-                .stroke(
-                    LinearGradient(
-                        colors: [
-                            Color.white.opacity(isSelected ? 0.55 : 0.22),
-                            Color.clear,
-                        ],
-                        startPoint: .top, endPoint: .center
-                    ),
-                    lineWidth: 0.5
-                )
-                .blendMode(.plusLighter)
-                .allowsHitTesting(false)
-
-            RoundedRectangle(cornerRadius: corner, style: .continuous)
-                .strokeBorder(
-                    // Adaptive outline: white on dark glass, black on light
-                    // — a white rim vanishes on a light pill, leaving it
-                    // undefined.
-                    isSelected
-                        ? Theme.dynamic(light: NSColor(white: 0.0, alpha: 0.22),
-                                        dark:  NSColor(white: 1.0, alpha: 0.30))
-                        : Theme.dynamic(light: NSColor(white: 0.0, alpha: 0.10),
-                                        dark:  NSColor(white: 1.0, alpha: 0.06)),
-                    lineWidth: 0.5
-                )
-        }
+        // Resting tabs are nearly bare on their surface: a faint wash
+        // marks the target (none in the sidebar's list), hover lifts it.
+        // The selected tab draws nothing here — its body is the
+        // travelling drop TabBar lays under it.
+        RoundedRectangle(cornerRadius: corner, style: .continuous)
+            .fill(Theme.selectionFill)
+            .opacity(isSelected ? 0 : (hovering ? 1 : (isSessionCard ? 0 : 0.45)))
     }
 
     // MARK: - Subviews
@@ -606,9 +504,9 @@ struct TabPill: View {
             .foregroundStyle(isSelected ? Theme.textPrimary : Theme.textSecondary)
             .lineLimit(1)
             .truncationMode(.tail)
-            // Under Liquid Drop's selection the title sits a touch larger,
+            // Under the selection the title sits a touch larger,
             // as through a lens.
-            .scaleEffect(prefs.liquidDrop && isSelected ? 1.04 : 1, anchor: .leading)
+            .scaleEffect(isSelected ? 1.04 : 1, anchor: .leading)
             .animation(Theme.Spring.snappy, value: isSelected)
     }
 
@@ -623,12 +521,7 @@ struct TabPill: View {
                 .padding(.horizontal, Theme.ui(5)).padding(.vertical, Theme.ui(2))
                 .background(
                     ZStack {
-                        if prefs.liquidDrop {
-                            Capsule().fill(Theme.selectionFill)
-                        } else {
-                            Capsule().fill(chromeFill(prefs))
-                            Capsule().stroke(Color.white.opacity(0.15), lineWidth: 0.5)
-                        }
+                        Capsule().fill(Theme.selectionFill)
                     }
                 )
                 .opacity(hovering || isSelected ? 1 : 0.0)

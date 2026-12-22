@@ -43,7 +43,7 @@ extension Ghostty {
         }
 
         var args: [UnsafeMutablePointer<CChar>?] = [
-            strdup("Conterm"),
+            strdup("Conterm X"),
             nil,
         ]
         // ghostty_init parses argv during the call and doesn't retain it,

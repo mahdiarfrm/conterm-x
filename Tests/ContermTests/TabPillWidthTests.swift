@@ -30,7 +30,7 @@ extension UIScaleSuites {
         private func laidOutWidth(title: String, index: Int,
                                   selected: Bool, fitted: Bool) -> CGFloat {
             let prefs = Preferences()
-            let state = AppState(prefs: prefs, ghostty: nil, notesStore: NotesStore(),
+            let state = AppState(prefs: prefs, ghostty: nil,
                                  showLaunchOverlay: false)
             let pill = TabPill(tab: Tab(indexLabel: title), index: index,
                                isSelected: selected,
@@ -134,7 +134,7 @@ extension UIScaleSuites {
             withScale(scale) {
                 for index in [3, 11] {
                     let prefs = Preferences()
-                    let state = AppState(prefs: prefs, ghostty: nil, notesStore: NotesStore(),
+                    let state = AppState(prefs: prefs, ghostty: nil,
                                          showLaunchOverlay: false)
                     let pill = TabPill(tab: Tab(indexLabel: "Terminal 12"), index: index,
                                        isSelected: false,

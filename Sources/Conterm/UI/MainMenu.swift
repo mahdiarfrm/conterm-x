@@ -22,14 +22,16 @@ enum MainMenu {
 
     private static func makeAppMenu(delegate: AppDelegate) -> NSMenuItem {
         let root = NSMenuItem()
-        let menu = NSMenu(title: "Conterm")
+        let menu = NSMenu(title: "Conterm X")
 
-        menu.addItem(item("About Conterm",
+        menu.addItem(item("About Conterm X",
                           action: #selector(AppDelegate.showAboutPanel(_:)),
                           target: delegate))
-        menu.addItem(item("Check for Updates…",
-                          action: #selector(AppDelegate.checkForUpdates(_:)),
-                          target: delegate))
+        if UpdateChecker.repo != nil {
+            menu.addItem(item("Check for Updates…",
+                              action: #selector(AppDelegate.checkForUpdates(_:)),
+                              target: delegate))
+        }
         menu.addItem(.separator())
         let settings = item("Settings…",
                              action: #selector(AppDelegate.openSettings(_:)),
@@ -39,7 +41,7 @@ enum MainMenu {
                           action: #selector(AppDelegate.reloadConfiguration(_:)),
                           key: ",", modifiers: [.command, .shift], target: delegate))
         menu.addItem(.separator())
-        menu.addItem(item("Hide Conterm",
+        menu.addItem(item("Hide Conterm X",
                           action: #selector(NSApplication.hide(_:)), key: "h"))
         let hideOthers = item("Hide Others",
                                action: #selector(NSApplication.hideOtherApplications(_:)),
@@ -49,7 +51,7 @@ enum MainMenu {
         menu.addItem(item("Show All",
                           action: #selector(NSApplication.unhideAllApplications(_:))))
         menu.addItem(.separator())
-        menu.addItem(item("Quit Conterm",
+        menu.addItem(item("Quit Conterm X",
                           action: #selector(AppDelegate.quitOrCloseWindow(_:)),
                           key: "q", target: delegate))
 
@@ -162,20 +164,6 @@ enum MainMenu {
         layout.addItem(autoHide)
         menu.addItem(submenu("Layout", layout))
 
-        let style = NSMenu(title: "Interface")
-        for (title, tag) in [("Liquid Drop", MenuTag.styleLiquidDrop),
-                             ("Classic", MenuTag.styleClassic)] {
-            let mi = item(title, action: #selector(AppDelegate.setInterfaceStyle(_:)), target: delegate)
-            mi.tag = tag.rawValue
-            style.addItem(mi)
-        }
-        menu.addItem(submenu("Interface", style))
-
-        let orbit = item("Orbit",
-                         action: #selector(AppDelegate.toggleOrbit(_:)),
-                         key: "m", modifiers: [.command, .shift], target: delegate)
-        orbit.tag = MenuTag.orbit.rawValue
-        menu.addItem(orbit)
         menu.addItem(.separator())
         // No key equivalents: ⌘↑ / ⌘↓ must fall through to the terminal
         // when the shell has no prompt marks, and a menu equivalent would
@@ -201,9 +189,8 @@ enum MainMenu {
     }
 
     /// The pages that report on work (what happened while away, what an
-    /// agent did and changed, the last Ansible run and Terraform plan), the
-    /// ways to reach hosts and run across terminals, and the palette's
-    /// history, favorites and notes lists.
+    /// agent did and changed), the ways to reach hosts and run across
+    /// terminals, and the palette's history and favorites lists.
     private static func makeToolsMenu(delegate: AppDelegate) -> NSMenuItem {
         let root = NSMenuItem()
         let menu = NSMenu(title: "Tools")
@@ -215,15 +202,8 @@ enum MainMenu {
         menu.addItem(item("Review Changes",
                           action: #selector(AppDelegate.showWorktreeReview(_:)), target: delegate))
         menu.addItem(.separator())
-        menu.addItem(item("Last Ansible Report",
-                          action: #selector(AppDelegate.showAnsibleReport(_:)), target: delegate))
-        menu.addItem(item("Last Terraform Plan",
-                          action: #selector(AppDelegate.showTerraformPlan(_:)), target: delegate))
-        menu.addItem(.separator())
         menu.addItem(item("Connect to Host…",
                           action: #selector(AppDelegate.connectToHost(_:)), target: delegate))
-        menu.addItem(item("Fleet Run…",
-                          action: #selector(AppDelegate.showFleetRun(_:)), target: delegate))
         menu.addItem(item("Run in All Terminals…",
                           action: #selector(AppDelegate.showRunInAllTerminals(_:)),
                           key: "i", modifiers: [.command, .shift], target: delegate))
@@ -235,11 +215,6 @@ enum MainMenu {
         menu.addItem(item("Favorites…",
                           action: #selector(AppDelegate.showFavorites(_:)),
                           key: "k", modifiers: [.command, .shift], target: delegate))
-        menu.addItem(.separator())
-        menu.addItem(item("Notes",
-                          action: #selector(AppDelegate.showNotes(_:)), target: delegate))
-        menu.addItem(item("New Note",
-                          action: #selector(AppDelegate.newNote(_:)), target: delegate))
         root.submenu = menu
         return root
     }
@@ -283,8 +258,6 @@ enum MainMenu {
         menu.addItem(.separator())
         menu.addItem(item("Conterm on GitHub",
                           action: #selector(AppDelegate.openProjectPage(_:)), target: delegate))
-        menu.addItem(item("Release Notes",
-                          action: #selector(AppDelegate.openReleaseNotes(_:)), target: delegate))
         menu.addItem(item("Report an Issue…",
                           action: #selector(AppDelegate.openIssues(_:)), target: delegate))
         NSApp.helpMenu = menu
@@ -348,11 +321,17 @@ final class LiveMenu: NSObject, NSMenuDelegate {
         }
     }
 
+    /// Its directory, or the machine when a remote shell hasn't said where it is.
+    private static func paneTitle(_ pane: Pane) -> String {
+        if let host = pane.remoteHost, !pane.cwdIsRemote { return "on \(host)" }
+        return friendlyDirLabel(for: pane.cwd)
+    }
+
     static func panes(delegate: AppDelegate) -> NSMenu {
         make("Select Pane") { [weak delegate] menu in
             guard let state = delegate?.state, let tab = state.selectedTab else { return }
             for (i, pane) in tab.paneTree.root.leaves().enumerated() {
-                let mi = NSMenuItem(title: OrbitModel.paneLabel(pane),
+                let mi = NSMenuItem(title: paneTitle(pane),
                                     action: #selector(AppDelegate.selectPaneFromMenu(_:)),
                                     keyEquivalent: i < 9 ? "\(i + 1)" : "")
                 mi.keyEquivalentModifierMask = [.option]
@@ -385,6 +364,4 @@ final class LiveMenu: NSObject, NSMenuDelegate {
 enum MenuTag: Int {
     case layoutHorizontal = 101, layoutVertical, layoutAgents
     case autoHideSidebar = 110
-    case styleLiquidDrop = 120, styleClassic
-    case orbit = 130
 }

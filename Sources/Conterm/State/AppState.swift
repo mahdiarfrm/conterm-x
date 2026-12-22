@@ -130,8 +130,6 @@ final class AppState: ObservableObject {
     /// arrow/enter/esc are interpreted.
     enum PaletteMode: Equatable {
         case commands              // default: list of commands
-        case notesList             // browse + filter notes
-        case noteEdit(noteID: UUID) // edit a single note's content
         case sessions              // browse all open panes across windows
         case agents                // panes with a live agent, needs-you first
         case shellHistory          // fuzzy-search the user's zsh/bash history
@@ -141,23 +139,11 @@ final class AppState: ObservableObject {
         case favorites             // saved commands: run one here, or save the query
         case runAll                // type one command into every terminal at a prompt
 
-        /// The note editor owns all text-navigation keys (Return, arrows,
-        /// ⌫); the global key monitor leaves them alone in this mode.
-        var isNoteEdit: Bool {
-            if case .noteEdit = self { return true }
-            return false
-        }
     }
     @Published var paletteMode: PaletteMode = .commands
 
-    /// Notes storage shared across the app (palette + future surface
-    /// integrations). Backed by the injected `notesStore` so every
-    /// window sees the same notes.
-    var notes: NotesStore { notesStore }
-
     let ghostty: Ghostty.App?
     let prefs: Preferences
-    let notesStore: NotesStore
 
     /// This window's own terminal theme (a `ThemeCatalog` theme id).
     /// Nil = follow the global theme (`ThemeCatalog.current`, or the
@@ -206,17 +192,15 @@ final class AppState: ObservableObject {
 
     /// Designated init takes injected shared deps so multiple AppState
     /// instances (one per window) all use the same libghostty App,
-    /// Preferences, and NotesStore. The first AppState in the process
+    /// and Preferences. The first AppState in the process
     /// creates the libghostty App via `Ghostty.App()`; everything else
     /// passes that same reference in.
     init(prefs: Preferences,
          ghostty: Ghostty.App?,
-         notesStore: NotesStore,
          showLaunchOverlay: Bool,
          restore: SessionStore.Window? = nil) {
         self.prefs = prefs
         self.ghostty = ghostty
-        self.notesStore = notesStore
         // Drop a saved theme whose file is gone (renamed/removed
         // theme, older build): the window follows the global theme
         // and the picker shows no dead selection.
@@ -340,8 +324,7 @@ final class AppState: ObservableObject {
     /// overlay. The overlay's own animation choreography used to own
     /// its dismissal via chained `asyncAfter`s inside the SwiftUI view
     /// — but that view's `onAppear` re-fires whenever the overlay's
-    /// ZStack position churns (any sibling overlay toggling, SystemStats
-    /// republishing), which restarted + compounded the animation and
+    /// ZStack position churns (any sibling overlay toggling), which restarted + compounded the animation and
     /// pinned the main thread at ~50% CPU forever. Driving the single
     /// dismissal from AppState makes it immune to view churn.
     func scheduleLaunchOverlayDismissIfNeeded() {
@@ -481,7 +464,6 @@ final class AppState: ObservableObject {
 
     func toggleSettings() {
         withAnimation(Theme.Spring.bouncy) { settingsOpen.toggle() }
-        SoundEffects.shared.play(settingsOpen ? .paletteOpen : .paletteClose)
     }
 
     /// Open Settings, optionally jumping to a specific section (a
@@ -492,12 +474,10 @@ final class AppState: ObservableObject {
         requestedSettingsSection = section
         guard !settingsOpen else { return }
         withAnimation(Theme.Spring.bouncy) { settingsOpen = true }
-        SoundEffects.shared.play(.paletteOpen)
     }
 
     func toggleAgentCenter() {
         withAnimation(Theme.Spring.bouncy) { agentCenterOpen.toggle() }
-        SoundEffects.shared.play(agentCenterOpen ? .paletteOpen : .paletteClose)
     }
 
     /// Open the agent center to a specific section — the bell targets
@@ -506,7 +486,6 @@ final class AppState: ObservableObject {
         agentCenterTab = tab
         guard !agentCenterOpen else { return }
         withAnimation(Theme.Spring.bouncy) { agentCenterOpen = true }
-        SoundEffects.shared.play(.paletteOpen)
     }
 
     /// ⌘F / toolbar toggle for the find bar.
@@ -534,7 +513,6 @@ final class AppState: ObservableObject {
         }
         guard !searchOpen else { return }
         withAnimation(Theme.Spring.bouncy) { searchOpen = true }
-        SoundEffects.shared.play(.paletteOpen)
     }
 
     /// Open the find bar pinned to the focused pane's agent
@@ -566,7 +544,6 @@ final class AppState: ObservableObject {
         searchQuery = ""
         searchPane = nil
         focusActiveSurface()
-        SoundEffects.shared.play(.paletteClose)
     }
 
     /// ⌘G / ⌘⇧G. Consumed (true) only while a search session is live,
@@ -579,57 +556,15 @@ final class AppState: ObservableObject {
         return true
     }
 
-    /// Host Overview overlay: nil when closed. `paneHost` is what the
-    /// pane detected; `target` is what ssh actually dials — they differ
-    /// when the login user matters (root@host) or an override is saved.
-    struct HostOverviewRequest: Equatable {
-        let paneHost: String
-        var target: String
-    }
-    @Published var hostOverview: HostOverviewRequest?
-
-    private static let hostTargetOverridesKey = "conterm.hostOverview.targets"
-
-    func openHostOverview(paneHost: String) {
-        let req = HostOverviewRequest(paneHost: paneHost,
-                                      target: Self.resolveHostTarget(paneHost))
-        withAnimation(Theme.Spring.bouncy) { hostOverview = req }
-        SoundEffects.shared.play(.paletteOpen)
-    }
-
-    /// Best ssh target for a detected host: a saved override first, then
-    /// the user's own most recent `ssh` invocation of that host (which
-    /// carries the login — `root@web-01`), then the bare host.
-    private static func resolveHostTarget(_ host: String) -> String {
-        let overrides = InstanceState.defaults
-            .dictionary(forKey: hostTargetOverridesKey) as? [String: String]
-        if let t = overrides?[host], !t.isEmpty { return t }
-        if let match = SSHHistory.recentTargets(limit: 50)
-            .first(where: { $0 == host || $0.hasSuffix("@\(host)") }) {
-            return match
-        }
-        return host
-    }
-
-    /// Re-probe as a different target and remember it for this host.
-    func retryHostOverview(as newTarget: String) {
-        guard var req = hostOverview, !newTarget.isEmpty else { return }
-        var map = (InstanceState.defaults
-            .dictionary(forKey: Self.hostTargetOverridesKey) as? [String: String]) ?? [:]
-        map[req.paneHost] = newTarget
-        InstanceState.defaults.set(map, forKey: Self.hostTargetOverridesKey)
-        req.target = newTarget
-        hostOverview = req
-    }
-
-    func closeHostOverview() {
-        guard hostOverview != nil else { return }
-        withAnimation(Theme.Spring.snappy) { hostOverview = nil }
-        focusActiveSurface()
-        SoundEffects.shared.play(.paletteClose)
-    }
-
     // MARK: - Remote file drop (scp)
+
+    /// Best ssh target for a detected host: the user's own most recent `ssh`
+    /// invocation of it (which carries the login, `root@web-01`), else the
+    /// bare host.
+    private static func resolveHostTarget(_ host: String) -> String {
+        SSHHistory.recentTargets(limit: 50)
+            .first { $0 == host || $0.hasSuffix("@\(host)") } ?? host
+    }
 
     weak var notificationStore: NotificationStore?
 
@@ -682,7 +617,6 @@ final class AppState: ObservableObject {
                     self.notificationStore?.post(tool: .generic,
                                                  title: "Upload failed",
                                                  message: error.localizedDescription)
-                    SoundEffects.shared.play(.error)
                 }
                 return
             }
@@ -703,14 +637,12 @@ final class AppState: ObservableObject {
                     self.notificationStore?.post(tool: .generic,
                         title: "Uploaded to \(target)",
                         message: "\(names.joined(separator: ", ")) → \(dir.isEmpty ? "~" : dir)")
-                    SoundEffects.shared.play(.notify)
                 } else {
                     Self.settleUpload(pane, label: label, phase: .failed)
                     self.notificationStore?.post(
                         tool: .generic,
                         title: "Upload failed",
                         message: Self.uploadFailure(stderr, status: status, target: target))
-                    SoundEffects.shared.play(.error)
                 }
             }
         }
@@ -753,136 +685,7 @@ final class AppState: ObservableObject {
         }
     }
 
-    // MARK: - Fleet run
-
-    /// Fleet-run overlay: pick hosts + one command.
-    @Published var fleetRunOpen = false
-
-    func openFleetRun() {
-        withAnimation(Theme.Spring.bouncy) { fleetRunOpen = true }
-        SoundEffects.shared.play(.paletteOpen)
-    }
-
-    func closeFleetRun() {
-        guard fleetRunOpen else { return }
-        withAnimation(Theme.Spring.snappy) { fleetRunOpen = false }
-        focusActiveSurface()
-        SoundEffects.shared.play(.paletteClose)
-    }
-
-    // MARK: - Connection Map
-
-    /// Full-window orbital map of the live connections — Mac, hosts, panes,
-    /// clusters, agents. The model observes only while the map is shown.
-    @Published var orbitOpen = false
-    /// When set, Orbit opens focused on one Claude session (its pane id) — the
-    /// thinking-pill / Sessions-menu entry. Cleared when the map closes or the
-    /// user returns to the full map.
-    @Published var orbitFocusSession: UUID?
-    /// Bumped by Esc while Orbit is open. The map's selection lives in the
-    /// view, so the key handler asks rather than reaches in.
-    @Published var orbitEscTick = 0
-    /// The panes docked in Orbit's cockpit when the mode last closed, so
-    /// reopening it docks them again — panes live in Orbit rather than
-    /// visiting. Ids, not panes: a session that ended in between simply
-    /// doesn't resolve. In-memory; a relaunch starts the dock empty.
-    var orbitDockRoster: [UUID] = []
-
-    /// Whether the map's search field is up. Held here rather than in the view
-    /// because the key monitor has to route the arrows and Return to it: a
-    /// focused `TextField` swallows them before any SwiftUI parent sees them.
-    /// The arrows and Return travel on `OrbitSearchBus` instead, which the map
-    /// does not observe — see the note there.
-    @Published var orbitSearchOpen = false
-
-    /// A key pressed in Orbit that the view has to act on. The key monitor
-    /// can't reach the map's own state — what is aimed at, what is selected —
-    /// so it names the intent and the view carries it out.
-    @Published var orbitKey: OrbitKey?
-    /// Bumped with every `orbitKey`, so pressing the same key twice still
-    /// arrives twice.
-    @Published var orbitKeyTick = 0
-
-    func sendOrbitKey(_ key: OrbitKey) {
-        orbitHintChar = nil
-        orbitKey = key
-        orbitKeyTick &+= 1
-    }
-
-    /// Whether ⌥ is being held. Every node wears its key at all times; this is
-    /// what lights them up, so the modifier that uses them is also the one that
-    /// shows them.
-    @Published var orbitHintsArmed = false
-    /// The letter pressed with ⌥ — which node to aim at.
-    @Published var orbitHintChar: String?
-
-    /// Rides the same tick as the commands. One channel, because the view's
-    /// modifier chain is long enough that an extra `onChange` on it stops the
-    /// type-checker cold.
-    func sendOrbitHint(_ char: String) {
-        orbitKey = nil
-        orbitHintChar = char
-        orbitKeyTick &+= 1
-    }
-
-    func toggleOrbitSearch() {
-        withAnimation(Theme.Spring.snappy) { orbitSearchOpen.toggle() }
-    }
-
-    /// Persisted so a relaunch reopens in Orbit when it was the active layer.
-    static let orbitWasOpenKey = "conterm.orbit.wasOpen"
-
-    func openOrbit(focusSession: UUID? = nil) {
-        // Re-entrant opens (⌘⇧M twice, the palette, an agent pill) must not
-        // stack observers: `close` decrements once, so a second begin would
-        // leave the graph rebuild and transcript parsing running for good.
-        guard !orbitOpen else {
-            orbitFocusSession = focusSession
-            return
-        }
-        orbitFocusSession = focusSession
-        InstanceState.defaults.set(true, forKey: Self.orbitWasOpenKey)
-        OrbitModel.shared.beginObserving()
-        // Orbit visualizes live agent activity, so keep the agent roster (and its
-        // transcript parsing — sub-agents, shell commands) refreshing while open.
-        AgentCenter.shared.beginObserving()
-        withAnimation(Theme.Spring.bouncy) { orbitOpen = true }
-        // The map takes the keyboard. Without this the pane you were last in
-        // keeps first responder, and since a terminal accepts text input every
-        // one of Orbit's bare-key shortcuts yields to a surface nobody can even
-        // see. Clicking a docked terminal hands focus back to it.
-        ownWindow?.makeFirstResponder(nil)
-        syncSurfaceOcclusion()      // pause the covered panes
-        // Orbit drives its own node/pane dragging; the window's
-        // drag-by-background would otherwise steal every drag and move the
-        // whole window instead.
-        ownWindow?.isMovableByWindowBackground = false
-        SoundEffects.shared.play(.paletteOpen)
-    }
-
-    func closeOrbit() {
-        guard orbitOpen else { return }
-        InstanceState.defaults.set(false, forKey: Self.orbitWasOpenKey)
-        OrbitModel.shared.endObserving()
-        AgentCenter.shared.endObserving()
-        // Second net under the overlay's own sweep: if Orbit went away by a
-        // path that never ran `onDisappear`, a terminal is still mounted in a
-        // dock that is about to stop existing and its tile would come back
-        // blank.
-        for id in PaneMounts.shared.awayPaneIDs(in: ownWindow) {
-            PaneMounts.shared.sendHome(id)
-        }
-        orbitFocusSession = nil
-        withAnimation(Theme.Spring.snappy) { orbitOpen = false }
-        syncSurfaceOcclusion()      // resume the panes…
-        forceRedrawVisibleSurfaces() // …and refresh their stale frame
-        ownWindow?.isMovableByWindowBackground = true
-        focusActiveSurface()
-        SoundEffects.shared.play(.paletteClose)
-    }
-
-    /// Bring an arbitrary pane forward from anywhere in the app — the map's
-    /// jump action. Mirrors `AnsibleCenter.jump`: locate the owning window /
+    /// Bring an arbitrary pane forward from anywhere in the app: locate the owning window /
     /// tab, select + focus it, key the window, then claim the surface's first
     /// responder on the next turn.
     func jumpToPane(_ paneID: UUID) {
@@ -901,68 +704,6 @@ final class AppState: ObservableObject {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { st.focusActiveSurface() }
     }
 
-    /// Run a command in a fresh tab and leave the current mode (e.g. Orbit)
-    /// as-is — used by the Ansible runner, which keeps the cockpit open so the
-    /// run glows the nodes while it works.
-    @discardableResult
-    func runInNewTab(_ command: String) -> UUID? {
-        let tab = addTab()
-        guard let pane = tab.paneTree.activePane else { return nil }
-        Self.sendWhenMounted(pane, command: command)
-        return pane.id
-    }
-
-    /// Open a fresh tab connected to one SSH target — the map's per-host
-    /// connect action. `ssh <target>` is typed once the surface mounts
-    /// (the same delivery Fleet Run uses).
-    func openSSHPane(target: String) {
-        SSHRecents.push(target)
-        let tab = addTab(title: target)
-        if let pane = tab.paneTree.activePane {
-            Self.sendWhenMounted(pane, command: "ssh \(target)")
-        }
-    }
-
-    /// One command across many hosts: a new tab splits into a pane per
-    /// host — even columns, a second row once hosts outnumber three —
-    /// and each pane runs `ssh -t host 'command'`. An empty command
-    /// just connects everywhere.
-    func fleetRun(targets: [String], command: String) {
-        guard !targets.isEmpty else { return }
-        closeFleetRun()
-        let tab = addTab(title: "fleet · \(targets.count)")
-        let tree = tab.paneTree
-        guard let first = tree.activePane else { return }
-
-        let n = targets.count
-        let columns = n <= 3 ? n : Int((Double(n) / 2).rounded(.up))
-        var panes: [Pane] = [first]
-        // Columns: each split keeps 1/remaining for the surviving pane,
-        // so the row comes out even.
-        for remaining in stride(from: columns, through: 2, by: -1) {
-            if let last = panes.last { tree.focus(last) }
-            tree.split(axis: .horizontal,
-                       firstFraction: 1.0 / CGFloat(remaining))
-            if let pane = tree.activePane { panes.append(pane) }
-        }
-        // Second row: the leftmost columns gain a bottom pane until
-        // every host has one.
-        for i in 0..<(n - columns) {
-            tree.focus(panes[i])
-            tree.split(axis: .vertical)
-            if let pane = tree.activePane { panes.append(pane) }
-        }
-
-        let remote = command.trimmingCharacters(in: .whitespacesAndNewlines)
-        for (pane, target) in zip(panes, targets) {
-            let line = remote.isEmpty
-                ? "ssh \(target)"
-                : "ssh -t \(target) \(Self.quoteForShell(remote))"
-            Self.sendWhenMounted(pane, command: line)
-        }
-        if let firstPane = panes.first { tree.focus(firstPane) }
-    }
-
     /// Single-quote-wrap for POSIX shells; safe for spaces, `$`,
     /// backticks, glob chars. Embedded `'` becomes `'\''`.
     nonisolated private static func quoteForShell(_ s: String) -> String {
@@ -970,31 +711,6 @@ final class AppState: ObservableObject {
             return s
         }
         return "'" + s.replacingOccurrences(of: "'", with: #"'\''"#) + "'"
-    }
-
-    /// Ansible cockpit overlay: a pane's live/parked run, or the
-    /// machine's persisted last report. nil when closed.
-    enum AnsibleCockpitTarget: Equatable {
-        case pane(UUID)
-        case lastReport
-    }
-    @Published var ansibleCockpit: AnsibleCockpitTarget?
-
-    func openAnsibleCockpit(paneID: UUID) {
-        withAnimation(Theme.Spring.bouncy) { ansibleCockpit = .pane(paneID) }
-        SoundEffects.shared.play(.paletteOpen)
-    }
-
-    func openAnsibleLastReport() {
-        withAnimation(Theme.Spring.bouncy) { ansibleCockpit = .lastReport }
-        SoundEffects.shared.play(.paletteOpen)
-    }
-
-    func closeAnsibleCockpit() {
-        guard ansibleCockpit != nil else { return }
-        withAnimation(Theme.Spring.snappy) { ansibleCockpit = nil }
-        focusActiveSurface()
-        SoundEffects.shared.play(.paletteClose)
     }
 
     /// Working-tree review overlay, keyed by repository root. Holds the
@@ -1005,7 +721,6 @@ final class AppState: ObservableObject {
     func openWorktreeReview(root: String) {
         WorktreeWatch.shared.pin(root: root)
         withAnimation(Theme.Spring.bouncy) { worktreeReview = root }
-        SoundEffects.shared.play(.paletteOpen)
     }
 
     /// Open the review for the focused pane's repo. Resolving the root can
@@ -1023,42 +738,6 @@ final class AppState: ObservableObject {
         guard worktreeReview != nil else { return }
         withAnimation(Theme.Spring.snappy) { worktreeReview = nil }
         focusActiveSurface()
-        SoundEffects.shared.play(.paletteClose)
-    }
-
-    /// Terraform cockpit: a pane's latest plan, or the machine's last one.
-    enum TerraformCockpitTarget: Equatable {
-        case pane(UUID)
-        case lastPlan
-    }
-    @Published var terraformCockpit: TerraformCockpitTarget?
-
-    func openTerraformCockpit(paneID: UUID) {
-        withAnimation(Theme.Spring.bouncy) { terraformCockpit = .pane(paneID) }
-        SoundEffects.shared.play(.paletteOpen)
-    }
-
-    func openTerraformLastPlan() {
-        withAnimation(Theme.Spring.bouncy) { terraformCockpit = .lastPlan }
-        SoundEffects.shared.play(.paletteOpen)
-    }
-
-    /// The plan worth showing: this pane's if it ran one, else the most
-    /// recent on the machine. No-op when neither exists.
-    func openTerraformPlan() {
-        if let id = selectedTab?.paneTree.activePaneID,
-           TerraformCenter.shared.plans[id] != nil {
-            openTerraformCockpit(paneID: id)
-        } else if TerraformCenter.shared.lastPlan != nil {
-            openTerraformLastPlan()
-        }
-    }
-
-    func closeTerraformCockpit() {
-        guard terraformCockpit != nil else { return }
-        withAnimation(Theme.Spring.snappy) { terraformCockpit = nil }
-        focusActiveSurface()
-        SoundEffects.shared.play(.paletteClose)
     }
 
     /// Agent tools panel: the infrastructure calls the agent in a pane has
@@ -1073,7 +752,6 @@ final class AppState: ObservableObject {
         withAnimation(Theme.Spring.bouncy) {
             agentTools = AgentToolsTarget(paneID: paneID, runID: runID)
         }
-        SoundEffects.shared.play(.paletteOpen)
     }
 
     /// The focused pane's record, empty or not — the palette offers the
@@ -1087,7 +765,6 @@ final class AppState: ObservableObject {
         guard agentTools != nil else { return }
         withAnimation(Theme.Spring.snappy) { agentTools = nil }
         focusActiveSurface()
-        SoundEffects.shared.play(.paletteClose)
     }
 
     /// The pane with this id in this window, if it still exists.
@@ -1123,7 +800,6 @@ final class AppState: ObservableObject {
         closePromptRestore = restore
         closePromptAnswer = answer
         closePrompt = ClosePrompt(kind: kind, message: message)
-        SoundEffects.shared.play(.paletteOpen)
     }
 
     func answerClosePrompt(confirmed: Bool) {
@@ -1133,7 +809,6 @@ final class AppState: ObservableObject {
         closePrompt = nil
         if !confirmed {
             focusActiveSurface()
-            SoundEffects.shared.play(.paletteClose)
         }
         answer?(confirmed, closePromptRestore)
     }
@@ -1147,7 +822,6 @@ final class AppState: ObservableObject {
     func ask(_ alert: DropAlert, answer: @escaping (Int) -> Void) {
         dropAlertAnswer = answer
         dropAlert = alert
-        SoundEffects.shared.play(.paletteOpen)
     }
 
     /// Answer with the button at `index`; nil answers as the alert's cancel.
@@ -1156,7 +830,6 @@ final class AppState: ObservableObject {
         let answer = dropAlertAnswer
         dropAlertAnswer = nil
         dropAlert = nil
-        if index == nil { SoundEffects.shared.play(.paletteClose) }
         answer?(index ?? alert.cancelIndex)
     }
 
@@ -1168,130 +841,14 @@ final class AppState: ObservableObject {
     func openBriefing() {
         Briefing.shared.willPresent()
         withAnimation(Theme.Spring.bouncy) { briefingOpen = true }
-        SoundEffects.shared.play(.paletteOpen)
     }
 
     func closeBriefing() {
         guard briefingOpen else { return }
         withAnimation(Theme.Spring.snappy) { briefingOpen = false }
         focusActiveSurface()
-        SoundEffects.shared.play(.paletteClose)
     }
 
-    /// Cluster Overview overlay (per-window), fed by ClusterPulse's
-    /// context-pinned fetch — the card shows the context that was
-    /// clicked, never "whatever current-context is by now".
-    @Published var clusterOverviewOpen = false
-
-    func openClusterOverview(context: String) {
-        ClusterPulse.shared.fetchOverview(context: context)
-        HelmReleases.shared.refresh(context: context)
-        withAnimation(Theme.Spring.bouncy) { clusterOverviewOpen = true }
-        SoundEffects.shared.play(.paletteOpen)
-    }
-
-    func closeClusterOverview() {
-        guard clusterOverviewOpen else { return }
-        withAnimation(Theme.Spring.snappy) { clusterOverviewOpen = false }
-        focusActiveSurface()
-        SoundEffects.shared.play(.paletteClose)
-    }
-
-    /// Session-scoped kubectl switch: pins the context in the focused
-    /// pane's shell via a KUBECONFIG overlay, leaving the global file
-    /// untouched. Local panes point at an overlay on this machine; an
-    /// SSH pane gets a remote-native one-liner that materializes the
-    /// overlay in the server's mktemp — a local path would mean nothing
-    /// there. Sent through the paste path (bracketed paste inserts
-    /// verbatim; per-key typing can drop characters on a remote pty),
-    /// and the visible line doubles as the receipt of what happened.
-    /// Shell family a pane's session commands must speak. The pane's
-    /// title usually names an interactive fish/csh; a local pane also
-    /// falls back to $SHELL. Remote panes default to POSIX — the safe
-    /// bet on servers. zsh is special: Conterm's bundled shell
-    /// integration carries a preexec hook there, enabling the silent
-    /// side-channel path.
-    private enum PaneShell { case posix, zsh, fish, csh }
-
-    private func detectShell(for pane: Pane) -> PaneShell {
-        let title = (pane.controller?.title ?? "").lowercased()
-        if title.contains("fish") { return .fish }
-        if title.contains("csh") { return .csh }
-        if pane.remoteHost == nil {
-            let shell = (ProcessInfo.processInfo.environment["SHELL"] ?? "").lowercased()
-            if shell.hasSuffix("fish") { return .fish }
-            if shell.hasSuffix("csh") { return .csh }
-            if shell.hasSuffix("zsh") { return .zsh }
-        }
-        return .posix
-    }
-
-
-    /// Local panes only — the overlay file lives on this machine, so
-    /// exporting its path inside an SSH session would point at nothing
-    /// (the popover disables switching there). The one visible line is
-    /// unavoidable: a shell's environment only changes through its own
-    /// stdin. It's kept short ($HOME-relative) and led with a space so
-    /// history-skip configs drop it.
-    func switchKubeContextInActivePane(_ name: String) {
-        guard let pane = selectedTab?.paneTree.activePane,
-              pane.remoteHost == nil,
-              let ctrl = pane.controller else { return }
-        // Context names come from the kubeconfig; strip anything that
-        // could escape the shell quoting all the same.
-        let safe = name.filter { $0 != "\"" && $0 != "'" && $0 != "\\" && $0 != "$" }
-        guard let overlay = KubeContextWatch.sessionOverlay(for: safe) else { return }
-        let shell = detectShell(for: pane)
-        if shell == .zsh,
-           KubeContextWatch.writeSessionFile(
-               paneID: pane.id,
-               content: ([overlay] + KubeContextWatch.configPaths())
-                   .joined(separator: ":")) {
-            // The preexec hook applies it before the pane's next command;
-            // nothing is typed into the terminal.
-            pane.kubeSessionContext = safe
-            focusActiveSurface()
-            return
-        }
-        // Non-zsh shells have no hook — fall back to the visible export,
-        // $HOME-shortened and space-led so history-skip configs drop it.
-        let home = InstanceState.userHome
-        let paths = ([overlay] + KubeContextWatch.configPaths())
-            .map { $0.hasPrefix(home) ? "$HOME" + $0.dropFirst(home.count) : $0 }
-            .joined(separator: ":")
-        let cmd: String
-        switch shell {
-        case .posix, .zsh: cmd = " export KUBECONFIG=\"\(paths)\""
-        case .fish:        cmd = " set -gx KUBECONFIG \"\(paths)\""
-        case .csh:         cmd = " setenv KUBECONFIG \"\(paths)\""
-        }
-        ctrl.sendText(cmd)
-        ctrl.sendReturn()
-        pane.kubeSessionContext = safe
-        focusActiveSurface()
-    }
-
-    /// Undo a session switch: drop the pane's KUBECONFIG override so it
-    /// follows the global kubeconfig again.
-    func resetKubeSessionInActivePane() {
-        guard let pane = selectedTab?.paneTree.activePane,
-              let ctrl = pane.controller else { return }
-        let shell = detectShell(for: pane)
-        if shell == .zsh,
-           KubeContextWatch.writeSessionFile(paneID: pane.id, content: "") {
-            pane.kubeSessionContext = nil
-            focusActiveSurface()
-            return
-        }
-        switch shell {
-        case .posix, .zsh: ctrl.sendText(" unset KUBECONFIG")
-        case .fish:        ctrl.sendText(" set -e KUBECONFIG")
-        case .csh:         ctrl.sendText(" unsetenv KUBECONFIG")
-        }
-        ctrl.sendReturn()
-        pane.kubeSessionContext = nil
-        focusActiveSurface()
-    }
 
     var selectedTab: Tab? {
         tabs.first(where: { $0.id == selectedID })
@@ -1322,7 +879,6 @@ final class AppState: ObservableObject {
             selectedID = tab.id
         }
         focusActiveSurface()
-        SoundEffects.shared.play(.tabAdd)
         return tab
     }
 
@@ -1345,7 +901,6 @@ final class AppState: ObservableObject {
             selectedID = tab.id
         }
         focusActiveSurface()
-        SoundEffects.shared.play(.tabAdd)
         if let pane = tab.paneTree.activePane {
             Self.sendWhenMounted(pane, command: command)
         }
@@ -1403,7 +958,6 @@ final class AppState: ObservableObject {
             guard let pane, pane.awaitingTrust else { return }
             if pane.agent.phase != .idle || ClaudeProjects.isTrusted(dir) || attemptsLeft <= 0 {
                 pane.awaitingTrust = false
-                OrbitModel.shared.rebuild()
                 return
             }
             clearTrustFlagWhenAnswered(pane, dir: dir, attemptsLeft: attemptsLeft - 1)
@@ -1432,8 +986,6 @@ final class AppState: ObservableObject {
         // `forceFreeSurface()` is idempotent, so the eventual deinit
         // calling it again is a safe no-op.
         for pane in tab.paneTree.root.leaves() {
-            // Out of any cockpit dock or window it was mounted in first.
-            PaneMounts.shared.forget(pane.id)
             pane.controller?.forceFreeSurface()
             CxServer.kill(pane.id)
         }
@@ -1446,7 +998,6 @@ final class AppState: ObservableObject {
         }
         // A closed pane sends no agent event, so presence is recounted here.
         AgentCenter.shared.noteAgentActivity()
-        SoundEffects.shared.play(.tabRemove)
     }
 
     /// Push real visibility into every pane's renderer: a surface
@@ -1493,38 +1044,30 @@ final class AppState: ObservableObject {
     private func applySurfaceVisibility(windowVisible: Bool) {
         logVisibilityInputs(windowVisible: windowVisible)
         for tab in tabs {
-            // Orbit takes over the pane frame, so the panes underneath are
-            // fully covered — pause their renderers while it's the mode.
-            let visible = windowVisible && tab.id == selectedID && !orbitOpen
+            let visible = windowVisible && tab.id == selectedID
             for pane in tab.paneTree.root.leaves() {
-                // A pane mounted away from its tile — a dock card, a floating
-                // window — is on screen even though the tree behind it isn't.
-                // The registry is the one place that knows where every pane is,
-                // across windows: without this its renderer stays paused and
-                // the mount draws an empty black rectangle.
-                pane.controller?.setVisible(
-                    visible || PaneMounts.shared.isMountedAway(pane.id))
+                pane.controller?.setVisible(visible)
             }
         }
     }
 
     /// Record what this sync is about to decide from, but only when it
     /// changes at least one pane. Every pause of a visible pane has a
-    /// reason among these four inputs; the log line pairs with the
+    /// reason among these inputs; the log line pairs with the
     /// `surface PAUSED` line each controller writes.
     private func logVisibilityInputs(windowVisible: Bool) {
         guard DiagnosticLog.isEnabled else { return }
         let changes = tabs.contains { tab in
-            let visible = windowVisible && tab.id == selectedID && !orbitOpen
+            let visible = windowVisible && tab.id == selectedID
             return tab.paneTree.root.leaves().contains { pane in
                 guard let ctrl = pane.controller else { return false }
-                return (visible || PaneMounts.shared.isMountedAway(pane.id)) != ctrl.isVisible
+                return visible != ctrl.isVisible
             }
         }
         guard changes else { return }
         clog("conterm: visibility sync window=\(windowVisible) "
              + "selected=\(selectedID.map { String($0.uuidString.prefix(8)) } ?? "none") "
-             + "orbit=\(orbitOpen) asleep=\(PowerState.shared.isAsleep)")
+             + "asleep=\(PowerState.shared.isAsleep)")
     }
 
     /// Force a fresh frame for every on-screen surface. Used on wake:
@@ -1539,7 +1082,7 @@ final class AppState: ObservableObject {
             // holding a frame from before the machine slept.
             let onScreen = tab.id == selectedID
             for pane in tab.paneTree.root.leaves()
-            where onScreen || PaneMounts.shared.isMountedAway(pane.id) {
+            where onScreen {
                 pane.controller?.draw()
             }
         }
@@ -1553,7 +1096,6 @@ final class AppState: ObservableObject {
         focusActiveSurface()
         // Only an actual switch ticks — re-selecting the current tab
         // (and flows that select before acting, like split) stays silent.
-        if changed { SoundEffects.shared.play(.tabSwitch) }
     }
 
     /// Jump to a tab by its 1-based index. No-op when out of range. Hooked
@@ -1571,7 +1113,6 @@ final class AppState: ObservableObject {
         let leaves = tab.paneTree.root.leaves()
         guard n >= 1, n <= leaves.count else { return }
         if tab.paneTree.activePaneID != leaves[n - 1].id {
-            SoundEffects.shared.play(.paneSwitch)
         }
         tab.paneTree.focus(leaves[n - 1])
         focusActiveSurface()
@@ -1580,7 +1121,6 @@ final class AppState: ObservableObject {
     func togglePalette() {
         if paletteOpen {
             withAnimation(Theme.Spring.bouncy) { paletteOpen = false }
-            SoundEffects.shared.play(.paletteClose)
         } else {
             presentPalette(in: .commands)
         }
@@ -1600,7 +1140,6 @@ final class AppState: ObservableObject {
         paletteHoverArmed = false
         NSApp.keyWindow?.acceptsMouseMovedEvents = true
         withAnimation(Theme.Spring.bouncy) { paletteOpen = true }
-        SoundEffects.shared.play(.paletteOpen)
     }
 
     /// Open the palette straight into one of its lists, as the matching

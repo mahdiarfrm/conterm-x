@@ -68,20 +68,12 @@ extension CommandPalette {
 
     @ViewBuilder
     func favoriteRow(command: String, isFocused: Bool) -> some View {
-        if prefs.liquidDrop {
-            liquidFavoriteRow(command: command, isFocused: isFocused)
-        } else {
-            classicFavoriteRow(command: command, isFocused: isFocused)
-        }
+        liquidFavoriteRow(command: command, isFocused: isFocused)
     }
 
     @ViewBuilder
     func favoriteSaveRow(command: String, full: Bool, isFocused: Bool) -> some View {
-        if prefs.liquidDrop {
-            liquidFavoriteSaveRow(command: command, full: full, isFocused: isFocused)
-        } else {
-            classicFavoriteSaveRow(command: command, full: full, isFocused: isFocused)
-        }
+        liquidFavoriteSaveRow(command: command, full: full, isFocused: isFocused)
     }
 
     private func liquidFavoriteRow(command: String, isFocused: Bool) -> some View {
@@ -133,7 +125,6 @@ extension CommandPalette {
         let rows = filteredFavorites
         let i = state.paletteFocusedIndex
         if i >= 0, i < rows.count {
-            SoundEffects.shared.play(.paletteConfirm)
             runFavorite(rows[i])
         } else if let command = favoriteToSave {
             saveFavorite(command)
@@ -152,7 +143,6 @@ extension CommandPalette {
             NSSound.beep()
             return
         }
-        SoundEffects.shared.play(.paletteConfirm)
         query = ""
     }
 
@@ -161,7 +151,6 @@ extension CommandPalette {
         let i = state.paletteFocusedIndex
         guard i >= 0, i < rows.count else { return }
         favorites.remove(rows[i])
-        SoundEffects.shared.play(.click)
         let count = favoriteRowCount
         if i >= count { state.paletteFocusedIndex = max(0, count - 1) }
     }
@@ -216,11 +205,7 @@ extension CommandPalette {
 
     @ViewBuilder
     func runAllRow(command: String, count: Int) -> some View {
-        if prefs.liquidDrop {
-            liquidRunAllRow(command: command, count: count)
-        } else {
-            classicRunAllRow(command: command, count: count)
-        }
+        liquidRunAllRow(command: command, count: count)
     }
 
     private func liquidRunAllRow(command: String, count: Int) -> some View {
@@ -258,7 +243,6 @@ extension CommandPalette {
             NSSound.beep()
             return
         }
-        SoundEffects.shared.play(.paletteConfirm)
         state.togglePalette()
         RunAllTerminals.run(command)
     }

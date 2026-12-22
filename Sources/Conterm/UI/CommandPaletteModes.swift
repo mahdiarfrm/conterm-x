@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// The palette's non-command modes: sessions, agents (fleet view),
-/// tab groups, shell history, SSH hosts, and notes.
+/// tab groups, shell history and SSH hosts.
 extension CommandPalette {
     // MARK: - Sessions mode
 
@@ -508,11 +508,7 @@ extension CommandPalette {
 
     @ViewBuilder
     func historyRow(entry: HistoryEntry, isFocused: Bool) -> some View {
-        if prefs.liquidDrop {
-            liquidHistoryRow(entry: entry, isFocused: isFocused)
-        } else {
-            classicHistoryRow(entry: entry, isFocused: isFocused)
-        }
+        liquidHistoryRow(entry: entry, isFocused: isFocused)
     }
 
     private func liquidHistoryRow(entry: HistoryEntry, isFocused: Bool) -> some View {
@@ -579,7 +575,6 @@ extension CommandPalette {
                     } else if query.isEmpty {
                         Button {
                             ClipboardHistory.shared.clear()
-                            SoundEffects.shared.play(.click)
                         } label: {
                             HStack(spacing: 6) {
                                 Image(systemName: "trash")
@@ -611,11 +606,7 @@ extension CommandPalette {
     @ViewBuilder
     func clipboardRow(entry: ClipboardHistory.Entry,
                       isFocused: Bool) -> some View {
-        if prefs.liquidDrop {
-            liquidClipboardRow(entry: entry, isFocused: isFocused)
-        } else {
-            classicClipboardRow(entry: entry, isFocused: isFocused)
-        }
+        liquidClipboardRow(entry: entry, isFocused: isFocused)
     }
 
     private func liquidClipboardRow(entry: ClipboardHistory.Entry,
@@ -793,11 +784,7 @@ extension CommandPalette {
 
     @ViewBuilder
     func sshHostRow(row: SSHRow, isFocused: Bool) -> some View {
-        if prefs.liquidDrop {
-            liquidSSHHostRow(row: row, isFocused: isFocused)
-        } else {
-            classicSSHHostRow(row: row, isFocused: isFocused)
-        }
+        liquidSSHHostRow(row: row, isFocused: isFocused)
     }
 
     private func liquidSSHHostRow(row: SSHRow, isFocused: Bool) -> some View {
@@ -890,99 +877,4 @@ extension CommandPalette {
               let ctrl = pane.controller else { return }
         ctrl.typeText(text)
     }
-
-    // MARK: - Notes-list mode
-
-    var filteredNotes: [Note] {
-        state.notes.filtered(query)
-    }
-
-    @ViewBuilder var notesListView: some View {
-        ScrollViewReader { proxy in
-            ScrollView {
-                VStack(spacing: 2) {
-                    // Always-present "New note" row at the top.
-                    NewNoteRow(isFocused: state.paletteFocusedIndex == 0)
-                        .id("note-0")
-                        .onTapGesture { createAndEdit() }
-                        .onHover { if $0 { state.paletteFocusedIndex = 0 } }
-
-                    ForEach(Array(filteredNotes.enumerated()), id: \.element.id) { index, note in
-                        let rowIndex = index + 1   // because "new note" is row 0
-                        NoteRow(note: note, isFocused: rowIndex == state.paletteFocusedIndex)
-                            .id("note-\(rowIndex)")
-                            .onTapGesture {
-                                withAnimation(Theme.Spring.soft) {
-                                    state.paletteMode = .noteEdit(noteID: note.id)
-                                }
-                            }
-                            .onHover { if $0 { state.paletteFocusedIndex = rowIndex } }
-                    }
-
-                    if filteredNotes.isEmpty && !query.isEmpty {
-                        Text("No notes match \"\(query)\"")
-                            .font(.system(size: 11, design: .rounded))
-                            .foregroundStyle(Theme.textSecondary)
-                            .padding(16)
-                    }
-                }
-                .padding(panelPadding)
-            }
-            .frame(maxHeight: listMaxHeight)
-            .onChange(of: state.paletteFocusedIndex) { _, i in
-                withAnimation(.easeOut(duration: 0.12)) {
-                    proxy.scrollTo("note-\(i)", anchor: .center)
-                }
-            }
-        }
-    }
-
-    func openFocusedNote() {
-        let i = state.paletteFocusedIndex
-        if i == 0 {
-            createAndEdit()
-            return
-        }
-        let list = filteredNotes
-        let noteIdx = i - 1
-        guard noteIdx >= 0, noteIdx < list.count else { return }
-        withAnimation(Theme.Spring.soft) {
-            state.paletteMode = .noteEdit(noteID: list[noteIdx].id)
-        }
-    }
-
-    func createAndEdit() {
-        let n = state.notes.create()
-        withAnimation(Theme.Spring.soft) {
-            state.paletteMode = .noteEdit(noteID: n.id)
-        }
-    }
-
-    // MARK: - Note-edit mode
-
-    @ViewBuilder func noteEditView(id: UUID) -> some View {
-        if let note = state.notes.notes.first(where: { $0.id == id }) {
-            NoteEditor(noteID: id,
-                        initialContent: note.content,
-                        onDelete: { deleteAndBack(id) },
-                        onCommit: { content in
-                            state.notes.update(id, content: content)
-                        })
-                .frame(height: 360)
-        } else {
-            Text("Note no longer exists")
-                .font(.system(size: 12, design: .rounded))
-                .foregroundStyle(Theme.textSecondary)
-                .padding(40)
-                .frame(height: 200)
-        }
-    }
-
-    func deleteAndBack(_ id: UUID) {
-        state.notes.delete(id)
-        withAnimation(Theme.Spring.soft) {
-            state.paletteMode = .notesList
-        }
-    }
-
 }

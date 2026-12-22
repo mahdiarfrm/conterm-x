@@ -9,18 +9,6 @@ final class Pane: ObservableObject, Identifiable {
 
     init(id: UUID = UUID()) { self.id = id }
 
-    deinit {
-        // A kube session file written after this pane's last command
-        // has no consumer once the pane is gone, and an ansible report
-        // without its pane has nowhere to jump to.
-        KubeContextWatch.removeSessionFile(paneID: id)
-        let paneID = id
-        Task { @MainActor in
-            AnsibleCenter.shared.clear(paneID: paneID)
-            // Nothing should be left holding a view whose surface is going away.
-            PaneMounts.shared.forget(paneID)
-        }
-    }
     /// NOT @Published — nothing observes this property changing, and
     /// @Published's internal CurrentValueSubject can retain the
     /// value through subscriber lifetimes that outlive the Pane.
@@ -161,13 +149,6 @@ final class Pane: ObservableObject, Identifiable {
     /// itself on `end_search`.
     @Published var searchTotal: Int?
     @Published var searchSelected: Int?
-
-    /// kubectl context this pane's shell was switched to via the
-    /// widget's session-scoped export (KUBECONFIG overlay typed into
-    /// the shell). nil = the pane follows the global kubeconfig.
-    /// Best-effort: a manual `unset KUBECONFIG` in the shell isn't
-    /// visible to us, so this reflects the last widget action.
-    @Published var kubeSessionContext: String?
 
     /// True when the terminal has no scrollback rows beyond the
     /// viewport (scrollbar total == len). Alternate-screen TUIs (vim,
@@ -477,7 +458,6 @@ final class PaneTree: ObservableObject {
             activeLeafNode.firstFraction = min(max(firstFraction, 0.1), 0.9)
             self.activePaneID = newPane.id
         }
-        SoundEffects.shared.play(.paneAdd)
         revision &+= 1
         return true
     }
@@ -506,7 +486,6 @@ final class PaneTree: ObservableObject {
         // that get created during a rapid close→re-open cycle, which
         // is what causes the "blank pane" bug.
         if case .leaf(let closingPane) = leafNode.kind {
-            PaneMounts.shared.forget(closingPane.id)
             closingPane.controller?.forceFreeSurface()
         }
         // Rapid sequential closes (≥2 within 300ms) skip the animation
@@ -536,7 +515,6 @@ final class PaneTree: ObservableObject {
         } else {
             withAnimation(.easeOut(duration: 0.16), apply)
         }
-        SoundEffects.shared.play(.paneRemove)
         revision &+= 1
         return true
     }

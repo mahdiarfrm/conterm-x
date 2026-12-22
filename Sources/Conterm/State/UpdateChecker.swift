@@ -3,7 +3,7 @@ import Foundation
 
 /// Over-the-air updates straight from GitHub Releases — no server of our
 /// own. On launch, every few hours while running, and on demand we ask the
-/// GitHub API for the latest release of `mahdiarfrm/conterm`, compare its
+/// GitHub API for the latest release of `repo`, compare its
 /// tag to this build's version, and surface a Liquid Glass "Update" pill
 /// in the toolbar when something newer exists. Installing downloads the
 /// release `.zip`, unpacks it, and hands a detached shell script the job
@@ -32,7 +32,10 @@ final class UpdateChecker: ObservableObject {
     @Published private(set) var phase: Phase = .idle
     @Published private(set) var latest: Release?
 
-    private let repo = "mahdiarfrm/conterm"
+    /// `owner/name` of the repository whose releases update this app. nil
+    /// until Conterm X publishes its own: Conterm's releases are a different
+    /// app, and installing one would replace this one with it.
+    static let repo: String? = nil
     private var recheckTimer: Timer?
     private var wakeObserver: NSObjectProtocol?
     /// Wall-clock time GitHub last answered a check. A failed check leaves
@@ -90,6 +93,7 @@ final class UpdateChecker: ObservableObject {
     /// page with a nil `zipURL`, so "Install & Relaunch" just opens that
     /// page — nothing is downloaded or swapped.
     func showPreview(phase: Phase = .available) {
+        let repo = Self.repo ?? "mahdiarfrm/conterm"
         // Empty notes → the install dialog shows the same generic copy a
         // real release-with-no-notes would, so the preview looks exactly
         // like the real prompt. zipURL stays nil, so Install harmlessly
@@ -103,6 +107,7 @@ final class UpdateChecker: ObservableObject {
     }
 
     func check(announce: Bool) async {
+        guard let repo = Self.repo else { return }
         switch phase {
         case .checking, .downloading, .installing: return  // already busy
         default: break
@@ -114,7 +119,7 @@ final class UpdateChecker: ObservableObject {
         }
         var req = URLRequest(url: url)
         req.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
-        req.setValue("Conterm", forHTTPHeaderField: "User-Agent")
+        req.setValue("ContermX", forHTTPHeaderField: "User-Agent")
         req.timeoutInterval = 12
 
         do {
@@ -157,7 +162,7 @@ final class UpdateChecker: ObservableObject {
                 latest = nil
                 phase = .upToDate
                 if announce {
-                    alert("You're up to date", "Conterm \(currentVersion) is the latest version.")
+                    alert("You're up to date", "Conterm X \(currentVersion) is the latest version.")
                 }
             }
         } catch {
@@ -191,7 +196,7 @@ final class UpdateChecker: ObservableObject {
         guard let rel = latest else { return }
         DropAlert(
             topic: "Update",
-            title: "Conterm \(rel.version) is available",
+            title: "Conterm X \(rel.version) is available",
             message: rel.notes.isEmpty
                 ? "A newer version is available on GitHub."
                 : "You have \(currentVersion).",
@@ -218,8 +223,8 @@ final class UpdateChecker: ObservableObject {
         let appURL = Bundle.main.bundleURL
         guard isUpdatableLocation(appURL) else {
             phase = .available
-            alert("Move Conterm to Applications",
-                  "Automatic update needs Conterm to run from a normal, writable "
+            alert("Move Conterm X to Applications",
+                  "Automatic update needs Conterm X to run from a normal, writable "
                   + "location (e.g. /Applications). It's currently running from "
                   + appURL.deletingLastPathComponent().path + ".", tone: .warn)
             return

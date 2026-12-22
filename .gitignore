@@ -4,7 +4,6 @@ Package.resolved
 build/
 dist/
 release/
-Conterm.app/
 *.app/
 *.dSYM
 *.zip
@@ -30,7 +29,7 @@ archive/
 .build-ghostty/
 
 # Second instance for testing: renamed app copy and its isolated state home.
-ContermDev.app/
+ContermXDev.app/
 .dev-home/
 
 # Local test state: config snapshots, logs and sandbox homes captured from a
@@ -39,7 +38,6 @@ ContermDev.app/
 .test-*/
 
 # Demo screenshots: staged app copy output (scripts/demo/screenshots.sh).
-.demo-shots/
 
 # Headless VT library and its build tree (scripts/build-vt.sh).
 GhosttyVTLib.xcframework/

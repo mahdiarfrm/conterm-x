@@ -5,7 +5,7 @@ import Foundation
 /// splits, each pane's cwd and recent scrollback or Claude session) on
 /// quit, on a window close, and once a minute while windows are open;
 /// rehydrates on next launch when `prefs.rememberWindowState` is true.
-/// Stored as JSON at ~/.config/conterm/sessions.json so it's both
+/// Stored as JSON at ~/.config/conterm-x/sessions.json so it's both
 /// human-inspectable and trivially nukable.
 @MainActor
 enum SessionStore {

@@ -839,11 +839,6 @@ extension Ghostty {
                               #selector(ctxSplitVertically)))
             menu.addItem(item("Close Pane", "xmark.rectangle",
                               #selector(ctxClosePane)))
-            if let host = controller?.hostOverviewTarget?() {
-                menu.addItem(.separator())
-                menu.addItem(item("Host Overview — \(host)", "server.rack",
-                                  #selector(ctxHostOverview)))
-            }
             menu.addItem(.separator())
             menu.addItem(item("Command Palette", "command", #selector(ctxPalette)))
 
@@ -852,7 +847,6 @@ extension Ghostty {
 
         @objc private func ctxCopy()  { controller?.copySelection() }
         @objc private func ctxPaste() { controller?.paste() }
-        @objc private func ctxHostOverview() { controller?.onHostOverview?() }
         // The right-click took first responder, so this pane is the active
         // one and the app-level actions below land on it.
         @objc private func ctxSelectAll() { _ = controller?.performBindingAction("select_all") }

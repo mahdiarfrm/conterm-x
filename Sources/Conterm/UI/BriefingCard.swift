@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// Shared chrome for the briefing cards (away briefing, Host / Cluster
-/// Overview, Ansible and Terraform cockpits, worktree review, agent tools):
+/// Shared chrome for the briefing cards (away briefing, worktree
+/// review, agent tools):
 /// the content sits on a `LiquidDrop`, which supplies the material, the rim
 /// optics, the shadow and the open/close morph. The card itself only clips
 /// its content to the drop's rest shape.

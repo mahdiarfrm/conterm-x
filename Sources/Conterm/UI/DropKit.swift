@@ -415,83 +415,6 @@ private struct CountingText: View, @preconcurrency Animatable {
     var body: some View { Text(String(format: format, value)) }
 }
 
-/// Open-bottomed ring gauge with its figure in the middle. A nil `tint`
-/// strokes the fill in neutral ink — colour is reserved for trouble.
-struct DropRing<Center: View>: View {
-    let fraction: Double
-    var tint: Color? = nil
-    var size: CGFloat = 96
-    @ViewBuilder var center: Center
-
-    @Environment(\.liquidRevealed) private var surfaceReady
-    @State private var shown: Double = 0
-
-    private let sweep = 0.74
-
-    var body: some View {
-        ZStack {
-            Circle().trim(from: 0, to: sweep)
-                .stroke(Theme.stroke, style: StrokeStyle(lineWidth: 5, lineCap: .round))
-            Circle().trim(from: 0, to: max(0.004, sweep * shown))
-                .stroke(fillStyle, style: StrokeStyle(lineWidth: 5, lineCap: .round))
-                .shadow(color: (tint ?? Theme.textPrimary).opacity(tint == nil ? 0.25 : 0.5), radius: 5)
-        }
-        .rotationEffect(.degrees(90 + (1 - sweep) * 180))
-        .frame(width: size, height: size)
-        .overlay { center }
-        .onAppear(perform: run)
-        .onChange(of: surfaceReady) { _, _ in run() }
-        .onChange(of: fraction) { _, _ in run() }
-    }
-
-    private var fillStyle: AnyShapeStyle {
-        if let tint { return AnyShapeStyle(tint) }
-        return AnyShapeStyle(AngularGradient(
-            colors: [Theme.textPrimary.opacity(0.35), Theme.textPrimary.opacity(0.95)],
-            center: .center, startAngle: .degrees(0), endAngle: .degrees(360 * sweep)))
-    }
-
-    private func run() {
-        guard surfaceReady else { return }
-        withAnimation(.spring(response: 1.0, dampingFraction: 0.74).delay(0.2)) {
-            shown = min(1, max(0, fraction))
-        }
-    }
-}
-
-/// Horizontal gauge; fills on arrival.
-struct DropTube: View {
-    let fraction: Double
-    var tint: Color? = nil
-    var height: CGFloat = 5
-
-    @Environment(\.liquidRevealed) private var surfaceReady
-    @State private var shown: Double = 0
-
-    var body: some View {
-        GeometryReader { geo in
-            ZStack(alignment: .leading) {
-                Capsule().fill(Theme.stroke)
-                Capsule()
-                    .fill(tint.map { AnyShapeStyle($0) } ?? AnyShapeStyle(Drop.sheen))
-                    .frame(width: max(height, geo.size.width * shown))
-                    .shadow(color: (tint ?? Theme.textPrimary).opacity(tint == nil ? 0.2 : 0.45), radius: 4)
-            }
-        }
-        .frame(height: height)
-        .onAppear(perform: run)
-        .onChange(of: surfaceReady) { _, _ in run() }
-        .onChange(of: fraction) { _, _ in run() }
-    }
-
-    private func run() {
-        guard surfaceReady else { return }
-        withAnimation(.spring(response: 0.9, dampingFraction: 0.78).delay(0.25)) {
-            shown = min(1, max(0, fraction))
-        }
-    }
-}
-
 // MARK: - Small parts
 
 struct DropChip: View {
@@ -646,38 +569,6 @@ struct DropFilterChip: View {
 }
 
 // MARK: - States
-
-/// Three beads passing a swell along — the drop's own motion, small. Runs
-/// only while mounted, which is only while something is loading.
-struct DropLoader: View {
-    let text: String
-
-    var body: some View {
-        VStack(spacing: 18) {
-            TimelineView(.animation(minimumInterval: 1.0 / 60.0)) { timeline in
-                let t = timeline.date.timeIntervalSinceReferenceDate
-                HStack(spacing: 9) {
-                    ForEach(0..<3, id: \.self) { i in
-                        let s = 0.5 + 0.5 * sin(t * 4.2 - Double(i) * 0.9)
-                        Circle()
-                            .fill(Drop.tones[i * 2])
-                            .frame(width: 9, height: 9)
-                            .scaleEffect(0.65 + 0.6 * s)
-                            .opacity(0.45 + 0.55 * s)
-                            .blur(radius: (1 - s) * 1.2)
-                    }
-                }
-            }
-            .frame(height: 16)
-            Text(text)
-                .font(Drop.display(12, .regular))
-                .foregroundStyle(Theme.textSecondary)
-        }
-        .frame(maxWidth: .infinity)
-        .padding(.top, 38)
-        .padding(.bottom, 64)
-    }
-}
 
 /// Quiet full-width statement for an empty or settled state.
 struct DropStatement: View {
@@ -890,11 +781,6 @@ struct DropFieldBed: ViewModifier {
     }
 }
 
-extension View {
-    func dropFieldBed(cornerRadius: CGFloat? = nil, compact: Bool = false) -> some View {
-        modifier(DropFieldBed(cornerRadius: cornerRadius, compact: compact))
-    }
-}
 
 /// Surfaces a view with a delay taken from how far down its scroll content
 /// it sits, so a page of unindexed cards still arrives top to bottom.

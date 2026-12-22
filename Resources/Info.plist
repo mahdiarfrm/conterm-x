@@ -5,44 +5,44 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>en</string>
 	<key>CFBundleDisplayName</key>
-	<string>Conterm</string>
+	<string>Conterm X</string>
 	<key>CFBundleExecutable</key>
-	<string>Conterm</string>
+	<string>ContermX</string>
 	<key>CFBundleIconFile</key>
 	<string>AppIcon</string>
 	<key>CFBundleIdentifier</key>
-	<string>app.conterm.Conterm</string>
+	<string>app.conterm.ContermX</string>
 	<key>CFBundleInfoDictionaryVersion</key>
 	<string>6.0</string>
 	<key>CFBundleName</key>
-	<string>Conterm</string>
+	<string>Conterm X</string>
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
-	<string>7.7.0</string>
+	<string>0.1.0</string>
 	<key>CFBundleVersion</key>
-	<string>714</string>
+	<string>1</string>
 	<key>LSApplicationCategoryType</key>
 	<string>public.app-category.developer-tools</string>
 	<key>LSMinimumSystemVersion</key>
 	<string>14.0</string>
 	<key>NSAppleEventsUsageDescription</key>
-	<string>Conterm uses Apple Events to support shell integration.</string>
+	<string>Conterm X uses Apple Events to support shell integration.</string>
 	<key>NSDesktopFolderUsageDescription</key>
-	<string>Conterm is a terminal: your shell and the tools it runs (git, kubectl, helm, claude) read files here on your behalf.</string>
+	<string>Conterm X is a terminal: your shell and the tools it runs (git, kubectl, helm, claude) read files here on your behalf.</string>
 	<key>NSDocumentsFolderUsageDescription</key>
-	<string>Conterm is a terminal: your shell and the tools it runs (git, kubectl, helm, claude) read files here on your behalf.</string>
+	<string>Conterm X is a terminal: your shell and the tools it runs (git, kubectl, helm, claude) read files here on your behalf.</string>
 	<key>NSDownloadsFolderUsageDescription</key>
-	<string>Conterm is a terminal: your shell and the tools it runs (git, kubectl, helm, claude) read files here on your behalf.</string>
+	<string>Conterm X is a terminal: your shell and the tools it runs (git, kubectl, helm, claude) read files here on your behalf.</string>
 	<key>NSHighResolutionCapable</key>
 	<true/>
 	<key>NSHumanReadableCopyright</key>
 	<string>© 2026 Mahdiyar Faramarzpour. MIT License.</string>
 	<key>NSNetworkVolumesUsageDescription</key>
-	<string>Conterm is a terminal: your shell and the tools it runs (git, kubectl, helm, claude) read files here on your behalf.</string>
+	<string>Conterm X is a terminal: your shell and the tools it runs (git, kubectl, helm, claude) read files here on your behalf.</string>
 	<key>NSPrincipalClass</key>
 	<string>NSApplication</string>
 	<key>NSRemovableVolumesUsageDescription</key>
-	<string>Conterm is a terminal: your shell and the tools it runs (git, kubectl, helm, claude) read files here on your behalf.</string>
+	<string>Conterm X is a terminal: your shell and the tools it runs (git, kubectl, helm, claude) read files here on your behalf.</string>
 </dict>
 </plist>

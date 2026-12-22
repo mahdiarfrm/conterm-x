@@ -1,9 +1,8 @@
 import AppKit
 
-/// A question or notice for the person at the Mac, asked the way the
-/// interface style asks: on a drop in a window in Liquid Drop
-/// (`DropAlertOverlay`), with the system alert in Classic. The system alert
-/// also stands in when no window is on screen to hold it, or the one it
+/// A question or notice for the person at the Mac, asked
+/// on a drop in a window (`DropAlertOverlay`). The system alert stands in
+/// when no window is on screen to hold it, or the one it
 /// would use is already asking something.
 struct DropAlert: Identifiable, Equatable {
     enum Tone: Equatable { case neutral, warn, bad }
@@ -31,7 +30,7 @@ struct DropAlert: Identifiable, Equatable {
     @MainActor
     func ask(_ answer: @escaping (Int) -> Void = { _ in }) {
         let app = NSApp.delegate as? AppDelegate
-        guard app?.prefs?.liquidDrop == true, let host = app?.alertHost() else {
+        guard let host = app?.alertHost() else {
             answer(runSystemAlert())
             return
         }

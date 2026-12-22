@@ -17,7 +17,7 @@ struct ClosePromptOverlay: View {
                 DropEyebrow(isQuit ? "Quit" : "Close window", tint: Drop.warn)
                     .rollUp(delay: 0)
                     .padding(.bottom, 9)
-                RollUpText(isQuit ? "Quit Conterm?" : "Close this window?",
+                RollUpText(isQuit ? "Quit Conterm X?" : "Close this window?",
                            font: Drop.title(24), color: Theme.textPrimary,
                            startDelay: 0.04, step: 0.02)
                 Text(prompt.message)
@@ -45,7 +45,7 @@ struct ClosePromptOverlay: View {
                         Spacer(minLength: 8)
                         // Only the copy holding the session lock saves one.
                         if InstanceState.ownsSession {
-                            Toggle("", isOn: $state.closePromptRestore.withSound())
+                            Toggle("", isOn: $state.closePromptRestore)
                                 .toggleStyle(.drop)
                                 .labelsHidden()
                         }

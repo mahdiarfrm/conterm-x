@@ -68,12 +68,12 @@ extension Ghostty {
             }()
 
             // Load order (last wins). Conterm uses a SINGLE user-facing
-            // config file (~/.config/conterm/config). The user can
+            // config file (~/.config/conterm-x/config). The user can
             // delegate to their Ghostty config from inside that file
             // with `config-file = ~/.config/ghostty/config`; includes load
             // first, so lines in the Conterm config override them:
             //   1) Conterm's bundled defaults
-            //   2) ~/.config/conterm/config (the only file we name)
+            //   2) ~/.config/conterm-x/config (the only file we name)
 
             // 1) Base = Ghostty's default config, bundled from
             //    `ghostty +show-config --default` (scripts/setup.sh) with
@@ -117,7 +117,7 @@ extension Ghostty {
             let contermConfigPath = (contermDir as NSString).appendingPathComponent("config")
             if fm.fileExists(atPath: contermConfigPath) {
                 if App.useDefaultGhosttyConfig {
-                    clog("conterm: safe mode — skipping ~/.config/conterm/config")
+                    clog("conterm: safe mode — skipping ~/.config/conterm-x/config")
                 } else {
                     App.loadContermConfig(cfg, path: contermConfigPath)
                     clog("conterm: loaded conterm overrides \(contermConfigPath)")
@@ -132,10 +132,10 @@ extension Ghostty {
                 // of being shadowed by stale lines baked into their file.
                 // This file is exclusively for the USER's own overrides.
                 let seed = """
-                # Conterm config. Ghostty syntax — full reference at
+                # Conterm X config. Ghostty syntax — full reference at
                 # https://ghostty.org/docs/config/reference
                 #
-                # Conterm reads only THIS file (plus its bundled
+                # Conterm X reads only THIS file (plus its bundled
                 # defaults). To also pull in your Ghostty config,
                 # uncomment the next line:
                 #
@@ -147,7 +147,7 @@ extension Ghostty {
                 # background-opacity = 0.85
                 # cursor-style = block
                 #
-                # Conterm treats ⌥ as Alt by default. Uncomment to
+                # Conterm X treats ⌥ as Alt by default. Uncomment to
                 # restore macOS accent composition (⌥e e → é):
                 # macos-option-as-alt = false
                 """
@@ -258,7 +258,7 @@ extension Ghostty {
             ghostty_app_set_color_scheme(handle, s)
         }
 
-        /// Re-read the user's `~/.config/conterm/config` (and the rest
+        /// Re-read the user's `~/.config/conterm-x/config` (and the rest
         /// of the load chain), then push the freshly-built config to
         /// the app + every live surface. Used by the Settings panel
         /// when a theme or font change needs to take effect immediately
@@ -362,7 +362,7 @@ extension Ghostty {
         /// UserDefaults so the config loader stays decoupled from the
         /// Preferences object. Key matches `Preferences.K.useDefaultConfig`.
         /// "Safe mode" — when ON, Conterm ignores ALL user config
-        /// (~/.config/ghostty/config AND ~/.config/conterm/config) and
+        /// (~/.config/ghostty/config AND ~/.config/conterm-x/config) and
         /// boots on the genuine Ghostty default, so a broken config
         /// can't stop the terminal from starting. Default OFF: normal
         /// mode uses the user's config (conterm config highest priority).
@@ -395,12 +395,12 @@ extension Ghostty {
         /// Builds the Conterm firstword config text — defaults that
         /// differ from Ghostty's but stay user-overridable. Loaded
         /// after the bundled default and BEFORE the user config, so a
-        /// line in ~/.config/conterm/config wins over anything here.
+        /// line in ~/.config/conterm-x/config wins over anything here.
         /// Settings that must always win belong in `lastwordText()`
         /// instead.
         nonisolated static func firstwordText() -> String {
             return """
-            # Conterm firstword — overridable defaults.
+            # Conterm X firstword — overridable defaults.
 
             # Treat ⌥ as Alt for terminal input on both sides.
             # SurfaceView's translation-mods round-trip reads this value
@@ -493,7 +493,7 @@ extension Ghostty {
             window-vsync = false
             """ : ""
             return """
-            # Conterm lastword — functional correctness only (no taste).
+            # Conterm X lastword — functional correctness only (no taste).
             shell-integration = detect
 
             # Word separators for double-click word-select. Quoted so

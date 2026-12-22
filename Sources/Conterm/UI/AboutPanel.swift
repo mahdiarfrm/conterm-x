@@ -56,7 +56,7 @@ final class AboutPanel {
         win.isOpaque = false
         win.hasShadow = true
         win.isMovableByWindowBackground = true
-        win.title = "About Conterm"
+        win.title = "About Conterm X"
         // Force dark — the panel's glass is dark, so default-colored
         // SwiftUI controls (anything using `.primary`) must resolve to
         // light text. Without this the title rendered black-on-dark.

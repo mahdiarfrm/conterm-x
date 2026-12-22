@@ -4,8 +4,8 @@ import GhosttyKit
 import SwiftUI
 
 /// One Conterm window. Owns its own AppState (tabs, palette state,
-/// etc.) but reads from the process-wide Ghostty.App + Preferences +
-/// NotesStore singletons that AppDelegate holds. Multiple windows can
+/// etc.) but reads from the process-wide Ghostty.App and Preferences
+/// singletons that AppDelegate holds. Multiple windows can
 /// coexist; closing any one of them frees its tabs/panes; closing the
 /// last one terminates the app.
 @MainActor
@@ -26,7 +26,6 @@ final class WindowController {
 
     init(prefs: Preferences,
          ghostty: Ghostty.App?,
-         notes: NotesStore,
          themes: ThemeCatalog,
          fonts: FontCatalog,
          notifications: NotificationStore,
@@ -36,7 +35,6 @@ final class WindowController {
         self.state = AppState(
             prefs: prefs,
             ghostty: ghostty,
-            notesStore: notes,
             showLaunchOverlay: showLaunchOverlay,
             restore: restore
         )
@@ -61,7 +59,7 @@ final class WindowController {
         )
         win.contentView = host
         FrameHitchMonitor.shared.start(in: host)
-        win.title = "Conterm"
+        win.title = "Conterm X"
         // This window's lifetime is ARC-owned: WindowController holds the only
         // strong ref, kept alive by AppDelegate.windows until the willClose
         // handler drops it. NSWindow defaults isReleasedWhenClosed to true for

@@ -6,7 +6,7 @@ import SwiftUI
 
 /// Loads the theme catalog, bundled libghostty themes
 /// (`Conterm.app/Contents/Resources/ghostty/themes/`) plus the user's own
-/// (`~/.config/conterm/themes`), and parses each file just enough to render a swatch grid in Settings → Appearance.
+/// (`~/.config/conterm-x/themes`), and parses each file just enough to render a swatch grid in Settings → Appearance.
 @MainActor
 final class ThemeCatalog: ObservableObject {
     struct Theme: Identifiable, Hashable {
@@ -126,7 +126,7 @@ final class ThemeCatalog: ObservableObject {
     }
 
     /// Bundled libghostty themes, then the user's own in
-    /// `~/.config/conterm/themes` (Ghostty theme-file syntax).
+    /// `~/.config/conterm-x/themes` (Ghostty theme-file syntax).
     nonisolated static func themeDirectories() -> [URL] {
         var dirs: [URL] = []
         if let bundled = Bundle.main.resourceURL?.appendingPathComponent("ghostty/themes") {

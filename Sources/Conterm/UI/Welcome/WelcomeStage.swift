@@ -44,8 +44,7 @@ private struct WelcomeLayout {
     var cornerMarkOrigin: CGPoint { CGPoint(x: 92, y: 21) }
 }
 
-/// The welcome, drawn over the whole window in both interface styles,
-/// from the chrome's own parts: an aurora behind, a glass card holding
+/// The welcome, drawn over the whole window from the chrome's own parts: an aurora behind, a glass card holding
 /// each step, and the drawn window beside it. The hero is the launch's
 /// brand moment; each step after it rolls its content up into a card of
 /// fixed size while the colour behind drifts to the step's arrangement.
@@ -132,9 +131,6 @@ struct WelcomeStage: View {
         .opacity(shown ? 1 : 0)
         .task { await playHero() }
         .task(id: DemoKey(step: flow.step, run: demoRun)) { await playKeys() }
-        .onChange(of: flow.picks) { _, picks in
-            if picks.sounds { SoundEffects.shared.play(.toggle) }
-        }
         .onChange(of: flow.phase) { _, phase in leave(phase) }
     }
 
@@ -298,19 +294,19 @@ struct WelcomeStage: View {
             return ("", "", "")
         case .config:
             return ("Config", "Bring your Ghostty setup",
-                    "Conterm reads Ghostty's config, and found yours at \(abbreviated(flow.found.ghosttyConfig ?? "")).")
+                    "Conterm X reads Ghostty's config, and found yours at \(abbreviated(flow.found.ghosttyConfig ?? "")).")
         case .look:
             return ("Look", "Make it yours",
-                    "A style, a tint, and how much of your desktop shows through.")
+                    "A tint, and how much of your desktop shows through.")
         case .layout:
             return ("Layout", "Arrange the window",
-                    "Tabs on top or down the side, with a few widgets beside them.")
+                    "Tabs on top or down the side.")
         case .keys:
             return ("Keys", "Three keys to start",
                     "Everything else is one ⌘K away.")
         case .finish:
             return ("Ready", "You're all set",
-                    "Conterm opens with these choices. Change any of them later in Settings.")
+                    "Conterm X opens with these choices. Change any of them later in Settings.")
         }
     }
 
@@ -366,15 +362,15 @@ struct WelcomeStage: View {
     private func configText(_ choice: WelcomeFlow.ConfigChoice) -> (title: String, detail: String) {
         switch choice {
         case .keep:
-            return ("Keep my Conterm config",
+            return ("Keep my Conterm X config",
                     flow.found.linked ? "It already includes your Ghostty config."
                                       : "It has settings of its own, so nothing replaces it.")
         case .link:
-            return ("Use my Ghostty config", "Conterm includes it, so edits in either app apply.")
+            return ("Use my Ghostty config", "Conterm X includes it, so edits in either app apply.")
         case .copy:
-            return ("Copy it into Conterm", "An editable copy. Later Ghostty edits won't apply.")
+            return ("Copy it into Conterm X", "An editable copy. Later Ghostty edits won't apply.")
         case .fresh:
-            return ("Start fresh", "Conterm's built-in defaults. Your Ghostty config isn't read.")
+            return ("Start fresh", "Conterm X's built-in defaults. Your Ghostty config isn't read.")
         }
     }
 
@@ -382,11 +378,7 @@ struct WelcomeStage: View {
 
     private var lookControls: some View {
         VStack(alignment: .leading, spacing: Drop.sectionGap - 6) {
-            DropSection(label: "Style", order: 0) {
-                DropChoice(selection: $flow.picks.style,
-                           options: [(Preferences.InterfaceStyle.liquidDrop, "Liquid Drop"), (.classic, "Classic")])
-            }
-            DropSection(label: "Tint", order: 1) {
+            DropSection(label: "Tint", order: 0) {
                 VStack(alignment: .leading, spacing: 6) {
                     DropChoice(selection: $flow.picks.lightGlass,
                                options: [(false, "Dark"), (true, "Light")])
@@ -398,14 +390,14 @@ struct WelcomeStage: View {
                     }
                 }
             }
-            DropSection(label: "Window", order: 2) {
+            DropSection(label: "Window", order: 1) {
                 VStack(alignment: .leading, spacing: 10) {
                     DropChoice(selection: $flow.picks.glassMode,
                                options: [(Preferences.GlassMode.glass, "Glass"), (.blur, "Blur"), (.solid, "Solid")])
                     if flow.picks.glassMode == .glass { GlassCostNote() }
                 }
             }
-            DropSection(label: "Panes", order: 3) {
+            DropSection(label: "Panes", order: 2) {
                 DropWell(padding: 2) {
                     WelcomeSwitchRow(title: "Solid panes",
                                      detail: flow.picks.glassMode == .solid
@@ -416,16 +408,9 @@ struct WelcomeStage: View {
                     WelcomeSwitchRow(title: "Efficient rendering",
                                      detail: "Redraws the terminal only when its output changes.",
                                      isOn: $flow.picks.efficientRendering)
-                    if flow.picks.style == .classic {
-                        WelcomeSwitchRow(title: "Glass panels",
-                                         detail: "Liquid Glass for the palette, search and Settings, instead of solid cards.",
-                                         isOn: $flow.picks.glassPanels)
-                            .transition(.opacity)
-                    }
                 }
             }
         }
-        .animation(.spring(response: 0.32, dampingFraction: 0.8), value: flow.picks.style)
         .animation(.spring(response: 0.32, dampingFraction: 0.8), value: flow.picks.glassMode)
     }
 
@@ -436,22 +421,6 @@ struct WelcomeStage: View {
             DropSection(label: "Tabs", order: 0) {
                 DropChoice(selection: $flow.picks.tabOrientation,
                            options: [(Preferences.TabOrientation.horizontal, "On top"), (.vertical, "In a sidebar")])
-            }
-            DropSection(label: "Widgets", order: 1) {
-                VStack(alignment: .leading, spacing: 10) {
-                    DropFlow(spacing: 6) {
-                        ForEach(WelcomeFlow.offeredWidgets, id: \.self) { kind in
-                            let on = flow.picks.widgets.contains(kind.rawValue)
-                            DropFilterChip(title: kind.title, selected: on) {
-                                if on { flow.picks.widgets.remove(kind.rawValue) }
-                                else { flow.picks.widgets.insert(kind.rawValue) }
-                            }
-                        }
-                    }
-                    Text("More widgets in Settings ▸ Widgets.")
-                        .font(Drop.display(11.5, .regular))
-                        .foregroundStyle(Theme.textSecondary)
-                }
             }
         }
     }
@@ -533,13 +502,10 @@ struct WelcomeStage: View {
     // MARK: Finish
 
     private var finishControls: some View {
-        DropSection(label: "Sound and motion", order: 0) {
+        DropSection(label: "Motion", order: 0) {
             DropWell(padding: 2) {
-                WelcomeSwitchRow(title: "Sounds",
-                                 detail: "Soft clicks for actions and switches.",
-                                 isOn: $flow.picks.sounds)
                 WelcomeSwitchRow(title: "Launch animation",
-                                 detail: "The wordmark intro each time Conterm opens.",
+                                 detail: "The wordmark intro each time Conterm X opens.",
                                  isOn: $flow.picks.launchAnimation)
             }
         }

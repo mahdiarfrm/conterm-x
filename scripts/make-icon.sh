@@ -2,7 +2,7 @@
 # Generates Resources/AppIcon.icns from a single 1024x1024 PNG. Usage:
 #   bash scripts/make-icon.sh path/to/my-icon.png
 # After running, re-run scripts/build.sh and the icon is bundled into
-# Conterm.app.
+# ContermX.app.
 set -euo pipefail
 
 SRC="${1:-}"

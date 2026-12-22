@@ -17,21 +17,18 @@ struct SettingsPanel: View {
     // would repeat a settings.json read + parse on the main thread. Config
     // isn't the default section, so the initial `false` is never shown.
     @State private var claudeIntegrationOn = false
-    @State private var claudeUsageTapOn = false
-    @State private var claudeUsageTapProblem: ClaudeUsageTap.Outcome?
     @State private var codexIntegrationOn = false
     @State private var codexAwaitsTrust = false
     @State private var openCodeIntegrationOn = false
     @State private var themeFilter: String = ""
 
     enum Section: String, CaseIterable, Identifiable {
-        case appearance, tabs, widgets, panes, window, integrations, launch, palette, shortcuts, config, about
+        case appearance, tabs, panes, window, integrations, launch, palette, shortcuts, config, about
         var id: String { rawValue }
         var label: String {
             switch self {
             case .appearance: return "Appearance"
             case .tabs:       return "Tabs"
-            case .widgets:    return "Widgets"
             case .panes:      return "Panes"
             case .window:     return "Window"
             case .integrations: return "Integrations"
@@ -46,7 +43,6 @@ struct SettingsPanel: View {
             switch self {
             case .appearance: return "paintpalette.fill"
             case .tabs:       return "rectangle.lefthalf.inset.filled"
-            case .widgets:    return "square.grid.2x2.fill"
             case .panes:      return "rectangle.split.2x1.fill"
             case .window:     return "macwindow"
             case .integrations: return "puzzlepiece.extension"
@@ -80,7 +76,6 @@ struct SettingsPanel: View {
             // One disk read per panel-open for the integration toggles
             // (see the @State declarations above).
             claudeIntegrationOn = ClaudeIntegration.isInstalled
-            claudeUsageTapOn = ClaudeUsageTap.isInstalled
             codexIntegrationOn = CodexIntegration.isInstalled
             codexAwaitsTrust = CodexIntegration.awaitsTrust
             openCodeIntegrationOn = OpenCodeIntegration.isInstalled
@@ -109,7 +104,6 @@ struct SettingsPanel: View {
         section = all[next]
         // Same tick as the palette arrow-key navigation — short
         // and quiet so holding the arrow doesn't machine-gun.
-        SoundEffects.shared.play(.paletteMove)
     }
 
     // MARK: - Sidebar
@@ -166,7 +160,6 @@ struct SettingsPanel: View {
         switch item {
         case .appearance: appearance
         case .tabs:       tabs
-        case .widgets:    widgets
         case .panes:      panes
         case .window:     window
         case .integrations: integrations
@@ -184,25 +177,6 @@ struct SettingsPanel: View {
         VStack(alignment: .leading, spacing: 14) {
             sectionHeader("Appearance", subtitle: "Theme, font, and glass.")
 
-            // Interface style
-            card {
-                SettingsRow(title: "Interface",
-                            subtitle: "Liquid Drop is glass that refracts the terminal behind it, with motion. Classic is flat cards and system materials.") {
-                    // Chips, not a segmented Picker: that one is an AppKit
-                    // control, and this choice swaps the panel it sits in.
-                    HStack(spacing: 6) {
-                        ForEach(Preferences.InterfaceStyle.allCases, id: \.self) { style in
-                            DropFilterChip(title: style == .liquidDrop ? "Liquid Drop" : "Classic",
-                                           selected: prefs.interfaceStyle == style) {
-                                guard prefs.interfaceStyle != style else { return }
-                                SoundEffects.shared.play(.toggle)
-                                prefs.interfaceStyle = style
-                            }
-                        }
-                    }
-                }
-            }
-
             // Theme
             card {
                 ThemePicker(filter: $themeFilter)
@@ -216,11 +190,11 @@ struct SettingsPanel: View {
             // Glass
             card {
                 SettingsRow(title: "Window",
-                            subtitle: "Glass is one sheet of Liquid Glass over the desktop; the panes are opaque tiles on top. Blur is the classic frosted material; Solid is a fully opaque window.") {
+                            subtitle: "Glass is one sheet of Liquid Glass over the desktop; the panes are opaque tiles on top. Blur is the standard frosted material; Solid is a fully opaque window.") {
                     DropChoice(selection: Binding(
                         get: { prefs.glassMode },
                         set: { prefs.glassMode = $0 }
-                    ).withSound(), options: [
+                    ), options: [
                         (.glass, "Glass"), (.blur, "Blur"), (.solid, "Solid"),
                     ])
                 }
@@ -232,7 +206,7 @@ struct SettingsPanel: View {
                             subtitle: prefs.glassMode == .solid
                                 ? "The Solid window is fully opaque, so panes always ride on it — pick Glass or Blur for see-through panes."
                                 : "Paint panes on solid black instead of letting the window material show through the cells. Off lets a translucent terminal reveal the window behind it.") {
-                    Toggle("", isOn: $prefs.opaquePanes.withSound())
+                    Toggle("", isOn: $prefs.opaquePanes)
                         .toggleStyle(.drop)
                         .labelsHidden()
                         .disabled(prefs.glassMode == .solid)
@@ -241,7 +215,7 @@ struct SettingsPanel: View {
                             subtitle: prefs.followSystemAppearance
                                 ? "Follows macOS Light and Dark (Theme ▸ Follow system appearance)."
                                 : "Cool dark or cool light.") {
-                    DropChoice(selection: $prefs.lightGlass.withSound(),
+                    DropChoice(selection: $prefs.lightGlass,
                                options: [(false, "Dark"), (true, "Light")])
                         .disabled(prefs.followSystemAppearance)
                 }
@@ -298,25 +272,25 @@ struct SettingsPanel: View {
                 }
                 SettingsRow(title: "Toolbar collapse button",
                             subtitle: "Chevron circle at the right end of the horizontal tab bar that tucks the toolbar cluster away. Hiding the chevron also brings the cluster back.") {
-                    Toggle("", isOn: $prefs.showToolbarCollapse.withSound())
+                    Toggle("", isOn: $prefs.showToolbarCollapse)
                         .toggleStyle(.drop)
                         .labelsHidden()
                 }
                 SettingsRow(title: "Layout switcher",
-                            subtitle: "The horizontal / vertical / agents / orbit segments in the toolbar. Turn off to hide the switcher if you stick with one layout (⌘⇧M still opens Orbit).") {
-                    Toggle("", isOn: $prefs.showLayoutSwitcher.withSound())
+                            subtitle: "The horizontal / vertical / agents segments in the toolbar. Turn off to hide the switcher if you stick with one layout.") {
+                    Toggle("", isOn: $prefs.showLayoutSwitcher)
                         .toggleStyle(.drop)
                         .labelsHidden()
                 }
                 SettingsRow(title: "Blink when an agent needs you",
                             subtitle: "Pulse a pane's border in amber while its Claude agent is waiting on your input.") {
-                    Toggle("", isOn: $prefs.blinkOnAttention.withSound())
+                    Toggle("", isOn: $prefs.blinkOnAttention)
                         .toggleStyle(.drop)
                         .labelsHidden()
                 }
                 SettingsRow(title: "Tool bubbles on the agent pill",
                             subtitle: "A bubble beside the Claude pill for each terraform, kubectl, helm, docker, ssh, git or gh call in flight, ringed in the tool's colour; finished calls line up at the pane's top-left. Click one for the command and its output.") {
-                    Toggle("", isOn: $prefs.agentToolBubbles.withSound())
+                    Toggle("", isOn: $prefs.agentToolBubbles)
                         .toggleStyle(.drop)
                         .labelsHidden()
                 }
@@ -332,7 +306,7 @@ struct SettingsPanel: View {
                             // recreated if libghostty doesn't swap it live.
                             Ghostty.App.shared?.reloadConfig()
                         }
-                    ).withSound())
+                    ))
                     .toggleStyle(.drop)
                     .labelsHidden()
                 }
@@ -356,180 +330,23 @@ struct SettingsPanel: View {
                     DropChoice(selection: Binding(
                         get: { prefs.tabOrientation },
                         set: { prefs.tabOrientation = $0 }
-                    ).withSound(), options: Preferences.TabOrientation.allCases.map { ($0, $0.label) })
+                    ), options: Preferences.TabOrientation.allCases.map { ($0, $0.label) })
                 }
                 SettingsRow(title: "Show tabs as numbers",
                             subtitle: "Top bar only. Each tab shows its status dot and number instead of its title.") {
-                    Toggle("", isOn: $prefs.tabNumbersOnly.withSound())
+                    Toggle("", isOn: $prefs.tabNumbersOnly)
                         .toggleStyle(.drop)
                         .labelsHidden()
                 }
                 SettingsRow(title: "Fit tabs to titles",
                             subtitle: "Top bar only. Each tab is as wide as its title, and spare width stays at the end of the bar. Fits more named tabs before they switch to numbers. The close button shows over a tab's end when you hover it.") {
-                    Toggle("", isOn: $prefs.fitTabsToTitles.withSound())
+                    Toggle("", isOn: $prefs.fitTabsToTitles)
                         .toggleStyle(.drop)
                         .labelsHidden()
                         .disabled(prefs.tabNumbersOnly)
                 }
-                SettingsRow(title: "Widgets",
-                            subtitle: "Stats, clock, git, GitHub, ping, notes, pixel pet, and more — enable and reorder them in the Widgets tab.") {
-                    Button("Widgets…") {
-                        section = .widgets
-                    }
-                    .buttonStyle(.drop)
-                    .controlSize(.small)
-                }
             }
         }
-    }
-
-    // MARK: Widgets
-
-    private var widgets: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            sectionHeader("Widgets",
-                          subtitle: "Glanceable pills in the tab bar / sidebar. Enable the ones you want, drag with the arrows to reorder. Git, GitHub, Kubernetes, Containers, and Session stats hide themselves when there's nothing to show.")
-            card {
-                ForEach(Array(orderedWidgets.enumerated()), id: \.element.id) { idx, kind in
-                    widgetRow(kind, index: idx, count: orderedWidgets.count)
-                    if kind != orderedWidgets.last { Divider().opacity(0.5) }
-                }
-            }
-            // Per-widget options.
-            if prefs.isWidgetEnabled(WidgetKind.systemStats.rawValue) {
-                card {
-                    Text("System stats")
-                        .font(.system(size: 12, weight: .semibold, design: .rounded))
-                        .foregroundStyle(Theme.textSecondary)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                    SettingsRow(title: "CPU", subtitle: "Show the CPU load chip.") {
-                        Toggle("", isOn: $prefs.statsShowCPU.withSound()).labelsHidden()
-                    }
-                    SettingsRow(title: "Memory", subtitle: "Show the memory load chip.") {
-                        Toggle("", isOn: $prefs.statsShowMemory.withSound()).labelsHidden()
-                    }
-                    SettingsRow(title: "Network", subtitle: "Show the up/down throughput chip.") {
-                        Toggle("", isOn: $prefs.statsShowNetwork.withSound()).labelsHidden()
-                    }
-                }
-            }
-            if prefs.isWidgetEnabled(WidgetKind.clock.rawValue) {
-                card {
-                    Text("Clock")
-                        .font(.system(size: 12, weight: .semibold, design: .rounded))
-                        .foregroundStyle(Theme.textSecondary)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                    SettingsRow(title: "24-hour", subtitle: "Use a 24-hour clock.") {
-                        Toggle("", isOn: $prefs.clock24Hour.withSound()).labelsHidden()
-                    }
-                    SettingsRow(title: "Seconds", subtitle: "Tick every second.") {
-                        Toggle("", isOn: $prefs.clockShowSeconds.withSound()).labelsHidden()
-                    }
-                    SettingsRow(title: "Date", subtitle: "Show the weekday and date.") {
-                        Toggle("", isOn: $prefs.clockShowDate.withSound()).labelsHidden()
-                    }
-                }
-            }
-            if prefs.isWidgetEnabled(WidgetKind.kubernetes.rawValue) {
-                card {
-                    Text("Kubernetes")
-                        .font(.system(size: 12, weight: .semibold, design: .rounded))
-                        .foregroundStyle(Theme.textSecondary)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                    SettingsRow(title: "Production patterns",
-                                subtitle: "Comma-separated, case-insensitive substrings. A kubectl context whose name contains one turns red — pill, context list, and the focused pane's glow. Also editable from the pill's gear.") {
-                        TextField("prod", text: $prefs.kubeDangerPatterns)
-                            .font(Drop.mono(11))
-                            .dropFieldBed(cornerRadius: 10, compact: true)
-                            .frame(width: 180)
-                    }
-                    SettingsRow(title: "Kubeconfig paths",
-                                subtitle: "Colon-separated files to read (first file's current-context wins, like kubectl). Empty uses $KUBECONFIG, then ~/.kube/config.") {
-                        TextField("~/.kube/config", text: $prefs.kubeConfigPaths)
-                            .font(Drop.mono(11))
-                            .dropFieldBed(cornerRadius: 10, compact: true)
-                            .frame(width: 180)
-                    }
-                    SettingsRow(title: "Watch cluster",
-                                subtitle: "Poll kubectl across all namespaces every 45 seconds: a health gem on the pill (red = node down, amber = pod trouble), and notifications for crash-looping pods and NotReady nodes.") {
-                        Toggle("", isOn: $prefs.kubeWatchCluster.withSound())
-                            .toggleStyle(.drop)
-                            .labelsHidden()
-                    }
-                    SettingsRow(title: "Remember context switches",
-                                subtitle: "Off: switching from the widget exports KUBECONFIG into the focused pane only — new panes start on the default context. On: switches write the global kubeconfig.") {
-                        Toggle("", isOn: $prefs.kubeRememberContext.withSound())
-                            .toggleStyle(.drop)
-                            .labelsHidden()
-                    }
-                }
-            }
-        }
-    }
-
-    /// Enabled widgets first (in their saved order), disabled ones after.
-    private var orderedWidgets: [WidgetKind] {
-        let enabled = prefs.enabledWidgets.compactMap { WidgetKind(rawValue: $0) }
-        let rest = WidgetKind.allCases.filter { !prefs.enabledWidgets.contains($0.rawValue) }
-        return enabled + rest
-    }
-
-    private func widgetRow(_ kind: WidgetKind, index: Int, count: Int) -> some View {
-        let on = prefs.isWidgetEnabled(kind.rawValue)
-        let position = prefs.enabledWidgets.firstIndex(of: kind.rawValue)
-        return HStack(spacing: 10) {
-            Group {
-                if let asset = kind.markAsset,
-                   let img = CommandRow.bundledTemplateImage(named: asset) {
-                    Image(nsImage: img)
-                        .resizable()
-                        .interpolation(.high)
-                        .frame(width: 13, height: 13)
-                        .foregroundStyle(Theme.textSecondary)
-                } else if kind.icon == TerraformMark.iconName {
-                    TerraformGlyph(color: Theme.textSecondary, size: 14)
-                } else if kind.icon == RobotGlyph.iconName {
-                    RobotGlyph(color: Theme.textSecondary, size: 14)
-                } else {
-                    Image(systemName: kind.icon)
-                        .font(.system(size: 12, weight: .medium))
-                        .foregroundStyle(Theme.textSecondary)
-                }
-            }
-            .frame(width: 18)
-            VStack(alignment: .leading, spacing: 1) {
-                Text(kind.title)
-                    .font(.system(size: 12.5, weight: .medium, design: .rounded))
-                    .foregroundStyle(on ? Theme.textPrimary : Theme.textSecondary)
-                Text(kind.subtitle)
-                    .font(.system(size: 10.5, design: .rounded))
-                    .foregroundStyle(Theme.textSecondary.opacity(0.8))
-                    .lineLimit(1)
-            }
-            Spacer()
-            // Reorder (only meaningful while enabled).
-            Button { prefs.moveWidget(kind.rawValue, by: -1) } label: {
-                Image(systemName: "chevron.up").font(.system(size: 11, weight: .semibold))
-                    .frame(width: 20, height: 20)
-            }
-            .buttonStyle(.plain)
-            .disabled(!on || position == 0)
-            .foregroundStyle((!on || position == 0) ? Theme.textSecondary.opacity(0.3) : Theme.textSecondary)
-            Button { prefs.moveWidget(kind.rawValue, by: 1) } label: {
-                Image(systemName: "chevron.down").font(.system(size: 11, weight: .semibold))
-                    .frame(width: 20, height: 20)
-            }
-            .buttonStyle(.plain)
-            .disabled(!on || position == (prefs.enabledWidgets.count - 1))
-            .foregroundStyle((!on || position == (prefs.enabledWidgets.count - 1)) ? Theme.textSecondary.opacity(0.3) : Theme.textSecondary)
-            Toggle("", isOn: Binding(
-                get: { on },
-                set: { prefs.setWidget(kind.rawValue, enabled: $0) }
-            ).withSound())
-            .labelsHidden()
-        }
-        .padding(.vertical, 3)
-        .animation(Theme.Spring.snappy, value: prefs.enabledWidgets)
     }
 
     private var panes: some View {
@@ -538,11 +355,11 @@ struct SettingsPanel: View {
             card {
                 SettingsRow(title: "Pane title pill",
                             subtitle: "Floating pill in each pane showing the directory or SSH host plus its ⌥N shortcut.") {
-                    Toggle("", isOn: $prefs.showPaneTitleBar.withSound()).labelsHidden()
+                    Toggle("", isOn: $prefs.showPaneTitleBar).labelsHidden()
                 }
                 SettingsRow(title: "Command alerts",
                             subtitle: "Show a ✓/✗ result badge when a command fails or runs a while, and notify you when a long command finishes while you're away. ⌘↑/⌘↓ jump between prompts. Needs shell integration.") {
-                    Toggle("", isOn: $prefs.commandAlerts.withSound()).labelsHidden()
+                    Toggle("", isOn: $prefs.commandAlerts).labelsHidden()
                 }
             }
         }
@@ -551,23 +368,11 @@ struct SettingsPanel: View {
     private var integrations: some View {
         VStack(alignment: .leading, spacing: 14) {
             sectionHeader("Integrations",
-                          subtitle: "What Conterm reads from the tools you run.")
+                          subtitle: "What Conterm X reads from the tools you run.")
             card {
-                SettingsRow(title: "Conterm for iOS",
-                            subtitle: "Publish this Mac's sessions for the phone app to read over SSH, act on what it asks, and advertise the Mac on the local network so it can be found without typing a hostname. Nothing is published while this is off.") {
-                    Toggle("", isOn: $prefs.companionEnabled.withSound())
-                        .toggleStyle(.drop)
-                        .labelsHidden()
-                }
-                SettingsRow(title: "Terraform cockpit",
-                            subtitle: "Read each `terraform plan` back as a card: what it destroys, replaces and creates. With this on, terraform saves the plan to a file and prints where — a few lines the console would not otherwise show.") {
-                    Toggle("", isOn: $prefs.terraformCockpit.withSound())
-                        .toggleStyle(.drop)
-                        .labelsHidden()
-                }
                 SettingsRow(title: "While you were away",
                             subtitle: "Coming back after a long absence, sum up what happened: agents that finished, runs that failed, alerts, and changes left unreviewed.") {
-                    Toggle("", isOn: $prefs.briefingEnabled.withSound())
+                    Toggle("", isOn: $prefs.briefingEnabled)
                         .toggleStyle(.drop)
                         .labelsHidden()
                 }
@@ -586,11 +391,11 @@ struct SettingsPanel: View {
             card {
                 SettingsRow(title: "Restore window state",
                             subtitle: "Reopen at the last position and size.") {
-                    Toggle("", isOn: $prefs.rememberWindowState.withSound()).labelsHidden()
+                    Toggle("", isOn: $prefs.rememberWindowState).labelsHidden()
                 }
                 SettingsRow(title: "Confirm on quit",
                             subtitle: "⌘Q asks first and lets you restore tabs and panes next launch.") {
-                    Toggle("", isOn: $prefs.confirmBeforeQuit.withSound()).labelsHidden()
+                    Toggle("", isOn: $prefs.confirmBeforeQuit).labelsHidden()
                 }
             }
         }
@@ -602,29 +407,11 @@ struct SettingsPanel: View {
             card {
                 SettingsRow(title: "Launch animation",
                             subtitle: "Play the wordmark intro at startup.") {
-                    Toggle("", isOn: $prefs.launchAnimationEnabled.withSound()).labelsHidden()
-                }
-                SettingsRow(title: "Launch chime",
-                            subtitle: "Short chord during the launch animation.") {
-                    Toggle("", isOn: $prefs.launchSoundEnabled.withSound()).labelsHidden()
-                }
-                SettingsRow(title: "UI sound effects",
-                            subtitle: "Subtle clicks on panes, tabs, and the command palette.") {
-                    HStack(spacing: 10) {
-                        // Audible sample of the engine's output. Disabled
-                        // when SFX are off so the affordance can't claim
-                        // sound is being played while the toggle silences it.
-                        DropIconButton(symbol: "speaker.wave.2.fill", help: "Play sample") {
-                            SoundEffects.shared.play(.paletteOpen)
-                        }
-                        .disabled(!prefs.soundEffectsEnabled)
-                        Toggle("", isOn: $prefs.soundEffectsEnabled.withSound()).labelsHidden()
-                    }
+                    Toggle("", isOn: $prefs.launchAnimationEnabled).labelsHidden()
                 }
                 SettingsRow(title: "Preview animation",
                             subtitle: "Play the launch animation now.") {
                     DropButton(title: "Play", prominent: true) {
-                        SoundEffects.shared.play(.click)
                         state.launchOverlayVisible = true
                     }
                 }
@@ -633,7 +420,6 @@ struct SettingsPanel: View {
                     Button("Run") {
                         // Bypass the once-per-launch guard so the
                         // wizard always opens from this button.
-                        SoundEffects.shared.play(.click)
                         state.setupWizardVisible = true
                     }
                     .buttonStyle(.drop)
@@ -800,7 +586,7 @@ struct SettingsPanel: View {
 
     private var config: some View {
         VStack(alignment: .leading, spacing: 14) {
-            sectionHeader("Config", subtitle: "Conterm reads a single file. Ghostty syntax — see the Ghostty docs.")
+            sectionHeader("Config", subtitle: "Conterm X reads a single file. Ghostty syntax — see the Ghostty docs.")
             // Single source-of-truth card: shows the file Conterm
             // actually reads, what it currently includes, and the
             // three actions a user wants (open / reload / reset).
@@ -809,7 +595,6 @@ struct SettingsPanel: View {
                 SettingsRow(title: "Reload",
                             subtitle: "Re-read the config file and reapply blur.") {
                     DropButton(title: "Reload", prominent: true) {
-                        SoundEffects.shared.play(.click)
                         (NSApp.delegate as? AppDelegate)?.reloadConfigAndReapplyBlur()
                         prefs.refreshPaneBlurFromConfig()
                     }
@@ -824,7 +609,7 @@ struct SettingsPanel: View {
                             // change applies without a relaunch.
                             Ghostty.App.shared?.reloadConfig()
                         }
-                    ).withSound())
+                    ))
                     .toggleStyle(.drop)
                     .labelsHidden()
                 }
@@ -838,7 +623,7 @@ struct SettingsPanel: View {
                             // to live panes without a relaunch.
                             Ghostty.App.shared?.reloadConfig()
                         }
-                    ).withSound())
+                    ))
                     .toggleStyle(.drop)
                     .labelsHidden()
                 }
@@ -861,30 +646,13 @@ struct SettingsPanel: View {
                             else  { ClaudeIntegration.uninstall() }
                             claudeIntegrationOn = ClaudeIntegration.isInstalled
                         }
-                    ).withSound())
+                    ))
                     .toggleStyle(.drop)
                     .labelsHidden()
-                }
-                SettingsRow(title: "Claude usage limits",
-                            subtitle: ClaudeUsageTap.settingsSubtitle(
-                                integrationOn: claudeIntegrationOn, problem: claudeUsageTapProblem)) {
-                    Toggle("", isOn: Binding(
-                        get: { claudeUsageTapOn },
-                        set: { on in
-                            let outcome = UsageLimitsModel.shared.setClaudeTap(on)
-                            claudeUsageTapProblem = outcome == .ok ? nil : outcome
-                            claudeUsageTapOn = ClaudeUsageTap.isInstalled
-                        }
-                    ).withSound())
-                    .toggleStyle(.drop)
-                    .labelsHidden()
-                    // The widget only learns a Claude session is open from the
-                    // integration's hooks; an installed tap can still be removed.
-                    .disabled(!claudeIntegrationOn && !claudeUsageTapOn)
                 }
                 SettingsRow(title: "Codex integration",
                             subtitle: codexAwaitsTrust
-                                ? "Hooks are in ~/.codex/hooks.json, and Codex is ignoring them until you say they are yours: type /hooks in Codex, open the Conterm entries and trust them."
+                                ? "Hooks are in ~/.codex/hooks.json, and Codex is ignoring them until you say they are yours: type /hooks in Codex, open the Conterm X entries and trust them."
                                 : "Add hooks to ~/.codex/hooks.json so a running Codex shows ready / thinking / needs-input and its tool bubbles, like Claude. Codex runs a new hook only after you trust it from its /hooks screen. Your other hooks are preserved.") {
                     HStack(spacing: 10) {
                         if codexAwaitsTrust {
@@ -901,7 +669,7 @@ struct SettingsPanel: View {
                                 codexIntegrationOn = CodexIntegration.isInstalled
                                 codexAwaitsTrust = CodexIntegration.awaitsTrust
                             }
-                        ).withSound())
+                        ))
                         .toggleStyle(.drop)
                         .labelsHidden()
                     }
@@ -915,52 +683,50 @@ struct SettingsPanel: View {
                             else  { OpenCodeIntegration.uninstall() }
                             openCodeIntegrationOn = OpenCodeIntegration.isInstalled
                         }
-                    ).withSound())
+                    ))
                     .toggleStyle(.drop)
                     .labelsHidden()
                 }
                 SettingsRow(title: "Diagnostic logging",
-                            subtitle: "Write internal events to ~/Library/Logs/Conterm/conterm.log. A development aid; off by default.") {
+                            subtitle: "Write internal events to ~/Library/Logs/ContermX/conterm.log. A development aid; off by default.") {
                     HStack(spacing: 10) {
                         DropIconButton(symbol: "folder", help: "Reveal log in Finder") {
-                            SoundEffects.shared.play(.click)
                             DiagnosticLog.reveal()
                         }
-                        Toggle("", isOn: $prefs.diagnosticLogging.withSound())
+                        Toggle("", isOn: $prefs.diagnosticLogging)
                             .toggleStyle(.drop)
                             .labelsHidden()
                     }
                 }
             }
-            card {
-                SettingsRow(title: "Automatic updates",
-                            subtitle: "Check GitHub for a newer release at launch and once a day while running. Silent — only the toolbar pill lights up.") {
-                    Toggle("", isOn: $prefs.autoCheckUpdates.withSound()).labelsHidden()
-                }
-                SettingsRow(title: "Check now",
-                            subtitle: "You're on \(UpdateChecker.shared.currentVersion). Looks for a newer release on GitHub.") {
-                    Button("Check for Updates") {
-                        SoundEffects.shared.play(.click)
-                        UpdateChecker.shared.checkInBackground(announce: true)
+            if UpdateChecker.repo != nil {
+                card {
+                    SettingsRow(title: "Automatic updates",
+                                subtitle: "Check GitHub for a newer release at launch and once a day while running. Silent — only the toolbar pill lights up.") {
+                        Toggle("", isOn: $prefs.autoCheckUpdates).labelsHidden()
                     }
-                    .buttonStyle(.drop)
-                    .controlSize(.regular)
+                    SettingsRow(title: "Check now",
+                                subtitle: "You're on \(UpdateChecker.shared.currentVersion). Looks for a newer release on GitHub.") {
+                        Button("Check for Updates") {
+                            UpdateChecker.shared.checkInBackground(announce: true)
+                        }
+                        .buttonStyle(.drop)
+                        .controlSize(.regular)
+                    }
                 }
             }
             card {
                 SettingsRow(title: "Back up",
-                            subtitle: "Save your sessions, app settings, and Conterm + Ghostty config to one file.") {
+                            subtitle: "Save your sessions, app settings, and Conterm X + Ghostty config to one file.") {
                     Button("Back Up…") {
-                        SoundEffects.shared.play(.click)
                         BackupStore.exportWithPanel()
                     }
                     .buttonStyle(.drop)
                     .controlSize(.regular)
                 }
                 SettingsRow(title: "Restore",
-                            subtitle: "Load a backup file. Conterm relaunches to apply it.") {
+                            subtitle: "Load a backup file. Conterm X relaunches to apply it.") {
                     Button("Restore…") {
-                        SoundEffects.shared.play(.click)
                         BackupStore.restoreWithPanel()
                     }
                     .buttonStyle(.drop)
@@ -995,11 +761,10 @@ struct SettingsPanel: View {
             ? "Includes ~/.config/ghostty/config (edits in either apply)."
             : "Standalone — Ghostty config is not read."
 
-        SettingsRow(title: "Conterm reads",
+        SettingsRow(title: "Conterm X reads",
                     subtitle: path) {
             HStack(spacing: 6) {
                 Button("Open") {
-                    SoundEffects.shared.play(.click)
                     NSWorkspace.shared.open(URL(fileURLWithPath: path))
                 }
                 .buttonStyle(.drop)
@@ -1069,7 +834,7 @@ struct SettingsPanel: View {
 /// and the gliding selection are animated, and an animated change to state
 /// owned by `SettingsPanel` would re-run the whole panel — every section's
 /// rows and controls — on each frame of the animation. Here the animation
-/// touches eleven small rows.
+/// touches ten small rows.
 private struct SettingsSidebar: View {
     let selection: SettingsPanel.Section
     let onSelect: (SettingsPanel.Section) -> Void
@@ -1124,9 +889,6 @@ private struct SettingsSidebar: View {
         let active = selection == item
         let shape = Capsule(style: .continuous)
         return Button {
-            // Suppress the click sound on a re-tap of the active
-            // section — the visible state is unchanged.
-            if !active { SoundEffects.shared.play(.toggle) }
             onSelect(item)
         } label: {
             HStack(spacing: 11) {
@@ -1229,7 +991,7 @@ private struct KeyboardShortcuts {
             Item(label: "Move selection",    keys: "↑ ↓"),
             Item(label: "Switch suggestion", keys: "← →"),
             Item(label: "Run selection",     keys: "↩"),
-            Item(label: "Delete note or favorite", keys: "⌘⌫"),
+            Item(label: "Delete favorite", keys: "⌘⌫"),
         ]),
     ]
 }
@@ -1286,7 +1048,6 @@ private struct ConfigEditor: View {
                         .foregroundStyle(.green)
                 }
                 DropButton(title: "Save", prominent: true) {
-                    SoundEffects.shared.play(.click)
                     save()
                 }
             }
@@ -1399,7 +1160,7 @@ struct AboutContent: View {
 
     private func nameAndTagline(alignment: HorizontalAlignment) -> some View {
         VStack(alignment: alignment, spacing: 6) {
-            RollUpText("Conterm", font: Drop.title(),
+            RollUpText("Conterm X", font: Drop.title(),
                        color: Theme.textPrimary, startDelay: 0.05, step: 0.03)
             Text("A modern macOS terminal, built on libghostty.")
                 .font(Drop.display(12.5, .regular))
@@ -1636,7 +1397,7 @@ private struct ThemePicker: View {
                     .labelsHidden()
             }
             if prefs.followSystemAppearance {
-                DropChoice(selection: $editingLight.withSound(), options: [
+                DropChoice(selection: $editingLight, options: [
                     (true, "Light: \(prefs.lightThemeID ?? "—")"),
                     (false, "Dark: \(prefs.darkThemeID ?? "—")"),
                 ])

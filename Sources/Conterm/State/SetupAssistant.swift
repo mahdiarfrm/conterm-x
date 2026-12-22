@@ -92,7 +92,7 @@ enum SetupAssistant {
             }
             blurAdjusted = lines.count != before
             lines.append("")
-            lines.append("# Set by Conterm setup — Conterm manages window blur")
+            lines.append("# Set by Conterm X setup — Conterm X manages window blur")
             lines.append("# via its Desktop blur slider, so this starts at 0.")
             lines.append("background-blur = 0")
             content = lines.joined(separator: "\n")
@@ -109,10 +109,10 @@ enum SetupAssistant {
     static func writeFreshConfig() {
         backupContermConfig()
         let seed = """
-        # Conterm config. Ghostty syntax — full reference at
+        # Conterm X config. Ghostty syntax — full reference at
         # https://ghostty.org/docs/config/reference
         #
-        # Conterm reads only THIS file (plus its bundled defaults). To
+        # Conterm X reads only THIS file (plus its bundled defaults). To
         # also pull in your Ghostty config, uncomment the next line:
         #
         # config-file = \(ghosttyConfigPath)
@@ -151,7 +151,7 @@ enum SetupAssistant {
             backupContermConfig()
             let header = """
             # Linked to your Ghostty config — pulls in every line of
-            # \(target). Overrides below stay Conterm-only.
+            # \(target). Overrides below stay Conterm X-only.
             config-file = \(target)
 
 
@@ -161,16 +161,16 @@ enum SetupAssistant {
             return
         }
         let seed = """
-        # Conterm config — linked to your Ghostty config.
+        # Conterm X config — linked to your Ghostty config.
         #
         # The include below pulls in every line of
         # \(target)
         # so both apps stay in sync. Anything you write under the
-        # include OVERRIDES the Ghostty value for Conterm only.
+        # include OVERRIDES the Ghostty value for Conterm X only.
 
         config-file = \(target)
 
-        # Conterm-only overrides go here. For example:
+        # Conterm X-only overrides go here. For example:
         # font-size = 14
         # background-blur = 0
         """
@@ -201,7 +201,7 @@ enum SetupAssistant {
     static func migrateToSingleSource() {
         guard ghosttyConfigExists(), !isLinkedToGhostty() else { return }
         let header = """
-        # Auto-added by Conterm migration: keeps your Ghostty config
+        # Auto-added by Conterm X migration: keeps your Ghostty config
         # active under the new single-file model. Delete this line if
         # you don't want to inherit Ghostty's settings.
         config-file = \(ghosttyConfigPath)

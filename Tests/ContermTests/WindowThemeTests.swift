@@ -13,7 +13,6 @@ struct WindowThemeTests {
     private func makeState() -> AppState {
         AppState(prefs: Preferences(),
                  ghostty: nil,
-                 notesStore: NotesStore(),
                  showLaunchOverlay: false)
     }
 

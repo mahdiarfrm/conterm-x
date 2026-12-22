@@ -11,7 +11,7 @@ import Foundation
 final class BackgroundAgents: ObservableObject {
     static let shared = BackgroundAgents()
 
-    nonisolated static let claudePath = locateWidgetTool("claude")
+    nonisolated static let claudePath = locateTool("claude")
 
     struct Session: Identifiable, Equatable {
         let id: String          // full sessionId (what --resume takes)
@@ -40,7 +40,7 @@ final class BackgroundAgents: ObservableObject {
         loading = true
         let claude = Self.claudePath!
         Task.detached(priority: .utility) {
-            let out = runWidgetTool(claude, ["agents", "--json"])
+            let out = runTool(claude, ["agents", "--json"])
             let parsed = out.flatMap(Self.parse) ?? []
             await MainActor.run {
                 self.loading = false
@@ -72,7 +72,7 @@ final class BackgroundAgents: ObservableObject {
             of: "^[A-Za-z0-9-]+$", options: .regularExpression) != nil
         else { return }
         Task.detached(priority: .utility) {
-            _ = runWidgetTool(claude, ["stop", short])
+            _ = runTool(claude, ["stop", short])
         }
     }
 
@@ -95,4 +95,40 @@ final class BackgroundAgents: ObservableObject {
                                ?? (obj["status"] as? String) ?? "")
         }
     }
+}
+
+/// Locate a CLI tool that GUI apps can't find via PATH (Homebrew, Docker
+/// Desktop, and Nix all install outside the default GUI environment).
+func locateTool(_ name: String) -> String? {
+    let home = InstanceState.userHome
+    // A staged home's own tools come first, so it can stand in for
+    // the tools it describes.
+    let staged = InstanceState.stagedUserHome ? ["\(home)/.local/bin/\(name)"] : []
+    let candidates = staged + [
+        "/opt/homebrew/bin/\(name)",
+        "/usr/local/bin/\(name)",
+        "/usr/bin/\(name)",
+        // Native installers (claude, uv-style tools) land here.
+        "\(home)/.local/bin/\(name)",
+        "\(home)/bin/\(name)",
+        "\(home)/.docker/bin/\(name)",
+        "/run/current-system/sw/bin/\(name)",
+    ]
+    return candidates.first { FileManager.default.isExecutableFile(atPath: $0) }
+}
+
+/// Run a tool to completion off the main thread; nil on launch failure or
+/// non-zero exit so callers fall back to "nothing to show".
+nonisolated func runTool(_ path: String, _ args: [String]) -> String? {
+    let p = Process()
+    p.executableURL = URL(fileURLWithPath: path)
+    p.arguments = args
+    let out = Pipe()
+    p.standardOutput = out
+    p.standardError = Pipe()
+    do { try p.run() } catch { return nil }
+    let data = out.fileHandleForReading.readDataToEndOfFile()
+    p.waitUntilExit()
+    guard p.terminationStatus == 0 else { return nil }
+    return String(data: data, encoding: .utf8)
 }

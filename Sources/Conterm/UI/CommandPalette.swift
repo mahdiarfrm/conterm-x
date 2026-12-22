@@ -1,21 +1,14 @@
 import SwiftUI
 
-/// Command palette. Three modes:
-///   • `.commands`  — list of app commands (default, opened with ⌘K)
-///   • `.notesList` — browse + filter notes (entered via "Notes" command)
-///   • `.noteEdit(id)` — edit a single note's content
+/// Command palette, opened with ⌘K on the command list; some commands
+/// switch it to a list of their own (`AppState.PaletteMode`).
 ///
 /// Arrow keys + Enter + Esc throughout. Esc unwinds one level
-/// (edit → list → commands → closed).
+/// (list → commands → closed).
 ///
-/// This type owns the palette's state and logic once; its look comes in
-/// two interface styles, picked by `prefs.liquidDrop`:
-///  - Liquid Drop — Spotlight's proportions (`PaletteMetrics`): a capsule
-///    field and, a gap below it, a results panel that hugs its rows. Each
-///    is its own `LiquidDrop` (`PaletteSurface`); `PalettePresenter`
-///    sequences them.
-///  - Classic — two `PaletteBubble` panels and the Classic rows
-///    (`UI/Classic/ClassicCommandPalette*.swift`).
+/// Spotlight's proportions (`PaletteMetrics`): a capsule field and, a gap
+/// below it, a results panel that hugs its rows. Each is its own
+/// `LiquidDrop` (`PaletteSurface`); `PalettePresenter` sequences them.
 struct CommandPalette: View {
     @EnvironmentObject var state: AppState
     @EnvironmentObject var prefs: Preferences
@@ -62,18 +55,17 @@ struct CommandPalette: View {
         // Two separate surfaces: the field on top and the results panel a
         // gap below. At rest, a strip of learned suggestions floats between
         // them.
-        let liquid = prefs.liquidDrop
-        VStack(spacing: liquid ? PaletteMetrics.gap : 10) {
+        VStack(spacing: PaletteMetrics.gap) {
             topBar
             if state.paletteMode == .commands && query.isEmpty {
                 suggestionStrip
-                    .padding(.vertical, liquid ? 0 : 2)
+                    .padding(.vertical, 0)
                     .transition(.opacity)
             }
             contentPanel
         }
-        .frame(minWidth: liquid ? PaletteMetrics.width : nil,
-               maxWidth: liquid ? PaletteMetrics.width : 600)
+        .frame(minWidth: PaletteMetrics.width,
+               maxWidth: PaletteMetrics.width)
         .environment(\.paletteSelection, selection)
         .onAppear {
             query = ""; state.paletteFocusedIndex = 0
@@ -85,9 +77,6 @@ struct CommandPalette: View {
             // here on; only its pixels wait for the drop.
             DispatchQueue.main.async {
                 queryFocused = true
-                // Classic panels are there from the first frame, so the
-                // rows cascade at once.
-                if !prefs.liquidDrop { appeared = true }
             }
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
                 queryFocused = true
@@ -107,7 +96,7 @@ struct CommandPalette: View {
             query = ""
             state.paletteFocusedIndex = 0
             // Liquid Drop replays the row cascade on a mode change.
-            if prefs.liquidDrop { appeared = false }
+            appeared = false
             DispatchQueue.main.async {
                 queryFocused = true
                 appeared = true
@@ -139,14 +128,6 @@ struct CommandPalette: View {
         }
         .onChange(of: state.paletteFocusedIndex) { _, _ in
             clampFocus()
-            // Soft cursor tick when arrow-keys move the highlight.
-            SoundEffects.shared.play(.paletteMove)
-        }
-        .onChange(of: state.paletteTrayIndex) { _, _ in
-            SoundEffects.shared.play(.paletteMove)
-        }
-        .onChange(of: state.paletteTrayFocused) { _, _ in
-            SoundEffects.shared.play(.paletteMove)
         }
         .onChange(of: state.paletteRunTick) { _, _ in handleEnter() }
         .onChange(of: state.paletteEscTick) { _, _ in handleEsc() }
@@ -155,24 +136,6 @@ struct CommandPalette: View {
 
     func handleDelete() {
         switch state.paletteMode {
-        case .notesList:
-            // Index 0 is the always-present "New note" row, skip it.
-            let i = state.paletteFocusedIndex
-            guard i >= 1 else { return }
-            let list = filteredNotes
-            let noteIdx = i - 1
-            guard noteIdx < list.count else { return }
-            state.notes.delete(list[noteIdx].id)
-            // Pull the focus up if we just deleted the last item.
-            let newCount = filteredNotes.count + 1
-            if i >= newCount {
-                state.paletteFocusedIndex = max(1, newCount - 1)
-            }
-        case .noteEdit(let id):
-            state.notes.delete(id)
-            withAnimation(Theme.Spring.soft) {
-                state.paletteMode = .notesList
-            }
         case .favorites:
             removeFocusedFavorite()
         default:
@@ -180,26 +143,16 @@ struct CommandPalette: View {
         }
     }
 
-    /// Bar bubble. Carries the mode's input field (or the groups
-    /// header); note-edit has no bar — the editor is a single bubble.
+    /// Bar bubble. Carries the mode's input field (or the groups header).
     @ViewBuilder var topBar: some View {
         switch state.paletteMode {
-        case .noteEdit:
-            EmptyView()
         case .groups:
-            if prefs.liquidDrop {
-                PaletteSurface(cornerRadius: PaletteMetrics.fieldHeight / 2, bevel: 12,
-                               formDelay: 0.08) {
-                    groupsHeader
-                }
-            } else {
-                classicGroupsHeader
-                    .modifier(PaletteBubble(cornerRadius: 27, darken: 0.14))
+            PaletteSurface(cornerRadius: PaletteMetrics.fieldHeight / 2, bevel: 12,
+                           formDelay: 0.08) {
+                groupsHeader
             }
         case .commands:
-            barBubble("Search commands, files, hosts, history… or math", ContermGlyph.iconName)
-        case .notesList:
-            barBubble("Search notes…", "note.text")
+            barBubble("Search commands, files, hosts, history…", ContermGlyph.iconName)
         case .sessions:
             barBubble("Filter sessions by tab, dir, or host…", "rectangle.3.group")
         case .agents:
@@ -219,14 +172,9 @@ struct CommandPalette: View {
 
     @ViewBuilder
     func barBubble(_ placeholder: String, _ icon: String) -> some View {
-        if prefs.liquidDrop {
-            PaletteSurface(cornerRadius: PaletteMetrics.fieldHeight / 2, bevel: 12,
-                           formDelay: 0.08) {
-                searchBar(placeholder: placeholder, icon: icon)
-            }
-        } else {
-            classicSearchBar(placeholder: placeholder, icon: icon)
-                .modifier(PaletteBubble(cornerRadius: 27, darken: 0.14))
+        PaletteSurface(cornerRadius: PaletteMetrics.fieldHeight / 2, bevel: 12,
+                       formDelay: 0.08) {
+            searchBar(placeholder: placeholder, icon: icon)
         }
     }
 
@@ -234,14 +182,9 @@ struct CommandPalette: View {
     /// it entirely, leaving the bar floating alone.
     @ViewBuilder var contentPanel: some View {
         if !(state.paletteMode == .commands && filteredCommands.isEmpty) {
-            if prefs.liquidDrop {
-                PaletteSurface(cornerRadius: PaletteMetrics.panelRadius, bevel: 18,
-                               fadesEdges: true) {
-                    modeContent
-                }
-            } else {
+            PaletteSurface(cornerRadius: PaletteMetrics.panelRadius, bevel: 18,
+                           fadesEdges: true) {
                 modeContent
-                    .modifier(PaletteBubble(cornerRadius: 26))
             }
         }
     }
@@ -252,10 +195,6 @@ struct CommandPalette: View {
             switch state.paletteMode {
             case .commands:
                 commandsView
-            case .notesList:
-                notesListView
-            case .noteEdit(let id):
-                noteEditView(id: id)
             case .sessions:
                 sessionsView
             case .agents:
@@ -282,10 +221,6 @@ struct CommandPalette: View {
         switch state.paletteMode {
         case .commands:
             state.togglePalette()
-        case .notesList:
-            withAnimation(Theme.Spring.snappy) { state.paletteMode = .commands }
-        case .noteEdit:
-            withAnimation(Theme.Spring.snappy) { state.paletteMode = .notesList }
         case .sessions:
             withAnimation(Theme.Spring.snappy) { state.paletteMode = .commands }
         case .agents:
@@ -303,17 +238,15 @@ struct CommandPalette: View {
 
     func handleEnter() {
         switch state.paletteMode {
-        case .commands:        runFocusedCommand();       SoundEffects.shared.play(.paletteConfirm)
-        case .notesList:       openFocusedNote();         SoundEffects.shared.play(.paletteConfirm)
-        case .noteEdit:        break  // Return passes through to the editor
-        case .sessions:        jumpToFocusedSession();    SoundEffects.shared.play(.paletteConfirm)
-        case .agents:          jumpToFocusedAgent();      SoundEffects.shared.play(.paletteConfirm)
-        case .shellHistory:    runFocusedHistoryEntry();  SoundEffects.shared.play(.paletteConfirm)
-        case .sshHosts:        connectFocusedSSHHost();   SoundEffects.shared.play(.paletteConfirm)
-        case .clipboard:       pasteFocusedClipboardEntry(); SoundEffects.shared.play(.paletteConfirm)
+        case .commands:        runFocusedCommand()
+        case .sessions:        jumpToFocusedSession()
+        case .agents:          jumpToFocusedAgent()
+        case .shellHistory:    runFocusedHistoryEntry()
+        case .sshHosts:        connectFocusedSSHHost()
+        case .clipboard:       pasteFocusedClipboardEntry()
         case .groups:          break  // managed via inline buttons
-        case .favorites:       runFocusedFavorite()      // plays its own sound
-        case .runAll:          runInAllTerminals()       // plays its own sound
+        case .favorites:       runFocusedFavorite()    
+        case .runAll:          runInAllTerminals()     
         }
     }
 
@@ -321,8 +254,6 @@ struct CommandPalette: View {
         let count: Int
         switch state.paletteMode {
         case .commands:  count = filteredCommands.count
-        case .notesList: count = filteredNotes.count + 1  // +1 for "new note"
-        case .noteEdit:  return
         case .sessions:  count = filteredSessions.count
         case .agents:    count = filteredAgents.count
         case .shellHistory: count = filteredShellHistory.count
@@ -371,18 +302,11 @@ struct CommandPalette: View {
     /// The key hints the current mode shows at the bar's trailing edge.
     @ViewBuilder var modeKeyHints: some View {
         switch state.paletteMode {
-        case .notesList:
-            HStack(spacing: 4) {
-                keyHint("⌘⌫ delete")
-                keyHint("esc")
-            }
         case .favorites:
             HStack(spacing: 4) {
                 keyHint("⌘⌫ remove")
                 keyHint("esc")
             }
-        case .noteEdit:
-            EmptyView()
         case .commands, .sessions, .agents, .shellHistory, .sshHosts, .clipboard, .groups,
              .runAll:
             keyHint("esc")
@@ -390,21 +314,19 @@ struct CommandPalette: View {
     }
 
     func keyHint(_ s: String) -> some View {
-        let liquid = prefs.liquidDrop
         return Text(s)
-            .font(liquid ? Drop.mono(10.5, .medium)
-                         : .system(size: 10, weight: .medium, design: .rounded))
+            .font(Drop.mono(10.5, .medium))
             .foregroundStyle(Theme.textSecondary)
-            .padding(.horizontal, liquid ? 8 : 6).padding(.vertical, liquid ? 3 : 2)
+            .padding(.horizontal, 8).padding(.vertical, 3)
             .background(Capsule().fill(Theme.stroke))
     }
 
-    // MARK: - Style-dependent metrics
+    // MARK: - Metrics
 
     /// Inset of a mode's list inside its panel.
-    var panelPadding: CGFloat { prefs.liquidDrop ? PaletteMetrics.panelPadding : 8 }
+    var panelPadding: CGFloat { PaletteMetrics.panelPadding }
     /// Height a mode's list may reach before it scrolls.
-    var listMaxHeight: CGFloat { prefs.liquidDrop ? PaletteMetrics.listMaxHeight : 360 }
+    var listMaxHeight: CGFloat { PaletteMetrics.listMaxHeight }
 }
 
 // MARK: - Presenter
