@@ -25,6 +25,55 @@ enum CxServer {
         toolPath.map { "'" + $0.replacingOccurrences(of: "'", with: "'\\''") + "' attach \(pane.uuidString)" }
     }
 
+    /// Brings the server up, for reading its sessions before any pane has
+    /// started it. False when there is none to have.
+    static func start() -> Bool {
+        guard let toolPath else { return false }
+        let server = (toolPath as NSString).deletingLastPathComponent + "/cxd"
+        do { close(try CxSocket.connectOrStart(server: server, path: socketPath)); return true }
+        catch { clog("conterm: \(error)"); return false }
+    }
+
+    /// nil when the server can't be asked.
+    static func sessions() -> [Cx.SessionInfo]? {
+        guard toolPath != nil, let r = call(.init(op: .sessions)), r.ok else { return nil }
+        return r.sessions
+    }
+
+    /// One session with its layout.
+    static func session(_ id: String) -> Cx.SessionInfo? {
+        call(.init(op: .session, id: id))?.sessions?.first
+    }
+
+    /// nil when the server can't be asked.
+    static func panes() -> [Cx.PaneInfo]? {
+        guard toolPath != nil else { return nil }
+        return call(.init(op: .list))?.panes
+    }
+
+    static func put(_ s: Cx.SessionInfo) -> Bool {
+        var r = Cx.Request(op: .put)
+        r.session = s
+        return call(r, timeoutMS: 2000)?.ok ?? false
+    }
+
+    /// End a session: its shells, `panes` besides, and the record.
+    static func end(_ id: String, panes: [String] = []) {
+        guard toolPath != nil else { return }
+        var r = Cx.Request(op: .end, id: id)
+        r.panes = panes
+        _ = call(r)
+    }
+
+    /// Forget a session whose shells have all exited. One that another copy
+    /// of the app has taken over is still running, and stays.
+    static func forgetIfDead(_ id: String) {
+        guard toolPath != nil else { return }
+        var r = Cx.Request(op: .end, id: id)
+        r.onlyIfDead = true
+        _ = call(r)
+    }
+
     /// Whether the server still holds this pane's shell.
     static func isLive(_ pane: UUID) -> Bool {
         guard toolPath != nil else { return false }
@@ -51,9 +100,9 @@ enum CxServer {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.5, execute: work)
     }
 
-    private static func call(_ request: Cx.Request) -> Cx.Reply? {
+    private static func call(_ request: Cx.Request, timeoutMS: Int32 = 500) -> Cx.Reply? {
         guard let fd = try? CxSocket.connect(socketPath) else { return nil }
         defer { close(fd) }
-        return try? CxSocket.call(fd, request, timeoutMS: 500)
+        return try? CxSocket.call(fd, request, timeoutMS: timeoutMS)
     }
 }

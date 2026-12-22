@@ -10,6 +10,21 @@ struct ClosePromptOverlay: View {
     let prompt: AppState.ClosePrompt
 
     private var isQuit: Bool { prompt.kind == .quit }
+    /// Closing a window can always leave its shells with the server; coming
+    /// back at the next launch is only for the copy that holds the session.
+    private var keepsShells: Bool { !isQuit && CxServer.toolPath != nil }
+    private var offersChoice: Bool { keepsShells || InstanceState.ownsSession }
+    private var choiceTitle: String {
+        if keepsShells { return "Keep its shells running" }
+        return InstanceState.ownsSession ? "Restore tabs & panes on next launch"
+                                         : "Tabs & panes won't be restored"
+    }
+    private var choiceDetail: String {
+        if keepsShells { return "Reopen the session from Sessions in ⌘K. Turned off, everything in it ends." }
+        return InstanceState.ownsSession
+            ? "Layout, working directories and scrollback come back as they are."
+            : AppDelegate.sessionOwnedElsewhere
+    }
 
     var body: some View {
         BriefingCard(width: 470) {
@@ -30,21 +45,16 @@ struct ClosePromptOverlay: View {
                 DropWell(padding: 0) {
                     HStack(spacing: 12) {
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(InstanceState.ownsSession
-                                 ? "Restore tabs & panes on next launch"
-                                 : "Tabs & panes won't be restored")
+                            Text(choiceTitle)
                                 .font(Drop.display(12.5, .medium))
                                 .foregroundStyle(Theme.textPrimary)
-                            Text(InstanceState.ownsSession
-                                 ? "Layout, working directories and scrollback come back as they are."
-                                 : AppDelegate.sessionOwnedElsewhere)
+                            Text(choiceDetail)
                                 .font(Drop.display(10.5, .regular))
                                 .foregroundStyle(Theme.textSecondary)
                                 .fixedSize(horizontal: false, vertical: true)
                         }
                         Spacer(minLength: 8)
-                        // Only the copy holding the session lock saves one.
-                        if InstanceState.ownsSession {
+                        if offersChoice {
                             Toggle("", isOn: $state.closePromptRestore)
                                 .toggleStyle(.drop)
                                 .labelsHidden()

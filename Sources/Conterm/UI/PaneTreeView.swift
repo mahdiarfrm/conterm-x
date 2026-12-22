@@ -111,7 +111,7 @@ func makePaneSurface(pane: Pane,
     controller.onClose = { [weak pane, weak owningTab, weak state] in
         DispatchQueue.main.async {
             guard let pane, let tab = owningTab, let state else { return }
-            state.closePane(tab: tab, paneID: pane.id)
+            state.closePane(tab: tab, paneID: pane.id, exited: true)
         }
     }
     controller.onSplit = { [weak pane, weak owningTab, weak state] axis in

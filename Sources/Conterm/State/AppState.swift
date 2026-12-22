@@ -199,6 +199,8 @@ final class AppState: ObservableObject {
          ghostty: Ghostty.App?,
          showLaunchOverlay: Bool,
          restore: SessionStore.Window? = nil) {
+        self.sessionID = restore?.sessionID.flatMap(UUID.init(uuidString:)) ?? UUID()
+        self.sessionLabel = restore?.label
         self.prefs = prefs
         self.ghostty = ghostty
         // Drop a saved theme whose file is gone (renamed/removed
@@ -778,6 +780,24 @@ final class AppState: ObservableObject {
     // MARK: Close / quit prompt
 
     /// The confirmation shown before a window closes or the app quits.
+    /// The session this window shows; permanent, and the server's key for it.
+    let sessionID: UUID
+    /// The name the user gave it.
+    @Published var sessionLabel: String? {
+        didSet { CxServer.layoutChanged() }
+    }
+
+    /// What becomes of this window's shells as it closes.
+    enum CloseOutcome {
+        /// They run on; the session waits in the palette.
+        case detach
+        /// They are ended.
+        case end
+        /// The last one exited, so there is nothing to keep or end.
+        case exited
+    }
+    var closeOutcome = CloseOutcome.detach
+
     struct ClosePrompt: Equatable, Identifiable {
         enum Kind { case window, quit }
         let id = UUID()
@@ -787,8 +807,8 @@ final class AppState: ObservableObject {
     }
 
     @Published var closePrompt: ClosePrompt?
-    /// The prompt's "restore next launch" switch; seeded from the standing
-    /// preference when the prompt opens.
+    /// The prompt's switch: keep the shells when a window closes, restore at
+    /// the next launch when quitting.
     @Published var closePromptRestore = false
     /// Receives the answer: confirmed, and whether to keep the session.
     private var closePromptAnswer: ((Bool, Bool) -> Void)?
@@ -964,7 +984,9 @@ final class AppState: ObservableObject {
         }
     }
 
-    func closeTab(_ tab: Tab) {
+    /// `exited`: the shell in it ended by itself or was taken over by another
+    /// client, so it is not this app's to end.
+    func closeTab(_ tab: Tab, exited: Bool = false) {
         guard let idx = tabs.firstIndex(where: { $0.id == tab.id }) else { return }
         // Draining the last tab closes the window. Route through the
         // window's close path (performClose → windowShouldClose) so its
@@ -972,7 +994,13 @@ final class AppState: ObservableObject {
         // not leave a half-emptied window. The willClose handler frees
         // this window's surfaces once the close actually commits.
         if tabs.count == 1 {
-            ownWindow?.performClose(nil)
+            if exited {
+                closeOutcome = .exited
+                ownWindow?.close()
+            } else {
+                closeOutcome = .end
+                ownWindow?.performClose(nil)
+            }
             return
         }
         // Free EVERY libghostty surface in this tab's pane tree NOW.
@@ -987,8 +1015,9 @@ final class AppState: ObservableObject {
         // calling it again is a safe no-op.
         for pane in tab.paneTree.root.leaves() {
             pane.controller?.forceFreeSurface()
-            CxServer.kill(pane.id)
+            if !exited { CxServer.kill(pane.id) }
         }
+        CxServer.layoutChanged()
         withAnimation(Theme.Spring.crisp) {
             tabs.remove(at: idx)
             if selectedID == tab.id {
@@ -1223,6 +1252,35 @@ final class AppState: ObservableObject {
         focusActiveSurface()
     }
 
+    struct SessionRename: Equatable, Identifiable {
+        let id: String
+        let label: String?
+        /// What it is called without a label.
+        let title: String
+    }
+
+    /// Session rename overlay target: this window's, or a detached one.
+    @Published var renameSession: SessionRename?
+
+    func beginRenameSession(_ target: SessionRename? = nil) {
+        renameSession = target ?? SessionRename(id: sessionID.uuidString, label: sessionLabel,
+                                                title: selectedTab?.title ?? "Session")
+        NSApp.keyWindow?.makeFirstResponder(nil)
+    }
+
+    func commitRenameSession(_ name: String) {
+        if let target = renameSession {
+            let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+            (NSApp.delegate as? AppDelegate)?.labelSession(target.id, trimmed.isEmpty ? nil : trimmed)
+        }
+        cancelRenameSession()
+    }
+
+    func cancelRenameSession() {
+        withAnimation(Theme.Spring.snappy) { renameSession = nil }
+        focusActiveSurface()
+    }
+
     func beginRename(_ tab: Tab) {
         renameTarget = tab
         // Drop the terminal's first responder so the overlay's
@@ -1277,14 +1335,14 @@ final class AppState: ObservableObject {
     /// by libghostty's close_surface_cb (shell exits via `exit`).
     /// Cascades to closing the tab if no panes remain; cascades to
     /// terminating the app if no tabs remain.
-    func closePane(tab: Tab, paneID: UUID) {
+    func closePane(tab: Tab, paneID: UUID, exited: Bool = false) {
         let stillAlive = tab.paneTree.closePane(id: paneID)
         if stillAlive {
-            CxServer.kill(paneID)
+            if exited { CxServer.layoutChanged() } else { CxServer.kill(paneID) }
             // The tab's dot and app-wide presence drop the closed pane's agent.
             tab.recomputeAgentPhase()
         } else {
-            closeTab(tab)
+            closeTab(tab, exited: exited)
         }
         focusActiveSurface()
     }
@@ -1328,7 +1386,7 @@ final class AppState: ObservableObject {
         // stray focus retry yanks first responder back to the terminal
         // and typing lands there instead of the overlay's TextField.
         if paletteOpen || settingsOpen || searchOpen || setupWizardVisible
-           || renameTarget != nil || renameGroupID != nil {
+           || renameTarget != nil || renameGroupID != nil || renameSession != nil {
             return
         }
         guard let tab = selectedTab,

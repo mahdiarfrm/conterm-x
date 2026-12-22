@@ -67,6 +67,7 @@ struct AppView: View {
                 agentCenterOverlay.windowBound().id("overlay.agentCenter").zIndex(14)
                 renameOverlay.windowBound().id("overlay.rename").zIndex(12)
                 groupRenameOverlay.windowBound().id("overlay.groupRename").zIndex(13)
+                sessionRenameOverlay.windowBound().id("overlay.sessionRename").zIndex(13)
                 paletteOverlay.windowBound().id("overlay.palette").zIndex(20)
                 settingsOverlay.windowBound().id("overlay.settings").zIndex(21)
                 launchOverlay.windowBound().id("overlay.launch").zIndex(30)
@@ -552,6 +553,16 @@ struct AppView: View {
                            onDismiss: { state.cancelRenameGroup() }) { gid in
             GroupRenameOverlay(groupID: gid)
                 .id(gid)
+        }
+    }
+
+    private var sessionRenameOverlay: some View {
+        DropPanelPresenter(item: state.renameSession,
+                           insets: EdgeInsets(top: 90, leading: 0, bottom: 0, trailing: 0),
+                           dim: RenameOverlay.dim,
+                           onDismiss: { state.cancelRenameSession() }) { target in
+            SessionRenameOverlay(target: target)
+                .id(target.id)
         }
     }
 

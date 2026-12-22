@@ -13,6 +13,7 @@ usage: cx <command>
 
   attach <pane> [--existing]   attach this terminal, starting a shell if needed
   ls [--json]                  list running panes
+  sessions [--json]            list sessions, open and detached
   read <pane>                  print a pane's screen and history
   send <pane> <text>           type text into a pane
   kill <pane>                  end a pane's shell
@@ -136,6 +137,20 @@ do {
         } else {
             for p in panes {
                 print("\(p.id)  \(p.attached ? "attached" : "detached")  \(p.size.cols)x\(p.size.rows)  pid \(p.pid)  \(p.title ?? p.cwd ?? "")")
+            }
+        }
+    case "sessions":
+        let r = try request(.init(op: .sessions))
+        if !r.ok { fail(r.error ?? "refused") }
+        let all = r.sessions ?? []
+        if args.contains("--json") {
+            let e = JSONEncoder()
+            e.outputFormatting = [.prettyPrinted, .sortedKeys]
+            e.dateEncodingStrategy = .iso8601
+            print(String(decoding: try e.encode(all), as: UTF8.self))
+        } else {
+            for s in all {
+                print("\(s.id)  \(s.open ? "open" : "detached")  tabs \(s.tabs)  running \(s.live ?? 0)/\(s.panes.count)  \(s.name)")
             }
         }
     case "read", "kill", "send":

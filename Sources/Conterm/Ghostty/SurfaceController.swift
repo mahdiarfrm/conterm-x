@@ -695,6 +695,7 @@ extension Ghostty {
         /// `ghostty_action_s`, whose `const char*`s would be dangling
         /// by then.
         enum DecodedAction: Sendable {
+            case childExited
             case render
             case pwd(String)
             case title(String)
@@ -787,6 +788,18 @@ extension Ghostty {
             case .startSearch(let needle):
                 onStartSearch?(needle)
 
+            case .childExited:
+
+                // Ghostty holds a surface open after a command of its
+
+                // own choosing exits; here that command stands in for
+
+                // the shell, so the pane goes with it. If it was the
+
+                // server that went, the pane stays to show the error.
+
+                if CxServer.toolPath != nil, CxServer.panes() != nil { requestedClose() }
+
             case .endSearch:
                 onEndSearch?()
 
@@ -821,6 +834,7 @@ extension Ghostty {
 
         /// Called from close_surface_cb after the shell exits.
         func requestedClose() {
+            guard !processExited else { return }
             processExited = true
             onClose?()
         }

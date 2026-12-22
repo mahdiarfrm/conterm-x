@@ -95,6 +95,10 @@ enum MainMenu {
         menu.addItem(item("Close Tab/Pane",
                           action: #selector(AppDelegate.closeActive(_:)),
                           key: "w", target: delegate))
+        menu.addItem(item("Rename Session…",
+                          action: #selector(AppDelegate.renameSession(_:)), target: delegate))
+        menu.addItem(item("Detach Session",
+                          action: #selector(AppDelegate.detachSession(_:)), target: delegate))
         menu.addItem(item("Close Window",
                           action: #selector(AppDelegate.closeWindow(_:)),
                           key: "w", modifiers: [.command, .shift], target: delegate))
@@ -238,7 +242,7 @@ enum MainMenu {
         menu.addItem(item("Tab Groups…",
                           action: #selector(AppDelegate.showTabGroups(_:)), target: delegate))
         menu.addItem(.separator())
-        menu.addItem(item("Jump to Pane…",
+        menu.addItem(item("Sessions…",
                           action: #selector(AppDelegate.jumpToPane(_:)), target: delegate))
         menu.addItem(item("Next Blocked Agent",
                           action: #selector(AppDelegate.nextBlockedAgent(_:)), target: delegate))

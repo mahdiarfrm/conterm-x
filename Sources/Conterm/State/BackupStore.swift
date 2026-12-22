@@ -45,7 +45,10 @@ enum BackupStore {
         }
         var contents: [String: String] = [:]
         for f in files {
-            if let s = try? String(contentsOfFile: f.abs, encoding: .utf8) {
+            // The open windows are with the session server, not in the file.
+            if f.rel == "conterm/sessions.json", let s = SessionStore.openWindowsJSON() {
+                contents[f.rel] = s
+            } else if let s = try? String(contentsOfFile: f.abs, encoding: .utf8) {
                 contents[f.rel] = s
             }
         }

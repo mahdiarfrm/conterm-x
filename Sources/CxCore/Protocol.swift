@@ -42,7 +42,7 @@ public enum Cx {
     }
 
     public struct Request: Codable, Sendable {
-        public enum Op: String, Codable, Sendable { case attach, list, kill, send, read, ping }
+        public enum Op: String, Codable, Sendable { case attach, list, kill, send, read, ping, sessions, session, put, end }
         public var v = Cx.protocolVersion
         public var op: Op
         public var id: String?
@@ -53,6 +53,12 @@ public enum Cx {
         /// Attach only if the pane is already running.
         public var existingOnly: Bool?
         public var text: String?
+        /// The record `put` stores.
+        public var session: SessionInfo?
+        /// `end`: shells to end besides those on record.
+        public var panes: [String]?
+        /// `end`: forget the session only if none of its shells is running.
+        public var onlyIfDead: Bool?
         public init(op: Op, id: String? = nil) { self.op = op; self.id = id }
     }
 
@@ -71,12 +77,41 @@ public enum Cx {
         }
     }
 
+    /// Tabs and panes that belong together: one window's worth.
+    public struct SessionInfo: Codable, Sendable, Identifiable, Equatable {
+        public var id: String
+        /// The name the user gave it, if any.
+        public var label: String?
+        /// What to call it otherwise.
+        public var title: String
+        public var cwd: String?
+        public var tabs: Int
+        public var panes: [String]
+        /// Shown in a window, or was when the app last went away; such a
+        /// session reopens with the app. False once detached.
+        public var open: Bool
+        public var updated: Date
+        /// The app's own description of tabs, splits and history.
+        public var layout: Data?
+        /// Filled in by the server when it answers.
+        public var live: Int?
+        public var attached: Int?
+        public init(id: String, label: String?, title: String, cwd: String?, tabs: Int,
+                    panes: [String], open: Bool, updated: Date = Date(), layout: Data? = nil) {
+            self.id = id; self.label = label; self.title = title; self.cwd = cwd
+            self.tabs = tabs; self.panes = panes; self.open = open
+            self.updated = updated; self.layout = layout
+        }
+        public var name: String { label ?? title }
+    }
+
     public struct Reply: Codable, Sendable {
         public var v = Cx.protocolVersion
         public var ok: Bool
         public var error: String?
         public var created: Bool?
         public var panes: [PaneInfo]?
+        public var sessions: [SessionInfo]?
         public var text: String?
         public var serverPID: Int32?
         public init(ok: Bool, error: String? = nil) { self.ok = ok; self.error = error }

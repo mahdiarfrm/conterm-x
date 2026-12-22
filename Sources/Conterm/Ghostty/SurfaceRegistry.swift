@@ -113,6 +113,8 @@ extension Ghostty {
                 let f = action.action.command_finished
                 decoded = .commandFinished(exitCode: Int(f.exit_code),
                                            durationNs: f.duration)
+            case GHOSTTY_ACTION_SHOW_CHILD_EXITED:
+                decoded = .childExited
             case GHOSTTY_ACTION_SEARCH_TOTAL:
                 // -1 encodes "no active search" (Zig side sends ?usize).
                 let t = action.action.search_total.total

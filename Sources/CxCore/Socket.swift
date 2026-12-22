@@ -42,8 +42,8 @@ public enum CxSocket {
     }
 
     /// Connect, starting `cxd` first when nothing is listening.
-    public static func connectOrStart(server: String) throws -> Int32 {
-        if let fd = try connect() { return fd }
+    public static func connectOrStart(server: String, path: String = path) throws -> Int32 {
+        if let fd = try connect(path) { return fd }
         let dir = (path as NSString).deletingLastPathComponent
         try FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true,
                                                 attributes: [.posixPermissions: 0o700])
@@ -56,7 +56,7 @@ public enum CxSocket {
         }
         guard rc == 0 else { throw Failure("cannot start \(server): \(String(cString: strerror(rc)))") }
         for _ in 0..<300 {
-            if let fd = try connect() { return fd }
+            if let fd = try connect(path) { return fd }
             usleep(10_000)
         }
         throw Failure("cxd did not start; see \(dir)/cxd.log")

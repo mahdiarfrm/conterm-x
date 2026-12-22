@@ -363,7 +363,7 @@ extension CommandPalette {
                     run: { state.openCurrentDir(in: .vscode) }),
             Command(id: "sessions", icon: "rectangle.3.group",
                     title: "Sessions",
-                    subtitle: "Jump to any pane in any window",
+                    subtitle: "Jump to an open pane, or reopen a detached session",
                     shortcut: "",
                     run: {
                         withAnimation(Theme.Spring.soft) {
@@ -458,6 +458,14 @@ extension CommandPalette {
             Command(id: "close_tab", icon: "xmark.square",
                     title: "Close Tab or Pane", shortcut: "⌘W",
                     run: { state.closeActivePaneOrTab() }),
+            Command(id: "detach_session", icon: "rectangle.badge.minus",
+                    title: "Detach Session",
+                    subtitle: "Close this window and leave its shells running",
+                    shortcut: "",
+                    run: { (NSApp.delegate as? AppDelegate)?.detachSession(nil) }),
+            Command(id: "rename_session", icon: "character.cursor.ibeam",
+                    title: "Rename Session", shortcut: "",
+                    run: { state.beginRenameSession() }),
             Command(id: "rename_tab", icon: "pencil",
                     title: "Rename Tab", shortcut: "",
                     run: {
@@ -535,6 +543,8 @@ extension CommandPalette {
         ("briefing",         "While You Were Away",         "sun.horizon"),
         ("new_tab",          "New Tab",                     "plus.square.on.square"),
         ("close_tab",        "Close Tab or Pane",           "xmark.square"),
+        ("detach_session",   "Detach Session",              "rectangle.badge.minus"),
+        ("rename_session",   "Rename Session",              "character.cursor.ibeam"),
         ("rename_tab",       "Rename Tab",                  "pencil"),
         ("split_v",          "Split Right",                 "rectangle.split.2x1"),
         ("split_h",          "Split Down",                  "rectangle.split.1x2"),

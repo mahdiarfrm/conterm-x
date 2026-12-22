@@ -8,17 +8,26 @@ import Testing
     final class Harness {
         let dir: URL
         let socket: String
-        let process = Process()
+        private(set) var process = Process()
         static let bin = ProcessInfo.processInfo.environment["CX_TEST_BIN"]
             ?? URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
                 .deletingLastPathComponent().appendingPathComponent(".build/debug").path
 
-        init(idle: String = "60") throws {
+        init(idle: String = "60", finish: String = "0.1") throws {
             dir = URL(fileURLWithPath: "/tmp/cxt-\(UUID().uuidString.prefix(8))")
             try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
             socket = dir.path + "/s"
+            try start(idle: idle, finish: finish)
+        }
+        /// Ends the server as a restart of the Mac would and brings up another.
+        func restart() throws {
+            process.terminate(); process.waitUntilExit()
+            process = Process()
+            try start(idle: "60", finish: "0.1")
+        }
+        private func start(idle: String, finish: String) throws {
             process.executableURL = URL(fileURLWithPath: Self.bin + "/cxd")
-            process.environment = ["CX_SOCKET": socket, "CX_IDLE_EXIT": idle, "PATH": "/usr/bin:/bin"]
+            process.environment = ["CX_SOCKET": socket, "CX_IDLE_EXIT": idle, "CX_FINISH_DELAY": finish, "PATH": "/usr/bin:/bin"]
             process.standardError = FileHandle.nullDevice
             try process.run()
             try wait("server up") { (try? CxSocket.connect(self.socket)).flatMap { $0 }.map { close($0); return true } ?? false }
@@ -229,5 +238,76 @@ import Testing
         let reply = try h.call(r)
         #expect(!reply.ok && reply.error?.contains("99") == true)
         #expect(try h.call(.init(op: .ping)).serverPID == h.process.processIdentifier)
+    }
+
+    // MARK: Sessions
+
+    private func session(_ panes: [String], open: Bool, id: String = UUID().uuidString) -> Cx.SessionInfo {
+        .init(id: id, label: nil, title: "work", cwd: "/tmp", tabs: 1, panes: panes, open: open,
+              layout: Data("layout".utf8))
+    }
+    private func put(_ h: Harness, _ s: Cx.SessionInfo) throws -> Cx.Reply {
+        var r = Cx.Request(op: .put); r.session = s
+        return try h.call(r)
+    }
+    private func list(_ h: Harness) throws -> [Cx.SessionInfo] { try h.call(.init(op: .sessions)).sessions ?? [] }
+
+    @Test func sessionsAreListedWithTheirShells() throws {
+        let h = try Harness()
+        let a = try h.attach("p1")
+        do { _ = try h.attach("p2") }
+        let s = session(["p1", "p2", "gone"], open: false)
+        #expect(try put(h, s).ok)
+        try h.wait("detach") { try list(h).first?.attached == 1 }
+        let got = try #require(try list(h).first)
+        #expect(got.live == 2 && got.layout == nil && got.name == "work")
+        #expect(try h.call(.init(op: .session, id: s.id)).sessions?.first?.layout == s.layout)
+        #expect(try !h.call(.init(op: .session, id: UUID().uuidString)).ok)
+        _ = a
+    }
+
+    @Test func sessionsSurviveTheServer() throws {
+        let h = try Harness()
+        let s = session(["p"], open: true)
+        #expect(try put(h, s).ok)
+        let file = h.dir.path + "/s-sessions/\(s.id).json"
+        let mode = try FileManager.default.attributesOfItem(atPath: file)[.posixPermissions] as? Int
+        #expect(mode == 0o600)
+        try h.restart()
+        #expect(try list(h).map(\.id) == [s.id])
+        #expect(try list(h).first?.live == 0)
+    }
+
+    @Test func endingASessionEndsItsShells() throws {
+        let h = try Harness()
+        for p in ["a", "b", "other"] { _ = try h.attach(p) }
+        let s = session(["a"], open: true)
+        #expect(try put(h, s).ok)
+        var soft = Cx.Request(op: .end, id: s.id); soft.onlyIfDead = true
+        #expect(try h.call(soft).ok)
+        #expect(try list(h).count == 1)
+        var end = Cx.Request(op: .end, id: s.id); end.panes = ["b"]
+        #expect(try h.call(end).ok)
+        try h.wait("both gone") { try h.call(.init(op: .list)).panes?.map(\.id) == ["other"] }
+        #expect(try list(h).isEmpty)
+    }
+
+    @Test func detachedSessionEndsWithItsLastShell() throws {
+        let h = try Harness()
+        for p in ["d1", "d2", "o1"] { _ = try h.attach(p) }
+        let gone = session(["d1", "d2"], open: false), kept = session(["o1"], open: true)
+        #expect(try put(h, gone).ok && put(h, kept).ok)
+        try h.send("d1", "exit\n"); try h.send("o1", "exit\n")
+        try h.wait("two exits") { try h.call(.init(op: .list)).panes?.count == 1 }
+        usleep(300_000)
+        #expect(try list(h).count == 2)
+        try h.send("d2", "exit\n")
+        try h.wait("dropped") { try list(h).map(\.id) == [kept.id] }
+    }
+
+    @Test func sessionIDsCannotNameOtherFiles() throws {
+        let h = try Harness()
+        #expect(try !put(h, session([], open: true, id: "../../escape")).ok)
+        #expect(try list(h).isEmpty)
     }
 }

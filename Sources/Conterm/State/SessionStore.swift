@@ -1,12 +1,13 @@
 import AppKit
+import CxCore
 import Foundation
 
-/// Window/tab restoration. Snapshots every window (frame, tabs, pane
-/// splits, each pane's cwd and recent scrollback or Claude session) on
-/// quit, on a window close, and once a minute while windows are open;
-/// rehydrates on next launch when `prefs.rememberWindowState` is true.
-/// Stored as JSON at ~/.config/conterm-x/sessions.json so it's both
-/// human-inspectable and trivially nukable.
+/// Window/tab restoration. Each window is a session: its frame, tabs, splits
+/// and each pane's cwd and recent scrollback or Claude session, recorded with
+/// `cxd` when panes open or close, once a minute, and when the window closes
+/// or the app quits. The open ones reopen at launch when
+/// `prefs.rememberWindowState` is true. Without a server the same snapshot
+/// goes to ~/.config/conterm-x/sessions.json.
 @MainActor
 enum SessionStore {
     /// Test seam: when set, all IO happens at this path instead of the
@@ -42,6 +43,10 @@ enum SessionStore {
         var themeFollowsSystem: Bool? = nil
         var lightThemeID: String? = nil
         var darkThemeID: String? = nil
+        /// The session this window shows, permanent across launches.
+        var sessionID: String? = nil
+        /// The name the user gave the session.
+        var label: String? = nil
     }
 
     struct Tab: Codable {
@@ -113,53 +118,118 @@ enum SessionStore {
         }
     }
 
-    static func save(windows: [WindowController]) {
+    /// Records each window as a session with the server. `open` sessions come
+    /// back with the app; the others wait in the palette. Falls back to the
+    /// file when there is no server to tell.
+    static func save(windows: [WindowController], open: Bool = true) {
+        // A second copy of the app keeps its windows' records apart by ID, but
+        // must not have them reopened by the first.
+        let open = open && InstanceState.ownsSession
+        if CxServer.toolPath != nil {
+            // Every window is tried, whatever became of the one before it.
+            let failed = windows.filter { !put($0, open: open) }
+            if failed.isEmpty {
+                if InstanceState.ownsSession, FileManager.default.fileExists(atPath: path) { clear() }
+                return
+            }
+        }
         // A second instance restoring these windows would be surprising;
         // a second instance *overwriting* them is the bug. Only the lock
         // holder writes.
-        guard InstanceState.ownsSession else { return }
-        var snap = Snapshot(windows: [], stateHome: InstanceState.home)
-        for wc in windows {
-            // (No `isVisible` guard — by the time AppKit dispatches
-            // willClose / willTerminate, our windows may be flagged
-            // not-visible even though their state is still meaningful.
-            // The earlier guard was silently dropping every window
-            // and leaving sessions.json frozen at an old snapshot.)
-            let tabs: [Tab] = wc.state.tabs.map { tab in
-                let leaves = tab.paneTree.root.leaves()
-                let activeIdx = leaves.firstIndex(where: {
-                    $0.id == tab.paneTree.activePaneID
-                })
-                return Tab(title: tab.title,
-                    customTitle: tab.customTitle,
-                    cwd: tab.paneTree.activePane?.cwd,
-                    indexLabel: tab.indexLabel,
-                    tree: tab.paneTree.root.toSnapshot(),
-                    groupID: tab.groupID?.uuidString,
-                    activePaneIndex: activeIdx)
-            }
-            let selected: Int = {
-                if let id = wc.state.selectedID,
-                   let i = wc.state.tabs.firstIndex(where: { $0.id == id }) {
-                    return i
-                }
-                return 0
-            }()
-            snap.windows.append(Window(
-                frame: NSStringFromRect(wc.window.frame),
-                tabs: tabs,
-                selectedIndex: selected,
-                themeID: wc.state.windowThemeID,
-                themeFollowsSystem: wc.state.windowThemeFollowsSystem,
-                lightThemeID: wc.state.windowLightThemeID,
-                darkThemeID: wc.state.windowDarkThemeID
-            ))
-        }
+        guard open else { return }
         // Skip if there's nothing to remember (don't clobber a previous
         // snapshot with an empty one when the user closes everything and
         // just quits).
-        guard !snap.windows.isEmpty else { return }
-        write(snap)
+        guard !windows.isEmpty else { return }
+        write(Snapshot(windows: windows.map(window), stateHome: InstanceState.home))
+    }
+
+    /// The last record sent per session, so an unchanged window costs no
+    /// write. The date is left out: it alone would make every record new.
+    private static var lastPut: [String: Cx.SessionInfo] = [:]
+
+    private static func put(_ wc: WindowController, open: Bool) -> Bool {
+        let enc = JSONEncoder()
+        enc.outputFormatting = .sortedKeys
+        guard let layout = try? enc.encode(window(wc)) else { return false }
+        let state = wc.state
+        let tab = state.selectedTab ?? state.tabs.first
+        var info = Cx.SessionInfo(
+            id: state.sessionID.uuidString, label: state.sessionLabel,
+            title: tab?.title ?? "Session", cwd: tab?.paneTree.activePane?.cwd, tabs: state.tabs.count,
+            panes: state.tabs.flatMap { $0.paneTree.root.leaves() }.map(\.id.uuidString),
+            open: open, updated: .distantPast, layout: layout)
+        if lastPut[info.id] == info { return true }
+        let sent = info
+        info.updated = Date()
+        guard CxServer.put(info) else { lastPut[info.id] = nil; return false }
+        lastPut[info.id] = sent
+        return true
+    }
+
+    /// A record changed or removed by other means must be sent again.
+    static func forgetSent(_ id: String) { lastPut[id] = nil }
+
+    /// The windows to open at launch: the server's open sessions, then any
+    /// the file holds that the server doesn't know.
+    static func loadWindows() -> [Window] {
+        guard InstanceState.ownsSession else { return [] }
+        guard CxServer.start(), let known = CxServer.sessions() else { return load()?.windows ?? [] }
+        let open = known.filter(\.open).reversed().compactMap { CxServer.session($0.id).flatMap(window) }
+        let ids = Set(known.map(\.id))
+        return open + (load()?.windows ?? []).filter { $0.sessionID.map { !ids.contains($0) } ?? true }
+    }
+
+    /// The open windows as the file would hold them, for a backup.
+    static func openWindowsJSON() -> String? {
+        guard let windows = (NSApp?.delegate as? AppDelegate)?.windows, !windows.isEmpty else { return nil }
+        let snap = Snapshot(windows: windows.map(window), stateHome: InstanceState.home)
+        return (try? JSONEncoder().encode(snap)).map { String(decoding: $0, as: UTF8.self) }
+    }
+
+    /// A stored session as a window to open.
+    static func window(from info: Cx.SessionInfo) -> Window? {
+        guard let data = info.layout, var w = try? JSONDecoder().decode(Window.self, from: data) else { return nil }
+        w.sessionID = info.id
+        w.label = info.label
+        return w
+    }
+
+    /// A window for a shell that no session accounts for.
+    static func window(forLooseShell info: Cx.SessionInfo) -> Window {
+        let tree = PaneTreeSnapshot.leaf(cwd: info.cwd, scrollback: nil, agentSession: nil, paneID: info.panes.first)
+        return Window(frame: "", tabs: [Tab(title: info.title, customTitle: false, cwd: info.cwd,
+                                            indexLabel: "Terminal 1", tree: tree)], selectedIndex: 0)
+    }
+
+    private static func window(_ wc: WindowController) -> Window {
+        // (No `isVisible` guard — by the time AppKit dispatches willClose /
+        // willTerminate, our windows may be flagged not-visible even though
+        // their state is still meaningful.)
+        let tabs: [Tab] = wc.state.tabs.map { tab in
+            let leaves = tab.paneTree.root.leaves()
+            let activeIdx = leaves.firstIndex(where: {
+                $0.id == tab.paneTree.activePaneID
+            })
+            return Tab(title: tab.title,
+                customTitle: tab.customTitle,
+                cwd: tab.paneTree.activePane?.cwd,
+                indexLabel: tab.indexLabel,
+                tree: tab.paneTree.root.toSnapshot(),
+                groupID: tab.groupID?.uuidString,
+                activePaneIndex: activeIdx)
+        }
+        return Window(
+            frame: NSStringFromRect(wc.window.frame),
+            tabs: tabs,
+            selectedIndex: wc.state.tabs.firstIndex { $0.id == wc.state.selectedID } ?? 0,
+            themeID: wc.state.windowThemeID,
+            themeFollowsSystem: wc.state.windowThemeFollowsSystem,
+            lightThemeID: wc.state.windowLightThemeID,
+            darkThemeID: wc.state.windowDarkThemeID,
+            sessionID: wc.state.sessionID.uuidString,
+            label: wc.state.sessionLabel
+        )
     }
 
     /// Encode + atomically write a snapshot. The IO half of `save`,

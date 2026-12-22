@@ -71,6 +71,21 @@ final class Client {
                 p.attach(self, size: size)
             } catch { reply(.init(ok: false, error: "\(error)")) }
             return
+        case .sessions: ok.sessions = server.sessions.list(live: server.panes)
+        case .session:
+            guard let s = r.id.flatMap({ server.sessions.get($0, live: server.panes) }) else {
+                return reply(.init(ok: false, error: "no such session: \(r.id ?? "")"))
+            }
+            ok.sessions = [s]
+        case .put:
+            guard let s = r.session else { return reply(.init(ok: false, error: "put needs a session")) }
+            do { try server.sessions.put(s) } catch { return reply(.init(ok: false, error: "\(error)")) }
+        case .end:
+            guard let id = r.id else { return reply(.init(ok: false, error: "end needs a session id")) }
+            let s = server.sessions.get(id, live: server.panes)
+            if r.onlyIfDead == true, (s?.live ?? 0) > 0 { break }
+            for p in Set((s?.panes ?? []) + (r.panes ?? [])) { server.panes[p]?.kill() }
+            server.sessions.remove(id)
         case .kill, .send, .read:
             guard let p = r.id.flatMap({ server.panes[$0] }) else {
                 return reply(.init(ok: false, error: "no such pane: \(r.id ?? "")"))

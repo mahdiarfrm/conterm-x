@@ -45,6 +45,7 @@ struct CommandPalette: View {
     /// that mode opens; the run itself surveys again.
     @State var cachedRunAllTargets: [RunAllTerminals.Target] = []
     @ObservedObject var favorites = FavoritesStore.shared
+    @ObservedObject var detached = DetachedSessions.shared
 
     @EnvironmentObject var tabGroups: TabGroupStore
     /// Shared by every row so the selection glides (see `paletteRow`).
@@ -254,7 +255,7 @@ struct CommandPalette: View {
         let count: Int
         switch state.paletteMode {
         case .commands:  count = filteredCommands.count
-        case .sessions:  count = filteredSessions.count
+        case .sessions:  count = filteredSessions.count + filteredDetached.count
         case .agents:    count = filteredAgents.count
         case .shellHistory: count = filteredShellHistory.count
         case .sshHosts:     count = filteredSSHRows.count

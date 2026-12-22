@@ -89,7 +89,7 @@ final class WindowController {
         } else if prefs.rememberWindowState {
             // No per-session snapshot to honor — fall back to AppKit's
             // single-slot autosave. Multi-window sessions are now
-            // remembered via SessionStore (sessions.json) instead.
+            // remembered via SessionStore instead.
             win.setFrameAutosaveName("Conterm.Window")
         } else {
             win.center()

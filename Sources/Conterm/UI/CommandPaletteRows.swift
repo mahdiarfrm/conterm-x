@@ -605,7 +605,7 @@ struct SessionRowView: View {
             // split, so it's clear these rows are individual panes
             // inside a tab — grouping still operates on the whole tab.
             HStack(spacing: 4) {
-                chip("W\(row.windowIndex)")
+                chip(row.session ?? "W\(row.windowIndex)")
                 chip("T\(row.tabIndex)")
                 chip(row.paneCount > 1
                      ? "⌥\(row.paneIndex)·\(row.paneCount)"
@@ -694,7 +694,7 @@ struct PaletteAgentRow: View {
             phaseBadge(status.phase, accent: accent)
 
             HStack(spacing: 4) {
-                chip("W\(row.windowIndex)")
+                chip(row.session ?? "W\(row.windowIndex)")
                 chip("T\(row.tabIndex)")
                 chip(row.paneCount > 1
                      ? "⌥\(row.paneIndex)·\(row.paneCount)"

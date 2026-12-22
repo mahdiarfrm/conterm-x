@@ -1,4 +1,5 @@
 import AppKit
+import CxCore
 import GhosttyKit
 import SwiftUI
 
@@ -27,9 +28,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
     private(set) var notifications: NotificationStore!
     private(set) var tabGroups: TabGroupStore!
     private(set) var windows: [WindowController] = []
-    /// Set by windowShouldClose when its dialog already wrote the session for
-    /// the close in progress, so the willClose autosave skips it once.
-    private var suppressAutoSaveOnce = false
     private var eventMonitor: Any?
     private var titleBarClickMonitor: Any?
     private var scrollMonitor: Any?
@@ -123,8 +121,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         // "remember windows" + we have a snapshot on disk). Falls
         // through to a single fresh window when nothing's saved or
         // the file is empty.
-        if prefs.rememberWindowState, let snap = SessionStore.load() {
-            for (i, entry) in snap.windows.enumerated() {
+        if prefs.rememberWindowState {
+            for (i, entry) in SessionStore.loadWindows().enumerated() {
                 openNewWindow(
                     showLaunchOverlay: i == 0 && prefs.shouldShowLaunchOverlay,
                     restore: entry
@@ -149,25 +147,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         // surface captured — from outside without driving the UI. A value
         // is a surface name, optionally `name:argument`:
         //   settings[:section]  palette  briefing  agents  activity
-        //   history  review
+        //   history  review  sessions  rename-session
+        // or a session step: window  tab  split  session[:<id>]  label:<name>  detach
+        //   close-window  close-pane  quit
+        // Several, separated by commas, run 1.5 s apart.
         // CONTERM_OPEN_DELAY overrides the wait (seconds, default 6).
         let env = ProcessInfo.processInfo.environment
         if let request = env["CONTERM_OPEN_ON_LAUNCH"] {
             let delay = env["CONTERM_OPEN_DELAY"].flatMap(Double.init) ?? 6
-            let parts = request.split(separator: ":", maxSplits: 1).map(String.init)
-            let name = parts.first?.lowercased() ?? ""
-            let arg = parts.count > 1 ? parts[1] : nil
-            DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
-                guard let state = self?.state else { return }
-                switch name {
-                case "settings":  state.openSettings(section: arg)
-                case "briefing":  state.openBriefing()
-                case "palette":   state.paletteOpen = true
-                case "agents":    state.openAgentCenter(tab: .live)
-                case "activity":  state.openAgentCenter(tab: .activity)
-                case "history":   state.openAgentToolsForActivePane()
-                case "review":    state.openWorktreeReviewForActivePane()
-                default: break
+            for (i, step) in request.split(separator: ",").enumerated() {
+                let parts = step.split(separator: ":", maxSplits: 1).map(String.init)
+                let arg = parts.count > 1 ? parts[1] : nil
+                DispatchQueue.main.asyncAfter(deadline: .now() + delay + Double(i) * 1.5) { [weak self] in
+                    self?.openForInspection(parts[0].lowercased(), arg)
                 }
             }
         }
@@ -200,6 +192,40 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         // the Settings toggle applies without a relaunch.
         UpdateChecker.shared.beginPeriodicChecks { [weak prefs] in
             prefs?.autoCheckUpdates ?? false
+        }
+    }
+
+    /// One step of CONTERM_OPEN_ON_LAUNCH.
+    private func openForInspection(_ name: String, _ arg: String?) {
+        guard let wc = windows.last else { return }
+        let state = wc.state
+        switch name {
+        case "settings":  state.openSettings(section: arg)
+        case "briefing":  state.openBriefing()
+        case "palette":   state.paletteOpen = true
+        case "agents":    state.openAgentCenter(tab: .live)
+        case "activity":  state.openAgentCenter(tab: .activity)
+        case "history":   state.openAgentToolsForActivePane()
+        case "review":    state.openWorktreeReviewForActivePane()
+        case "sessions":
+            state.paletteOpen = true
+            state.paletteMode = .sessions
+        case "rename-session": state.beginRenameSession()
+        case "window":    openNewWindow()
+        case "tab":       state.addTab()
+        case "split":     state.splitSelected(direction: .horizontal)
+        case "session":
+            DetachedSessions.shared.refresh()
+            let rows = DetachedSessions.shared.rows
+            if let s = arg == nil ? rows.first : rows.first(where: { $0.id == arg }) { openSession(s) }
+        case "label":     labelSession(state.sessionID.uuidString, arg)
+        case "detach":
+            state.closeOutcome = .detach
+            wc.window.close()
+        case "close-window": wc.window.performClose(nil)
+        case "close-pane": state.closeActivePaneOrTab()
+        case "quit":      NSApp.terminate(nil)
+        default: break
         }
     }
 
@@ -248,9 +274,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
                 // every close path — red button, ⌘⇧W, and the performClose
                 // that drains the last tab.
                 if let wc = self.windows.first(where: { $0.window === closing }) {
-                    // The layout keeps only the windows that remain, so this
-                    // one's shells would run on with nothing leading to them.
-                    if self.windows.count > 1 { self.endShells(of: wc) }
+                    // Before its surfaces go: the record holds their history.
+                    self.settleSession(of: wc)
                     // An alert asked here is answered as cancelled, so
                     // whatever awaits it doesn't wait on a window that's gone.
                     wc.state.answerDropAlert()
@@ -272,16 +297,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
                     $0.isVisible && $0 !== closing
                 }.count
                 clog("conterm: window#\(closing.windowNumber) closing — ours \(beforeOurs)→\(afterOurs), nsapp-visible-after=\(nsappVisible)")
-                // Re-snapshot the post-close state so sessions.json tracks
-                // "what's currently open" through manual closes too — unless
-                // the close-confirm dialog already wrote the session for this
-                // close (then honor that choice, including "don't save").
-                if self.suppressAutoSaveOnce {
-                    self.suppressAutoSaveOnce = false
-                } else if self.prefs?.rememberWindowState == true,
-                          !self.windows.isEmpty {
-                    SessionStore.save(windows: self.windows)
-                }
             }
         }
         return wc
@@ -903,14 +918,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         }
     }
 
-    /// Per-window close guard. Closing a window ends every tab, pane, and
-    /// running command in it, so confirm first (gated on the same
-    /// "Confirm before quit" preference). Returning false cancels; true
-    /// closes only THIS window — the app keeps running if others remain.
+    /// Per-window close guard, asked under the same "Confirm before quit"
+    /// preference. Returning false cancels; true closes only THIS window.
     func windowShouldClose(_ sender: NSWindow) -> Bool {
         guard let wc = windows.first(where: { $0.window === sender }) else { return true }
         guard prefs?.confirmBeforeQuit == true else { return true }
 
+        // ⌘W on the last pane asks to end it; every other way of closing a
+        // window leaves its shells running unless told otherwise.
+        let keepDefault = wc.state.closeOutcome != .end
         let paneCount = wc.state.tabs.reduce(0) { $0 + $1.paneTree.root.leaves().count }
         let agents = wc.state.tabs
             .flatMap { $0.paneTree.root.leaves() }
@@ -919,22 +935,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         let message: String
         if let agent = agents.first {
             message = agents.count == 1
-                ? "\(agent.agent.tool.displayName) is running here and will be ended."
-                : "\(agents.count) running agents in this window will be ended."
+                ? "\(agent.agent.tool.displayName) is running here."
+                : "\(agents.count) agents are running in this window."
         } else {
             message = paneCount > 1
-                ? "Its \(paneCount) panes and any running commands will be closed."
-                : "Any running commands in this window will be ended."
+                ? "It has \(paneCount) panes."
+                : "It has one shell."
         }
-        let restoreDefault = prefs?.rememberWindowState == true
+        let detaches = CxServer.toolPath != nil
+        let restoreDefault = detaches ? keepDefault : prefs?.rememberWindowState == true
 
         // A window that can't show the in-window prompt asks with the
         // system alert.
         guard sender.isVisible, !sender.isMiniaturized else {
-            guard let restore = Self.runCloseAlert(title: "Close this window?", message: message,
-                                                   confirm: "Close", restore: restoreDefault)
-            else { return false }
-            persistCloseChoice(closing: sender, restore: restore)
+            guard let keep = Self.runCloseAlert(
+                title: "Close this window?", message: message, confirm: "Close",
+                option: detaches ? "Keep its shells running" : nil, restore: restoreDefault)
+            else { wc.state.closeOutcome = .detach; return false }
+            wc.state.closeOutcome = keep ? .detach : .end
             return true
         }
 
@@ -942,34 +960,86 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         // `close()` does not come back through `windowShouldClose`.
         guard wc.state.closePrompt == nil else { return false }
         wc.state.askBeforeClosing(.window, message: message, restore: restoreDefault) {
-            [weak self, weak sender] confirmed, restore in
-            guard confirmed, let self, let sender else { return }
-            self.persistCloseChoice(closing: sender, restore: restore)
+            [weak wc, weak sender] confirmed, keep in
+            guard let wc, let sender else { return }
+            wc.state.closeOutcome = confirmed && !keep ? .end : .detach
+            guard confirmed else { return }
             // Let the prompt's drop collapse before the window goes.
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.22) { sender.close() }
         }
         return false
     }
 
-    private func endShells(of wc: WindowController) {
-        for tab in wc.state.tabs { for pane in tab.paneTree.root.leaves() { CxServer.kill(pane.id) } }
+    /// Close a window and leave its shells running, without asking: nothing
+    /// is lost by it.
+    @objc func detachSession(_ sender: Any?) {
+        guard let wc = windows.first(where: { $0.window === NSApp.keyWindow }) else { return }
+        wc.state.closeOutcome = .detach
+        wc.window.close()
     }
 
-    /// Persist a window close's session choice. willClose would otherwise
-    /// re-save the remaining windows; suppress it once so the choice (incl.
-    /// "don't save") stands. Closing the last window includes itself so its
-    /// tabs/panes/scrollback survive; closing one of several saves the
-    /// siblings that remain.
-    private func persistCloseChoice(closing sender: NSWindow, restore: Bool) {
-        let isLast = windows.count == 1
-        if restore {
-            let toSave = isLast ? windows : windows.filter { $0.window !== sender }
-            SessionStore.save(windows: toSave)
-        } else if isLast {
-            SessionStore.clear()
-            windows.forEach(endShells)
+    @objc func renameSession(_ sender: Any?) { state.beginRenameSession() }
+
+    /// Show a session: its window if it has one, else a new window attached
+    /// to its shells.
+    func openSession(_ info: Cx.SessionInfo) {
+        if let wc = windows.first(where: { $0.state.sessionID.uuidString == info.id }) {
+            wc.window.makeKeyAndOrderFront(nil)
+            return
         }
-        suppressAutoSaveOnce = true
+        let stored = CxServer.session(info.id)
+        guard let window = stored.flatMap(SessionStore.window(from:))
+                ?? (stored == nil && info.panes == [info.id] ? SessionStore.window(forLooseShell: info) : nil)
+        else {
+            DropAlert(topic: "Sessions", title: "Can't open this session",
+                      message: "Its record is gone or can't be read.", tone: .bad).ask()
+            return
+        }
+        openNewWindow(restore: window)
+        CxServer.layoutChanged()
+    }
+
+    func labelSession(_ id: String, _ label: String?) {
+        if let wc = windows.first(where: { $0.state.sessionID.uuidString == id }) {
+            wc.state.sessionLabel = label
+        } else if var s = CxServer.session(id) {
+            s.label = label
+            _ = CxServer.put(s)
+            SessionStore.forgetSent(id)
+        }
+        DetachedSessions.shared.refresh()
+    }
+
+    private func endShells(of wc: WindowController) {
+        let id = wc.state.sessionID.uuidString
+        CxServer.end(id, panes: wc.state.tabs.flatMap { $0.paneTree.root.leaves() }.map(\.id.uuidString))
+        SessionStore.forgetSent(id)
+    }
+
+    /// Record or end the session of a window that is closing. The last
+    /// window's counts as open, so it is there again at the next launch.
+    private func settleSession(of wc: WindowController) {
+        // A quit has decided already, for every window.
+        guard !sessionDecisionMade else { return }
+        let others = windows.filter { $0 !== wc }
+        let remember = prefs?.rememberWindowState == true
+        guard CxServer.toolPath != nil else {
+            // Without a server the file lists the windows that remain, or the
+            // last one as it closes.
+            if !others.isEmpty { if remember { SessionStore.save(windows: others) } }
+            else if wc.state.closeOutcome == .detach { if remember { SessionStore.save(windows: [wc]) } }
+            else { SessionStore.clear() }
+            return
+        }
+        switch wc.state.closeOutcome {
+        case .detach:
+            SessionStore.save(windows: [wc], open: others.isEmpty && remember)
+            DetachedSessions.shared.noteReleased(wc.state.sessionID.uuidString)
+        case .end: endShells(of: wc)
+        case .exited:
+            CxServer.forgetIfDead(wc.state.sessionID.uuidString)
+            SessionStore.forgetSent(wc.state.sessionID.uuidString)
+        }
     }
 
     /// The window on screen that holds an in-window question: the key one,
@@ -993,16 +1063,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
     /// can host the in-window prompt. Returns the restore choice, or nil on
     /// cancel.
     private static func runCloseAlert(title: String, message: String,
-                                      confirm: String, restore: Bool) -> Bool? {
+                                      confirm: String, option: String? = nil,
+                                      restore: Bool) -> Bool? {
         let alert = NSAlert()
         alert.messageText = title
         alert.informativeText = message
         alert.alertStyle = .warning
         // Only the copy holding the session lock saves one; a second copy
         // says so instead of offering a choice that does nothing.
-        let save = NSButton(checkboxWithTitle: "Restore tabs & panes on next launch",
+        let save = NSButton(checkboxWithTitle: option ?? "Restore tabs & panes on next launch",
                             target: nil, action: nil)
-        if InstanceState.ownsSession {
+        let offers = option != nil || InstanceState.ownsSession
+        if offers {
             save.state = restore ? .on : .off
             alert.accessoryView = save
         } else {
@@ -1011,7 +1083,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         alert.addButton(withTitle: confirm)    // .alertFirstButtonReturn
         alert.addButton(withTitle: "Cancel")   // .alertSecondButtonReturn
         guard alert.runModal() == .alertFirstButtonReturn else { return nil }
-        return InstanceState.ownsSession && save.state == .on
+        return offers && save.state == .on
     }
 
     /// Why a second running copy of Conterm neither restores nor saves tabs.
@@ -1055,9 +1127,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
     private func autosaveSession() {
         // Stand down once a quit or a closing window has decided what the
         // file holds, including "don't save".
-        guard prefs?.rememberWindowState == true, !sessionDecisionMade,
-              !suppressAutoSaveOnce, !windows.isEmpty else { return }
-        SessionStore.save(windows: windows)
+        guard !sessionDecisionMade, !windows.isEmpty else { return }
+        saveAll()
+    }
+
+    /// Without "remember windows" the sessions are still recorded, as
+    /// detached: their shells run on, and something has to lead back to them.
+    private func saveAll() {
+        let remember = prefs?.rememberWindowState == true
+        guard remember || CxServer.toolPath != nil else { return }
+        SessionStore.save(windows: windows, open: remember)
     }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
@@ -1080,9 +1159,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         // No confirmation → preserve the prior behaviour (save iff the
         // remember-state preference is on) and quit immediately.
         guard prefs?.confirmBeforeQuit == true else {
-            if prefs?.rememberWindowState == true {
-                SessionStore.save(windows: windows)
-            }
+            saveAll()
             sessionDecisionMade = true
             return .terminateNow
         }
@@ -1141,8 +1218,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         // bypassed (e.g. uncaught signal). Skip if we already made the
         // save/discard decision above, so a "don't restore" choice
         // isn't undone here.
-        guard !sessionDecisionMade,
-              prefs?.rememberWindowState == true else { return }
-        SessionStore.save(windows: windows)
+        guard !sessionDecisionMade, !windows.isEmpty else { return }
+        saveAll()
     }
 }

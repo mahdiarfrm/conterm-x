@@ -20,6 +20,7 @@ extension CommandPalette {
         let remoteHost: String? // non-nil when SSH'd
         let isActive: Bool      // currently active in its window
         let isCurrent: Bool     // current pane in current window
+        let session: String?    // the name the user gave its session
         let groupID: UUID?      // tab group membership, nil = ungrouped
         weak var window: NSWindow?
         weak var pane: Pane?
@@ -50,6 +51,7 @@ extension CommandPalette {
                         remoteHost: pane.remoteHost,
                         isActive: isActive,
                         isCurrent: isCurrent,
+                        session: wc.state.sessionLabel,
                         groupID: tab.groupID,
                         window: wc.window,
                         pane: pane,
@@ -90,6 +92,7 @@ extension CommandPalette {
         return all.filter { row in
             row.tabLabel.lowercased().contains(q) ||
             row.dirLabel.lowercased().contains(q) ||
+            (row.session?.lowercased().contains(q) ?? false) ||
             (row.remoteHost?.lowercased().contains(q) ?? false)
         }
     }
@@ -134,7 +137,8 @@ extension CommandPalette {
                         }
                         .contextMenu { sessionGroupMenu(for: row) }
                     }
-                    if rows.isEmpty {
+                    detachedSection(offset: rows.count)
+                    if rows.isEmpty && filteredDetached.isEmpty {
                         Text(query.isEmpty
                              ? "No open panes."
                              : "Nothing matches “\(query)”.")
@@ -151,6 +155,7 @@ extension CommandPalette {
                     proxy.scrollTo("ses-\(i)", anchor: .center)
                 }
             }
+            .onAppear { detached.refresh() }
         }
     }
 
@@ -433,10 +438,12 @@ extension CommandPalette {
 
     func jumpToFocusedSession() {
         let rows = filteredSessions
-        guard !rows.isEmpty else { return }
-        var i = state.paletteFocusedIndex % rows.count
-        if i < 0 { i += rows.count }
-        jump(to: rows[i])
+        let away = filteredDetached
+        let count = rows.count + away.count
+        guard count > 0 else { return }
+        var i = state.paletteFocusedIndex % count
+        if i < 0 { i += count }
+        if i < rows.count { jump(to: rows[i]) } else { open(away[i - rows.count]) }
     }
 
     func jump(to row: SessionRow) {

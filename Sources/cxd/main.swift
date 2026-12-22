@@ -4,6 +4,7 @@ import Foundation
 
 final class Server {
     private(set) var panes: [String: Pane] = [:]
+    let sessions = Sessions()
     private var clients: [ObjectIdentifier: Client] = [:]
     private var acceptor: DispatchSourceRead?
     private var idle: DispatchWorkItem?
@@ -11,9 +12,20 @@ final class Server {
     /// starts its own newer one.
     private let idleExit = Double(ProcessInfo.processInfo.environment["CX_IDLE_EXIT"] ?? "") ?? 60
 
+    private let finishDelay = Double(ProcessInfo.processInfo.environment["CX_FINISH_DELAY"] ?? "") ?? 5
+
     func open(id: String, size: Cx.Size, cwd: String?, env: [String: String]) throws -> Pane {
         let p = try Pane(id: id, size: size, cwd: cwd, env: env)
-        p.onExit = { [weak self] p in self?.panes[p.id] = nil; self?.checkIdle() }
+        p.onExit = { [weak self] p in
+            guard let self else { return }
+            self.panes[p.id] = nil
+            self.checkIdle()
+            // At a restart every shell ends moments before the server does.
+            // The wait keeps that from looking like the user finishing.
+            DispatchQueue.main.asyncAfter(deadline: .now() + self.finishDelay) {
+                self.sessions.dropFinished(after: p.id, live: self.panes)
+            }
+        }
         panes[id] = p
         log("open \(id) pid \(p.pid)")
         return p
@@ -44,6 +56,7 @@ final class Server {
         // leaves the file behind, never the lock.
         let lock = Darwin.open(path + ".lock", O_CREAT | O_RDWR | O_CLOEXEC, 0o600)
         guard lock >= 0, flock(lock, LOCK_EX | LOCK_NB) == 0 else { log("already running"); exit(0) }
+        sessions.load()
         unlink(path)
         let fd = socket(AF_UNIX, SOCK_STREAM, 0)
         _ = fcntl(fd, F_SETFD, FD_CLOEXEC)

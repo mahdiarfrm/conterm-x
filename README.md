@@ -12,6 +12,8 @@ extras removed and a session server added.
 - **Shells live in a server.** Each pane's shell belongs to `cxd`, a small
   background process. Quit or crash the app and the shells keep running; open
   it again and every pane comes back as it was, scrollback included.
+- **Windows are sessions.** Close one and its shells keep running; reopen it,
+  tabs and splits included, from **Sessions** in `⌘K`. Sessions can be named.
 - **`cx` on the command line.** List, start, attach to and end those shells
   from any terminal.
 - **Less in the app.** No Orbit, routines, widgets, host, Kubernetes,
@@ -22,7 +24,9 @@ Kept from Conterm: splits, tabs on top or in a sidebar, tab groups, themes,
 find, the `⌘K` palette, SSH hosts, and status for Claude Code, Codex and
 opencode.
 
-Closing a pane or a tab ends its shell. Quitting leaves shells running.
+Closing a pane or a tab ends its shell. Closing a window or quitting leaves
+shells running, unless you turn that off when asked. `⌘W` on a window's last
+pane counts as closing the pane.
 Shells do not survive a restart of the Mac yet.
 
 ## Build
