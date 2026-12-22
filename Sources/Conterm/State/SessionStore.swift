@@ -47,6 +47,8 @@ enum SessionStore {
         var sessionID: String? = nil
         /// The name the user gave the session.
         var label: String? = nil
+        /// The machine its shells are on, when not this one.
+        var host: String? = nil
     }
 
     struct Tab: Codable {
@@ -172,9 +174,20 @@ enum SessionStore {
             title: tab?.title ?? "Session", cwd: tab?.paneTree.activePane?.cwd, tabs: state.tabs.count,
             panes: state.tabs.flatMap { $0.paneTree.root.leaves() }.map(\.id.uuidString),
             open: open, updated: .distantPast, layout: layout)
+        info.host = state.host
         if lastPut[info.id] == info { return true }
         let sent = info
         info.updated = Date()
+        if let host = state.host {
+            RemoteHosts.shared.put(info, on: host)
+            // The session is kept over there. A note of it here only serves to
+            // bring its window back.
+            if !open {
+                CxServer.end(info.id)
+                lastPut[info.id] = sent
+                return true
+            }
+        }
         guard CxServer.put(info) else { lastPut[info.id] = nil; return false }
         lastPut[info.id] = sent
         return true
@@ -202,6 +215,7 @@ enum SessionStore {
 
     /// A stored session as a window to open.
     static func window(from info: Cx.SessionInfo) -> Window? {
+        guard info.host.map(CxRemote.isValid) ?? true else { return nil }
         var w: Window
         if let data = info.layout {
             guard let stored = try? JSONDecoder().decode(Window.self, from: data) else { return nil }
@@ -214,6 +228,8 @@ enum SessionStore {
         guard !w.tabs.isEmpty else { return nil }
         w.sessionID = info.id
         w.label = info.label
+        // Not what the layout says: that was written by whichever machine showed it.
+        w.host = info.host
         return w
     }
 
@@ -234,7 +250,14 @@ enum SessionStore {
     static func window(forLooseShell info: Cx.SessionInfo) -> Window {
         let tree = PaneTreeSnapshot.leaf(cwd: info.cwd, scrollback: nil, agentSession: nil, paneID: info.panes.first)
         return Window(frame: "", tabs: [Tab(title: info.title, customTitle: false, cwd: info.cwd,
-                                            indexLabel: "Terminal 1", tree: tree)], selectedIndex: 0)
+                                            indexLabel: "Terminal 1", tree: tree)], selectedIndex: 0, host: info.host)
+    }
+
+    /// A window with one new shell on another machine, in the home folder there.
+    static func window(newOn host: String) -> Window {
+        let tree = PaneTreeSnapshot.leaf(cwd: nil, scrollback: nil, agentSession: nil)
+        return Window(frame: "", tabs: [Tab(title: "Terminal 1", customTitle: false, cwd: nil,
+                                            indexLabel: "Terminal 1", tree: tree)], selectedIndex: 0, host: host)
     }
 
     private static func window(_ wc: WindowController) -> Window {
@@ -250,7 +273,7 @@ enum SessionStore {
                 customTitle: tab.customTitle,
                 cwd: tab.paneTree.activePane?.cwd,
                 indexLabel: tab.indexLabel,
-                tree: tab.paneTree.root.toSnapshot(),
+                tree: tab.paneTree.root.toSnapshot(scrollback: wc.state.host == nil),
                 groupID: tab.groupID?.uuidString,
                 activePaneIndex: activeIdx)
         }
@@ -263,7 +286,8 @@ enum SessionStore {
             lightThemeID: wc.state.windowLightThemeID,
             darkThemeID: wc.state.windowDarkThemeID,
             sessionID: wc.state.sessionID.uuidString,
-            label: wc.state.sessionLabel
+            label: wc.state.sessionLabel,
+            host: wc.state.host
         )
     }
 

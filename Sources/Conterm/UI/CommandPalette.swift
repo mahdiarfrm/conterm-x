@@ -161,7 +161,7 @@ struct CommandPalette: View {
         case .shellHistory:
             barBubble("Fuzzy-search your shell history…", "clock.arrow.circlepath")
         case .sshHosts:
-            barBubble("Filter SSH hosts…", "network")
+            barBubble(state.pickingSessionHost ? "Start a session on…" : "Filter SSH hosts…", "network")
         case .clipboard:
             barBubble("Search recent copies…", "doc.on.clipboard")
         case .favorites:

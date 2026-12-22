@@ -149,6 +149,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         //   settings[:section]  palette  briefing  agents  activity
         //   history  review  sessions  rename-session
         // or a session step: window  tab  split  session[:<id>]  label:<name>  detach
+        //   new-on:<host>  pick-host
         //   close-window  close-pane  quit
         // Several, separated by commas, run 1.5 s apart.
         // CONTERM_OPEN_DELAY overrides the wait (seconds, default 6).
@@ -218,6 +219,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
             DetachedSessions.shared.refresh()
             let rows = DetachedSessions.shared.rows
             if let s = arg == nil ? rows.first : rows.first(where: { $0.id == arg }) { openSession(s) }
+        case "new-on":    arg.map(openNewSession(on:))
+        case "pick-host":
+            state.paletteOpen = true
+            state.paletteMode = .sshHosts
+            state.pickingSessionHost = true
         case "label":     labelSession(state.sessionID.uuidString, arg)
         case "detach":
             state.closeOutcome = .detach
@@ -251,6 +257,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
             restore: restore
         )
         windows.append(wc)
+        watchRemoteHosts()
         // Per-window close confirmation routes through windowShouldClose
         // (red button, ⌘⇧W, and the performClose that drains the last pane).
         wc.window.delegate = self
@@ -286,6 +293,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
                     }
                 }
                 self.windows.removeAll { $0.window === closing }
+                self.watchRemoteHosts()
                 // Agent presence is counted across `windows`, so it is
                 // recounted once this one is out.
                 AgentCenter.shared.noteAgentActivity()
@@ -983,6 +991,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
     /// Show a session: its window if it has one, else a new window attached
     /// to its shells.
     func openSession(_ info: Cx.SessionInfo) {
+        if let host = info.host { return openRemoteSession(info.id, on: host) }
         if let wc = windows.first(where: { $0.state.sessionID.uuidString == info.id }) {
             wc.window.makeKeyAndOrderFront(nil)
             return
@@ -1004,12 +1013,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
     /// Agents in sessions no window shows, to tell a change from a repeat.
     private var hiddenAgents: [String: Cx.Agent.Phase] = [:]
 
-    private func handle(_ e: Cx.Event) {
-        let wc = windows.first { $0.state.sessionID.uuidString == e.session }
+    /// `host`: the machine it happened on, when not this one.
+    func handle(_ e: Cx.Event, from host: String? = nil) {
+        let wc = windows.first { $0.state.sessionID.uuidString == e.session && $0.state.host == host }
         switch e.event {
         case .placed:
             if let p = e.placement { wc?.state.adopt(p) }
         case .show, .focus:
+            // Another machine's are for the app over there.
+            guard host == nil else { return }
+            if let there = e.host {
+                if InstanceState.ownsSession || windows.contains(where: { $0.state.host == there }) {
+                    openRemoteSession(e.session, pane: e.pane, on: there, activate: true)
+                }
+                return
+            }
             // With two copies running, the one showing it answers, else the
             // one that keeps the session.
             guard let id = e.session, wc != nil || InstanceState.ownsSession,
@@ -1021,13 +1039,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
             }
         case .renamed:
             if let wc, wc.state.sessionLabel != e.label { wc.state.sessionLabel = e.label }
-        case .agent: agentReported(e)
+        case .agent: agentReported(e, from: host)
         case .exited: e.pane.map { hiddenAgents[$0] = nil }
         case .opened, .command: break
         }
     }
 
-    private func agentReported(_ e: Cx.Event) {
+    private func agentReported(_ e: Cx.Event, from host: String?) {
         guard let id = e.pane else { return }
         let shown = windows.lazy.flatMap(\.state.tabs).flatMap { $0.paneTree.root.leaves() }
             .first { $0.id.uuidString == id }
@@ -1049,7 +1067,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         guard InstanceState.ownsSession, let agent = e.agent, let session = e.session,
               agent.phase != before, let notifications else { return }
         let tool = AgentTool(rawValue: agent.tool) ?? .generic
-        let name = CxServer.session(session)?.name ?? "a detached session"
+        let name = host.map { h in
+            RemoteHosts.shared.hosts[h]?.sessions.first { $0.id == session }.map { "\($0.name) on \(h)" } ?? "a session on \(h)"
+        } ?? CxServer.session(session)?.name ?? "a detached session"
         if agent.phase == .attention {
             notifications.post(tool: tool, title: "\(tool.displayName) needs you", message: "Waiting in \(name)")
         } else if agent.phase == .ready, before == .working {
@@ -1060,6 +1080,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
     func labelSession(_ id: String, _ label: String?) {
         if let wc = windows.first(where: { $0.state.sessionID.uuidString == id }) {
             wc.state.sessionLabel = label
+        } else if let host = DetachedSessions.shared.rows.first(where: { $0.id == id })?.host {
+            RemoteHosts.shared.rename(id, label, on: host)
         } else if var s = CxServer.session(id) {
             s.label = label
             _ = CxServer.put(s)
@@ -1070,7 +1092,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
 
     private func endShells(of wc: WindowController) {
         let id = wc.state.sessionID.uuidString
-        CxServer.end(id, panes: wc.state.tabs.flatMap { $0.paneTree.root.leaves() }.map(\.id.uuidString))
+        let panes = wc.state.tabs.flatMap { $0.paneTree.root.leaves() }.map(\.id.uuidString)
+        if let host = wc.state.host { RemoteHosts.shared.end(id, panes: panes, on: host) }
+        CxServer.end(id, panes: panes)
         SessionStore.forgetSent(id)
     }
 
@@ -1095,6 +1119,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
             DetachedSessions.shared.noteReleased(wc.state.sessionID.uuidString)
         case .end: endShells(of: wc)
         case .exited:
+            if let host = wc.state.host { RemoteHosts.shared.forgetIfDead(wc.state.sessionID.uuidString, on: host) }
             CxServer.forgetIfDead(wc.state.sessionID.uuidString)
             SessionStore.forgetSent(wc.state.sessionID.uuidString)
         }
@@ -1181,6 +1206,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         sessionAutosave = timer
         ServerEvents.shared.onEvent = { [weak self] in self?.handle($0) }
         ServerEvents.shared.start()
+        startRemoteHosts()
         CxServer.saveLayout = { [weak self] in self?.autosaveSession() }
     }
 
@@ -1276,6 +1302,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
     }
 
     func applicationWillTerminate(_ notification: Notification) {
+        defer { RemoteHosts.shared.handOver() }
         // Best-effort second save in case applicationShouldTerminate was
         // bypassed (e.g. uncaught signal). Skip if we already made the
         // save/discard decision above, so a "don't restore" choice

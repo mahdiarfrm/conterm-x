@@ -25,6 +25,14 @@ func makePaneSurface(pane: Pane,
     controller.paneID = pane.id
     controller.fontSize = fontSize
     pane.controller = controller
+    if let host = state.host {
+        controller.host = host
+        pane.remoteHost = host
+        pane.remoteDial = SSHDial(host: host)
+        // Until it reports one, a new pane has this Mac's home folder.
+        pane.cwd = pane.startingDir
+        pane.cwdIsRemote = pane.cwd != nil
+    }
     CxServer.layoutChanged()
 
     let owningTab = state.tabs.first { tab in
@@ -34,9 +42,10 @@ func makePaneSurface(pane: Pane,
     // Capture restore intent before starting, then clear it so a later
     // re-mount of this pane never replays it.
     // A shell the server still holds needs no restoring: attaching brings
-    // back the screen and whatever is running in it.
+    // back the screen and whatever is running in it. Another machine's server
+    // sees to its own.
     let restoring = pane.pendingAgentResume != nil || pane.pendingScrollback != nil
-    let live = restoring && CxServer.isLive(pane.id)
+    let live = state.host != nil || restoring && CxServer.isLive(pane.id)
     let resumeSession = live ? nil : pane.pendingAgentResume
     let scrollback = live ? nil : pane.pendingScrollback
     pane.pendingAgentResume = nil
@@ -46,6 +55,7 @@ func makePaneSurface(pane: Pane,
     controller.restoreEnvironment = handoff?.environment
     let pendingRestore = handoff.map { PendingRestore(handoff: $0, controller: controller) }
 
+    let isLocal = state.host == nil
     controller.onPwdChange = { [weak pane, weak owningTab] newPwd in
         DispatchQueue.main.async {
             let decoded = decodePwd(newPwd)
@@ -57,7 +67,7 @@ func makePaneSurface(pane: Pane,
                 }
             }
             if let host = decoded.host?.lowercased() {
-                if localHostnames.contains(host) {
+                if isLocal, localHostnames.contains(host) {
                     if pane?.remoteHost != nil { pane?.remoteHost = nil }
                     pane?.remoteDial = nil
                     pane?.cwdIsRemote = false
@@ -87,7 +97,7 @@ func makePaneSurface(pane: Pane,
                 // shell last reported.
                 pane?.cwdIsRemote = false
             } else if let candidate = extractCwdFromTitle(newTitle) {
-                if isLocalPromptTitle(newTitle), pane?.remoteHost != nil {
+                if isLocal, isLocalPromptTitle(newTitle), pane?.remoteHost != nil {
                     pane?.remoteHost = nil
                     pane?.remoteDial = nil
                 }

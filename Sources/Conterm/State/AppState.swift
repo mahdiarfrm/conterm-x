@@ -12,7 +12,9 @@ final class AppState: ObservableObject {
     @Published var selectedID: UUID? {
         didSet { syncSurfaceOcclusion() }
     }
-    @Published var paletteOpen: Bool = false
+    @Published var paletteOpen: Bool = false {
+        didSet { if !paletteOpen { pickingSessionHost = false } }
+    }
     @Published var settingsOpen: Bool = false
     /// Section the Settings panel should open to (a `SettingsPanel.Section`
     /// rawValue), set by the command palette's settings search.
@@ -141,7 +143,12 @@ final class AppState: ObservableObject {
         case runAll                // type one command into every terminal at a prompt
 
     }
-    @Published var paletteMode: PaletteMode = .commands
+    @Published var paletteMode: PaletteMode = .commands {
+        didSet { if paletteMode != .sshHosts { pickingSessionHost = false } }
+    }
+    /// The SSH hosts list is up to choose where a new session goes, rather
+    /// than to connect in a tab.
+    @Published var pickingSessionHost = false
 
     let ghostty: Ghostty.App?
     let prefs: Preferences
@@ -202,6 +209,7 @@ final class AppState: ObservableObject {
          restore: SessionStore.Window? = nil) {
         self.sessionID = restore?.sessionID.flatMap(UUID.init(uuidString:)) ?? UUID()
         self.sessionLabel = restore?.label
+        self.host = restore?.host
         self.prefs = prefs
         self.ghostty = ghostty
         // Drop a saved theme whose file is gone (renamed/removed
@@ -780,6 +788,8 @@ final class AppState: ObservableObject {
     /// The confirmation shown before a window closes or the app quits.
     /// The session this window shows; permanent, and the server's key for it.
     let sessionID: UUID
+    /// The machine every shell in this window is on, when not this one.
+    let host: String?
     /// The name the user gave it.
     @Published var sessionLabel: String? {
         didSet { CxServer.layoutChanged() }
@@ -1013,7 +1023,7 @@ final class AppState: ObservableObject {
         // calling it again is a safe no-op.
         for pane in tab.paneTree.root.leaves() {
             pane.controller?.forceFreeSurface()
-            if !exited { CxServer.kill(pane.id) }
+            if !exited { endShell(pane.id) }
         }
         CxServer.layoutChanged()
         withAnimation(Theme.Spring.crisp) {
@@ -1190,9 +1200,9 @@ final class AppState: ObservableObject {
     enum OpenTarget { case finder, cursor, vscode }
 
     /// Open the active pane's directory in Finder or an editor. Beeps when
-    /// the pane has no directory.
+    /// the pane has no directory on this machine.
     func openCurrentDir(in target: OpenTarget) {
-        guard let cwd = selectedTab?.paneTree.activePane?.cwd, !cwd.isEmpty else {
+        guard host == nil, let cwd = selectedTab?.paneTree.activePane?.cwd, !cwd.isEmpty else {
             NSSound.beep()
             return
         }
@@ -1367,13 +1377,19 @@ final class AppState: ObservableObject {
     func closePane(tab: Tab, paneID: UUID, exited: Bool = false) {
         let stillAlive = tab.paneTree.closePane(id: paneID)
         if stillAlive {
-            if exited { CxServer.layoutChanged() } else { CxServer.kill(paneID) }
+            if exited { CxServer.layoutChanged() } else { endShell(paneID) }
             // The tab's dot and app-wide presence drop the closed pane's agent.
             tab.recomputeAgentPhase()
         } else {
             closeTab(tab, exited: exited)
         }
         focusActiveSurface()
+    }
+
+    private func endShell(_ pane: UUID) {
+        guard let host else { return CxServer.kill(pane) }
+        RemoteHosts.shared.kill(pane, on: host)
+        CxServer.layoutChanged()
     }
 
     /// Walks down to the active tab → active pane → SurfaceView and

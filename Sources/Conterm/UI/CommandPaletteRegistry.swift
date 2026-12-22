@@ -379,6 +379,16 @@ extension CommandPalette {
                             state.paletteMode = .sshHosts
                         }
                     }),
+            Command(id: "new_remote_session", icon: "macwindow.badge.plus",
+                    title: "New Session on Host…",
+                    subtitle: "Open a window whose shells run on another machine",
+                    shortcut: "",
+                    run: {
+                        withAnimation(Theme.Spring.soft) {
+                            state.paletteMode = .sshHosts
+                            state.pickingSessionHost = true
+                        }
+                    }),
             Command(id: "run_all", icon: "rectangle.split.3x3",
                     title: "Run in All Terminals",
                     subtitle: "Type one command into every terminal at a prompt",
@@ -531,6 +541,7 @@ extension CommandPalette {
         ("open_vscode",      "Open in VS Code",             "chevron.left.forwardslash.chevron.right"),
         ("sessions",         "Sessions",                    "rectangle.3.group"),
         ("ssh_hosts",        "SSH",                         "network"),
+        ("new_remote_session", "New Session on Host…",      "macwindow.badge.plus"),
         ("run_all",          "Run in All Terminals",        "rectangle.split.3x3"),
         ("favorites",        "Favorites",                   "star"),
         ("tab_groups",       "Tab Groups",                  "square.stack.3d.up"),
@@ -559,7 +570,7 @@ extension CommandPalette {
         // palette; omni rows whose run manages palette state itself
         // (ssh/history close it via runInNewTab/runHistory) must not be double-toggled.
         let staysOpen = ["sessions", "agents",
-                         "shell_history", "ssh_hosts", "tab_groups",
+                         "shell_history", "ssh_hosts", "new_remote_session", "tab_groups",
                          "clipboard_history", "favorites", "run_all"]
         let managesPalette = command.id.hasPrefix("ssh.")
             || command.id.hasPrefix("hist.")
