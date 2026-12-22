@@ -70,7 +70,10 @@ let package = Package(
         ),
         .testTarget(
             name: "CxTests",
-            dependencies: ["CxCore", "CxSys", "cx", "cxd"],
+            // It runs cx and cxd but must not link them: some toolchains put
+            // every test in one binary, where cxd's terminal and the app's
+            // would collide.
+            dependencies: ["CxCore", "CxSys"],
             path: "Tests/CxTests"
         ),
         .testTarget(
