@@ -45,3 +45,4 @@ GhosttyVTLib.xcframework/
 
 # Downloads and libraries of scripts/build-linux.sh.
 .build-linux/
+/.build-tailnet/

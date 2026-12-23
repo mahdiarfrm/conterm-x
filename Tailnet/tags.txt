@@ -1,0 +1,26 @@
+# Parts of Tailscale left out of the build, for size, and logtail so that no
+# log can be sent anywhere. Tailnet lock stays: it is part of who is trusted.
+ts_omit_logtail
+ts_omit_netlog
+ts_omit_aws
+ts_omit_kube
+ts_omit_bird
+ts_omit_ssh
+ts_omit_taildrop
+ts_omit_drive
+ts_omit_webclient
+ts_omit_systray
+ts_omit_synology
+ts_omit_tap
+ts_omit_tpm
+ts_omit_capture
+ts_omit_clientupdate
+ts_omit_completion
+ts_omit_relayserver
+ts_omit_wakeonlan
+ts_omit_desktop_sessions
+ts_omit_appconnectors
+ts_omit_doctor
+ts_omit_posture
+ts_omit_flashappliance
+ts_omit_qrcodes
