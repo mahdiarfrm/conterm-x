@@ -9,6 +9,7 @@ final class Server {
     let saved = SavedPanes()
     private var clients: [ObjectIdentifier: Client] = [:]
     let tailnet = Tailnet()
+    let pairing = Pairing()
     let started = Date()
     /// Copies and forwarded connections under way.
     private(set) var streams = 0
@@ -32,7 +33,7 @@ final class Server {
     private var outdated: Bool { let now = Self.stamp(program); return !now.isEmpty && now != programWas }
     /// Told to be there at all times: open to the tailnet, or started at
     /// login. The built-in Tailscale carries connections of other programs.
-    private var stays: Bool { tailnet.isOn || tailnet.node.wanted || CxService.isInstalled }
+    private var stays: Bool { tailnet.isOn || tailnet.node.wanted || pairing.isOn || CxService.isInstalled }
 
     func info() -> Cx.ServerInfo {
         .init(pid: getpid(), started: started, program: program, outdated: outdated, stays: stays, panes: panes.count,
@@ -200,6 +201,9 @@ final class Server {
         _ = programWas
         tailnet.onClient = { [weak self] in self?.adopt($0, who: $1) }
         tailnet.load()
+        pairing.onClient = { [weak self] in self?.adopt($0, who: $1) }
+        pairing.onIdle = { [weak self] in self?.checkIdle() }
+        pairing.load()
         unlink(path)
         let fd = cx_socket()
         let old = umask(0o177)

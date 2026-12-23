@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Builds Conterm X's own Tailscale node with a Go of its own, so nothing has
-# to be installed. Usage: build-tailnet.sh <target>…
+# to be installed. Usage: build-tailnet.sh <target>…, or test
 set -euo pipefail
 cd "$(dirname "$0")/.."
 ROOT="$PWD"; OUT="$ROOT/.build-tailnet"; V=1.27.5
@@ -35,6 +35,7 @@ for t in "$@"; do
         ios-arm64) lib ios iphoneos arm64-apple-ios26.0 ios ;;
         ios-sim-arm64) lib ios iphonesimulator arm64-apple-ios26.0-simulator ios ;;
         catalyst-arm64) S="$(xcrun --sdk macosx --show-sdk-path)"; lib darwin macosx arm64-apple-ios26.0-macabi "" "-iframework $S/System/iOSSupport/System/Library/Frameworks" ;;
+        test) "$GO" test -race ./pair; continue ;;
         *) echo "no such target: $t" >&2; exit 2 ;;
     esac
     echo "$t: $(du -h "$D"/*cx*tailnet* | awk '{print $1}' | head -1)"

@@ -4,10 +4,7 @@ package main
 import "C"
 
 import (
-	"net"
-	"os"
 	"sync"
-	"syscall"
 
 	"app.conterm-x/tailnet/core"
 )
@@ -44,24 +41,12 @@ func cxnet_connect() C.int {
 	if c == nil {
 		return -1
 	}
-	p, err := syscall.Socketpair(syscall.AF_UNIX, syscall.SOCK_STREAM, 0)
-	if err != nil {
-		return -1
-	}
-	// A write to a closed end must be an error, not the end of the app.
-	for _, fd := range p {
-		syscall.SetsockoptInt(fd, syscall.SOL_SOCKET, syscall.SO_NOSIGPIPE, 1)
-		syscall.CloseOnExec(fd)
-	}
-	f := os.NewFile(uintptr(p[0]), "control")
-	conn, err := net.FileConn(f)
-	f.Close()
-	if err != nil {
-		syscall.Close(p[1])
+	conn, fd := socketpair()
+	if conn == nil {
 		return -1
 	}
 	go c.Serve(conn)
-	return C.int(p[1])
+	return C.int(fd)
 }
 
 //export cxnet_stop

@@ -60,6 +60,8 @@ public enum Cx {
                                                       node, login, logout,
                                                       // A pane's name; a page or file for whoever is looking.
                                                       label, browse,
+                                                      // Devices that come in by a key of their own.
+                                                      pair, devices,
                                                       // The connection becomes a CxStream.
                                                       pipe, dial, lend, answer }
         public var v = Cx.protocolVersion
@@ -311,6 +313,28 @@ public enum Cx {
         public init(who: String?, app: Bool, pane: String?, since: Date) { self.who = who; self.app = app; self.pane = pane; self.since = since }
     }
 
+    /// A device that was paired. Its ID is the hash of its public key.
+    public struct DeviceInfo: Codable, Sendable, Equatable {
+        public var id: String
+        public var name: String
+        public var added: Date
+        public var seen: Date?
+        public init(id: String, name: String, added: Date, seen: Date? = nil) { self.id = id; self.name = name; self.added = added; self.seen = seen }
+    }
+    /// How pairing goes. `asking`: a device shows `digits`, and waits for a yes.
+    public struct PairInfo: Codable, Sendable, Equatable {
+        public enum State: String, Codable, Sendable { case off, waiting, asking, paired, refused, left, expired, cancelled }
+        public var state: State
+        public var port: UInt16
+        public var listening: Bool
+        public var link: String?
+        public var until: Date?
+        public var name: String?
+        public var digits: String?
+        public var address: String?
+        public var problem: String?
+        public init(state: State, port: UInt16, listening: Bool) { self.state = state; self.port = port; self.listening = listening }
+    }
     public struct Reply: Codable, Sendable {
         public var v = Cx.protocolVersion
         public var ok: Bool
@@ -329,6 +353,8 @@ public enum Cx {
         public var clients: [ClientInfo]?
         public var machines: [MachineInfo]?
         public var node: NodeInfo?
+        public var pairing: PairInfo?
+        public var devices: [DeviceInfo]?
         public init(ok: Bool, error: String? = nil) { self.ok = ok; self.error = error }
     }
 

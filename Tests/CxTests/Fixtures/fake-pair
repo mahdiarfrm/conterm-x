@@ -1,0 +1,5 @@
+#!/bin/sh
+# Stands in for `cx-tailnet pair`: notes what it is told. The test plays the
+# devices.
+echo "$$ $*" >> "$HOME/pair-starts"
+while IFS= read -r l; do printf '%s\n' "$l" >> "$HOME/pair-states"; done

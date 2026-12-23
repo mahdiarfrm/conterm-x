@@ -466,3 +466,76 @@ func apiCommand(_ a: Arguments) throws {
     }
     try printJSON(request(r, timeout: nil))
 }
+
+// MARK: Paired devices
+
+/// Shows a code for a phone, and asks whether the number it then shows is the
+/// one here.
+func pairCommand(_ a: Arguments) throws {
+    guard a.words.isEmpty else { fail("usage: cx pair [--host ADDRESS]...", 64) }
+    guard isatty(0) == 1, isatty(1) == 1 else { fail("cx pair asks a question; run it in a terminal", 64) }
+    close(try connectOrStart())
+    var r = Cx.Request(op: .pair)
+    func pairing(_ what: String?) throws -> Cx.PairInfo {
+        r.text = what
+        guard let p = try ask(r, timeout: 12).pairing else { fail("no answer") }
+        return p
+    }
+    r.allow = a.values["--host"]
+    var p = try pairing("start")
+    r.allow = nil
+    guard let link = p.link, let code = QRCode(link) else {
+        _ = try? pairing("stop")
+        fail(p.problem ?? (p.link == nil ? "nothing listens yet; try again" : "the addresses are too long for a code; give one with --host"))
+    }
+    signal(SIGINT, SIG_IGN)
+    let quit = DispatchSource.makeSignalSource(signal: SIGINT, queue: .global())
+    quit.setEventHandler {
+        var stop = Cx.Request(op: .pair)
+        stop.text = "stop"
+        _ = try? request(stop)
+        print("")
+        exit(130)
+    }
+    quit.resume()
+    let hosts = PairLink(link)?.hosts.joined(separator: ", ") ?? ""
+    print("\(code.terminal)\n\nScan it in Conterm X on your phone, under Add a Machine, or with its camera.")
+    print("It works once, for five minutes, from where \(hosts) port \(p.port) can be reached.")
+    fflush(stdout)
+    while p.state == .waiting { usleep(400_000); p = try pairing(nil) }
+    if p.state == .asking, let digits = p.digits {
+        print("\n“\(p.name ?? "")” at \(p.address ?? "?") wants in, and can then do all you can here.")
+        print("Does it show \(digits.prefix(3)) \(digits.suffix(3))? [y/N] ", terminator: "")
+        fflush(stdout)
+        let yes = ["y", "yes"].contains((readLine() ?? "").lowercased().trimmingCharacters(in: .whitespaces))
+        p = try pairing(nil)
+        // It may have left, or the time have run out, while it was asked.
+        if p.state == .asking { p = try pairing(yes ? "yes" : "no") }
+    }
+    switch p.state {
+    case .paired: print("Paired. See your devices with cx devices, and remove one with cx devices remove NAME.")
+    case .refused: fail("not paired")
+    case .left: fail("the device left before it was let in")
+    case .expired: fail("nobody used the code in time")
+    default: fail(p.problem ?? "pairing was cancelled")
+    }
+}
+
+func devicesCommand(_ a: Arguments) throws {
+    var r = Cx.Request(op: .devices)
+    switch a.words.first ?? "list" {
+    case "list": break
+    case "remove": r.text = "remove"; r.id = a.word(1)
+    default: fail("usage: cx devices [remove NAME]", 64)
+    }
+    close(try connectOrStart())
+    let reply = try ask(r, timeout: 12)
+    let all = reply.devices ?? []
+    if json { return try printJSON(all) }
+    if r.text != nil { return print(all.isEmpty ? "Removed. Nothing listens for devices any more." : "Removed.") }
+    if let p = reply.pairing?.problem { print(p) }
+    guard !all.isEmpty else { return print("No device is paired; cx pair adds one.") }
+    let when = DateFormatter()
+    when.dateFormat = "yyyy-MM-dd HH:mm"
+    for d in all { print("\(d.name)  \(d.seen.map { "seen " + when.string(from: $0) } ?? "never seen")  \(d.id)") }
+}

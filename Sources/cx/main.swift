@@ -79,6 +79,9 @@ Machines
   tailscale qr                    a code that adds this machine to a phone
   tailscale login [--no-open] | logout
                                   sign in to Tailscale here, without its app
+  pair [--host ADDRESS]...        let a phone in without Tailscale: shows a code
+                                  for it, on the same network or at ADDRESS
+  devices [remove NAME]           the paired ones
   server [status | start | stop [--force] | logs | install | uninstall]
                                   the server here; installed, it starts at login
   clients                         who is connected
@@ -194,7 +197,7 @@ struct Arguments {
     var values: [String: [String]] = [:]
     var command: String?
 
-    static let valued: Set = ["--lines", "--cwd", "-e", "-s", "--timeout", "--text", "--tool", "--to", "--allow", "--label"]
+    static let valued: Set = ["--lines", "--cwd", "-e", "-s", "--timeout", "--text", "--tool", "--to", "--allow", "--label", "--host"]
     init(_ a: [String], flags allowed: Set<String>) {
         var i = 0
         while i < a.count {
@@ -612,6 +615,8 @@ do {
     case "cp": try copy(parse(["-r", "--progress"]))
     case "forward": try forward(parse(["--to", "--share", "--open"]))
     case "server": try serverCommand(parse(["--force", "--lines"]))
+    case "pair": try pairCommand(parse(["--host"]))
+    case "devices": try devicesCommand(parse())
     case "tailscale": try tailscaleCommand(parse(["--allow", "--no-open"]))
     case "clients": _ = parse(); try clientsCommand()
     case "api": try apiCommand(parse())

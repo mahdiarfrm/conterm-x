@@ -23,7 +23,7 @@ final class Node {
     private var failures = 0
     private var again: DispatchWorkItem?
     private var patience: DispatchWorkItem?
-    private var door: DispatchSourceRead?
+    private var door: Door?
     private var whenGone: [() -> Void] = []
     private let work = DispatchQueue(label: "tailnet-node", attributes: .concurrent)
     /// A page nobody goes to is not waited for all day.
@@ -201,7 +201,7 @@ final class Node {
     }
 
     private func gone() {
-        door?.cancel(); door = nil
+        door?.close(); door = nil
         status = .init()
         let all = whenGone
         whenGone = []
@@ -224,31 +224,9 @@ final class Node {
 
     private func openDoor() throws {
         guard door == nil else { return }
-        unlink(TailNode.deliver)
-        let fd = cx_socket()
-        let old = umask(0o177)
-        let rc = try CxSocket.withAddress(TailNode.deliver) { bind(fd, $0, $1) }
-        umask(old)
-        guard rc == 0, sysListen(fd, 64) == 0 else {
-            let why = String(cString: strerror(errno))
-            sysClose(fd)
-            throw CxSocket.Failure("cannot listen on \(TailNode.deliver): \(why)")
+        door = try Door(TailNode.deliver) { [weak self] c in
+            if let take = self?.onArrival { take(c) } else { sysClose(c) }
         }
-        _ = fcntl(fd, F_SETFL, O_NONBLOCK)
-        let s = DispatchSource.makeReadSource(fileDescriptor: fd, queue: .main)
-        s.setEventHandler { [weak self] in
-            let c = sysAccept(fd)
-            guard c >= 0 else { return }
-            var uid: uid_t = 0
-            guard cx_peer_uid(c, &uid) == 0, uid == getuid(), let take = self?.onArrival else { sysClose(c); return }
-            _ = fcntl(c, F_SETFD, FD_CLOEXEC)
-            _ = fcntl(c, F_SETFL, fcntl(c, F_GETFL) & ~O_NONBLOCK)
-            cx_no_sigpipe(c)
-            take(c)
-        }
-        s.setCancelHandler { sysClose(fd) }
-        s.resume()
-        door = s
     }
 
     /// What the user calls this machine.

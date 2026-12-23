@@ -111,6 +111,25 @@ final class Client {
                 case .failure(let e): self?.reply(.init(ok: false, error: "\(e)"))
                 }
             }
+        case .pair, .devices:
+            // Who comes over the network can't let others in.
+            if let who { return reply(.init(ok: false, error: "\(who): only at the machine itself")) }
+            let pairing = server.pairing
+            do {
+                switch (r.op, r.text) {
+                case (.pair, "start"): try pairing.begin(hosts: r.allow ?? [])
+                case (.pair, "yes"): try pairing.answer(true)
+                case (.pair, "no"): try pairing.answer(false)
+                case (.pair, "stop"): pairing.cancel()
+                case (.devices, "remove"): try pairing.remove(r.id ?? "")
+                default: break
+                }
+            } catch { return reply(.init(ok: false, error: "\(error)")) }
+            return pairing.settled { [weak self] in
+                ok.pairing = pairing.info
+                ok.devices = pairing.devices
+                self?.reply(ok)
+            }
         case .node: ok.node = server.tailnet.nodeInfo
         case .login:
             do { try server.tailnet.login(r.on ?? true) } catch { return reply(.init(ok: false, error: "\(error)")) }

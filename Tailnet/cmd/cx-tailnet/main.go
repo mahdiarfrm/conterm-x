@@ -16,6 +16,10 @@ import (
 func main() {
 	log.SetFlags(0)
 	log.SetPrefix("cx-tailnet: ")
+	if len(os.Args) > 1 && os.Args[1] == "pair" {
+		servePairs(os.Args[2:])
+		return
+	}
 	dir := flag.String("dir", "", "where the sign-in is kept")
 	socket := flag.String("socket", "", "where to take requests")
 	host := flag.String("hostname", "conterm-x", "this machine's name on the tailnet")

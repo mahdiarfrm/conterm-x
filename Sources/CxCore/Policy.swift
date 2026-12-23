@@ -3,7 +3,7 @@ import Foundation
 /// What an administrator has turned off on this machine, in a file only they
 /// can write. One that is there and can't be read turns everything here off.
 public struct Policy: Codable, Sendable {
-    public enum Feature: String, CaseIterable, Sendable { case tailscale, files, ports, mcp }
+    public enum Feature: String, CaseIterable, Sendable { case tailscale, files, ports, mcp, pairing }
     public var managedBy: String?
     public var off: [String]?
 

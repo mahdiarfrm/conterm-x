@@ -101,6 +101,23 @@ and nowhere else, and asks Tailscale who each caller is: only devices signed in
 as you get in, unless you name others with `--allow`. It is off until you turn
 it on.
 
+**Pairing.** For a phone without Tailscale, run `cx pair` in a terminal on the
+machine and scan the code in the app. Both show a six-digit number; say yes at
+the machine if they match. The code works once, for five minutes. From then on
+the phone connects by itself, over TLS 1.3, with each side checking the other's
+key. A paired device can do all you can do in a terminal there.
+
+```sh
+cx pair                              # for a phone on the same network
+cx pair --host home.example.org      # or for an address it can reach from outside
+cx devices                           # the paired ones, and when they were last seen
+cx devices remove "My Phone"         # cuts it off at once
+```
+
+`cxd` listens on port 4280 of every network while a device is paired or a code
+is out, and not otherwise. Pairing doesn't get through a home router by itself;
+Tailscale does. macOS may ask whether `cx-tailnet` may accept connections.
+
 **SSH.** `host` is anything `ssh` accepts, with your own config and keys.
 Nothing listens on the network.
 
@@ -148,7 +165,7 @@ administrator can turn features off with a file only root can write,
 `/Library/Application Support/ContermX/policy.json`:
 
 ```json
-{ "managed_by": "IT", "off": ["tailscale", "files", "ports", "mcp"] }
+{ "managed_by": "IT", "off": ["tailscale", "pairing", "files", "ports", "mcp"] }
 ```
 
 `tailscale` turns off both letting other devices in and signing in here.
@@ -276,6 +293,7 @@ bash scripts/build.sh     # makes ContermX.app
 bash scripts/dev.sh       # runs a separate copy with its own state
 bash scripts/test.sh      # runs the tests
 bash scripts/build-linux.sh && bash scripts/test-linux.sh   # the server on Linux; needs Docker
+bash scripts/build-tailnet.sh test   # how paired devices are let in
 bash scripts/test-tailnet.sh   # the Tailscale node on a private network; needs Docker
 ```
 
@@ -308,7 +326,7 @@ agent integration on or off in one app applies to both.
 | `Sources/cx` | The command-line client |
 | `Sources/CxCore`, `Sources/CxSys` | What the server and client share |
 | `Sources/GhosttyVT` | Headers for Ghostty's terminal library |
-| `Tailnet` | The built-in Tailscale node, in Go |
+| `Tailnet` | The built-in Tailscale node and the paired devices' connections, in Go |
 | `Tests` | Tests of the app, and of the server and client |
 
 ## License
