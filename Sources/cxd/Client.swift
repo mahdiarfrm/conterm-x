@@ -12,6 +12,8 @@ final class Client {
     private(set) var watching = false
     private(set) var watchesOutput = false
     private(set) var isApp = false
+    /// The phone or tablet it is.
+    private(set) var device: String?
     private var buffer = [UInt8](repeating: 0, count: 65536)
 
     /// Who it is, when it came over the tailnet.
@@ -56,7 +58,9 @@ final class Client {
 
     private func handle(_ kind: Cx.Kind, _ payload: Data) {
         switch kind {
-        case .input: pane?.input(payload, from: self)
+        case .input:
+            if !Pane.isAnswer(payload) { server.typedOn = device }
+            pane?.input(payload, from: self)
         case .resize: if let s = Cx.Size(data: payload) { pane?.resize(s, for: self) }
         case .json:
             guard let r = try? JSONDecoder().decode(Cx.Request.self, from: payload) else {
@@ -72,6 +76,7 @@ final class Client {
 
     private func handle(_ r: Cx.Request) {
         var ok = Cx.Reply(ok: true)
+        if let d = r.device { device = d }
         switch r.op {
         case .ping: ok.serverPID = getpid()
         case .list: ok.panes = server.panes.values.map {
@@ -147,8 +152,19 @@ final class Client {
         case .browse:
             var e = Cx.Event(.browse, pane: r.id)
             e.text = r.text
-            ok.text = server.hasApp ? "app" : nil
-            server.tell(e)
+            let phone = server.phone
+            if let what = r.text, what.hasPrefix("/") {
+                var s = stat()
+                let isThere = stat(what, &s) == 0
+                if phone != nil, !isThere || s.st_mode & S_IFMT != S_IFREG {
+                    ok = .init(ok: false, error: "only a file can be sent to the user's phone; pack a folder first")
+                    ok.text = "phone"
+                    break
+                }
+                if isThere { e.bytes = Int64(s.st_size) }
+            }
+            ok.text = phone != nil ? "phone" : server.hasApp ? "app" : nil
+            server.offer(e, to: phone)
         case .pipe:
             if let no = Policy.current.refusal(.files) { return reply(.init(ok: false, error: no)) }
             var env = CxTools.basicEnvironment()
@@ -277,7 +293,9 @@ final class Client {
             }
             switch r.op {
             case .kill: p.kill()
-            case .send: p.input(Data((r.text ?? "").utf8))
+            case .send:
+                if device != nil { server.typedOn = device }
+                p.input(Data((r.text ?? "").utf8))
             case .report:
                 // It becomes part of an escape sequence; nothing in it may end one.
                 let tool = (r.agent?.tool ?? "generic").filter { $0.isLetter || $0.isNumber || $0 == "-" }

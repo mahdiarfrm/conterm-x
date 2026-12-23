@@ -94,6 +94,7 @@ cx -S ts://studio open build         # show it in a window here
 cx cp shot.png ts://studio:Desktop/  # copy files, either way
 cx -S ts://studio forward 3000 --open   # its localhost:3000, in your browser
 cx open http://localhost:3000        # run there: opens in the browser here
+cx open report.pdf                   # shows a file; on a phone, offers it for download
 ```
 
 Files dropped or screenshots pasted into a session on another machine are copied

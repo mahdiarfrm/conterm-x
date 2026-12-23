@@ -264,7 +264,12 @@ func browse(_ s: String) throws {
     }
     var r = Cx.Request(op: .browse, id: ProcessInfo.processInfo.environment["CX_PANE"])
     r.text = what
-    if (try? request(r))?.text != nil { return }
+    if let answer = try? request(r), let shown = answer.text {
+        if !answer.ok { fail(answer.error ?? "refused") }
+        // Worth telling: an agent can say where to look for it.
+        if shown == "phone" { print(what.hasPrefix("/") ? "offered on the user's phone, to download there" : "offered on the user's phone") }
+        return
+    }
     guard CxTools.isMac else { fail("no app is showing this machine") }
     openHere(what)
 }

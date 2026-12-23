@@ -100,6 +100,9 @@ public enum Cx {
         /// `login`: false to give up on one that waits. `watch`: `output`
         /// events too.
         public var on: Bool?
+        /// `attach`, `send`, `watch`: the phone or tablet that asks, by an ID it
+        /// made up. Files for the user go to the one they typed on last.
+        public var device: String?
         public init(op: Op, id: String? = nil) { self.op = op; self.id = id }
     }
 
@@ -168,6 +171,8 @@ public enum Cx {
         public var line: String?
         public var title: String?
         public var changed: Double?
+        /// `browse`: how large the file is.
+        public var bytes: Int64?
         public init(_ event: Kind, pane: String? = nil, session: String? = nil) {
             self.event = event; self.pane = pane; self.session = session
         }

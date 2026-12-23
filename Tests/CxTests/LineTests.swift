@@ -27,6 +27,51 @@ import Testing
         try h.wait("the line") { try h.call(.init(op: .list)).panes?.first?.line == "done" }
     }
 
+    /// A file goes to the device that was typed on last, and to no other.
+    @Test func filesGoWhereTheUserIs() throws {
+        let h = try Harness(), p = try h.start().pane
+        func watch(app: Bool = false, device: String? = nil) throws -> ServerTests.Attached {
+            let fd = try #require(try CxSocket.connect(h.socket)), a = ServerTests.Attached(fd: fd)
+            var r = Cx.Request(op: .watch); r.device = device; r.label = app ? "app" : nil
+            _ = CxSocket.writeAll(fd, try Cx.frame(json: r))
+            _ = try a.next()
+            return a
+        }
+        func offered(_ a: ServerTests.Attached) throws -> [Cx.Event] {
+            var all: [Cx.Event] = []
+            while let (kind, d) = try a.next(timeoutMS: 300) {
+                if kind == .event { all.append(try JSONDecoder().decode(Cx.Event.self, from: d)) }
+            }
+            return all.filter { $0.event == .browse }
+        }
+        func type(_ device: String?) throws {
+            var r = Cx.Request(op: .send, id: p); r.device = device; r.text = " "
+            _ = try h.call(r)
+        }
+        let file = h.dir.appendingPathComponent("a photo.png")
+        try Data(count: 1234).write(to: file)
+        let phone = try watch(device: "phone"), pad = try watch(device: "pad")
+        #expect(try h.cx(["open", file.path]).out.contains("phone"))
+        #expect(try offered(phone).count + offered(pad).count == 1, "with no app, one of them")
+
+        let mac = try watch(app: true)
+        #expect(try h.cx(["open", file.path]).code == 0)
+        #expect(try offered(mac).first?.bytes == 1234 && offered(phone).isEmpty && offered(pad).isEmpty)
+
+        try type("pad")
+        #expect(try h.cx(["open", "./a photo.png"]).out.contains("phone"))
+        #expect(try offered(pad).first?.text?.hasSuffix("/a photo.png") == true && offered(mac).isEmpty && offered(phone).isEmpty)
+        let folder = try h.cx(["open", h.dir.path])
+        #expect(folder.code != 0 && folder.out.contains("only a file"))
+
+        // Typed at the computer again.
+        let a = try h.attach(p)
+        a.type("x")
+        _ = try h.call(.init(op: .ping))
+        try h.wait("the computer") { try h.cx(["open", file.path]).out.isEmpty }
+        withExtendedLifetime(a) {}
+    }
+
     @Test func outputIsToldToThoseWhoAsk() throws {
         let h = try Harness(), p = try h.start().pane
         func watch(_ on: Bool?) throws -> ServerTests.Attached {

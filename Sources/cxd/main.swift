@@ -127,6 +127,19 @@ final class Server {
         guard let d = try? JSONEncoder().encode(e) else { return }
         for c in clients.values where c.watching { c.sendEvent(d) }
     }
+    /// The phone or tablet the user typed on last, nil for a computer.
+    var typedOn: String?
+    /// The phone or tablet the user is at: the one typed on last, or any that
+    /// looks on while there is no app on a computer.
+    var phone: String? {
+        let all = clients.values.filter(\.watching).compactMap(\.device)
+        return all.first { $0 == typedOn } ?? (hasApp ? nil : all.first)
+    }
+    /// A page or file, only where the user is looking.
+    func offer(_ e: Cx.Event, to phone: String?) {
+        guard let d = try? JSONEncoder().encode(e) else { return }
+        for c in clients.values where c.watching && c.device == phone { c.sendEvent(d) }
+    }
     /// Whether an app is there to act on `show` and `focus`.
     var hasApp: Bool { clients.values.contains { $0.isApp } }
 

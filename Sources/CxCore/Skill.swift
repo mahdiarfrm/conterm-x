@@ -111,6 +111,11 @@ public enum CxSkill {
     cx open http://localhost:3000          # shows a page or file to the user
     ```
 
+    When the user asks you to send them a file, a photo or a report, or to send
+    it to their phone, run `cx open FILE`. It goes to the device they typed on
+    last: a phone offers it for download, a Mac shows it in the Finder. It takes
+    one file at a time; pack a folder first.
+
     Don't run `cx tailscale on`, `login` or `logout`, `cx server install` or `cx server stop` unless
     the user asked for it.
 
