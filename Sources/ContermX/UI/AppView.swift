@@ -85,7 +85,7 @@ struct AppView: View {
         // (legible on the light glass), dark tint → dark appearance
         // with light text. Previously this was pinned to .dark, which
         // left light text on the light-tinted glass (washed out).
-        .preferredColorScheme(prefs.lightGlass ? .light : .dark)
+        .preferredColorScheme(state.welcomeLight ?? prefs.lightGlass ? .light : .dark)
         .ignoresSafeArea()
         // Re-focus the active surface whenever something that could have
         // stolen the responder closes or rearranges the view tree.
@@ -514,13 +514,10 @@ struct AppView: View {
         }
     }
 
-    /// The welcome. One design in both interface styles: the style is
-    /// chosen inside it, and nothing it picks reaches the window until
-    /// Finish.
     @ViewBuilder
     private var setupWizardOverlay: some View {
         if let flow = state.welcomeFlow {
-            WelcomeStage(flow: flow)
+            WelcomeView(flow: flow)
                 .transition(.opacity)
         }
     }

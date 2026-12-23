@@ -89,14 +89,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         } else if !InstanceState.ownsSession {
             clog("conterm: another instance owns the session — starting clean")
         }
-        // Single-source migration: if the user finished setup before
-        // Conterm X switched to reading ONLY ~/.config/conterm-x/config
-        // and they relied on the old auto-loaded Ghostty config, add
-        // a `config-file = ...ghostty/config` include so they don't
-        // silently lose those settings under the new model.
-        if prefs?.hasCompletedSetup == true {
-            SetupAssistant.migrateToSingleSource()
-        }
         ghostty = Ghostty.App()
         // Register the sleep/wake gate early so its NSWorkspace observers
         // are live before the first sleep — it pauses every renderer
@@ -164,7 +156,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         // is a surface name, optionally `name:argument`:
         //   settings[:page]  about  briefing  agents  activity
         //   history  review  sessions  palette[:<mode>]  search  notifications
-        //   rename-tab  rename-session  edit-group  alert  dismiss
+        //   rename-tab  rename-session  edit-group  alert  dismiss  welcome
         //   pill  copied  pasted, of the active pane
         //   type:<text>  layout:<tabs>  light  dark  at:<seconds>
         //   tabs[:<n>, picking one], menu-bar[:open], also in the background
@@ -326,6 +318,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
                 }
             }
         case "layout":    arg.flatMap(Preferences.TabOrientation.init).map { prefs.tabOrientation = $0 }
+        case "welcome":   state.setupWizardVisible = true
         case "light", "dark": prefs.lightGlass = name == "light"
         case "quit":      NSApp.terminate(nil)
         default: break
@@ -712,6 +705,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
     @objc func openInCursor(_ sender: Any?)  { state.openCurrentDir(in: .cursor) }
     @objc func openInVSCode(_ sender: Any?)  { state.openCurrentDir(in: .vscode) }
     @objc func showShortcuts(_ sender: Any?) { SettingsModel.shared.show(.shortcuts) }
+    @objc func showWelcome(_ sender: Any?) { state?.setupWizardVisible = true }
     @objc func openProjectPage(_ sender: Any?)  { open("https://github.com/mahdiarfrm/conterm-x") }
     @objc func openIssues(_ sender: Any?)       { open("https://github.com/mahdiarfrm/conterm-x/issues") }
     private func open(_ url: String) {

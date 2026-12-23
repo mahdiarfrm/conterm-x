@@ -42,7 +42,7 @@ struct WelcomeWordmark: View {
 
 /// The X. Graphite, except that now and then its thin stroke is drawn in
 /// violet glass, from foot to head behind the heavy one, and goes again.
-private struct GlassLetter: View {
+struct GlassLetter: View {
     @Environment(\.colorScheme) private var scheme
     @Environment(\.accessibilityReduceMotion) private var still
     /// 0 is graphite, 1 the violet drawn in, 2 graphite again.
@@ -138,5 +138,33 @@ struct WelcomeTagline: View {
             .tracking(3)
             .foregroundStyle(WelcomeColor.tagline(light))
             .fixedSize()
+    }
+}
+
+/// Brand colours the chrome palette doesn't carry.
+enum WelcomeColor {
+    /// The wordmark: warm cream (#F2EBDB), never a cold white, or
+    /// ink on a light page.
+    static func wordmark(_ light: Bool) -> AnyShapeStyle {
+        light ? AnyShapeStyle(Color(red: 0.08, green: 0.09, blue: 0.12))
+              : AnyShapeStyle(Color(red: 0.95, green: 0.92, blue: 0.86))
+    }
+
+    static func tagline(_ light: Bool) -> Color {
+        light ? Color(red: 0.08, green: 0.09, blue: 0.12).opacity(0.5)
+              : Color(red: 0.95, green: 0.91, blue: 0.82).opacity(0.55)
+    }
+}
+
+/// The page under the splash: one sheet of glass over the window, thick
+/// enough that the terminal under it is only light.
+struct WelcomeGlass: View {
+    let light: Bool
+
+    var body: some View {
+        Color.clear
+            .glassBubble(.tinted(light ? .white : .black), in: Rectangle())
+            .background(.regularMaterial)
+            .allowsHitTesting(false)
     }
 }

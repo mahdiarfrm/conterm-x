@@ -17,7 +17,7 @@ struct GeneralPage: View {
                 LabeledContent("Preview the animation") {
                     Button("Play") { inTerminal { $0.launchOverlayVisible = true } }
                 }
-                SettingButton(id: .setup, note: "Go through the first-run steps again.", button: "Run setup") {
+                SettingButton(id: .setup, note: "The pages from the first launch: look, devices and agents.", button: "Open") {
                     inTerminal { $0.setupWizardVisible = true }
                 }
             }

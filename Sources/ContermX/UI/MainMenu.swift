@@ -282,6 +282,8 @@ enum MainMenu {
         let menu = NSMenu(title: "Help")
         menu.addItem(item("Keyboard Shortcuts",
                           action: #selector(AppDelegate.showShortcuts(_:)), target: delegate))
+        menu.addItem(item("Welcome to Conterm X",
+                          action: #selector(AppDelegate.showWelcome(_:)), target: delegate))
         menu.addItem(.separator())
         menu.addItem(item("Conterm X on GitHub",
                           action: #selector(AppDelegate.openProjectPage(_:)), target: delegate))

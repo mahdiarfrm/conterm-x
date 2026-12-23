@@ -131,7 +131,7 @@ struct SettingsEntry: Identifiable {
               "menubar status item icon x logo agents waiting", toggle: \.menuBarItem),
         .init(.launchAnimation, "Launch animation", .general,
               "splash intro startup preview play", toggle: \.launchAnimationEnabled),
-        .init(.setup, "Setup", .general, "wizard welcome first run onboarding"),
+        .init(.setup, "Welcome guide", .general, "wizard setup first run onboarding"),
         .init(.autoCheckUpdates, "Check for updates automatically", .general,
               "github release new version daily", toggle: \.autoCheckUpdates),
         .init(.checkUpdates, "Check for updates now", .general, "github release new version"),

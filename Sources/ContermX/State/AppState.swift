@@ -77,11 +77,13 @@ final class AppState: ObservableObject {
     @Published var setupWizardVisible: Bool = false {
         didSet {
             guard setupWizardVisible != oldValue else { return }
-            if setupWizardVisible { startWelcome() } else { welcomeFlow = nil }
+            if setupWizardVisible { startWelcome() } else { welcomeFlow = nil; welcomeLight = nil }
         }
     }
     /// The run on screen while the welcome is up.
     @Published private(set) var welcomeFlow: WelcomeFlow?
+    /// The look picked there, shown by the window before it is saved.
+    @Published private(set) var welcomeLight: Bool?
 
     /// Current palette mode. Controls what the palette renders and how
     /// arrow/enter/esc are interpreted.
@@ -203,7 +205,7 @@ final class AppState: ObservableObject {
         let env = ProcessInfo.processInfo.environment
         let welcomeFirst = showLaunchOverlay
             && env["SPLASH_SCREEN"] == nil
-            && (env["SETUP_WIZARD"] != nil || !prefs.hasCompletedSetup)
+            && (env["SETUP_WIZARD"] != nil || prefs.needsWelcome)
             && !AppState.wizardPresentedThisLaunch
         if welcomeFirst { AppState.wizardPresentedThisLaunch = true }
         self.launchOverlayVisible = showLaunchOverlay && !welcomeFirst
@@ -281,6 +283,7 @@ final class AppState: ObservableObject {
     /// close first, since the stage covers them and takes the keyboard.
     private func startWelcome() {
         let flow = WelcomeFlow(prefs: prefs)
+        flow.onLook = { [weak self] in self?.welcomeLight = $0 }
         flow.onDone = { [weak self] in
             withAnimation(.easeOut(duration: 0.15)) { self?.setupWizardVisible = false }
         }
@@ -329,9 +332,9 @@ final class AppState: ObservableObject {
     private static var wizardPresentedThisLaunch = false
     func maybeShowSetupWizard() {
         // `SETUP_WIZARD=1` in the env forces the wizard on for visual
-        // testing, bypassing the hasCompletedSetup flag.
+        // testing, bypassing `needsWelcome`.
         let forced = ProcessInfo.processInfo.environment["SETUP_WIZARD"] != nil
-        guard (forced || !prefs.hasCompletedSetup),
+        guard (forced || prefs.needsWelcome),
               !AppState.wizardPresentedThisLaunch else { return }
         AppState.wizardPresentedThisLaunch = true
         withAnimation(Theme.Spring.bouncy) { setupWizardVisible = true }

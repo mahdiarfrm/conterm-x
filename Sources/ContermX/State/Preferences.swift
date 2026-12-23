@@ -163,12 +163,14 @@ final class Preferences: ObservableObject {
     @Published var confirmBeforeQuit: Bool {
         didSet { ud.set(confirmBeforeQuit, forKey: K.confirmBeforeQuit) }
     }
-    /// First-run setup wizard has been completed OR skipped. Until this
-    /// is true the wizard reappears after the launch animation on every
-    /// start (so a user who quit mid-wizard still gets it next time).
+    /// The welcome was finished or skipped. Quitting in the middle leaves
+    /// it unset, so it comes back at the next start.
     @Published var hasCompletedSetup: Bool {
         didSet { ud.set(hasCompletedSetup, forKey: K.hasCompletedSetup) }
     }
+    /// Someone who used the app before there was a welcome has launched it but
+    /// never finished one, and doesn't get it now.
+    var needsWelcome: Bool { !hasCompletedSetup && !hasLaunched }
     /// User-defined order for the command palette's main list. Stores
     /// command IDs (e.g. "reveal_finder", "sessions") in the order
     /// the user wants them to appear. Commands not listed here are
@@ -521,7 +523,7 @@ final class Preferences: ObservableObject {
     var shouldShowLaunchOverlay: Bool {
         let env = ProcessInfo.processInfo.environment
         if env["SPLASH_SCREEN"] != nil || env["SETUP_WIZARD"] != nil { return true }
-        return !hasLaunched || !hasCompletedSetup || launchAnimationEnabled
+        return !hasLaunched || launchAnimationEnabled
     }
 
     private var ghosttyConfigPath: String {
