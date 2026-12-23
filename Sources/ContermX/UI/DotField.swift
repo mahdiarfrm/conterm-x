@@ -67,8 +67,8 @@ final class Swarm {
         }
     }
 
-    private static func energy(_ f: Form) -> Double { switch f { case .connecting, .sphere: 1; case .connected: 0.3; case .lost: 0.22 } }
-    private static func pace(_ f: Form) -> Double { switch f { case .connecting, .sphere: 1; case .connected: 0.6; case .lost: 0.3 } }
+    private static func energy(_ f: Form) -> Double { switch f { case .connecting, .sphere: 1; case .connected: 0.65; case .lost: 0.22 } }
+    private static func pace(_ f: Form) -> Double { switch f { case .connecting, .sphere: 1; case .connected: 0.5; case .lost: 0.3 } }
     private static func light(_ f: Form) -> Double { f == .lost ? 0.62 : 1 }
 
     /// Height of the surface, -1…1, and how near the crest of the wave along
@@ -112,7 +112,7 @@ final class Swarm {
                 r += (1.6 - r) * e; shown *= 1 - pow(p, 4)
             }
             guard shown > 0.03, r > 0.1 else { continue }
-            let tint = d.isThin ? min(1, max(0, (crest - 0.62) / 0.3)) * k * min(1, energy * 1.2) * (form == .lost ? 0 : 1) : 0
+            let tint = d.isThin ? min(1, max(0, (crest - 0.62) / 0.3)) * k * min(1, energy * 1.6) * (form == .lost ? 0 : 1) : 0
             all.append(.init(x: x, y: y, radius: r, brightness: min(1, shown), violet: tint))
         }
         return all
