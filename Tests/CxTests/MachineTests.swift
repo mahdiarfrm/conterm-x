@@ -232,6 +232,18 @@ import Testing
         var s = OSCScanner()
         return parts.flatMap { p in Array(p.utf8).withUnsafeBytes { s.push($0) } }
     }
+    @Test func resumeReportsAreReadBack() throws {
+        let now = Date()
+        func body(_ s: String) -> Substring { Substring(s.dropFirst(7).dropLast(2)) }
+        let s = try #require(ResumeReport.sequence(argv: ["cx", "plugin", "run", "it's"], cwd: "/tmp/a b", token: "t", pid: 9, now: now))
+        #expect(s.hasPrefix("\u{1b}]7577;") && s.hasSuffix("\u{1b}\\"))
+        guard case .set(let r) = ResumeReport.read(body(s), token: "t") else { Issue.record("not read"); return }
+        #expect(r.pid == 9 && r.line.contains("'cx' 'plugin' 'run' 'it'\\''s'") && r.line.contains("'/tmp/a b'"), "\(r.line)")
+        guard case .ignored = ResumeReport.read(body(s), token: "other") else { Issue.record("took another's"); return }
+        guard case .clear(9) = ResumeReport.read(body(ResumeReport.clear(token: "t", pid: 9)), token: "t") else { Issue.record("not cleared"); return }
+        #expect(ResumeReport.sequence(argv: [String(repeating: "x", count: 4000)], cwd: "/", token: "t") == nil)
+    }
+
     @Test func findsCodesInPieces() {
         #expect(scan(["a\u{1b}]7501;state=idle\u{07}b"]) == ["7501;state=idle"])
         #expect(scan(["a\u{1b}", "]75", "01;x=", "y\u{1b}", "\\z\u{1b}]7577;q\u{1b}\\"]) == ["7501;x=y", "7577;q"])

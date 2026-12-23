@@ -177,6 +177,20 @@ public struct ResumeReport: Codable, Equatable, Sendable {
         return .set(out)
     }
 
+    /// The report as a program sends it, or nil if it is longer than every
+    /// terminal takes.
+    public static func sequence(argv: [String], cwd: String, token: String, pid: Int32 = getpid(), now: Date = Date()) -> String? {
+        let coded = argv.map { Data($0.utf8).base64EncodedString() }.joined(separator: ",")
+        let s = signed("argv=\(coded):cwd=\(Data(cwd.utf8).base64EncodedString())", token, pid, now)
+        return s.utf8.count <= 2048 ? s : nil
+    }
+    /// Takes the report back: there is nothing to return to.
+    public static func clear(token: String, pid: Int32 = getpid(), now: Date = Date()) -> String { signed("clear=1", token, pid, now) }
+    private static func signed(_ pairs: String, _ token: String, _ pid: Int32, _ now: Date) -> String {
+        let body = "pid=\(pid):time=\(Int(now.timeIntervalSince1970)):\(pairs)"
+        return "\u{1b}]7577;\(body):mac=\(sha256(Array("\(body):\(token)".utf8)))\u{1b}\\"
+    }
+
     /// The line to type into a shell for it.
     public var line: String {
         let q = { (s: String) in "'" + s.replacingOccurrences(of: "'", with: "'\\''") + "'" }
