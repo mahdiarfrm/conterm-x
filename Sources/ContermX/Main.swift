@@ -157,7 +157,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         //   settings[:page]  about  briefing  agents  activity
         //   history  review  sessions  palette[:<mode>]  search  notifications
         //   rename-tab  rename-session  edit-group  alert  dismiss
-        //   welcome, and on it a choice: welcome:light  match  ghostty  15  agents
+        //   welcome, and on it a choice: welcome:light  match  ghostty  solid  15
+        //   agents, or connect to see that page as with other machines there
         //   pill  copied  pasted, of the active pane
         //   type:<text>  layout:<tabs>  light  dark  at:<seconds>
         //   tabs[:<n>, picking one], menu-bar[:open], also in the background
@@ -328,6 +329,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
             if let look = arg.flatMap({ looks[$0] }) { flow.choices.look = look }
             if let size = arg.flatMap(Double.init) { flow.choices.fontSize = size }
             if arg == "agents" { flow.choices.agents.toggle() }
+            if arg == "solid" { flow.choices.isBlurred.toggle() }
+            if arg == "connect" { flow.pretendsConnected.toggle() }
         case "light", "dark": prefs.lightGlass = name == "light"
         case "quit":      NSApp.terminate(nil)
         default: break
@@ -816,8 +819,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
             }
 
             // The welcome owns the keyboard while it's up: Return moves on,
-            // Esc and ⌘[ go back, ⌘Q still quits, Tab, Space and the arrows
-            // work its controls, and nothing reaches the terminal behind it.
+            // Esc and ⌘[ go back, the arrows do both, ⌘Q still quits, Tab and
+            // Space work its controls, and nothing reaches the terminal behind it.
             // A question it asks is a sheet with keys of its own.
             if let flow = self.state.welcomeFlow, NSApp.keyWindow == nil || NSApp.keyWindow === self.state.ownWindow {
                 let mods = event.modifierFlags.intersection([.command, .option, .control, .shift])
@@ -825,8 +828,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
                 // Not a held Return, which would run through every page.
                 case (36, []), (76, []):  if !event.isARepeat { flow.next() }
                 case (53, []), (33, [.command]): flow.back()
+                case (123, _):            flow.back()
+                case (124, _):            if !flow.isLast { flow.next() }
                 case (12, [.command]):    return event   // ⌘Q
-                case (48, []), (48, [.shift]), (49, []), (123...126, _):
+                case (48, []), (48, [.shift]), (49, []):
                     if !(NSApp.keyWindow?.firstResponder is Ghostty.SurfaceView) { return event }
                 default:                  break
                 }

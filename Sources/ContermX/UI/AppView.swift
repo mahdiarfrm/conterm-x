@@ -517,7 +517,7 @@ struct AppView: View {
     @ViewBuilder
     private var setupWizardOverlay: some View {
         if let flow = state.welcomeFlow {
-            WelcomeView(flow: flow)
+            WelcomeStage(flow: flow)
                 .transition(.opacity)
         }
     }

@@ -18,6 +18,11 @@ struct WelcomeFlowTests {
         #expect(seen == WelcomeFlow.Page.allCases)
         #expect(ends == 0)
         run.next(); run.next(); run.end()
+        #expect(run.isLeaving)
+        #expect(ends == 0)
+        run.back()
+        #expect(run.isLast)
+        run.complete(); run.complete()
         #expect(ends == 1)
         #expect(run.choices == run.start)
     }
@@ -33,8 +38,8 @@ struct WelcomeFlowTests {
         #expect(!run.canGoBack)
     }
 
-    @Test func theDefaultsAreDarkWithAgentsOff() {
-        #expect(WelcomeFlow.Choices() == .init(look: .dark, fontSize: 13, agents: false))
+    @Test func theDefaultsAreDarkBlurredWithAgentsOff() {
+        #expect(WelcomeFlow.Choices() == .init(look: .dark, isBlurred: true, fontSize: 13, agents: false))
     }
 
     @Test func startsFromTheThemeInUse() {

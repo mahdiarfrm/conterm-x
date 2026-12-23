@@ -21,6 +21,8 @@ final class WelcomeFlow: ObservableObject {
 
     struct Choices: Equatable {
         var look = Look.dark
+        /// The desktop blurred behind the terminal, or a solid ground.
+        var isBlurred = true
         var fontSize = 13.0
         var agents = false
     }
@@ -36,7 +38,10 @@ final class WelcomeFlow: ObservableObject {
     }
     @Published private(set) var page = Page.welcome
     @Published private(set) var isForward = true
-    private var hasEnded = false
+    /// For captures: the devices page as it is once Tailscale is connected.
+    @Published var pretendsConnected = false
+    /// Everything is saved, and the stage plays its way out.
+    @Published private(set) var isLeaving = false
 
     var onLook: ((Bool) -> Void)?
     var onDone: (() -> Void)?
@@ -57,6 +62,7 @@ final class WelcomeFlow: ObservableObject {
         let size = UserConfigStore.read(key: "font-size").flatMap(Double.init) ?? 13
         self.init(start: Choices(look: Self.look(theme: ThemeCatalog.themeInEffect(), follows: prefs.followSystemAppearance,
                                                  light: prefs.lightThemeID, dark: prefs.darkThemeID),
+                                 isBlurred: !prefs.opaquePanes && prefs.glassMode != .solid,
                                  fontSize: size, agents: CxSkill.isInstalled(home: InstanceState.userHome)),
                   sources: Self.sources(), startsLight: prefs.lightGlass, prefs: prefs)
     }
@@ -67,13 +73,14 @@ final class WelcomeFlow: ObservableObject {
     var canGoBack: Bool { page != .welcome }
 
     func next() {
+        guard !isLeaving else { return }
         guard let after = Page(rawValue: page.rawValue + 1) else { return end() }
         isForward = true
         page = after
     }
 
     func back() {
-        guard let before = Page(rawValue: page.rawValue - 1) else { return }
+        guard !isLeaving, let before = Page(rawValue: page.rawValue - 1) else { return }
         isForward = false
         page = before
     }
@@ -81,10 +88,15 @@ final class WelcomeFlow: ObservableObject {
     /// Start and Skip both keep what was chosen: the look is on screen by
     /// then, so dropping it would be the surprise.
     func end() {
-        guard !hasEnded else { return }
-        hasEnded = true
+        guard !isLeaving else { return }
         if let prefs { save(to: prefs) }
+        isLeaving = true
+    }
+
+    /// The stage is gone.
+    func complete() {
         onDone?()
+        onDone = nil
     }
 
     // MARK: - Look
@@ -151,6 +163,10 @@ final class WelcomeFlow: ObservableObject {
             } else {
                 CxSkill.remove(home: InstanceState.userHome)
             }
+        }
+        if choices.isBlurred != start.isBlurred {
+            prefs.opaquePanes = !choices.isBlurred
+            if choices.isBlurred, prefs.glassMode == .solid { prefs.glassMode = .blur }
         }
         guard let app = NSApp?.delegate as? AppDelegate else { return }
         if choices.look != start.look { save(choices.look, to: prefs, app.themes) }
