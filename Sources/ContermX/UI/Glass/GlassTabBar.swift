@@ -32,7 +32,7 @@ struct GlassTabBar: View {
                 BarActions().glassBubble()
             }
         }
-        .padding(.leading, fullScreen ? Glass.gap : 90)
+        .padding(.leading, fullScreen ? Glass.gap : 94)
         .padding(.trailing, Glass.gap)
         .frame(height: Glass.bar)
         .padding(.top, Self.topInset)
