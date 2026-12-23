@@ -120,7 +120,12 @@ public enum CxRemote {
     /// hold no single quote: it is quoted for whatever shell the user has there.
     static func run(_ host: String, _ line: String, input: FileHandle = .nullDevice) throws -> String {
         // Putting it there takes a login; the tailnet has the way to it.
-        let host = try tailnetName(host).map { n in try Tailscale.status().machine(n)?.dnsName ?? n } ?? host
+        let host = try tailnetName(host).map { n in
+            guard let m = try Tailscale.status().find(n)?.nodes.first else { return n }
+            // The built-in node is a way for Conterm X, not for ssh.
+            if m.isNode { throw CxSocket.Failure("this needs ssh, which can't use the Tailscale built in here; give the name ssh knows \(n) by") }
+            return m.dnsName
+        } ?? host
         let p = Process(), out = Pipe()
         p.executableURL = URL(fileURLWithPath: ssh)
         p.arguments = arguments(host, unattended: false) + ["--", host, "exec sh -c '\(line)'"]

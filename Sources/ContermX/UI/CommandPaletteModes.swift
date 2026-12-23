@@ -571,9 +571,11 @@ extension CommandPalette {
     struct SSHRow: Identifiable, Hashable {
         let host: SSHHost
         let isRecent: Bool
+        /// Not a machine yet, but the way to some.
+        var signsIn = false
         var id: String { (isRecent ? "r-" : "a-") + host.alias }
         var section: String {
-            CxRemote.tailnetName(host.alias) != nil ? "Tailscale" : isRecent ? "Recent" : "All hosts"
+            signsIn || CxRemote.tailnetName(host.alias) != nil ? "Tailscale" : isRecent ? "Recent" : "All hosts"
         }
     }
 
@@ -611,7 +613,11 @@ extension CommandPalette {
     /// from now. The previous rows show meanwhile.
     /// The machines on the tailnet that can be opened now.
     static var tailnetRows: [SSHRow] {
-        TailnetModel.shared.machines.filter { $0.state == .ready }
+        if TailnetModel.shared.offersSignIn {
+            return [SSHRow(host: SSHHost(alias: "Sign in with Tailscale", hostname: "Reach your other machines, with nothing else to install"),
+                           isRecent: false, signsIn: true)]
+        }
+        return TailnetModel.shared.machines.filter { $0.state == .ready }
             .map { SSHRow(host: SSHHost(alias: $0.host, hostname: $0.os == "macOS" ? "Mac" : $0.os.capitalized), isRecent: true) }
     }
 
@@ -657,9 +663,11 @@ extension CommandPalette {
                             sshHostRow(row: row,
                                        isFocused: index == state.paletteFocusedIndex)
                                 .id("ssh-\(index)")
-                                .onTapGesture { connectToSSHHost(row.host) }
+                                .onTapGesture { choose(row) }
                                 .contextMenu {
-                                    Button("New Session Here") { startSession(on: row.host.alias) }
+                                    if !row.signsIn {
+                                        Button("New Session Here") { startSession(on: row.host.alias) }
+                                    }
                                 }
                                 .onHover { hovering in
                                     if hovering && state.paletteHoverArmed {
@@ -684,8 +692,14 @@ extension CommandPalette {
 
     @ViewBuilder
     func sshHostRow(row: SSHRow, isFocused: Bool) -> some View {
-        PaletteLine(symbol: CxRemote.tailnetName(row.host.alias) == nil ? "network" : "desktopcomputer", title: CxRemote.display(row.host.alias),
-                    detail: row.host.hostname == row.host.alias ? nil : row.host.hostname) {}
+        Group {
+            if row.signsIn {
+                PaletteLine(title: row.host.alias, detail: row.host.hostname) { TailscaleMark(size: 14) } trailing: {}
+            } else {
+                PaletteLine(symbol: CxRemote.tailnetName(row.host.alias) == nil ? "network" : "desktopcomputer", title: CxRemote.display(row.host.alias),
+                            detail: row.host.hostname == row.host.alias ? nil : row.host.hostname) {}
+            }
+        }
             .paletteRow(isFocused: isFocused)
     }
 
@@ -695,7 +709,15 @@ extension CommandPalette {
         guard !rows.isEmpty else { return }
         var i = state.paletteFocusedIndex % rows.count
         if i < 0 { i += rows.count }
-        connectToSSHHost(rows[i].host)
+        choose(rows[i])
+    }
+
+    private func choose(_ row: SSHRow) {
+        guard row.signsIn else { return connectToSSHHost(row.host) }
+        // Settings shows how it goes, and is where it can be stopped.
+        state.togglePalette()
+        SettingsModel.shared.show(at: .entry(.tailscaleAccount))
+        TailnetModel.shared.startSignIn()
     }
 
     /// A host typed in full that no list has, when choosing one for a session.

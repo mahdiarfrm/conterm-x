@@ -5,9 +5,12 @@ import Foundation
 /// Lets the user's other machines in over Tailscale: listens on this
 /// machine's tailnet addresses and nowhere else, and asks Tailscale who each
 /// caller is before a byte of theirs is read. Off until it is turned on.
+/// Through the built-in node when the user is signed in to it.
 final class Tailnet {
-    struct Settings: Codable { var on = false; var allow: [String] = [] }
-    private(set) var settings = Settings()
+    private(set) var settings = TailNode.Settings()
+    let node = Node()
+    /// The node takes callers; it has been told to.
+    private var nodeListens = false, telling = false
     private(set) var problem: String?
     private(set) var name: String?
     private var listeners: [String: DispatchSourceRead] = [:]
@@ -18,14 +21,17 @@ final class Tailnet {
     private var asking = false
     private let work = DispatchQueue(label: "tailnet", attributes: .concurrent)
     private var waiting = 0
-    private let file = (CxSocket.path as NSString).deletingLastPathComponent + "/tailscale.json"
+    private let file = TailNode.settingsFile
     /// Tests have but one machine to call from.
     private let admitsSelf = ProcessInfo.processInfo.environment["CX_TAILNET_SELF"] == "1"
 
     var isOn: Bool { settings.on && !Policy.current.forbids(.tailscale) }
 
     func load() {
-        if let d = FileManager.default.contents(atPath: file), let s = try? JSONDecoder().decode(Settings.self, from: d) { settings = s }
+        settings = TailNode.settings
+        node.onChange = { [weak self] in self?.nodeChanged() }
+        node.onArrival = { [weak self] in self?.arrived($0) }
+        if settings.signedIn == true, !Policy.current.forbids(.tailscale) { node.start() }
         if isOn { start() }
     }
 
@@ -33,23 +39,130 @@ final class Tailnet {
         if on, let no = Policy.current.refusal(.tailscale) { throw CxSocket.Failure(no) }
         settings.on = on
         if let allow { settings.allow = allow }
+        try save()
+        if on { start() } else { stop() }
+    }
+
+    private func save() throws {
         let d = try JSONEncoder().encode(settings)
         guard FileManager.default.createFile(atPath: file, contents: d, attributes: [.posixPermissions: 0o600]) else {
             throw CxSocket.Failure("cannot write \(file)")
         }
-        if on { start() } else { stop() }
     }
 
     var info: Cx.TailnetInfo {
-        .init(on: isOn, listening: !listeners.isEmpty, name: name, addresses: listeners.keys.sorted(), port: Tailscale.port,
-              allow: settings.allow, problem: isOn && listeners.isEmpty ? problem : nil)
+        let mine = way == .node
+        let listening = mine ? nodeListens : !listeners.isEmpty
+        return .init(on: isOn, listening: listening, name: mine ? node.status.me.map { Tailscale.plain($0.name) } : name,
+                     addresses: mine ? (listening ? node.status.me?.addresses ?? [] : []) : listeners.keys.sorted(), port: Tailscale.port,
+                     allow: settings.allow, problem: isOn && !listening ? (way == .waits ? node.status.problem : problem) : nil,
+                     uses: way == .installed ? (Tailscale.isInstalled ? "installed" : nil) : "built-in")
+    }
+
+    // MARK: The built-in node
+
+    /// Whose network we are on. Signed in to the node it is the node's, and
+    /// while that is only starting nothing else takes its place.
+    private enum Way { case node, waits, installed }
+    private var way: Way {
+        guard settings.signedIn == true, node.wanted else { return .installed }
+        switch node.status.state {
+        case .running: return .node
+        case .starting: return .waits
+        case .off, .needsLogin, .needsApproval: return .installed
+        }
+    }
+
+    var nodeInfo: Cx.NodeInfo {
+        let s = node.status
+        return .init(available: TailNode.helper() != nil && !Policy.current.forbids(.tailscale), signedIn: settings.signedIn == true,
+                     signingIn: node.signingIn, state: s.state, loginURL: node.signingIn ? s.page : nil,
+                     name: s.me.map { Tailscale.plain($0.name) }, account: s.me.flatMap { $0.login.isEmpty ? nil : $0.login },
+                     problem: Policy.current.refusal(.tailscale) ?? s.problem)
+    }
+
+    func login(_ on: Bool) throws {
+        guard on else { return node.giveUp() }
+        if let no = Policy.current.refusal(.tailscale) { throw CxSocket.Failure(no) }
+        guard TailNode.helper() != nil else { throw CxSocket.Failure("this copy of Conterm X came without its own Tailscale") }
+        node.login()
+    }
+
+    func logout(_ then: @escaping (String?) -> Void) {
+        nodeListens = false
+        node.logout { [weak self] why in
+            guard let self else { return }
+            let was = self.settings.signedIn == true
+            self.settings.signedIn = nil
+            do { try self.save() } catch { return then("\(error)") }
+            then(was ? why : nil)
+        }
+    }
+
+    private func nodeChanged() {
+        let s = node.status
+        if s.state == .running || s.state == .needsApproval, settings.signedIn != true, node.wanted {
+            settings.signedIn = true
+            do { try save() } catch { log("tailnet: \(error)") }
+        }
+        if s.state != .running { nodeListens = false }
+        tell()
+        if way != .installed { closeListeners() }
+        else if isOn, listeners.isEmpty { look() }
+        flush()
+    }
+
+    /// Has the node take callers, or not, as the user set it.
+    private func tell() {
+        guard way == .node, node.isReady, isOn != nodeListens, !telling else { return }
+        telling = true
+        let on = isOn
+        work.async { [weak self] in
+            let r = Result { try TailNode.perform(["op": "listen", "on": on]) }
+            DispatchQueue.main.async {
+                guard let self else { return }
+                self.telling = false
+                switch r {
+                case .success:
+                    // It may have gone while it was asked.
+                    self.nodeListens = on && self.way == .node
+                    if on { self.problem = nil; log("listening on the tailnet, as \(self.info.name ?? "?")") }
+                    if self.isOn != on { self.tell() }
+                case .failure(let e):
+                    self.problem = "\(e)"
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 5) { [weak self] in self?.tell() }
+                }
+                self.flush()
+            }
+        }
+    }
+
+    private func arrived(_ fd: Int32) {
+        guard isOn, way == .node, waiting < 16, let me = node.status.me, me.user != 0 || !me.tags.isEmpty else { sysClose(fd); return }
+        waiting += 1
+        let allowed = settings.allow, admitsSelf = admitsSelf
+        work.async { [weak self] in
+            // One who isn't introduced gets no answer at all.
+            guard let c = TailNode.line(fd, within: 5000).flatMap(TailCaller.init(line:)) else {
+                sysClose(fd)
+                DispatchQueue.main.async { self?.waiting -= 1; log("tailnet: dropped a caller without a name") }
+                return
+            }
+            self?.judge(fd, me, allowed) {
+                // Over the Tailscale app it could be any user of this machine.
+                if !admitsSelf, me.addresses.contains(c.address) || cx_is_own_address(c.address) != 0 {
+                    throw CxSocket.Failure("this is the same machine")
+                }
+                return c.caller
+            }
+        }
     }
 
     /// The machines that could be opened, this one left out.
     func machines(_ then: @escaping (Result<[Cx.MachineInfo], Error>) -> Void) {
         work.async {
             let r = Result<[Cx.MachineInfo], Error> {
-                let found = try Tailscale.status().peers.filter(\.canServe)
+                let found = try Tailscale.status().computers.filter(\.canServe)
                 let lock = NSLock()
                 var open: Set<String> = []
                 DispatchQueue.concurrentPerform(iterations: found.count) { i in
@@ -62,6 +175,7 @@ final class Tailnet {
     }
 
     private func start() {
+        tell()
         look()
         guard timer == nil else { return }
         // Tailscale comes and goes: at login, on a plane, on another account.
@@ -74,32 +188,50 @@ final class Tailnet {
 
     private func stop() {
         timer?.cancel(); timer = nil
+        closeListeners()
+        name = nil; problem = nil
+        tell()
+    }
+    private func closeListeners() {
         for l in listeners.values { l.cancel() }
-        listeners = [:]; me = nil; name = nil; problem = nil
+        listeners = [:]; me = nil
     }
 
     private var waitingFor: [() -> Void] = []
+    private var unsettled: Bool { asking || telling || way == .waits }
     /// After Tailscale was next asked; at once when off.
-    func settled(_ f: @escaping () -> Void) { if isOn && asking { waitingFor.append(f) } else { f() } }
+    func settled(_ f: @escaping () -> Void) {
+        guard isOn && unsettled else { return f() }
+        waitingFor.append(f)
+        // A node without a network may take for ever.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 4) { [weak self] in self?.flush(force: true) }
+    }
+    private func flush(force: Bool = false) {
+        guard force || !isOn || !unsettled else { return }
+        let w = waitingFor
+        waitingFor = []
+        for f in w { f() }
+    }
 
     private func look() {
-        guard !asking else { return }
+        guard !asking, way == .installed else { return }
         asking = true
         work.async { [weak self] in
-            let r = Result { try Tailscale.status() }
+            let r = Result {
+                guard Tailscale.isInstalled else { throw CxSocket.Failure("nobody is signed in to Tailscale here; cx tailscale login") }
+                return try Tailscale.installed()
+            }
             DispatchQueue.main.async { self?.found(r) }
         }
     }
 
     private func found(_ r: Result<Tailscale.Status, Error>) {
         asking = false
-        defer { let w = waitingFor; waitingFor = []; for f in w { f() } }
-        guard isOn else { return }
+        defer { flush() }
+        guard isOn, way == .installed else { return }
         guard case .success(let s) = r else {
             if case .failure(let e) = r { problem = "\(e)" }
-            for l in listeners.values { l.cancel() }
-            listeners = [:]; me = nil
-            return
+            return closeListeners()
         }
         me = s.me
         name = s.me.name
@@ -132,32 +264,39 @@ final class Tailnet {
         waiting += 1
         let allowed = settings.allow, admitsSelf = admitsSelf
         work.async { [weak self] in
-            var buf = [CChar](repeating: 0, count: 64), port: UInt16 = 0
-            let r = Result<String, Error> {
+            self?.judge(fd, me, allowed) {
+                var buf = [CChar](repeating: 0, count: 64), port: UInt16 = 0
                 guard cx_tcp_peer(fd, &buf, buf.count, &port) == 0 else { throw CxSocket.Failure("it left") }
                 let address = String(cString: buf)
                 // From this very machine it could be any of its users.
                 if me.addresses.contains(address), !admitsSelf { throw CxSocket.Failure("this is the same machine") }
-                let c = try Tailscale.caller(address, port)
-                guard Tailscale.admits(c, to: me, allowed: allowed) else {
-                    throw CxSocket.Failure("\(me.name) doesn't let \(c.tags.first ?? c.login) in")
-                }
-                return "\(c.login.isEmpty ? c.tags.joined(separator: ",") : c.login) on \(c.machine)"
+                return try Tailscale.caller(address, port)
             }
-            DispatchQueue.main.async {
-                self?.waiting -= 1
-                switch r {
-                case .success(let who) where self?.isOn == true:
-                    log("tailnet: \(who)")
-                    guard CxSocket.writeAll(fd, Data(CxRemote.greeting.utf8)) else { sysClose(fd); return }
-                    self?.onClient?(fd, who)
-                case .failure(let e):
-                    log("tailnet: refused, \(e)")
-                    let line = "\(e)".split(whereSeparator: \.isNewline).first ?? ""
-                    _ = CxSocket.writeAll(fd, Data("\(CxRemote.refusal)\(line)\n".utf8))
-                    sysClose(fd)
-                default: sysClose(fd)
-                }
+        }
+    }
+
+    /// Lets a caller in or says why not, once `ask` has said who it is.
+    private func judge(_ fd: Int32, _ me: Tailscale.Machine, _ allowed: [String], _ ask: () throws -> Tailscale.Caller) {
+        let r = Result<String, Error> {
+            let c = try ask()
+            guard Tailscale.admits(c, to: me, allowed: allowed) else {
+                throw CxSocket.Failure("\(Tailscale.plain(me.name)) doesn't let \(c.tags.first ?? c.login) in")
+            }
+            return "\(c.login.isEmpty ? c.tags.joined(separator: ",") : c.login) on \(c.machine)"
+        }
+        DispatchQueue.main.async { [weak self] in
+            self?.waiting -= 1
+            switch r {
+            case .success(let who) where self?.isOn == true:
+                log("tailnet: \(who)")
+                guard CxSocket.writeAll(fd, Data(CxRemote.greeting.utf8)) else { sysClose(fd); return }
+                self?.onClient?(fd, who)
+            case .failure(let e):
+                log("tailnet: refused, \(e)")
+                let line = "\(e)".split(whereSeparator: \.isNewline).first ?? ""
+                _ = CxSocket.writeAll(fd, Data("\(CxRemote.refusal)\(line)\n".utf8))
+                sysClose(fd)
+            default: sysClose(fd)
             }
         }
     }

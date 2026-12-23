@@ -63,18 +63,27 @@ the keyboard from where you are typing.
 `cx -S host` does any of this on another machine that has Conterm X. There are
 two ways to reach one.
 
-**Tailscale.** Run `cx tailscale on` on the machine, or turn on **Open to my
-devices over Tailscale** in Settings → Machines. Your other devices then reach
-it as `ts://name`, with no ssh and no keys to set up. `cxd` listens on the
-machine's Tailscale addresses and nowhere else, and asks Tailscale who each
-caller is: only devices signed in as you get in, unless you name others with
-`--allow`. It is off until you turn it on.
+**Tailscale.** It is built in: choose **Sign in with Tailscale** in Settings →
+Machines, or run `cx tailscale login`, and sign in on the page that opens. The
+Tailscale app isn't needed, nothing is installed on the system and no VPN is
+set up. This machine joins your network as a device of its own, named after it
+with `-cx` at the end; Conterm X leaves the `-cx` out. If you have the Tailscale
+app and don't sign in here, Conterm X uses the app.
+
+To open a machine to your other devices, run `cx tailscale on` there, or turn on
+**Open to my devices over Tailscale**. They then reach it as `ts://name`, with
+no ssh and no keys to set up. `cxd` listens on the machine's Tailscale addresses
+and nowhere else, and asks Tailscale who each caller is: only devices signed in
+as you get in, unless you name others with `--allow`. It is off until you turn
+it on.
 
 **SSH.** `host` is anything `ssh` accepts, with your own config and keys.
 Nothing listens on the network.
 
 ```sh
+cx tailscale login                   # sign in; on a machine without a browser, open the page on another
 cx tailscale                         # your machines, and which are open
+cx tailscale logout                  # leave the network, and forget the key
 cx -S ts://studio new build -- make  # a session on the machine `studio`
 cx -S ts://studio open build         # show it in a window here
 cx cp shot.png ts://studio:Desktop/  # copy files, either way
@@ -109,6 +118,8 @@ administrator can turn features off with a file only root can write,
 ```json
 { "managed_by": "IT", "off": ["tailscale", "files", "ports"] }
 ```
+
+`tailscale` turns off both letting other devices in and signing in here.
 
 ### Scripts and your own keys
 

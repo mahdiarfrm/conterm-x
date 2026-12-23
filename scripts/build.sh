@@ -11,6 +11,7 @@ APP="${APP:-ContermX.app}"
 
 bash scripts/setup.sh
 bash scripts/build-vt.sh
+bash scripts/build-tailnet.sh macos-arm64
 
 echo "==> swift build -c $CONFIG (arm64)"
 swift build -c "$CONFIG" --arch arm64
@@ -33,6 +34,8 @@ ln -s ContermX "$APP/Contents/MacOS/ghostty"
 # The session server and its client. Each pane runs `cx attach`.
 mkdir -p "$APP/Contents/Helpers"
 cp "$BIN_PATH/cx" "$BIN_PATH/cxd" "$APP/Contents/Helpers/"
+# Tailscale for those without its app; `cxd` starts it once someone signs in.
+cp .build-tailnet/macos-arm64/cx-tailnet "$APP/Contents/Helpers/"
 # What `cx -S host install` puts on a Linux host, if it has been built.
 for f in dist/conterm-x-linux-*.tar.gz; do
     [[ -f "$f" ]] || continue
@@ -172,7 +175,7 @@ IDENTITY="Conterm Signing"
 # Nested tools are signed first; the app's seal covers their signatures.
 TOOL_IDENTITY=-
 security find-identity -v -p codesigning 2>/dev/null | grep -q "$IDENTITY" && TOOL_IDENTITY="$IDENTITY"
-for tool in cx cxd; do
+for tool in cx cxd cx-tailnet; do
     codesign --force --sign "$TOOL_IDENTITY" --identifier "app.conterm-x.$tool" \
         --options runtime --timestamp=none "$APP/Contents/Helpers/$tool"
 done

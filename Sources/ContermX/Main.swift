@@ -240,6 +240,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         switch name {
         case "settings":  SettingsModel.shared.show(arg.flatMap(SettingsPage.init))
         case "about":     AboutPanel.shared.show()
+        case "tailscale": arg == "sign-out" ? TailnetModel.shared.asksSignOut = true : TailnetModel.shared.startSignIn()
         case "tabs":
             if let n = arg.flatMap(Int.init), state.tabs.indices.contains(n - 1) {
                 state.tabOverview.pick(state.tabs[n - 1].id, state)

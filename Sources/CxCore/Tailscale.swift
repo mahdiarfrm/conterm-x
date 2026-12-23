@@ -1,8 +1,9 @@
 import CxSys
 import Foundation
 
-/// The user's own Tailscale, asked through its command: who is on the tailnet,
-/// and who is calling. Conterm X joins nothing itself and holds no key.
+/// The user's tailnet: who is on it, and who is calling. Asked of the node
+/// built in here when the user signed in to it, see `TailNode`, or else of the
+/// installed Tailscale through its command.
 public enum Tailscale {
     /// A machine reached this way is written `ts://name`.
     public static let scheme = "ts://"
@@ -20,18 +21,69 @@ public enum Tailscale {
         public var user: Int
         /// A tagged machine belongs to the tailnet, not to a person.
         public var tags: [String]
+        public var login = ""
+        /// Reached through the built-in node, which is then the way to it.
+        public var isNode = false
         public var id: String { dnsName }
         /// Whether Conterm X could be on it.
         public var canServe: Bool { ["macOS", "linux"].contains(os) }
     }
 
+    /// A machine as the user knows it. With the Tailscale app and the built-in
+    /// node both on it, it is two on the tailnet and one here.
+    public struct Computer: Sendable, Equatable, Identifiable {
+        public var name: String
+        public var nodes: [Machine]
+        public var id: String { name }
+        public var os: String { nodes.first { !$0.os.isEmpty }?.os ?? "" }
+        public var online: Bool { nodes.contains(where: \.online) }
+        public var canServe: Bool { nodes.contains(where: \.canServe) }
+    }
+
     public struct Status: Sendable {
         public var me: Machine
         public var peers: [Machine]
-        public func machine(_ name: String) -> Machine? {
-            let n = name.lowercased(), all = peers + [me]
-            return all.first { $0.name.lowercased() == n || $0.dnsName.lowercased() == n || $0.addresses.contains(name) }
+        public var isNode: Bool { me.isNode }
+
+        /// The others, without this very machine under its other name.
+        public var computers: [Computer] { computers(isHere: Tailscale.isHere) }
+
+        func computers(isHere: (String) -> Bool) -> [Computer] {
+            var all: [Computer] = [], at: [String: Int] = [:]
+            for p in peers where !(isNode && p.user == me.user && p.addresses.contains(where: isHere)) {
+                // Only one person's own are known to be the same machine.
+                let key = p.tags.isEmpty ? "\(p.user)/\(plain(p.name).lowercased())" : p.id
+                if let i = at[key], p.tags.isEmpty { all[i].nodes.append(p); continue }
+                at[key] = all.count
+                all.append(.init(name: plain(p.name), nodes: [p]))
+            }
+            // A name two could claim stays with the one that really has it.
+            let real = Set(peers.map { $0.name.lowercased() })
+            for i in all.indices where all[i].nodes.count == 1 {
+                let full = all[i].nodes[0].name, short = all[i].name.lowercased()
+                if full.lowercased() != short, real.contains(short) || all.filter({ $0.name.lowercased() == short }).count > 1 { all[i].name = full }
+            }
+            return all
         }
+
+        /// By the name it is shown with, or by any that Tailscale has for it.
+        public func find(_ name: String) -> Computer? {
+            let n = name.lowercased()
+            if let c = computers.first(where: { $0.name.lowercased() == n }) { return c }
+            let m = (peers + [me]).first { $0.name.lowercased() == n || $0.dnsName.lowercased() == n || $0.addresses.contains(name) }
+                ?? (plain(me.name).lowercased() == n ? me : nil)
+            return m.map { .init(name: $0.name, nodes: [$0]) }
+        }
+    }
+
+    public static func plain(_ name: String) -> String {
+        name.count > TailNode.suffix.count && name.lowercased().hasSuffix(TailNode.suffix) ? String(name.dropLast(TailNode.suffix.count)) : name
+    }
+
+    /// Whether an address is one of this machine's own. Tests have but one
+    /// machine to call from.
+    public static func isHere(_ address: String) -> Bool {
+        ProcessInfo.processInfo.environment["CX_TAILNET_SELF"] != "1" && cx_is_own_address(address) == 1
     }
 
     public struct Caller: Sendable, Equatable {
@@ -42,15 +94,22 @@ public enum Tailscale {
     }
 
     static var tool: String? {
-        if let t = ProcessInfo.processInfo.environment["CX_TAILSCALE"], !t.isEmpty { return t }
+        if let t = ProcessInfo.processInfo.environment["CX_TAILSCALE"], !t.isEmpty { return access(t, X_OK) == 0 ? t : nil }
         return ["/Applications/Tailscale.app/Contents/MacOS/Tailscale", "/usr/local/bin/tailscale", "/opt/homebrew/bin/tailscale",
                 "/usr/bin/tailscale", "/usr/sbin/tailscale", "/run/current-system/sw/bin/tailscale"]
             .first { access($0, X_OK) == 0 }
     }
     public static var isInstalled: Bool { tool != nil }
 
-    /// Blocks for as long as Tailscale takes, usually some 20 ms.
+    /// Blocks for as long as Tailscale takes, usually some 20 ms, or some
+    /// seconds while the built-in node is starting.
     public static func status() throws -> Status {
+        if let s = try TailNode.network() { return s }
+        if !isInstalled { throw CxSocket.Failure("not signed in to Tailscale; do it in Settings > Machines, or with: cx tailscale login") }
+        return try installed()
+    }
+
+    public static func installed() throws -> Status {
         let o = try ask(["status", "--json"])
         switch o["BackendState"] as? String {
         case "Running": break
@@ -114,26 +173,37 @@ public enum Tailscale {
         return o
     }
 
-    /// A connection to the server on a machine of the tailnet. The address
-    /// comes from Tailscale, never from DNS.
     /// Whether the machine listens for us.
-    public static func answers(_ m: Machine) -> Bool {
+    public static func answers(_ c: Computer) -> Bool { c.nodes.contains(where: answers) }
+
+    static func answers(_ m: Machine) -> Bool {
         guard m.online, let a = m.addresses.first else { return false }
-        let fd = cx_tcp_connect(a, port, 2000)
+        let fd = m.isNode ? (try? TailNode.dial(m, port, timeout: 4000)) ?? -1 : cx_tcp_connect(a, port, 2000)
         if fd >= 0 { close(fd) }
         return fd >= 0
     }
 
+    /// A connection to the server on a machine of the tailnet. The address
+    /// comes from Tailscale, never from DNS.
     static func connect(_ name: String, timeout: Int) throws -> Int32 {
-        guard let m = try status().machine(name) else { throw CxSocket.Failure("no machine named \(name) on your tailnet") }
-        guard m.online else { throw CxSocket.Failure("\(m.name) is offline") }
-        for a in m.addresses {
-            let fd = cx_tcp_connect(a, port, Int32(timeout * 1000))
-            if fd >= 0 { return fd }
-            if errno == ECONNREFUSED { break }
+        guard let c = try status().find(name) else { throw CxSocket.Failure("no machine named \(name) on your tailnet") }
+        guard c.online else { throw CxSocket.Failure("\(c.name) is offline") }
+        var refused = false, why = ""
+        for m in c.nodes where m.online {
+            if m.isNode {
+                do { return try TailNode.dial(m, port, timeout: timeout * 1000) } catch {
+                    why = "\(error)"
+                    if why.contains("refused") { refused = true }
+                }
+                continue
+            }
+            for a in m.addresses {
+                let fd = cx_tcp_connect(a, port, Int32(timeout * 1000))
+                if fd >= 0 { return fd }
+                if errno == ECONNREFUSED { refused = true; break }
+                why = "\(c.name) does not answer: \(String(cString: strerror(errno)))"
+            }
         }
-        throw CxSocket.Failure(errno == ECONNREFUSED
-            ? "Conterm X on \(m.name) isn't open to Tailscale; there, run: cx tailscale on"
-            : "\(m.name) does not answer: \(String(cString: strerror(errno)))")
+        throw CxSocket.Failure(refused ? "Conterm X on \(c.name) isn't open to Tailscale; there, run: cx tailscale on" : why)
     }
 }

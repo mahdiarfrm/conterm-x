@@ -2,6 +2,7 @@
 #include <arpa/inet.h>
 #include <errno.h>
 #include <fcntl.h>
+#include <ifaddrs.h>
 #include <netdb.h>
 #include <netinet/in.h>
 #include <netinet/tcp.h>
@@ -105,4 +106,20 @@ uint16_t cx_tcp_port(int fd) {
     socklen_t n = sizeof s;
     if (getsockname(fd, (struct sockaddr *)&s, &n) != 0) return 0;
     return ntohs(s.ss_family == AF_INET6 ? ((struct sockaddr_in6 *)&s)->sin6_port : ((struct sockaddr_in *)&s)->sin_port);
+}
+
+int cx_is_own_address(const char *address) {
+    struct in_addr v4;
+    struct in6_addr v6;
+    int family = inet_pton(AF_INET, address, &v4) == 1 ? AF_INET : inet_pton(AF_INET6, address, &v6) == 1 ? AF_INET6 : 0;
+    struct ifaddrs *all = NULL;
+    if (!family || getifaddrs(&all) != 0) return -1;
+    int found = 0;
+    for (struct ifaddrs *i = all; i && !found; i = i->ifa_next) {
+        if (!i->ifa_addr || i->ifa_addr->sa_family != family) continue;
+        found = family == AF_INET ? memcmp(&((struct sockaddr_in *)i->ifa_addr)->sin_addr, &v4, sizeof v4) == 0
+                                  : memcmp(&((struct sockaddr_in6 *)i->ifa_addr)->sin6_addr, &v6, sizeof v6) == 0;
+    }
+    freeifaddrs(all);
+    return found;
 }

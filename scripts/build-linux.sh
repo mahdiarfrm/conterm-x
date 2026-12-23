@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Builds cx and cxd for Linux and packs each architecture as
+# Builds cx, cxd and cx-tailnet for Linux and packs each architecture as
 # dist/conterm-x-linux-<arch>.tar.gz, laid out as in the app: Helpers/ and
 # Resources/. The programs are fully static, so one build runs on every
 # distribution. Needs Docker.
@@ -45,6 +45,10 @@ for a in "${ARCHS[@]}"; do
     # On its own, or the linker might take the shared library beside it.
     mkdir -p "$WORK/lib/$a"
     cp ".build-vt/out-linux-$a/lib/libghostty-vt.a" "$WORK/lib/$a/"
+    go="linux-$(sed 's/aarch64/arm64/; s/x86_64/amd64/' <<<"$a")"
+    bash scripts/build-tailnet.sh "$go"
+    mkdir -p "$WORK/tailnet/$a"
+    cp ".build-tailnet/$go/cx-tailnet" "$WORK/tailnet/$a/"
     echo "==> swift build -c release ($a-linux)"
     # The build tree is a volume: a folder of the Mac's is slow in there.
     docker run --rm --label cx-linux -e ARCH="$a" -v "$ROOT:/src:ro" -v "$ROOT/dist:/dist" \
@@ -55,7 +59,7 @@ for a in "${ARCHS[@]}"; do
             bin="$("${build[@]}" --show-bin-path)"
             out=$(mktemp -d); res=$out/Resources
             mkdir -p $out/Helpers $res/ghostty
-            cp $bin/cx $bin/cxd $out/Helpers/
+            cp $bin/cx $bin/cxd .build-linux/tailnet/$ARCH/cx-tailnet $out/Helpers/
             cp -R Resources/ghostty/shell-integration $res/ghostty/
             # As scripts/build.sh does for the app.
             cat Resources/conterm-integration.zsh >> $res/ghostty/shell-integration/zsh/ghostty-integration

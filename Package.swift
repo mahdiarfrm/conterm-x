@@ -98,7 +98,8 @@ let package = Package(
             // every test in one binary, where cxd's terminal and the app's
             // would collide.
             dependencies: ["CxCore", "CxSys"],
-            path: "Tests/CxTests"
+            path: "Tests/CxTests",
+            exclude: ["Fixtures"]
         ),
     ]
 )

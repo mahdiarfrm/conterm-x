@@ -105,6 +105,19 @@ final class Client {
                 case .failure(let e): self?.reply(.init(ok: false, error: "\(e)"))
                 }
             }
+        case .node: ok.node = server.tailnet.nodeInfo
+        case .login:
+            do { try server.tailnet.login(r.on ?? true) } catch { return reply(.init(ok: false, error: "\(error)")) }
+            server.checkIdle()
+            ok.node = server.tailnet.nodeInfo
+        case .logout:
+            return server.tailnet.logout { [weak self] why in
+                guard let self else { return }
+                self.server.checkIdle()
+                ok.node = self.server.tailnet.nodeInfo
+                ok.text = why
+                self.reply(ok)
+            }
         case .clients: ok.clients = server.clientList
         case .stop:
             let running = server.panes.count

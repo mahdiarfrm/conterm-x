@@ -336,22 +336,102 @@ func tailscaleCommand(_ a: Arguments) throws {
             if host == nil, !CxService.isInstalled { print("It is there while the server runs; to have it from login on: cx server install") }
         }
     case "status":
-        if let r = try? request(.init(op: .server), timeout: 8), let t = r.server?.tailnet, !json { print("this machine: \(describe(t))\n") }
+        if !json {
+            let t = try? request(.init(op: .server), timeout: 8).server?.tailnet
+            let n = try? request(.init(op: .node)).node
+            print("tailscale     \(describe(n, uses: t?.uses))")
+            if let t { print("this machine  \(describe(t))") }
+            print("")
+            // Nothing to list, and what to do about it was just said.
+            if !Tailscale.isInstalled, n?.signedIn != true, TailNode.settings.signedIn != true { return }
+        }
         let s = try Tailscale.status()
-        let found = s.peers.filter(\.canServe)
+        let found = s.computers.filter(\.canServe)
         let up = probe(found)
-        if json { return try printJSON(found.map { ["host": Tailscale.scheme + $0.name, "os": $0.os, "state": !$0.online ? "offline" : up.contains($0.id) ? "ready" : "closed"] }) }
+        if json {
+            return try printJSON(found.map {
+                ["host": Tailscale.scheme + $0.name, "os": $0.os, "via": s.isNode ? "built-in" : "installed",
+                 "state": !$0.online ? "offline" : up.contains($0.id) ? "ready" : "closed"]
+            })
+        }
         if found.isEmpty { print("No other Mac or Linux machine is on your tailnet.") }
         for m in found {
             let state = !m.online ? "offline" : up.contains(m.id) ? "ready" : "online; there, run: cx tailscale on"
             print("\(Tailscale.scheme)\(m.name)  \(m.os)  \(state)")
         }
-    default: fail("usage: cx tailscale [status | on [--allow WHO]... | off]", 64)
+    case "login": try login(open: !a.flags.contains("--no-open"))
+    case "logout":
+        guard try connect().map({ close($0) }) != nil || TailNode.settings.signedIn == true else { return print("Not signed in.") }
+        close(try connectOrStart())
+        let was = try ask(.init(op: .node)).node
+        let r = try ask(.init(op: .logout), timeout: 30)
+        if json { return try printJSON(r.node) }
+        guard was?.signedIn == true else { return print("Not signed in.") }
+        print("Signed out.")
+        if let why = r.text {
+            print("Tailscale wasn't told (\(why)), so this machine may still be on its list: https://login.tailscale.com/admin/machines")
+        }
+    default: fail("usage: cx tailscale [status | login [--no-open] | logout | on [--allow WHO]... | off]", 64)
     }
 }
 
+/// Signs in to the Tailscale built in, here or on the machine named with `-S`.
+private func login(open: Bool) throws {
+    close(try connectOrStart())
+    let asked = try request(.init(op: .login))
+    guard asked.ok else {
+        fail(asked.error == "unreadable request" ? "the server is older than this cx; it is replaced once its shells have ended" : asked.error ?? "refused")
+    }
+    // Left with ctrl-c it isn't waited for any longer.
+    signal(SIGINT, SIG_IGN)
+    let quit = DispatchSource.makeSignalSource(signal: SIGINT, queue: .global())
+    quit.setEventHandler {
+        var r = Cx.Request(op: .login)
+        r.on = false
+        _ = try? request(r)
+        exit(130)
+    }
+    quit.resume()
+    var shown: String?
+    while true {
+        guard let n = try ask(.init(op: .node)).node else { fail("no answer") }
+        switch n.state {
+        case .running, .needsApproval:
+            if json { return try printJSON(n) }
+            let who = n.account.map { " as \($0)" } ?? ""
+            if n.state == .running { return print("Signed in\(who). This machine is \(n.name ?? "?").") }
+            return print("Signed in\(who). An admin of your Tailscale network has to approve this machine; then it works by itself.")
+        case .off, .starting, .needsLogin:
+            guard n.signingIn else { fail(n.problem ?? "signing in was cancelled") }
+        }
+        if let page = n.loginURL, page != shown {
+            if json { try printJSON(n) } else { print("\(shown == nil ? "To sign in, open" : "That page has expired; open")\n\n  \(page)\n") }
+            // Over ssh the browser would open where nobody sits.
+            if open, CxTools.isMac, TailNode.isLoginPage(page), ProcessInfo.processInfo.environment["SSH_CONNECTION"] == nil { openHere(page) }
+            fflush(stdout)
+            shown = page
+        }
+        usleep(400_000)
+    }
+}
+
+private func describe(_ n: Cx.NodeInfo?, uses: String?) -> String {
+    let own = n.map { n in
+        switch n.state {
+        case .running: return "built in, signed in\(n.account.map { " as \($0)" } ?? "")"
+        case .needsApproval: return "built in; an admin has yet to approve this machine"
+        case .needsLogin, .off, .starting:
+            if n.signingIn { return "built in, waiting for you to sign in" }
+            return n.signedIn ? "built in, " + (n.problem ?? (n.state == .starting ? "starting" : "sign-in ended; cx tailscale login")) : ""
+        }
+    } ?? ""
+    // Where the node can't be used, the other one is.
+    if uses == "installed" || own.isEmpty && host == nil && Tailscale.isInstalled { return "the installed Tailscale" + (own.isEmpty ? "" : " (\(own))") }
+    return own.isEmpty ? (n?.problem ?? "not signed in; cx tailscale login") : own
+}
+
 /// The machines among them that listen for us, asked all at once.
-private func probe(_ all: [Tailscale.Machine]) -> Set<String> {
+private func probe(_ all: [Tailscale.Computer]) -> Set<String> {
     let lock = NSLock()
     var up: Set<String> = []
     DispatchQueue.concurrentPerform(iterations: all.count) { i in
