@@ -17,6 +17,11 @@ import Testing
         w.appearance = NSAppearance(named: .aqua); w.layoutIfNeeded(); check("light")
         w.appearance = NSAppearance(named: .darkAqua); w.title = "Renamed"; w.layoutIfNeeded(); check("dark and renamed")
         close.setFrameOrigin(.init(x: 9, y: 9)); check("moved by AppKit")
+        let zoom = try #require(w.standardWindowButton(.zoomButton))
+        zoom.postsFrameChangedNotifications = false
+        zoom.setFrameOrigin(.init(x: 50, y: 20))
+        NotificationCenter.default.post(name: NSWindow.didUpdateNotification, object: w)
+        #expect(zoom.frame.minY == close.frame.minY && zoom.frame.minX > close.frame.maxX)
         w.setContentSize(.init(width: 900, height: 600)); w.layoutIfNeeded(); check("resized")
         #expect(abs(WindowChrome.trafficLightCenterY - close.frame.height / 2 - WindowChrome.trafficLightLeftX) <= 1)
     }
