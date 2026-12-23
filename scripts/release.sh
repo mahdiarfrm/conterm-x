@@ -5,7 +5,12 @@
 #
 # Usage:
 #   bash scripts/release.sh           # makes a .zip
-#   bash scripts/release.sh dmg       # also makes a .dmg
+#   bash scripts/release.sh dmg       # also makes a .dmg, and offers it to
+#                                     # installed apps in docs/appcast.xml
+#
+# The update is signed with the key `conterm-x` of the login keychain, or the
+# one in the file UPDATE_KEY_FILE. NOTES names a file with what is new.
+# Without a public key in Info.plist there is nothing to sign for.
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
@@ -167,6 +172,25 @@ OSA
     hdiutil convert "$RW_DMG" -format UDZO -o "$DMG" -quiet
     rm -rf "$RW_DMG"
     echo "OK: $DMG ($(du -h "$DMG" | cut -f1))"
+fi
+
+PUBLIC_KEY=$(/usr/libexec/PlistBuddy -c "Print :SUPublicEDKey" ContermX.app/Contents/Info.plist 2>/dev/null || true)
+if [[ -f "$DMG" && -n "$PUBLIC_KEY" ]]; then
+    echo "==> docs/appcast.xml"
+    TOOLS=$(dirname "$(ls .build/artifacts/*/Sparkle/bin/generate_appcast | head -1)")
+    KEY=(--account conterm-x); [[ -n "${UPDATE_KEY_FILE:-}" ]] && KEY=(--ed-key-file "$UPDATE_KEY_FILE")
+    FEED="$(mktemp -d)"
+    # The tool describes every update in a folder, so it gets this one alone.
+    ln "$DMG" "$FEED/" 2>/dev/null || cp "$DMG" "$FEED/"
+    [[ -n "${NOTES:-}" ]] && cp "$NOTES" "$FEED/$(basename "$DMG" .dmg).md"
+    "$TOOLS/generate_appcast" "${KEY[@]}" --maximum-deltas 0 --embed-release-notes \
+        --download-url-prefix "${DOWNLOADS:-https://github.com/mahdiarfrm/conterm-x/releases/download/v$VERSION}/" \
+        --link "https://github.com/mahdiarfrm/conterm-x/releases/tag/v$VERSION" \
+        -o "$FEED/appcast.xml" "$FEED"
+    grep -q 'sparkle:edSignature=' "$FEED/appcast.xml" || { echo "ERROR: the update was not signed; is the key the one in Info.plist?" >&2; exit 1; }
+    mkdir -p docs && mv "$FEED/appcast.xml" "${APPCAST:-docs/appcast.xml}"
+    rm -rf "$FEED"
+    echo "OK: ${APPCAST:-docs/appcast.xml}. Publish the release with its DMG first, then push this file."
 fi
 
 echo
