@@ -253,6 +253,8 @@ final class Node {
 
     /// What the user calls this machine.
     static func machine() -> String {
+        // For tests, which run several on one machine.
+        if TailNode.control != nil, let n = ProcessInfo.processInfo.environment["CX_TAILNET_NAME"], !n.isEmpty { return n }
         #if os(macOS)
         // The host name can be whatever the last network gave out.
         if let n = SCDynamicStoreCopyLocalHostName(nil) as String?, !n.isEmpty { return n }
