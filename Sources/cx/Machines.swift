@@ -52,6 +52,17 @@ final class Far {
         r.text = line
         stream = try CxStream.open(connection(to: host), r)
     }
+    /// Runs a line to its end with nothing to read: its status and output.
+    static func output(_ host: String?, _ line: String) throws -> (Int32, String) {
+        let s = try Far(host, line + "\n").stream
+        _ = s.send(Data())
+        var all = Data()
+        while let (kind, d) = s.next() {
+            if kind == .json { return (try JSONDecoder().decode(Cx.Reply.self, from: d).exitCode ?? -1, String(decoding: all, as: UTF8.self)) }
+            all += d
+        }
+        throw CxSocket.Failure("the connection was lost")
+    }
     /// The reply at the end, checked.
     func finish(_ r: Cx.Reply?) throws {
         guard let r = r ?? { if case (.json, let d)? = stream.next() { return try? JSONDecoder().decode(Cx.Reply.self, from: d) }; return nil }() else {

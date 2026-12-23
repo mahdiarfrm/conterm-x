@@ -467,6 +467,73 @@ final class PaneTree: ObservableObject {
         root.leaves().first(where: { $0.id == activePaneID })
     }
 
+    enum Direction: String { case left, right, up, down }
+
+    /// Where each pane lies, in a tab one wide and one high.
+    private func places() -> [(pane: UUID, at: CGRect)] {
+        func walk(_ n: PaneNode, _ r: CGRect) -> [(UUID, CGRect)] {
+            switch n.kind {
+            case .leaf(let p): return [(p.id, r)]
+            case .split(let axis, let a, let b):
+                let f = n.firstFraction
+                let (x, y) = r.divided(atDistance: (axis == .horizontal ? r.width : r.height) * f, from: axis == .horizontal ? .minXEdge : .minYEdge)
+                return walk(a, x) + walk(b, y)
+            }
+        }
+        return walk(root, CGRect(x: 0, y: 0, width: 1, height: 1))
+    }
+
+    /// The pane on that side, the one that shares most of the edge.
+    func neighbour(of id: UUID, _ d: Direction) -> UUID? {
+        let all = places()
+        guard let me = all.first(where: { $0.pane == id })?.at else { return nil }
+        let near = 0.001
+        return all.compactMap { p, r -> (UUID, CGFloat)? in
+            let touches = switch d {
+            case .left: abs(r.maxX - me.minX) < near
+            case .right: abs(r.minX - me.maxX) < near
+            case .up: abs(r.maxY - me.minY) < near
+            case .down: abs(r.minY - me.maxY) < near
+            }
+            let shared = d == .left || d == .right ? min(r.maxY, me.maxY) - max(r.minY, me.minY) : min(r.maxX, me.maxX) - max(r.minX, me.minX)
+            return touches && p != id && shared > near ? (p, shared) : nil
+        }.max { $0.1 < $1.1 }?.0
+    }
+
+    /// Moves the nearest divider that way, by a share of the split it is in.
+    /// Of a pane's two sides it is the one towards `d`, or the other when the
+    /// pane reaches the window's edge there.
+    @discardableResult
+    func resize(_ id: UUID, _ d: Direction, by step: Double = 0.05) -> Bool {
+        guard var node = root.findLeaf(of: id) else { return false }
+        let axis: SplitAxis = d == .left || d == .right ? .horizontal : .vertical, forward = d == .right || d == .down
+        var other: PaneNode?
+        while let parent = root.findParent(of: node) {
+            if case .split(axis, let first, _) = parent.kind {
+                if (first === node) == forward { other = parent; break }
+                other = other ?? parent
+            }
+            node = parent
+        }
+        guard let split = other else { return false }
+        let f = min(max(split.firstFraction + (forward ? step : -step), 0.1), 0.9)
+        guard f != split.firstFraction else { return false }
+        zoomed = nil
+        split.firstFraction = f
+        revision += 1
+        return true
+    }
+
+    /// Lets two panes trade places; the shells don't notice.
+    @discardableResult
+    func swap(_ a: UUID, _ b: UUID) -> Bool {
+        guard a != b, let x = root.findLeaf(of: a), let y = root.findLeaf(of: b) else { return false }
+        zoomed = nil
+        (x.kind, y.kind) = (y.kind, x.kind)
+        revision += 1
+        return true
+    }
+
     /// Returns false if all panes are gone (caller should close the tab).
     /// `firstFraction` sets the surviving pane's share — fleet grids
     /// pass 1/remaining so N sequential splits come out even.

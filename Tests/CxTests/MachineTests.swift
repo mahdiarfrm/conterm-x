@@ -62,6 +62,7 @@ import Testing
     @Test func runsAShellOverTheTailnet() throws {
         let n = try Net()
         let id = try n.h.start().pane
+        #expect(try n.cx("do", "-e", "local s, o = cx.host('ts://box').exec('echo far; exit 3'); print(s, o)").out.contains("3\tfar"))
         #expect(try n.cx("-S", "ts://box", "run", id, "--", "echo over-$((40+2))").out.contains("over-42"))
     }
 

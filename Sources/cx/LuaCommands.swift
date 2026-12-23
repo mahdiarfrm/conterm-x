@@ -211,6 +211,11 @@ final class LuaCommands {
             Thread.sleep(forTimeInterval: s)
         case "exec":
             let line = try a.text("command"), cwd = try a.some("cwd")
+            if let h = host, CxRemote.tailnetName(h) != nil {
+                // No ssh there; the server runs it.
+                let (status, output) = try Far.output(h, cwd.map { "cd \(Arguments.quoted($0)) && \(line)" } ?? line)
+                return .table(["status": .int(Int(status)), "output": .string(output)])
+            }
             let argv = host.map { h in
                 CxRemote.commandLine(h, cwd.map { "cd \(Arguments.quoted($0)) && \(line)" } ?? line)
             } ?? ["/bin/sh", "-c", line]

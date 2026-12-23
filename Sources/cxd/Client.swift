@@ -227,7 +227,8 @@ final class Client {
             ok.session = id
             server.tell(.init(r.op == .show ? .show : .focus, pane: r.op == .focus ? r.id : nil, session: id))
         case .act:
-            var e = Cx.Event(.act)
+            if let id = r.id, server.panes[id] == nil { return reply(.init(ok: false, error: "no such pane: \(id)")) }
+            var e = Cx.Event(.act, pane: r.id)
             e.command = r.text
             ok.text = server.hasApp ? "app" : nil
             server.tell(e)

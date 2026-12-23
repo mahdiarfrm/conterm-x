@@ -1314,6 +1314,29 @@ final class AppState: ObservableObject {
         return true
     }
 
+    func focusPane(_ d: PaneTree.Direction) {
+        guard let tree = selectedTab?.paneTree, let next = tree.neighbour(of: tree.activePaneID, d) else { return }
+        jumpToPane(next)
+    }
+    func resizePane(_ d: PaneTree.Direction) {
+        guard let tree = selectedTab?.paneTree, tree.resize(tree.activePaneID, d) else { return NSSound.beep() }
+    }
+
+    /// What `cx` asks of the panes on show, by name: `zoom`, `unzoom`,
+    /// `resize left 10`, `swap <pane>`.
+    func arrange(_ id: UUID, _ words: [String]) {
+        guard let tree = tabs.first(where: { $0.paneTree.root.findLeaf(of: id) != nil })?.paneTree else { return }
+        switch words.first {
+        case "zoom": setZoom(pane: id, on: true)
+        case "unzoom": setZoom(pane: id, on: false)
+        case "resize":
+            guard words.count > 2, let d = PaneTree.Direction(rawValue: words[1]), let n = Double(words[2]) else { return }
+            tree.resize(id, d, by: n / 100)
+        case "swap": if words.count > 1, let other = UUID(uuidString: words[1]) { tree.swap(id, other) }
+        default: break
+        }
+    }
+
     @discardableResult
     func toggleZoom() -> Bool {
         guard let tree = selectedTab?.paneTree else { return false }

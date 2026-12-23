@@ -15,6 +15,8 @@ struct ShortcutsPage: View {
             "Split right": "⌘D",
             "Split down": "⌘⇧D",
             "Focus pane 1–9": "⌥1 … ⌥9",
+            "Go to the pane beside": "⌘⌥← → ↑ ↓",
+            "Resize panes": "⌘⌃← → ↑ ↓",
             "Fill the tab, or go back": "⌘⇧↩",
         ]),
         ("Terminal", [

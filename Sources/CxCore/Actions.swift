@@ -7,7 +7,8 @@ public enum CxActions {
         "new-window", "new-tab", "close", "close-window", "split-right", "split-down", "next-tab", "previous-tab",
         "all-tabs", "palette", "find", "sessions", "history", "clipboard", "hosts", "settings", "agents", "next-agent",
         "notifications", "rename-tab", "rename-session", "clear", "next-prompt", "previous-prompt", "bigger-text",
-        "smaller-text", "actual-size", "reload",
+        "smaller-text", "actual-size", "reload", "pane-left", "pane-right", "pane-up", "pane-down",
+        "resize-left", "resize-right", "resize-up", "resize-down", "zoom", "undo-close", "quick-terminal",
     ]
     static let modePrefix = "mode:"
     public static func entering(_ mode: String) -> String { modePrefix + mode }

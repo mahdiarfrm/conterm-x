@@ -52,6 +52,10 @@ Manage
                                   host that can't be reached)
   rename <session> <name>         name a session
   label <pane> [name]             name a pane, to use instead of its ID
+  zoom <pane> [--off]             let a pane fill its tab
+  resize <pane> left|right|up|down [percent]
+                                  move the divider beside it
+  swap <pane> <pane>              let two panes trade places
   kill <pane>                     end a pane's shell
   end <session>                   end a session and its shells
 
@@ -542,6 +546,18 @@ do {
         var r = Cx.Request(op: .label, id: try resolve(a.word(0)))
         r.label = a.words.dropFirst().joined(separator: " ")
         try done(ask(r))
+    case "zoom", "resize", "swap":
+        let a = parse(["--off"])
+        var r = Cx.Request(op: .act, id: try resolve(a.word(0)))
+        switch verb {
+        case "zoom": r.text = a.flags.contains("--off") ? "unzoom" : "zoom"
+        case "swap": r.text = "swap " + (try resolve(a.word(1)))
+        default:
+            guard ["left", "right", "up", "down"].contains(a.word(1)) else { fail("say which way: left, right, up or down", 64) }
+            guard let n = Double(a.words.count > 2 ? a.words[2] : "10"), n > 0, n < 100 else { fail("not a percentage: \(a.words[2])", 64) }
+            r.text = "resize \(a.word(1)) \(n)"
+        }
+        guard try ask(r).text != nil else { fail("no app is showing this machine") }
     case "cp": try copy(parse(["-r", "--progress"]))
     case "forward": try forward(parse(["--to", "--share", "--open"]))
     case "server": try serverCommand(parse(["--force", "--lines"]))

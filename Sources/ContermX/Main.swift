@@ -380,6 +380,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         "clear": #selector(clearScreen), "next-prompt": #selector(nextPrompt), "previous-prompt": #selector(previousPrompt),
         "bigger-text": #selector(biggerText), "smaller-text": #selector(smallerText), "actual-size": #selector(actualSizeText),
         "reload": #selector(reloadConfiguration),
+        "pane-left": #selector(paneLeft), "pane-right": #selector(paneRight), "pane-up": #selector(paneUp), "pane-down": #selector(paneDown),
+        "resize-left": #selector(resizeLeft), "resize-right": #selector(resizeRight), "resize-up": #selector(resizeUp),
+        "resize-down": #selector(resizeDown), "zoom": #selector(zoomPane), "undo-close": #selector(undoClose),
+        "quick-terminal": #selector(toggleQuickTerminal),
     ]
 
     private func performAction(_ name: String) {
@@ -608,6 +612,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
     }
     @objc func splitRight(_ sender: Any?)        { state.splitSelected(direction: .horizontal) }
     @objc func splitDown(_ sender: Any?)         { state.splitSelected(direction: .vertical) }
+    @objc func paneLeft(_ sender: Any?)          { state.focusPane(.left) }
+    @objc func paneRight(_ sender: Any?)         { state.focusPane(.right) }
+    @objc func paneUp(_ sender: Any?)            { state.focusPane(.up) }
+    @objc func paneDown(_ sender: Any?)          { state.focusPane(.down) }
+    @objc func resizeLeft(_ sender: Any?)        { state.resizePane(.left) }
+    @objc func resizeRight(_ sender: Any?)       { state.resizePane(.right) }
+    @objc func resizeUp(_ sender: Any?)          { state.resizePane(.up) }
+    @objc func resizeDown(_ sender: Any?)        { state.resizePane(.down) }
     @objc func undoClose(_ sender: Any?)         { state.reopenClosed() }
     @objc func zoomPane(_ sender: Any?)          { state.toggleZoom() }
     @objc func toggleQuickTerminal(_ sender: Any?) { QuickTerminal.shared.toggle() }
@@ -1247,7 +1259,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
                 windows.first { $0.state.sessionID.uuidString == id }?.state.jumpToPane(pane)
             }
         case .act:
-            if host == nil, InstanceState.ownsSession, let name = e.command { performAction(name) }
+            if let id = e.pane.flatMap(UUID.init(uuidString:)) {
+                // For one pane, in whichever window has it.
+                let words = (e.command ?? "").split(separator: " ").map(String.init)
+                windows.first { $0.state.host == host && $0.state.pane(id: id) != nil }?.state.arrange(id, words)
+            } else if host == nil, InstanceState.ownsSession, let name = e.command { performAction(name) }
         case .renamed:
             if let wc, wc.state.sessionLabel != e.label { wc.state.sessionLabel = e.label }
         case .agent: agentReported(e, from: host)

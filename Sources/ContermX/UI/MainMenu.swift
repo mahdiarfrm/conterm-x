@@ -78,6 +78,18 @@ enum MainMenu {
         menu.addItem(item("Split Down",
                           action: #selector(AppDelegate.splitDown(_:)),
                           key: "d", modifiers: [.command, .shift], target: delegate))
+        let panes = NSMenu(title: "Panes")
+        let arrow = { (k: Int) in String(UnicodeScalar(UInt32(k))!) }
+        for (title, action, key) in [
+            ("Go Left", #selector(AppDelegate.paneLeft(_:)), NSLeftArrowFunctionKey), ("Go Right", #selector(AppDelegate.paneRight(_:)), NSRightArrowFunctionKey),
+            ("Go Up", #selector(AppDelegate.paneUp(_:)), NSUpArrowFunctionKey), ("Go Down", #selector(AppDelegate.paneDown(_:)), NSDownArrowFunctionKey),
+        ] { panes.addItem(item(title, action: action, key: arrow(key), modifiers: [.command, .option], target: delegate)) }
+        panes.addItem(.separator())
+        for (title, action, key) in [
+            ("Move Divider Left", #selector(AppDelegate.resizeLeft(_:)), NSLeftArrowFunctionKey), ("Move Divider Right", #selector(AppDelegate.resizeRight(_:)), NSRightArrowFunctionKey),
+            ("Move Divider Up", #selector(AppDelegate.resizeUp(_:)), NSUpArrowFunctionKey), ("Move Divider Down", #selector(AppDelegate.resizeDown(_:)), NSDownArrowFunctionKey),
+        ] { panes.addItem(item(title, action: action, key: arrow(key), modifiers: [.command, .control], target: delegate)) }
+        menu.addItem(submenu("Panes", panes))
         menu.addItem(.separator())
         menu.addItem(item("Rename Tab…",
                           action: #selector(AppDelegate.renameTab(_:)),
