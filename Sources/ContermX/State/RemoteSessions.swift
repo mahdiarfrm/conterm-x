@@ -30,6 +30,39 @@ extension AppDelegate {
         CxServer.layoutChanged()
     }
 
+    // MARK: Links
+
+    func link(to state: AppState, tab: Tab? = nil) -> String {
+        let machine = state.host ?? SessionLink.here(tailnet: TailnetModel.shared.here?.name)
+        return SessionLink(machine: machine, session: state.sessionID.uuidString, pane: tab?.paneTree.activePane?.id.uuidString).text
+    }
+
+    func copyLink(to state: AppState, tab: Tab? = nil) {
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(link(to: state, tab: tab), forType: .string)
+    }
+
+    /// Shows what a link names. Links come from anywhere, so one only ever
+    /// leads to a session that is there already, on a machine used before.
+    func follow(_ link: SessionLink) {
+        let pane = link.pane.flatMap(UUID.init(uuidString:))
+        if windows.contains(where: { $0.state.host == nil && $0.state.sessionID.uuidString == link.session }) || CxServer.session(link.session) != nil {
+            if let info = CxServer.session(link.session) { openSession(info) }
+            guard let wc = windows.first(where: { $0.state.host == nil && $0.state.sessionID.uuidString == link.session }) else { return }
+            wc.window.makeKeyAndOrderFront(nil)
+            NSApp.activate(ignoringOtherApps: true)
+            if let pane { wc.state.jumpToPane(pane) }
+            return
+        }
+        if let host = RemoteHosts.shared.hosts.keys.sorted().first(where: link.isOn) {
+            return openRemoteSession(link.session, pane: link.pane, on: host, activate: true)
+        }
+        NSApp.activate(ignoringOtherApps: true)
+        let here = link.isOn(SessionLink.here(tailnet: TailnetModel.shared.here?.name))
+        DropAlert(topic: "Sessions", title: "Can't open this session",
+                  message: here ? "It has ended." : "It is on \(link.machine). Open a session there once, then the link works.", tone: .bad).ask()
+    }
+
     /// Shows a session on `host`, or the shell `pane` when no session has it,
     /// once that machine has said what is in it.
     func openRemoteSession(_ id: String?, pane: String? = nil, on host: String, activate: Bool = false) {

@@ -70,6 +70,7 @@ cx send $P 'npm run dev' --enter
 cx wait $P --text 'ready in' --timeout 60
 cx ls                                # every pane and what it is doing
 cx open build                        # show the session in the app
+cx link build                        # a link that opens it on your other devices
 ```
 
 `cx help` lists the rest, and every command takes `--json`. New panes never take
@@ -109,6 +110,11 @@ cx -S ts://studio forward 3000 --open   # its localhost:3000, in your browser
 cx open http://localhost:3000        # run there: opens in the browser here
 cx open report.pdf                   # shows a file; on a phone, offers it for download
 ```
+
+**Links.** *Copy Session Link* and *Copy Tab Link*, in a tab's menu and in `⌘K`,
+or `cx link`, give a link that opens the session on your other devices. It holds
+the machine's name and the session's ID, no secret; following one runs nothing,
+and works on a device that has used that machine before.
 
 Files dropped or screenshots pasted into a session on another machine are copied
 there, and their path is typed.

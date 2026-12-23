@@ -238,6 +238,7 @@ struct TabActions: ViewModifier {
         content
             .contextMenu {
                 Button("Rename…") { state.beginRename(tab) }
+                Button("Copy Tab Link") { (NSApp.delegate as? AppDelegate)?.copyLink(to: state, tab: tab) }
                 Button("Close Tab") { state.closeTab(tab) }
                 Divider()
                 TabGroupMenu(tab: tab)
@@ -399,6 +400,7 @@ struct SessionMenu: ViewModifier {
             .contextMenu {
                 Button("All Sessions…") { state.openSessions() }
                 Button("Rename Session…") { state.beginRenameSession() }
+                Button("Copy Session Link") { (NSApp.delegate as? AppDelegate)?.copyLink(to: state) }
                 Button("Detach Session") { (NSApp.delegate as? AppDelegate)?.detachSession(nil) }
             }
     }

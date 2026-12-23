@@ -112,6 +112,10 @@ enum MainMenu {
                           key: "t", modifiers: [.command, .shift], target: delegate))
         menu.addItem(item("Rename Session…",
                           action: #selector(AppDelegate.renameSession(_:)), target: delegate))
+        menu.addItem(item("Copy Session Link",
+                          action: #selector(AppDelegate.copySessionLink(_:)), target: delegate))
+        menu.addItem(item("Copy Tab Link",
+                          action: #selector(AppDelegate.copyTabLink(_:)), target: delegate))
         menu.addItem(item("Detach Session",
                           action: #selector(AppDelegate.detachSession(_:)), target: delegate))
         menu.addItem(item("Close Window",

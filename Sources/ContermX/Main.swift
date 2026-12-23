@@ -79,7 +79,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         }
     }
 
+    /// A link that started the app arrives before there are windows.
+    private var linkAtLaunch: SessionLink?
+    private var launched = false
+
+    func application(_ application: NSApplication, open urls: [URL]) {
+        guard let link = urls.lazy.compactMap({ SessionLink($0.absoluteString) }).first else { return }
+        if launched { follow(link) } else { linkAtLaunch = link }
+    }
+
     func applicationDidFinishLaunching(_ notification: Notification) {
+        defer {
+            DispatchQueue.main.async { [self] in
+                launched = true
+                linkAtLaunch.map(follow)
+                linkAtLaunch = nil
+            }
+        }
         LiquidDropPipeline.prewarm()
         // Before anything reads a preference or a state file: an isolated
         // instance copies the real profile in on its first run, so a build
@@ -1234,6 +1250,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
     }
 
     @objc func renameSession(_ sender: Any?) { state.beginRenameSession() }
+    @objc func copySessionLink(_ sender: Any?) { copyLink(to: state) }
+    @objc func copyTabLink(_ sender: Any?) { copyLink(to: state, tab: state.selectedTab) }
 
     /// Show a session: its window if it has one, else a new window attached
     /// to its shells.

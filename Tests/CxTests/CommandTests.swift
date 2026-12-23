@@ -49,6 +49,18 @@ import Testing
         #expect(try h.cx(["wait", p, "--exit", "--timeout", "10"]).code == 0)
     }
 
+    @Test func linksNameSessionsAndPanes() throws {
+        let h = try Harness()
+        let p = try h.cx(["new", "build box"]).out
+        let s = try #require(try h.call(.init(op: .sessions)).sessions?.first?.id)
+        let here = try #require(SessionLink(try h.cx(["link"], pane: p).out))
+        #expect(here.session == s && here.pane == p && !here.machine.contains("."))
+        #expect(SessionLink(try h.cx(["link", String(p.prefix(8))]).out) == here)
+        let whole = try #require(SessionLink(try h.cx(["link", "build box"]).out))
+        #expect(whole.session == s && whole.pane == nil)
+        #expect(try h.cx(["open", SessionLink(machine: "other", session: UUID().uuidString).text]).code == 3)
+        #expect(try h.cx(["link", "nothing"]).code != 0)
+    }
     @Test func splitTabAndNewJoinSessions() throws {
         let h = try Harness()
         let first = try h.cx(["new", "build box"]).out

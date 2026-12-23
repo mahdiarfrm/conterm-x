@@ -67,6 +67,8 @@ Machines
   -S HOST forward PORT --share [--to PORT]
                                   let that machine use a port of this one
   open <page or file>             open it where the user is looking
+  link [pane | session]           a link to it, for your own devices; this pane
+                                  if none is named. open follows one
   tailscale [status]              your machines, and whether they are open
   tailscale on [--allow WHO] | off
                                   let your other machines in over Tailscale
@@ -141,6 +143,28 @@ func pick(_ arg: String, from ids: [String], _ what: String) -> String {
 func resolve(_ arg: String) throws -> String {
     let all = try request(.init(op: .list)).panes ?? []
     return all.first { $0.label == arg }?.id ?? pick(arg, from: all.map(\.id), "pane")
+}
+
+/// Without an argument, to the pane this runs in.
+func link(to what: String?) throws -> String {
+    let panes = try ask(.init(op: .list)).panes ?? []
+    let name = try host ?? SessionLink.here(tailnet: ask(.init(op: .server), timeout: 8).server?.tailnet.name)
+    if let what, let s = (try ask(.init(op: .sessions)).sessions ?? []).first(where: { $0.label == what || $0.id == what }) {
+        return SessionLink(machine: name, session: s.id).text
+    }
+    let id = try what.map { w in panes.contains { $0.id.hasPrefix(w.uppercased()) } ? try resolve(w) : try resolveSession(w) } ?? here()
+    guard let p = panes.first(where: { $0.id == id }) else { return SessionLink(machine: name, session: id).text }
+    return SessionLink(machine: name, session: p.session ?? p.id, pane: p.id).text
+}
+
+/// Shows what a link names, here or on the machine `-S` gave.
+func follow(_ l: SessionLink) throws {
+    let there = try ask(.init(op: .sessions)).sessions ?? []
+    guard there.contains(where: { $0.id == l.session }) else {
+        fail(host == nil ? "that session is on \(l.machine); use cx -S with its host" : "that session is not on \(host ?? "")", 3)
+    }
+    // One that is gone still leaves the session to show.
+    if let p = l.pane, try ask(.init(op: .list)).panes?.contains(where: { $0.id == p }) == true { try show(.focus, p) } else { try show(.show, l.session) }
 }
 
 func resolveSession(_ arg: String) throws -> String {
@@ -558,7 +582,11 @@ do {
         try done(ask(r))
     case "open":
         let what = parse().word(0)
-        if host == nil, isPageOrFile(what) { try browse(what) } else { try show(.show, resolveSession(what)) }
+        if let l = SessionLink(what) { try follow(l) } else if host == nil, isPageOrFile(what) { try browse(what) } else { try show(.show, resolveSession(what)) }
+    case "link":
+        let a = parse()
+        let link = try link(to: a.words.first)
+        if json { try printJSON(["link": link]) } else { print(link) }
     case "label":
         let a = parse()
         var r = Cx.Request(op: .label, id: try resolve(a.word(0)))

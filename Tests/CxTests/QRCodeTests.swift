@@ -17,6 +17,22 @@ struct QRCodeTests {
         }
         #expect(MachineLink("conterm-x://machine?host=a&port=1&name=x%0Ay")?.name == "xy")
     }
+    @Test func sessionLinks() {
+        let s = UUID().uuidString, p = UUID().uuidString
+        for host in ["studio", "ts://studio.t.ts.net", "me@Studio", "studio.local"] {
+            let l = SessionLink(machine: host, session: s, pane: p)
+            #expect(SessionLink(l.text) == l)
+            #expect(l.isOn("ts://studio") && l.isOn("me@studio.lan") && !l.isOn("studio2"))
+            #expect(!l.text.contains("me@"))
+        }
+        #expect(SessionLink(machine: "me@10.0.0.7", session: s).isOn("10.0.0.7"))
+        #expect(!SessionLink(machine: "10.0.0.7", session: s).isOn("10.0.0.8"))
+        #expect(SessionLink("conterm-x://session/\(s.lowercased())?on=a") == SessionLink(machine: "a", session: s))
+        for bad in ["", "conterm-x://session/\(s)", "conterm-x://session/x?on=a", "conterm-x://session/\(s)/x?on=a", "https://session/\(s)?on=a",
+                    "conterm-x://machine/\(s)?on=a", "conterm-x://session/\(s)?on=a&pane=ls", "conterm-x://session/\(s)?on=a%0Ab", "conterm-x://session/\(s)?on=-oProxy/x"] {
+            #expect(SessionLink(bad) == nil, "\(bad)")
+        }
+    }
     @Test func tooLong() {
         #expect(QRCode(String(repeating: "a", count: 213)) != nil)
         #expect(QRCode(String(repeating: "a", count: 214)) == nil)
