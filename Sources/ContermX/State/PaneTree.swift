@@ -659,9 +659,8 @@ final class PaneTree: ObservableObject {
         // entirely — stacking several overlapping spring re-layouts of
         // the surviving Metal surfaces spikes energy use. A single
         // deliberate close gets a short ease-out so the layout shift
-        // doesn't snap. (The freed surface is no longer torn down
-        // synchronously — see SurfaceController.forceFreeSurface — so
-        // animating the collapse is safe.)
+        // doesn't snap. Animating the collapse is safe because the
+        // surface is freed asynchronously (SurfaceController.forceFreeSurface).
         let now = CACurrentMediaTime()
         let rapid = (now - Self.lastCloseAt) < 0.30
         Self.lastCloseAt = now

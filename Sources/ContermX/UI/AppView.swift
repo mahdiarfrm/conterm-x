@@ -83,8 +83,7 @@ struct AppView: View {
         // Color scheme follows the Glass tint: light tint → light
         // appearance so the adaptive Theme colors flip to DARK text
         // (legible on the light glass), dark tint → dark appearance
-        // with light text. Previously this was pinned to .dark, which
-        // left light text on the light-tinted glass (washed out).
+        // with light text.
         .preferredColorScheme(prefs.lightGlass ? .light : .dark)
         .ignoresSafeArea()
         // Re-focus the active surface whenever something that could have

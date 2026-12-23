@@ -3,10 +3,9 @@ import SwiftUI
 
 /// Real liquid-glass backdrop.
 ///
-/// Design intent vs. the legacy backdrop:
-/// - Blur is **always on** at a constant material strength — the
-///   `glassiness` slider no longer cross-fades a dark panel's opacity
-///   (which read as "brighter ⟷ darker", not a glass change).
+/// - Blur is **always on** at a constant material strength. The
+///   `glassiness` slider doesn't touch a panel's opacity, which would
+///   read as brighter or darker rather than as a change of glass.
 /// - The slider drives the **actual CGS background-blur radius** at the
 ///   window level (see `WindowController`), a tangible clear⟷frosted
 ///   change. This view supplies the material + glass refraction on top.

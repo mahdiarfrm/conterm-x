@@ -165,7 +165,7 @@ extension Ghostty {
         /// surface immediately. Ghostty.app does the same — they
         /// don't wait for window mount. The key precondition (per
         /// their reference impl) is a non-zero initial frame on the
-        /// SurfaceView, which we now provide in `SurfaceView.init`.
+        /// SurfaceView, set in `SurfaceView.init`.
         @discardableResult
         func start(view: SurfaceView) -> Bool {
             self.view = view
@@ -748,11 +748,10 @@ extension Ghostty {
                 // every view bound to pwd. Drop no-op updates.
                 guard pwd != s else { return }
                 pwd = s
-                // Accept tilde-shortened paths too. The user's
-                // shell emits bare `~` after `cd ~`, with no
-                // user@host prefix and no leading slash — and
-                // we'd previously route it to title-change,
-                // silently losing the cd. expandTilde() handles
+                // Accept tilde-shortened paths too: some shells
+                // report a bare `~` after `cd ~`, with no
+                // user@host prefix and no leading slash.
+                // expandTilde() handles
                 // both `~` and `~/foo` correctly downstream.
                 let isPath = s.hasPrefix("file://") ||
                              s.hasPrefix("kitty-shell-cwd://") ||

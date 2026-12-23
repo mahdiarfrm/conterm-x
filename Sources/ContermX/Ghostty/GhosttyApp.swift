@@ -98,10 +98,8 @@ extension Ghostty {
                 }
             }
 
-            // (The Ghostty config is no longer auto-loaded here — if
-            // the user wants those settings they enable them with a
-            // `config-file = ...ghostty/config` line in conterm config,
-            // applied by `loadContermConfig`.)
+            // Ghostty's own config is not loaded: a `config-file` line in
+            // the user's config brings it in, through `loadContermConfig`.
 
             // 2) Firstword: Conterm X's own defaults, loaded BEFORE the
             //    user config so any of them can be overridden there.
