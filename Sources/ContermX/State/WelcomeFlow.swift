@@ -38,7 +38,8 @@ final class WelcomeFlow: ObservableObject {
     }
     @Published private(set) var page = Page.welcome
     @Published private(set) var isForward = true
-    /// For captures: a state of Tailscale for the devices page to show.
+    /// Shown on the devices page in place of Tailscale's own state, set only by
+    /// the inspection steps.
     enum Pretence: String { case connecting, connected }
     @Published var pretence: Pretence?
     /// Everything is saved, and the stage plays its way out.
@@ -54,7 +55,7 @@ final class WelcomeFlow: ObservableObject {
         self.startsLight = startsLight
         self.prefs = prefs
         choices = start
-        // CONTERM_WELCOME_PAGE=<page> opens there, for captures.
+        // CONTERM_WELCOME_PAGE=<page> opens there, to inspect one page.
         let asked = ProcessInfo.processInfo.environment["CONTERM_WELCOME_PAGE"]
         page = Page.allCases.first { "\($0)" == asked } ?? .welcome
     }
