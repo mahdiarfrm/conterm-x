@@ -13,7 +13,6 @@ struct CommandPalette: View {
     @EnvironmentObject var state: AppState
     @EnvironmentObject var prefs: Preferences
     @State var query: String = ""
-    @FocusState var queryFocused: Bool
     /// Cached SSH rows. Refreshed when the user enters SSH mode in
     /// the palette so scrolling and filtering use an in-memory list
     /// instead of re-parsing the shell-history file on every body
@@ -60,16 +59,6 @@ struct CommandPalette: View {
         }
         .onAppear {
             query = ""; state.paletteFocusedIndex = 0
-            // Focus the field on the next runloop turn — claiming it
-            // synchronously races the field's mount and loses, leaving
-            // the bar deaf until clicked. The delayed retry covers the
-            // slower first present of the panel.
-            DispatchQueue.main.async {
-                queryFocused = true
-            }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
-                queryFocused = true
-            }
             if state.paletteMode == .sshHosts { refreshSSHRowsIfNeeded() }
             if state.paletteMode == .runAll { refreshRunAllTargets() }
             // These search across hosts + cwd files too.
@@ -79,12 +68,6 @@ struct CommandPalette: View {
             // Mode change resets query + focus.
             query = ""
             state.paletteFocusedIndex = 0
-            DispatchQueue.main.async {
-                queryFocused = true
-            }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
-                queryFocused = true
-            }
             if mode == .sshHosts { refreshSSHRowsIfNeeded() }
             if mode == .runAll { refreshRunAllTargets() }
             if [.commands, .actions].contains(mode) { refreshOmniSources() }
@@ -238,10 +221,10 @@ struct CommandPalette: View {
     func searchBar(placeholder: String) -> some View {
         HStack(spacing: 12) {
             token
-            TextField(placeholder, text: $query)
-                .textFieldStyle(.plain)
-                .font(.system(size: PaletteMetrics.fieldTextSize))
-                .focused($queryFocused)
+            // Takes the keyboard itself, as it appears.
+            NeonCaretField(text: $query, placeholder: placeholder, fontSize: PaletteMetrics.fieldTextSize,
+                           lightBackground: prefs.lightGlass)
+                .frame(height: 34)
             if state.paletteMode == .favorites { keyHint("⌘⌫ removes") }
             fieldEnd
         }

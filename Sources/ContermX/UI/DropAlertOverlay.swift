@@ -13,8 +13,8 @@ struct DropAlertOverlay: View {
     private static let longDetail = 420
 
     var body: some View {
-        PromptPanel(title: alert.title, message: alert.message, icon: true,
-                    width: hasDetail || alert.buttons.count > 2 ? 420 : 320) {
+        QuestionCard(topic: alert.topic, tint: alert.tone == .neutral ? nil : alert.tone == .bad ? Drop.bad : Drop.warn,
+                     title: alert.title, message: alert.message) {
             if alert.code != nil || hasDetail {
                 VStack(alignment: .leading, spacing: 12) {
                     if let code = alert.code {
@@ -32,7 +32,7 @@ struct DropAlertOverlay: View {
         } buttons: {
             ForEach(Array(alert.buttons.enumerated()).reversed(), id: \.offset) { i, title in
                 DropButton(title: title, prominent: i == 0,
-                           tint: i == 0 && alert.tone == .bad ? .red : nil, fills: true) {
+                           tint: i == 0 && alert.tone == .bad ? .red : nil) {
                     state.answerDropAlert(i)
                 }
             }

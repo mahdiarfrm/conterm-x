@@ -204,10 +204,10 @@ private struct SessionRow: View {
     @State private var hovering = false
 
     var body: some View {
-        Button { state.openSessions() } label: {
+        Button { state.tabOverview.open(state) } label: {
             HStack(spacing: Theme.ui(9)) {
-                Image(systemName: state.host == nil ? "macwindow.on.rectangle" : "network")
-                Text(state.sessionBarName ?? "Sessions").lineLimit(1)
+                Image(systemName: state.host == nil ? "square.on.square" : "network")
+                Text(state.sessionBarName ?? "All Tabs").lineLimit(1)
                 Spacer(minLength: 0)
             }
             .font(.system(size: Theme.ui(12.5), weight: .medium))

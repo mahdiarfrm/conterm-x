@@ -100,26 +100,21 @@ struct GlassButton: View {
     let action: () -> Void
     @State private var hovering = false
     @State private var presses = 0
+    @Environment(\.colorScheme) private var scheme
 
     var body: some View {
         Button { presses += 1; action() } label: {
-            HStack(spacing: Theme.ui(4)) {
-                Image(systemName: symbol)
-                    .font(.system(size: size * 0.42, weight: .medium))
-                    .symbolEffect(.bounce, value: presses)
-                    .symbolEffect(.bounce, value: count)
-                if count > 0 {
-                    Text("\(count)")
-                        .font(.system(size: size * 0.36, weight: .semibold))
-                        .monospacedDigit()
-                        .contentTransition(.numericText(value: Double(count)))
+            Image(systemName: symbol)
+                .font(.system(size: size * 0.42, weight: .medium))
+                .symbolEffect(.bounce, value: presses)
+                .symbolEffect(.bounce, value: count)
+                .foregroundStyle(tint ?? (hovering ? Color.primary : Color.primary.opacity(0.75)))
+                .frame(width: size - 4, height: size - 4)
+                // On the button's corner, so a count moves nothing beside it.
+                .overlay(alignment: .topTrailing) {
+                    if count > 0 { badge }
                 }
-            }
-            .animation(Theme.Spring.snappy, value: count)
-            .foregroundStyle(tint ?? (hovering ? Color.primary : Color.primary.opacity(0.75)))
-            .padding(.horizontal, count > 0 ? size * 0.28 : 0)
-            .frame(minWidth: size - 4)
-            .frame(height: size - 4)
+                .animation(Theme.Spring.snappy, value: count)
             .glassFill(false, hovering: hovering)
             .padding(2)
             .contentShape(Capsule())
@@ -128,5 +123,18 @@ struct GlassButton: View {
         .onHover { hovering = $0 }
         .help(help)
         .accessibilityLabel(count > 0 ? "\(help), \(count)" : help)
+    }
+
+    private var badge: some View {
+        Text("\(count)")
+            .font(.system(size: size * 0.27, weight: .bold))
+            .monospacedDigit()
+            .contentTransition(.numericText(value: Double(count)))
+            .foregroundStyle(scheme == .dark ? Color.black : .white)
+            .padding(.horizontal, size * 0.1)
+            .frame(minWidth: size * 0.4, minHeight: size * 0.4)
+            .background(scheme == .dark ? Color.white : .black, in: Capsule())
+            .fixedSize()
+            .transition(.scale.combined(with: .opacity))
     }
 }

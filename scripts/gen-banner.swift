@@ -9,7 +9,6 @@ import SwiftUI
 struct Banner: View {
     static let size = CGSize(width: 1280, height: 640)
     private let cream = Color(red: 0.95, green: 0.92, blue: 0.86)
-    private let violet = Color(red: 0.56, green: 0.20, blue: 1)
 
     private func art(_ name: String) -> Image {
         Image(nsImage: NSImage(contentsOfFile: "Sources/ContermX/Resources/\(name).png")!)
@@ -23,14 +22,7 @@ struct Banner: View {
             ZStack {
                 art("text-logo").renderingMode(.template).foregroundStyle(cream)
                 art("text-logo-x")
-                // The violet, a third of the way up the letter.
                 art("text-logo-x-lit")
-                    .mask {
-                        LinearGradient(stops: [.init(color: .black, location: 0.24), .init(color: .clear, location: 0.46)],
-                                       startPoint: UnitPoint(x: 0.68, y: 1.16), endPoint: UnitPoint(x: 1.01, y: -0.16))
-                    }
-                    .shadow(color: violet.opacity(0.75), radius: 14)
-                    .shadow(color: violet.opacity(0.45), radius: 44)
             }
             .aspectRatio(contentMode: .fit)
             .frame(width: 640)

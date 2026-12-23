@@ -23,8 +23,7 @@ struct PaneMapThumb: View {
     var body: some View {
         let inner = CGRect(origin: .zero, size: Self.size)
             .insetBy(dx: Self.inset, dy: Self.inset)
-        var tiles: [(pane: Pane, rect: CGRect)] = []
-        Self.collect(tree.root, in: inner, into: &tiles)
+        let tiles = Self.tiles(tree.root, in: inner, gap: 1.5)
 
         return ZStack(alignment: .topLeading) {
             RoundedRectangle(cornerRadius: Self.wellRadius, style: .continuous)
@@ -74,13 +73,18 @@ struct PaneMapThumb: View {
     /// rect on the node's axis at its live fraction, with a hairline gap
     /// standing in for the divider. Fractions are clamped so a heavily
     /// lopsided split still shows both tiles.
-    private static func collect(_ node: PaneNode, in rect: CGRect,
+    static func tiles(_ node: PaneNode, in rect: CGRect, gap: CGFloat) -> [(pane: Pane, rect: CGRect)] {
+        var tiles: [(pane: Pane, rect: CGRect)] = []
+        collect(node, in: rect, gap: gap, into: &tiles)
+        return tiles
+    }
+
+    private static func collect(_ node: PaneNode, in rect: CGRect, gap: CGFloat,
                                 into tiles: inout [(pane: Pane, rect: CGRect)]) {
         switch node.kind {
         case .leaf(let pane):
             tiles.append((pane, rect))
         case .split(let axis, let first, let second):
-            let gap: CGFloat = 1.5
             let f = CGFloat(max(0.18, min(0.82, node.firstFraction)))
             switch axis {
             case .horizontal:
@@ -89,16 +93,16 @@ struct PaneMapThumb: View {
                                        width: usable * f, height: rect.height)
                 let secondRect = CGRect(x: firstRect.maxX + gap, y: rect.minY,
                                         width: usable * (1 - f), height: rect.height)
-                collect(first, in: firstRect, into: &tiles)
-                collect(second, in: secondRect, into: &tiles)
+                collect(first, in: firstRect, gap: gap, into: &tiles)
+                collect(second, in: secondRect, gap: gap, into: &tiles)
             case .vertical:
                 let usable = max(0, rect.height - gap)
                 let firstRect = CGRect(x: rect.minX, y: rect.minY,
                                        width: rect.width, height: usable * f)
                 let secondRect = CGRect(x: rect.minX, y: firstRect.maxY + gap,
                                         width: rect.width, height: usable * (1 - f))
-                collect(first, in: firstRect, into: &tiles)
-                collect(second, in: secondRect, into: &tiles)
+                collect(first, in: firstRect, gap: gap, into: &tiles)
+                collect(second, in: secondRect, gap: gap, into: &tiles)
             }
         }
     }

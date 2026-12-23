@@ -41,6 +41,7 @@ final class AppState: ObservableObject {
 
     /// Notification-center glass panel (bell button next to search).
     @Published var notificationsOpen: Bool = false
+    let tabOverview = TabOverviewModel()
 
     /// Agent command center (this window): a roster of every running agent
     /// across all windows, with jump + inline control. Toggled by ⌘⇧A or

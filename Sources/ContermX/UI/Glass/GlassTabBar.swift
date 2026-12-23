@@ -30,7 +30,7 @@ struct GlassTabBar: View {
                 BarActions().glassBubble()
             }
         }
-        .padding(.leading, fullScreen ? Glass.gap : 80)
+        .padding(.leading, fullScreen ? Glass.gap : 90)
         .padding(.trailing, Glass.gap)
         .frame(height: Glass.bar)
         .padding(.top, Self.topInset)
@@ -155,12 +155,12 @@ struct TabBubble: View {
 
     var body: some View {
         HStack(spacing: Theme.ui(7)) {
-            TabMark(tab: tab)
+            if !(narrow && tab.agentPhase == .working) { TabMark(tab: tab) }
             if narrow, tab.agentPhase == .working {
                 DotSphere(size: Theme.ui(18))
-            } else if narrow {
+            } else if narrow, tab.agentTool == nil {
                 Text("\(number)").monospacedDigit()
-            } else {
+            } else if !narrow {
                 PaneNamed(tab: tab, tree: tab.paneTree)
                 Spacer(minLength: 0)
             }
@@ -262,9 +262,12 @@ struct TabName {
         let path = pane?.cwd.map { ($0 as NSString).abbreviatingWithTildeInPath }
         let place = host ?? path.map { $0 == "~" ? $0 : ($0 as NSString).lastPathComponent }
         let named = tab.customTitle && !tab.title.isEmpty
-        main = named ? tab.title : place ?? tab.title
-        detail = named ? place ?? "" : n > 1 ? "\(n) panes" : ""
-        full = [named ? tab.title : nil, host, path].compactMap { $0 }.joined(separator: " · ")
+        // An open agent's chat says more than the folder it is in.
+        let topic = pane?.agent.phase == .idle ? nil : pane?.agentTopic
+        let called = named ? tab.title : topic
+        main = called ?? place ?? tab.title
+        detail = called != nil ? place ?? "" : n > 1 ? "\(n) panes" : ""
+        full = [called, host, path].compactMap { $0 }.joined(separator: " · ")
     }
 }
 
@@ -295,7 +298,8 @@ struct PaneNamed: View {
     }
 }
 
-/// That an agent in the tab needs you. One at work shows at the tab's end.
+/// The agent open in the tab, with an orange dot while it needs you. One at
+/// work shows at the tab's end.
 struct TabMark: View {
     @ObservedObject var tab: Tab
     @Environment(\.accessibilityReduceMotion) private var still
@@ -303,16 +307,21 @@ struct TabMark: View {
     @EnvironmentObject var prefs: Preferences
 
     var body: some View {
-        switch tab.agentPhase {
-        case .attention:
-            Group {
-                if prefs.blinkOnAttention, !still, active == .key {
-                    AttentionPulse(layers: [.init(shape: .circle, color: .systemOrange, opacity: 0.45...1)], period: 1.8)
-                } else { Circle().fill(.orange) }
-            }
-            .frame(width: Theme.ui(8), height: Theme.ui(8))
-        default: EmptyView()
+        if let tool = tab.agentTool {
+            AgentMark(tool: tool, size: Theme.ui(15))
+                .overlay(alignment: .bottomTrailing) {
+                    if tab.agentPhase == .attention {
+                        dot.frame(width: Theme.ui(8), height: Theme.ui(8)).offset(x: Theme.ui(3), y: Theme.ui(2))
+                    }
+                }
+                .transition(.scale(scale: 0.4).combined(with: .opacity))
         }
+    }
+
+    @ViewBuilder private var dot: some View {
+        if prefs.blinkOnAttention, !still, active == .key {
+            AttentionPulse(layers: [.init(shape: .circle, color: .systemOrange, opacity: 0.45...1)], period: 1.8)
+        } else { Circle().fill(.orange) }
     }
 }
 
@@ -357,9 +366,9 @@ private struct SessionBubble: View {
     private var name: String? { state.sessionBarName }
 
     var body: some View {
-        Button { state.openSessions() } label: {
+        Button { state.tabOverview.open(state) } label: {
             HStack(spacing: Theme.ui(6)) {
-                Image(systemName: state.host == nil ? "macwindow.on.rectangle" : "network").font(.system(size: Theme.ui(12.5), weight: .medium))
+                Image(systemName: state.host == nil ? "square.on.square" : "network").font(.system(size: Theme.ui(12.5), weight: .medium))
                 if let name {
                     Text(name).font(.system(size: Theme.ui(12.5), weight: .semibold)).lineLimit(1)
                         .frame(maxWidth: Theme.ui(140)).fixedSize()
@@ -383,9 +392,10 @@ struct SessionMenu: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .help("Sessions")
-            .accessibilityLabel(state.sessionBarName.map { "Session \($0)" } ?? "Sessions")
+            .help("Show All Tabs (⇧⌘\\)")
+            .accessibilityLabel(state.sessionBarName.map { "All tabs of \($0)" } ?? "All tabs")
             .contextMenu {
+                Button("All Sessions…") { state.openSessions() }
                 Button("Rename Session…") { state.beginRenameSession() }
                 Button("Detach Session") { (NSApp.delegate as? AppDelegate)?.detachSession(nil) }
             }
@@ -444,7 +454,7 @@ struct BarActions: View {
                     NSApp.keyWindow?.makeFirstResponder(nil)
                 }
             }
-            GlassButton(symbol: notifications.unreadCount > 0 ? "bell.badge" : "bell", help: "Notifications",
+            GlassButton(symbol: "bell", help: "Notifications",
                         count: min(notifications.unreadCount, 99)) {
                 withAnimation(Theme.Spring.snappy) { state.notificationsOpen.toggle() }
                 NSApp.keyWindow?.makeFirstResponder(nil)

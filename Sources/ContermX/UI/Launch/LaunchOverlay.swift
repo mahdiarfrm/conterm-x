@@ -67,7 +67,8 @@ struct LaunchIntro: View {
         withAnimation(.easeOut(duration: 0.9)) { markIn = true }
         guard await pause(350) else { return }
         withAnimation(.spring(response: 0.5, dampingFraction: 0.78)) { linesIn = true }
-        guard await pause(850) else { return }
+        // Long enough for the X to be drawn in, and seen.
+        guard await pause(1300) else { return }
         withAnimation(.timingCurve(0.4, 0, 0.6, 1, duration: 0.45)) { wordsOut = true }
         guard await pause(60) else { return }
         guard await pause(150) else { return }

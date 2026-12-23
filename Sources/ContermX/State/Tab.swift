@@ -37,12 +37,16 @@ final class Tab: ObservableObject, Identifiable {
     /// `recomputeAgentPhase()` (called from the agent callbacks that
     /// mutate `pane.agent`) keeps this in sync.
     @Published var agentPhase: AgentStatus.Phase = .idle
+    /// The agent `agentPhase` is about.
+    @Published var agentTool: AgentTool?
 
     /// Collapse all panes' agent phases to the single most important one.
     func recomputeAgentPhase() {
-        let phases = paneTree.root.leaves().map { $0.agent.phase }
+        let agents = paneTree.root.leaves().map(\.agent)
+        let phases = agents.map(\.phase)
         let priority: [AgentStatus.Phase] = [.attention, .working, .interrupted, .ready]
         agentPhase = priority.first(where: phases.contains) ?? .idle
+        agentTool = agentPhase == .idle ? nil : agents.first { $0.phase == agentPhase }?.tool
         // Keep the app-wide roster + toolbar agent pill in sync.
         AgentCenter.shared.noteAgentActivity()
     }

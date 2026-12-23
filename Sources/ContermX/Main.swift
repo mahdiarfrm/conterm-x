@@ -160,7 +160,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         //   history  review  sessions  palette[:<mode>]  search  notifications
         //   rename-tab  rename-session  edit-group  alert  dismiss
         //   pill  copied  pasted, of the active pane
-        //   menu-bar[:open], also in the background
+        //   tabs[:<n>, picking one], menu-bar[:open], also in the background
         // or a session step: window  tab  split  session[:<id>]  label:<name>  detach
         //   new-on:<host>  pick-host
         //   close-window  close-pane  quit
@@ -235,6 +235,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         switch name {
         case "settings":  SettingsModel.shared.show(arg.flatMap(SettingsPage.init))
         case "about":     AboutPanel.shared.show()
+        case "tabs":
+            if let n = arg.flatMap(Int.init), state.tabs.indices.contains(n - 1) {
+                state.tabOverview.pick(state.tabs[n - 1].id, state)
+            } else { state.tabOverview.open(state) }
         case "menu-bar":  MenuBarItem.shared.inspect(open: arg == "open")
         case "pill":      state.selectedTab?.paneTree.activePane?.pillPinned.toggle()
         case "copied", "pasted":
@@ -542,6 +546,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         _ = state.selectedTab?.paneTree.activePane?.controller?
             .performBindingAction("clear_screen")
     }
+    @objc func showAllTabs(_ sender: Any?) {
+        state.tabOverview.isOpen ? state.tabOverview.dismiss(state) : state.tabOverview.open(state)
+    }
     @objc func toggleAgents(_ sender: Any?) {
         state.toggleAgentCenter()
         NSApp.keyWindow?.makeFirstResponder(nil)
@@ -734,6 +741,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
                 case "q", "h", "m": return event
                 default:            return nil
                 }
+            }
+
+            if self.state.tabOverview.isOpen, !self.state.paletteOpen, self.state.dropAlert == nil,
+               self.state.closePrompt == nil, self.state.tabOverview.key(event, self.state) {
+                return nil
             }
 
             // Esc: bump the palette's tick so it can unwind one level
@@ -1359,7 +1371,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
             ? "Running commands in your tabs will be ended."
             : systemQuit
             ? "Your tabs, folders, history and Claude conversations come back when you reopen. Other running programs will be ended."
-            : "Your shells keep running and come back when you reopen. Untick restore to end them."
+            : "Your shells keep running and come back when you reopen. Turn restore off to end them."
         guard !systemQuit, let host = frontWindow() else {
             guard let restore = Self.runCloseAlert(title: "Quit Conterm X?", message: message,
                                                    confirm: "Quit", restore: restoreDefault)

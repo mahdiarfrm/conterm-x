@@ -105,6 +105,10 @@ func makePaneSurface(pane: Pane,
                     pane?.cwd = candidate
                 }
             }
+            if let pane, pane.agent.phase != .idle, case .some(let topic) = AgentTopic.inTitle(newTitle),
+               pane.agentTopic != topic {
+                pane.agentTopic = topic
+            }
             guard let tab = owningTab else { return }
             tab.shellTitle = newTitle
             tab.refreshTitleFromMetadata()
@@ -191,8 +195,9 @@ func makePaneSurface(pane: Pane,
             case "end", "exit":           phase = .idle
             default:                      return
             }
-            if phase == .idle { pane.agentTranscriptPath = nil }
+            if phase == .idle { pane.agentTranscriptPath = nil; pane.agentTopic = nil }
             let prev = pane.agent.phase
+            AgentTopic.fill(pane)
             let next = AgentStatus(phase: phase, tool: tool, progress: nil)
             guard pane.agent != next else { return }
             pane.agent = next

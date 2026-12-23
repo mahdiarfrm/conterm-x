@@ -143,6 +143,10 @@ final class Pane: ObservableObject, Identifiable {
     /// transcript). Plain var: AgentCenter reads it on its refresh tick.
     var agentTranscriptPath: String?
 
+    /// What the agent's chat is about, while one is open: the title the
+    /// agent gives it, or what it was first asked.
+    @Published var agentTopic: String?
+
     /// Live core-search state for this pane: match count and 1-based
     /// selected index, mirrored from libghostty's search engine. Both
     /// nil while no search session is active — the engine clears them

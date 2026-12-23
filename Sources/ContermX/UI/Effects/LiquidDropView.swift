@@ -759,7 +759,8 @@ final class LiquidDropView: NSView {
         syncWatch()
     }
 
-    private func surface(of layer: CALayer?) -> IOSurfaceRef? {
+    /// What a terminal last drew.
+    static func surface(of layer: CALayer?) -> IOSurfaceRef? {
         guard let layer else { return nil }
         if let c = layer.contents {
             let cf = c as CFTypeRef
@@ -768,7 +769,7 @@ final class LiquidDropView: NSView {
             }
         }
         for sub in layer.sublayers ?? [] {
-            if let s = surface(of: sub) { return s }
+            if let s = Self.surface(of: sub) { return s }
         }
         return nil
     }
@@ -809,7 +810,7 @@ final class LiquidDropView: NSView {
         }
         var hasher = Hasher()
         for sv in panes {
-            guard let s = surface(of: sv.layer) else { continue }
+            guard let s = Self.surface(of: sv.layer) else { continue }
             hasher.combine(IOSurfaceGetID(s))
             hasher.combine(IOSurfaceGetSeed(s))
         }
@@ -828,7 +829,7 @@ final class LiquidDropView: NSView {
         let bw = Float(bounds.width), bh = Float(bounds.height)
         guard bw > 1, bh > 1 else { return [] }
         return panes.compactMap { sv in
-            guard let s = surface(of: sv.layer) else { return nil }
+            guard let s = Self.surface(of: sv.layer) else { return nil }
             let r = convert(sv.bounds, from: sv)
             return .init(surface: s,
                          rect: SIMD4(Float(r.minX) / bw, Float(r.minY) / bh,

@@ -68,6 +68,7 @@ struct AppView: View {
                 groupRenameOverlay.windowBound().id("overlay.groupRename").zIndex(13)
                 sessionRenameOverlay.windowBound().id("overlay.sessionRename").zIndex(13)
                 settingsOverlay.windowBound().id("overlay.settings").zIndex(16)
+                TabOverviewHost(model: state.tabOverview).windowBound().id("overlay.tabs").zIndex(11)
                 paletteOverlay.windowBound().id("overlay.palette").zIndex(20)
                 launchOverlay.windowBound().id("overlay.launch").zIndex(30)
                 // Over the palette, under the quit prompt and
@@ -366,6 +367,10 @@ struct AppView: View {
                 }
             }
         }
+        .background(GeometryReader { geo in
+            let frame = geo.frame(in: .global)
+            Color.clear.onChange(of: frame, initial: true) { _, f in state.tabOverview.paneArea = f }
+        })
         .padding(.horizontal, Glass.gap)
         .padding(.bottom, Glass.gap)
         // Sidebar modes have no tab bar above, so the tile floats in an

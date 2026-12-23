@@ -143,6 +143,9 @@ enum MainMenu {
         menu.addItem(item("Command Palette",
                           action: #selector(AppDelegate.togglePalette(_:)),
                           key: "k", target: delegate))
+        menu.addItem(item("Show All Tabs",
+                          action: #selector(AppDelegate.showAllTabs(_:)),
+                          key: "\\", modifiers: [.command, .shift], target: delegate))
         menu.addItem(item("Agents",
                           action: #selector(AppDelegate.toggleAgents(_:)),
                           key: "a", modifiers: [.command, .shift], target: delegate))

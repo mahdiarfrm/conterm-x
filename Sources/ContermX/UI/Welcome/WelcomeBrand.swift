@@ -40,42 +40,41 @@ struct WelcomeWordmark: View {
     }
 }
 
-/// The X. Graphite, except that now and then violet runs through the glass,
-/// glows for a moment and drains away.
+/// The X. Graphite, except that now and then its thin stroke is drawn in
+/// violet glass, from foot to head behind the heavy one, and goes again.
 private struct GlassLetter: View {
     @Environment(\.colorScheme) private var scheme
     @Environment(\.accessibilityReduceMotion) private var still
-    /// 0 is graphite, 1 all violet, 2 graphite again.
+    /// 0 is graphite, 1 the violet drawn in, 2 graphite again.
     @State private var flow: CGFloat = 0
 
     private static let onDark = WelcomeWordmark.load("text-logo-x", template: false)
     private static let onLight = WelcomeWordmark.load("text-logo-x-ink", template: false)
     private static let lit = WelcomeWordmark.load("text-logo-x-lit", template: false)
-    private static let glow = Color(red: 0.56, green: 0.20, blue: 1)
 
     var body: some View {
         ZStack {
             picture(scheme == .dark ? Self.onDark : Self.onLight)
             picture(Self.lit)
                 .modifier(Flow(at: flow))
-                .shadow(color: Self.glow.opacity(0.75), radius: 9)
-                .shadow(color: Self.glow.opacity(0.45), radius: 26)
         }
         // Rare enough to be a surprise.
         .task(id: still) {
             flow = 0
             guard !still else { return }
-            var wait = 0.9
+            // The first is quick: the splash is over in about two seconds.
+            var wait = 0.2, draw = 0.65
             while true {
                 do {
                     try await Task.sleep(for: .seconds(wait))
-                    withAnimation(.easeInOut(duration: 1.5)) { flow = 1 }
-                    try await Task.sleep(for: .seconds(2.1))
+                    withAnimation(.easeInOut(duration: draw)) { flow = 1 }
+                    try await Task.sleep(for: .seconds(draw + 1.6))
                     withAnimation(.easeInOut(duration: 1.9)) { flow = 2 }
                     try await Task.sleep(for: .seconds(2))
                 } catch { return }
                 flow = 0
                 wait = .random(in: 8...16)
+                draw = 1.2
             }
         }
     }
@@ -84,15 +83,15 @@ private struct GlassLetter: View {
         Image(nsImage: image).resizable().interpolation(.high)
     }
 
-    /// Lets the violet through behind a soft slanting front, then takes it
-    /// away behind another. A glint rides on each.
+    /// Draws the violet in behind a slanting front, then takes it away behind
+    /// another. A glint rides on each.
     private struct Flow: ViewModifier, @preconcurrency Animatable {
         var at: CGFloat
         var animatableData: CGFloat {
             get { at }
             set { at = newValue }
         }
-        private static let soft: CGFloat = 0.16
+        private static let soft: CGFloat = 0.05
 
         func body(content: Content) -> some View {
             // How far each front has got; both start and end off the letter.
