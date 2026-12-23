@@ -8,12 +8,12 @@ struct MachinesPage: View {
     var body: some View {
         Form {
             Section {
-                Toggle(isOn: Binding(get: { net.here?.on ?? false }, set: net.setOpen)) {
+                Toggle(isOn: Binding(get: { net.here?.on ?? false }, set: { net.setOpen($0) })) {
                     SettingLabel(.tailscale, note)
                 }
                 .disabled(!net.isInstalled || net.changing || CxServer.toolPath == nil)
                 .id(SettingsEntry.ID.tailscale)
-                Toggle(isOn: Binding(get: { net.startsAtLogin }, set: net.setStartsAtLogin)) {
+                Toggle(isOn: Binding(get: { net.startsAtLogin }, set: { net.setStartsAtLogin($0) })) {
                     SettingLabel(.startAtLogin, "Your sessions can be reached before Conterm X is opened.")
                 }
                 .disabled(net.changing || CxServer.toolPath == nil)
