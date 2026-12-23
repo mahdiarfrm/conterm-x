@@ -139,6 +139,11 @@ fi
 # with (LC_BUILD_VERSION): a stamp below 26 gets the pre-Liquid-Glass window
 # buttons and controls. SwiftPM's build backend stamps the deployment target
 # (14.0) there instead of the SDK it linked against, so stamp the real one.
+# The debug map names object files by their full path, which holds the name of
+# the account that built them. Function names stay, for crash reports.
+strip -S "$APP/Contents/MacOS/"* "$APP/Contents/Helpers/"{cx,cxd,cx-tailnet} 2> >(grep -v 'invalidate the code signature' >&2 || true)
+if grep -rlaF "$HOME/" "$APP"; then echo "error: these files hold a path of this machine"; exit 1; fi
+
 # Before codesign, because rewriting a load command invalidates a signature.
 SDK_VERSION="$(xcrun --sdk macosx --show-sdk-version)"
 STAMPED="$(otool -l "$APP/Contents/MacOS/ContermX" | awk '/LC_BUILD_VERSION/{f=1} f&&/ sdk /{print $2; exit}')"
