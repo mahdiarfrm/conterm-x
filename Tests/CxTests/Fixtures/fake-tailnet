@@ -1,0 +1,78 @@
+#!/usr/bin/perl
+# Stands in for cx-tailnet: speaks its protocol, and has a folder for a
+# tailnet, named by the path of --control-url. Tests write there what the
+# other side would do: `state`, `me`, `peers`, `caller`, `page`, `closed`.
+# Every machine on it is the one that asks.
+use strict; use warnings;
+use IO::Socket::UNIX; use IO::Select; use Socket;
+$| = 1; $SIG{CHLD} = 'IGNORE'; $SIG{PIPE} = 'IGNORE';
+my %o; while (@ARGV) { my $k = shift; $k =~ s/^--//; $o{$k} = shift }
+(my $D = $o{'control-url'}) =~ s{^http://[^/]*}{};
+sub get { my $f = "$D/$_[0]"; open(my $h, '<', $f) or return $_[1] // ''; local $/; my $s = <$h> // ''; chomp $s; $s }
+sub put { my $f = "$D/$_[0]"; open(my $h, '>', "$f.$$") or die; print $h $_[1]; close $h; rename "$f.$$", $f }
+sub add { open(my $h, '>>', "$D/$_[0]") or die; print $h "$_[1]\n" }
+my $marker = "$o{dir}/signed-in";
+add('starts', join(' ', $$, map({ "$_=$o{$_}" } sort keys %o), map({ "env:$_" } sort keys %ENV)));
+exit 1 if -e "$D/crash";
+put('state', 'off') unless -e $marker;
+put('listen', '');
+unlink $o{socket};
+umask 0177;
+my $l = IO::Socket::UNIX->new(Local => $o{socket}, Listen => 20) or die "socket: $!";
+
+sub status {
+    my $s = get('state', 'off');
+    if ($s eq 'running') { open(my $h, '>', $marker) }
+    my $page = $s eq 'needsLogin' ? get('page') : '';
+    my $more = $s eq 'running' || $s eq 'needsApproval' ? '"me":' . get('me') . ',"peers":[' . get('peers') . ']' : '"peers":[]';
+    return "{\"ok\":true,\"state\":\"$s\",\"loginURL\":\"$page\",\"error\":\"" . get('error') . "\",$more}\n";
+}
+sub refusal { "{\"ok\":false,\"error\":\"$_[0]\"}\n" }
+sub serve {
+    my $c = shift; my ($q, $b) = ('');
+    while (sysread($c, $b, 1)) { last if $b eq "\n"; $q .= $b }
+    my ($op) = $q =~ /"op":\s*"(\w+)"/ or return;
+    if ($op eq 'status') { syswrite $c, status() }
+    elsif ($op eq 'watch') {
+        my $last = ''; my $s = IO::Select->new($c);
+        while (1) {
+            my $now = status();
+            if ($now ne $last) { syswrite($c, $now) or return; $last = $now }
+            return if $s->can_read(0.05);
+        }
+    }
+    elsif ($op eq 'login') { put('state', 'needsLogin') if get('state', 'off') eq 'off'; syswrite $c, "{\"ok\":true}\n" }
+    elsif ($op eq 'logout') {
+        if (-e "$D/offline") { syswrite $c, refusal('no network'); return }
+        unlink $marker; put('state', 'off'); add('logouts', 1); syswrite $c, "{\"ok\":true}\n";
+    }
+    elsif ($op eq 'listen') { put('listen', $q =~ /"on":\s*(true|1)/ ? 1 : ''); syswrite $c, "{\"ok\":true}\n" }
+    elsif ($op eq 'dial') {
+        my ($h) = $q =~ /"host":\s*"([^"]*)"/;
+        add('dials', $h);
+        return syswrite $c, refusal("$h is not on the tailnet") unless index(get('peers'), "\"$h\"") >= 0;
+        return syswrite $c, refusal("$h does not answer: connection was refused") if !get('listen') || index(get('closed'), "$h;") >= 0;
+        my $d = IO::Socket::UNIX->new(Peer => $o{deliver}) or return syswrite $c, refusal('nobody is home');
+        syswrite $c, "{\"ok\":true}\n";
+        syswrite $d, get('caller') . "\n";
+        my $s = IO::Select->new($c, $d);
+        while ($s->count) {
+            for my $r ($s->can_read) {
+                my $w = $r == $c ? $d : $c; my $n = sysread($r, my $x, 65536);
+                if (!$n) { $s->remove($r); shutdown($w, 1); return unless defined $n; next }
+                my $at = 0;
+                while ($at < $n) { my $k = syswrite($w, $x, $n - $at, $at); return unless $k; $at += $k }
+            }
+        }
+    }
+}
+my $s = IO::Select->new($l, \*STDIN);
+while (1) {
+    for my $r ($s->can_read) {
+        # With cxd gone, so is this.
+        if ($r != $l) { my $x; next if sysread(STDIN, $x, 64); unlink $o{socket}; exit 0 }
+        my $c = $l->accept or next;
+        if (!fork) { close $l; close STDIN; serve($c); exit 0 }
+        close $c;
+    }
+}

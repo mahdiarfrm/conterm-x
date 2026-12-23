@@ -111,7 +111,7 @@ public enum CxSkill {
     cx open http://localhost:3000          # shows a page or file to the user
     ```
 
-    Don't run `cx tailscale on`, `cx server install` or `cx server stop` unless
+    Don't run `cx tailscale on`, `login` or `logout`, `cx server install` or `cx server stop` unless
     the user asked for it.
 
     ## Work with other agents

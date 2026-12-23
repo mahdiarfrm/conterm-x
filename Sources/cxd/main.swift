@@ -30,8 +30,9 @@ final class Server {
         return [Int(s.st_ino), Int(s.st_size)]
     }
     private var outdated: Bool { let now = Self.stamp(program); return !now.isEmpty && now != programWas }
-    /// Told to be there at all times: open to the tailnet, or started at login.
-    private var stays: Bool { tailnet.isOn || CxService.isInstalled }
+    /// Told to be there at all times: open to the tailnet, or started at
+    /// login. The built-in Tailscale carries connections of other programs.
+    private var stays: Bool { tailnet.isOn || tailnet.node.wanted || CxService.isInstalled }
 
     func info() -> Cx.ServerInfo {
         .init(pid: getpid(), started: started, program: program, outdated: outdated, stays: stays, panes: panes.count,
@@ -140,7 +141,7 @@ final class Server {
             guard let self, !self.inUse else { return }
             if self.stays {
                 // Nothing would be lost, so make way for an updated one.
-                guard self.outdated else { return self.checkIdle() }
+                guard self.outdated, !self.tailnet.node.signingIn else { return self.checkIdle() }
                 log("replaced by a newer version")
                 _ = withCStrings([self.program]) { execv(self.program, $0) }
             }

@@ -70,6 +70,8 @@ Machines
   tailscale [status]              your machines, and whether they are open
   tailscale on [--allow WHO] | off
                                   let your other machines in over Tailscale
+  tailscale login [--no-open] | logout
+                                  sign in to Tailscale here, without its app
   server [status | start | stop [--force] | logs | install | uninstall]
                                   the server here; installed, it starts at login
   clients                         who is connected
@@ -564,7 +566,7 @@ do {
     case "cp": try copy(parse(["-r", "--progress"]))
     case "forward": try forward(parse(["--to", "--share", "--open"]))
     case "server": try serverCommand(parse(["--force", "--lines"]))
-    case "tailscale": try tailscaleCommand(parse(["--allow"]))
+    case "tailscale": try tailscaleCommand(parse(["--allow", "--no-open"]))
     case "clients": _ = parse(); try clientsCommand()
     case "api": try apiCommand(parse())
     case "focus": try show(.focus, resolve(parse().word(0)))

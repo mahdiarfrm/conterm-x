@@ -35,6 +35,9 @@ int cx_tcp_listen(const char *address, uint16_t port);
 int cx_tcp_connect(const char *host, uint16_t port, int timeout_ms);
 int cx_tcp_peer(int fd, char *address, size_t size, uint16_t *port);
 uint16_t cx_tcp_port(int fd);
+/// 1 when a numeric address is one of this machine's interfaces', 0 when not,
+/// -1 when there is no telling.
+int cx_is_own_address(const char *address);
 /// Takes signals whatever whoever started us had blocked. Call it first.
 void cx_unblock_signals(void);
 
