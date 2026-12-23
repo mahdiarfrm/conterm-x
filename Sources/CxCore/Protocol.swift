@@ -46,7 +46,7 @@ public enum Cx {
 
     public struct Request: Codable, Sendable {
         public enum Op: String, Codable, Sendable { case attach, list, kill, send, read, ping, sessions, session, put, end,
-                                                      new, tab, split, run, wait, report, show, focus, watch, rename,
+                                                      new, tab, split, run, wait, report, show, focus, watch, rename, act,
                                                       // The server itself.
                                                       server, stop, tailnet, clients,
                                                       // A pane's name; a page or file for whoever is looking.
@@ -132,6 +132,8 @@ public enum Cx {
             case opened, exited, command, agent, placed, show, focus, renamed,
                  /// A page or file to open; a connection to a lent port.
                  browse, connection
+            /// `command`: something the app is to do, by its name in `CxActions`.
+            case act
         }
         public var event: Kind
         public var pane: String?

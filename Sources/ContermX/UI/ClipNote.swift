@@ -21,14 +21,16 @@ struct ClipNote: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
         .onChange(of: pane.clip) { _, clip in
-            guard let clip else { return }
+            guard let clip else { withAnimation(Theme.Spring.snappy) { shown = nil }; return }
             withAnimation(still ? .default : Theme.Spring.bouncy) { shown = clip }
+            guard clip.symbol == nil else { return }
             flash = 0.55
             withAnimation(.easeOut(duration: 0.55)) { flash = 0 }
         }
         .task(id: shown?.at) {
-            guard shown != nil, (try? await Task.sleep(for: .seconds(1.1))) != nil else { return }
-            withAnimation(Theme.Spring.snappy) { shown = nil }
+            guard let shown, !shown.stays,
+                  (try? await Task.sleep(for: .seconds(shown.failed ? 6 : 1.1))) != nil else { return }
+            withAnimation(Theme.Spring.snappy) { self.shown = nil }
         }
     }
 
@@ -45,8 +47,9 @@ struct ClipNote: View {
 
         var body: some View {
             PaneNote(text: clip.label) {
-                Image(systemName: done ? "checkmark" : clip.pasted ? "doc.on.clipboard" : "doc.on.doc")
+                Image(systemName: clip.symbol ?? (done ? "checkmark" : clip.pasted ? "doc.on.clipboard" : "doc.on.doc"))
                     .font(.system(size: Theme.ui(11), weight: .semibold))
+                    .foregroundStyle(clip.failed ? AnyShapeStyle(.red) : AnyShapeStyle(.primary))
                     .contentTransition(.symbolEffect(.replace))
                     .frame(width: Theme.ui(14))
             }

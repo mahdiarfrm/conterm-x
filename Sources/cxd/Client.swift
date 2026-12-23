@@ -226,6 +226,11 @@ final class Client {
             ok.text = server.hasApp ? "app" : nil
             ok.session = id
             server.tell(.init(r.op == .show ? .show : .focus, pane: r.op == .focus ? r.id : nil, session: id))
+        case .act:
+            var e = Cx.Event(.act)
+            e.command = r.text
+            ok.text = server.hasApp ? "app" : nil
+            server.tell(e)
         case .rename:
             guard let id = r.id, server.sessions.get(id, live: [:]) != nil else {
                 return reply(.init(ok: false, error: "no such session: \(r.id ?? "")"))

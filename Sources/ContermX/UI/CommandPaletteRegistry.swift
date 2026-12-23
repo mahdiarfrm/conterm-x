@@ -260,8 +260,17 @@ extension CommandPalette {
         return commands.first { $0.id == key }
     }
 
+    /// Those of init.lua.
+    private var scripted: [Command] {
+        LuaActions.shared.listed.map { a, keys in
+            let icon = a.icon.flatMap { NSImage(systemSymbolName: $0, accessibilityDescription: nil) == nil ? nil : $0 }
+            return Command(id: "lua.\(a.name)", icon: icon ?? "scroll", title: a.name, subtitle: a.detail, shortcut: keys,
+                           run: { LuaActions.shared.run(action: a.name) })
+        }
+    }
+
     var commands: [Command] {
-        let list: [Command] = [
+        let list: [Command] = scripted + [
             // Pinned-at-top quick actions for the current pane's cwd.
             // These are the two most frequent "I want to look at this
             // directory in another tool" operations, so they shouldn't
