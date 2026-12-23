@@ -44,7 +44,8 @@ import Testing
     @Test func waitSeesTextAndExit() throws {
         let h = try Harness(), p = try h.start("sleep 0.5; echo rea''dy").pane
         #expect(try h.cx(["wait", p, "--text", "ready", "--timeout", "10"]).code == 0)
-        try h.send(p, "exit\n")
+        // Not at once: a pane that is gone before the wait begins isn't found.
+        try h.send(p, "sleep 1; exit\n")
         #expect(try h.cx(["wait", p, "--exit", "--timeout", "10"]).code == 0)
     }
 

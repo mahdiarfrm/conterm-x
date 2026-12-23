@@ -290,6 +290,8 @@ final class Pane {
         if activity.atInput || left <= 0 { return typePending() }
         DispatchQueue.main.asyncAfter(deadline: .now() + left) { [weak self] in self?.typePending() }
     }
+    /// Before its first prompt, for as long as one can be waited for.
+    var isStarting: Bool { !activity.reports && -created.timeIntervalSinceNow < (announces ? 15 : 2) }
     /// Started with the script that marks prompts and commands.
     private let announces: Bool
     private(set) var pendingCommand: String?

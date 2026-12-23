@@ -76,6 +76,8 @@ Machines
                                   the server here; installed, it starts at login
   clients                         who is connected
   api <json>                      any request, as the server takes it
+  mcp [--read-only]               these commands for apps that speak MCP, such as
+                                  Claude Desktop; the app starts it
   -S HOST install [archive]       put Conterm X on a Linux machine, or a newer
                                   version; shells running there keep running
   skill [--install | --remove]    the guide for AI agents: print it, or add it
@@ -569,6 +571,11 @@ do {
     case "tailscale": try tailscaleCommand(parse(["--allow", "--no-open"]))
     case "clients": _ = parse(); try clientsCommand()
     case "api": try apiCommand(parse())
+    case "mcp":
+        let a = parse(["--read-only"])
+        guard host == nil else { fail("each tool names its machine; start cx mcp without -S", 64) }
+        if let no = Policy.current.refusal(.mcp) { fail(no) }
+        MCP(readOnly: a.flags.contains("--read-only")).serve()
     case "focus": try show(.focus, resolve(parse().word(0)))
     case "rename":
         let a = parse()

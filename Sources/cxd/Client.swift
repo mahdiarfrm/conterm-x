@@ -321,7 +321,9 @@ final class Client {
 
     /// Types a command and answers when it is done, with its output.
     private func run(_ p: Pane, _ command: String) {
-        guard p.pendingCommand == nil, !p.running else {
+        // A shell runs programs of its own while it starts; the command waits
+        // for the first prompt.
+        guard p.pendingCommand == nil, !p.running || p.isStarting else {
             return reply(.init(ok: false, error: "the pane is busy\(p.activity.command.map { ": \($0)" } ?? "")"))
         }
         let id = p.id, before = p.activity.finished

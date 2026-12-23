@@ -41,6 +41,8 @@ final class AppState: ObservableObject {
 
     /// Notification-center glass panel (bell button next to search).
     @Published var notificationsOpen: Bool = false
+    /// The layout button is showing all three.
+    @Published var layoutsOpen = false
     let tabOverview = TabOverviewModel()
 
     /// Agent command center (this window): a roster of every running agent

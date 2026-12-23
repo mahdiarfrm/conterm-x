@@ -24,6 +24,20 @@ final class Preferences: ObservableObject {
         case horizontal, vertical, agents
         var id: String { rawValue }
         var label: String { rawValue.capitalized }
+        var title: String {
+            switch self {
+            case .horizontal: "Tabs on Top"
+            case .vertical: "Tabs in a Sidebar"
+            case .agents: "Agents"
+            }
+        }
+        var symbol: String {
+            switch self {
+            case .horizontal: "rectangle.topthird.inset.filled"
+            case .vertical: "rectangle.leadingthird.inset.filled"
+            case .agents: "sparkles.rectangle.stack"
+            }
+        }
     }
 
     /// Advance the layout: Horizontal → Vertical → Agents → Horizontal.
