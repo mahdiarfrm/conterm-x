@@ -179,7 +179,20 @@ final class Pane: ObservableObject, Identifiable {
     struct Clip: Equatable {
         let pasted: Bool
         let label: String
+        /// For anything else worth a word here: a mark of its own.
+        var symbol: String?
+        var failed = false
+        /// Until something else is said, or it is taken away.
+        var stays = false
         let at = Date()
+
+        init(note: String, symbol: String, failed: Bool = false, stays: Bool = false) {
+            pasted = false
+            label = note
+            self.symbol = symbol
+            self.failed = failed
+            self.stays = stays
+        }
 
         init(pasted: Bool, text: String) {
             self.pasted = pasted

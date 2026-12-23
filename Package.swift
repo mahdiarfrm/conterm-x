@@ -73,6 +73,12 @@ let package = Package(
             dependencies: ["CxSys"],
             path: "Sources/CxCore"
         ),
+        // Lua 5.4.8 as lua.org ships it, without its two programs.
+        .target(
+            name: "CLua",
+            path: "Sources/CLua",
+            cSettings: [.define("LUA_USE_POSIX")]
+        ),
         .executableTarget(
             name: "cxd",
             dependencies: ["CxCore", "CxSys", "GhosttyVT"],
@@ -82,7 +88,7 @@ let package = Package(
         ),
         .executableTarget(
             name: "cx",
-            dependencies: ["CxCore", "CxSys"],
+            dependencies: ["CxCore", "CxSys", "CLua"],
             path: "Sources/cx",
             swiftSettings: [.swiftLanguageMode(.v5)]
         ),

@@ -73,6 +73,39 @@ host's name.
 To let agents use it, turn on **Let agents use terminals** in Settings →
 Agents, or run `cx skill --install`.
 
+### Scripts and your own keys
+
+`cx do script.lua` runs Lua with the same commands as functions, and
+`cx do -e '…'` a line of it:
+
+```lua
+local pane = cx.split({ down = true })
+local status, output = cx.run(pane, "npm test", { timeout = 120 })
+if status ~= 0 then cx.focus(pane) end
+
+for e in cx.events { event = "command", timeout = 60 } do print(e.pane, e.exitCode) end
+print(cx.host("studio").exec("uptime"))
+```
+
+`~/.config/conterm-x/init.lua` adds actions to `⌘K` → Commands, and keys:
+
+```lua
+cx.action("Run tests", { icon = "checkmark.seal" }, function(ctx)
+  cx.run(cx.split(ctx.pane, { cwd = ctx.cwd }), "make test")
+end)
+
+cx.bind("cmd+shift+y", "Run tests")
+cx.bind("ctrl+a > n", "new-tab")            -- one key, then another
+cx.bind("cmd+shift+m", cx.mode("move", {    -- keys of its own until esc
+  h = "previous-tab", l = "next-tab", s = "split-right",
+}))
+```
+
+A key outside a mode has to start with `cmd`, `ctrl` or a function key, so none
+can get in the way of typing. The app reads the file again when it changes, and
+`cx config check` says what is wrong in it. `cx.app(name)` does what the menus
+do; a wrong name lists the right ones.
+
 ## Linux hosts
 
 Shells on a Linux machine can outlive the connection too. The server and `cx`

@@ -37,6 +37,13 @@ Drive
   report working|attention|ready|end [pane] [--tool NAME]
                                   show a status on a pane, as agents do
 
+Script
+  do <file.lua> [argument]...     run a Lua script; its global `cx` does what
+                                  the commands here do
+  do -e <code>                    run a line of Lua
+  do --action <name>              run an action from init.lua
+  config check                    say what is wrong in init.lua, if anything
+
 Manage
   open <session>                  show a session in the app
   focus <pane>                    bring a pane to the front in the app
@@ -522,6 +529,9 @@ do {
         let a = parse()
         guard let there = host else { fail("install needs a machine: cx -S HOST install", 64) }
         print(try CxInstall.install(on: there, archive: a.words.first))
+    // Not `args`: options of a script are the script's.
+    case "do": luaDo(Array(CommandLine.arguments.drop { $0 != "do" }.dropFirst()))
+    case "config": try luaConfig(parse().word(0))
     case "help", "-h", "--help": print(usage)
     default: fail("unknown command \(verb)\n\(usage)", 64)
     }

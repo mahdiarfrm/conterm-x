@@ -117,6 +117,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         OpenCodeIntegration.refreshIfInstalled()
 
         MainMenu.install(delegate: self)
+        LuaActions.shared.state = { [weak self] in self?.state }
+        LuaActions.shared.perform = { [weak self] in self?.performAction($0) }
+        LuaActions.shared.start()
         // Not of a copy that runs for a capture: it would sit beside the real one.
         if !Self.inBackground { MenuBarItem.shared.follow(prefs) }
 
@@ -166,6 +169,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         //   new-on:<host>  pick-host
         //   close-window  close-pane  quit
         // or a key press in the key window, ⌘ first if held: key:⌘w  key:esc
+        // or as init.lua writes it: key:ctrl+a  key:n
         // Several, separated by commas, run 1.5 s apart.
         // CONTERM_OPEN_DELAY overrides the wait (seconds, default 6), and
         // CONTERM_BACKGROUND keeps the app from taking the keyboard.
@@ -323,6 +327,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
 
     /// Queued like a real press, so it meets the key monitor and the menus.
     private func pressForInspection(_ key: String) {
+        if key.contains("+") || key.count == 1, let c = try? KeyChord(parsing: key) { return pressForInspection(c) }
         guard let window = NSApp.keyWindow ?? (Self.inBackground ? windows.last?.window : nil) else {
             return clog("conterm: no key window for \(key)")
         }
@@ -337,6 +342,40 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
                 isARepeat: false, keyCode: code) else { return }
             NSApp.postEvent(event, atStart: false)
         }
+    }
+
+    /// One with modifiers; letters only, by where they are on a US keyboard.
+    private func pressForInspection(_ c: KeyChord) {
+        let codes: [String: UInt16] = ["a": 0, "s": 1, "d": 2, "h": 4, "g": 5, "x": 7, "y": 16, "r": 15, "n": 45, "l": 37]
+        guard let window = NSApp.keyWindow ?? (Self.inBackground ? windows.last?.window : nil), let code = codes[c.key] else { return }
+        var flags: NSEvent.ModifierFlags = []
+        if c.modifiers.contains(.cmd) { flags.insert(.command) }
+        if c.modifiers.contains(.ctrl) { flags.insert(.control) }
+        if c.modifiers.contains(.shift) { flags.insert(.shift) }
+        guard let event = NSEvent.keyEvent(
+            with: .keyDown, location: .zero, modifierFlags: flags, timestamp: ProcessInfo.processInfo.systemUptime,
+            windowNumber: window.windowNumber, context: nil, characters: c.key, charactersIgnoringModifiers: c.key,
+            isARepeat: false, keyCode: code) else { return }
+        NSApp.postEvent(event, atStart: false)
+    }
+
+    /// `CxActions.builtin`, as the menus do them.
+    static let actionSelectors: [String: Selector] = [
+        "new-window": #selector(newWindow), "new-tab": #selector(newTab), "close": #selector(closeActive),
+        "close-window": #selector(closeWindow), "split-right": #selector(splitRight), "split-down": #selector(splitDown),
+        "next-tab": #selector(selectNextTab), "previous-tab": #selector(selectPreviousTab), "all-tabs": #selector(showAllTabs),
+        "palette": #selector(togglePalette), "find": #selector(showSearch), "sessions": #selector(jumpToPane),
+        "history": #selector(showShellHistory), "clipboard": #selector(showClipboardHistory), "hosts": #selector(connectToHost),
+        "settings": #selector(openSettings), "agents": #selector(toggleAgents), "next-agent": #selector(nextBlockedAgent),
+        "notifications": #selector(toggleNotifications), "rename-tab": #selector(renameTab), "rename-session": #selector(renameSession),
+        "clear": #selector(clearScreen), "next-prompt": #selector(nextPrompt), "previous-prompt": #selector(previousPrompt),
+        "bigger-text": #selector(biggerText), "smaller-text": #selector(smallerText), "actual-size": #selector(actualSizeText),
+        "reload": #selector(reloadConfiguration),
+    ]
+
+    private func performAction(_ name: String) {
+        guard state != nil, let s = Self.actionSelectors[name] else { return }
+        _ = perform(s, with: nil)
     }
 
     /// Menu / manual "Check for Updates…". Always reports its result.
@@ -767,6 +806,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
                 return nil
             }
 
+            // The keys of init.lua, where the terminal has the keyboard.
+            if !self.state.paletteOpen, !self.state.searchOpen, !self.state.agentCenterOpen, self.state.agentTools == nil,
+               LuaActions.shared.press(event, typing: NSApp.keyWindow?.firstResponder is NSText) {
+                return nil
+            }
+
             // Esc: bump the palette's tick so it can unwind one level
             // before closing.
             if event.keyCode == 53 {
@@ -1163,6 +1208,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
             if let pane = e.pane.flatMap(UUID.init(uuidString:)) {
                 windows.first { $0.state.sessionID.uuidString == id }?.state.jumpToPane(pane)
             }
+        case .act:
+            if host == nil, InstanceState.ownsSession, let name = e.command { performAction(name) }
         case .renamed:
             if let wc, wc.state.sessionLabel != e.label { wc.state.sessionLabel = e.label }
         case .agent: agentReported(e, from: host)

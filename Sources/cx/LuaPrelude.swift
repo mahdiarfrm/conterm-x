@@ -1,0 +1,188 @@
+/// The `cx` table scripts see. Written in Lua so that an error carries the
+/// script's own file and line; everything it does goes through `call`, one
+/// function in LuaCommands.swift.
+let luaPrelude = #"""
+local primitive, default = ...
+local loading = false
+local actions, order, keys, modes, problems = {}, {}, {}, {}, {}
+
+local function line(level)
+  local i = debug.getinfo(level + 1, "l")
+  return i and i.currentline > 0 and i.currentline or nil
+end
+
+local function make(host)
+  local cx = {}
+
+  local function call(name, args)
+    if loading then
+      error("cx." .. name .. " can't be used while init.lua is read; put it inside an action", 3)
+    end
+    local ok, v = primitive(host, name, args)
+    if not ok then error(v, 3) end
+    return v
+  end
+
+  local function options(o)
+    if o ~= nil and type(o) ~= "table" then error("options are given as a table, like { timeout = 5 }", 3) end
+    return o or {}
+  end
+
+  function cx.new(name, o)
+    if type(name) == "table" then name, o = name.name, name end
+    o = options(o)
+    local v = call("new", { name = name, command = o.command, cwd = o.cwd, env = o.env })
+    return v.pane, v.session
+  end
+
+  function cx.tab(session, o)
+    if type(session) == "table" then session, o = session.session, session end
+    o = options(o)
+    local v = call("tab", { session = session, command = o.command, cwd = o.cwd, env = o.env })
+    return v.pane, v.session
+  end
+
+  function cx.split(pane, o)
+    if type(pane) == "table" then pane, o = pane.pane, pane end
+    o = options(o)
+    local v = call("split", { pane = pane, down = o.down, command = o.command, cwd = o.cwd, env = o.env })
+    return v.pane, v.session
+  end
+
+  function cx.run(pane, command, o)
+    o = options(o)
+    local v = call("run", { pane = pane, command = command, timeout = o.timeout })
+    return v.status, v.output
+  end
+
+  function cx.send(pane, text, o)
+    o = options(o)
+    call("send", { pane = pane, text = text, enter = o.enter })
+  end
+
+  function cx.key(pane, ...) call("key", { pane = pane, keys = { ... } }) end
+
+  function cx.read(pane, o)
+    o = options(o)
+    local v = call("read", { pane = pane, lines = o.lines })
+    return v
+  end
+
+  function cx.wait(pane, o)
+    o = options(o)
+    local v = call("wait", { pane = pane, text = o.text, agent = o.agent, exit = o.exit, timeout = o.timeout })
+    return v
+  end
+
+  function cx.report(state, o)
+    o = options(o)
+    call("report", { state = state, pane = o.pane, tool = o.tool })
+  end
+
+  function cx.sessions() local v = call("sessions", {}) return v end
+  function cx.panes() local v = call("panes", {}) return v end
+  function cx.kill(pane) call("kill", { pane = pane }) end
+  function cx.finish(session) call("finish", { session = session }) end
+  function cx.focus(pane) call("focus", { pane = pane }) end
+  function cx.open(what) call("open", { what = what }) end
+  function cx.rename(session, name) call("rename", { session = session, name = name }) end
+  function cx.sleep(seconds) call("sleep", { seconds = seconds }) end
+  function cx.app(name) call("app", { name = name }) end
+
+  function cx.exec(command, o)
+    o = options(o)
+    local v = call("exec", { command = command, cwd = o.cwd })
+    return v.status, v.output
+  end
+
+  function cx.events(o)
+    o = options(o)
+    local handle = call("events", {})
+    return function()
+      local ok, e = primitive(host, "next", { handle = handle, event = o.event, pane = o.pane,
+                                              session = o.session, timeout = o.timeout })
+      if not ok then error(e, 2) end
+      return e or nil
+    end
+  end
+
+  return cx
+end
+
+local function outside(name)
+  return function() error("cx." .. name .. " belongs in init.lua", 2) end
+end
+
+local cx = make(default)
+cx.action, cx.bind, cx.mode = outside("action"), outside("bind"), outside("mode")
+
+function cx.host(name)
+  if name == nil or name == "local" then return make(nil) end
+  if type(name) ~= "string" then error("cx.host needs the name of a machine", 2) end
+  return make(name)
+end
+
+local configure = {}
+
+--- What a key does: the name of an action, a function, or a mode.
+local function target(what, keysText, mode, at)
+  if type(what) == "function" then
+    local name = "key " .. (mode and mode .. " " or "") .. keysText
+    actions[name] = what
+    order[#order + 1] = { name = name, hidden = true }
+    return name
+  elseif type(what) == "table" and what.mode then return "mode:" .. what.mode
+  elseif type(what) == "string" then return what end
+  problems[#problems + 1] = { line = at, text = "a key needs the name of an action or a function" }
+end
+
+function configure.action(name, o, run)
+  if type(o) == "function" then o, run = {}, o end
+  if type(name) ~= "string" or name == "" or type(run) ~= "function" or type(o) ~= "table" then
+    error('write it as cx.action("Name", { icon = "bolt" }, function(ctx) … end)', 2)
+  end
+  if actions[name] then
+    problems[#problems + 1] = { line = line(2), text = "there are two actions named “" .. name .. "”" }
+    return
+  end
+  actions[name] = run
+  order[#order + 1] = { name = name, icon = o.icon and tostring(o.icon), detail = o.detail and tostring(o.detail) }
+end
+
+function configure.bind(keysText, what)
+  if type(keysText) ~= "string" then error('write it as cx.bind("cmd+shift+y", "Name")', 2) end
+  local at = line(2)
+  local name = target(what, keysText, nil, at)
+  if name then keys[#keys + 1] = { keys = keysText, action = name, line = at } end
+end
+
+function configure.mode(name, bindings)
+  if type(name) ~= "string" or name == "" or type(bindings) ~= "table" then
+    error('write it as cx.mode("resize", { h = "Name" })', 2)
+  end
+  local at, sorted = line(2), {}
+  for k in pairs(bindings) do sorted[#sorted + 1] = tostring(k) end
+  table.sort(sorted)
+  modes[#modes + 1] = name
+  for _, k in ipairs(sorted) do
+    local to = target(bindings[k], k, name, at)
+    if to then keys[#keys + 1] = { keys = k, action = to, mode = name, line = at } end
+  end
+  return { mode = name }
+end
+
+_G.cx = cx
+
+return {
+  configure = function(on, folder)
+    loading = on
+    -- `require` finds what lies beside init.lua.
+    if folder then package.path = folder .. "/?.lua;" .. package.path end
+    for k, v in pairs(configure) do cx[k] = on and v or outside(k) end
+  end,
+  config = function()
+    return { actions = order, keys = keys, modes = modes, problems = problems }
+  end,
+  action = function(name) return actions[name] end,
+}
+"""#

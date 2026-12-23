@@ -46,7 +46,7 @@ public enum Cx {
 
     public struct Request: Codable, Sendable {
         public enum Op: String, Codable, Sendable { case attach, list, kill, send, read, ping, sessions, session, put, end,
-                                                      new, tab, split, run, wait, report, show, focus, watch, rename }
+                                                      new, tab, split, run, wait, report, show, focus, watch, rename, act }
         public var v = Cx.protocolVersion
         public var op: Op
         public var id: String?
@@ -118,6 +118,8 @@ public enum Cx {
     public struct Event: Codable, Sendable {
         public enum Kind: String, Codable, Sendable {
             case opened, exited, command, agent, placed, show, focus, renamed
+            /// `command`: something the app is to do, by its name in `CxActions`.
+            case act
         }
         public var event: Kind
         public var pane: String?
