@@ -321,7 +321,8 @@ import Testing
         // The Tailscale app on this same machine is not another one.
         #expect(names([m("here", "9"), m("b", "2")]) == ["b1"])
         #expect(names([m("here", "9")], me: m("here", "1", node: false)) == ["here1"])
-        #expect(Tailscale.plain("-cx") == "-cx")
+        #expect(names([m("a", "2"), m("a-cx-1", "3")]) == ["a2"])
+        #expect(Tailscale.plain("-cx") == "-cx" && Tailscale.plain("studio-cx-12") == "studio" && Tailscale.plain("a-cx-b") == "a-cx-b")
         #expect(TailNode.hostname(for: "Ann’s Mac Studio.local") == "ann-s-mac-studio-cx")
         #expect(TailNode.hostname(for: "…") == "computer-cx")
         #expect(TailNode.hostname(for: String(repeating: "a", count: 90)).count <= 63)

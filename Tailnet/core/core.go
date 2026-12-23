@@ -546,6 +546,18 @@ func (c *Core) wake(ctx context.Context) error {
 	if lc == nil {
 		return nil
 	}
+	c.mu.Lock()
+	s := c.srv
+	c.mu.Unlock()
+	// The monitor doesn't notice a pause by itself on iOS, where its check
+	// for jumps in time is off.
+	if s != nil {
+		if sys := s.Sys(); sys != nil {
+			if m, ok := sys.NetMon.GetOK(); ok {
+				m.InjectEvent()
+			}
+		}
+	}
 	ctx, done := context.WithTimeout(ctx, 5*time.Second)
 	defer done()
 	err := lc.DebugAction(ctx, "rebind")
