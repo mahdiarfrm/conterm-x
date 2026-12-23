@@ -94,7 +94,7 @@ final class CornerLetter: ObservableObject {
         if isAway, !isFlying {
             opacity = 1
             let isLively = isConnecting || small.since < 1.4 || pointer.map { hypot($0.x, $0.y) < 3 } == true
-            return .init(dots: there, rate: isLively ? 40 : 15)
+            return .init(dots: there, rate: isLively ? 60 : 30)
         }
         if !isAway, !isFlying { tell(isHome: true) }
         opacity = min(1, max(0, opacity + step / (isAway || isFlying ? 0.08 : -0.3)))

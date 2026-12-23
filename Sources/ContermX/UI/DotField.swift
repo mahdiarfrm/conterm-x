@@ -25,6 +25,8 @@ final class Swarm {
     private var last: Double?
     /// Of the waves, the sphere's turning, and since the last change of form.
     private(set) var wave = 0.0, turn = 0.0, since = 0.0
+    /// No spring is under way; only the waves and the sphere go on.
+    private var settled = false
     private var energy = 1.0, pace = 1.0, light = 1.0
 
     func advance(to now: Double, form new: Form, side: Double, finger: CGPoint?, calm: Bool) {
@@ -42,9 +44,11 @@ final class Swarm {
         energy += (Self.energy(new) - energy) * near; pace += (Self.pace(new) - pace) * near; light += (Self.light(new) - light) * near
         wave += step * pace * (calm ? 0.3 : 1); turn += calm ? 0 : step
         let target = new.isLetter ? 1.0 : 0, h = step / 4
+        if finger != nil || since < 2 { settled = false } else if settled { return }
+        var moves = 0.0
         for i in bodies.indices {
             var b = bodies[i]; let d = letter.dots[i]
-            defer { bodies[i] = b }
+            defer { bodies[i] = b; moves = max(moves, abs(b.form - target) + abs(b.formSpeed) + abs(b.dx) + abs(b.dy) + abs(b.vx) + abs(b.vy)) }
             guard !calm else { b = .init(form: target); continue }
             let goes = since > d.delay * 0.16 + hypot(d.x, d.y) * 0.05
             for _ in 0..<4 {
@@ -56,6 +60,10 @@ final class Swarm {
                 }
                 b.vx += fx * h; b.vy += fy * h; b.dx += b.vx * h; b.dy += b.vy * h
             }
+        }
+        if finger == nil, moves < 0.002 {
+            settled = true
+            for i in bodies.indices { bodies[i] = .init(form: target) }
         }
     }
 
@@ -80,6 +88,7 @@ final class Swarm {
         var all: [Dot] = []; all.reserveCapacity(bodies.count)
         for (i, d) in letter.dots.enumerated() {
             let b = bodies[i], s = sphere[d.piece], m = b.form
+            if m == 0, !d.leads { continue }
             var (z, crest) = Self.surface(d.x, d.y, wave)
             if form == .connected, !calm {
                 // One strong wave outwards.

@@ -32,8 +32,10 @@ struct DotPlayer: NSViewRepresentable {
     final class Canvas: NSView {
         var paint: (@MainActor (Moment) -> Frame)?
         var isDark = true
-        /// Only as large as the dots, wherever they are in the view.
-        private let picture = CALayer()
+        /// A layer for each dot. The render server draws them, for a fraction
+        /// of what filling their circles here would take.
+        private let field = CALayer()
+        private var discs: [CALayer] = []
         private var link: CADisplayLink?
         private var observer: NSObjectProtocol?
         private var pointer: CGPoint?
@@ -41,7 +43,7 @@ struct DotPlayer: NSViewRepresentable {
         override init(frame: NSRect) {
             super.init(frame: frame)
             wantsLayer = true
-            layer?.addSublayer(picture)
+            layer?.addSublayer(field)
         }
         required init?(coder: NSCoder) { nil }
 
@@ -105,46 +107,48 @@ struct DotPlayer: NSViewRepresentable {
             CATransaction.begin()
             CATransaction.setDisableActions(true)
             defer { CATransaction.commit() }
-            let scale = window?.backingScaleFactor ?? 2
-            var box = CGRect.null
-            if frame.opacity > 0 {
-                for d in frame.dots { box = box.union(CGRect(x: d.x - d.radius, y: d.y - d.radius, width: 2 * d.radius, height: 2 * d.radius)) }
+            field.opacity = Float(frame.opacity)
+            let shown = frame.opacity > 0 ? frame.dots.count : 0
+            while discs.count < shown {
+                let disc = CALayer()
+                disc.minificationFilter = .trilinear
+                field.addSublayer(disc)
+                discs.append(disc)
             }
-            box = box.isNull ? box : box.insetBy(dx: -1, dy: -1).integral
-            guard !box.isNull, let c = CGContext(data: nil, width: Int(box.width * scale), height: Int(box.height * scale), bitsPerComponent: 8,
-                                                 bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!,
-                                                 bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
-            else { picture.contents = nil; return }
-            c.scaleBy(x: scale, y: scale)
-
-            // Dots of one brightness share a fill; a fill for each would be slow.
-            var silver = [CGMutablePath?](repeating: nil, count: 17), violet = silver
-            func add(_ d: Swarm.Dot, to paths: inout [CGMutablePath?], _ light: Double) {
-                let i = min(16, Int((light * 16).rounded()))
-                guard i > 0 else { return }
-                let path = paths[i] ?? CGMutablePath()
-                paths[i] = path
-                path.addEllipse(in: CGRect(x: d.x - d.radius - box.minX, y: box.maxY - d.y - d.radius, width: 2 * d.radius, height: 2 * d.radius))
-            }
-            for d in frame.dots {
+            let images = isDark ? Disc.onDark : Disc.onLight
+            for (i, disc) in discs.enumerated() {
+                guard i < shown else {
+                    if !disc.isHidden { disc.isHidden = true }
+                    continue
+                }
+                let d = frame.dots[i]
                 // Dim ink on a light ground is harder to see than dim light on a dark one.
                 let light = isDark ? d.brightness : pow(d.brightness, 0.68)
-                add(d, to: &silver, light * (1 - d.violet))
-                add(d, to: &violet, min(1, light * 1.25) * d.violet)
+                let image = images[Int((min(1, max(0, d.violet)) * Double(images.count - 1)).rounded())]
+                if disc.isHidden { disc.isHidden = false }
+                if disc.contents as AnyObject !== image { disc.contents = image }
+                disc.opacity = Float(min(1, light * (1 + 0.25 * d.violet)))
+                disc.frame = CGRect(x: d.x - d.radius, y: bounds.height - d.y - d.radius, width: 2 * d.radius, height: 2 * d.radius)
             }
-            let ink = CGColor(gray: isDark ? 0.95 : 0.12, alpha: 1), lit = CGColor(red: 0.518, green: 0.278, blue: 1, alpha: 1)
-            for (paths, colour) in [(silver, ink), (violet, lit)] {
-                for (i, path) in paths.enumerated() {
-                    guard let path else { continue }
-                    c.addPath(path)
-                    c.setFillColor(colour.copy(alpha: Double(i) / 16)!)
-                    c.fillPath()
-                }
+        }
+    }
+
+    /// One disc in each step from ink to violet.
+    @MainActor
+    private enum Disc {
+        static let onDark = make(ink: 0.95), onLight = make(ink: 0.12)
+
+        private static func make(ink: Double) -> [CGImage] {
+            let violet = (0.518, 0.278, 1.0), side = 32
+            return (0...8).compactMap { step in
+                let v = Double(step) / 8
+                guard let c = CGContext(data: nil, width: side, height: side, bitsPerComponent: 8, bytesPerRow: 0,
+                                        space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                                        bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
+                c.setFillColor(red: ink + (violet.0 - ink) * v, green: ink + (violet.1 - ink) * v, blue: ink + (violet.2 - ink) * v, alpha: 1)
+                c.fillEllipse(in: CGRect(x: 0, y: 0, width: side, height: side))
+                return c.makeImage()
             }
-            picture.contents = c.makeImage()
-            picture.contentsScale = scale
-            picture.opacity = Float(frame.opacity)
-            picture.frame = CGRect(x: box.minX, y: bounds.height - box.maxY, width: box.width, height: box.height)
         }
     }
 }

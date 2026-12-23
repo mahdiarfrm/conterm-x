@@ -144,16 +144,16 @@ struct WelcomeStage: View {
     // MARK: - What stays
 
     private func mark(_ place: StageLayout, _ light: Bool) -> some View {
-        let canvas = place.mark
+        let canvas = place.mark, isAway = page != .welcome, isConnecting = isConnecting, still = still, page = page.rawValue
         return ZStack(alignment: .topLeading) {
-            StageMark(height: canvas.height, isAway: page != .welcome, hasLetter: page == .welcome && letter.isHome, light: light) {
+            StageMark(height: canvas.height, isAway: isAway, hasLetter: !isAway && letter.isHome, light: light) {
                 withAnimation(StageMotion.travel) { hasLanded = true }
             }
             .position(x: canvas.midX, y: canvas.midY)
-            .accessibilityHidden(page != .welcome)
+            .accessibilityHidden(isAway)
             DotPlayer { now in
-                letter.frame(now, home: LetterPlace(in: canvas), corner: StageLayout.corner, isAway: page != .welcome,
-                             page: page.rawValue, isConnecting: isConnecting, still: still)
+                letter.frame(now, home: LetterPlace(in: canvas), corner: StageLayout.corner, isAway: isAway,
+                             page: page, isConnecting: isConnecting, still: still)
             }
         }
         .blur(radius: flow.isLeaving && !still ? 14 : 0)
