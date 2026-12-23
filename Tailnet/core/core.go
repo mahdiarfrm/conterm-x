@@ -8,7 +8,6 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
-	"log"
 	"net"
 	"net/netip"
 	"os"
@@ -200,6 +199,9 @@ func (c *Core) follow(ctx context.Context, lc *local.Client) {
 			}
 			if n.State != nil && *n.State == ipn.Running {
 				c.url, c.problem = "", ""
+			}
+			// Waiting for an admin is signed in too, and has to survive a restart.
+			if n.State != nil && (*n.State == ipn.Running || *n.State == ipn.NeedsMachineAuth) {
 				os.WriteFile(c.marker(), nil, 0o600)
 			}
 			c.mu.Unlock()
@@ -293,6 +295,7 @@ func (c *Core) login(ctx context.Context) error {
 
 func (c *Core) logout(ctx context.Context) error {
 	var err error
+	was := c.signedIn()
 	if lc := c.client(); lc != nil {
 		ctx, done := context.WithTimeout(ctx, 10*time.Second)
 		err = lc.Logout(ctx)
@@ -313,8 +316,9 @@ func (c *Core) logout(ctx context.Context) error {
 		}
 	}
 	c.bump()
-	if err != nil {
-		log.Print("signed out here; the network could not be told")
+	// Whoever only gave up on signing in left nothing behind there.
+	if err != nil && was {
+		return errors.New("signed out here, but Tailscale could not be told")
 	}
 	return nil
 }

@@ -28,6 +28,7 @@ struct GlassTabBar: View {
                     }
                 }
                 if updates.wantsAttention { UpdateButton().glassBubble() }
+                LayoutSwitcher().glassBubble()
                 BarActions().glassBubble()
             }
         }
@@ -436,6 +437,42 @@ struct UpdateButton: View {
         GlassButton(symbol: ready ? "arrow.down.circle.fill" : "arrow.triangle.2.circlepath",
                     help: ready ? "Update Conterm X" : "Updating…", tint: ready ? .accentColor : nil) {
             if ready { updates.promptInstall() }
+        }
+    }
+}
+
+/// The layout in use; pressed, it opens into all three.
+struct LayoutSwitcher: View {
+    @EnvironmentObject var state: AppState
+    @EnvironmentObject var prefs: Preferences
+    @State private var leaving: Task<Void, Never>?
+
+    var body: some View {
+        HStack(spacing: 0) {
+            ForEach(Preferences.TabOrientation.allCases) { mode in
+                let current = mode == prefs.tabOrientation
+                if state.layoutsOpen || current {
+                    GlassButton(symbol: mode.symbol, help: state.layoutsOpen ? mode.title : "Layout",
+                                tint: state.layoutsOpen ? (current ? .primary : .secondary) : nil) {
+                        let picked = state.layoutsOpen
+                        withAnimation(Theme.Spring.soft) {
+                            state.layoutsOpen = !picked
+                            if picked { prefs.tabOrientation = mode }
+                        }
+                    }
+                    .background { if state.layoutsOpen, current { Capsule().fill(.primary.opacity(0.12)).padding(3) } }
+                    .accessibilityAddTraits(state.layoutsOpen && current ? .isSelected : [])
+                    .transition(.scale(scale: 0.6).combined(with: .opacity))
+                }
+            }
+        }
+        .onHover { inside in
+            leaving?.cancel()
+            guard !inside, state.layoutsOpen else { return }
+            leaving = Task {
+                guard (try? await Task.sleep(for: .seconds(1.2))) != nil else { return }
+                withAnimation(Theme.Spring.soft) { state.layoutsOpen = false }
+            }
         }
     }
 }

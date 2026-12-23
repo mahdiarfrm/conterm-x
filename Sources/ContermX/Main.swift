@@ -326,6 +326,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
                     (window?.firstResponder as? NSTextView)?.insertText(String(c), replacementRange: NSRange(location: NSNotFound, length: 0))
                 }
             }
+        case "layouts":   state.layoutsOpen.toggle()
         case "layout":    arg.flatMap(Preferences.TabOrientation.init).map { prefs.tabOrientation = $0 }
         case "light", "dark": prefs.lightGlass = name == "light"
         case "quit":      NSApp.terminate(nil)

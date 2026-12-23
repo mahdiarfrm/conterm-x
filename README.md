@@ -116,10 +116,25 @@ administrator can turn features off with a file only root can write,
 `/Library/Application Support/ContermX/policy.json`:
 
 ```json
-{ "managed_by": "IT", "off": ["tailscale", "files", "ports"] }
+{ "managed_by": "IT", "off": ["tailscale", "files", "ports", "mcp"] }
 ```
 
 `tailscale` turns off both letting other devices in and signing in here.
+
+### Apps that speak MCP
+
+An agent in a terminal runs `cx` itself. An app that can't, such as Claude
+Desktop, gets the same through `cx mcp`, a server for the Model Context
+Protocol on standard input and output:
+
+```json
+{ "mcpServers": { "conterm-x": { "command": "/Applications/ContermX.app/Contents/Helpers/cx", "args": ["mcp"] } } }
+```
+
+It can open panes, run commands, read what they print, type and press keys,
+wait, and close panes, here and on machines with Conterm X. That is as much as
+you can do in a terminal, so add it only to apps you trust with one;
+`"args": ["mcp", "--read-only"]` leaves out everything but looking.
 
 ### Scripts and your own keys
 

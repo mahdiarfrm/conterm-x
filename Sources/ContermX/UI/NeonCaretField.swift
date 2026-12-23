@@ -91,7 +91,11 @@ struct NeonCaretField: NSViewRepresentable {
         // keeps writing through the binding captured at first mount, and
         // `onChange(of:)` on the bound state stops firing reliably.
         context.coordinator.parent = self
-        if tv.string != text { tv.string = text }
+        if tv.string != text {
+            tv.string = text
+            // Typing goes on after what was put there.
+            tv.setSelectedRange(NSRange(location: (text as NSString).length, length: 0))
+        }
         tv.placeholder = placeholder
         tv.setAccessibilityPlaceholderValue(placeholder)
         tv.lightBackground = lightBackground
@@ -277,23 +281,16 @@ final class PrismCaretTextView: NSTextView {
         needsDisplay = true   // keep the placeholder glued to the caret
     }
 
-    /// Caret x in view coords. Uses the text input system's own insertion
-    /// rect (robust against container insets/origins), falling back to a
-    /// glyph measurement before the view joins a window.
+    /// Caret x in view coords, measured from the text itself. The input
+    /// system's rect goes by way of the screen and the last finished layout,
+    /// and both lag while the palette moves or the text is replaced.
     private func caretXPosition(at location: Int) -> CGFloat {
-        let screen = firstRect(forCharacterRange: NSRange(location: location, length: 0),
-                               actualRange: nil)
-        if let win = window, screen != .zero {
-            return max(0, convert(win.convertFromScreen(screen), from: nil).minX)
-        }
-        guard location > 0, let lm = layoutManager, let tc = textContainer else {
-            return textContainerOrigin.x
-        }
-        lm.ensureLayout(for: tc)
-        let gr = lm.glyphRange(forCharacterRange: NSRange(location: 0, length: location),
-                               actualCharacterRange: nil)
-        return lm.boundingRect(forGlyphRange: gr, in: tc).maxX + textContainerOrigin.x
+        guard let storage = textStorage else { return textContainerOrigin.x }
+        let line = CTLineCreateWithAttributedString(storage)
+        let x = textContainerOrigin.x + CTLineGetOffsetForStringIndex(line, min(location, storage.length), nil)
+        return min(x, max(0, bounds.width - Self.caretWidth - 1))
     }
+    var caretFrame: CGRect { caretLayer.frame }
 
     private func restartBlink() {
         guard isFocused else { return }

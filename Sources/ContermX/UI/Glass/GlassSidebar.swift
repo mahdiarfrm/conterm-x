@@ -46,6 +46,7 @@ struct SidebarPanel<Content: View>: View {
 
     private var actions: some View {
         HStack(spacing: 0) {
+            LayoutSwitcher()
             BarActions()
             if updates.wantsAttention { UpdateButton() }
             Spacer(minLength: 0)
