@@ -6,34 +6,42 @@ struct PaletteSectionCaption: View {
 
     var body: some View {
         Text(text)
-            .font(.system(size: 11, weight: .semibold))
+            .font(.system(size: 13, weight: .semibold))
             .foregroundStyle(.secondary)
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, PaletteMetrics.rowInset)
-            .padding(.top, 9)
-            .padding(.bottom, 4)
+            .padding(.top, 12)
+            .padding(.bottom, 6)
             .accessibilityAddTraits(.isHeader)
     }
 }
 
-/// Spotlight's proportions: a wide panel, a tall field, one-line rows.
+/// Spotlight's proportions on macOS 27, in its own points. Only the width is
+/// more generous, for commands and paths.
 enum PaletteMetrics {
-    static let width: CGFloat = 640
-    static let fieldHeight: CGFloat = 58
-    static let fieldTextSize: CGFloat = 20
-    /// Lines the field's symbol up with the rows' own.
-    static let fieldInset: CGFloat = panelPadding + rowInset
-    static let panelPadding: CGFloat = 8
-    static let rowInset: CGFloat = 12
-    static let rowHeight: CGFloat = 38
+    static let width: CGFloat = 560
+    static let fieldHeight: CGFloat = 84
+    static let fieldTextSize: CGFloat = 22
+    static let fieldInset: CGFloat = 38
+    /// As far from the field's end as from its top and bottom.
+    static let tokenInset: CGFloat = (fieldHeight - 38) / 2
+    /// Between the field and its results.
+    static let gap: CGFloat = 11
+    static let corner: CGFloat = 36
+    static let panelPadding: CGFloat = 12
+    static let rowInset: CGFloat = 18
+    static let rowHeight: CGFloat = 48
+    /// With a detail under the title.
+    static let tallRowHeight: CGFloat = 62
     /// Concentric with the panel.
-    static let rowRadius: CGFloat = Glass.panelCorner - panelPadding
-    static let iconColumn: CGFloat = 20
-    static let iconSize: CGFloat = 14
-    static let titleSize: CGFloat = 14
-    static let detailSize: CGFloat = 12.5
+    static let rowRadius: CGFloat = corner - panelPadding
+    static let iconColumn: CGFloat = 32
+    static let iconGap: CGFloat = 18
+    static let iconSize: CGFloat = 20
+    static let titleSize: CGFloat = 17
+    static let detailSize: CGFloat = 14
     /// Ends partway through a row, so a longer list looks cut off.
-    static let listMaxHeight: CGFloat = 428
+    static let listMaxHeight: CGFloat = 436
 }
 
 struct PaletteListHeight: PreferenceKey {
@@ -65,7 +73,7 @@ extension View {
 }
 
 /// What every palette row is made of: a plain symbol, a title, a quiet
-/// detail after it on the same line, and whatever sits at the far end.
+/// detail under it, and whatever sits at the far end.
 struct PaletteLine<Icon: View, Trailing: View>: View {
     let title: String
     var detail: String? = nil
@@ -75,18 +83,15 @@ struct PaletteLine<Icon: View, Trailing: View>: View {
     @ViewBuilder var trailing: Trailing
 
     var body: some View {
-        HStack(spacing: 10) {
-            icon
-                .foregroundStyle(.secondary)
-                .frame(width: PaletteMetrics.iconColumn)
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
+        let detail = detail.flatMap { $0.isEmpty ? nil : $0 }
+        HStack(spacing: PaletteMetrics.iconGap) {
+            icon.frame(width: PaletteMetrics.iconColumn)
+            VStack(alignment: .leading, spacing: 1) {
                 Text(title)
-                    .font(.system(size: code ? 13 : PaletteMetrics.titleSize,
+                    .font(.system(size: code ? 14.5 : PaletteMetrics.titleSize,
                                   design: code ? .monospaced : .default))
-                    .foregroundStyle(.primary)
                     .truncationMode(code ? .tail : .middle)
-                    .layoutPriority(1)
-                if let detail, !detail.isEmpty {
+                if let detail {
                     Text(detail)
                         .font(.system(size: PaletteMetrics.detailSize))
                         .foregroundStyle(.secondary)
@@ -94,13 +99,15 @@ struct PaletteLine<Icon: View, Trailing: View>: View {
                 }
             }
             .lineLimit(1)
-            Spacer(minLength: 8)
+            Spacer(minLength: 0)
             trailing
-                .font(.system(size: 12))
-                .foregroundStyle(.secondary)
+                .font(.system(size: 15))
+                .foregroundStyle(.tertiary)
                 .lineLimit(1)
                 .fixedSize()
         }
+        .foregroundStyle(.primary)
+        .frame(minHeight: detail == nil ? PaletteMetrics.rowHeight : PaletteMetrics.tallRowHeight)
     }
 }
 
@@ -116,7 +123,7 @@ struct PaletteSymbol: View {
     let name: String
     var body: some View {
         Image(systemName: name)
-            .font(.system(size: PaletteMetrics.iconSize, weight: .medium))
+            .font(.system(size: PaletteMetrics.iconSize))
     }
 }
 
@@ -258,25 +265,29 @@ struct CommandRow: View {
 
     var body: some View {
         PaletteLine(title: command.title, detail: command.subtitle) {
-            commandIcon
+            CommandIcon(command: command)
         } trailing: {
             Text(command.shortcut)
         }
         .paletteRow(isFocused: isFocused)
     }
+}
 
-    @ViewBuilder
-    private var commandIcon: some View {
+/// A command's symbol or brand mark.
+struct CommandIcon: View {
+    let command: Command
+
+    var body: some View {
         if let asset = command.assetName,
            let templated = Self.bundledTemplateImage(named: asset) {
             Image(nsImage: templated)
                 .resizable()
                 .interpolation(.high)
-                .frame(width: 16, height: 16)
+                .frame(width: 22, height: 22)
         } else if command.icon == RobotGlyph.iconName {
-            RobotGlyph(color: .secondary, size: 16)
+            RobotGlyph(color: .primary, size: 22)
         } else if command.icon == TerraformMark.iconName {
-            TerraformGlyph(color: .secondary, size: 14)
+            TerraformGlyph(color: .primary, size: 20)
         } else {
             // Always-safe fallback: the SF Symbol. We reach here when
             // the asset can't be loaded — which must NEVER crash.
@@ -398,7 +409,7 @@ struct GroupManageRow: View {
                     }
                 }
             }
-            .padding(.leading, PaletteMetrics.iconColumn + 10)
+            .padding(.leading, PaletteMetrics.iconColumn + PaletteMetrics.iconGap)
         }
         .padding(.horizontal, PaletteMetrics.rowInset)
         .padding(.vertical, 5)

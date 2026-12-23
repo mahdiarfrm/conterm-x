@@ -211,6 +211,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
     private static func paletteMode(_ name: String) -> AppState.PaletteMode? {
         switch name {
         case "agents":    .agents
+        case "commands":  .actions
+        case "sessions":  .sessions
         case "history":   .shellHistory
         case "ssh":       .sshHosts
         case "clipboard": .clipboard
@@ -752,6 +754,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
                 // ⌘⌫ deletes the focused favorite.
                 if event.keyCode == 51, cmdOnly {
                     self.state.paletteDeleteTick &+= 1
+                    return nil
+                }
+                if cmdOnly, let n = Int(event.charactersIgnoringModifiers ?? ""),
+                   AppState.paletteCategories.indices.contains(n - 1) {
+                    withAnimation(Theme.Spring.snappy) {
+                        self.state.paletteMode = AppState.paletteCategories[n - 1].mode
+                    }
                     return nil
                 }
                 switch event.keyCode {

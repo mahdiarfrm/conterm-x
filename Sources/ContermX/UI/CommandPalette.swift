@@ -6,8 +6,9 @@ import SwiftUI
 /// Arrow keys + Enter + Esc throughout. Esc unwinds one level
 /// (list → commands → closed).
 ///
-/// Spotlight's shape (`PaletteMetrics`): one panel of glass with the field
-/// at its top and, under it, results that hug their rows.
+/// The shape Spotlight has since macOS 27 (`PaletteMetrics`): the field is a
+/// capsule of its own, and what it finds hangs under it in a second panel
+/// that hugs its rows. At rest that panel offers the lists to search in.
 struct CommandPalette: View {
     @EnvironmentObject var state: AppState
     @EnvironmentObject var prefs: Preferences
@@ -48,14 +49,15 @@ struct CommandPalette: View {
     @EnvironmentObject var tabGroups: TabGroupStore
 
     var body: some View {
-        VStack(spacing: 0) {
+        VStack(spacing: PaletteMetrics.gap) {
             topBar
-            Divider().padding(.horizontal, PaletteMetrics.fieldInset)
+                .frame(width: PaletteMetrics.width)
+                .glassPanel(corner: PaletteMetrics.fieldHeight / 2)
             modeContent
                 .onPreferenceChange(PaletteListHeight.self) { listHeight = $0 }
+                .frame(width: PaletteMetrics.width)
+                .glassPanel(corner: PaletteMetrics.corner)
         }
-        .frame(width: PaletteMetrics.width)
-        .glassPanel()
         .onAppear {
             query = ""; state.paletteFocusedIndex = 0
             // Focus the field on the next runloop turn — claiming it
@@ -70,8 +72,8 @@ struct CommandPalette: View {
             }
             if state.paletteMode == .sshHosts { refreshSSHRowsIfNeeded() }
             if state.paletteMode == .runAll { refreshRunAllTargets() }
-            // Commands mode searches across hosts + cwd files too.
-            if state.paletteMode == .commands { refreshOmniSources() }
+            // These search across hosts + cwd files too.
+            if [.commands, .actions].contains(state.paletteMode) { refreshOmniSources() }
         }
         .onChange(of: state.paletteMode) { _, mode in
             // Mode change resets query + focus.
@@ -85,7 +87,7 @@ struct CommandPalette: View {
             }
             if mode == .sshHosts { refreshSSHRowsIfNeeded() }
             if mode == .runAll { refreshRunAllTargets() }
-            if mode == .commands { refreshOmniSources() }
+            if [.commands, .actions].contains(mode) { refreshOmniSources() }
         }
         .onChange(of: query) { _, q in
             // Recompute the omni cache once per keystroke — the only place
@@ -122,7 +124,8 @@ struct CommandPalette: View {
     @ViewBuilder var topBar: some View {
         switch state.paletteMode {
         case .groups: groupsHeader
-        case .commands: searchBar(placeholder: "Search commands, files, hosts and history")
+        case .commands: searchBar(placeholder: "Search or Run")
+        case .actions: searchBar(placeholder: "Search commands")
         case .sessions: searchBar(placeholder: "Search by tab, folder or host")
         case .agents: searchBar(placeholder: "Search by agent, tab or folder")
         case .shellHistory: searchBar(placeholder: "Search shell history")
@@ -138,10 +141,11 @@ struct CommandPalette: View {
     private var modeToken: (title: String, symbol: String)? {
         switch state.paletteMode {
         case .commands: nil
+        case .actions: ("Commands", "command")
         case .sessions: ("Sessions", "macwindow")
         case .agents: ("Agents", "sparkles")
         case .shellHistory: ("History", "clock")
-        case .sshHosts: ("SSH", "network")
+        case .sshHosts: ("Hosts", "network")
         case .clipboard: ("Clipboard", "doc.on.clipboard")
         case .groups: ("Tab Groups", "square.stack")
         case .favorites: ("Favorites", "star")
@@ -153,7 +157,7 @@ struct CommandPalette: View {
     var modeContent: some View {
         VStack(spacing: 0) {
             switch state.paletteMode {
-            case .commands:
+            case .commands, .actions:
                 commandsView
             case .sessions:
                 sessionsView
@@ -181,7 +185,7 @@ struct CommandPalette: View {
         switch state.paletteMode {
         case .commands:
             state.togglePalette()
-        case .sessions:
+        case .actions, .sessions:
             withAnimation(Theme.Spring.snappy) { state.paletteMode = .commands }
         case .agents:
             withAnimation(Theme.Spring.snappy) { state.paletteMode = .commands }
@@ -198,7 +202,7 @@ struct CommandPalette: View {
 
     func handleEnter() {
         switch state.paletteMode {
-        case .commands:        runFocusedCommand()
+        case .commands, .actions: runFocusedCommand()
         case .sessions:        jumpToFocusedSession()
         case .agents:          jumpToFocusedAgent()
         case .shellHistory:    runFocusedHistoryEntry()
@@ -213,7 +217,7 @@ struct CommandPalette: View {
     func clampFocus() {
         let count: Int
         switch state.paletteMode {
-        case .commands:  count = filteredCommands.count
+        case .commands, .actions: count = filteredCommands.count
         case .sessions:  count = filteredSessions.count + filteredDetached.count
         case .agents:    count = filteredAgents.count
         case .shellHistory: count = filteredShellHistory.count
@@ -232,22 +236,31 @@ struct CommandPalette: View {
     // MARK: - Building blocks
 
     func searchBar(placeholder: String) -> some View {
-        HStack(spacing: 10) {
-            if modeToken == nil {
-                Image(systemName: "magnifyingglass")
-                    .font(.system(size: 17, weight: .medium))
-                    .foregroundStyle(.secondary)
-            } else {
-                token
-            }
+        HStack(spacing: 12) {
+            token
             TextField(placeholder, text: $query)
                 .textFieldStyle(.plain)
                 .font(.system(size: PaletteMetrics.fieldTextSize))
                 .focused($queryFocused)
             if state.paletteMode == .favorites { keyHint("⌘⌫ removes") }
+            fieldEnd
         }
-        .padding(.horizontal, PaletteMetrics.fieldInset)
+        .padding(.leading, modeToken == nil ? PaletteMetrics.fieldInset : PaletteMetrics.tokenInset)
+        .padding(.trailing, PaletteMetrics.fieldInset)
         .frame(height: PaletteMetrics.fieldHeight)
+    }
+
+    /// What Return would run, as its icon, once there is a search.
+    @ViewBuilder private var fieldEnd: some View {
+        let rows = query.isEmpty ? [] : cachedOmniResults
+        if [.commands, .actions].contains(state.paletteMode), rows.indices.contains(state.paletteFocusedIndex) {
+            CommandIcon(command: rows[state.paletteFocusedIndex]).foregroundStyle(.secondary)
+        } else {
+            Image(systemName: "magnifyingglass")
+                .font(.system(size: PaletteMetrics.iconSize))
+                .foregroundStyle(.tertiary)
+                .accessibilityHidden(true)
+        }
     }
 
     /// The mode, held in the field like a search token; a click goes back to
@@ -261,11 +274,11 @@ struct CommandPalette: View {
                         .foregroundStyle(.secondary)
                     Label(mode.title, systemImage: mode.symbol)
                         .labelStyle(.titleAndIcon)
-                        .font(.system(size: 13, weight: .medium))
+                        .font(.system(size: 15, weight: .medium))
                 }
-                .padding(.leading, 9)
-                .padding(.trailing, 12)
-                .frame(height: 28)
+                .padding(.leading, 13)
+                .padding(.trailing, 16)
+                .frame(height: 38)
                 .glassFill(true)
                 .contentShape(Capsule())
                 .fixedSize()
@@ -286,7 +299,7 @@ struct CommandPalette: View {
     /// One line in place of a list that has nothing in it.
     func emptyNote(_ atRest: String) -> some View {
         Text(query.isEmpty ? atRest : "No results for “\(query)”")
-            .font(.system(size: 13))
+            .font(.system(size: 15))
             .foregroundStyle(.secondary)
             .multilineTextAlignment(.center)
             .frame(maxWidth: .infinity)

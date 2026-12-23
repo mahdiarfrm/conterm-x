@@ -84,8 +84,15 @@ final class AppState: ObservableObject {
 
     /// Current palette mode. Controls what the palette renders and how
     /// arrow/enter/esc are interpreted.
+    /// The lists the palette opens on, each under ⌘ and its place here.
+    static let paletteCategories: [(mode: PaletteMode, title: String, symbol: String)] = [
+        (.actions, "Commands", "command"), (.sessions, "Sessions", "macwindow"), (.agents, "Agents", "sparkles"),
+        (.shellHistory, "History", "clock"), (.sshHosts, "Hosts", "network"), (.clipboard, "Clipboard", "doc.on.doc"),
+    ]
+
     enum PaletteMode: Equatable {
-        case commands              // default: list of commands
+        case commands              // default: the lists to pick from, or what a search finds
+        case actions               // every command, the most used first
         case sessions              // browse all open panes across windows
         case agents                // panes with a live agent, needs-you first
         case shellHistory          // fuzzy-search the user's zsh/bash history

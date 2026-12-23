@@ -45,14 +45,24 @@ extension CommandPalette {
     /// At rest: what you use most, then every other command. Searching: the
     /// matches you have picked before, then the rest.
     private func heading(at index: Int) -> String? {
+        if state.paletteMode == .commands, query.isEmpty { return nil }
         let lead = query.isEmpty ? cachedSuggestions.count : cachedRecentBand?.count ?? 0
         guard lead > 0 else { return nil }
         if index == 0 { return query.isEmpty ? "Suggestions" : "Recently used" }
         return index == lead ? (query.isEmpty ? "Commands" : "Results") : nil
     }
 
+    private var categories: [Command] {
+        AppState.paletteCategories.enumerated().map { i, c in
+            Command(id: "category.\(c.title)", icon: c.symbol, title: c.title, shortcut: "⌘\(i + 1)") {
+                withAnimation(Theme.Spring.snappy) { state.paletteMode = c.mode }
+            }
+        }
+    }
+
     var filteredCommands: [Command] {
         guard query.isEmpty else { return cachedOmniResults }
+        if state.paletteMode == .commands { return categories }
         let led = Set(cachedSuggestions.map(\.id))
         return cachedSuggestions + commands.filter { !led.contains($0.id) }
     }
@@ -479,6 +489,8 @@ extension CommandPalette {
     ]
 
     func runCommand(_ command: Command) {
+        // A way in, not a pick to learn from.
+        if command.id.hasPrefix("category.") { command.run(); return }
         // Commands that switch palette mode shouldn't close the
         // palette; omni rows whose run manages palette state itself
         // (ssh/history close it via runInNewTab/runHistory) must not be double-toggled.

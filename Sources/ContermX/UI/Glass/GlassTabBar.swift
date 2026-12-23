@@ -449,7 +449,7 @@ struct BarActions: View {
                 withAnimation(Theme.Spring.snappy) { state.notificationsOpen.toggle() }
                 NSApp.keyWindow?.makeFirstResponder(nil)
             }
-            GlassButton(symbol: "magnifyingglass", help: "Commands (⌘K)") {
+            GlassButton(symbol: "command", help: "Commands (⌘K)") {
                 state.togglePalette()
                 NSApp.keyWindow?.makeFirstResponder(nil)
             }
