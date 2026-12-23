@@ -32,6 +32,10 @@ struct TerminalPage: View {
             Section("Panes") {
                 SettingToggle(.showPaneTitleBar, "The folder or host, and the pane's ⌥ number.")
             }
+            Section("Quick terminal") {
+                SettingToggle(.quickTerminal, "One terminal that slides down over any app. Its shell runs on while it is hidden.")
+                QuickTerminalKeyRow()
+            }
             Section("Remote shells") {
                 SettingToggle(.remoteArrowKeys,
                               "Word and line jumps work in remote vim and tmux. ⇧ with an arrow no longer selects text.")

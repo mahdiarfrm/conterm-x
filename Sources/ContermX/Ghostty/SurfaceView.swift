@@ -827,6 +827,11 @@ extension Ghostty {
                                   .string(forType: .string) != nil))
             menu.addItem(item("Select All", "selection.pin.in.out",
                               #selector(ctxSelectAll)))
+            // The quick terminal is one pane, without the window's panels.
+            if window is QuickPanel {
+                menu.addItem(item("Clear Screen", "eraser", #selector(ctxClear)))
+                return menu
+            }
             menu.addItem(.separator())
             menu.addItem(item("Find…", "magnifyingglass", #selector(ctxFind)))
             menu.addItem(item("Clear Screen", "eraser", #selector(ctxClear)))

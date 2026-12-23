@@ -61,6 +61,7 @@ struct SettingsEntry: Identifiable {
         case tabLayout, tabNumbersOnly, fitTabsToTitles
         case autoHideSidebar, showLayoutSwitcher
         case fontFamily, fontSize, showPaneTitleBar, remoteArrowKeys, launchCommandDelay, lowPowerRendering
+        case quickTerminal, quickTerminalKey
         case claude, codex, opencode, cxSkill, agentToolBubbles
         case commandAlerts, blinkOnAttention, briefingEnabled, briefingAfterHours
         case paletteOrder, shortcuts
@@ -168,6 +169,10 @@ struct SettingsEntry: Identifiable {
         .init(.launchCommandDelay, "Launch command delay", .terminal, "ssh wait shell startup zshrc"),
         .init(.lowPowerRendering, "Efficient rendering", .terminal, "low power vsync battery performance idle",
               toggle: \.lowPowerRendering, reloads: true),
+
+        .init(.quickTerminal, "Quick terminal", .terminal, "hotkey global shortcut dropdown quake slide drop down top anywhere",
+              toggle: \.quickTerminal),
+        .init(.quickTerminalKey, "Quick terminal shortcut", .terminal, "hotkey global key record change"),
 
         .init(.claude, "Claude Code", .agents, "integration hooks status"),
         .init(.codex, "Codex", .agents, "integration hooks status trust"),

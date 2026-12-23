@@ -26,11 +26,55 @@ enum PaneMotion {
         }
     }
 
+    /// A pane that fills its tab, or goes back to its place: most of the way
+    /// is taken at once, and the rest springs from the side it was on.
+    static func zoom(_ view: NSView, from old: CGRect) {
+        let new = view.frame, grows = new.width * new.height > old.width * old.height
+        let shift = CGSize(width: (old.midX - new.midX) * 0.2, height: (old.midY - new.midY) * 0.2)
+        spring(view, scale: grows ? 0.88 : 1.08, shift: shift, damping: 24)
+    }
+
     /// The tab that comes to the front.
     static func surface(_ view: NSView) { spring(view, scale: 0.985, damping: 24) }
 
     /// Text landed in it.
     static func dip(_ view: NSView) { spring(view, scale: 0.992, damping: 13) }
+
+    /// How long the quick terminal takes to leave.
+    static var dropOut: TimeInterval { enabled ? 0.2 : 0.12 }
+
+    /// The quick terminal comes down from the screen's top edge, or goes back
+    /// up behind it. With less motion it only fades.
+    static func drop(_ view: NSView, in arriving: Bool) {
+        guard let layer = view.layer else { return }
+        let away = view.bounds.height * (view.superview?.isFlipped == true ? -1 : 1)
+        // From where it is, when turned round on the way.
+        let from = layer.presentation()
+        layer.removeAnimation(forKey: "drop")
+        let animation: CABasicAnimation
+        if enabled {
+            let spring = CASpringAnimation(keyPath: "transform.translation.y")
+            spring.stiffness = 300
+            spring.damping = 32
+            animation = arriving ? spring : CABasicAnimation(keyPath: "transform.translation.y")
+            let moving = from?.value(forKeyPath: "transform.translation.y") as? CGFloat ?? 0
+            animation.fromValue = arriving ? (moving == 0 ? away : moving) : moving
+            animation.toValue = arriving ? 0 : away
+            animation.duration = arriving ? spring.settlingDuration : dropOut
+            if !arriving { animation.timingFunction = CAMediaTimingFunction(name: .easeIn) }
+        } else {
+            animation = CABasicAnimation(keyPath: "opacity")
+            animation.fromValue = arriving ? 0 : 1
+            animation.toValue = arriving ? 1 : 0
+            animation.duration = dropOut
+        }
+        // It stays away until the window is taken off screen.
+        if !arriving {
+            animation.fillMode = .forwards
+            animation.isRemovedOnCompletion = false
+        }
+        layer.add(animation, forKey: "drop")
+    }
 
     private static func spring(_ view: NSView, scale: CGFloat = 1, shift: CGSize = .zero, damping: CGFloat) {
         guard enabled, let layer = view.layer, view.window != nil else { return }

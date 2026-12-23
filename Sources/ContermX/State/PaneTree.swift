@@ -428,7 +428,12 @@ final class PaneNode: ObservableObject, Identifiable {
 @MainActor
 final class PaneTree: ObservableObject {
     @Published var root: PaneNode
-    @Published var activePaneID: UUID
+    @Published var activePaneID: UUID {
+        didSet { if zoomed != nil, zoomed != activePaneID { zoomed = nil } }
+    }
+    /// The pane that fills the tab. The others keep their places under it,
+    /// and moving to one of them brings them back.
+    @Published private(set) var zoomed: UUID?
     /// Bumped on every structural change (split/close) so the AppKit
     /// PaneTreeView — which subscribes to objectWillChange — re-applies even
     /// when only a nested PaneNode (not this object) was mutated.
@@ -438,6 +443,11 @@ final class PaneTree: ObservableObject {
         let initial = PaneNode.leaf()
         self.root = initial
         self.activePaneID = (initial.leaves().first?.id) ?? UUID()
+    }
+
+    init(root: PaneNode, active: UUID) {
+        self.root = root
+        self.activePaneID = active
     }
 
     var activePane: Pane? {
@@ -489,6 +499,55 @@ final class PaneTree: ObservableObject {
         revision &+= 1
     }
 
+    /// nil toggles. A pane alone in its tab fills it as it is.
+    @discardableResult
+    func setZoom(_ id: UUID, on: Bool? = nil) -> Bool {
+        let on = on ?? (zoomed != id)
+        guard on != (zoomed == id), !root.isLeaf, root.findLeaf(of: id) != nil else { return false }
+        if on { activePaneID = id }
+        zoomed = on ? id : nil
+        return true
+    }
+
+    /// Where a pane was, for putting it back. The nodes are the tree's own:
+    /// closing it leaves `sibling` unused and gives `parent` its content.
+    struct Place {
+        let leaf: PaneNode
+        let parent: PaneNode
+        let sibling: PaneNode
+        let axis: SplitAxis
+        let isFirst: Bool
+        let fraction: Double
+    }
+
+    func place(of id: UUID) -> Place? {
+        guard let leaf = root.findLeaf(of: id), let parent = root.findParent(of: leaf),
+              case .split(let axis, let a, let b) = parent.kind else { return nil }
+        return Place(leaf: leaf, parent: parent, sibling: a === leaf ? b : a, axis: axis,
+                     isFirst: a === leaf, fraction: parent.firstFraction)
+    }
+
+    /// Undoes `closePane`, whatever has been split since. False when that
+    /// part of the tree is gone.
+    func putBack(_ pane: Pane, at place: Place) -> Bool {
+        let parent = place.parent
+        guard root === parent || root.findParent(of: parent) != nil else { return false }
+        pane.surfaceContext = .split
+        // The same nodes again, not copies: a pane closed before this one may
+        // have to find them.
+        place.sibling.kind = parent.kind
+        place.sibling.firstFraction = parent.firstFraction
+        let leaf = place.leaf
+        withAnimation(Theme.Spring.crisp) {
+            parent.kind = .split(axis: place.axis, first: place.isFirst ? leaf : place.sibling,
+                                 second: place.isFirst ? place.sibling : leaf)
+            parent.firstFraction = place.fraction
+        }
+        activePaneID = pane.id
+        revision &+= 1
+        return true
+    }
+
     /// Close the pane with the given id. Returns true if a pane survived
     /// (i.e. the tab should keep living); returns false if this was the
     /// last pane and the tab should now close.
@@ -504,6 +563,7 @@ final class PaneTree: ObservableObject {
             return false
         }
         let sibling = (a === leafNode) ? b : a
+        zoomed = nil
 
         // Free libghostty's surface IMMEDIATELY. The Pane / Controller
         // Swift objects may take a few runloop ticks to fully deinit

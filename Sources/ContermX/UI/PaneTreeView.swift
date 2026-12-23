@@ -475,6 +475,7 @@ final class PaneTreeView: NSView {
     private let dividerThickness = Glass.gap
     /// The panes as last laid out, in order.
     private var laidOut: [UUID] = []
+    private var laidZoomed: UUID?
     private var shownCancellable: AnyCancellable?
 
     /// Reach on each side of the gap where the resize cursor shows
@@ -570,13 +571,18 @@ final class PaneTreeView: NSView {
         // Add a box per new pane (reusing the pane's controller if present).
         for (i, pane) in leaves.enumerated() {
             let box: PaneBox
+            // A pane that was closed and put back has a new surface.
+            if let stale = boxes[pane.id], pane.controller == nil {
+                stale.removeFromSuperview()
+                boxes[pane.id] = nil
+            }
             if let existing = boxes[pane.id] {
                 box = existing
             } else {
                 let controller = makePaneSurface(pane: pane, app: app, state: state,
                                                  notifications: notifications, prefs: prefs)
                 guard let host = controller.hostView else { continue }
-                box = PaneBox(pane: pane, host: host, prefs: prefs, tab: tab)
+                box = PaneBox(pane: pane, host: host, prefs: prefs, tab: tab, quick: state.isQuick)
                 box.onPaneDrop = { [weak self] dragged in
                     self?.swapPanes(dragged, with: pane.id) ?? false
                 }
@@ -586,6 +592,7 @@ final class PaneTreeView: NSView {
             box.index = i + 1
             box.isActivePane = (pane.id == activeID)
             box.isAlone = leaves.count == 1
+            box.isZoomed = pane.id == tree.zoomed
         }
         needsLayout = true
 
@@ -607,6 +614,13 @@ final class PaneTreeView: NSView {
         guard let root = tree?.root else { return }
         var frames: [UUID: CGRect] = [:]
         computeFrames(root, in: bounds, into: &frames)
+        let zoomed = tree?.zoomed
+        // The panes under it keep their frames, so no shell is resized.
+        if let zoomed {
+            frames[zoomed] = bounds
+            dividers.removeAll()
+        }
+        let zooms = zoomed != laidZoomed && window != nil
         // Only panes coming, going or trading places move; a divider being
         // dragged or a window being resized is followed exactly.
         let order = root.leaves().map(\.id)
@@ -615,10 +629,20 @@ final class PaneTreeView: NSView {
             guard let f = frames[id] else { continue }
             let old = box.frame
             box.frame = f
+            let wasHidden = box.isHidden
+            box.isHidden = zoomed != nil && id != zoomed
+            if zooms, laidOut.contains(id) {
+                if id == zoomed || id == laidZoomed { PaneMotion.zoom(box, from: old); continue }
+                if wasHidden, !box.isHidden { PaneMotion.arrive(box); continue }
+            }
             guard moves else { continue }
             if !laidOut.contains(id) { PaneMotion.arrive(box) } else if old != f { PaneMotion.move(box, from: old) }
         }
         laidOut = order
+        if zoomed != laidZoomed {
+            laidZoomed = zoomed
+            state.syncSurfaceOcclusion()
+        }
         needsDisplay = true
         // The divider rects moved; refresh the resize-cursor regions to match.
         window?.invalidateCursorRects(for: self)
@@ -826,6 +850,7 @@ final class PaneBox: NSView {
     let host: Ghostty.SurfaceHostView
     private let prefs: Preferences
     private weak var tab: Tab?
+    private let quick: Bool
     private let chrome: NSHostingView<PaneChrome>
     private let cast = PaneShadow()
     private var clipCancellable: AnyCancellable?
@@ -834,6 +859,7 @@ final class PaneBox: NSView {
     var isActivePane: Bool = false { didSet { if isActivePane != oldValue { refreshChrome() } } }
     /// The tab's only pane: there is no focus to show.
     var isAlone: Bool = true { didSet { if isAlone != oldValue { refreshChrome() } } }
+    var isZoomed: Bool = false { didSet { if isZoomed != oldValue { refreshChrome() } } }
     private var isHovered: Bool = false { didSet { if isHovered != oldValue { refreshChrome() } } }
     /// Another pane's tile is hovering this one in a reposition drag —
     /// chrome shows the drop ring.
@@ -845,17 +871,18 @@ final class PaneBox: NSView {
     /// box's tree — e.g. a drag from another window.
     var onPaneDrop: ((UUID) -> Bool)?
 
-    init(pane: Pane, host: Ghostty.SurfaceHostView, prefs: Preferences, tab: Tab?) {
+    init(pane: Pane, host: Ghostty.SurfaceHostView, prefs: Preferences, tab: Tab?, quick: Bool = false) {
         self.pane = pane
         self.host = host
         self.prefs = prefs
         self.tab = tab
+        self.quick = quick
         // Normal hosting view: PaneChrome marks its decorative layers
         // non-interactive so clicks fall through to the surface, while the
         // chips stay clickable.
         self.chrome = NSHostingView(rootView: PaneChrome(
-            pane: pane, prefs: prefs, isActive: false, isAlone: true, isHovered: false, index: 0,
-            dropTargeted: false,
+            pane: pane, prefs: prefs, isActive: false, isAlone: true, isZoomed: false, isHovered: false, index: 0,
+            dropTargeted: false, quick: quick,
             recomputeAgentPhase: { [weak tab] in tab?.recomputeAgentPhase() }))
         // The tile can reach into the window's title-bar band; with safe
         // areas on, the hosting view shifts its SwiftUI content down by the
@@ -929,9 +956,9 @@ final class PaneBox: NSView {
 
     private func refreshChrome() {
         chrome.rootView = PaneChrome(
-            pane: pane, prefs: prefs, isActive: isActivePane, isAlone: isAlone,
+            pane: pane, prefs: prefs, isActive: isActivePane, isAlone: isAlone, isZoomed: isZoomed,
             isHovered: isHovered, index: index,
-            dropTargeted: isDropTarget,
+            dropTargeted: isDropTarget, quick: quick,
             recomputeAgentPhase: { [weak tab] in tab?.recomputeAgentPhase() })
     }
 
@@ -976,10 +1003,14 @@ struct PaneChrome: View {
     @ObservedObject var prefs: Preferences
     var isActive: Bool
     var isAlone: Bool
+    /// It fills the tab, over the other panes.
+    var isZoomed: Bool
     var isHovered: Bool
     var index: Int
     /// A pane-reposition drag is hovering this tile (drop = swap).
     var dropTargeted: Bool
+    /// In the quick terminal the pill only says where the shell is.
+    var quick = false
     var recomputeAgentPhase: () -> Void
     @State private var commandBadge: Pane.CommandResult?
     @State private var attentionGen = 0
@@ -1028,6 +1059,7 @@ struct PaneChrome: View {
         guard let (state, tab) = owner else { return }
         switch action {
         case .split(let axis): split(axis)
+        case .zoom: state.setZoom(pane: pane.id, on: nil)
         case .close: close()
         case .find:
             tab.paneTree.focus(pane)
@@ -1107,7 +1139,7 @@ struct PaneChrome: View {
                 }
                 if prefs.showPaneTitleBar {
                     PanePill(cwd: pane.cwd, remoteHost: pane.remoteHost, index: index,
-                             alone: isAlone, isActive: isActive, open: pillHovered || pane.pillPinned,
+                             alone: isAlone, zoomed: isZoomed, isActive: isActive, open: !quick && (pillHovered || pane.pillPinned),
                              compact: compact, dragPayload: PaneDrag.payload(for: pane.id),
                              onToggle: { pane.pillPinned.toggle(); if !pane.pillPinned { pillHovered = false } },
                              act: act)
@@ -1128,7 +1160,8 @@ struct PaneChrome: View {
             Group {
                 // A pane that needs you is never dimmed.
                 if !isActive, !attention { card.fill(Color.black.opacity(0.12)) }
-                edge(.white.opacity(isActive && !isAlone ? 0.32 : 0.08), width: isActive && !isAlone ? 1 : 0.5)
+                let marked = isActive && !isAlone && !isZoomed
+                edge(.white.opacity(marked ? 0.32 : 0.08), width: marked ? 1 : 0.5)
                 if dropTargeted {
                     card.fill(Color.white.opacity(0.10))
                     edge(.white.opacity(0.7), width: 2)

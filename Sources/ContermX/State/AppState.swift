@@ -159,6 +159,12 @@ final class AppState: ObservableObject {
     /// to be key at the moment.
     weak var ownWindow: NSWindow?
 
+    /// The quick terminal's: a pane, and none of a window's bars and panels.
+    var isQuick = false
+
+    /// What was closed here in the last seconds.
+    private(set) lazy var undoClose = UndoClose(host: host)
+
     /// Designated init takes injected shared deps so multiple AppState
     /// instances (one per window) all use the same libghostty App,
     /// and Preferences. The first AppState in the process
@@ -971,10 +977,8 @@ final class AppState: ObservableObject {
         // surfaces for ~6 visible panes) → growing battery/energy cost.
         // `forceFreeSurface()` is idempotent, so the eventual deinit
         // calling it again is a safe no-op.
-        for pane in tab.paneTree.root.leaves() {
-            pane.controller?.forceFreeSurface()
-            if !exited { endShell(pane.id) }
-        }
+        for pane in tab.paneTree.root.leaves() { pane.controller?.forceFreeSurface() }
+        if !exited { undoClose.keep(.tab(tab, index: idx)) }
         CxServer.layoutChanged()
         withAnimation(Theme.Spring.crisp) {
             tabs.remove(at: idx)
@@ -1032,8 +1036,9 @@ final class AppState: ObservableObject {
         logVisibilityInputs(windowVisible: windowVisible)
         for tab in tabs {
             let visible = windowVisible && tab.id == selectedID
+            let zoomed = tab.paneTree.zoomed
             for pane in tab.paneTree.root.leaves() {
-                pane.controller?.setVisible(visible)
+                pane.controller?.setVisible(visible && (zoomed == nil || zoomed == pane.id))
             }
         }
     }
@@ -1048,7 +1053,8 @@ final class AppState: ObservableObject {
             let visible = windowVisible && tab.id == selectedID
             return tab.paneTree.root.leaves().contains { pane in
                 guard let ctrl = pane.controller else { return false }
-                return visible != ctrl.isVisible
+                let zoomed = tab.paneTree.zoomed
+                return (visible && (zoomed == nil || zoomed == pane.id)) != ctrl.isVisible
             }
         }
         guard changes else { return }
@@ -1278,6 +1284,22 @@ final class AppState: ObservableObject {
         refreshAfterRelayout(tab)
     }
 
+    /// Lets a pane fill its tab, or puts it back; nil toggles. False when
+    /// there is nothing to do: no such pane, alone in its tab, or already so.
+    @discardableResult
+    func setZoom(pane id: UUID, on: Bool? = nil) -> Bool {
+        guard let tab = tabs.first(where: { $0.paneTree.root.findLeaf(of: id) != nil }),
+              tab.paneTree.setZoom(id, on: on) else { return false }
+        if tab.id == selectedID { focusActiveSurface() }
+        return true
+    }
+
+    @discardableResult
+    func toggleZoom() -> Bool {
+        guard let tree = selectedTab?.paneTree else { return false }
+        return setZoom(pane: tree.activePaneID)
+    }
+
     /// Shows a pane the server started for `cx`: a split beside its
     /// neighbour, or a tab. Neither selection nor focus moves, since the user
     /// may be typing.
@@ -1333,9 +1355,12 @@ final class AppState: ObservableObject {
     /// Cascades to closing the tab if no panes remain; cascades to
     /// terminating the app if no tabs remain.
     func closePane(tab: Tab, paneID: UUID, exited: Bool = false) {
+        let place = tab.paneTree.place(of: paneID)
+        let pane = tab.paneTree.root.leaves().first { $0.id == paneID }
         let stillAlive = tab.paneTree.closePane(id: paneID)
         if stillAlive {
-            if exited { CxServer.layoutChanged() } else { endShell(paneID) }
+            if !exited, let pane, let place { undoClose.keep(.pane(pane, place)) }
+            CxServer.layoutChanged()
             // The tab's dot and app-wide presence drop the closed pane's agent.
             tab.recomputeAgentPhase()
         } else {
@@ -1344,10 +1369,48 @@ final class AppState: ObservableObject {
         focusActiveSurface()
     }
 
-    private func endShell(_ pane: UUID) {
-        guard let host else { return CxServer.kill(pane) }
-        RemoteHosts.shared.kill(pane, on: host)
+    /// Puts back the tab or pane closed last, its shell still running. False
+    /// when there is none left to put back.
+    @discardableResult
+    func reopenClosed() -> Bool {
+        guard let closed = undoClose.takeLast() else { return false }
+        for pane in closed.panes {
+            // Its old terminal is freed. A new one attaches to the same shell.
+            pane.controller = nil
+            if host != nil || !pane.cwdIsRemote { pane.startingDir = pane.cwd }
+        }
+        switch closed.what {
+        case .tab(let old, let index):
+            // A new tab around the same panes: the view of the old one may
+            // still be on its way out.
+            show(Tab(reopening: old), at: index)
+        case .pane(let pane, let place):
+            let tab = tabs.first { $0.paneTree.putBack(pane, at: place) }
+                ?? tabs.first { tab in
+                    place.sibling.leaves().contains { tab.paneTree.insert(pane, beside: $0.id, axis: place.axis) }
+                }
+            if let tab {
+                tab.paneTree.activePaneID = pane.id
+                tab.recomputeAgentPhase()
+                select(tab.id)
+                refreshAfterRelayout(tab)
+            } else {
+                let tab = Tab(indexLabel: "Terminal \(tabs.count + 1)", customTitle: nil)
+                tab.paneTree = PaneTree(root: PaneNode(kind: .leaf(pane)), active: pane.id)
+                show(tab, at: tabs.count)
+            }
+        }
         CxServer.layoutChanged()
+        focusActiveSurface()
+        AgentCenter.shared.noteAgentActivity()
+        return true
+    }
+
+    private func show(_ tab: Tab, at index: Int) {
+        withAnimation(Theme.Spring.crisp) {
+            tabs.insert(tab, at: min(index, tabs.count))
+            selectedID = tab.id
+        }
     }
 
     /// Walks down to the active tab → active pane → SurfaceView and
