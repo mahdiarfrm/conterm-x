@@ -12,7 +12,8 @@ import Testing
         let h: ServerTests.Harness
         let env: [String: String]
         init(user: Int = 7, tags: String = "[]", allow: [String] = [], on: Bool = true) throws {
-            let port = UInt16.random(in: 20000...39000)
+            // Below the ports Linux hands out to outgoing connections.
+            let port = UInt16.random(in: 20000...32000)
             let dir = "/tmp/cxt-net-\(UUID().uuidString.prefix(8))"
             try FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
             let fake = dir + "/tailscale"
@@ -42,8 +43,10 @@ import Testing
     @Test func offUntilTurnedOn() throws {
         let n = try Net(on: false)
         #expect(try n.cx("-S", "ts://box", "ls").code != 0)
-        _ = try n.cx("tailscale", "on")
-        #expect(try n.cx("-S", "ts://box", "ls").code == 0)
+        let on = try n.cx("tailscale", "on")
+        #expect(on.code == 0, "\(on.out)")
+        let ls = try n.cx("-S", "ts://box", "ls")
+        #expect(ls.code == 0, "\(ls.out)")
         // Kept over a restart, and gone at once when turned off.
         try n.h.restart()
         try n.h.wait("listening again") { try n.cx("-S", "ts://box", "ls").code == 0 }
@@ -122,7 +125,7 @@ import Testing
                 close(c)
             }
         }
-        let other = UInt16.random(in: 40000...48000)
+        let other = UInt16.random(in: 10000...19000)
         let p = Process(), out = Pipe()
         p.executableURL = URL(fileURLWithPath: ServerTests.Harness.bin + "/cx")
         p.arguments = ["-S", "ts://box", "forward"] + (share ? ["\(other)", "--share", "--to", "\(port)"] : ["\(port)", "--to", "\(other)"])
