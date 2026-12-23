@@ -59,7 +59,7 @@ final class Client {
     private func handle(_ kind: Cx.Kind, _ payload: Data) {
         switch kind {
         case .input:
-            if !Pane.isAnswer(payload) { server.typedOn = device }
+            if !Pane.isAnswer(payload), !Pane.isMotion(payload) { server.typedOn = device }
             pane?.input(payload, from: self)
         case .resize: if let s = Cx.Size(data: payload) { pane?.resize(s, for: self) }
         case .json:

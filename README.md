@@ -116,7 +116,8 @@ cx server stop                       # refuses while shells run; --force ends th
 cx clients                           # who is connected
 ```
 
-Two terminals can show one pane; it takes the size of the smaller. An
+Several terminals can show one pane: it is as high as the one last used, and as
+wide as the narrowest. A lower one shows the end of its screen. An
 administrator can turn features off with a file only root can write,
 `/etc/conterm-x/policy.json` or, on a Mac,
 `/Library/Application Support/ContermX/policy.json`:

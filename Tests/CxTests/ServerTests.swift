@@ -174,17 +174,60 @@ import Testing
         #expect(try h.call(r).text == "alone")
     }
 
-    /// The size is that of the smallest; the taller terminal still has its
-    /// cursor in the right line.
+    /// A program that fills the screen, on a pane that a lower and a higher
+    /// terminal show: the one in use sets the height.
+    @Test func theTerminalInUseSetsTheHeight() throws {
+        let h = try Harness()
+        let mac = try h.attach("P", .init(cols: 80, rows: 10))
+        let draw = #"$|=1; sub d { my ($r)=split " ",`stty size`; print "\e[H\e[2J",join("\r\n",map{"line$_ of $r"}1..$r) } print "\e[?1049h\e[?1003h\e[?1006h"; $SIG{WINCH}=\&d; d(); sleep 1 while 1;"#
+        try draw.write(to: h.dir.appendingPathComponent("draw.pl"), atomically: true, encoding: .utf8)
+        try h.send("P", "exec perl draw.pl\n")
+        try h.waitText("P", "line10 of 10")
+        func rows() throws -> UInt16? { try h.call(.init(op: .list)).panes?.first?.size.rows }
+
+        let phone = try h.attach("P", .init(cols: 40, rows: 20))
+        #expect(try rows() == 20)
+        try h.waitText("P", "line20 of 20")
+        // The lower one sees the end of it, on a terminal without the mouse.
+        let seen = String(decoding: try mac.until("line20 of 20"), as: UTF8.self)
+        #expect(seen.contains("\u{1b}c") && seen.contains("\u{1b}[10Hline20 of 20") && seen.contains("\u{1b}[1Hline11 of 20"))
+
+        // The mouse over it, or its focus, is not using it.
+        mac.type("\u{1b}[<35;4;4M"); mac.type("\u{1b}[I")
+        _ = try h.call(.init(op: .ping))
+        #expect(try rows() == 20)
+        mac.type("x")
+        try h.wait("the lower one's height") { try rows() == 10 }
+        let back = String(decoding: try mac.until("line10 of 10"), as: UTF8.self)
+        #expect(back.contains("\u{1b}[?1049h") && back.contains("\u{1b}[?1003h"), "all of it again")
+
+        // Scrolling on the phone is.
+        phone.type("\u{1b}[<64;4;4M")
+        try h.wait("the phone's height") { try rows() == 20 }
+        _ = CxSocket.writeAll(phone.fd, Cx.frame(.resize, Cx.Size(cols: 40, rows: 8).data))
+        try h.wait("its keyboard") { try rows() == 8 }
+        _ = CxSocket.writeAll(phone.fd, Cx.frame(.resize, Cx.Size(cols: 40, rows: 20).data))
+        try h.wait("and without") { try rows() == 20 }
+        shutdown(phone.fd, Int32(SHUT_RDWR))
+        try h.wait("alone again") { try h.call(.init(op: .list)).panes?.first?.size == .init(cols: 80, rows: 10) }
+    }
+
+    /// A taller terminal that isn't in use still has its cursor in the right
+    /// line.
     @Test func aTallerTerminalIsSentItsOwnScreen() throws {
         let h = try Harness()
-        let small = try h.attach("P", .init(cols: 40, rows: 10))
+        let tall = try h.attach("P", .init(cols: 40, rows: 20))
         try h.send("P", Self.agent)
         try h.waitText("P", "\nbox\nstatus")
-        let tall = try h.attach("P", .init(cols: 40, rows: 20))
-        let screen = h.dir.appendingPathComponent("screen")
-        try #require(try tall.next()?.1).write(to: screen)
+        // Lower and lower again: it is shown to the taller one from the start.
+        let small = try h.attach("P", .init(cols: 40, rows: 10))
         #expect(try h.call(.init(op: .list)).panes?.first?.size.rows == 10)
+        _ = CxSocket.writeAll(tall.fd, Cx.frame(.resize, Cx.Size(cols: 40, rows: 20).data))
+        try h.wait("the taller one") { try h.call(.init(op: .list)).panes?.first?.size.rows == 20 }
+        let all = try tall.until("\u{1b}c")
+        let from = try #require(all.range(of: Data("\u{1b}c".utf8))).lowerBound
+        let screen = h.dir.appendingPathComponent("screen")
+        try Data(all[from...]).write(to: screen)
         // Drawn in a terminal of that size, and written to from there.
         let other = try h.attach("Q", .init(cols: 40, rows: 20))
         try h.send("Q", "stty -echo; cat '\(screen.path)'; printf typed; sleep 30\n")

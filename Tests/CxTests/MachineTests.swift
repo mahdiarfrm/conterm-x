@@ -192,7 +192,7 @@ import Testing
         let h = try ServerTests.Harness()
         let a = try h.attach("p", .init(cols: 100, rows: 40)), b = try h.attach("p", .init(cols: 80, rows: 50))
         b.type("stty size; echo from-b$((1+1))\n")
-        #expect(String(decoding: try a.until("from-b2"), as: UTF8.self).contains("40 80"))
+        #expect(String(decoding: try a.until("from-b2"), as: UTF8.self).contains("50 80"))
         a.type("echo from-a$((1+1))\n")
         _ = try b.until("from-a2")
         #expect(try h.call(.init(op: .list)).panes?.first?.viewers == 2)

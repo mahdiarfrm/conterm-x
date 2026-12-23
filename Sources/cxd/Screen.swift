@@ -145,7 +145,10 @@ final class Screen {
     /// The first `rows` of the active screen, or all, without the history:
     /// that can be megabytes.
     private func screenText(rows: Int? = nil) -> String? { Self.screenText(term, from: 0, rows: rows) }
-    private static func screenText(_ term: GhosttyTerminal?, from top: Int, rows wanted: Int?) -> String? {
+    private static func screenText(_ t: GhosttyTerminal?, from top: Int, rows: Int?) -> String? {
+        part(t, from: top, rows: rows, as: GHOSTTY_FORMATTER_FORMAT_PLAIN).map { String(decoding: $0, as: UTF8.self) }
+    }
+    private static func part(_ term: GhosttyTerminal?, from top: Int, rows wanted: Int?, as emit: GhosttyFormatterFormat, unwrap: Bool? = nil) -> Data? {
         let cols = number(term, GHOSTTY_TERMINAL_DATA_COLS), rows = Int(number(term, GHOSTTY_TERMINAL_DATA_ROWS))
         let below = min(top + (wanted ?? rows), rows)
         guard cols > 0, below > top else { return nil }
@@ -161,7 +164,8 @@ final class Screen {
         s.size = MemoryLayout<GhosttySelection>.size
         s.start = from
         s.end = to
-        return String(decoding: Self.format(term, GHOSTTY_FORMATTER_FORMAT_PLAIN, selection: s), as: UTF8.self)
+        let plain = emit == GHOSTTY_FORMATTER_FORMAT_PLAIN
+        return Self.format(term, emit, modes: plain, state: plain, unwrap: unwrap ?? plain, selection: s)
     }
 
     /// The end of what is on the screen, at most so many lines.
@@ -178,6 +182,30 @@ final class Screen {
         ghostty_terminal_get(term, GHOSTTY_TERMINAL_DATA_CURSOR_Y, &y)
         return screenText(rows: prompt ? Int(y) : nil)?.split(whereSeparator: \.isNewline).lazy.reversed()
             .map { $0.trimmingCharacters(in: .whitespaces) }.first { !$0.isEmpty }.map { String($0.prefix(120)) }
+    }
+
+    /// A picture of at most so many rows of the screen, for a terminal that is
+    /// too low for all of it: down to the last line or the cursor.
+    func picture(rows: Int) -> Data {
+        let all = Int(Self.number(term, GHOSTTY_TERMINAL_DATA_ROWS)), x = Int(Self.number(term, GHOSTTY_TERMINAL_DATA_CURSOR_X))
+        let y = Int(Self.number(term, GHOSTTY_TERMINAL_DATA_CURSOR_Y))
+        var visible = true
+        ghostty_terminal_get(term, GHOSTTY_TERMINAL_DATA_CURSOR_VISIBLE, &visible)
+        let lines = (Self.part(term, from: 0, rows: nil, as: GHOSTTY_FORMATTER_FORMAT_PLAIN, unwrap: false).map { String(decoding: $0, as: UTF8.self) } ?? "")
+            .split(separator: "\n", omittingEmptySubsequences: false)
+        let last = max(lines.lastIndex { !$0.allSatisfy(\.isWhitespace) } ?? 0, visible ? y : 0)
+        var top = min(max(0, last + 1 - rows), max(0, all - rows))
+        if visible { top = min(top, y) }
+        // In one go, so that nobody sees it half drawn.
+        var out = Data("\u{1b}[?2026h\u{1b}[?25l\u{1b}[0m\u{1b}[H\u{1b}[J".utf8)
+        for row in 0..<min(rows, all - top) {
+            out.append(Data("\u{1b}[\(row + 1)H".utf8))
+            if let d = Self.part(term, from: top + row, rows: 1, as: GHOSTTY_FORMATTER_FORMAT_VT) { out.append(d) }
+            out.append(Data("\u{1b}[0m".utf8))
+        }
+        if visible { out.append(Data("\u{1b}[\(y - top + 1);\(x + 1)H\u{1b}[?25h".utf8)) }
+        out.append(Data("\u{1b}[?2026l".utf8))
+        return out
     }
 
     var plainText: String { String(decoding: Self.format(term, GHOSTTY_FORMATTER_FORMAT_PLAIN), as: UTF8.self) }
@@ -247,12 +275,12 @@ final class Screen {
     }
 
     private static func format(_ t: GhosttyTerminal?, _ emit: GhosttyFormatterFormat, modes: Bool = true,
-                               state: Bool = true, selection: GhosttySelection? = nil) -> Data {
+                               state: Bool = true, unwrap: Bool = true, selection: GhosttySelection? = nil) -> Data {
         var o = GhosttyFormatterTerminalOptions()
         o.size = MemoryLayout<GhosttyFormatterTerminalOptions>.size
         o.emit = emit
         o.trim = emit == GHOSTTY_FORMATTER_FORMAT_PLAIN
-        o.unwrap = true  // soft wraps stay soft, so the copy still reflows
+        o.unwrap = unwrap  // soft wraps stay soft, so the copy still reflows
         o.extra.size = MemoryLayout<GhosttyFormatterTerminalExtra>.size
         // Not the palette: it would pin the server's colours over the theme.
         o.extra.modes = modes

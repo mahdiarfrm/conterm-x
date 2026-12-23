@@ -14,6 +14,10 @@ final class Pane {
     private(set) var clients: [Client] = []
     var client: Client? { clients.last }
     private var sizes: [ObjectIdentifier: Cx.Size] = [:]
+    /// Terminals with fewer rows than the pane. What the program prints would
+    /// be scrambled there, so they are sent pictures of the screen.
+    private var pictured: Set<ObjectIdentifier> = []
+    private var picturing = false
     /// The name it was given.
     var label: String?
     /// Signs what programs here say about resuming.
@@ -144,7 +148,8 @@ final class Pane {
             buffer.withUnsafeBytes { feed(UnsafeRawBufferPointer(rebasing: $0[0..<n])) }
             if !ending, !clients.isEmpty {
                 let d = Data(buffer[0..<n])
-                for c in clients { c.send(.output, d) }
+                for c in clients where !pictured.contains(ObjectIdentifier(c)) { c.send(.output, d) }
+                picture()
                 // A program printing faster than the screen can draw waits,
                 // exactly as it would on a terminal of its own.
                 if clients.contains(where: { $0.writer.pending > Self.highWater }) { pause() }
@@ -188,7 +193,8 @@ final class Pane {
     /// As the program in it last set it.
     var title: String? { screen.title }
 
-    /// Adds a terminal. All show the same, at the size of the smallest.
+    /// Adds a terminal. All show the same, as wide as the narrowest and as high
+    /// as the one in use.
     func attach(_ new: Client, size: Cx.Size) {
         clients.removeAll { $0 === new }
         clients.append(new)
@@ -213,25 +219,71 @@ final class Pane {
         guard clients.contains(where: { $0 === c }) else { return }
         clients.removeAll { $0 === c }
         sizes[ObjectIdentifier(c)] = nil
+        pictured.remove(ObjectIdentifier(c))
         fit()
         unpause()
     }
 
     func resize(_ s: Cx.Size, for c: Client) {
         sizes[ObjectIdentifier(c)] = s
+        // Someone is at it: its window or its keyboard changed.
+        if !use(c) { fit() }
+    }
+
+    /// Makes it the one in use. False if it was already.
+    private func use(_ c: Client) -> Bool {
+        guard clients.last !== c, let i = clients.firstIndex(where: { $0 === c }) else { return false }
+        clients.append(clients.remove(at: i))
+        let before = size, wasPicture = pictured.contains(ObjectIdentifier(c))
         fit()
+        // It showed the pane at another height, with its lines elsewhere.
+        if size.rows != before.rows, !wasPicture { redraw(c) }
+        return true
+    }
+
+    /// Everything anew, for a terminal that has shown something else.
+    private func redraw(_ c: Client) {
+        c.send(.output, Data("\u{1b}c\u{1b}[3J".utf8) + screen.replay(rows: sizes[ObjectIdentifier(c)]?.rows))
+    }
+
+    /// Shows the end of the screen to those that are too low for all of it. At
+    /// most so often: nobody types there.
+    private func picture() {
+        guard !pictured.isEmpty, !picturing else { return }
+        picturing = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { [weak self] in
+            guard let self else { return }
+            picturing = false
+            // One that hasn't drawn the last yet gets the next.
+            var waits = false
+            for c in clients where pictured.contains(ObjectIdentifier(c)) {
+                guard let rows = sizes[ObjectIdentifier(c)]?.rows else { continue }
+                if c.writer.pending > 0 { waits = true } else { c.send(.output, screen.picture(rows: Int(rows))) }
+            }
+            if waits { picture() }
+        }
     }
 
     private func fit() {
         guard var s = clients.last.flatMap({ sizes[ObjectIdentifier($0)] }) else { return }
         for o in sizes.values where o != s {
             if o.cols < s.cols { s.cols = o.cols; s.xpix = o.xpix }
-            if o.rows < s.rows { s.rows = o.rows; s.ypix = o.ypix }
         }
-        guard s != size else { return }
-        size = s
-        screen.resize(s)
-        _ = cx_set_winsize(fd, s.cols, s.rows, s.xpix, s.ypix)
+        if s != size {
+            size = s
+            screen.resize(s)
+            _ = cx_set_winsize(fd, s.cols, s.rows, s.xpix, s.ypix)
+        }
+        for c in clients {
+            let id = ObjectIdentifier(c)
+            guard let own = sizes[id] else { continue }
+            if own.rows < size.rows {
+                // Reset, it reports no mouse and no focus for a program it
+                // doesn't show.
+                if pictured.insert(id).inserted { c.send(.output, Data("\u{1b}c\u{1b}[3J".utf8)) }
+            } else if pictured.remove(id) != nil { redraw(c) }
+        }
+        picture()
     }
 
     func input(_ d: Data) {
@@ -242,11 +294,19 @@ final class Pane {
     /// Typed at one of the terminals, or its answer to a program's question.
     func input(_ d: Data, from c: Client) {
         if clients.count > 1, clients.last !== c {
-            if Self.isAnswer(d) { return }
+            if Self.isAnswer(d) || Self.isMotion(d) { return }
             // Whoever types has it from now on.
-            if let i = clients.firstIndex(where: { $0 === c }) { clients.append(clients.remove(at: i)) }
+            _ = use(c)
         }
         input(d)
+    }
+
+    /// Whether the mouse only moved over it: `ESC [ < button ; …`, where 32 is
+    /// for motion.
+    static func isMotion(_ d: Data) -> Bool {
+        let b = [UInt8](d.prefix(8))
+        guard b.count > 3, b[0] == 0x1B, b[1] == 0x5B, b[2] == 0x3C else { return false }
+        return Int(String(decoding: b[3...].prefix { 0x30...0x39 ~= $0 }, as: UTF8.self)).map { $0 & 32 != 0 } ?? false
     }
 
     /// Whether a terminal sent this by itself: a status, colour or cursor
@@ -426,8 +486,9 @@ final class Pane {
         injected = []
         for d in all {
             d.withUnsafeBytes { screen.write($0) }
-            for c in clients { c.send(.output, d) }
+            for c in clients where !pictured.contains(ObjectIdentifier(c)) { c.send(.output, d) }
         }
+        picture()
     }
 
     func kill() {
