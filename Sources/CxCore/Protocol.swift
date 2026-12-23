@@ -6,6 +6,13 @@ import Foundation
 /// then the payload. Control is JSON; terminal data is raw bytes, so output
 /// is never re-encoded on its way to the screen.
 public enum Cx {
+    /// How `cx attach` stands with another machine. It sets this as the title,
+    /// for the app that shows its terminal; any other terminal would show it
+    /// to the user, so it is sent only from a pane of the app's.
+    public enum Link: String, Sendable {
+        case connecting = "cx:connecting", connected = "cx:connected", lost = "cx:lost"
+    }
+
     /// Bumped only for changes an older peer would misread. New optional
     /// JSON fields do not count: the server outlives app updates, so an old
     /// server and a new client is the normal case, not an edge case.
