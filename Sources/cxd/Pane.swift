@@ -185,6 +185,9 @@ final class Pane {
         onExit?(self)
     }
 
+    /// As the program in it last set it.
+    var title: String? { screen.title }
+
     /// Adds a terminal. All show the same, at the size of the smallest.
     func attach(_ new: Client, size: Cx.Size) {
         clients.removeAll { $0 === new }

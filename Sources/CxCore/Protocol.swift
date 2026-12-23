@@ -163,8 +163,10 @@ public enum Cx {
         public var placement: Placement?
         public var label: String?
         public var text: String?
-        /// `output`: `line` and `changed` of the pane.
+        /// `output`: `line`, `changed` and `title` of the pane. An older server
+        /// leaves out the title.
         public var line: String?
+        public var title: String?
         public var changed: Double?
         public init(_ event: Kind, pane: String? = nil, session: String? = nil) {
             self.event = event; self.pane = pane; self.session = session

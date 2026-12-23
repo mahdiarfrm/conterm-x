@@ -116,6 +116,7 @@ final class Server {
             guard self.panes[p.id] === p else { return }
             var e = Cx.Event(.output, pane: p.id, session: self.sessions.session(of: p.id))
             e.line = p.line
+            e.title = p.title
             e.changed = p.printedAt?.timeIntervalSince1970
             guard let d = try? JSONEncoder().encode(e) else { return }
             for c in self.clients.values where c.watchesOutput { c.sendEvent(d) }

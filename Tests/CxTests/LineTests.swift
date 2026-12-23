@@ -37,7 +37,7 @@ import Testing
         }
         let asked = try watch(true), other = try watch(nil)
         _ = try h.call(.init(op: .ping))
-        try h.send(p, "for i in 1 2 3 4 5; do echo line-$i; sleep 0.1; done; sleep 30\r")
+        try h.send(p, "for i in 1 2 3 4 5; do echo line-$i; sleep 0.1; done; printf '\\e]0;a title\\a'; sleep 30\r")
         func events(_ a: ServerTests.Attached, _ ms: Int32) throws -> [Cx.Event] {
             var all: [Cx.Event] = []
             while let (kind, d) = try a.next(timeoutMS: ms) {
@@ -46,7 +46,7 @@ import Testing
             return all.filter { $0.event == .output }
         }
         let told = try events(asked, 3000)
-        #expect((1...2).contains(told.count) && told.last?.pane == p && told.last?.line == "line-5" && told.last?.changed != nil)
+        #expect((1...2).contains(told.count) && told.last?.pane == p && told.last?.line == "line-5" && told.last?.changed != nil && told.last?.title == "a title")
         #expect(try events(other, 200).isEmpty)
     }
 }
