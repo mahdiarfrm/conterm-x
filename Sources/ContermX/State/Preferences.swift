@@ -31,6 +31,8 @@ final class Preferences: ObservableObject {
             case .agents: "Agents"
             }
         }
+        /// Stands for the choice itself, wherever the layouts are offered.
+        static let layoutSymbol = "rectangle.3.group"
         var symbol: String {
             switch self {
             case .horizontal: "rectangle.topthird.inset.filled"

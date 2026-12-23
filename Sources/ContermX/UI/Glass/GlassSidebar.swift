@@ -46,7 +46,6 @@ struct SidebarPanel<Content: View>: View {
 
     private var actions: some View {
         HStack(spacing: 0) {
-            LayoutSwitcher()
             BarActions()
             if updates.wantsAttention { UpdateButton() }
             Spacer(minLength: 0)
@@ -237,7 +236,7 @@ private struct LayoutMenu: View {
             }
             .pickerStyle(.inline)
         } label: {
-            Image(systemName: "rectangle.3.group")
+            Image(systemName: Preferences.TabOrientation.layoutSymbol)
                 .font(.system(size: Glass.bar * 0.42, weight: .medium))
                 .foregroundStyle(.primary.opacity(0.75))
                 .frame(width: Glass.bar, height: Glass.bar)
