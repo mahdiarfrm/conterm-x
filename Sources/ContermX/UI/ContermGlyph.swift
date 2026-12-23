@@ -32,7 +32,7 @@ struct ContermGlyph: Shape {
 
         var mark = tile.subtracting(bore)
         mark.addPath(behind.subtracting(moat))
-        mark.addPath(Self.letter(side: 38, centeredAt: CGPoint(x: tileFrame.midX, y: tileFrame.midY)))
+        mark.addPath(Self.letter(side: 32, centeredAt: CGPoint(x: tileFrame.midX, y: tileFrame.midY)))
 
         let side = min(rect.width, rect.height)
         let fit = CGAffineTransform(translationX: rect.midX - side / 2,

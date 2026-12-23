@@ -1,9 +1,8 @@
-// Draws the app icon into ICONS_FINAL, every size, docs/assets/icon.png and the
-// site's banner.
+// Draws the app icon into ICONS_FINAL, every size, and docs/assets/icon.png.
 //
 // Conterm's composition in one colour: four plain shapes on black, a square
-// of glass over them that blurs what it covers, and the wordmark's X, too big
-// for the glass, where Conterm has a tilde. The disc is the wordmark's violet.
+// of glass over them that blurs what it covers, and the wordmark's X
+// where Conterm has a tilde. The disc is the wordmark's violet.
 //
 //   swift scripts/gen-icon.swift
 import AppKit
@@ -53,7 +52,7 @@ func squircle(_ r: CGRect, _ radius: CGFloat) -> CGPath {
 
 let all = CGRect(x: 0, y: 0, width: side, height: side)
 let tile = squircle(CGRect(x: 80, y: 80, width: 864, height: 864), 196)
-let pane = CGRect(x: 238, y: 262, width: 524, height: 524), glass = squircle(pane, 176)
+let pane = CGRect(x: 250, y: 250, width: 524, height: 524), glass = squircle(pane, 176)
 
 let shapes = draw { c in
     c.setFillColor(gray(0.045)); c.fill(all)
@@ -73,13 +72,19 @@ let icon = draw { c in
     c.restoreGState()
     c.addPath(tile); c.clip()
     c.draw(shapes, in: all)
+    // The pane's shadow, on what lies around it and not under its glass.
+    c.saveGState()
+    c.addRect(all); c.addPath(glass); c.clip(using: .evenOdd)
+    c.setShadow(offset: CGSize(width: 0, height: -12), blur: 60, color: gray(0, 0.85))
+    c.addPath(glass); c.setFillColor(gray(0)); c.fillPath()
+    c.restoreGState()
     c.saveGState()
     c.addPath(glass); c.clip()
     c.draw(blurred, in: all)
     c.setFillColor(gray(0, 0.36)); c.fill(all)
     c.restoreGState()
     c.addPath(glass); c.setStrokeColor(gray(1, 0.26)); c.setLineWidth(3); c.strokePath()
-    let x: CGFloat = 640
+    let x: CGFloat = 360
     var at = CGAffineTransform(translationX: (side - x) / 2, y: (side - x) / 2).scaledBy(x: x / 100, y: x / 100)
     c.setShadow(offset: CGSize(width: 0, height: -10), blur: 40, color: gray(0, 0.6))
     c.addPath(letter().copy(using: &at)!); c.setFillColor(gray(0.97)); c.fillPath()
@@ -92,14 +97,3 @@ for size in [16, 32, 64, 128, 256, 512, 1024] {
     write(draw(size) { $0.draw(icon, in: CGRect(x: 0, y: 0, width: size, height: size)) }, "ICONS_FINAL/\(size).png")
 }
 write(draw(512) { $0.draw(icon, in: CGRect(x: 0, y: 0, width: 512, height: 512)) }, "docs/assets/icon.png")
-
-// The picture a link to the site unfurls to.
-let word = NSImage(contentsOfFile: "docs/assets/text-logo.png")!.cgImage(forProposedRect: nil, context: nil, hints: nil)!
-let banner = CGContext(data: nil, width: 1200, height: 630, bitsPerComponent: 8, bytesPerRow: 0, space: srgb,
-                       bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
-banner.interpolationQuality = .high
-banner.setFillColor(gray(0.13)); banner.fill(CGRect(x: 0, y: 0, width: 1200, height: 630))
-banner.draw(icon, in: CGRect(x: 450, y: 270, width: 300, height: 300))
-let wide: CGFloat = 480, high = wide * CGFloat(word.height) / CGFloat(word.width)
-banner.draw(word, in: CGRect(x: 600 - wide / 2, y: 165 - high / 2, width: wide, height: high))
-write(banner.makeImage()!, "docs/assets/banner.png")

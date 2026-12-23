@@ -1,7 +1,4 @@
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/text-logo.png">
-  <img src="docs/assets/text-logo-ink.png" alt="Conterm X" width="420">
-</picture>
+<img src="docs/assets/banner.png" alt="Conterm X, a modern way to connect">
 
 # Conterm X
 

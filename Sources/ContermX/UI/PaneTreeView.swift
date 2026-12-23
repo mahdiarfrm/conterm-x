@@ -801,6 +801,7 @@ final class PaneBox: NSView {
     private let prefs: Preferences
     private weak var tab: Tab?
     private let chrome: NSHostingView<PaneChrome>
+    private let cast = PaneShadow()
 
     var index: Int = 0 { didSet { if index != oldValue { refreshChrome() } } }
     var isActivePane: Bool = false { didSet { if isActivePane != oldValue { refreshChrome() } } }
@@ -849,6 +850,9 @@ final class PaneBox: NSView {
         host.layer?.cornerRadius = Theme.paneCorner - 1
         host.layer?.cornerCurve = .continuous
         host.layer?.masksToBounds = true
+        // A corner radius makes AppKit clip the view, and the shadow with it.
+        clipsToBounds = false
+        addSubview(cast)
         addSubview(host)
         addSubview(chrome)
         // Reposition-drag destination. The surface view only registers
@@ -890,6 +894,7 @@ final class PaneBox: NSView {
         // Lent out to a preview: leave it alone rather than fight for its frame.
         if host.superview === self { host.frame = bounds.insetBy(dx: 1, dy: 1) }
         chrome.frame = bounds
+        cast.fit(bounds, corner: Theme.paneCorner)
     }
 
     private func refreshChrome() {
