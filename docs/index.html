@@ -1,1245 +1,169 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
 <head>
-<meta charset="UTF-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-<title>Conterm X — a terminal for macOS</title>
-<meta name="description" content="Conterm X is a native macOS terminal on Ghostty's engine. Its shells run in a small server, so they outlive the window, the app and the network." />
-<meta name="theme-color" content="#080A0E" />
-<meta name="color-scheme" content="dark" />
-<link rel="icon" href="assets/icon.png" />
-<link rel="apple-touch-icon" href="assets/icon.png" />
-
-<meta property="og:type" content="website" />
-<meta property="og:title" content="Conterm X — a terminal for macOS" />
-<meta property="og:description" content="A native macOS terminal whose shells outlive its windows. Built on libghostty." />
-<meta property="og:image" content="https://mahdiarfrm.github.io/conterm-x/assets/banner.png" />
-<meta property="og:url" content="https://mahdiarfrm.github.io/conterm-x/" />
-<meta name="twitter:card" content="summary_large_image" />
-
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500;600&display=swap" rel="stylesheet">
-
-<style>
-/* Tokens. The page is the terminal's own surface: one ink, one pane
-   tone, text in two strengths. Colour arrives only as state (ok,
-   attention, failure) and as the spectral fringe glass leaves on its
-   rim — there is no brand accent to spend. */
-:root{
-  --ink:#080A0E;
-  --pane:#0E1219;
-  --pane-2:#141923;
-  --line:rgba(255,255,255,.08);
-  --line-2:rgba(255,255,255,.14);
-  --text:#ECEEF3;
-  --dim:#9AA1B0;
-  --faint:#5E6575;
-  --ok:#5BD49A;
-  --attn:#F5B544;
-  --err:#FF6B6E;
-  --cyan:#7CC7E8;
-  --violet:#C39BF2;
-
-  --sans:"Geist", -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif;
-  --mono:"Geist Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
-
-  --r-drop:34px;
-  --r-card:22px;
-  --r-key:8px;
-  --gutter:clamp(16px, 4vw, 48px);
-  --measure:62ch;
-  --ease:cubic-bezier(.2,.8,.2,1);
-}
-
-*,*::before,*::after{box-sizing:border-box}
-html{-webkit-text-size-adjust:100%; scroll-behavior:smooth; background:var(--ink)}
-body{
-  margin:0; background:var(--ink); color:var(--text);
-  font:400 17px/1.6 var(--sans);
-  -webkit-font-smoothing:antialiased; text-rendering:optimizeLegibility;
-  overflow-x:hidden;
-}
-a{color:inherit}
-img{display:block; max-width:100%}
-kbd,code{font-family:var(--mono)}
-:focus-visible{outline:2px solid var(--cyan); outline-offset:3px; border-radius:6px}
-.skip{position:absolute; left:-999px; top:12px; z-index:100; padding:10px 14px; background:var(--text); color:var(--ink); border-radius:10px; font-weight:600}
-.skip:focus{left:12px}
-
-/* ── Glass ──────────────────────────────────────────────────────
-   The CSS stand-in for the app's drop: a frosted body, a light
-   catching the top-leading rim, and a thin spectral ring where a
-   curved edge would split light. Needs something behind it to
-   frost, which is why every card on the page sits over a pane. */
-.glass{
-  position:relative; isolation:isolate;
-  border-radius:var(--r-card);
-  background:linear-gradient(180deg, rgba(22,27,37,.62), rgba(12,15,21,.72));
-  -webkit-backdrop-filter:blur(20px) saturate(1.5);
-          backdrop-filter:blur(20px) saturate(1.5);
-  box-shadow:
-    inset 0 1px 0 rgba(255,255,255,.16),
-    inset 1px 0 0 rgba(255,255,255,.05),
-    inset 0 -1px 0 rgba(255,255,255,.04),
-    0 1px 1px rgba(0,0,0,.4),
-    0 24px 60px -24px rgba(0,0,0,.85);
-}
-.glass::before{
-  content:""; position:absolute; inset:0; border-radius:inherit; padding:1.25px;
-  background:conic-gradient(from 200deg at 50% 50%,
-    rgba(124,199,232,.55), rgba(195,155,242,.45), rgba(255,140,170,.35),
-    rgba(245,181,68,.35), rgba(91,212,154,.35), rgba(124,199,232,.55));
-  -webkit-mask:linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
-  -webkit-mask-composite:xor; mask-composite:exclude;
-  opacity:.42; pointer-events:none; z-index:-1;
-}
-.glass::after{
-  content:""; position:absolute; inset:0; border-radius:inherit; pointer-events:none; z-index:-1;
-  background:radial-gradient(120% 60% at 18% 0%, rgba(255,255,255,.07), transparent 55%);
-}
-
-/* ── Buttons ──────────────────────────────────────────────────── */
-.btn{
-  display:inline-flex; align-items:center; gap:10px;
-  min-height:48px; padding:0 22px; border-radius:999px;
-  font:600 15px/1 var(--sans); text-decoration:none; letter-spacing:-.005em;
-  transition:transform .18s var(--ease), background-color .18s var(--ease), box-shadow .18s var(--ease);
-  cursor:pointer; touch-action:manipulation;
-}
-.btn:active{transform:scale(.97)}
-.btn-solid{
-  background:var(--text); color:var(--ink);
-  box-shadow:inset 0 1px 0 #fff, inset 0 -2px 6px rgba(0,0,0,.12), 0 10px 30px -10px rgba(236,238,243,.35);
-}
-.btn-solid:hover{background:#fff}
-.btn-glass{
-  color:var(--text); background:rgba(255,255,255,.06);
-  box-shadow:inset 0 1px 0 rgba(255,255,255,.14), inset 0 0 0 1px rgba(255,255,255,.1);
-}
-.btn-glass:hover{background:rgba(255,255,255,.1)}
-.btn svg{flex:none}
-
-/* ── Nav ──────────────────────────────────────────────────────── */
-.nav{
-  position:fixed; z-index:50; top:calc(14px + env(safe-area-inset-top)); left:50%; transform:translateX(-50%);
-  width:min(1120px, calc(100% - 2*16px));
-  display:flex; align-items:center; gap:8px;
-  padding:7px 7px 7px 18px; border-radius:999px;
-}
-/* Before the page scrolls the nav floats bare over the hero; it takes
-   its glass once the logo has docked into it. */
-.nav{transition:background-color .3s var(--ease), box-shadow .3s var(--ease)}
-.nav::before, .nav::after{transition:opacity .3s var(--ease)}
-.nav.float{background:transparent; box-shadow:none; -webkit-backdrop-filter:none; backdrop-filter:none}
-.nav.float::before, .nav.float::after{opacity:0}
-
-/* One logo, two places. The hero slot and the nav slot share an aspect
-   ratio, so the flying logo is the same element scaled between them. */
-.brand-slot, .hero-brand-slot, .flybrand{--ratio:calc(1.3 + .82 * 3.4415)}
-.nav .brand-slot{--h:26px; flex:none; height:var(--h); width:calc(var(--h) * var(--ratio)); margin-right:auto}
-.hero-brand-slot{--h:84px; height:var(--h); width:calc(var(--h) * var(--ratio)); margin:0 0 30px 6px}
-.flybrand{
-  --h:84px; position:fixed; z-index:60; left:0; top:0;
-  display:flex; align-items:center; gap:calc(var(--h) * .3);
-  height:var(--h); transform-origin:0 0; will-change:transform;
-  text-decoration:none; opacity:0;
-}
-.flybrand.ready{opacity:1}
-.flybrand img:first-child{width:var(--h); height:var(--h); filter:drop-shadow(0 12px 28px rgba(0,0,0,.55))}
-.flybrand img:last-child{height:calc(var(--h) * .82); width:auto}
-@media (max-width:720px){ .hero-brand-slot, .flybrand{--h:60px} }
-/* Phones re-rasterise a filtered layer at every scale step; no shadow there. */
-@media (pointer:coarse){ .flybrand img:first-child{filter:none} }
-/* Where scroll timelines exist the compositor runs the dock against the
-   scroll itself, so it can't fall behind it; the measurements come from
-   script as custom properties. Elsewhere script sets the transform. */
-@supports (animation-timeline: scroll()) {
-  .flybrand.ready{
-    animation:dock linear both; animation-timeline:scroll(root block);
-    animation-range:0px var(--span, 1px);
-  }
-}
-@keyframes dock{
-  from{transform:translate(var(--x0), var(--y0)) scale(1)}
-  to{transform:translate(var(--x1), var(--y1)) scale(var(--s1))}
-}
-.nav a.link{
-  padding:10px 14px; border-radius:999px; text-decoration:none;
-  font-size:14px; color:var(--dim); transition:color .15s, background-color .15s;
-}
-.nav a.link:hover{color:var(--text); background:rgba(255,255,255,.06)}
-.nav .btn{min-height:40px; padding:0 18px; font-size:14px}
-@media (max-width:720px){ .nav a.link{display:none} }
-
-/* ── Hero ─────────────────────────────────────────────────────── */
-.hero{
-  position:relative; overflow:hidden;
-  min-height:max(640px, min(100svh, 940px));
-  display:grid; align-items:center;
-  padding:110px var(--gutter) 72px;
-}
-#scene{position:absolute; inset:0; width:100%; height:100%; display:block}
-.hero-in{position:relative; width:min(1120px, 100%); margin:0 auto}
-.drop{
-  position:relative; width:min(620px, 100%);
-  padding:clamp(28px, 4.2vw, 48px);
-  border-radius:var(--r-drop);
-}
-/* Before the shader takes over the card, and wherever it can't, the
-   card is CSS glass. */
-html:not(.gl) .drop{
-  background:rgba(12,15,21,.7);
-  -webkit-backdrop-filter:blur(22px) saturate(1.4); backdrop-filter:blur(22px) saturate(1.4);
-  box-shadow:inset 0 1px 0 rgba(255,255,255,.16), 0 30px 80px -30px #000;
-}
-/* Content rolls up once the drop has settled. */
-.drop > *{transition:opacity .5s var(--ease), transform .6s var(--ease)}
-html.gl .drop:not(.settled) > *{opacity:0; transform:translateY(10px)}
-.drop > *:nth-child(2){transition-delay:.05s}
-.drop > *:nth-child(3){transition-delay:.1s}
-.drop > *:nth-child(4){transition-delay:.15s}
-.drop > *:nth-child(5){transition-delay:.2s}
-
-h1{
-  margin:22px 0 18px;
-  font:600 clamp(40px, 6.4vw, 76px)/1.0 var(--sans);
-  letter-spacing:-.045em;
-  text-wrap:balance;
-}
-.lede{margin:0 0 30px; max-width:46ch; font-size:clamp(17px, 1.6vw, 19px); line-height:1.55; color:#C6CBD6}
-.ctas{display:flex; flex-wrap:wrap; gap:10px}
-.fine{margin:22px 0 0; font-size:13.5px; color:var(--dim)}
-
-/* ── Sections ─────────────────────────────────────────────────── */
-main > section{padding:clamp(72px, 10vw, 132px) var(--gutter) 0}
-.wrap{width:min(1120px, 100%); margin:0 auto}
-h2{
-  margin:0 0 16px;
-  font:600 clamp(30px, 3.8vw, 46px)/1.06 var(--sans); letter-spacing:-.035em;
-  text-wrap:balance;
-}
-h3{margin:0 0 6px; font:600 18px/1.3 var(--sans); letter-spacing:-.01em}
-.copy p{margin:0 0 16px; color:#BFC5D1; max-width:var(--measure)}
-.copy p kbd{font-size:.82em}
-.facts{list-style:none; margin:24px 0 0; padding:0; border-top:1px solid var(--line)}
-.facts li{padding:12px 0; border-bottom:1px solid var(--line); font-size:15px; color:var(--dim)}
-.facts li b{color:var(--text); font-weight:500}
-
-/* Inline keycaps: small glass keys. */
-kbd{
-  display:inline-block; min-width:1.9em; padding:.18em .5em; border-radius:var(--r-key);
-  font-size:13px; font-weight:500; line-height:1.4; text-align:center; color:var(--text);
-  background:linear-gradient(180deg, rgba(255,255,255,.1), rgba(255,255,255,.04));
-  box-shadow:inset 0 1px 0 rgba(255,255,255,.16), inset 0 -1px 0 rgba(0,0,0,.35), 0 0 0 1px rgba(255,255,255,.07);
-}
-
-/* Chapter: copy column + a stage. */
-.chapter{display:grid; grid-template-columns:minmax(0,4fr) minmax(0,8fr); gap:clamp(32px, 5vw, 72px); align-items:start}
-.chapter .copy{position:sticky; top:110px}
-@media (max-width:900px){
-  .chapter{grid-template-columns:minmax(0,1fr)}
-  .chapter .copy{position:static}
-}
-
-/* A stage is a dim pane of terminal output with glass floating on it,
-   the same arrangement as a card opened over a live pane. */
-.stage{
-  position:relative; overflow:hidden; isolation:isolate;
-  border-radius:28px; background:var(--pane);
-  box-shadow:inset 0 0 0 1px var(--line);
-  padding:clamp(20px, 3.4vw, 40px);
-  display:grid; gap:16px; align-content:center; justify-items:center;
-  min-height:420px;
-}
-.stage + .stage{margin-top:16px}
-.term{
-  position:absolute; inset:0; z-index:-1; margin:0; padding:18px 20px;
-  font:400 12.5px/1.65 var(--mono); color:rgba(201,206,216,.5); opacity:.7;
-  white-space:pre; overflow:hidden; pointer-events:none;
-  -webkit-mask:linear-gradient(180deg, transparent, #000 12%, #000 80%, transparent);
-          mask:linear-gradient(180deg, transparent, #000 12%, #000 80%, transparent);
-}
-.term .g{color:rgba(91,212,154,.8)} .term .a{color:rgba(245,181,68,.85)}
-.term .r{color:rgba(255,107,110,.8)} .term .c{color:rgba(124,199,232,.8)} .term .v{color:rgba(195,155,242,.8)}
-.term .t{color:rgba(236,238,243,.72)}
-
-/* Screenshots: the first one leads, the rest sit two to a row, and any
-   of them opens full size. Each is the window over the capture backdrop,
-   so the frame here stays a hairline. */
-.shots{display:grid; gap:14px}
-.shot{
-  display:block; width:100%; padding:0; border:0; margin:0; cursor:zoom-in;
-  border-radius:18px; overflow:hidden; background:var(--pane);
-  box-shadow:0 0 0 1px var(--line), 0 30px 70px -36px #000;
-}
-.shot img{display:block; width:100%; height:auto}
-
-/* Viewer: every screenshot on the page in one sequence — arrows, keys,
-   swipe, a thumbnail strip, and zoom by button, double-click, wheel or
-   pinch, panning by drag once zoomed. */
-.viewer{
-  width:100vw; height:100dvh; max-width:none; max-height:none; margin:0; padding:0; border:0;
-  background:#05070B; color:var(--text); overflow:hidden;
-}
-.viewer[open]{display:grid; grid-template-rows:auto minmax(0,1fr) auto; grid-template-columns:minmax(0,1fr)}
-.viewer::backdrop{background:transparent}
-.v-top{display:flex; align-items:center; gap:12px; padding:calc(12px + env(safe-area-inset-top)) 16px 8px}
-.v-count{font:500 14px/1 var(--mono); color:var(--dim); min-width:64px}
-.v-caption{flex:1; min-width:0; margin:0; font-size:15px; color:#C6CBD6; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
-.v-btn{
-  width:44px; height:44px; border:0; border-radius:50%; flex:none; display:grid; place-items:center;
-  cursor:pointer; color:var(--text); background:rgba(255,255,255,.08);
-  box-shadow:inset 0 0 0 1px rgba(255,255,255,.12); transition:background-color .15s;
-}
-.v-btn:hover{background:rgba(255,255,255,.16)}
-.v-btn:disabled{opacity:.35; cursor:default}
-.v-btn svg{width:20px; height:20px}
-/* Definite tracks, so the picture's percentage limits resolve against the
-   space between the bars and it always arrives whole. */
-.v-stage{position:relative; overflow:hidden; display:grid; place-items:center; touch-action:none; cursor:zoom-in;
-  grid-template:minmax(0,1fr) / minmax(0,1fr); padding:8px 16px}
-.v-stage.zoomed{cursor:grab}
-.v-stage.dragging{cursor:grabbing}
-.v-stage img{
-  max-width:100%; max-height:100%; width:auto; height:auto; object-fit:contain; border-radius:14px;
-  transform-origin:0 0; will-change:transform; user-select:none; -webkit-user-drag:none;
-  transition:opacity .16s ease;
-}
-.v-stage img.fading{opacity:0}
-.v-stage img.settle{transition:transform .22s cubic-bezier(.2,.8,.2,1), opacity .16s ease}
-.v-side{position:absolute; top:50%; transform:translateY(-50%); z-index:2}
-.v-prev{left:16px} .v-next{right:16px}
-.v-strip{display:flex; gap:8px; overflow-x:auto; padding:10px 16px calc(14px + env(safe-area-inset-bottom)); scrollbar-width:none}
-.v-strip::-webkit-scrollbar{display:none}
-.v-thumb{flex:none; height:56px; padding:0; border:0; border-radius:8px; overflow:hidden; cursor:pointer; opacity:.5;
-  background:none; box-shadow:0 0 0 1px var(--line); transition:opacity .15s, box-shadow .15s}
-.v-thumb img{height:100%; width:auto; display:block}
-.v-thumb[aria-current="true"]{opacity:1; box-shadow:0 0 0 2px var(--text)}
-@media (max-width:600px){ .v-side{display:none} .v-thumb{height:44px} }
-
-/* Status dots carry a shape as well as a colour. */
-.dot{flex:none; width:8px; height:8px; border-radius:50%; background:var(--faint)}
-.dot.ok{background:var(--ok)}
-.dot.work{background:var(--cyan)}
-
-/* ── Mock: phone ──────────────────────────────────────────────── */
-.phone{width:244px; aspect-ratio:9/19; border-radius:42px; padding:12px; background:#05060A; box-shadow:inset 0 0 0 1.5px rgba(255,255,255,.14), inset 0 0 0 6px #0B0D12, 0 40px 80px -30px #000}
-.phone .it{padding:10px 11px; border-radius:14px; font-size:12px; background:rgba(255,255,255,.05); box-shadow:inset 0 0 0 1px var(--line); display:flex; align-items:center; gap:8px}
-.phone .it small{margin-left:auto; color:var(--faint); font-size:10.5px}
-
-/* ── Keys ─────────────────────────────────────────────────────── */
-.keys-head{display:flex; flex-wrap:wrap; justify-content:space-between; align-items:end; gap:16px 48px; margin-bottom:28px}
-.keys-head p{margin:0; max-width:44ch; color:var(--dim)}
-.keysheet{display:grid; grid-template-columns:repeat(auto-fit, minmax(min(100%, 280px), 1fr)); gap:14px}
-.keysheet .col{padding:18px 20px 10px}
-.keysheet h3{font-size:15px; color:var(--dim); font-weight:500; margin-bottom:8px}
-.keyrow{display:flex; justify-content:space-between; align-items:center; gap:12px; padding:9px 0; border-top:1px solid var(--line); font-size:14.5px}
-.keyrow .k{display:flex; gap:4px; flex:none}
-.keyrow .k kbd{font-size:12px; min-width:26px}
-.keys-stage{position:relative; isolation:isolate; border-radius:28px; overflow:hidden; padding:clamp(14px, 2vw, 22px); background:var(--pane); box-shadow:inset 0 0 0 1px var(--line)}
-
-/* ── Install ──────────────────────────────────────────────────── */
-.install{display:grid; grid-template-columns:minmax(0,5fr) minmax(0,7fr); gap:clamp(32px, 5vw, 72px); align-items:start}
-@media (max-width:900px){ .install{grid-template-columns:minmax(0,1fr)} }
-.steps{list-style:none; margin:0; padding:0; counter-reset:s}
-.steps li{counter-increment:s; display:grid; grid-template-columns:40px minmax(0,1fr); gap:14px; padding:18px 0; border-top:1px solid var(--line)}
-.steps li::before{content:counter(s); width:32px; height:32px; border-radius:50%; display:grid; place-items:center; font:600 14px/1 var(--mono); background:rgba(255,255,255,.07); box-shadow:inset 0 1px 0 rgba(255,255,255,.12)}
-.steps h3{font-size:17px}
-.steps p{margin:0; color:var(--dim); font-size:15.5px}
-.steps pre{margin:10px 0 0; padding:12px 14px; border-radius:12px; overflow-x:auto; background:rgba(0,0,0,.35); box-shadow:inset 0 0 0 1px var(--line); font:400 13px/1.5 var(--mono); color:var(--text)}
-.reqs{margin:24px 0 0; padding:0; list-style:none; display:flex; flex-wrap:wrap; gap:8px}
-.reqs li{padding:7px 12px; border-radius:999px; font-size:13.5px; color:#C6CBD6; background:rgba(255,255,255,.05); box-shadow:inset 0 0 0 1px var(--line)}
-
-/* ── Footer ───────────────────────────────────────────────────── */
-footer{margin-top:clamp(80px, 10vw, 140px); padding:40px var(--gutter) calc(56px + env(safe-area-inset-bottom)); border-top:1px solid var(--line)}
-footer .wrap{display:grid; grid-template-columns:1fr auto; gap:24px 48px; align-items:start}
-footer .brand{display:flex; align-items:center; gap:12px}
-footer .brand img{height:20px; width:auto; opacity:.9}
-footer nav{display:flex; flex-wrap:wrap; gap:4px 20px; font-size:14.5px}
-footer nav a{color:var(--dim); text-decoration:none; padding:12px 0}
-footer nav a:hover{color:var(--text)}
-footer p{grid-column:1 / -1; margin:0; max-width:70ch; font-size:13.5px; color:var(--faint)}
-footer p a{color:var(--dim)}
-@media (max-width:720px){ footer .wrap{grid-template-columns:minmax(0,1fr)} }
-
-/* Phones: the map gets a taller canvas so its nodes spread out, and
-   mocks drop the detail a narrow column can't hold. */
-@media (max-width:600px){
-  .stage{min-height:0}
-}
-@media (max-width:480px){
-  .palette .row .sh{display:none}
-  .palette .row{grid-template-columns:28px minmax(0,1fr)}
-  .panes{grid-template-columns:1fr 1fr; height:180px}
-  .panes div{padding:8px; font-size:10px}
-  .keyrow{font-size:14px}
-}
-
-@media (prefers-reduced-motion:reduce){
-  html{scroll-behavior:auto}
-  *,*::before,*::after{transition:none !important; animation:none !important}
-}
-.code{margin:0; padding:22px 24px; overflow-x:auto; border-radius:var(--r-card);
-  background:var(--pane); box-shadow:inset 0 0 0 1px var(--line);
-  font:400 14px/1.9 var(--mono); color:var(--text)}
-.code i{font-style:normal; color:var(--dim)}
-</style>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Conterm X, a terminal whose shells outlive its windows</title>
+<meta name="description" content="A native macOS terminal. Its shells run in a small server, on this Mac or on another machine, so closing a window or quitting the app doesn't end them.">
+<meta name="theme-color" content="#000000">
+<meta name="color-scheme" content="dark">
+<meta property="og:title" content="Conterm X">
+<meta property="og:description" content="Close the window. The shell keeps running.">
+<meta property="og:type" content="website">
+<meta property="og:image" content="https://mahdiarfrm.github.io/conterm-x/assets/banner.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="assets/icon.png">
+<link rel="stylesheet" href="site.css">
+<noscript><style>.try { display: none; }</style></noscript>
+<script src="dots.js" defer></script>
+<script src="site.js" defer></script>
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
 
-<nav class="nav glass float" aria-label="Primary">
-  <span class="brand-slot" aria-hidden="true"></span>
-  <a class="link" href="#sessions">Sessions</a>
-  <a class="link" href="#cx">cx</a>
-  <a class="link" href="#agents">Agents</a>
-  <a class="link" href="#hosts">Hosts</a>
-  <a class="link" href="#keys">Keys</a>
-  <a class="link" href="https://github.com/mahdiarfrm/conterm-x">GitHub</a>
-  <a class="btn btn-solid" href="#install">Build it</a>
-</nav>
-
-<a class="flybrand" id="flybrand" href="#top" aria-label="Conterm X home">
-  <img src="assets/icon.png" alt="" width="84" height="84" />
-  <img src="assets/text-logo.png" alt="Conterm X" width="237" height="76" />
-</a>
-
-<header class="hero" id="top">
-  <canvas id="scene" aria-hidden="true"></canvas>
-  <div class="hero-in">
-    <div class="hero-brand-slot" id="heroSlot" aria-hidden="true"></div>
-    <div class="drop" id="drop">
-      <h1>Close the window. The shell keeps running.</h1>
-      <p class="lede">
-        Conterm X is a native macOS terminal on Ghostty's engine. Its shells
-        belong to a small server, so quitting the app, losing the network or
-        closing a window doesn't end what you were doing.
-      </p>
-      <div class="ctas">
-        <a class="btn btn-solid" href="#install">Build from source</a>
-        <a class="btn btn-glass" href="https://github.com/mahdiarfrm/conterm-x">View source</a>
-      </div>
-      <p class="fine">Free and open source. macOS 14 or later, Apple Silicon.</p>
-    </div>
-  </div>
+<header class="bar">
+  <a class="home" href="#top" aria-label="Conterm X, back to the top"><canvas id="corner" width="36" height="36"></canvas></a>
+  <nav class="glass" aria-label="Page">
+    <a href="#window">The window</a>
+    <a href="#cx">Command line</a>
+    <a href="#machines">Machines</a>
+    <a class="strong" href="#build">Build it</a>
+  </nav>
 </header>
 
+<div class="page">
 <main id="main">
+  <section class="hero" id="top">
+    <div class="light" aria-hidden="true"><i></i><i></i><i></i></div>
+    <div class="logo" role="img" aria-label="Conterm X">
+      <img src="assets/wordmark.png" alt="" width="1400" height="447">
+      <canvas id="letter"></canvas>
+      <noscript><img class="still" src="assets/wordmark-x.png" alt=""></noscript>
+    </div>
+    <h1>Close the window.<br>The shell keeps running.</h1>
+    <p>Conterm X is a native macOS terminal. Its shells live in a small server of their own, so the window is only a way to look at them.</p>
+    <div class="actions">
+      <a class="button" href="#build">Build it from source</a>
+      <a class="button quiet" href="https://github.com/mahdiarfrm/conterm-x">View it on GitHub</a>
+    </div>
+  </section>
 
-  <section id="sessions">
-    <div class="wrap chapter">
-      <div class="copy">
-        <h2>Shells that outlive their windows.</h2>
-        <p>Each pane's shell belongs to <code>cxd</code>, a small background process. Quit the app, or have it crash, and the shells carry on. Open it again and every pane is as you left it, scrollback included.</p>
-        <p>A window is a session. Close one and it keeps running out of sight; bring it back, tabs and splits included, from <b>Sessions</b> in <kbd>⌘K</kbd>.</p>
-        <ul class="facts">
-          <li><b>Closing a pane or tab ends its shell.</b> Closing a window or quitting doesn't.</li>
-          <li><b>After a restart of the Mac</b> the layout returns with fresh shells in the same folders.</li>
-        </ul>
+  <section class="try" aria-labelledby="try-title">
+    <h2 id="try-title">Try it here. Close this one.</h2>
+    <div class="stage">
+      <div class="demo" id="demo">
+        <div class="titlebar">
+          <button id="close" type="button" aria-label="Close the window"><span></span></button><i></i><i></i>
+          <b>app</b>
+        </div>
+        <pre id="log" aria-hidden="true"></pre>
       </div>
-      <div class="shots">
-        <button class="shot" type="button" data-full="assets/screens/main.png" aria-label="Enlarge: A Conterm X window with three tabs and three split panes"><img src="assets/screens/main.png" alt="A Conterm X window with three tabs and three split panes" width="1800" height="1146" loading="lazy" decoding="async" /></button>
+      <canvas id="dust" aria-hidden="true"></canvas>
+      <div class="kept" id="kept" inert>
+        <canvas id="sphere"></canvas>
+        <p><strong id="kept-title">No window, still building</strong><span id="count" aria-hidden="true"></span></p>
+        <button class="button" id="open" type="button">Open the window again</button>
+      </div>
+    </div>
+    <p class="note" id="note" role="status">A small imitation of a build. In the app, it is your own shell.</p>
+  </section>
+
+  <section class="ends wide" aria-labelledby="ends-title">
+    <h2 id="ends-title">What ends a shell, and what doesn’t</h2>
+    <div class="fates">
+      <div>
+        <h3><canvas id="alive" aria-hidden="true"></canvas>Keeps running</h3>
+        <ul>
+          <li>You close the window</li>
+          <li>You quit the app</li>
+          <li>The app crashes</li>
+          <li>The connection to a host drops</li>
+        </ul>
+        <p>Open the session again and every tab, split and line of scrollback is where it was.</p>
+      </div>
+      <div class="over">
+        <h3><canvas id="ended" aria-hidden="true"></canvas>Ends</h3>
+        <ul>
+          <li>You close its pane or tab</li>
+          <li>Its machine restarts</li>
+        </ul>
+        <p>After a restart of the Mac, the layout comes back with fresh shells in the same folders. Claude Code returns to its conversation.</p>
       </div>
     </div>
   </section>
 
-  <section id="panes">
-    <div class="wrap chapter">
-      <div class="copy">
-        <h2>Made of glass, and only where it helps.</h2>
-        <p>Controls float on Apple's Liquid Glass; your text never does. Tabs sit on top as bubbles or down the side in one pane of glass, and colour is kept for groups and for things that need you.</p>
-        <p><kbd>⌘K</kbd> finds commands, sessions, SSH hosts, recent files, and shell and clipboard history in one field.</p>
-        <ul class="facts">
-          <li><b>Three layouts:</b> tabs on top, tabs in a sidebar that can hide itself, or your agents.</li>
-          <li><b>Before macOS 26,</b> and with Reduce Transparency on, the glass becomes a plain material.</li>
-        </ul>
-      </div>
-      <div class="shots">
-        <button class="shot" type="button" data-full="assets/screens/sidebar.png" aria-label="Enlarge: Tabs and a tab group in the glass sidebar"><img src="assets/screens/sidebar.png" alt="Tabs and a tab group in the glass sidebar" width="1800" height="1146" loading="lazy" decoding="async" /></button>
-        <button class="shot" type="button" data-full="assets/screens/palette.png" aria-label="Enlarge: The command palette over two panes"><img src="assets/screens/palette.png" alt="The command palette over two panes" width="1800" height="1146" loading="lazy" decoding="async" /></button>
+  <section class="tour" id="window" aria-labelledby="tour-title">
+    <div class="wide">
+      <h2 id="tour-title">The window</h2>
+      <div class="picks" role="tablist" aria-label="Parts of the window">
+        <button role="tab" id="t-panes" aria-controls="film" aria-selected="true" data-film="panes">Tabs and splits</button>
+        <button role="tab" id="t-palette" aria-controls="film" aria-selected="false" tabindex="-1" data-film="palette">Command palette</button>
+        <button role="tab" id="t-agent" aria-controls="film" aria-selected="false" tabindex="-1" data-film="agent">Agents</button>
+        <button role="tab" id="t-overview" aria-controls="film" aria-selected="false" tabindex="-1" data-film="overview">All tabs</button>
+        <button role="tab" id="t-remote" aria-controls="film" aria-selected="false" tabindex="-1" data-film="remote">Another machine</button>
       </div>
     </div>
+    <div class="film" id="film" role="tabpanel" aria-labelledby="t-panes">
+      <video id="video" muted loop playsinline preload="none" width="1440" height="900" poster="assets/film/panes.jpg" src="assets/film/panes.mp4"></video>
+      <button id="pause" class="glass" type="button">Pause</button>
+    </div>
+    <p class="caption" id="caption" aria-live="polite">Tabs sit along the top or in a sidebar. A window is a session with a name, and reopens with its tabs and splits.</p>
   </section>
 
-  <section id="cx">
-    <div class="wrap chapter">
-      <div class="copy">
-        <h2>Drive it from the command line.</h2>
-        <p><code>cx</code> runs a command in any pane and hands back its output and exit status. It opens splits, tabs and sessions, types, and waits for text to appear.</p>
-        <p>It never takes the keyboard from the pane you are typing in, and every command takes <code>--json</code>.</p>
-        <ul class="facts">
-          <li><b>For agents too.</b> One switch in Settings teaches Claude Code and Codex to use it.</li>
-          <li><b>No window needed.</b> <code>cx new</code> starts a session you can open later, or never.</li>
-        </ul>
-      </div>
-      <div class="shots">
-        <pre class="code">cx new build --cwd ~/app -- make   <i># a session with no window</i>
-P=$(cx split --down)               <i># split this pane</i>
-cx run $P 'npm test'               <i># output, then its status</i>
+  <section class="cx wide" id="cx" aria-labelledby="cx-title">
+    <div>
+      <h2 id="cx-title">Every pane, from the command line</h2>
+      <p><code>cx</code> opens panes, types into them, waits for text to appear, and hands back a command’s output with its exit status. It never takes the keyboard from the pane you are typing in.</p>
+      <p>Your coding agents can use it too. One switch in Settings teaches them, and <code>cx mcp</code> offers the same to apps that speak the Model Context Protocol.</p>
+    </div>
+    <pre class="code" tabindex="0" aria-label="Examples of cx"><code><span># a session with no window</span>
+cx new build --cwd ~/app -- make
+
+<span># split this pane, run the tests there</span>
+P=$(cx split --down)
+cx run $P 'npm test'
+
+<span># start a server and wait until it is up</span>
 cx send $P 'npm run dev' --enter
 cx wait $P --text 'ready in' --timeout 60
-cx open build                      <i># show it in the app</i></pre>
-      </div>
-    </div>
+
+<span># now show the first one</span>
+cx open build</code></pre>
   </section>
 
-  <section id="agents">
-    <div class="wrap chapter">
+  <section class="machines" id="machines" aria-labelledby="machines-title">
+    <div class="wide">
+      <h2 id="machines-title">The same shells, from your other machines</h2>
+      <div class="two">
+        <p><strong>Tailscale is built in.</strong> Sign in once and your machines find each other. There is no other app to install and no VPN to set up, and a machine stays closed until you open it to your devices.</p>
+        <p><strong>Or use SSH,</strong> with the config and keys you already have. One command puts the server on a Linux host, and the panes reconnect by themselves when the network drops.</p>
+      </div>
+    </div>
+    <div class="devices">
+      <img class="pad" src="assets/devices/ipad-home.jpg" width="1500" height="1013" loading="lazy" alt="Conterm X on iPad: a list of sessions, one of them waiting for an answer">
+      <img class="phone" src="assets/devices/iphone-terminal.jpg" width="560" height="1197" loading="lazy" alt="Conterm X on iPhone: an agent asks whether to make a change">
+    </div>
+    <p class="caption">The iPhone and iPad app opens the sessions on your Mac or server. It is a <a href="https://github.com/mahdiarfrm/conterm-x-ios">project of its own</a>.</p>
+  </section>
+
+  <section class="build wide" id="build" aria-labelledby="build-title">
+    <h2 id="build-title">Build it</h2>
+    <div class="steps">
+      <p>There is no release to download yet. You need a Mac with Apple silicon, macOS 14 or later, and Xcode or its Command Line Tools. The first build also fetches the compilers it needs, into the project folder.</p>
       <div class="copy">
-        <h2>Every agent, and which one is waiting on you.</h2>
-        <p>Claude Code, Codex and opencode each show on their pane: ready, thinking, or needs you. The agents layout lists all of them, blocked ones first. Reply, accept or interrupt from the card.</p>
-        <p>The server knows what they are doing, so an agent in a session with no window can still tell you it needs you.</p>
-        <ul class="facts">
-          <li><b><kbd>⌘⇧A</kbd></b> opens the list from any layout.</li>
-          <li><b>Hooks are added beside your own</b> in each agent's settings, and removed when you turn them off.</li>
-        </ul>
-      </div>
-      <div class="shots">
-        <button class="shot" type="button" data-full="assets/screens/agents.png" aria-label="Enlarge: The agents layout: Codex needs an answer, Claude is working"><img src="assets/screens/agents.png" alt="The agents layout: Codex needs an answer, Claude is working" width="1800" height="1146" loading="lazy" decoding="async" /></button>
+        <pre class="code" tabindex="0" aria-label="Commands to build Conterm X"><code id="commands">git clone https://github.com/mahdiarfrm/conterm-x.git
+cd conterm-x
+bash scripts/build.sh</code></pre>
+        <button class="button quiet" id="copy" type="button">Copy commands</button>
       </div>
     </div>
   </section>
-
-  <section id="hosts">
-    <div class="wrap chapter">
-      <div class="copy">
-        <h2>The same, on another machine.</h2>
-        <p>A window's shells can run on any Mac or Linux machine you reach over SSH. Lose the network or close the lid and they keep going there; the panes reconnect by themselves.</p>
-        <p>It uses your own <code>ssh</code>, config and keys. Nothing listens on the network.</p>
-        <ul class="facts">
-          <li><b>New Session on Host…</b> in <kbd>⌘K</kbd> opens a window there.</li>
-          <li><b>Linux needs one command.</b> <code>install</code> copies the server over, for x86-64 or ARM.</li>
-        </ul>
-      </div>
-      <div class="shots">
-        <pre class="code">cx -S myhost install               <i># once per Linux host</i>
-P=$(cx -S myhost new build)        <i># a session on the host</i>
-cx -S myhost run $P 'uname -a'
-cx -S myhost attach $P             <i># reconnects by itself</i></pre>
-      </div>
-    </div>
-  </section>
-
-  <section id="keys">
-    <div class="wrap">
-      <div class="keys-head">
-        <h2>The whole app from the keyboard.</h2>
-        <p>Everything below works from first launch. <kbd>⌘K</kbd> covers the rest.</p>
-      </div>
-      <div class="keys-stage">
-        <div class="keysheet">
-          <div class="col glass">
-            <h3>Tabs and panes</h3>
-            <div class="keyrow"><span>New tab</span><span class="k"><kbd>⌘</kbd><kbd>T</kbd></span></div>
-            <div class="keyrow"><span>New window</span><span class="k"><kbd>⌘</kbd><kbd>N</kbd></span></div>
-            <div class="keyrow"><span>Close pane or tab</span><span class="k"><kbd>⌘</kbd><kbd>W</kbd></span></div>
-            <div class="keyrow"><span>Split right</span><span class="k"><kbd>⌘</kbd><kbd>D</kbd></span></div>
-            <div class="keyrow"><span>Split down</span><span class="k"><kbd>⌘</kbd><kbd>⇧</kbd><kbd>D</kbd></span></div>
-            <div class="keyrow"><span>Go to tab</span><span class="k"><kbd>⌘</kbd><kbd>1–9</kbd></span></div>
-            <div class="keyrow"><span>Focus pane</span><span class="k"><kbd>⌥</kbd><kbd>1–9</kbd></span></div>
-          </div>
-          <div class="col glass">
-            <h3>Find and jump</h3>
-            <div class="keyrow"><span>Command palette</span><span class="k"><kbd>⌘</kbd><kbd>K</kbd></span></div>
-            <div class="keyrow"><span>Find</span><span class="k"><kbd>⌘</kbd><kbd>F</kbd></span></div>
-            <div class="keyrow"><span>Next match</span><span class="k"><kbd>⌘</kbd><kbd>G</kbd></span></div>
-            <div class="keyrow"><span>Previous match</span><span class="k"><kbd>⌘</kbd><kbd>⇧</kbd><kbd>G</kbd></span></div>
-            <div class="keyrow"><span>Previous prompt</span><span class="k"><kbd>⌘</kbd><kbd>↑</kbd></span></div>
-            <div class="keyrow"><span>Next prompt</span><span class="k"><kbd>⌘</kbd><kbd>↓</kbd></span></div>
-          </div>
-          <div class="col glass">
-            <h3>Agents and the rest</h3>
-            <div class="keyrow"><span>Agents</span><span class="k"><kbd>⌘</kbd><kbd>⇧</kbd><kbd>A</kbd></span></div>
-            <div class="keyrow"><span>Settings</span><span class="k"><kbd>⌘</kbd><kbd>,</kbd></span></div>
-          <div class="keyrow"><span>Favorite commands</span><span class="k"><kbd>⌘</kbd><kbd>⇧</kbd><kbd>K</kbd></span></div>
-          <div class="keyrow"><span>Run in all terminals</span><span class="k"><kbd>⌘</kbd><kbd>⇧</kbd><kbd>I</kbd></span></div>
-            <div class="keyrow"><span>Close an overlay</span><span class="k"><kbd>Esc</kbd></span></div>
-          </div>
-        </div>
-      </div>
-    </div>
-  </section>
-
-  <section id="install">
-    <div class="wrap install">
-      <div class="copy">
-        <h2>Build Conterm X.</h2>
-        <p>It is early work and there is no download yet. One script fetches what it needs and makes the app.</p>
-        <ul class="reqs">
-          <li>macOS 14 Sonoma or later</li>
-          <li>Apple Silicon</li>
-          <li>Xcode or its Command Line Tools</li>
-        </ul>
-      </div>
-      <ol class="steps">
-        <li><div><h3>Get the source</h3><pre>git clone https://github.com/mahdiarfrm/conterm-x
-cd conterm-x</pre></div></li>
-        <li><div><h3>Build and open it</h3><p>The first build also compiles Ghostty's terminal library.</p><pre>bash scripts/build.sh
-open ContermX.app</pre></div></li>
-        <li><div><h3>Bring your Ghostty config</h3><p>Conterm X reads <code>~/.config/conterm-x/config</code> in Ghostty's syntax. One line shares your existing settings:</p><pre>config-file = ~/.config/ghostty/config</pre></div></li>
-        <li><div><h3>Keep Conterm if you like</h3><p>The two install side by side, with separate settings and sessions.</p></div></li>
-      </ol>
-    </div>
-  </section>
-
 </main>
 
-<footer>
-  <div class="wrap">
-    <div class="brand">
-      <img src="assets/text-logo.png" alt="Conterm X" width="69" height="22" />
-    </div>
-    <nav aria-label="Footer">
-      <a href="https://github.com/mahdiarfrm/conterm-x">GitHub</a>
-      <a href="https://github.com/mahdiarfrm/conterm-x/issues">Report a bug</a>
-      <a href="https://github.com/mahdiarfrm/conterm-x/blob/main/LICENSE">MIT License</a>
-    </nav>
-    <p>
-      Built on <a href="https://github.com/ghostty-org/ghostty">libghostty</a>, Ghostty's
-      embeddable terminal core. Conterm X is an independent frontend and is not
-      affiliated with, endorsed by, or sponsored by the Ghostty project.
-      Made by <a href="https://github.com/mahdiarfrm">Mahdiyar Faramarzpour</a>.
-    </p>
-  </div>
+<footer class="wide">
+  <p>Open source under the <a href="https://github.com/mahdiarfrm/conterm-x/blob/main/LICENSE">MIT License</a>. Derived from <a href="https://github.com/mahdiarfrm/conterm">Conterm</a>, and draws with <a href="https://ghostty.org">libghostty</a>.</p>
+  <p><a href="https://github.com/mahdiarfrm/conterm-x">Source</a> <a href="https://github.com/mahdiarfrm/conterm-x/issues">Report a problem</a></p>
 </footer>
-
-<dialog class="viewer" id="viewer" aria-label="Screenshots">
-  <div class="v-top">
-    <span class="v-count" aria-live="polite"></span>
-    <p class="v-caption"></p>
-    <button class="v-btn" type="button" data-act="out" aria-label="Zoom out"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M8 11h6M20 20l-4-4"/></svg></button>
-    <button class="v-btn" type="button" data-act="in" aria-label="Zoom in"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M8 11h6M11 8v6M20 20l-4-4"/></svg></button>
-    <button class="v-btn" type="button" data-act="close" aria-label="Close"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
-  </div>
-  <div class="v-stage">
-    <button class="v-btn v-side v-prev" type="button" data-act="prev" aria-label="Previous screenshot"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button>
-    <img alt="" draggable="false" />
-    <button class="v-btn v-side v-next" type="button" data-act="next" aria-label="Next screenshot"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></svg></button>
-  </div>
-  <div class="v-strip" role="tablist" aria-label="All screenshots"></div>
-</dialog>
-
-<script>
-(() => {
-'use strict';
-const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
-
-/* ── Terminal scripts ────────────────────────────────────────────
-   Each line is a list of [text, tone]. Tones map to the palette the
-   hero canvas and the stage backgrounds share. Hosts and names are
-   illustrative. */
-const S = {
-  agent: [
-    [['~/code/api-gateway','d'],['  main','c']],
-    [['› ','a'],['claude','t']],
-    [['⏺ ','t'],['Read','t'],['(routes/auth.go)','d']],
-    [['  ⎿  Read 212 lines','d']],
-    [['⏺ ','t'],['Update','t'],['(middleware/jwt.go)','d']],
-    [['  ⎿  ','d'],['+141','g'],[' ','d'],['−60','r']],
-    [['⏺ ','t'],['Bash','t'],['(go test ./...)','d']],
-    [['  ok   ','g'],['api/routes          0.412s','d']],
-    [['  ok   ','g'],['api/middleware      0.208s','d']],
-    [['  ok   ','g'],['api/store           1.031s','d']],
-    [['⏺ ','t'],['Expired refresh tokens are rejected before','t']],
-    [['  they reach the store. Tests pass.','t']],
-    [['✻ ','v'],['Thinking…','d']],
-    [['⏺ ','t'],['Search','t'],['(pattern: "RefreshToken")','d']],
-    [['  ⎿  Found 9 files','d']],
-    [['⏺ ','t'],['Update','t'],['(store/session.go)','d']],
-    [['  ⎿  ','d'],['+47','g'],[' ','d'],['−12','r']],
-    [['⏺ ','t'],['Bash','t'],['(git commit -m "auth: harden the token path")','d']],
-    [['  ⎿  [main 4e1c2a9] auth: harden the token path','d']],
-    [['⏺ ','a'],['Waiting for your reply','a']],
-    [['',' ']],
-  ],
-  cx: [
-    [['~ $ ','d'],['P=$(cx split --down)','t']],
-    [['~ $ ','d'],["cx run $P 'npm test'",'t']],
-    [['  ✓ ','g'],['auth        12 tests','d']],
-    [['  ✓ ','g'],['routes      21 tests','d']],
-    [['  ✓ ','g'],['store        8 tests','d']],
-    [['~ $ ','d'],["cx send $P 'npm run dev' --enter",'t']],
-    [["~ $ ",'d'],["cx wait $P --text 'ready in'",'t']],
-    [['  ready in ','d'],['412 ms','g']],
-    [['~ $ ','d'],['cx new build -- make','t']],
-    [['~ $ ','d'],['cx open build','t']],
-    [['',' ']],
-  ],
-  remote: [
-    [['~ $ ','d'],['cx -S myhost install','t']],
-    [['~ $ ','d'],['P=$(cx -S myhost new build)','t']],
-    [['~ $ ','d'],["cx -S myhost run $P 'uname -m'",'t']],
-    [['x86_64','d']],
-    [['~ $ ','d'],['cx -S myhost attach $P','t']],
-    [['build@myhost:~/app$ ','g'],['make','t']],
-    [['  CC  ','c'],['src/server.c','d']],
-    [['  CC  ','c'],['src/session.c','d']],
-    [['  LD  ','c'],['server','d']],
-    [['',' ']],
-  ],
-  shell: [
-    [['~ $ ','d'],['brew upgrade','t']],
-    [['==> ','c'],['Upgrading 3 outdated packages','t']],
-    [['go 1.23.1 -> 1.23.2','d']],
-    [['~ $ ','d'],['git log --oneline -4','t']],
-    [['4e1c2a9 ','a'],['auth: harden the token path','d']],
-    [['9b0d3f1 ','a'],['store: expire sessions on logout','d']],
-    [['~ $ ','d'],['ls ~/code','t']],
-    [['api-gateway  infra  site  worker','c']],
-    [['~ $ ','d'],['ssh web-01','t']],
-    [['Last login: Tue Sep 30 08:12 from 192.0.2.14','d']],
-    [['deploy@web-01:~$ ','g'],['uptime','t']],
-    [[' 08:14 up 41 days, load average: 0.64 0.58 0.51','d']],
-  ],
-};
-
-const TONE = { t:'#D9DDE6', d:'#7E8596', g:'#5BD49A', a:'#F5B544', r:'#FF6B6E', c:'#7CC7E8', v:'#C39BF2', ' ':'#000' };
-const CLS  = { t:'t', d:'', g:'g', a:'a', r:'r', c:'c', v:'v', ' ':'' };
-
-/* Stage backgrounds: a static screenful of the pane's script. */
-const esc = s => s.replace(/&/g,'&amp;').replace(/</g,'&lt;');
-document.querySelectorAll('.stage[data-term]').forEach(st => {
-  const src = S[st.dataset.term] || S.shell, out = [];
-  for (let i = 0; i < 40; i++) {
-    out.push(src[i % src.length].map(([t, k]) => CLS[k] ? `<span class="${CLS[k]}">${esc(t)}</span>` : esc(t)).join(''));
-  }
-  const pre = document.createElement('pre');
-  pre.className = 'term'; pre.setAttribute('aria-hidden', 'true');
-  pre.innerHTML = out.join('\n');
-  st.prepend(pre);
-});
-
-/* ── Hero backdrop ──────────────────────────────────────────────
-   A Conterm X window drawn into an offscreen canvas: one tall pane on
-   the left, two stacked on the right, each appending a line of its
-   script on its own clock. The drop samples this canvas as its
-   backdrop, the way the app samples each pane's IOSurface. */
-const hero = document.querySelector('.hero');
-const canvas = document.getElementById('scene');
-const dropEl = document.getElementById('drop');
-const term = document.createElement('canvas');
-const tc = term.getContext('2d');
-
-let W = 0, H = 0, DPR = 1, panes = [], dirty = true;
-const LH = 20, FS = 13, PAD = 16, GAP = 8;
-
-function layout() {
-  const r = hero.getBoundingClientRect();
-  W = Math.round(r.width); H = Math.round(r.height);
-  DPR = Math.min(devicePixelRatio || 1, 2);
-  const budget = matchMedia('(pointer: coarse)').matches ? 2.2e6 : 5.2e6;
-  if (W * H * DPR * DPR > budget) DPR = Math.sqrt(budget / (W * H));
-  term.width = Math.round(W * DPR); term.height = Math.round(H * DPR);
-  const top = 76, m = Math.max(16, Math.min(40, W * 0.03));
-  const iw = W - 2 * m, ih = H - top - m;
-  const old = panes;
-  if (W < 760) {
-    panes = [{ x:m, y:top, w:iw, h:ih, s:S.agent, title:'api-gateway — claude', every:520 }];
-  } else {
-    const lw = Math.round(iw * 0.54), rw = iw - lw - GAP, th = Math.round((ih - GAP) * 0.56);
-    panes = [
-      { x:m, y:top, w:lw, h:ih, s:S.agent, title:'api-gateway — claude', every:520 },
-      { x:m + lw + GAP, y:top, w:rw, h:th, s:S.cx, title:'cx', every:900 },
-      { x:m + lw + GAP, y:top + th + GAP, w:rw, h:ih - th - GAP, s:S.remote, title:'myhost', every:700 },
-    ];
-  }
-  panes.forEach((p, i) => {
-    p.rows = Math.max(1, Math.floor((p.h - 40 - PAD) / LH));
-    const prev = old[i];
-    p.i = prev ? prev.i : Math.floor(Math.random() * p.s.length);
-    p.buf = [];
-    for (let k = 0; k < p.rows; k++) p.buf.push(p.s[(p.i + k) % p.s.length]);
-    p.i = (p.i + p.rows) % p.s.length;
-    p.next = performance.now() + p.every * (1 + i * 0.37);
-  });
-  dirty = true;
-}
-
-function rrect(c, x, y, w, h, r) {
-  c.beginPath(); c.moveTo(x + r, y); c.arcTo(x + w, y, x + w, y + h, r); c.arcTo(x + w, y + h, x, y + h, r);
-  c.arcTo(x, y + h, x, y, r); c.arcTo(x, y, x + w, y, r); c.closePath();
-}
-
-function drawTerm() {
-  tc.setTransform(DPR, 0, 0, DPR, 0, 0);
-  tc.fillStyle = '#080A0E'; tc.fillRect(0, 0, W, H);
-  tc.textBaseline = 'alphabetic';
-  panes.forEach((p, idx) => {
-    tc.save();
-    rrect(tc, p.x, p.y, p.w, p.h, 12); tc.fillStyle = '#0E1219'; tc.fill();
-    tc.strokeStyle = idx === 0 ? 'rgba(124,199,232,.35)' : 'rgba(255,255,255,.06)'; tc.lineWidth = 1; tc.stroke();
-    tc.clip();
-    tc.font = `500 12px "Geist", system-ui, sans-serif`; tc.fillStyle = '#6A7182';
-    tc.fillText(p.title, p.x + PAD, p.y + 22);
-    tc.fillStyle = 'rgba(255,255,255,.05)'; tc.fillRect(p.x, p.y + 34, p.w, 1);
-    tc.font = `400 ${FS}px "Geist Mono", ui-monospace, Menlo, monospace`;
-    p.buf.forEach((line, row) => {
-      let x = p.x + PAD; const y = p.y + 40 + PAD + row * LH;
-      line.forEach(([t, k]) => { tc.fillStyle = TONE[k]; tc.fillText(t, x, y); x += tc.measureText(t).width; });
-    });
-    tc.restore();
-  });
-}
-
-let scrolling = 0;
-addEventListener('scroll', () => { scrolling = performance.now(); }, { passive:true });
-function tick(now) {
-  if (reduce) return;
-  // While the page scrolls the backdrop holds still: a texture upload per
-  // line competes with scrolling for the GPU, most of all on a phone.
-  if (now - scrolling < 180) {
-    panes.forEach(p => { if (now >= p.next) p.next = now + 200; });
-    return;
-  }
-  panes.forEach(p => {
-    if (now >= p.next) {
-      p.buf.shift(); p.buf.push(p.s[p.i]); p.i = (p.i + 1) % p.s.length;
-      p.next = now + p.every * (0.7 + Math.random() * 0.6);
-      dirty = true;
-    }
-  });
-}
-
-/* ── Liquid Drop ─────────────────────────────────────────────────
-   A WebGL port of the app's drop shader (UI/Effects/LiquidDropShader
-   .swift): a rounded body whose bevel bends the backdrop inward with
-   five-wavelength dispersion, a frosted and tinted flat, a key light
-   on the top-leading rim, a pointer-driven sheen and a cast shadow.
-   The page draws the backdrop outside the body too, dimmed, so one
-   pass covers the whole hero. */
-const VS = `#version 300 es
-in vec2 a; void main(){ gl_Position = vec4(a, 0.0, 1.0); }`;
-const FS_SRC = `#version 300 es
-precision highp float;
-uniform sampler2D uTex;
-uniform vec4 uView;    // css w, css h, canvas scale, backdrop px per css px
-uniform vec4 uBody;    // center x, center y, half w, half h
-uniform vec4 uShape;   // corner, ripple amp, ripple phase, presence
-uniform vec4 uSat[3];  // satellite droplets: x, y, radius
-uniform vec4 uTint;    // rgb, interior strength
-uniform vec4 uPointer; // x, y, active
-uniform float uDim;    // backdrop brightness outside the body
-out vec4 o;
-
-float sdRoundBox(vec2 p, vec2 b, float r){ vec2 q = abs(p) - b + r; return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r; }
-float smin(float a, float b, float k){ float h = max(k - abs(a - b), 0.0) / k; return min(a, b) - h * h * k * 0.25; }
-float field(vec2 p, float radius){
-  vec2 hs = max(uBody.zw, vec2(1.0));
-  vec2 q = p - uBody.xy;
-  float d = sdRoundBox(q, hs, min(radius, min(hs.x, hs.y)));
-  if (uShape.y > 0.01) {
-    float ang = atan(q.y / hs.y, q.x / hs.x);
-    d += uShape.y * (0.62 * sin(ang * 3.0 + uShape.z) + 0.38 * sin(ang * 5.0 - uShape.z * 1.31));
-  }
-  for (int i = 0; i < 3; i++) if (uSat[i].z > 0.5) d = smin(d, length(p - uSat[i].xy) - uSat[i].z, 34.0);
-  return d;
-}
-float ign(vec2 px){ return fract(52.9829189 * fract(dot(px, vec2(0.06711056, 0.00583715)))); }
-vec3 bd(vec2 p, float lod){ return textureLod(uTex, clamp(p / uView.xy, 0.0, 1.0), lod).rgb; }
-vec3 frost(vec2 p, float radius, float rot, int taps){
-  float lod = clamp(log2(max(radius * uView.w, 1.0) / 2.5), 0.0, 6.0);
-  if (radius < 0.75) return bd(p, lod);
-  vec3 s = vec3(0.0);
-  for (int i = 0; i < 12; i++) {
-    if (i >= taps) break;
-    float a = rot + float(i) * 2.39996323;
-    float rr = radius * sqrt((float(i) + 0.5) / float(taps));
-    s += bd(p + vec2(cos(a), sin(a)) * rr, lod);
-  }
-  return s / float(taps);
-}
-
-void main(){
-  vec2 p = vec2(gl_FragCoord.x, uView.y * uView.z - gl_FragCoord.y) / uView.z;
-  vec2 uv = p / uView.xy;
-  float vig = 1.0 - 0.45 * pow(length((uv - vec2(0.5, 0.45)) * vec2(1.1, 1.3)), 2.0);
-  vec3 outside = bd(p, 0.0) * uDim * vig;
-
-  float presence = uShape.w, corner = uShape.x;
-  float d = field(p, corner);
-  if (d > 72.0 || presence <= 0.001) { o = vec4(outside, 1.0); return; }
-
-  float aa = 0.75 / uView.z;
-  float inside = 1.0 - smoothstep(-aa, aa, d);
-  float shadow = 0.0;
-  if (inside < 0.999) {
-    float ds = field(p - vec2(0.0, 16.0), corner);
-    shadow = 0.5 * pow(clamp(1.0 - ds / 58.0, 0.0, 1.0), 2.4);
-  }
-  outside *= 1.0 - shadow * presence;
-  if (inside <= 0.0) { o = vec4(outside, 1.0); return; }
-
-  vec2 hs = uBody.zw;
-  float bevelCap = 34.0;
-  float bevel = clamp(min(hs.x, hs.y) * 0.85, 6.0, bevelCap);
-  float optic = max(corner, bevel + 4.0);
-  float depth = max(-field(p, optic), 0.0);
-  float t = clamp(depth / bevel, 0.0, 1.0);
-  float lens = pow(1.0 - t, 1.6);
-  float fadeBand = min(max(bevel * 2.6, 46.0), max(min(hs.x, hs.y) * 0.95, bevel));
-  float f = clamp(depth / fadeBand, 0.0, 1.0);
-  f = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
-
-  bool rim = t < 0.999;
-  vec2 g = vec2(0.0, -1.0);
-  if (rim) {
-    g = vec2(field(p + vec2(1, 0), optic) - field(p - vec2(1, 0), optic),
-             field(p + vec2(0, 1), optic) - field(p - vec2(0, 1), optic));
-    g /= max(length(g), 1e-4);
-  }
-  float noise = ign(gl_FragCoord.xy);
-  float rot = noise * 6.2831853;
-  float dispersion = 1.0;
-
-  vec3 col;
-  float bend = 46.0 * lens;
-  float radius = mix(3.0, 22.0, f);
-  if (rim && lens > 0.002) {
-    vec3 acc = vec3(0.0);
-    for (int i = 0; i < 5; i++) {
-      float w = float(i) / 4.0;
-      vec3 weight = clamp(1.0 - abs(w - vec3(0.0, 0.5, 1.0)) * 2.0, 0.0, 1.0);
-      vec2 sp = p - g * bend * mix(1.0 - 0.09 * dispersion, 1.0 + 0.11 * dispersion, w);
-      acc += frost(sp, radius, rot + float(i) * 1.2566, 5) * weight;
-    }
-    col = acc / vec3(1.5, 2.0, 1.5);
-  } else {
-    col = frost(p, radius, rot, 12);
-  }
-  float luma = dot(col, vec3(0.2126, 0.7152, 0.0722));
-  col = mix(vec3(luma), col, 1.1);
-
-  float veil = mix(0.07, uTint.w, f);
-  col = mix(col, uTint.rgb, veil);
-  col += 0.035 * (1.0 - smoothstep(0.0, 260.0, p.y - (uBody.y - hs.y)));
-
-  if (rim) {
-    vec2 q = p - uBody.xy;
-    float phase = t * 1.2 + atan(q.y, q.x) / 3.14159265;
-    if (uPointer.z > 0.5) {
-      vec2 tp = uPointer.xy - p;
-      phase += 0.22 * dot(g, tp / max(length(tp), 1.0));
-    }
-    vec3 film = 0.5 + 0.5 * cos(6.2831853 * (phase + vec3(0.0, 0.333, 0.667)));
-    col += film * pow(1.0 - t, 2.2) * dispersion * 0.15;
-
-    vec2 L = normalize(vec2(-0.55, -0.83));
-    float band = smoothstep(0.0, 0.10, t) * (1.0 - smoothstep(0.10, 0.60, t));
-    col += band * (pow(clamp(dot(g, L), 0.0, 1.0), 2.2) * 0.16 + pow(clamp(dot(g, -L), 0.0, 1.0), 3.0) * 0.06);
-    float hair = 1.0 - smoothstep(0.0, 1.1, abs(-d - 0.9));
-    col += hair * 0.05 * clamp(dot(g, L) * 0.5 + 0.5, 0.0, 1.0);
-  }
-  if (uPointer.z > 0.5) {
-    float pd = length(p - uPointer.xy);
-    col += 0.055 * exp(-pd * pd / (170.0 * 170.0));
-  }
-  col += (noise - 0.5) * 0.02;
-  col = clamp(col, 0.0, 1.0);
-  o = vec4(mix(outside, col, inside * presence), 1.0);
-}`;
-
-let gl = null, prog, U = {}, texObj;
-function initGL() {
-  gl = canvas.getContext('webgl2', { antialias:false, alpha:false, premultipliedAlpha:false, powerPreference:'low-power' });
-  if (!gl) return false;
-  const sh = (type, src) => {
-    const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s);
-    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) { console.warn(gl.getShaderInfoLog(s)); return null; }
-    return s;
-  };
-  const vs = sh(gl.VERTEX_SHADER, VS), fs = sh(gl.FRAGMENT_SHADER, FS_SRC);
-  if (!vs || !fs) return false;
-  prog = gl.createProgram(); gl.attachShader(prog, vs); gl.attachShader(prog, fs); gl.linkProgram(prog);
-  if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) { console.warn(gl.getProgramInfoLog(prog)); return false; }
-  gl.useProgram(prog);
-  const buf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, buf);
-  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1,-1, 3,-1, -1,3]), gl.STATIC_DRAW);
-  const loc = gl.getAttribLocation(prog, 'a'); gl.enableVertexAttribArray(loc);
-  gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
-  ['uTex','uView','uBody','uShape','uSat','uTint','uPointer','uDim'].forEach(n => U[n] = gl.getUniformLocation(prog, n));
-  texObj = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, texObj);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-  gl.uniform1i(U.uTex, 0);
-  return true;
-}
-
-/* Arrival: the body springs from a smaller, rippling blob while
-   three droplets are drawn into it and merge. One-shot; at rest the
-   drop only redraws when the backdrop or the pointer changes. */
-const spring = (x, v, target, k, c, dt) => { const a = -k * (x - target) - c * v; v += a * dt; return [x + v * dt, v]; };
-let grow = reduce ? 1 : 0.82, growV = 0, presence = reduce ? 1 : 0, t0 = 0, arriving = !reduce;
-let pointer = { x:0, y:0, on:0 }, pointerMoved = false, visible = true;
-let body = { cx:0, cy:0, hw:0, hh:0 };
-
-function measure() {
-  const hr = hero.getBoundingClientRect(), dr = dropEl.getBoundingClientRect();
-  body = { cx:dr.left - hr.left + dr.width / 2, cy:dr.top - hr.top + dr.height / 2, hw:dr.width / 2, hh:dr.height / 2 };
-}
-
-function resize() {
-  layout(); measure();
-  if (gl) {
-    canvas.width = Math.round(W * DPR); canvas.height = Math.round(H * DPR);
-    gl.viewport(0, 0, canvas.width, canvas.height);
-  } else {
-    canvas.width = Math.round(W * DPR); canvas.height = Math.round(H * DPR);
-  }
-  dirty = true; kick();
-}
-
-function render(now) {
-  if (dirty) {
-    drawTerm();
-    if (gl) {
-      gl.bindTexture(gl.TEXTURE_2D, texObj);
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, term);
-      gl.generateMipmap(gl.TEXTURE_2D);
-    }
-  }
-  if (!gl) {
-    const c = canvas.getContext('2d');
-    c.globalAlpha = 1; c.drawImage(term, 0, 0);
-    c.fillStyle = 'rgba(8,10,14,.45)'; c.fillRect(0, 0, canvas.width, canvas.height);
-    dirty = false; return;
-  }
-  const el = (now - t0) / 1000;
-  let sats = [0,0,0,0, 0,0,0,0, 0,0,0,0], amp = 0, phase = 0;
-  if (arriving) {
-    presence = Math.min(1, el / 0.35);
-    [grow, growV] = spring(grow, growV, 1, 90, 11, 1 / 60);
-    amp = 9 * Math.exp(-el * 2.6); phase = el * 5.5;
-    const m = Math.max(0, 1 - el / 1.1), e = 1 - m * m;
-    const pts = [[1.05, -0.55, 26], [-0.2, 1.12, 20], [0.85, 0.9, 16]];
-    pts.forEach(([ax, ay, r], i) => {
-      const x = body.cx + body.hw * ax * (1.22 - 0.22 * e), y = body.cy + body.hh * ay * (1.25 - 0.25 * e);
-      const rad = r * (1 - e * 0.95);
-      sats[i * 4] = x; sats[i * 4 + 1] = y; sats[i * 4 + 2] = rad > 0.6 ? rad : 0;
-    });
-    if (el > 0.9 && !dropEl.classList.contains('settled')) dropEl.classList.add('settled');
-    if (el > 1.8) { arriving = false; grow = 1; presence = 1; }
-  }
-  gl.uniform4f(U.uView, W, H, DPR, DPR);
-  gl.uniform4f(U.uBody, body.cx, body.cy, body.hw * grow, body.hh * grow);
-  gl.uniform4f(U.uShape, 34, amp, phase, presence);
-  gl.uniform4fv(U.uSat, new Float32Array(sats));
-  gl.uniform4f(U.uTint, 0.045, 0.055, 0.075, 0.74);
-  gl.uniform4f(U.uPointer, pointer.x, pointer.y, pointer.on, 1);
-  gl.uniform1f(U.uDim, 0.46);
-  gl.drawArrays(gl.TRIANGLES, 0, 3);
-  dirty = false; pointerMoved = false;
-}
-
-let raf = 0;
-function frame(now) {
-  raf = 0;
-  if (!visible) return;
-  tick(now);
-  if (dirty || arriving || pointerMoved) render(now);
-  const nextLine = reduce ? Infinity : Math.min(...panes.map(p => p.next));
-  if (arriving || pointerMoved) kick();
-  else if (nextLine !== Infinity) setTimeout(kick, Math.max(0, nextLine - performance.now()));
-}
-function kick() { if (!raf) raf = requestAnimationFrame(frame); }
-
-function start() {
-  const ok = !new URLSearchParams(location.search).has('nogl') && initGL();
-  if (ok) document.documentElement.classList.add('gl');
-  else { gl = null; dropEl.classList.add('settled'); }
-  resize();
-  t0 = performance.now();
-  // The content never waits on frames: a throttled or stalled loop
-  // still reveals it.
-  setTimeout(() => dropEl.classList.add('settled'), reduce ? 0 : 1100);
-  kick();
-  new ResizeObserver(() => resize()).observe(hero);
-  new IntersectionObserver(es => { visible = es[0].isIntersecting; if (visible) { dirty = true; kick(); } }).observe(hero);
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) { dirty = true; kick(); } });
-  if (gl && !reduce) {
-    hero.addEventListener('pointermove', e => {
-      const r = hero.getBoundingClientRect();
-      pointer = { x:e.clientX - r.left, y:e.clientY - r.top, on:1 }; pointerMoved = true; kick();
-    }, { passive:true });
-    hero.addEventListener('pointerleave', () => { pointer.on = 0; pointerMoved = true; kick(); });
-  }
-}
-(document.fonts && document.fonts.ready ? document.fonts.ready : Promise.resolve()).then(start);
-
-/* ── Screenshot viewer ─────────────────────────────────────────── */
-const shots = [...document.querySelectorAll('.shot')];
-const viewer = document.getElementById('viewer');
-const vStage = viewer.querySelector('.v-stage');
-const vImg = vStage.querySelector('img');
-const vCount = viewer.querySelector('.v-count');
-const vCaption = viewer.querySelector('.v-caption');
-const vStrip = viewer.querySelector('.v-strip');
-let at = 0, zoom = 1, panX = 0, panY = 0;
-
-shots.forEach((b, i) => {
-  const t = document.createElement('button');
-  t.className = 'v-thumb'; t.type = 'button'; t.setAttribute('role', 'tab');
-  t.setAttribute('aria-label', b.querySelector('img').alt);
-  t.innerHTML = `<img src="${b.dataset.full}" alt="" loading="lazy" />`;
-  t.addEventListener('click', () => show(i));
-  vStrip.append(t);
-  b.addEventListener('click', () => { show(i, true); viewer.showModal(); });
-});
-
-function apply(settle) {
-  vImg.classList.toggle('settle', !!settle);
-  vImg.style.transform = `translate(${panX}px, ${panY}px) scale(${zoom})`;
-  vStage.classList.toggle('zoomed', zoom > 1);
-  viewer.querySelector('[data-act="out"]').disabled = zoom <= 1;
-  viewer.querySelector('[data-act="in"]').disabled = zoom >= 4;
-}
-/* Zoom about a point given relative to the image's untransformed box,
-   so that point stays under the pointer. */
-function zoomTo(next, px, py) {
-  next = Math.min(4, Math.max(1, next));
-  if (px === undefined) { px = vImg.offsetWidth / 2; py = vImg.offsetHeight / 2; }
-  const k = next / zoom;
-  panX = px - (px - panX) * k; panY = py - (py - panY) * k;
-  zoom = next;
-  if (zoom === 1) { panX = 0; panY = 0; }
-  clamp(); apply(true);
-}
-function clamp() {
-  const w = vImg.offsetWidth, h = vImg.offsetHeight;
-  panX = Math.min(0, Math.max(w - w * zoom, panX));
-  panY = Math.min(0, Math.max(h - h * zoom, panY));
-}
-function show(i, instant) {
-  at = (i + shots.length) % shots.length;
-  const b = shots[at], alt = b.querySelector('img').alt;
-  zoom = 1; panX = 0; panY = 0; apply();
-  const swap = () => { vImg.src = b.dataset.full; vImg.alt = alt; vImg.classList.remove('fading'); };
-  if (instant) swap(); else { vImg.classList.add('fading'); setTimeout(swap, 140); }
-  vCount.textContent = `${at + 1} / ${shots.length}`;
-  vCaption.textContent = alt;
-  [...vStrip.children].forEach((t, j) => t.setAttribute('aria-current', j === at));
-  vStrip.children[at].scrollIntoView({ block:'nearest', inline:'center', behavior: instant ? 'auto' : 'smooth' });
-  [at - 1, at + 1].forEach(j => { const n = shots[(j + shots.length) % shots.length]; new Image().src = n.dataset.full; });
-}
-viewer.addEventListener('click', e => {
-  const act = e.target.closest('[data-act]')?.dataset.act;
-  if (act === 'prev') show(at - 1);
-  else if (act === 'next') show(at + 1);
-  else if (act === 'in') zoomTo(zoom * 1.6);
-  else if (act === 'out') zoomTo(zoom / 1.6);
-  else if (act === 'close') viewer.close();
-  else if (e.target === vStage && zoom === 1 && !dragged && downOnBackdrop) viewer.close();
-});
-viewer.addEventListener('keydown', e => {
-  if (e.key === 'ArrowRight') show(at + 1);
-  else if (e.key === 'ArrowLeft') show(at - 1);
-  else if (e.key === '+' || e.key === '=') zoomTo(zoom * 1.6);
-  else if (e.key === '-') zoomTo(zoom / 1.6);
-  else if (e.key === '0') zoomTo(1);
-  else return;
-  e.preventDefault();
-});
-const boxPoint = (x, y) => {
-  const r = vImg.getBoundingClientRect();
-  return [x - r.left + panX, y - r.top + panY];
-};
-vStage.addEventListener('dblclick', e => {
-  if (e.target.closest('.v-btn')) return;
-  if (zoom > 1) zoomTo(1); else zoomTo(2.5, ...boxPoint(e.clientX, e.clientY));
-});
-vStage.addEventListener('wheel', e => {
-  e.preventDefault();
-  zoomTo(zoom * Math.exp(-e.deltaY * 0.0025), ...boxPoint(e.clientX, e.clientY));
-}, { passive:false });
-
-/* Pointers: one drags (a pan when zoomed, a swipe when not), two pinch. */
-const pts = new Map();
-let gesture = null, dragged = false, downOnBackdrop = false;
-vStage.addEventListener('pointerdown', e => {
-  if (e.target.closest('.v-btn')) return;
-  downOnBackdrop = e.target === vStage;
-  vStage.setPointerCapture(e.pointerId);
-  pts.set(e.pointerId, [e.clientX, e.clientY]);
-  const [a, b] = [...pts.values()];
-  gesture = { x:e.clientX, y:e.clientY, panX, panY, zoom,
-            dist: b ? Math.hypot(a[0] - b[0], a[1] - b[1]) : 0, moved:false };
-});
-vStage.addEventListener('pointermove', e => {
-  if (!pts.has(e.pointerId) || !gesture) return;
-  pts.set(e.pointerId, [e.clientX, e.clientY]);
-  const vals = [...pts.values()];
-  if (vals.length === 2 && gesture.dist) {
-    const [a, b] = vals;
-    const [cx, cy] = boxPoint((a[0] + b[0]) / 2, (a[1] + b[1]) / 2);
-    const next = Math.min(4, Math.max(1, gesture.zoom * Math.hypot(a[0] - b[0], a[1] - b[1]) / gesture.dist));
-    const k = next / zoom;
-    panX = cx - (cx - panX) * k; panY = cy - (cy - panY) * k; zoom = next;
-    clamp(); apply(); gesture.moved = true; return;
-  }
-  const dx = e.clientX - gesture.x, dy = e.clientY - gesture.y;
-  if (Math.abs(dx) + Math.abs(dy) > 6) gesture.moved = true;
-  if (zoom > 1) {
-    vStage.classList.add('dragging');
-    panX = gesture.panX + dx; panY = gesture.panY + dy; clamp(); apply();
-  } else {
-    vImg.style.transform = `translateX(${dx}px)`;
-  }
-});
-const release = e => {
-  if (!pts.has(e.pointerId)) return;
-  pts.delete(e.pointerId);
-  vStage.classList.remove('dragging');
-  if (pts.size || !gesture) return;
-  dragged = gesture.moved;
-  setTimeout(() => { dragged = false; }, 0);
-  const dx = e.clientX - gesture.x;
-  if (zoom === 1) {
-    if (Math.abs(dx) > 60) show(at + (dx < 0 ? 1 : -1)); else apply(true);
-  }
-  gesture = null;
-};
-vStage.addEventListener('pointerup', release);
-vStage.addEventListener('pointercancel', release);
-
-/* ── Docking logo ────────────────────────────────────────────────
-   The logo rides up with the hero and shrinks as it goes, reaching
-   the nav's slot at the scroll where the hero slot would pass under
-   it. Driven by scroll position, so it tracks the hand both ways. */
-const fly = document.getElementById('flybrand');
-const heroSlot = document.getElementById('heroSlot');
-const navEl = document.querySelector('.nav');
-const navSlot = navEl.querySelector('.brand-slot');
-let from, to, span = 1, queued = false;
-
-const timeline = CSS.supports('animation-timeline: scroll()');
-function placeBrand() {
-  queued = false;
-  const p = Math.min(1, Math.max(0, scrollY / span));
-  const floating = p < 0.92;
-  if (navEl.classList.contains('float') !== floating) navEl.classList.toggle('float', floating);
-  if (timeline) return;
-  const top = Math.max(to.y, from.y - scrollY);
-  const left = from.x + (to.x - from.x) * p;
-  const scale = (from.h + (to.h - from.h) * p) / from.h;
-  fly.style.transform = `translate3d(${left}px, ${top}px, 0) scale(${scale})`;
-}
-function measureBrand() {
-  const hs = heroSlot.getBoundingClientRect(), ns = navSlot.getBoundingClientRect();
-  from = { x:hs.left, y:hs.top + scrollY, h:hs.height };
-  to = { x:ns.left, y:ns.top, h:ns.height };
-  span = Math.max(1, from.y - to.y);
-  const vars = { '--x0':`${from.x}px`, '--y0':`${from.y}px`, '--x1':`${to.x}px`, '--y1':`${to.y}px`,
-                 '--s1':`${to.h / from.h}`, '--span':`${span}px` };
-  for (const k in vars) fly.style.setProperty(k, vars[k]);
-  placeBrand();
-  fly.classList.add('ready');
-}
-addEventListener('scroll', () => { if (!queued) { queued = true; requestAnimationFrame(placeBrand); } }, { passive:true });
-addEventListener('resize', measureBrand);
-measureBrand();
-})();
-</script>
+</div>
 </body>
 </html>
