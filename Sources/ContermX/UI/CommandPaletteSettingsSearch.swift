@@ -23,7 +23,7 @@ extension CommandPalette {
         }
 
         if entry.id == .lightGlass, prefs.followSystemAppearance {
-            return row("\(place) · Follows macOS") { SettingsWindow.shared.show(at: entry) }
+            return row("\(place) · Follows macOS") { SettingsModel.shared.show(at: entry) }
         }
         // Three materials, so ↩ moves to the next one.
         if entry.id == .glassMode {
@@ -39,6 +39,6 @@ extension CommandPalette {
                 entry.set(!on, in: prefs)
             }
         }
-        return row(place) { SettingsWindow.shared.show(at: entry) }
+        return row(place) { SettingsModel.shared.show(at: entry) }
     }
 }

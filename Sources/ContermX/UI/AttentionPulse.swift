@@ -8,10 +8,8 @@ import SwiftUI
 /// re-renders its hosting view's graph every frame on macOS, and an agent
 /// can wait for input for hours, in several panes at once. Here each pulse
 /// is a layer animation the render server plays by itself, so the app does
-/// no work per frame. The glow is cast from a fixed shadow path (the
-/// outline's own shape) rather than from the layer's alpha, which would
-/// cost an offscreen pass every frame. Pulses start on a clock-aligned
-/// cycle, so the ones on screen together stay in step.
+/// no work per frame. Pulses start on a clock-aligned cycle, so the ones on
+/// screen together stay in step.
 struct AttentionPulse: NSViewRepresentable {
     struct Layer: Equatable {
         enum Shape: Equatable {
@@ -25,10 +23,6 @@ struct AttentionPulse: NSViewRepresentable {
         var lineWidth: CGFloat = 0
         /// The layer's opacity at the dim and bright ends of the cycle.
         var opacity: ClosedRange<Float>
-        /// Glow opacity and radius at the two ends; nil for no glow. The
-        /// glow is scaled by `opacity` as well.
-        var glowOpacity: ClosedRange<Float>? = nil
-        var glowRadius: ClosedRange<CGFloat>? = nil
     }
 
     var layers: [Layer]
@@ -110,19 +104,12 @@ final class AttentionPulseView: NSView {
             shape.fillColor = nil
             shape.strokeColor = spec.color.cgColor
             shape.lineWidth = spec.lineWidth
-            shape.shadowPath = path.copy(strokingWithWidth: spec.lineWidth, lineCap: .butt,
-                                         lineJoin: .round, miterLimit: 1)
         } else {
             shape.fillColor = spec.color.cgColor
             shape.strokeColor = nil
-            shape.shadowPath = path
-        }
-        shape.shadowColor = spec.color.cgColor
-        shape.shadowOffset = .zero
+            }
         // Model values at the dim end; the animation swings from there.
         shape.opacity = spec.opacity.lowerBound
-        shape.shadowOpacity = spec.glowOpacity?.lowerBound ?? 0
-        shape.shadowRadius = spec.glowRadius?.lowerBound ?? 0
     }
 
     private func startPulses() {
@@ -138,12 +125,6 @@ final class AttentionPulseView: NSView {
                 return a
             }
             var parts = [swing("opacity", spec.opacity.lowerBound, spec.opacity.upperBound)]
-            if let o = spec.glowOpacity {
-                parts.append(swing("shadowOpacity", o.lowerBound, o.upperBound))
-            }
-            if let r = spec.glowRadius {
-                parts.append(swing("shadowRadius", r.lowerBound, r.upperBound))
-            }
             let group = CAAnimationGroup()
             group.animations = parts
             group.duration = half

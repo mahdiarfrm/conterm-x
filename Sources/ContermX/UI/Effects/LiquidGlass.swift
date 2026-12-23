@@ -60,61 +60,17 @@ struct LiquidGlassBackdrop: View {
             Color.white
                 .opacity(0.05 + glassiness * 0.10)
                 .blendMode(.plusLighter)
-
-            glassRefraction
-        }
-    }
-
-    /// The bits that make a blurred surface read as *glass* rather than
-    /// flat frost: a crisp specular top edge, a soft diagonal sheen,
-    /// and a subtle bottom inner-shadow for depth.
-    private var glassRefraction: some View {
-        ZStack {
-            VStack(spacing: 0) {
-                LinearGradient(
-                    colors: [
-                        Color.white.opacity(0.40),
-                        Color.white.opacity(0.10),
-                        Color.clear,
-                    ],
-                    startPoint: .top, endPoint: .bottom
-                )
-                .frame(height: 28)
-                .blendMode(.plusLighter)
-                Spacer(minLength: 0)
-            }
-            LinearGradient(
-                colors: [Color.white.opacity(0.10), Color.clear],
-                startPoint: .topLeading, endPoint: .center
-            )
-            .blendMode(.plusLighter)
-            VStack(spacing: 0) {
-                Spacer(minLength: 0)
-                LinearGradient(
-                    colors: [Color.clear, Color.black.opacity(0.12)],
-                    startPoint: .top, endPoint: .bottom
-                )
-                .frame(height: 54)
-                .blendMode(.multiply)
-            }
         }
     }
 
     // MARK: - Reduced-transparency fallback (no blur possible)
 
     /// macOS gives us no blur here, so we don't pretend. A clean,
-    /// slightly-tinted solid whose density tracks the slider, plus the
-    /// same edge highlight so it still looks like a designed surface.
+    /// slightly-tinted solid whose density tracks the slider.
     private var reducedFallback: some View {
         ZStack {
             Color(red: 0.09, green: 0.10, blue: 0.13)
                 .opacity(0.72 + glassiness * 0.22)
-            LinearGradient(
-                colors: [Color.white.opacity(0.10), Color.clear],
-                startPoint: .top, endPoint: .center
-            )
-            .frame(maxHeight: .infinity, alignment: .top)
-            .allowsHitTesting(false)
         }
     }
 }

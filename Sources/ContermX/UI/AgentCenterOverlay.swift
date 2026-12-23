@@ -186,7 +186,7 @@ struct AgentSidebar: View {
             VStack(spacing: Theme.ui(8)) {
                 HStack(spacing: Theme.ui(4)) {
                     AgentBanner(count: center.entries.count) {
-                        AgentBrandMark(color: Theme.accent, size: Theme.ui(18))
+                        AgentBrandMark(color: .primary, size: Theme.ui(18))
                     }
                     Spacer(minLength: 4)
                     PanesMenu()
@@ -230,12 +230,6 @@ private struct SidebarRoster: View {
             .padding(.vertical, Self.glowRoom)
         }
         .padding(.horizontal, -Self.glowRoom)
-        // Cards dissolve at the top and bottom instead of meeting a hard line.
-        .mask(LinearGradient(stops: [.init(color: .clear, location: 0),
-                                     .init(color: .black, location: 0.025),
-                                     .init(color: .black, location: 0.975),
-                                     .init(color: .clear, location: 1)],
-                             startPoint: .top, endPoint: .bottom))
         .padding(.vertical, -Theme.ui(6))
         .frame(maxHeight: .infinity)
     }
@@ -749,17 +743,15 @@ private struct AgentRowView: View {
         .padding(.bottom, 11)
         .background(DropLens(shape: shape, lit: current, light: prefs.lightGlass,
                              tint: waiting ? v.color : nil,
-                             bed: AgentSidebar.lensBed, gathers: false))
+                             bed: AgentSidebar.lensBed))
         .overlay(alignment: .leading) {
             if waiting {
                 Capsule().fill(v.color)
                     .frame(width: 2.5)
                     .padding(.vertical, Self.dropCorner)
-                    .shadow(color: v.color.opacity(0.6), radius: 4)
             }
         }
         .shadow(color: .black.opacity(0.24), radius: 9, y: 4)
-        .shadow(color: current ? Theme.highlight.opacity(0.22) : .clear, radius: current ? 7 : 0)
         .animation(Theme.Spring.snappy, value: current)
         .animation(Theme.Spring.snappy, value: entry.phase)
         .scaleEffect(hovering ? 1.012 : 1)
@@ -1245,11 +1237,11 @@ struct AgentMark: View {
                 .resizable().interpolation(.high)
                 .aspectRatio(contentMode: .fit)
                 .frame(width: size, height: size)
-                .foregroundStyle(templated ? tool.glowColor : Color.primary)
+                .foregroundStyle(Color.primary)
         } else {
             Image(systemName: tool.fallbackSymbol)
                 .font(.system(size: size * 0.85, weight: .semibold))
-                .foregroundStyle(tool.glowColor)
+                .foregroundStyle(Color.primary)
                 .frame(width: size, height: size)
         }
     }

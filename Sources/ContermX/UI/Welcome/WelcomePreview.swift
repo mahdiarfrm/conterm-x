@@ -62,11 +62,7 @@ struct WelcomeWindowPreview: View {
     private var windowFill: some View {
         switch picks.glassMode {
         case .glass:
-            ZStack {
-                tint.opacity(0.42)
-                LinearGradient(colors: [.white.opacity(light ? 0.22 : 0.06), .clear],
-                               startPoint: .top, endPoint: .center)
-            }
+            tint.opacity(0.42)
         case .blur:
             tint.opacity(0.82)
         case .solid:
@@ -209,7 +205,7 @@ struct WelcomeWindowPreview: View {
         .padding(14)
         .frame(width: sidebarWidth, height: size.height - 44 - 14, alignment: .topLeading)
         .background {
-            DropLens(shape: plate, light: light, bed: light ? 0.18 : 0.22, gathers: false)
+            DropLens(shape: plate, light: light, bed: light ? 0.18 : 0.22)
         }
         .offset(x: 14, y: 44)
     }
@@ -360,7 +356,7 @@ struct WelcomeWindowPreview: View {
 
     @ViewBuilder
     private func paletteBed<S: InsettableShape>(_ shape: S) -> some View {
-        DropLens(shape: shape, light: light, bed: light ? 0.55 : 0.6, gathers: false)
+        DropLens(shape: shape, light: light, bed: light ? 0.55 : 0.6)
     }
 
     private func paletteRow(_ symbol: String, _ title: String, _ keys: String, lit: Bool) -> some View {

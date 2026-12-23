@@ -25,3 +25,16 @@ struct SettingsEntryTests {
         #expect(SettingsEntry.all.allSatisfy { $0.keywords == $0.keywords.lowercased() })
     }
 }
+
+@MainActor @Suite struct SettingsPanelTests {
+    @Test func escClearsASearchBeforeItCloses() {
+        let model = SettingsModel(), state = AppState(prefs: Preferences(), ghostty: nil, showLaunchOverlay: false)
+        model.terminal = state
+        state.settingsOpen = true
+        model.query = "font"
+        model.escape()
+        #expect(model.query.isEmpty && state.settingsOpen)
+        model.escape()
+        #expect(!state.settingsOpen)
+    }
+}

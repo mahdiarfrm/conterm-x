@@ -67,6 +67,7 @@ struct AppView: View {
                 renameOverlay.windowBound().id("overlay.rename").zIndex(12)
                 groupRenameOverlay.windowBound().id("overlay.groupRename").zIndex(13)
                 sessionRenameOverlay.windowBound().id("overlay.sessionRename").zIndex(13)
+                settingsOverlay.windowBound().id("overlay.settings").zIndex(16)
                 paletteOverlay.windowBound().id("overlay.palette").zIndex(20)
                 launchOverlay.windowBound().id("overlay.launch").zIndex(30)
                 // Over the palette, under the quit prompt and
@@ -89,6 +90,7 @@ struct AppView: View {
         .onChange(of: state.paletteOpen)    { _, open in if !open { state.focusActiveSurface() } }
         .onChange(of: state.searchOpen)     { _, open in if !open { state.focusActiveSurface() } }
         .onChange(of: state.notificationsOpen) { _, open in if !open { state.focusActiveSurface() } }
+        .onChange(of: state.settingsOpen) { _, open in if !open { state.focusActiveSurface() } }
         .onChange(of: state.agentCenterOpen) { _, open in if !open { state.focusActiveSurface() } }
         // Always start collapsed when auto-hide turns on / orientation
         // leaves vertical, so it can't get stuck open.
@@ -428,9 +430,16 @@ struct AppView: View {
     }
 
     private var briefingOverlay: some View {
-        PanelPresenter(item: state.briefingOpen ? true : nil,
+        PanelPresenter(item: state.briefingOpen ? true : nil, calm: false,
                        onDismiss: { state.closeBriefing() }) { _ in
             BriefingOverlay()
+        }
+    }
+
+    private var settingsOverlay: some View {
+        PanelPresenter(item: state.settingsOpen ? true : nil, calm: false,
+                       onDismiss: { state.settingsOpen = false }) { _ in
+            SettingsView(model: .shared)
         }
     }
 

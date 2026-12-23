@@ -3,7 +3,7 @@ import SwiftUI
 /// Miniature schematic of a tab's pane layout — the sidebar card's
 /// leading glyph. Each leaf pane is a tile laid out with the tree's real
 /// axes and fractions; the tab's focused pane is lit, and a pane with a
-/// live agent takes the agent's glow color so background activity is
+/// working agent is bright, or orange when it needs you, so activity is
 /// visible per-pane, not just per-tab. The map sits in a small recessed
 /// well so it reads as a lens onto the session rather than an icon.
 struct PaneMapThumb: View {
@@ -32,8 +32,6 @@ struct PaneMapThumb: View {
             ForEach(tiles, id: \.pane.id) { tile in
                 RoundedRectangle(cornerRadius: Self.tileRadius, style: .continuous)
                     .fill(fill(for: tile.pane))
-                    .shadow(color: glow(for: tile.pane),
-                            radius: tile.pane.agent.phase == .attention ? 2.5 : 0)
                     .frame(width: tile.rect.width, height: tile.rect.height)
                     .offset(x: tile.rect.minX, y: tile.rect.minY)
             }
@@ -49,15 +47,15 @@ struct PaneMapThumb: View {
 
     // MARK: - Tile colors
 
-    /// Tile color is the session's identity — the favicon of a terminal:
-    /// agent panes carry the agent's glow, remote panes the ssh accent,
-    /// local shells stay neutral. The list picks up meaningful color
-    /// variety without adding any icon chrome.
+    /// Bright where an agent works, orange where one waits, the ssh accent
+    /// on another machine, and neutral for a local shell.
     private func fill(for pane: Pane) -> Color {
         let active = pane.id == tree.activePaneID
         switch pane.agent.phase {
-        case .working, .attention:
-            return pane.agent.tool.glowColor.opacity(active ? 0.95 : 0.70)
+        case .attention:
+            return .orange
+        case .working:
+            return Color.primary.opacity(active ? 0.95 : 0.70)
         default:
             if pane.remoteHost != nil {
                 return Theme.sshAccent.opacity(active ? 0.85 : 0.45)
@@ -68,12 +66,6 @@ struct PaneMapThumb: View {
                 isSelected ? (active ? 0.70 : 0.20)
                            : (active ? 0.38 : 0.13))
         }
-    }
-
-    private func glow(for pane: Pane) -> Color {
-        pane.agent.phase == .attention
-            ? pane.agent.tool.glowColor.opacity(0.8)
-            : .clear
     }
 
     // MARK: - Layout

@@ -1,7 +1,8 @@
 import SwiftUI
 
-/// Presents something that floats over the window: it comes up with a short
-/// scale and fade, goes the same way, and is unmounted once gone.
+/// Presents something that floats over the window: a drop swells into place,
+/// collapses when dismissed, and is unmounted once gone. Without Metal it
+/// comes and goes with a short scale and fade.
 ///
 /// The panel is mounted from the first frame, so a text field inside it can
 /// take focus at once and no keystroke is lost. On the way out it is
@@ -15,6 +16,7 @@ struct PanelPresenter<Item: Equatable, Panel: View>: View {
     /// click. Nil lays nothing over the window, so what is under the panel
     /// stays usable.
     var dim: Double? = 0.12
+    var calm = true
     let onDismiss: () -> Void
     @ViewBuilder let panel: (Item) -> Panel
 
@@ -43,8 +45,9 @@ struct PanelPresenter<Item: Equatable, Panel: View>: View {
                         .id(session)
                         .disabled(item == nil)
                         .padding(insets)
-                        .scaleEffect(open || reduceMotion ? 1 : 0.96, anchor: anchor)
-                        .opacity(open ? 1 : 0)
+                        .environment(\.panelDrop, PanelDrop(open: open, dim: dim ?? 0, calm: calm))
+                        .scaleEffect(open || reduceMotion || LiquidDrop.isAvailable ? 1 : 0.96, anchor: anchor)
+                        .opacity(open || LiquidDrop.isAvailable ? 1 : 0)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: alignment)
                 .animation(reduceMotion ? nil : open ? Theme.Spring.crisp : .easeOut(duration: 0.12),
@@ -82,7 +85,7 @@ struct PanelPresenter<Item: Equatable, Panel: View>: View {
         generation += 1
         let gen = generation
         open = false
-        DispatchQueue.main.asyncAfter(deadline: .now() + (reduceMotion ? 0 : 0.14)) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + (reduceMotion ? 0.05 : LiquidDrop.isAvailable ? 0.3 : 0.14)) {
             if gen == generation { shown = nil }
         }
     }

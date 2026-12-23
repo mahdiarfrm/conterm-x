@@ -292,8 +292,7 @@ struct TabMark: View {
         case .attention:
             Group {
                 if prefs.blinkOnAttention, !still, active == .key {
-                    AttentionPulse(layers: [.init(shape: .circle, color: .systemOrange, opacity: 0.45...1,
-                                                  glowOpacity: 0...0, glowRadius: 0...0)], period: 1.8)
+                    AttentionPulse(layers: [.init(shape: .circle, color: .systemOrange, opacity: 0.45...1)], period: 1.8)
                 } else { Circle().fill(.orange) }
             }
             .frame(width: Theme.ui(8), height: Theme.ui(8))

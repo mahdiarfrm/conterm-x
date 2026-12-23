@@ -44,10 +44,10 @@ private struct WelcomeLayout {
     var cornerMarkOrigin: CGPoint { CGPoint(x: 92, y: 21) }
 }
 
-/// The welcome, drawn over the whole window from the chrome's own parts: an aurora behind, a glass card holding
+/// The welcome, drawn over the whole window from the chrome's own parts: a sheet of glass behind, a card holding
 /// each step, and the drawn window beside it. The hero is the launch's
 /// brand moment; each step after it rolls its content up into a card of
-/// fixed size while the colour behind drifts to the step's arrangement.
+/// fixed size.
 /// Nothing animates at rest. Picks show in the drawn preview; the real
 /// window takes them at Finish, when the preview grows to the window's
 /// size and the stage fades onto it.
@@ -58,8 +58,6 @@ struct WelcomeStage: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     // The hero's arrival.
-    @State private var bloom: CGFloat = 0.7
-    @State private var auroraIn = false
     @State private var eyebrowIn = false
     @State private var markIn = false
     @State private var taglineIn = false
@@ -74,20 +72,6 @@ struct WelcomeStage: View {
 
     private var light: Bool { scheme == .light }
     private var onHero: Bool { flow.step == .hero }
-    /// The hero's fields drift once after they bloom; each step after it
-    /// has its own arrangement.
-    @State private var heroDrifted = false
-    /// At Finish the colour runs off past the edges.
-    @State private var colorsAway = false
-    private var aurora: WelcomeAurora {
-        let base = onHero ? (heroDrifted ? .spectrumDrift : .spectrum) : WelcomeAurora.of(flow.step)
-        return colorsAway ? base.runaway() : base
-    }
-    private var auroraMotion: Animation {
-        if colorsAway { return .timingCurve(0.5, 0, 0.75, 0.4, duration: 0.75) }
-        return onHero ? .timingCurve(0.45, 0, 0.35, 1, duration: 3.2) : WelcomeMotion.drift
-    }
-
     private struct DemoKey: Hashable {
         let step: WelcomeFlow.Step
         let run: Int
@@ -97,12 +81,7 @@ struct WelcomeStage: View {
         GeometryReader { geo in
             let layout = WelcomeLayout(size: geo.size)
             ZStack(alignment: .topLeading) {
-                WelcomeColor.ground(light)
-                WelcomeAuroraView(aurora: aurora, light: light, bloom: bloom,
-                                  softness: colorsAway ? 0.14 : 0.08)
-                    .opacity(auroraIn && !colorsAway ? 1 : 0)
-                    .animation(auroraMotion, value: aurora)
-                WelcomeGrain(light: light)
+                WelcomeGlass(light: light)
 
                 if onHero {
                     hero(layout)
@@ -185,20 +164,17 @@ struct WelcomeStage: View {
 
     private func playHero() async {
         guard onHero else {
-            auroraIn = true; bloom = 1; markIn = true; actionsIn = true
+            markIn = true; actionsIn = true
             return
         }
         if reduceMotion {
             withAnimation(.easeOut(duration: 0.3)) {
-                auroraIn = true; bloom = 1
                 eyebrowIn = true; markIn = true; taglineIn = true; actionsIn = true
             }
             flow.heroSettled = true
             return
         }
         guard await pause(120) else { return }
-        withAnimation(.easeOut(duration: 0.8)) { auroraIn = true }
-        withAnimation(.spring(response: 1.4, dampingFraction: 0.86)) { bloom = 1 }
         guard await pause(250) else { return }
         withAnimation(.easeOut(duration: 1.0)) { markIn = true }
         guard await pause(250) else { return }
@@ -209,7 +185,6 @@ struct WelcomeStage: View {
         withAnimation(WelcomeMotion.arrive) { actionsIn = true }
         guard await pause(250) else { return }
         flow.heroSettled = true
-        withAnimation(.timingCurve(0.45, 0, 0.35, 1, duration: 3.2)) { heroDrifted = true }
     }
 
     // MARK: - Steps
@@ -246,17 +221,12 @@ struct WelcomeStage: View {
             }
             .id(flow.step)
             .transition(swap)
-            .mask(LinearGradient(stops: [
-                .init(color: .black, location: 0),
-                .init(color: .black, location: 0.92),
-                .init(color: .clear, location: 1),
-            ], startPoint: .top, endPoint: .bottom))
             .frame(maxHeight: .infinity)
             footer
                 .padding(.horizontal, 24)
                 .padding(.vertical, 20)
         }
-        .background(DropLens(shape: shape, light: light, bed: light ? 0.30 : 0.46, gathers: false))
+        .background(DropLens(shape: shape, light: light, bed: light ? 0.30 : 0.46))
         .clipShape(shape)
         .shadow(color: .black.opacity(light ? 0.12 : 0.42), radius: 30, y: 14)
     }
@@ -555,7 +525,6 @@ struct WelcomeStage: View {
             return
         case .finishing where !reduceMotion && WelcomeLayout(size: stageSize).wide:
             withAnimation(WelcomeMotion.grow) { growing = true }
-            withAnimation(.timingCurve(0.5, 0, 0.75, 0.4, duration: 0.75)) { colorsAway = true }
             Task { @MainActor in
                 guard await pause(520) else { return }
                 withAnimation(.easeOut(duration: 0.3)) { shown = false }

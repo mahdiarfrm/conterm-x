@@ -1,33 +1,44 @@
 import SwiftUI
 
+/// Settings, laid out as System Settings is: the pages down the left, the
+/// chosen one as a grouped form on the right.
 struct SettingsView: View {
-    @EnvironmentObject private var prefs: Preferences
     @ObservedObject var model: SettingsModel
 
     var body: some View {
-        NavigationSplitView {
+        HStack(spacing: 0) {
             SettingsSidebar(model: model)
-                .toolbar(removing: .sidebarToggle)
-                .navigationSplitViewColumnWidth(min: 200, ideal: 215, max: 260)
-        } detail: {
-            ScrollViewReader { proxy in
-                model.page.content
-                    .formStyle(.grouped)
-                    // The tint is part of it because the title bar keeps its
-                    // old colours, and the title vanishes, until the page
-                    // under it is replaced.
-                    .id("\(model.page.id) \(prefs.lightGlass)")
-                    .task(id: model.target) {
-                        guard let target = model.target else { return }
-                        // The page may have been put up in this same pass.
-                        await Task.yield()
-                        proxy.scrollTo(target, anchor: .center)
-                        model.target = nil
-                    }
+                .frame(width: 215)
+            Divider()
+            VStack(alignment: .leading, spacing: 0) {
+                HStack {
+                    Text(model.page.label).font(.title2.weight(.semibold))
+                    Spacer()
+                    GlassButton(symbol: "xmark", help: "Close (esc)", size: 28) { model.close() }
+                }
+                .padding(.leading, 30)
+                .padding(.trailing, 14)
+                .frame(height: 52)
+                ScrollViewReader { proxy in
+                    model.page.content
+                        .formStyle(.grouped)
+                        .scrollContentBackground(.hidden)
+                        .contentMargins(.top, 0, for: .scrollContent)
+                        .id(model.page.id)
+                        .task(id: model.target) {
+                            guard let target = model.target else { return }
+                            // The page may have been put up in this same pass.
+                            await Task.yield()
+                            proxy.scrollTo(target, anchor: .center)
+                            model.target = nil
+                        }
+                }
             }
-            .navigationTitle(model.page.label)
         }
-        .preferredColorScheme(prefs.lightGlass ? .light : .dark)
+        .frame(maxWidth: 780, maxHeight: 600)
+        .environmentObject(model)
+        .glassPanel()
+        .padding(.horizontal, 24)
     }
 }
 
@@ -58,10 +69,37 @@ private struct SettingsSidebar: View {
     }
 
     var body: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 6) {
+                Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+                TextField("Search", text: $model.query)
+                    .textFieldStyle(.plain)
+                    .onSubmit {
+                        if let first = results.first { selection.wrappedValue = .setting(first.id) }
+                    }
+            }
+            .padding(.horizontal, 10)
+            .frame(height: 30)
+            .background(.primary.opacity(0.08), in: Capsule())
+            .padding(.horizontal, 12)
+            .padding(.top, 14)
+            .padding(.bottom, 6)
+            list
+        }
+        .onChange(of: model.query) { _, _ in found = nil }
+    }
+
+    private var list: some View {
         List(selection: selection) {
             if model.query.isEmpty {
                 ForEach(SettingsPage.allCases) { page in
-                    Label(page.label, systemImage: page.symbol).tag(Row.page(page))
+                    Label { Text(page.label).foregroundStyle(.primary) } icon: { Image(systemName: page.symbol) }
+                        .tag(Row.page(page))
+                        // The list's own selection is paler than light glass.
+                        .listRowBackground(
+                            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                .fill(.primary.opacity(model.page == page ? 0.12 : 0))
+                                .padding(.horizontal, 10))
                 }
             } else {
                 ForEach(results) { entry in
@@ -78,15 +116,11 @@ private struct SettingsSidebar: View {
             }
         }
         .listStyle(.sidebar)
+        .scrollContentBackground(.hidden)
         .overlay {
             if !model.query.isEmpty, results.isEmpty {
                 Text("No settings found").foregroundStyle(.secondary)
             }
         }
-        .searchable(text: $model.query, placement: .sidebar, prompt: "Search")
-        .onSubmit(of: .search) {
-            if let first = results.first { selection.wrappedValue = .setting(first.id) }
-        }
-        .onChange(of: model.query) { _, _ in found = nil }
     }
 }

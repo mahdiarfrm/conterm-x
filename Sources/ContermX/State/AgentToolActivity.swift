@@ -37,32 +37,6 @@ enum AgentToolKind: String, CaseIterable, Codable, Equatable {
         }
     }
 
-    /// Ring accent. Brands keep their colour, lifted a little because the
-    /// ring glows on a near-black bed; the agent's own actions get hues of
-    /// their own so a glance still tells them apart.
-    var color: Color {
-        switch self {
-        case .terraform:  return Color(red: 0.60, green: 0.40, blue: 0.90)
-        case .ansible:    return Color(red: 0.95, green: 0.30, blue: 0.28)
-        case .kubernetes: return Color(red: 0.28, green: 0.50, blue: 0.95)
-        case .helm:       return Color(red: 0.36, green: 0.66, blue: 0.96)
-        case .docker:     return Color(red: 0.16, green: 0.62, blue: 0.95)
-        case .ssh:        return Theme.sshAccent
-        case .git:        return Color(red: 0.96, green: 0.40, blue: 0.26)
-        case .github:     return Color(red: 0.82, green: 0.86, blue: 0.92)
-        case .shell:      return Color(white: 0.78)
-        case .read:       return Color(red: 0.55, green: 0.72, blue: 0.95)
-        case .edit:       return Color(red: 0.45, green: 0.85, blue: 0.60)
-        case .search:     return Color(red: 0.80, green: 0.62, blue: 0.95)
-        case .webSearch:  return Color(red: 0.30, green: 0.82, blue: 0.80)
-        case .webFetch:   return Color(red: 0.48, green: 0.56, blue: 0.98)
-        case .agent:      return AgentTool.claude.glowColor
-        case .todo:       return Color(red: 0.98, green: 0.80, blue: 0.35)
-        case .skill:      return Color(red: 0.95, green: 0.70, blue: 0.90)
-        case .mcp:        return Color(red: 0.92, green: 0.45, blue: 0.75)
-        }
-    }
-
     /// Executables that place a shell command in this family. Matched on
     /// the basename of a command's first word, so `/usr/local/bin/kubectl`
     /// and `kubectl` read the same.

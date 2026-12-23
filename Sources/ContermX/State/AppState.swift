@@ -45,6 +45,7 @@ final class AppState: ObservableObject {
     /// Agent command center (this window): a roster of every running agent
     /// across all windows, with jump + inline control. Toggled by ⌘⇧A or
     /// the toolbar button; presented as a docked right rail.
+    @Published var settingsOpen = false
     @Published var agentCenterOpen: Bool = false
 
     /// Which section of the agent center is showing: the live roster, or
@@ -270,7 +271,7 @@ final class AppState: ObservableObject {
             withAnimation(.easeOut(duration: 0.15)) { self?.setupWizardVisible = false }
         }
         welcomeFlow = flow
-        SettingsWindow.shared.close()
+        settingsOpen = false
         if paletteOpen { togglePalette() }
         NSApp.keyWindow?.makeFirstResponder(nil)
     }
@@ -423,7 +424,7 @@ final class AppState: ObservableObject {
     }
 
     /// The palette's Settings command.
-    func toggleSettings() { SettingsWindow.shared.show() }
+    func toggleSettings() { SettingsModel.shared.show() }
 
     func toggleAgentCenter() {
         withAnimation(Theme.Spring.bouncy) { agentCenterOpen.toggle() }

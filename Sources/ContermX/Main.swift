@@ -78,6 +78,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        LiquidDropPipeline.prewarm()
         // Before anything reads a preference or a state file: an isolated
         // instance copies the real profile in on its first run, so a build
         // under test opens looking like the Conterm X it was launched beside.
@@ -223,7 +224,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         guard let wc = windows.last else { return }
         let state = wc.state
         switch name {
-        case "settings":  SettingsWindow.shared.show(arg.flatMap(SettingsPage.init))
+        case "settings":  SettingsModel.shared.show(arg.flatMap(SettingsPage.init))
         case "about":     AboutPanel.shared.show()
         case "briefing":  state.openBriefing()
         case "palette":
@@ -512,7 +513,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         state.togglePalette()
         NSApp.keyWindow?.makeFirstResponder(nil)
     }
-    @objc func openSettings(_ sender: Any?)      { SettingsWindow.shared.show() }
+    @objc func openSettings(_ sender: Any?)      { SettingsModel.shared.show() }
     @objc func renameTab(_ sender: Any?) {
         guard let tab = state.selectedTab else { return }
         state.beginRename(tab)
@@ -592,7 +593,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
     @objc func openInFinder(_ sender: Any?)  { state.openCurrentDir(in: .finder) }
     @objc func openInCursor(_ sender: Any?)  { state.openCurrentDir(in: .cursor) }
     @objc func openInVSCode(_ sender: Any?)  { state.openCurrentDir(in: .vscode) }
-    @objc func showShortcuts(_ sender: Any?) { SettingsWindow.shared.show(.shortcuts) }
+    @objc func showShortcuts(_ sender: Any?) { SettingsModel.shared.show(.shortcuts) }
     @objc func openProjectPage(_ sender: Any?)  { open("https://github.com/mahdiarfrm/conterm-x") }
     @objc func openIssues(_ sender: Any?)       { open("https://github.com/mahdiarfrm/conterm-x/issues") }
     private func open(_ url: String) {
@@ -703,6 +704,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
                 default:                  break
                 }
                 return nil
+            }
+
+            // Settings has text fields, and is in front of what the rest of
+            // the shortcuts act on.
+            if self.state.settingsOpen, !self.state.paletteOpen {
+                if event.keyCode == 53 { SettingsModel.shared.escape(); return nil }
+                switch TextEditingKeys.route(event, in: NSApp.keyWindow) {
+                case .done:       return nil
+                case .deliver:    return event
+                case .notForText: break
+                }
+                guard event.modifierFlags.contains(.command) else { return event }
+                switch event.charactersIgnoringModifiers?.lowercased() {
+                case "w", ",":      self.state.settingsOpen = false; return nil
+                case "q", "h", "m": return event
+                default:            return nil
+                }
             }
 
             // Esc: bump the palette's tick so it can unwind one level
@@ -847,7 +865,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
                 return nil
             case "t": self.state.addTab();                                  return nil
             case "w": self.state.closeActivePaneOrTab();                    return nil
-            case ",": SettingsWindow.shared.show();                         return nil
+            case ",": SettingsModel.shared.show();                         return nil
             case "d": self.state.splitSelected(direction: .horizontal);     return nil
             case "f":
                 self.state.toggleSearch()

@@ -38,80 +38,22 @@ enum Drop {
 
 // MARK: - Lens
 
-/// Window chrome as a drop, drawn in SwiftUI for surfaces too small or too
-/// many for system glass each: tabs, sidebar cards, toolbar pills. At
-/// rest it is a clear body under a rim lit from the top-leading corner.
-/// `lit` — the selected or focused one — adds the rest of a drop's optics:
-/// light gathered along the far edge, wet light inside the near rim, and a
-/// rim that splits warm where light enters and cool where it leaves.
-/// `bed` darkens the glass under text that must stay readable over the
-/// window's own backdrop. A card-sized lens sets `gathers` false: gathered
-/// and wet light are a small drop's optics, and across a card they read as
-/// a stray inner frame, so a lit card keeps only its body and rim.
+/// A card on glass: a flat fill under an even hairline. `lit`, the selected
+/// or focused one, is a step brighter. `bed` deepens it under text that must
+/// stay readable.
 struct DropLens<S: InsettableShape>: View {
     let shape: S
     var lit = false
     var light = false
     var tint: Color? = nil
     var bed: Double = 0
-    var gathers = true
 
     var body: some View {
-        let ink = Theme.textPrimary
         ZStack {
-            if bed > 0 {
-                shape.fill(light ? Color.white.opacity(bed) : Color.black.opacity(bed))
-            }
-            shape.fill(LinearGradient(colors: bodyColors, startPoint: .top, endPoint: .bottom))
-            if let tint { shape.fill(tint.opacity(0.05)) }
-            if lit, gathers {
-                // Light gathered at the far edge.
-                shape.stroke(Color.white.opacity(light ? 0.55 : 0.44), lineWidth: 3)
-                    .blur(radius: 2.5)
-                    .mask(shape.fill(LinearGradient(colors: [.clear, .clear, .black],
-                                                    startPoint: .top, endPoint: .bottom)))
-                // Wet light just inside the top-leading rim. A stroke of the
-                // lens's own outline, so it bends with the corner at any size.
-                shape.inset(by: 1.5)
-                    .stroke(Color.white.opacity(light ? 0.80 : 0.50), lineWidth: 1.2)
-                    .blur(radius: 0.9)
-                    .mask(shape.fill(LinearGradient(
-                        stops: [.init(color: .black, location: 0),
-                                .init(color: .clear, location: 0.38)],
-                        startPoint: .topLeading, endPoint: .bottomTrailing)))
-            }
-            if lit {
-                // Dispersion along the rim.
-                shape.strokeBorder(
-                    LinearGradient(stops: [
-                        .init(color: Color(red: 1.00, green: 0.62, blue: 0.40), location: 0),
-                        .init(color: .clear, location: 0.34),
-                        .init(color: .clear, location: 0.66),
-                        .init(color: Color(red: 0.42, green: 0.74, blue: 1.00), location: 1),
-                    ], startPoint: .topLeading, endPoint: .bottomTrailing),
-                    lineWidth: 2)
-                    .blur(radius: 1.4)
-                    .opacity(light ? 0.35 : 0.60)
-                    .blendMode(.plusLighter)
-            }
-            shape.strokeBorder(
-                LinearGradient(stops: [
-                    .init(color: ink.opacity(lit ? 0.62 : 0.30), location: 0),
-                    .init(color: ink.opacity(lit ? 0.08 : 0.05), location: 0.40),
-                    .init(color: ink.opacity(lit ? 0.08 : 0.05), location: 0.70),
-                    .init(color: ink.opacity(lit ? 0.32 : 0.14), location: 1),
-                ], startPoint: .topLeading, endPoint: .bottomTrailing),
-                lineWidth: 0.75)
-        }
-        .allowsHitTesting(false)
-    }
-
-    private var bodyColors: [Color] {
-        switch (light, lit && gathers) {
-        case (false, false): return [Color.white.opacity(0.085), Color.white.opacity(0.03)]
-        case (false, true):  return [Color.white.opacity(0.17), Color.white.opacity(0.05)]
-        case (true, false):  return [Color.white.opacity(0.50), Color.white.opacity(0.34)]
-        case (true, true):   return [Color.white.opacity(0.70), Color.white.opacity(0.44)]
+            if bed > 0 { shape.fill(light ? Color.white.opacity(bed) : Color.black.opacity(bed)) }
+            shape.fill(Color.primary.opacity(lit ? 0.12 : 0.06))
+            if let tint { shape.fill(tint.opacity(0.08)) }
+            shape.strokeBorder(Color.primary.opacity(lit ? 0.18 : 0.08))
         }
     }
 }

@@ -998,15 +998,14 @@ struct PaneChrome: View {
             .strokeBorder(color, lineWidth: width)
     }
 
-    /// "Needs you", readable from across the room: a line and a soft light
-    /// that spills into the gap. It breathes only while it can be seen and
-    /// the Mac isn't asking for less motion; otherwise it stays fully lit.
+    /// "Needs you", readable from across the room: a line that
+    /// breathes only while it can be seen and
+    /// the Mac isn't asking for less motion; otherwise it stays lit.
     private var attentionEdge: some View {
         let breathes = activeState == .key && !reduceMotion && !systemLite
         return AttentionPulse(layers: [
             .init(shape: .roundedRect(cornerRadius: Theme.paneCorner), color: NSColor(Glass.attention),
-                  lineWidth: 2, opacity: breathes ? 0.45...1 : 1...1,
-                  glowOpacity: 0.8...0.8, glowRadius: 7...7),
+                  lineWidth: 2, opacity: breathes ? 0.45...1 : 1...1),
         ], period: 2.4)
     }
 
