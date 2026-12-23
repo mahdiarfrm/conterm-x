@@ -14,9 +14,16 @@ public enum CxService {
         #endif
     }
 
+    /// The unit of the Linux package, for its server, and the link that systemd
+    /// makes when someone enables it.
+    static let packaged = (unit: "/usr/lib/systemd/user/conterm-x.service", server: "/usr/lib/conterm-x/Helpers/cxd")
+    static var enabled: String { (file as NSString).deletingLastPathComponent + "/default.target.wants/conterm-x.service" }
+
     /// Only the real server; a private one is somebody's test.
     static var isReal: Bool { (ProcessInfo.processInfo.environment["CX_SOCKET"] ?? "").isEmpty || CxSocket.isDefault }
-    public static var isInstalled: Bool { isReal && access(file, F_OK) == 0 }
+    public static var isInstalled: Bool {
+        isReal && (access(file, F_OK) == 0 || (!CxTools.isMac && access(enabled, F_OK) == 0))
+    }
 
     static func contents(server: String, log: String, isMac: Bool) throws -> Data {
         guard isMac else {
@@ -42,10 +49,14 @@ public enum CxService {
 
     public static func install(server: String) throws {
         guard isReal else { throw CxSocket.Failure("CX_SOCKET is set: only the usual server starts at login") }
-        let dir = (file as NSString).deletingLastPathComponent
-        try FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
-        let log = (CxSocket.path as NSString).deletingLastPathComponent + "/cxd.log"
-        try contents(server: server, log: log, isMac: CxTools.isMac).write(to: URL(fileURLWithPath: file), options: .atomic)
+        // The package has a unit for its own server; one here would hide it,
+        // and stay behind when the package goes.
+        if CxTools.isMac || server != packaged.server || access(packaged.unit, F_OK) != 0 {
+            let dir = (file as NSString).deletingLastPathComponent
+            try FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
+            let log = (CxSocket.path as NSString).deletingLastPathComponent + "/cxd.log"
+            try contents(server: server, log: log, isMac: CxTools.isMac).write(to: URL(fileURLWithPath: file), options: .atomic)
+        }
         #if os(macOS)
         _ = run("/bin/launchctl", ["bootout", "gui/\(getuid())/\(label)"])
         guard run("/bin/launchctl", ["bootstrap", "gui/\(getuid())", file]) == 0 else { throw CxSocket.Failure("launchd did not take it") }
@@ -61,7 +72,7 @@ public enum CxService {
         #if !os(macOS)
         _ = run("/usr/bin/env", ["systemctl", "--user", "disable", "conterm-x"])
         #endif
-        try FileManager.default.removeItem(atPath: file)
+        if access(file, F_OK) == 0 { try FileManager.default.removeItem(atPath: file) }
     }
 
     private static func run(_ tool: String, _ arguments: [String]) -> Int32 {

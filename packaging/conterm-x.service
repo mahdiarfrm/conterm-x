@@ -1,0 +1,10 @@
+[Unit]
+Description=Conterm X session server
+
+[Service]
+ExecStart="/usr/lib/conterm-x/Helpers/cxd"
+Restart=on-failure
+KillMode=process
+
+[Install]
+WantedBy=default.target

@@ -8,10 +8,12 @@ public enum CxInstall {
         (CxTools.directory as NSString).deletingLastPathComponent + "/Resources/linux/conterm-x-linux-\(arch).tar.gz"
     }
 
-    /// Says what the host is, or that it is a Mac with the app on it.
+    /// Says what the host is, that it is a Mac with the app on it, or that the
+    /// Linux package is what it uses: a copy of one's own goes before that.
     private static let probe = """
     echo "cx-host $(uname -s) $(uname -m)"; \
-    for a in /Applications/ContermX.app "$HOME/Applications/ContermX.app"; do [ -d "$a" ] && echo "cx-app $a"; done; true
+    for a in /Applications/ContermX.app "$HOME/Applications/ContermX.app"; do [ -d "$a" ] && echo "cx-app $a"; done; \
+    [ -x /usr/lib/conterm-x/Helpers/cx ] && [ ! -e "$HOME/.local/share/conterm-x" ] && echo cx-package; true
     """
 
     /// Everything happens in a new folder, which takes the old one's place only
@@ -45,6 +47,13 @@ public enum CxInstall {
         let archs = ["x86_64": "x86_64", "amd64": "x86_64", "aarch64": "aarch64", "arm64": "aarch64"]
         guard let arch = archs[machine] else {
             throw CxSocket.Failure("\(host) is \(machine); Conterm X runs on x86_64 and aarch64")
+        }
+        // A copy beside the package would hide its updates.
+        if archive == nil, seen["cx-package"] != nil {
+            return """
+            \(host) has the conterm-x package, which apt updates: sudo apt install --only-upgrade conterm-x
+            For a copy in your home folder that is used instead, name an archive: cx -S \(host) install FILE
+            """
         }
         let file = archive ?? bundled(arch)
         guard let data = FileHandle(forReadingAtPath: file) else {

@@ -287,4 +287,9 @@ import Testing
         #expect(mac?["ProgramArguments"] as? [String] == ["/a b/cxd"])
         #expect(String(decoding: try CxService.contents(server: "/a b/cxd", log: "", isMac: false), as: UTF8.self).contains("ExecStart=\"/a b/cxd\""))
     }
+    /// The Linux package brings the unit that `cx server install` would write.
+    @Test func thePackageHasTheSameUnit() throws {
+        let unit = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../../packaging/conterm-x.service")
+        #expect(try Data(contentsOf: unit) == CxService.contents(server: CxService.packaged.server, log: "", isMac: false))
+    }
 }
