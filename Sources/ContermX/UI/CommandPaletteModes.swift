@@ -692,8 +692,14 @@ extension CommandPalette {
 
     @ViewBuilder
     func sshHostRow(row: SSHRow, isFocused: Bool) -> some View {
-        PaletteLine(symbol: row.signsIn ? "person.crop.circle.badge.plus" : CxRemote.tailnetName(row.host.alias) == nil ? "network" : "desktopcomputer", title: CxRemote.display(row.host.alias),
-                    detail: row.host.hostname == row.host.alias ? nil : row.host.hostname) {}
+        Group {
+            if row.signsIn {
+                PaletteLine(title: row.host.alias, detail: row.host.hostname) { TailscaleMark(size: 14) } trailing: {}
+            } else {
+                PaletteLine(symbol: CxRemote.tailnetName(row.host.alias) == nil ? "network" : "desktopcomputer", title: CxRemote.display(row.host.alias),
+                            detail: row.host.hostname == row.host.alias ? nil : row.host.hostname) {}
+            }
+        }
             .paletteRow(isFocused: isFocused)
     }
 

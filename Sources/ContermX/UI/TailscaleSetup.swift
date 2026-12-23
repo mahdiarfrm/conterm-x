@@ -1,0 +1,182 @@
+import CxCore
+import SwiftUI
+
+/// Tailscale's mark in one colour, the text's: three rows of three dots, the
+/// middle row and the one under its middle at full strength. For beside the
+/// word, which is what VoiceOver reads.
+struct TailscaleMark: View {
+    /// As high as a capital, unless told otherwise.
+    @ScaledMetric(relativeTo: .body) var size: CGFloat = 13
+
+    var body: some View {
+        Canvas { context, area in
+            let dot = min(area.width, area.height) / 4
+            let step = (min(area.width, area.height) - dot) / 2
+            for row in 0..<3 {
+                for column in 0..<3 {
+                    let isFull = row == 1 || (row == 2 && column == 1)
+                    var context = context
+                    context.opacity = isFull ? 1 : 0.3
+                    context.fill(Path(ellipseIn: CGRect(x: CGFloat(column) * step, y: CGFloat(row) * step, width: dot, height: dot)),
+                                 with: .foreground)
+                }
+            }
+        }
+        .frame(width: size, height: size)
+        .accessibilityHidden(true)
+    }
+}
+
+/// Signing in to Tailscale, and then letting other devices in: all there is to
+/// set up, by itself. Settings shows the same two rows among its own.
+struct TailscaleSetup: View {
+    @ObservedObject private var net = TailnetModel.shared
+
+    var body: some View {
+        Form {
+            Section { TailscaleAccountRow() } footer: { TailscaleAccountProblem() }
+            if net.canOpen {
+                Section { TailscaleOpenRow() } footer: { TailscaleOpenProblem() }
+            }
+        }
+        .formStyle(.grouped)
+        .scrollContentBackground(.hidden)
+        .keepsTailscaleCurrent()
+    }
+}
+
+/// Who is signed in, or the way to it, in every state there is.
+struct TailscaleAccountRow: View {
+    @ObservedObject private var net = TailnetModel.shared
+
+    var body: some View {
+        LabeledContent {
+            HStack(spacing: 8) { controls }.disabled(CxServer.toolPath == nil)
+        } label: {
+            Label { Text(SettingsEntry.entry(.tailscaleAccount).title) } icon: { TailscaleMark() }
+                .labelStyle(MarkBeside())
+            Text(note)
+        }
+    }
+
+    private var note: String {
+        switch net.signIn {
+        case .missing where net.hasApp: "Using the Tailscale app on this Mac."
+        case .missing: "Install Tailscale to reach your other machines, and this Mac from them."
+        case .out where !net.hasApp: "Reach your other machines from here, and this Mac from them. There is nothing else to install."
+        case .out where !net.wasAsked: "Looking for the Tailscale app…"
+        case .out where net.isReachable: "Using the Tailscale app on this Mac. You don't have to sign in again."
+        case .out: "The Tailscale app on this Mac is off or signed out. Turn it on, or sign in here and do without it."
+        case .starting: "Getting the sign-in page…"
+        case .browser: "Finish signing in in your browser."
+        case .approval: "Signed in\(asWhom). An admin of your Tailscale network has to approve this Mac."
+        case .connecting: "Signed in. Connecting…"
+        case .signedIn: "Signed in\(asWhom). This Mac is \(net.node?.name ?? "on your network")."
+        case .ended: "Your sign-in has ended. Sign in again to reach your machines."
+        }
+    }
+
+    private var asWhom: String { net.node?.account.map { " as \($0)" } ?? "" }
+
+    @ViewBuilder private var controls: some View {
+        switch net.signIn {
+        case .missing: EmptyView()
+        case .out:
+            if net.hasApp && !net.wasAsked { EmptyView() }
+            else if net.hasApp && net.isReachable { Button("Sign In Here Instead") { net.startSignIn() } }
+            else { signIn }
+        case .starting: waiting
+        case .browser:
+            Button("Open Page Again") { net.openPageAgain() }
+            waiting
+        case .approval, .signedIn: signOut
+        case .connecting:
+            signOut
+            ProgressView().controlSize(.small).accessibilityLabel("Connecting")
+        case .ended:
+            signOut
+            signIn
+        }
+    }
+
+    private var signIn: some View {
+        Button { net.startSignIn() } label: {
+            Label { Text("Sign in with Tailscale") } icon: { TailscaleMark(size: 11) }.labelStyle(MarkBeside())
+        }
+        .disabled(net.changing)
+    }
+    @ViewBuilder private var waiting: some View {
+        Button("Cancel") { net.cancelSignIn() }.disabled(net.changing)
+        ProgressView().controlSize(.small).accessibilityLabel("Waiting for you to sign in")
+    }
+    private var signOut: some View {
+        Button("Sign Out…") { net.asksSignOut = true }.disabled(net.changing)
+    }
+}
+
+struct TailscaleAccountProblem: View {
+    @ObservedObject private var net = TailnetModel.shared
+    var body: some View {
+        if let p = net.problem ?? net.node?.problem.map(TailnetModel.sentence) { Text(p).foregroundStyle(.red) }
+    }
+}
+
+/// Whether other devices may come in. Off until it is turned on.
+struct TailscaleOpenRow: View {
+    @ObservedObject private var net = TailnetModel.shared
+
+    var body: some View {
+        Toggle(isOn: Binding(get: { net.here?.on ?? false }, set: { net.setOpen($0) })) {
+            SettingLabel(.tailscale, note)
+        }
+        .disabled(!net.canOpen && net.here?.on != true || net.changing || CxServer.toolPath == nil)
+    }
+
+    private var note: String {
+        guard net.canOpen else { return "Your other devices can open this Mac's sessions once Tailscale is set up." }
+        guard let h = net.here, h.on, h.listening else { return "Your other devices can open this Mac's sessions, with no ssh to set up." }
+        let more = h.allow.isEmpty ? "Only you can connect." : "Also let in: \(h.allow.joined(separator: ", "))."
+        return "Open as \(Tailscale.scheme)\(h.name ?? "") to your own devices. \(more)"
+    }
+}
+
+struct TailscaleOpenProblem: View {
+    @ObservedObject private var net = TailnetModel.shared
+    var body: some View {
+        if let p = net.here?.problem, net.canOpen { Text(TailnetModel.sentence(p)).foregroundStyle(.red) }
+    }
+}
+
+/// The mark as close to its word as a letter would be.
+struct MarkBeside: LabelStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        HStack(spacing: 6) { configuration.icon; configuration.title }
+    }
+}
+
+extension View {
+    /// What the rows above need of the page they are on, once.
+    func keepsTailscaleCurrent() -> some View { modifier(TailscaleCurrent()) }
+}
+
+private struct TailscaleCurrent: ViewModifier {
+    @ObservedObject private var net = TailnetModel.shared
+
+    func body(content: Content) -> some View {
+        content
+            .onAppear { net.refresh() }
+            // What comes next here happens elsewhere, so it is asked after.
+            .task(id: net.signIn) {
+                guard [.approval, .connecting].contains(net.signIn) else { return }
+                while !Task.isCancelled {
+                    try? await Task.sleep(for: .seconds(3))
+                    net.refreshNode()
+                }
+            }
+            .confirmationDialog("Sign out of Tailscale?", isPresented: $net.asksSignOut) {
+                Button("Sign Out", role: .destructive) { net.signOut() }
+            } message: {
+                Text("Conterm X on this Mac leaves your Tailscale network. Sessions on other machines keep running there, but you can't reach them from here until you sign in again.")
+            }
+    }
+}

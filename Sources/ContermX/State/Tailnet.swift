@@ -37,6 +37,7 @@ final class TailnetModel: ObservableObject {
     @Published private(set) var here: Cx.TailnetInfo?
     @Published private(set) var node: Cx.NodeInfo?
     @Published private(set) var problem: String?
+    @Published var asksSignOut = false
     @Published private(set) var startsAtLogin = CxService.isInstalled
     @Published private(set) var changing = false
     /// A tailnet answered, whichever way.
@@ -138,10 +139,10 @@ final class TailnetModel: ObservableObject {
 
     func startSignIn() {
         problem = nil
-        guard CxServer.start() else { return problem = "The server didn't start." }
         let path = CxServer.socketPath
         changing = true
         Task.detached {
+            if let program = TailNode.program, let fd = try? CxSocket.connectOrStart(server: program, path: path) { close(fd) }
             let r = Self.ask(.init(op: .login), path)
             await MainActor.run {
                 self.changing = false

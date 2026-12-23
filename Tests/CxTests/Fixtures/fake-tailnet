@@ -8,7 +8,7 @@ use IO::Socket::UNIX; use IO::Select; use Socket;
 $| = 1; $SIG{CHLD} = 'IGNORE'; $SIG{PIPE} = 'IGNORE';
 my %o; while (@ARGV) { my $k = shift; $k =~ s/^--//; $o{$k} = shift }
 (my $D = $o{'control-url'}) =~ s{^http://[^/]*}{};
-sub get { my $f = "$D/$_[0]"; open(my $h, '<', $f) or return $_[1] // ''; local $/; my $s = <$h> // ''; chomp $s; $s }
+sub get { my $f = "$D/$_[0]"; open(my $h, '<', $f) or return $_[1] // ''; local $/; my $s = <$h> // ''; $s =~ s{\s+\z}{}; $s }
 sub put { my $f = "$D/$_[0]"; open(my $h, '>', "$f.$$") or die; print $h $_[1]; close $h; rename "$f.$$", $f }
 sub add { open(my $h, '>>', "$D/$_[0]") or die; print $h "$_[1]\n" }
 my $marker = "$o{dir}/signed-in";

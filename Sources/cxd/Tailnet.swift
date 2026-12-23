@@ -217,7 +217,10 @@ final class Tailnet {
         guard !asking, way == .installed else { return }
         asking = true
         work.async { [weak self] in
-            let r = Result { try Tailscale.installed() }
+            let r = Result {
+                guard Tailscale.isInstalled else { throw CxSocket.Failure("nobody is signed in to Tailscale here; cx tailscale login") }
+                return try Tailscale.installed()
+            }
             DispatchQueue.main.async { self?.found(r) }
         }
     }
