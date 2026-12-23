@@ -222,6 +222,24 @@ Updating is safe while shells run: they stay on the old server, which is
 replaced once they have all ended. Some hosts end all your programs when you
 log out; `loginctl enable-linger` stops that.
 
+On Ubuntu, and anything else with `apt`, there is a package instead:
+
+```sh
+sudo mkdir -p /etc/apt/keyrings
+curl -fsSL https://github.com/mahdiarfrm/conterm-x/releases/latest/download/conterm-x.asc |
+    sudo tee /etc/apt/keyrings/conterm-x.asc > /dev/null
+echo "deb [signed-by=/etc/apt/keyrings/conterm-x.asc] https://github.com/mahdiarfrm/conterm-x/releases/latest/download ./" |
+    sudo tee /etc/apt/sources.list.d/conterm-x.list
+sudo apt update && sudo apt install conterm-x
+```
+
+`apt upgrade` then updates it, with running shells kept in the same way. The
+server starts when `cx` first needs it; `cx server install` starts it at login.
+Removing the package ends no shells and leaves `~/.local/state/conterm-x`. A
+copy in `~/.local/share/conterm-x` is used before the package over `ssh`, so
+`cx -S myhost install` leaves a host with the package alone unless you name an
+archive.
+
 `install` uses the archive that came with the app. Without one, build it (this
 needs Docker), then build the app again or name the file:
 
@@ -243,6 +261,18 @@ bash scripts/test.sh      # runs the tests
 bash scripts/build-linux.sh && bash scripts/test-linux.sh   # the server on Linux; needs Docker
 bash scripts/test-tailnet.sh   # the Tailscale node on a private network; needs Docker
 ```
+
+A release is made from those builds:
+
+```sh
+bash scripts/release.sh dmg   # the disk image, and docs/appcast.xml for installed apps
+bash scripts/build-deb.sh     # the Linux archives as .deb packages; needs Docker
+bash scripts/build-apt.sh     # release/apt, whose files go with every release
+```
+
+The update feed is written only when `SUPublicEDKey` in `Resources/Info.plist`
+holds a public key, and an app without one never looks for updates. The
+private keys stay in the login keychain.
 
 ## Next to Conterm
 
