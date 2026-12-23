@@ -3,7 +3,7 @@ import SwiftUI
 /// The launch animation: a sheet of glass over the window, with the wordmark
 /// coming out of a blur at the lower left, the app's mark above it and the
 /// tagline below. To leave, the words blur away and the glass clears off the
-/// terminal. About two seconds, played once per mount; nothing draws once
+/// terminal. Two and a half seconds, played once per mount; nothing draws once
 /// it's gone.
 struct LaunchIntro: View {
     let light: Bool
@@ -11,19 +11,23 @@ struct LaunchIntro: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     @State private var markIn = false
+    /// The blur is off, so the X may take its colour.
+    @State private var isSharp = false
     @State private var linesIn = false
     /// The words blur and fade first…
     @State private var wordsOut = false
     /// …then the glass clears off it.
     @State private var groundOut = false
 
+    /// How long the violet takes to be drawn in.
+    static let violet = 0.65
     private let markHeight: CGFloat = 96
     private let margin: CGFloat = 56
 
     var body: some View {
         GeometryReader { geo in
             let size = geo.size
-            let mark = WelcomeWordmark(style: WelcomeColor.wordmark(light), height: markHeight)
+            let mark = WelcomeWordmark(style: WelcomeColor.wordmark(light), height: markHeight, isSharp: isSharp)
             let top = size.height - 206
             ZStack(alignment: .topLeading) {
                 WelcomeGlass(light: light)
@@ -63,17 +67,18 @@ struct LaunchIntro: View {
             onFinish()
             return
         }
-        guard await pause(200) else { return }
-        withAnimation(.easeOut(duration: 0.9)) { markIn = true }
-        guard await pause(350) else { return }
+        guard await pause(80) else { return }
+        withAnimation(.easeOut(duration: 0.65)) { markIn = true }
+        guard await pause(250) else { return }
         withAnimation(.spring(response: 0.5, dampingFraction: 0.78)) { linesIn = true }
-        // Long enough for the X to be drawn in, and seen.
-        guard await pause(1300) else { return }
-        withAnimation(.timingCurve(0.4, 0, 0.6, 1, duration: 0.45)) { wordsOut = true }
-        guard await pause(60) else { return }
+        guard await pause(370) else { return }
+        isSharp = true
+        // Long enough for the violet to be drawn in, and seen.
+        guard await pause(Int(Self.violet * 1000) + 500) else { return }
+        withAnimation(.timingCurve(0.4, 0, 0.6, 1, duration: 0.4)) { wordsOut = true }
         guard await pause(150) else { return }
-        withAnimation(.timingCurve(0.4, 0, 0.2, 1, duration: 0.6)) { groundOut = true }
-        guard await pause(640) else { return }
+        withAnimation(.timingCurve(0.4, 0, 0.2, 1, duration: 0.5)) { groundOut = true }
+        guard await pause(520) else { return }
         onFinish()
     }
 

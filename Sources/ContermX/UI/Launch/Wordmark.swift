@@ -7,6 +7,7 @@ import SwiftUI
 struct WelcomeWordmark: View {
     let style: AnyShapeStyle
     let height: CGFloat
+    var isSharp = true
 
     static let image = load("text-logo", template: true)
 
@@ -27,7 +28,7 @@ struct WelcomeWordmark: View {
 
     var body: some View {
         ZStack {
-            GlassLetter()
+            GlassLetter(isSharp: isSharp)
             Image(nsImage: Self.image)
                 .resizable()
                 .interpolation(.high)
@@ -43,6 +44,8 @@ struct WelcomeWordmark: View {
 /// The X. Graphite, except that now and then its thin stroke is drawn in
 /// violet glass, from foot to head behind the heavy one, and goes again.
 struct GlassLetter: View {
+    /// Out of its blur. The violet waits for it, or nobody would see it come.
+    let isSharp: Bool
     @Environment(\.colorScheme) private var scheme
     @Environment(\.accessibilityReduceMotion) private var still
     /// 0 is graphite, 1 the violet drawn in, 2 graphite again.
@@ -59,11 +62,11 @@ struct GlassLetter: View {
                 .modifier(Flow(at: flow))
         }
         // Rare enough to be a surprise.
-        .task(id: still) {
+        .task(id: isSharp && !still) {
             flow = 0
-            guard !still else { return }
-            // The first is quick: the splash is over in about two seconds.
-            var wait = 0.2, draw = 0.65
+            guard isSharp, !still else { return }
+            // The first is quick: the splash is over in under three seconds.
+            var wait = 0.0, draw = LaunchIntro.violet
             while true {
                 do {
                     try await Task.sleep(for: .seconds(wait))

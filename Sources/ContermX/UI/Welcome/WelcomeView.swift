@@ -1,9 +1,9 @@
-import AppKit
 import CxCore
 import SwiftUI
 
 /// The first launch, over the whole window: a page at a time in one column,
-/// with the buttons in the same place on each. Return goes on.
+/// with the buttons in the same place on each. Return goes on
+/// and Esc back (the key monitor in Main).
 struct WelcomeView: View {
     @ObservedObject var flow: WelcomeFlow
     @Environment(\.accessibilityReduceMotion) private var still
@@ -19,7 +19,7 @@ struct WelcomeView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             footer
         }
-        .frame(maxWidth: 480, maxHeight: 520)
+        .frame(maxWidth: 480, maxHeight: 580)
         .padding(.horizontal, 24)
         .padding(.vertical, 32)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -28,11 +28,12 @@ struct WelcomeView: View {
                 Button("Skip") { flow.end() }
                     .buttonStyle(.plain)
                     .foregroundStyle(.secondary)
-                    .padding(20)
+                    .padding(.horizontal, 20)
+                    .padding(.vertical, 17)
                     .accessibilityHint("Closes this and opens your terminal")
             }
         }
-        .background(Theme.panelBed)
+        .background(Theme.dynamic(light: NSColor(white: 0.97, alpha: 1), dark: NSColor(white: 0.07, alpha: 1)))
         .animation(.easeOut(duration: still ? 0.15 : 0.3), value: flow.page)
         .accessibilityElement(children: .contain)
         .accessibilityAddTraits(.isModal)
@@ -55,7 +56,7 @@ struct WelcomeView: View {
     private var hello: some View {
         VStack(spacing: 28) {
             // The letter fills the right end of its canvas.
-            GlassLetter()
+            GlassLetter(isSharp: true)
                 .frame(width: 132 * WelcomeWordmark.aspect, height: 132)
                 .frame(width: 132, alignment: .trailing)
                 .accessibilityHidden(true)
@@ -65,7 +66,7 @@ struct WelcomeView: View {
 
     private var devices: some View {
         VStack(spacing: 20) {
-            heading("Your devices", "Open terminals on your other machines from here, and on this Mac from them.")
+            heading("Your devices", "Reach your terminals from any of your machines.")
             WelcomeDevices()
         }
     }
@@ -73,7 +74,7 @@ struct WelcomeView: View {
     private var agents: some View {
         let canUse = !CxSkill.folders(home: InstanceState.userHome).isEmpty
         return VStack(spacing: 20) {
-            heading("Agents", "Claude Code and Codex can work in terminals of their own, where you can watch.")
+            heading("Agents", "Claude Code and Codex can open terminals beside yours.")
             Form {
                 Toggle(isOn: $flow.choices.agents) {
                     SettingLabel(.cxSkill, canUse
@@ -134,9 +135,7 @@ struct WelcomeView: View {
             .accessibilityLabel("Page \(flow.page.rawValue + 1) of \(WelcomeFlow.Page.allCases.count)")
             HStack {
                 if flow.canGoBack {
-                    Button("Back") { flow.back() }
-                        .welcomeButton()
-                        .keyboardShortcut("[", modifiers: .command)
+                    Button("Back") { flow.back() }.welcomeButton()
                 }
                 Spacer()
                 WelcomeNext(flow: flow)
@@ -161,13 +160,7 @@ private struct WelcomeNext: View {
     }
 
     var body: some View {
-        Button {
-            // A held Return would run through every page.
-            if NSApp.currentEvent.map({ $0.type == .keyDown && $0.isARepeat }) == true { return }
-            flow.next()
-        } label: {
-            Text(title).frame(minWidth: 72)
-        }
+        Button { flow.next() } label: { Text(title).frame(minWidth: 72) }
         .welcomeButton(isMain: title != "Not Now")
         .keyboardShortcut(.defaultAction)
     }
@@ -186,9 +179,9 @@ private struct WelcomeLook: View {
         VStack(spacing: 20) {
             title
             TerminalSample(colors: flow.colors, fontSize: flow.choices.fontSize)
-                .frame(minHeight: 100, maxHeight: 190)
+                .frame(minHeight: 100, maxHeight: 170)
             Form {
-                Picker("Colours", selection: $flow.choices.look) {
+                Picker("Colors", selection: $flow.choices.look) {
                     Text("Dark").tag(WelcomeFlow.Look.dark)
                     Text("Light").tag(WelcomeFlow.Look.light)
                     Text("Match the Mac").tag(WelcomeFlow.Look.matchMac)
@@ -196,16 +189,21 @@ private struct WelcomeLook: View {
                 }
                 .pickerStyle(.segmented)
                 .disabled(flow.takesOver)
-                Stepper(value: $flow.choices.fontSize, in: FontCatalog.minSize...FontCatalog.maxSize) {
-                    LabeledContent("Text size", value: "\(Int(flow.choices.fontSize)) pt")
+                LabeledContent("Text size") {
+                    HStack {
+                        Text("\(Int(flow.choices.fontSize)) pt").monospacedDigit().accessibilityHidden(true)
+                        Stepper("Text size", value: $flow.choices.fontSize, in: FontCatalog.minSize...FontCatalog.maxSize)
+                            .labelsHidden()
+                            .accessibilityValue("\(Int(flow.choices.fontSize)) points")
+                    }
                 }
                 .disabled(flow.takesOver)
                 ForEach(flow.sources, id: \.self) { source in
                     Toggle(isOn: Binding(get: { flow.choices.look == .use(source) },
                                          set: { flow.choices.look = $0 ? .use(source) : flow.start.look })) {
                         Text("Use my \(source.rawValue) settings")
-                        Text(source == .ghostty ? "Colours, font and keys, read from Ghostty's config from now on."
-                                                : "Colours, font and keys, copied from Conterm's config.")
+                        Text(source == .ghostty ? "Colors, font and keys, read from Ghostty's config from now on."
+                                                : "Colors, font and keys, copied from Conterm's config.")
                     }
                 }
             }
@@ -214,13 +212,16 @@ private struct WelcomeLook: View {
     }
 }
 
-private extension View {
-    /// Rows on the page's own ground, as tall as they are.
+extension View {
+    /// Rows on the page's own ground, as wide as its column: a grouped form
+    /// keeps 20 points on each side for itself, and some above.
     func welcomeForm() -> some View {
         formStyle(.grouped)
             .scrollContentBackground(.hidden)
             .contentMargins(.vertical, 0, for: .scrollContent)
             .scrollBounceBehavior(.basedOnSize)
+            .padding(.horizontal, -20)
+            .padding(.top, -12)
     }
 
     @ViewBuilder

@@ -3,9 +3,7 @@ import SwiftUI
 /// Tailscale's own rows, as in Settings.
 struct WelcomeDevices: View {
     var body: some View {
-        TailscaleSetup()
-            .contentMargins(.vertical, 0, for: .scrollContent)
-            .scrollBounceBehavior(.basedOnSize)
+        TailscaleSetup().welcomeForm()
     }
 
     /// Whether other machines can be reached, by either Tailscale.

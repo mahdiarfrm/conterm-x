@@ -11,7 +11,7 @@ struct TerminalSample: View {
             Text("\(prompt)git status -s\n\(ink("M", 1)) app.js\n\(ink("A", 2)) server/index.js")
             Text("\(prompt)git diff\n\(ink("@@ -1,2 +1,2 @@", 6))\n\(ink("-const port = 3000", 1))\n\(ink("+const port = 8080", 2))")
             HStack(spacing: 0) {
-                Text(prompt)
+                prompt
                 Rectangle().fill(colors.cursor.map(Color.init(rgb:)) ?? Color(rgb: colors.foreground))
                     .frame(width: fontSize * 0.6, height: fontSize * 1.2)
             }
@@ -25,7 +25,7 @@ struct TerminalSample: View {
         .clipShape(shape)
         .overlay(shape.strokeBorder(.primary.opacity(0.15), lineWidth: 1))
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Sample of the terminal in these colours")
+        .accessibilityLabel("Sample of the terminal in these colors")
     }
 
     private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: 12, style: .continuous) }
