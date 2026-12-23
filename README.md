@@ -6,8 +6,8 @@ windows show them. Conterm X is derived from
 [Conterm](https://github.com/mahdiarfrm/conterm) and draws with
 [libghostty](https://ghostty.org), the core of Ghostty.
 
-There is no release yet; [build it](#build) from source. The iPhone and iPad app
-is in [conterm-x-ios](https://github.com/mahdiarfrm/conterm-x-ios).
+[Install](#install) the disk image, or [build it](#build) from source. The iPhone
+and iPad app is in [conterm-x-ios](https://github.com/mahdiarfrm/conterm-x-ios).
 
 <img src="docs/assets/screens/x-window.png" alt="A window with tabs along the top and a terminal split in two">
 
@@ -43,6 +43,17 @@ Restarting the Mac ends every shell. Windows, tabs and splits come back with
 fresh shells in the same folders, below what was on screen before. Claude Code
 returns to its conversation, and so does any program that says how
 ([OSC 7577](https://www.superlogical.com/rex/docs/build/program-resume)).
+
+## Install
+
+Download the disk image from the
+[latest release](https://github.com/mahdiarfrm/conterm-x/releases/latest) and
+drag ContermX onto Applications. It needs Apple silicon and macOS 14 or later;
+Liquid Glass needs macOS 26.
+
+The app isn't notarized by Apple, so macOS stops it the first time. Click
+**Done**, then choose **Open Anyway** in System Settings → Privacy & Security.
+There are no automatic updates yet.
 
 ## `cx`
 

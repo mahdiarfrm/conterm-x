@@ -2,7 +2,7 @@
 
 What Conterm X doesn't do yet. The [README](README.md) describes what it does.
 
-- **Releases.** Signed and notarised builds for the Mac, and packages for Linux.
+- **Releases.** Notarised builds and updates for the Mac, and packages for Linux.
 - **iPhone and iPad.** The app is developed in
   [conterm-x-ios](https://github.com/mahdiarfrm/conterm-x-ios).
 - **A server for several accounts.** Each person has a server of their own on a
