@@ -245,7 +245,7 @@ struct DropRow<Content: View>: View {
                                in: RoundedRectangle(cornerRadius: Drop.wellRadius - 4, style: .continuous))
                     .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.press)
             .onHover { hovering = $0 }
         } else {
             row
@@ -321,7 +321,7 @@ struct DropIconButton: View {
             .opacity(enabled ? 1 : 0.4)
             .contentShape(Circle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.press)
         .onHover { hovering = enabled && $0 }
         .help(help)
         .accessibilityLabel(help)
@@ -379,7 +379,7 @@ struct DropFilterChip: View {
             .glassFill(selected, hovering: hovering && enabled)
             .contentShape(Capsule())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.press)
         .onHover { hovering = $0 }
         .opacity(enabled ? 1 : 0.4)
         .accessibilityAddTraits(selected ? .isSelected : [])

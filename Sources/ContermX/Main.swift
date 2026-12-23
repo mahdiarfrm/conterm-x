@@ -14,7 +14,7 @@ struct ContermApp {
         let app = NSApplication.shared
         let delegate = AppDelegate()
         app.delegate = delegate
-        app.setActivationPolicy(.regular)
+        app.setActivationPolicy(AppDelegate.inBackground ? .accessory : .regular)
         app.run()
     }
 }
@@ -148,7 +148,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         startSessionAutosave()
         runLaunchScaleIn()
 
-        NSApp.activate(ignoringOtherApps: true)
+        if !Self.inBackground { NSApp.activate(ignoringOtherApps: true) }
 
         // CONTERM_OPEN_ON_LAUNCH opens one surface shortly after launch and
         // leaves it open, so its cost at rest can be measured — and the
@@ -157,12 +157,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         //   settings[:page]  about  briefing  agents  activity
         //   history  review  sessions  palette[:<mode>]  search  notifications
         //   rename-tab  rename-session  edit-group  alert  dismiss
+        //   pill  copied  pasted, of the active pane
         // or a session step: window  tab  split  session[:<id>]  label:<name>  detach
         //   new-on:<host>  pick-host
         //   close-window  close-pane  quit
         // or a key press in the key window, ⌘ first if held: key:⌘w  key:esc
         // Several, separated by commas, run 1.5 s apart.
-        // CONTERM_OPEN_DELAY overrides the wait (seconds, default 6).
+        // CONTERM_OPEN_DELAY overrides the wait (seconds, default 6), and
+        // CONTERM_BACKGROUND keeps the app from taking the keyboard.
         let env = ProcessInfo.processInfo.environment
         if let request = env["CONTERM_OPEN_ON_LAUNCH"] {
             let delay = env["CONTERM_OPEN_DELAY"].flatMap(Double.init) ?? 6
@@ -219,6 +221,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         }
     }
 
+    nonisolated static let inBackground = ProcessInfo.processInfo.environment["CONTERM_BACKGROUND"] != nil
+
     /// One step of CONTERM_OPEN_ON_LAUNCH.
     private func openForInspection(_ name: String, _ arg: String?) {
         guard let wc = windows.last else { return }
@@ -226,6 +230,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         switch name {
         case "settings":  SettingsModel.shared.show(arg.flatMap(SettingsPage.init))
         case "about":     AboutPanel.shared.show()
+        case "pill":      state.selectedTab?.paneTree.activePane?.pillPinned.toggle()
+        case "copied", "pasted":
+            state.selectedTab?.paneTree.activePane?.clip = Pane.Clip(pasted: name == "pasted", text: arg ?? "text")
         case "briefing":  state.openBriefing()
         case "palette":
             state.paletteOpen = true

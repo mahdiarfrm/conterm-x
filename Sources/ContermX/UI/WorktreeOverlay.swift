@@ -276,7 +276,7 @@ private struct ReviewFileRow<Label: View>: View {
                            in: RoundedRectangle(cornerRadius: Drop.wellRadius - 6, style: .continuous))
                 .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.press)
         .onHover { hovering = $0 }
     }
 }

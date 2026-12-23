@@ -138,7 +138,7 @@ private struct ThemeGrid: View {
             ForEach(themes) { theme in
                 let on = theme.id == selected
                 Button { pick(theme) } label: { ThemeSwatch(theme: theme, selected: on) }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.press)
                     .accessibilityLabel(theme.name)
                     .accessibilityAddTraits(on ? .isSelected : [])
             }

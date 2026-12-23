@@ -166,6 +166,25 @@ final class Pane: ObservableObject, Identifiable {
     /// badge even on a repeat. nil until the first command finishes.
     @Published var lastCommand: CommandResult?
 
+    /// The pill at its top stays open.
+    @Published var pillPinned = false
+
+    /// The last copy from or paste into this pane, shown for a moment.
+    @Published var clip: Clip?
+
+    struct Clip: Equatable {
+        let pasted: Bool
+        let label: String
+        let at = Date()
+
+        init(pasted: Bool, text: String) {
+            self.pasted = pasted
+            var lines = text.split(separator: "\n", omittingEmptySubsequences: false).count
+            if text.hasSuffix("\n") { lines -= 1 }
+            label = (pasted ? "Pasted" : "Copied") + (lines > 1 ? " \(lines) lines" : "")
+        }
+    }
+
     /// One OSC 133 command-end mark: how a foreground command exited and
     /// how long it ran.
     struct CommandResult: Equatable {

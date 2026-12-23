@@ -14,6 +14,14 @@ enum Glass {
     static var chip: CGFloat { Theme.ui(24) }
     /// The gap between bubbles, and between panes and the window's edge.
     static let gap: CGFloat = 8
+    /// What a terminal leaves free at its top for the pane's pill, so the
+    /// pill never lies on text, open or not.
+    nonisolated static var paneTop: Int {
+        let defaults = InstanceState.defaults
+        guard defaults.object(forKey: "conterm.showPaneTitleBar") as? Bool ?? true else { return 6 }
+        let scale = defaults.object(forKey: "conterm.uiScale") as? Double ?? 1
+        return Int((24 * scale).rounded(.up)) + 10
+    }
     /// The window's corner, and what is concentric with it one gap in.
     static let windowCorner: CGFloat = 20
     static let paneCorner: CGFloat = windowCorner - gap
@@ -91,18 +99,23 @@ struct GlassButton: View {
     var size: CGFloat = Glass.bar
     let action: () -> Void
     @State private var hovering = false
+    @State private var presses = 0
 
     var body: some View {
-        Button(action: action) {
+        Button { presses += 1; action() } label: {
             HStack(spacing: Theme.ui(4)) {
                 Image(systemName: symbol)
                     .font(.system(size: size * 0.42, weight: .medium))
+                    .symbolEffect(.bounce, value: presses)
+                    .symbolEffect(.bounce, value: count)
                 if count > 0 {
                     Text("\(count)")
                         .font(.system(size: size * 0.36, weight: .semibold))
                         .monospacedDigit()
+                        .contentTransition(.numericText(value: Double(count)))
                 }
             }
+            .animation(Theme.Spring.snappy, value: count)
             .foregroundStyle(tint ?? (hovering ? Color.primary : Color.primary.opacity(0.75)))
             .padding(.horizontal, count > 0 ? size * 0.28 : 0)
             .frame(minWidth: size - 4)
@@ -111,7 +124,7 @@ struct GlassButton: View {
             .padding(2)
             .contentShape(Capsule())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.pressIcon)
         .onHover { hovering = $0 }
         .help(help)
         .accessibilityLabel(count > 0 ? "\(help), \(count)" : help)

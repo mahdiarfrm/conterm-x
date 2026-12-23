@@ -177,7 +177,11 @@ final class Preferences: ObservableObject {
     /// Show the floating per-pane title bar (dir name + ⌥N chip).
     /// Off = no title bar, more room for terminal output.
     @Published var showPaneTitleBar: Bool {
-        didSet { ud.set(showPaneTitleBar, forKey: K.showPaneTitleBar) }
+        didSet {
+            ud.set(showPaneTitleBar, forKey: K.showPaneTitleBar)
+            // The terminals leave room for it at their top.
+            if oldValue != showPaneTitleBar { (NSApp?.delegate as? AppDelegate)?.reloadConfigAndReapplyBlur() }
+        }
     }
     /// Show the layout-mode switcher (horizontal / vertical / agents) in
     /// the toolbar. OFF hides it for people who stick with one layout.

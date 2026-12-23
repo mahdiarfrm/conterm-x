@@ -225,6 +225,9 @@ func makePaneSurface(pane: Pane,
         let flat = total == len
         if pane?.noScrollback != flat { pane?.noScrollback = flat }
     }
+    controller.onClip = { [weak pane] pasted, text in
+        pane?.clip = Pane.Clip(pasted: pasted, text: text)
+    }
     controller.onFileDrop = { [weak pane, weak state] paths in
         guard let pane, let state else { return false }
         return state.uploadDroppedFiles(paths, to: pane)
@@ -465,6 +468,9 @@ final class PaneTreeView: NSView {
     private var dividerAreas: [NSTrackingArea] = []
 
     private let dividerThickness = Glass.gap
+    /// The panes as last laid out, in order.
+    private var laidOut: [UUID] = []
+    private var shownCancellable: AnyCancellable?
 
     /// Reach on each side of the gap where the resize cursor shows
     /// and a drag grabs the boundary. It overhangs the neighboring panes, so
@@ -534,6 +540,10 @@ final class PaneTreeView: NSView {
             // The publisher fires BEFORE the mutation commits; apply after.
             DispatchQueue.main.async { self?.apply() }
         }
+        shownCancellable = state.$selectedID.removeDuplicates().dropFirst().sink { [weak self] id in
+            guard let self, let id, self.state.tabs.first(where: { $0.id == id })?.paneTree === self.tree else { return }
+            PaneMotion.surface(self)
+        }
         apply()
     }
 
@@ -592,7 +602,18 @@ final class PaneTreeView: NSView {
         guard let root = tree?.root else { return }
         var frames: [UUID: CGRect] = [:]
         computeFrames(root, in: bounds, into: &frames)
-        for (id, box) in boxes { if let f = frames[id] { box.frame = f } }
+        // Only panes coming, going or trading places move; a divider being
+        // dragged or a window being resized is followed exactly.
+        let order = root.leaves().map(\.id)
+        let moves = order != laidOut && !laidOut.isEmpty && window != nil
+        for (id, box) in boxes {
+            guard let f = frames[id] else { continue }
+            let old = box.frame
+            box.frame = f
+            guard moves else { continue }
+            if !laidOut.contains(id) { PaneMotion.arrive(box) } else if old != f { PaneMotion.move(box, from: old) }
+        }
+        laidOut = order
         needsDisplay = true
         // The divider rects moved; refresh the resize-cursor regions to match.
         window?.invalidateCursorRects(for: self)
@@ -802,6 +823,7 @@ final class PaneBox: NSView {
     private weak var tab: Tab?
     private let chrome: NSHostingView<PaneChrome>
     private let cast = PaneShadow()
+    private var clipCancellable: AnyCancellable?
 
     var index: Int = 0 { didSet { if index != oldValue { refreshChrome() } } }
     var isActivePane: Bool = false { didSet { if isActivePane != oldValue { refreshChrome() } } }
@@ -859,6 +881,9 @@ final class PaneBox: NSView {
         // file types, so pane drags fall through to the box; file drags
         // keep landing on the surface (scp upload path).
         registerForDraggedTypes([PaneDrag.pasteboardType])
+        clipCancellable = pane.$clip.sink { [weak self] clip in
+            if let self, clip?.pasted == true { PaneMotion.dip(self) }
+        }
         addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect],
                                        owner: self))
     }
@@ -953,7 +978,9 @@ struct PaneChrome: View {
     var recomputeAgentPhase: () -> Void
     @State private var commandBadge: Pane.CommandResult?
     @State private var attentionGen = 0
-    @State private var chipCollapsed = false
+    @State private var pillHovered = false
+    /// Counts the pointer coming and going, so a late close can tell it is stale.
+    @State private var left = 0
     /// The bubbles beside the agent's chip, one per kind in flight.
     @StateObject private var liveBubbles = LiveToolBubbles()
 
@@ -992,6 +1019,22 @@ struct PaneChrome: View {
         state.splitSelected(direction: axis)
     }
 
+    private func act(_ action: PanePill.Action) {
+        guard let (state, tab) = owner else { return }
+        switch action {
+        case .split(let axis): split(axis)
+        case .close: close()
+        case .find:
+            tab.paneTree.focus(pane)
+            state.openSearch(prefill: nil)
+        case .copyPath:
+            guard let path = pane.cwd else { return }
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.setString(path, forType: .string)
+            pane.clip = Pane.Clip(pasted: false, text: path)
+        }
+    }
+
     private func close() {
         guard let (state, tab) = owner else { return }
         state.closePane(tab: tab, paneID: pane.id)
@@ -1014,15 +1057,25 @@ struct PaneChrome: View {
         ], period: 2.4)
     }
 
-    /// The chips in one row, the pane's own last. A pane too narrow for the
-    /// words keeps the marks.
+    /// The chips in one row at the pane's top, its own last, in the strip the
+    /// terminal leaves free. A pane too narrow for the words keeps the marks.
     private var chips: some View {
         ViewThatFits(in: .horizontal) {
             chipRow(compact: false)
             chipRow(compact: true)
         }
-        .padding(.top, 8).padding(.horizontal, 8)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
+        .onHover { over in
+            guard !over else { left += 1; pillHovered = true; return }
+            // The pill changes width under the pointer; let it settle.
+            Task { @MainActor in
+                left += 1
+                let mine = left
+                try? await Task.sleep(for: .milliseconds(250))
+                if mine == left { pillHovered = false }
+            }
+        }
+        .padding(.top, 6).padding(.horizontal, 8)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
     }
 
     private func chipRow(compact: Bool) -> some View {
@@ -1042,16 +1095,16 @@ struct PaneChrome: View {
                     Button { owner?.state.openAgentCenter(tab: .live) } label: {
                         AgentPill(status: pane.agent, compact: compact)
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.press)
                     .help("Show all agents")
                     .transition(chipTransition)
                 }
                 if prefs.showPaneTitleBar {
-                    PaneTitleChip(cwd: pane.cwd, remoteHost: pane.remoteHost, index: index,
-                                  alone: isAlone, isActive: isActive, hovering: isHovered,
-                                  collapsed: compact ? .constant(true) : $chipCollapsed,
-                                  dragPayload: PaneDrag.payload(for: pane.id),
-                                  onSplit: split, onClose: close)
+                    PanePill(cwd: pane.cwd, remoteHost: pane.remoteHost, index: index,
+                             alone: isAlone, isActive: isActive, open: pillHovered || pane.pillPinned,
+                             compact: compact, dragPayload: PaneDrag.payload(for: pane.id),
+                             onToggle: { pane.pillPinned.toggle(); if !pane.pillPinned { pillHovered = false } },
+                             act: act)
                 }
             }
         }
@@ -1081,6 +1134,7 @@ struct PaneChrome: View {
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
                         .transition(chipTransition)
                 }
+                ClipNote(pane: pane)
                 if let upload = pane.upload {
                     UploadBadge(upload: upload)
                         .frame(maxWidth: 280)
@@ -1100,7 +1154,7 @@ struct PaneChrome: View {
         .animation(motion(Theme.Spring.snappy), value: finishedTools)
         .animation(motion(Theme.Spring.snappy), value: isActive)
         .animation(motion(Theme.Spring.snappy), value: isHovered)
-        .animation(motion(Theme.Spring.snappy), value: chipCollapsed)
+        .animation(motion(Theme.Spring.snappy), value: pillHovered || pane.pillPinned)
         .onAppear { liveBubbles.sync(prefs.agentToolBubbles ? pane.toolRuns : []) }
         .onChange(of: pane.toolRuns) { _, runs in
             liveBubbles.sync(prefs.agentToolBubbles ? runs : [])

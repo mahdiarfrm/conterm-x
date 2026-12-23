@@ -119,6 +119,9 @@ extension Ghostty {
         /// false lets the drop fall through to the plain paste.
         var onFileDrop: (([String]) -> Bool)?
 
+        /// Text went from here to the clipboard, or (`pasted`) came from it.
+        var onClip: ((_ pasted: Bool, _ text: String) -> Void)?
+
         /// Initial working directory for the shell. Set by TerminalContainer
         /// before `start(view:)` from the owning Pane's `startingDir`.
         /// Read once when libghostty creates the surface and ignored

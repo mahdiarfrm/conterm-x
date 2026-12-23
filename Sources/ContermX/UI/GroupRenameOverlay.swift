@@ -50,7 +50,7 @@ struct GroupRenameOverlay: View {
                             Color.primary.opacity(isSel ? 0.7 : 0), lineWidth: 2))
                         .contentShape(Circle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.press)
                 .help(key.capitalized)
                 .accessibilityLabel(key.capitalized)
                 .accessibilityAddTraits(isSel ? .isSelected : [])

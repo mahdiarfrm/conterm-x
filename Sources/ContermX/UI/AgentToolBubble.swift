@@ -81,7 +81,7 @@ struct AgentToolBubble: View {
             .paneChip()
             .contentShape(Capsule())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.press)
         .onHover { hovering = $0 }
         .help("\(run.kind.displayName) · \(state)\n\(run.title)")
         .accessibilityLabel("\(run.kind.displayName), \(state)")

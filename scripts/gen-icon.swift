@@ -1,8 +1,8 @@
 // Draws the app icon into ICONS_FINAL, every size, and docs/assets/icon.png.
 //
-// Conterm's composition in one colour: four plain shapes on black, a square
+// Conterm's composition without its colours: four plain shapes on black, a square
 // of glass over them that blurs what it covers, and the wordmark's X
-// where Conterm has a tilde. The disc is the wordmark's violet.
+// where Conterm has a tilde, lit from below by its violet.
 //
 //   swift scripts/gen-icon.swift
 import AppKit
@@ -58,7 +58,7 @@ let shapes = draw { c in
     c.setFillColor(gray(0.045)); c.fill(all)
     c.setFillColor(gray(0.30)); c.addPath(squircle(CGRect(x: 502, y: 656, width: 368, height: 226), 113)); c.fillPath()
     c.setFillColor(gray(0.20)); c.fillEllipse(in: CGRect(x: 226, y: 642, width: 146, height: 146))
-    c.setFillColor(CGColor(srgbRed: 0.545, green: 0.27, blue: 1, alpha: 1)); c.fillEllipse(in: CGRect(x: 152, y: 144, width: 250, height: 250))
+    c.setFillColor(gray(0.36)); c.fillEllipse(in: CGRect(x: 152, y: 144, width: 250, height: 250))
     c.setFillColor(gray(0.26))
     c.addLines(between: [CGPoint(x: 706, y: 500), CGPoint(x: 848, y: 228), CGPoint(x: 566, y: 228)]); c.fillPath()
 }
@@ -84,10 +84,30 @@ let icon = draw { c in
     c.setFillColor(gray(0, 0.36)); c.fill(all)
     c.restoreGState()
     c.addPath(glass); c.setStrokeColor(gray(1, 0.26)); c.setLineWidth(3); c.strokePath()
-    let x: CGFloat = 360
+    let x: CGFloat = 372
     var at = CGAffineTransform(translationX: (side - x) / 2, y: (side - x) / 2).scaledBy(x: x / 100, y: x / 100)
-    c.setShadow(offset: CGSize(width: 0, height: -10), blur: 40, color: gray(0, 0.6))
-    c.addPath(letter().copy(using: &at)!); c.setFillColor(gray(0.97)); c.fillPath()
+    let path = letter().copy(using: &at)!, box = path.boundingBox
+    // The wordmark's violet, risen from the letter's left foot.
+    let foot = CGPoint(x: box.minX, y: box.minY)
+    let end = CGPoint(x: box.minX + box.width * 0.465, y: box.minY + box.height * 0.62)
+    func rise(_ c: CGContext, _ colors: [CGColor], _ stops: [CGFloat]) {
+        c.drawLinearGradient(CGGradient(colorsSpace: srgb, colors: colors as CFArray, locations: stops)!,
+                             start: foot, end: end, options: [.drawsBeforeStartLocation, .drawsAfterEndLocation])
+    }
+    func violet(_ r: CGFloat, _ g: CGFloat, _ a: CGFloat) -> CGColor { CGColor(srgbRed: r, green: g, blue: 1, alpha: a) }
+    let light = draw { c in
+        c.addPath(path); c.setFillColor(violet(0.56, 0.20, 1)); c.fillPath()
+        c.setBlendMode(.destinationIn)
+        rise(c, [gray(0), gray(0, 0)], [0.15, 1])
+    }
+    for (radius, times) in [(16.0, 1), (46.0, 2)] {
+        let halo = CIContext().createCGImage(CIImage(cgImage: light).applyingGaussianBlur(sigma: radius), from: all)!
+        for _ in 0..<times { c.draw(halo, in: all) }
+    }
+    c.addPath(path); c.clip()
+    c.setFillColor(gray(0.97)); c.fill(all)
+    rise(c, [violet(0.80, 0.47, 1), violet(0.62, 0.32, 0.95), violet(0.70, 0.50, 0)], [0, 0.45, 1])
+    c.addPath(path); c.setStrokeColor(gray(1, 0.75)); c.setLineWidth(5); c.strokePath()
 }
 
 func write(_ image: CGImage, _ path: String) {

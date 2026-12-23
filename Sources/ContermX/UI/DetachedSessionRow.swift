@@ -35,7 +35,7 @@ struct DetachedSessionRow: View {
                             .padding(5)
                             .contentShape(Rectangle())
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.press)
                     .help("End session")
                     .accessibilityLabel("End session \(session.name)")
                 }

@@ -372,7 +372,7 @@ extension CommandPalette {
                         .frame(width: 24, height: 16)
                         .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.press)
                 .help("Rename, recolor, or delete this group")
                 .accessibilityLabel("Edit group")
             }
@@ -512,7 +512,7 @@ extension CommandPalette {
                             PaletteLine(symbol: "trash", title: "Clear History") {}
                                 .paletteRow(isFocused: false)
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(.press)
                     }
                 }
                 .paletteList()

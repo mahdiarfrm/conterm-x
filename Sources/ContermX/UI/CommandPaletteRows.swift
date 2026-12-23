@@ -351,7 +351,7 @@ struct GroupManageRow: View {
                         .frame(width: PaletteMetrics.iconColumn, height: 24)
                         .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.press)
                 .help("Change colour")
                 .accessibilityLabel("Change colour")
 
@@ -425,7 +425,7 @@ struct GroupManageRow: View {
                 .frame(width: 24, height: 22)
                 .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.press)
         .disabled(disabled)
         .help(help)
         .accessibilityLabel(help)

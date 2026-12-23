@@ -178,7 +178,7 @@ private struct GroupHeader: View {
             .glassFill(false, hovering: hovering, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.press)
         .onHover { hovering = $0 }
         .padding(.top, Theme.ui(8))
         .accessibilityLabel("Group \(group.name), \(tabs.count) tabs")
@@ -217,7 +217,7 @@ private struct SessionRow: View {
             .glassFill(false, hovering: hovering, in: RoundedRectangle(cornerRadius: SidebarTab.corner, style: .continuous))
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.press)
         .onHover { hovering = $0 }
         .modifier(SessionMenu())
     }
@@ -243,7 +243,7 @@ private struct LayoutMenu: View {
                 .contentShape(Circle())
         }
         .menuStyle(.button)
-        .buttonStyle(.plain)
+        .buttonStyle(.press)
         .menuIndicator(.hidden)
         .fixedSize()
         .help("Layout")

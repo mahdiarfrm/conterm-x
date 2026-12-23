@@ -270,7 +270,7 @@ struct CommandPalette: View {
                 .contentShape(Capsule())
                 .fixedSize()
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.press)
             .help("Back to all commands (esc)")
             .accessibilityLabel("\(mode.title), back to all commands")
         }

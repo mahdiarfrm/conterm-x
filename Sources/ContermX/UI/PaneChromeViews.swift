@@ -1,21 +1,25 @@
 import AppKit
 import SwiftUI
 
-/// The chip at a pane's top right: the folder it is in, or the host it is
-/// on, and in the focused or hovered pane the buttons that act on it.
-/// A click folds it to its mark; a drag swaps the pane with another.
-struct PaneTitleChip: View {
+/// The pill at the top of a pane: the folder it is in, or the host it is on.
+/// Under the pointer it opens into what can be done with the pane. A click
+/// keeps it open; a drag swaps the pane with another. The terminal starts
+/// below it (`Glass.paneTop`).
+struct PanePill: View {
     let cwd: String?
     let remoteHost: String?
     let index: Int
-    /// The tab's only pane: nothing to choose between, so only the folder.
+    /// The tab's only pane: nothing to close or choose between.
     let alone: Bool
     let isActive: Bool
-    let hovering: Bool
-    @Binding var collapsed: Bool
+    let open: Bool
+    /// Only the mark, in a pane too narrow for the name.
+    let compact: Bool
     let dragPayload: String
-    let onSplit: (SplitAxis) -> Void
-    let onClose: () -> Void
+    let onToggle: () -> Void
+    let act: (Action) -> Void
+
+    enum Action { case split(SplitAxis), find, copyPath, close }
 
     /// The folder's own name; the whole path is in the tooltip.
     private var label: String {
@@ -25,27 +29,30 @@ struct PaneTitleChip: View {
         return String(last)
     }
 
-    private var showsButtons: Bool { !alone && !collapsed && (isActive || hovering) }
-    private var showsShortcut: Bool { !alone && hovering && (1...9).contains(index) }
+    private var showsShortcut: Bool { open && !alone && !compact && (1...9).contains(index) }
 
     var body: some View {
         HStack(spacing: 0) {
             handle
-            if showsButtons {
+            if open {
                 HStack(spacing: 0) {
-                    GlassButton(symbol: "rectangle.split.2x1", help: "Split right (⌘D)",
-                                size: Glass.chip) { onSplit(.horizontal) }
-                    GlassButton(symbol: "rectangle.split.1x2", help: "Split down (⇧⌘D)",
-                                size: Glass.chip) { onSplit(.vertical) }
-                    GlassButton(symbol: "xmark", help: "Close pane (⌘W)",
-                                size: Glass.chip, action: onClose)
+                    button("rectangle.split.2x1", "Split right (⌘D)", .split(.horizontal))
+                    button("rectangle.split.1x2", "Split down (⇧⌘D)", .split(.vertical))
+                    button("magnifyingglass", "Find (⌘F)", .find)
+                    if cwd != nil { button("doc.on.doc", "Copy the folder's path", .copyPath) }
+                    if !alone { button("xmark", "Close pane (⌘W)", .close) }
                 }
                 .fixedSize()
-                .transition(.opacity)
+                .transition(.scale(scale: 0.8, anchor: .leading).combined(with: .opacity))
             }
         }
         .frame(height: Glass.chip)
+        .clipShape(Capsule(style: .continuous))
         .paneChip()
+    }
+
+    private func button(_ symbol: String, _ help: String, _ action: Action) -> some View {
+        GlassButton(symbol: symbol, help: help, size: Glass.chip) { act(action) }
     }
 
     /// The part that is dragged and clicked. The catcher takes its clicks,
@@ -55,7 +62,7 @@ struct PaneTitleChip: View {
             Image(systemName: remoteHost == nil ? "folder" : "network")
                 .font(.system(size: Theme.ui(10.5), weight: .medium))
                 .foregroundStyle(.secondary)
-            if !collapsed {
+            if !compact {
                 Text(label)
                     .font(.system(size: Theme.ui(12), weight: .medium))
                     .foregroundStyle(isActive && !alone ? .primary : .secondary)
@@ -70,11 +77,11 @@ struct PaneTitleChip: View {
                     .transition(.opacity)
             }
         }
-        .padding(.leading, Theme.ui(9))
-        .padding(.trailing, Theme.ui(showsButtons ? 4 : 9))
+        .padding(.leading, Theme.ui(10))
+        .padding(.trailing, Theme.ui(open ? 5 : 10))
         .frame(maxHeight: .infinity)
         .overlay {
-            ClickCatcher(onSingle: toggle, onDouble: toggle,
+            ClickCatcher(onSingle: onToggle, onDouble: onToggle,
                          dragPayload: dragPayload,
                          dragType: PaneDrag.pasteboardType,
                          clickOnMouseUp: true,
@@ -83,16 +90,13 @@ struct PaneTitleChip: View {
         .help(remoteHost ?? cwd ?? "")
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Pane \(index), \(label)")
-        .accessibilityHint(collapsed ? "Shows the label" : "Hides the label")
+        .accessibilityHint(open ? "Hides the pane's actions" : "Shows the pane's actions")
         .accessibilityAddTraits(.isButton)
-        .accessibilityAction(.default, toggle)
+        .accessibilityAction(.default, onToggle)
     }
-
-    private func toggle() { collapsed.toggle() }
 }
 
-/// A symbol and a few words in a chip: how a command or an upload ended.
-private struct PaneNote<Mark: View>: View {
+struct PaneNote<Mark: View>: View {
     let text: String
     @ViewBuilder let mark: Mark
 
@@ -145,11 +149,14 @@ struct CommandBadge: View {
 private struct ResultMark: View {
     /// nil when it isn't known.
     let failed: Bool?
+    @State private var landed = false
 
     var body: some View {
         Image(systemName: failed == nil ? "clock" : failed! ? "xmark.circle.fill" : "checkmark.circle.fill")
             .font(.system(size: Theme.ui(11), weight: .medium))
             .foregroundStyle(failed == nil ? Color.secondary : failed! ? .red : .green)
+            .symbolEffect(.bounce, value: landed)
+            .onAppear { landed = true }
             .accessibilityLabel(failed == nil ? "Finished" : failed! ? "Failed" : "Succeeded")
     }
 }

@@ -158,7 +158,7 @@ private struct SearchBar: View {
                 .glassFill(scope == value)
                 .contentShape(Capsule())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.press)
     }
 
     @ViewBuilder
@@ -333,7 +333,7 @@ private struct SearchBar: View {
             .padding(.bottom, 14)
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.press)
         .help("Open Claude Code's transcript mode and run this search there (n/N step matches)")
     }
 

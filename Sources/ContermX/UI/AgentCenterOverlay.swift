@@ -286,7 +286,7 @@ private struct AddAgentMenu: View {
                 .background(Circle().fill(Theme.selectionFill))
         }
         .menuStyle(.button)
-        .buttonStyle(.plain)
+        .buttonStyle(.press)
         .menuIndicator(.hidden)
         .fixedSize()
         .help("Open Claude Code, Codex or opencode in a directory")
@@ -387,7 +387,7 @@ private struct PanesMenu: View {
             .background(Capsule().fill(Theme.selectionFill))
         }
         .menuStyle(.button)
-        .buttonStyle(.plain)
+        .buttonStyle(.press)
         .menuIndicator(.hidden)
         .fixedSize()
         .help("Jump to a pane")
@@ -579,7 +579,7 @@ private struct BackgroundSessionsBand: View {
                     .frame(width: Theme.ui(22), height: Theme.ui(22))
                     .background(Circle().fill(Theme.selectionFill))
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.press)
             .help("Stop the session (stays resumable via claude --resume)")
             Button {
                 guard let wc = (NSApp.delegate as? AppDelegate)?.windows
@@ -594,7 +594,7 @@ private struct BackgroundSessionsBand: View {
                     .frame(width: Theme.ui(22), height: Theme.ui(22))
                     .background(Circle().fill(Theme.selectionFill))
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.press)
             .help("Resume in a new tab")
         }
     }
@@ -861,7 +861,7 @@ private struct AgentRowView: View {
                         .padding(.horizontal, 12).padding(.vertical, 6)
                         .background(Capsule().fill(AgentColor.working))
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.press)
                 .transition(.opacity)
             }
         }
@@ -916,7 +916,7 @@ private struct AgentRowView: View {
                 .frame(width: Theme.ui(28), height: Theme.ui(28))
                 .background(Capsule().fill(Theme.selectionFill))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.press)
         .help("Search this agent's conversation")
     }
 
@@ -989,7 +989,7 @@ private struct AgentRowView: View {
                 .frame(width: Theme.ui(22), height: Theme.ui(22))
                 .background(Circle().fill(Theme.selectionFill))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.press)
         .help("Jump to this pane")
     }
 
@@ -1066,7 +1066,7 @@ private struct AgentRowView: View {
                 )
                 .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.press)
             .help("Review what this agent changed")
         }
     }
@@ -1155,7 +1155,7 @@ private struct AgentRowView: View {
                         .padding(.horizontal, Theme.ui(12)).padding(.vertical, Theme.ui(6))
                         .background(Capsule().fill(AgentColor.working))
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.press)
             }
         }
     }
@@ -1182,7 +1182,7 @@ private struct AgentRowView: View {
                 .frame(width: Theme.ui(28), height: Theme.ui(28))
                 .background(Capsule().fill(tint.opacity(0.15)))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.press)
         .help(help)
     }
 

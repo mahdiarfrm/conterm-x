@@ -419,9 +419,10 @@ extension Ghostty {
             # in step with the selection.
             copy-on-select = clipboard
 
-            # Keep text clear of the pane's edge and round corners.
+            # Keep text clear of the pane's edge and round corners, and of
+            # the pill at its top.
             window-padding-x = 8
-            window-padding-y = 6
+            window-padding-y = \(Glass.paneTop),6
             """
         }
 
@@ -797,8 +798,15 @@ extension Ghostty {
                    controller.onFileDrop?([path]) != true {
                     text = ImagePaste.shellQuote(path) + " "
                 }
+                held = false
                 completeRead(h, text: wantsText && !text.isEmpty ? text : nil,
                              listText: list && !text.isEmpty, state: st)
+                // A program can read the clipboard too; a paste follows a key
+                // or a click. One held back to ask is told when it goes in.
+                if wantsText, !text.isEmpty, !held, let event = NSApp.currentEvent,
+                   ProcessInfo.processInfo.systemUptime - event.timestamp < 0.5 {
+                    controller.onClip?(true, text)
+                }
             }
             return GHOSTTY_CLIPBOARD_READ_STARTED
         }
@@ -848,6 +856,7 @@ extension Ghostty {
             let paste = request == GHOSTTY_CLIPBOARD_REQUEST_PASTE
                 ? confirm.flatMap { plainText(in: $0.pointee) } : nil
             let stateToken = Int(bitPattern: state)
+            if Thread.isMainThread { MainActor.assumeIsolated { held = true } }
             DispatchQueue.main.async {
                 guard let st = UnsafeMutableRawPointer(bitPattern: stateToken),
                       let h = controller.handle else { return }
@@ -862,6 +871,7 @@ extension Ghostty {
                     guard let h = controller.handle else { return }
                     if ok {
                         completeRead(h, text: paste, listText: false, confirmed: true, state: st)
+                        controller.onClip?(true, paste)
                     } else {
                         ghostty_surface_deny_clipboard_request(h, st)
                     }
@@ -872,6 +882,9 @@ extension Ghostty {
         /// One paste question at a time: a second held-back paste while
         /// one is asking is refused rather than queued behind it.
         @MainActor private static var pastePromptOpen = false
+
+        /// Whether the read being answered was held back to ask.
+        @MainActor private static var held = false
 
         /// The first `text/plain` entry of a confirmation payload.
         private static func plainText(in confirm: ghostty_clipboard_confirm_s) -> String? {
@@ -906,7 +919,7 @@ extension Ghostty {
                 .ask { answer($0 == 0) }
         }
 
-        private static let cbWriteClipboard: @convention(c) (UnsafeMutableRawPointer?, ghostty_clipboard_e, UnsafePointer<ghostty_clipboard_content_s>?, Int, Bool) -> Void = { _, _, content, len, _ in
+        private static let cbWriteClipboard: @convention(c) (UnsafeMutableRawPointer?, ghostty_clipboard_e, UnsafePointer<ghostty_clipboard_content_s>?, Int, Bool) -> Void = { ud, _, content, len, _ in
             guard let content, len > 0 else { return }
             // Honor the first text/plain entry. Contents carry an explicit
             // length and need not be NUL-terminated.
@@ -916,7 +929,11 @@ extension Ghostty {
                 if mime == "text/plain", let data = item.data {
                     let str = String(decoding: UnsafeRawBufferPointer(start: data, count: item.len),
                                      as: UTF8.self)
+                    let controller = ud.flatMap {
+                        Unmanaged<SurfaceUserdata>.fromOpaque($0).takeUnretainedValue().controller
+                    }
                     DispatchQueue.main.async {
+                        controller?.onClip?(false, str)
                         let pb = NSPasteboard.general
                         pb.clearContents()
                         pb.setString(str, forType: .string)

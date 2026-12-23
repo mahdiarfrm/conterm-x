@@ -372,7 +372,7 @@ private struct GroupBubble: View {
                 .frame(width: Self.width(group.name), height: Glass.bar)
                 .contentShape(Capsule())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.press)
         .glassBubble(.tinted(TabGroup.color(forKey: group.colorKey)))
         .help("Rename or recolour the group")
         .contextMenu {
@@ -405,7 +405,7 @@ private struct SessionBubble: View {
             .glassFill(false, hovering: hovering)
             .contentShape(Capsule())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.press)
         .glassBubble()
         .onHover { hovering = $0 }
         .modifier(SessionMenu())

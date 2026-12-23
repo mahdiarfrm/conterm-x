@@ -185,7 +185,7 @@ private struct AgentToolPanel: View {
                 }
                 .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.press)
             if isOpen { outputBox(run).transition(.opacity) }
         }
         .padding(.horizontal, 10)
