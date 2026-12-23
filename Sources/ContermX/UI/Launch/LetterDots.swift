@@ -20,6 +20,12 @@ struct LetterPlace: Equatable {
         CGPoint(x: middle.x + d.x * side * 0.48 * Self.narrow, y: middle.y + d.y * side * 0.48)
     }
 
+    /// The canvas of the wordmark whose glass X stands here.
+    var canvas: CGRect {
+        let height = side / 0.9868, width = height * WelcomeWordmark.aspect
+        return CGRect(x: middle.x - width * 0.8458, y: middle.y - height * 0.4987, width: width, height: height)
+    }
+
     func narrowed(_ d: Swarm.Dot) -> Swarm.Dot {
         var d = d
         d.x = middle.x + (d.x - middle.x) * Self.narrow
@@ -30,13 +36,20 @@ struct LetterPlace: Equatable {
 private func smooth(_ x: Double) -> Double { let t = min(1, max(0, x)); return t * t * (3 - 2 * t) }
 private func mix(_ a: Double, _ b: Double, _ t: Double) -> Double { a + (b - a) * t }
 
-/// The welcome's X: glass in the wordmark, and on the other pages dots in the
-/// window's corner. Every dot flies on a spring of its own, so it can turn
-/// round at any moment.
+/// The welcome's X: glass in the wordmark, and on the other pages in the
+/// window's corner, where it goes from dots to glass and back. Every dot flies
+/// on a spring of its own, so it can turn round at any moment.
 @MainActor
 final class CornerLetter: ObservableObject {
     /// All dots are back in the wordmark; the glass takes over.
     @Published private(set) var isHome = true
+    /// The corner's dots are melting into glass, or have.
+    @Published private(set) var isGlass = false
+    /// How long the front between dots and glass takes, and how soft it is.
+    static let melting = 0.9, soft = 0.5
+    /// How long the corner stays dots, and glass: long enough for the violet
+    /// of the glass to come and go.
+    private static let asDots = 4.0, asGlass = 6.0
 
     private struct Flight { var at = 0.0, speed = 0.0 }
     private var flights: [Flight] = []
@@ -47,6 +60,7 @@ final class CornerLetter: ObservableObject {
     private var isAway: Bool?
     private var since = 0.0, opacity = 0.0
     private var page: Int?
+    private var glass = 0.0, turnsGlass = false, dwelt = 0.0
 
     func frame(_ now: DotPlayer.Moment, home: LetterPlace, corner: LetterPlace, isAway: Bool, page: Int, isConnecting: Bool, still: Bool) -> DotPlayer.Frame {
         let from = DotLetter.fitting(home.side).dots, to = DotLetter.fitting(corner.side).dots
@@ -67,14 +81,23 @@ final class CornerLetter: ObservableObject {
             // Entering the connected form anew sends its one strong wave.
             if self.page != nil { small.advance(to: now.time, form: .connecting, side: corner.side, finger: pointer, calm: still) }
             self.page = page
+            loosen()
         }
+        let isStirred = pointer.map { hypot($0.x, $0.y) < 1.6 } == true
+        if !isAway || isConnecting || isStirred || still { loosen() }
         small.advance(to: now.time, form: isConnecting ? .connecting : .connected, side: corner.side, finger: pointer, calm: still)
         // At this size the dim dots would be lost on the moving ground.
-        let there = small.dots(around: corner.middle).map { d in
+        var there = small.dots(around: corner.middle).map { d in
             var d = corner.narrowed(d)
             d.brightness = min(1, 0.42 + 0.68 * d.brightness)
             d.radius *= 1.2
             return d
+        }
+        // Dots about to fly off have to be seen at once.
+        let change = step / (isAway ? Self.melting : 0.12)
+        glass += min(change, max(-change, (turnsGlass ? 1 : 0) - glass))
+        if glass > 0, there.count == to.count {
+            for i in there.indices { there[i] = melted(there[i], to[i], corner) }
         }
 
         if still { return crossFade(from, there, home, isAway, step) }
@@ -93,7 +116,10 @@ final class CornerLetter: ObservableObject {
         }
         if isAway, !isFlying {
             opacity = 1
-            let isLively = isConnecting || small.since < 1.4 || pointer.map { hypot($0.x, $0.y) < 3 } == true
+            dwelt += step
+            if dwelt > (turnsGlass ? Self.asGlass : Self.asDots) { turnsGlass.toggle(); dwelt = 0; tell(isGlass: turnsGlass) }
+            if glass == 1 { return .init(dots: [], rate: 20) }
+            let isLively = glass > 0 || turnsGlass || isConnecting || small.since < 1.4 || pointer.map { hypot($0.x, $0.y) < 3 } == true
             return .init(dots: there, rate: isLively ? 60 : 30)
         }
         if !isAway, !isFlying { tell(isHome: true) }
@@ -120,6 +146,24 @@ final class CornerLetter: ObservableObject {
         return .init(dots: dots, opacity: opacity)
     }
 
+    /// The front goes from the thin stroke's foot to its head. A dot lights up
+    /// as it passes, stands still on the letter and is gone into the glass.
+    private func melted(_ dot: Swarm.Dot, _ l: DotLetter.Dot, _ corner: LetterPlace) -> Swarm.Dot {
+        let along = (l.x - l.y + 2) / 4, k = smooth((glass * (1 + Self.soft) - along) / Self.soft), flash = sin(k * .pi), rest = corner.rest(l)
+        var d = dot
+        d.x = mix(d.x, rest.x, smooth(k * 2)); d.y = mix(d.y, rest.y, smooth(k * 2))
+        d.radius *= 1 + 0.35 * flash
+        d.brightness = min(1, d.brightness + 0.6 * flash) * (1 - smooth(k * 2 - 1))
+        return d
+    }
+
+    private func loosen() {
+        dwelt = 0
+        guard turnsGlass else { return }
+        turnsGlass = false
+        tell(isGlass: false)
+    }
+
     private func crossFade(_ from: [DotLetter.Dot], _ there: [Swarm.Dot], _ home: LetterPlace, _ isAway: Bool, _ step: Double) -> DotPlayer.Frame {
         flights = .init(repeating: .init(at: isAway ? 1 : 0), count: from.count)
         if !isAway { tell(isHome: true) }
@@ -131,6 +175,10 @@ final class CornerLetter: ObservableObject {
         guard self.isHome != isHome else { return }
         // A frame may be drawn while SwiftUI updates its views.
         DispatchQueue.main.async { self.isHome = isHome }
+    }
+
+    private func tell(isGlass: Bool) {
+        DispatchQueue.main.async { self.isGlass = isGlass }
     }
 }
 

@@ -151,6 +151,7 @@ struct WelcomeStage: View {
             }
             .position(x: canvas.midX, y: canvas.midY)
             .accessibilityHidden(isAway)
+            cornerGlass(isAway: isAway)
             DotPlayer { now in
                 letter.frame(now, home: LetterPlace(in: canvas), corner: StageLayout.corner, isAway: isAway,
                              page: page, isConnecting: isConnecting, still: still)
@@ -159,6 +160,16 @@ struct WelcomeStage: View {
         .blur(radius: flow.isLeaving && !still ? 14 : 0)
         .opacity(flow.isLeaving ? 0 : 1)
         .allowsHitTesting(false)
+    }
+
+    private func cornerGlass(isAway: Bool) -> some View {
+        let canvas = StageLayout.corner.canvas
+        return GlassLetter(isSharp: letter.isGlass, height: canvas.height)
+            .frame(width: canvas.width, height: canvas.height)
+            .modifier(SlantWipe(progress: letter.isGlass ? 1 : 0, soft: CornerLetter.soft, from: UnitPoint(x: 0.70, y: 1), to: UnitPoint(x: 0.99, y: 0)))
+            .animation(.linear(duration: isAway ? CornerLetter.melting : 0.12), value: letter.isGlass)
+            .position(x: canvas.midX, y: canvas.midY)
+            .accessibilityHidden(true)
     }
 
     private func terminal(_ place: StageLayout, _ dress: Dress) -> some View {
