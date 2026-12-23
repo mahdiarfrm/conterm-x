@@ -19,13 +19,28 @@ function measure() {
             far: box.top + scrollY + box.height * 0.9 };
 }
 let shownAt = 1;
+// In the corner it goes from dots to glass and back, while nobody touches it.
+const glass = find("glass"), DOTS = 4, GLASS = 6;
+let isGlass = false, dwelt = 0, glassAge = 0;
+find("corner").parentElement.addEventListener("pointerenter", () => { isGlass = false; dwelt = 0; });
+function melt(step) {
+  dwelt += step; glassAge = isGlass ? glassAge + step : glassAge;
+  if (shownAt > 0) { isGlass = false; dwelt = 0; }
+  else if (dwelt > (isGlass ? GLASS : DOTS)) { isGlass = !isGlass; dwelt = 0; if (isGlass) glassAge = 0; }
+  const before = corner.melt, target = isGlass ? 1 : 0;
+  if (before === 0 && target === 0) return;
+  corner.melt = clamp(before + Math.sign(target - before) * step / (shownAt > 0 ? 0.12 : 0.9));
+  glass.style.setProperty("--glass", corner.melt);
+  glass.style.setProperty("--lit", ease(clamp((glassAge - 0.5) / 0.8)));
+  glass.style.setProperty("--gone", ease(clamp((glassAge - 3.2) / 1.6)));
+}
 function fly() {
   const p = clamp(scrollY / place.far), e = p * p * (3 - 2 * p), k = 1 + (corner.side / letter.side - 1) * e;
   letterCanvas.style.transform = `translate(${place.x + place.left * e}px, ${place.y + (place.top + scrollY) * e}px) scale(${k})`;
   letters.style.opacity = clamp(1 - p * 2.4);
   shownAt = clamp((1 - p) / 0.12);
   letterCanvas.style.opacity = shownAt;
-  cornerCanvas.style.opacity = 1 - shownAt;
+  cornerCanvas.style.opacity = glass.style.opacity = 1 - shownAt;
 }
 addEventListener("pointermove", event => {
   if (event.pointerType === "touch") return;
@@ -163,9 +178,10 @@ watch.observe(stage); watch.observe(document.querySelector(".fates"));
 function tick(ms) {
   const now = ms / 1000;
   if (shownAt > 0) letter.frame(now);
-  if (shownAt < 1) corner.frame(now);
   const step = clamp(now - before, 0, 1 / 15);
   before = now;
+  if (!calm) melt(step);
+  if (shownAt < 1) corner.frame(now);
   if (stageVisible) {
     build(); scatter(calm ? 1 : step);
     if (closed || gone > 0) ball.frame(now);

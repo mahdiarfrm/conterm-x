@@ -64,10 +64,12 @@ const Dots = (() => {
     return { dots: all, radius: r / 400 };
   }
 
+  const smooth = t => { t = clamp(t); return t * t * (3 - 2 * t); };
+
   class Swarm {
     /// `side` is the letter's, in points; the canvas is `room` times as large.
     constructor(canvas, side, { isLetter = true, calm = false, room = 1.5 } = {}) {
-      Object.assign(this, { canvas, calm, room, isLetter, wave: 0, turn: 0, since: 0, last: null, finger: null, settled: false });
+      Object.assign(this, { canvas, calm, room, isLetter, wave: 0, turn: 0, since: 0, last: null, finger: null, settled: false, melt: 0 });
       this.context = canvas.getContext("2d");
       this.resize(side);
     }
@@ -84,7 +86,8 @@ const Dots = (() => {
       if (isLetter === this.isLetter) return;
       this.isLetter = isLetter; this.since = 0; this.settled = false;
     }
-    /// Moves on to `now`, in seconds, and draws.
+    /// Moves on to `now`, in seconds, and draws. As `melt` goes to 1, a front
+    /// crosses the letter: its dots light up, stand still and are gone.
     frame(now) {
       const step = clamp(now - (this.last ?? now), 0, 1 / 15), target = this.isLetter ? 1 : 0;
       this.last = now; this.since += step;
@@ -125,10 +128,15 @@ const Dots = (() => {
         const across = Math.sin(4.3 * (0.56 * d.x - 0.83 * d.y) - 2.3 * t), z = 0.58 * Math.sin(5.6 * (0.5 * d.x + 0.87 * d.y) - 3.6 * t) + 0.42 * across;
         const high = Math.pow(clamp((z + 1) / 2, 0, 1.3), 1.7), lift = this.calm ? 1 : 1 + 0.07 * z, k = clamp(m);
         const lx = d.x * half * 0.96 * lift, ly = d.y * half * 0.96 * lift - (this.calm ? 0 : z * this.side * 0.018);
-        const x = s.x * reach * (1 - m) + lx * m + b.dx * half, y = -s.y * reach * (1 - m) + ly * m + b.dy * half;
-        const r = ball * (0.5 + 0.5 * s.near) * (1 - k) + this.letter.radius * half * (this.calm ? 0.8 : 0.52 + 0.58 * high) * k;
+        let x = s.x * reach * (1 - m) + lx * m + b.dx * half, y = -s.y * reach * (1 - m) + ly * m + b.dy * half;
+        let r = ball * (0.5 + 0.5 * s.near) * (1 - k) + this.letter.radius * half * (this.calm ? 0.8 : 0.52 + 0.58 * high) * k;
         let shown = (0.18 + 0.77 * s.near) * (1 - k) + (0.3 + 0.7 * Math.min(1, high)) * k;
         if (!d.leads) shown *= Math.min(1, k * 5);
+        if (this.melt > 0) {
+          const e = smooth(this.melt * 3 - (d.x - d.y + 2) / 2), still = smooth(e * 2), flash = Math.sin(e * Math.PI);
+          x += (d.x * half * 0.96 - x) * still; y += (d.y * half * 0.96 - y) * still;
+          r *= 1 + 0.35 * flash; shown = Math.min(1, shown + 0.6 * flash) * (1 - smooth(e * 2 - 1));
+        }
         if (shown < 0.03 || r < 0.1) return;
         const v = d.thin ? clamp(((across + 1) / 2 - 0.62) / 0.3) * k : 0;
         g.fillStyle = `rgb(${242 - 110 * v} ${242 - 171 * v} ${242 + 13 * v} / ${Math.min(1, shown * (1 + 0.25 * v))})`;
