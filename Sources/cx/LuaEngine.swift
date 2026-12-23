@@ -39,7 +39,7 @@ enum LuaValue: Decodable {
         default: nil
         }
     }
-    var line: Int? { number.map { Int($0) } }
+    var line: Int? { number.flatMap { Int(exactly: $0.rounded(.towardZero)) } }
     var isTrue: Bool {
         switch self { case .null, .bool(false): false; default: true }
     }
@@ -119,7 +119,20 @@ final class LuaEngine {
         L = luaL_newstate()
         luaL_openlibs(L)
         guard luaL_loadstring(L, luaPrelude) == LUA_OK else { throw LuaFailure(text: LuaValue.text(L, -1)) }
-        // Never raises an error itself: that would jump over Swift's frames.
+        Self.pushPrimitive(L)
+        (host.map { .string($0) } ?? LuaValue.null).push(L)
+        try call(args: 2, results: 1)
+        prelude = luaL_ref(L, cxlua_registry())
+        guard luaL_loadstring(L, luaUI) == LUA_OK else { throw LuaFailure(text: LuaValue.text(L, -1)) }
+        Self.pushPrimitive(L)
+        lua_getglobal(L, "cx")
+        pushPrelude("isLoading")
+        try call(args: 3, results: 0)
+    }
+    deinit { lua_close(L) }
+
+    /// Never raises an error itself: that would jump over Swift's frames.
+    private static func pushPrimitive(_ L: OpaquePointer) {
         cxlua_pushfunction(L) { L in
             guard let L else { return 0 }
             let r = LuaCommands.shared.perform(LuaValue(L, at: 2).string ?? "", LuaValue(L, at: 3), on: LuaValue(L, at: 1).string)
@@ -130,11 +143,7 @@ final class LuaEngine {
             }
             return 2
         }
-        (host.map { .string($0) } ?? LuaValue.null).push(L)
-        try call(args: 2, results: 1)
-        prelude = luaL_ref(L, cxlua_registry())
     }
-    deinit { lua_close(L) }
 
     private func call(args: Int32, results: Int32) throws {
         guard cxlua_pcall(L, args, results, 0) == LUA_OK else {

@@ -56,7 +56,7 @@ import Testing
         }
         var env: [String: String] {
             ["SHELL": "/bin/sh", "PS1": "$ ", "TERM": "xterm-256color", "HOME": dir.path,
-             "PATH": "/usr/bin:/bin", "LANG": "en_US.UTF-8"]
+             "CONTERM_STATE_HOME": dir.path, "PATH": "/usr/bin:/bin", "LANG": "en_US.UTF-8"]
         }
         /// zsh with Ghostty's integration, which reports prompts and commands.
         var zsh: [String: String] {

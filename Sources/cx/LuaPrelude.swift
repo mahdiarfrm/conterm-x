@@ -49,6 +49,13 @@ local function make(host)
     return v.pane, v.session
   end
 
+  --- Opens a plugin beside a pane.
+  function cx.plugin(name, o)
+    o = options(o)
+    local v = call("plugin", { name = name, args = o.args, pane = o.pane, down = o.down, cwd = o.cwd })
+    return v.pane, v.session
+  end
+
   function cx.run(pane, command, o)
     o = options(o)
     local v = call("run", { pane = pane, command = command, timeout = o.timeout })
@@ -174,6 +181,7 @@ end
 _G.cx = cx
 
 return {
+  isLoading = function() return loading end,
   configure = function(on, folder)
     loading = on
     -- `require` finds what lies beside init.lua.

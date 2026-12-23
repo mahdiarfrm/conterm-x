@@ -94,7 +94,8 @@ final class LuaCommands {
         return try named.first?.id ?? match(s, all.map(\.id), "session", a)
     }
 
-    private func start(_ op: Cx.Request.Op, _ a: Asked, _ host: String?, _ fill: (inout Cx.Request) throws -> Void) throws -> LuaValue {
+    private func start(_ op: Cx.Request.Op, _ a: Asked, _ host: String?, command: String? = nil,
+                       _ fill: (inout Cx.Request) throws -> Void) throws -> LuaValue {
         var r = Cx.Request(op: op)
         r.cwd = try a.some("cwd")
         if host == nil {
@@ -109,7 +110,7 @@ final class LuaCommands {
             guard r.cwd.map({ $0.hasPrefix("/") || $0.hasPrefix("~") }) ?? true else { throw a.failure("cwd needs a full path on \(host!)") }
             r.env = CxTools.travellingEnvironment()
         }
-        r.text = try a.some("command")
+        r.text = try command ?? a.some("command")
         if let env = a.all["env"] {
             guard case .table(let t) = env else { throw a.failure("env must be a table of names and values") }
             r.set = try t.mapValues { v in
@@ -123,6 +124,7 @@ final class LuaCommands {
     }
 
     private func perform(_ name: String, _ a: Asked, _ host: String?) throws -> LuaValue {
+        if name.hasPrefix("ui-") { return try PluginScreen.shared.perform(name, a.all) }
         switch name {
         case "new":
             let label = try a.some("name")
@@ -133,6 +135,13 @@ final class LuaCommands {
         case "split":
             let p = try pane(a, host)
             return try start(.split, a, host) { $0.id = p; $0.axis = a.flag("down") ? .vertical : .horizontal }
+        case "plugin":
+            let p = try pane(a, host), words = try [a.text("name")] + (a.all["args"]?.list ?? []).compactMap(\.string)
+            let line = "cx plugin run " + words.map(Arguments.quoted).joined(separator: " ")
+            return try start(.split, a, host, command: line) {
+                $0.id = p; $0.axis = a.flag("down") ? .vertical : .horizontal
+                $0.set = ["CX_PLUGIN_PANE": p]
+            }
         case "run":
             var r = Cx.Request(op: .run, id: try pane(a, host))
             r.text = try a.text("command")

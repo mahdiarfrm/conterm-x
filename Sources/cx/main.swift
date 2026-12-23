@@ -44,6 +44,10 @@ Script
   do -e <code>                    run a line of Lua
   do --action <name>              run an action from init.lua
   config check                    say what is wrong in init.lua, if anything
+  plugin run <name or file.lua> [argument]...
+                                  a plugin, which draws its own screen here;
+                                  experimental
+  plugin list                     yours and those that came with Conterm X
 
 Manage
   open <session>                  show a session in the app
@@ -637,6 +641,7 @@ do {
     // Not `args`: options of a script are the script's.
     case "do": luaDo(Array(CommandLine.arguments.drop { $0 != "do" }.dropFirst()))
     case "config": try luaConfig(parse().word(0))
+    case "plugin": try plugin(Array(CommandLine.arguments.drop { $0 != "plugin" }.dropFirst()))
     case "help", "-h", "--help": print(usage)
     default: fail("unknown command \(verb)\n\(usage)", 64)
     }
