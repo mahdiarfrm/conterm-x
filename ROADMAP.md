@@ -18,6 +18,8 @@ not.
 - [x] Sessions on other machines over SSH, reconnecting by themselves
 - [x] Tailscale: a server opens itself to your own devices, asks Tailscale who
       each caller is, and is reached as `ts://name`, with no ssh
+- [x] Tailscale without its app: sign in from Settings or with `cx tailscale
+      login`; the server runs a node of its own, with no VPN and no root
 - [x] Machines on your Tailscale network are listed as hosts, in `⌘K`, in
       Settings and by `cx tailscale`
 - [x] Copy files to and from a machine: `cx cp`
