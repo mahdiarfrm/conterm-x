@@ -28,7 +28,7 @@ import SwiftUI
         run += 1
         front = id
         focus = id
-        photograph(state.tabs, first: id)
+        photograph(state, first: id)
         stage = .zoomed
         NSApp.keyWindow?.makeFirstResponder(nil)
     }
@@ -111,23 +111,56 @@ import SwiftUI
 
     /// The last frame each pane drew. The tab in front at once and in full,
     /// as it is first seen at its own size; the rest as they come.
-    private func photograph(_ tabs: [Tab], first: UUID) {
+    private func photograph(_ state: AppState, first: UUID) {
         let mine = run
-        for tab in tabs {
+        var waiting: [Task<Void, Never>] = []
+        for tab in state.tabs {
             for pane in tab.paneTree.root.leaves() {
-                guard let surface = LiquidDropView.surface(of: pane.controller?.view?.layer) else { continue }
                 if tab.id == first {
-                    pictures[pane.id] = Self.picture(surface, scale: 1)
-                } else {
-                    let id = pane.id
-                    nonisolated(unsafe) let surface = surface
-                    Task.detached(priority: .userInitiated) {
-                        guard let image = Self.picture(surface, scale: 0.5) else { return }
-                        await MainActor.run { if self.run == mine { self.pictures[id] = image } }
+                    if let surface = LiquidDropView.surface(of: pane.controller?.view?.layer) {
+                        pictures[pane.id] = Self.picture(surface, scale: 1)
                     }
+                    continue
                 }
+                // A hidden terminal is paused, and its frame is wiped after
+                // some seconds: wake it, and wait for one with something in it.
+                pane.controller?.setVisible(true)
+                waiting.append(Task { [weak self] in
+                    for _ in 0..<12 {
+                        guard let self, self.run == mine else { return }
+                        if let surface = LiquidDropView.surface(of: pane.controller?.view?.layer) {
+                            nonisolated(unsafe) let surface = surface
+                            let image = await Task.detached(priority: .userInitiated) {
+                                Self.isBlank(surface) ? nil : Self.picture(surface, scale: 0.5)
+                            }.value
+                            if let image {
+                                if self.run == mine { self.pictures[pane.id] = image }
+                                return
+                            }
+                        }
+                        try? await Task.sleep(for: .milliseconds(30))
+                    }
+                })
             }
         }
+        guard !waiting.isEmpty else { return }
+        Task { [weak state] in
+            for task in waiting { await task.value }
+            state?.syncSurfaceOcclusion()
+        }
+    }
+
+    /// Nothing drawn: every pixel looked at is clear.
+    nonisolated static func isBlank(_ surface: IOSurfaceRef) -> Bool {
+        guard IOSurfaceLock(surface, .readOnly, nil) == 0 else { return true }
+        defer { IOSurfaceUnlock(surface, .readOnly, nil) }
+        let base = IOSurfaceGetBaseAddress(surface), row = IOSurfaceGetBytesPerRow(surface)
+        let width = IOSurfaceGetWidth(surface), height = IOSurfaceGetHeight(surface)
+        for y in stride(from: 0, to: height, by: 4) {
+            let line = base.advanced(by: y * row).assumingMemoryBound(to: UInt32.self)
+            for x in stride(from: 0, to: width, by: 4) where line[x] != 0 { return false }
+        }
+        return true
     }
 
     private nonisolated static func picture(_ surface: IOSurfaceRef, scale: CGFloat) -> CGImage? {

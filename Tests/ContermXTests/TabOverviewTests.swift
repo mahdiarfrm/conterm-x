@@ -1,3 +1,4 @@
+import IOSurface
 import Foundation
 import Testing
 @testable import ContermX
@@ -23,5 +24,17 @@ import Testing
                 #expect(l.rows(Array(0..<sections[0])).flatMap { $0 } == Array(0..<sections[0]))
             }
         }
+    }
+
+    @Test func aWipedFrameIsBlank() throws {
+        let surface = try #require(IOSurfaceCreate([
+            kIOSurfaceWidth: 64, kIOSurfaceHeight: 32, kIOSurfaceBytesPerElement: 4,
+            kIOSurfacePixelFormat: 0x42475241,
+        ] as CFDictionary))
+        #expect(TabOverviewModel.isBlank(surface))
+        IOSurfaceLock(surface, [], nil)
+        IOSurfaceGetBaseAddress(surface).storeBytes(of: 0xFF20_2020, as: UInt32.self)
+        IOSurfaceUnlock(surface, [], nil)
+        #expect(!TabOverviewModel.isBlank(surface))
     }
 }

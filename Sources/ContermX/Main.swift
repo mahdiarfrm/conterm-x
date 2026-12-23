@@ -160,6 +160,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         //   history  review  sessions  palette[:<mode>]  search  notifications
         //   rename-tab  rename-session  edit-group  alert  dismiss
         //   pill  copied  pasted, of the active pane
+        //   type:<text>  layout:<tabs>  light  dark  at:<seconds>
         //   tabs[:<n>, picking one], menu-bar[:open], also in the background
         // or a session step: window  tab  split  session[:<id>]  label:<name>  detach
         //   new-on:<host>  pick-host
@@ -171,12 +172,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         let env = ProcessInfo.processInfo.environment
         if let request = env["CONTERM_OPEN_ON_LAUNCH"] {
             let delay = env["CONTERM_OPEN_DELAY"].flatMap(Double.init) ?? 6
-            for (i, step) in request.split(separator: ",").enumerated() {
+            // Each a step after the last; `at:<seconds>` sets the time of
+            // the next instead, for a recording.
+            var at = delay
+            for step in request.split(separator: ",") {
                 let parts = step.split(separator: ":", maxSplits: 1).map(String.init)
                 let arg = parts.count > 1 ? parts[1] : nil
-                DispatchQueue.main.asyncAfter(deadline: .now() + delay + Double(i) * 1.5) { [weak self] in
+                if parts[0] == "at", let t = arg.flatMap(Double.init) { at = t; continue }
+                DispatchQueue.main.asyncAfter(deadline: .now() + at) { [weak self] in
                     self?.openForInspection(parts[0].lowercased(), arg)
                 }
+                at += 1.5
             }
         }
 
@@ -301,6 +307,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         case "close-window": wc.window.performClose(nil)
         case "close-pane": state.closeActivePaneOrTab()
         case "key":       arg.map(pressForInspection)
+        case "type":
+            // A letter at a time, as a hand would.
+            for (i, c) in (arg ?? "").enumerated() {
+                DispatchQueue.main.asyncAfter(deadline: .now() + Double(i) * 0.09) { [weak window = wc.window] in
+                    (window?.firstResponder as? NSTextView)?.insertText(String(c), replacementRange: NSRange(location: NSNotFound, length: 0))
+                }
+            }
+        case "layout":    arg.flatMap(Preferences.TabOrientation.init).map { prefs.tabOrientation = $0 }
+        case "light", "dark": prefs.lightGlass = name == "light"
         case "quit":      NSApp.terminate(nil)
         default: break
         }
@@ -308,14 +323,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
 
     /// Queued like a real press, so it meets the key monitor and the menus.
     private func pressForInspection(_ key: String) {
-        guard let window = NSApp.keyWindow else { return clog("conterm: no key window for \(key)") }
-        let character = key == "esc" ? "\u{1b}" : String(key.suffix(1))
+        guard let window = NSApp.keyWindow ?? (Self.inBackground ? windows.last?.window : nil) else {
+            return clog("conterm: no key window for \(key)")
+        }
+        let named: [String: (String, UInt16)] = ["esc": ("\u{1b}", 53), "return": ("\r", 36), "left": ("\u{F702}", 123),
+                                                 "right": ("\u{F703}", 124), "down": ("\u{F701}", 125), "up": ("\u{F700}", 126)]
+        let (character, code) = named[key] ?? (String(key.suffix(1)), 0)
         for type in [NSEvent.EventType.keyDown, .keyUp] {
             guard let event = NSEvent.keyEvent(
                 with: type, location: .zero, modifierFlags: key.hasPrefix("⌘") ? .command : [],
                 timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
                 context: nil, characters: character, charactersIgnoringModifiers: character,
-                isARepeat: false, keyCode: key == "esc" ? 53 : 0) else { return }
+                isARepeat: false, keyCode: code) else { return }
             NSApp.postEvent(event, atStart: false)
         }
     }

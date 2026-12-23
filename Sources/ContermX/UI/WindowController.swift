@@ -10,6 +10,12 @@ import SwiftUI
 /// last one terminates the app.
 @MainActor
 final class WindowController {
+    /// CONTERM_WINDOW_SIZE=1600x900 is for recordings.
+    private static let recordingSize: NSSize? = {
+        let p = ProcessInfo.processInfo.environment["CONTERM_WINDOW_SIZE"]?.split(separator: "x").compactMap { Double($0) } ?? []
+        return p.count == 2 ? NSSize(width: p[0], height: p[1]) : nil
+    }()
+
     let window: NSWindow
     let state: AppState
     private var glassObservers: [NSObjectProtocol] = []
@@ -52,7 +58,7 @@ final class WindowController {
 
         let host = NSHostingView(rootView: root)
         let win = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 1100, height: 700),
+            contentRect: NSRect(origin: .zero, size: Self.recordingSize ?? NSSize(width: 1100, height: 700)),
             styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
             backing: .buffered,
             defer: false
@@ -86,7 +92,7 @@ final class WindowController {
             } else {
                 win.center()
             }
-        } else if prefs.rememberWindowState {
+        } else if prefs.rememberWindowState, Self.recordingSize == nil {
             // No per-session snapshot to honor — fall back to AppKit's
             // single-slot autosave. Multi-window sessions are now
             // remembered via SessionStore instead.
