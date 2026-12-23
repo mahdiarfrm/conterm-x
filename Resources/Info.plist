@@ -60,7 +60,7 @@
 	<key>SUFeedURL</key>
 	<string>https://mahdiarfrm.github.io/conterm-x/appcast.xml</string>
 	<key>SUPublicEDKey</key>
-	<string></string>
+	<string>DmB61OkdCyiZ8UrKQQ2UYjiwFrdKUAX7izMRWCJmGzo=</string>
 	<key>SUEnableAutomaticChecks</key>
 	<true/>
 	<key>SUScheduledCheckInterval</key>
