@@ -133,6 +133,9 @@ private final class TrafficLightShifter: NSObject {
             NSWindow.didBecomeMainNotification,
             NSWindow.didExitFullScreenNotification,
             NSWindow.didEnterFullScreenNotification,
+            // The system swaps the buttons for others while the screen is
+            // recorded, and those come without observers.
+            NSWindow.didUpdateNotification,
         ]
         for n in events {
             // `queue: nil` delivers inline on the posting thread — these
@@ -188,6 +191,7 @@ private final class TrafficLightShifter: NSObject {
             if originalX[type.rawValue] == nil {
                 originalX[type.rawValue] = btn.frame.origin.x
             }
+            btn.postsFrameChangedNotifications = true
             // The close button lands on leftX; the others ride along by
             // the same delta, preserving AppKit's inter-button spacing.
             let closeX = originalX[NSWindow.ButtonType.closeButton.rawValue]
