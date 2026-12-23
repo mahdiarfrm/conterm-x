@@ -151,6 +151,7 @@ final class TabGroupStore: ObservableObject {
         guard tab.groupID != groupID else { return }
         objectWillChange.send()
         tab.groupID = groupID
+        CxServer.layoutChanged()
     }
 
     // MARK: - persistence
@@ -168,6 +169,7 @@ final class TabGroupStore: ObservableObject {
         enc.outputFormatting = [.prettyPrinted, .sortedKeys]
         guard let data = try? enc.encode(groups) else { return }
         try? data.write(to: URL(fileURLWithPath: path), options: .atomic)
+        CxServer.layoutChanged()
     }
 }
 

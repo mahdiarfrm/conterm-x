@@ -31,6 +31,16 @@ import Testing
         #expect(new.host == "box" && new.tabs.count == 1)
     }
 
+    @Test func theLayoutNamesTheGroupsOfItsTabs() throws {
+        let one = TabGroup(id: UUID(), name: "One", colorKey: "blue"), two = TabGroup(id: UUID(), name: "Two", colorKey: "red")
+        var w = SessionStore.window(newOn: "box")
+        #expect(SessionStore.groups(of: w.tabs, in: [one, two]) == nil)
+        w.tabs[0].groupID = two.id.uuidString
+        w.groups = SessionStore.groups(of: w.tabs, in: [one, two])
+        let back = try JSONDecoder().decode(SessionStore.Window.self, from: JSONEncoder().encode(w))
+        #expect(back.groups == [.init(id: two.id.uuidString, name: "Two")])
+    }
+
     @Test func theRecordSaysWhichMachineNotTheLayout() throws {
         var s = session(UUID().uuidString)
         s.layout = try JSONEncoder().encode(SessionStore.window(newOn: "box"))

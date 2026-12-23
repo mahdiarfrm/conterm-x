@@ -49,6 +49,20 @@ enum SessionStore {
         var label: String? = nil
         /// The machine its shells are on, when not this one.
         var host: String? = nil
+        /// The groups its tabs are in, in their order. Only for who reads the
+        /// record elsewhere, as the iOS app does: here `TabGroupStore` has them.
+        var groups: [Group]? = nil
+    }
+
+    struct Group: Codable, Equatable {
+        var id: String
+        var name: String
+    }
+
+    static func groups(of tabs: [Tab], in all: [TabGroup]) -> [Group]? {
+        let used = Set(tabs.compactMap(\.groupID))
+        let mine = all.filter { used.contains($0.id.uuidString) }.map { Group(id: $0.id.uuidString, name: $0.name) }
+        return mine.isEmpty ? nil : mine
     }
 
     struct Tab: Codable {
@@ -287,7 +301,8 @@ enum SessionStore {
             darkThemeID: wc.state.windowDarkThemeID,
             sessionID: wc.state.sessionID.uuidString,
             label: wc.state.sessionLabel,
-            host: wc.state.host
+            host: wc.state.host,
+            groups: groups(of: tabs, in: TabGroupStore.shared.groups)
         )
     }
 
