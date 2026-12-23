@@ -109,6 +109,32 @@ final class Screen {
         return s == GHOSTTY_TERMINAL_SCREEN_ALTERNATE
     }
 
+    /// The last line with text on the active screen, reading only that screen.
+    /// `prompt` says that the cursor's row is a prompt, which is left out.
+    func lastLine(prompt: Bool) -> String? {
+        var cols: UInt16 = 0, rows: UInt16 = 0, y: UInt16 = 0
+        ghostty_terminal_get(term, GHOSTTY_TERMINAL_DATA_COLS, &cols)
+        ghostty_terminal_get(term, GHOSTTY_TERMINAL_DATA_ROWS, &rows)
+        ghostty_terminal_get(term, GHOSTTY_TERMINAL_DATA_CURSOR_Y, &y)
+        let below = prompt ? Int(y) : Int(rows)
+        guard cols > 0, below > 0 else { return nil }
+        func ref(_ x: UInt16, _ y: Int) -> GhosttyGridRef? {
+            var p = GhosttyPoint(), r = GhosttyGridRef()
+            p.tag = GHOSTTY_POINT_TAG_ACTIVE
+            p.value.coordinate = GhosttyPointCoordinate(x: x, y: UInt32(y))
+            r.size = MemoryLayout<GhosttyGridRef>.size
+            return ghostty_terminal_grid_ref(term, p, &r) == GHOSTTY_SUCCESS ? r : nil
+        }
+        guard let from = ref(0, 0), let to = ref(cols - 1, below - 1) else { return nil }
+        var s = GhosttySelection()
+        s.size = MemoryLayout<GhosttySelection>.size
+        s.start = from
+        s.end = to
+        let text = String(decoding: Self.format(term, GHOSTTY_FORMATTER_FORMAT_PLAIN, selection: s), as: UTF8.self)
+        return text.split(whereSeparator: \.isNewline).lazy.reversed()
+            .map { $0.trimmingCharacters(in: .whitespaces) }.first { !$0.isEmpty }.map { String($0.prefix(120)) }
+    }
+
     var plainText: String { String(decoding: Self.format(term, GHOSTTY_FORMATTER_FORMAT_PLAIN), as: UTF8.self) }
 
     /// The shell's history, coloured, and nothing of the terminal's state: for
@@ -165,7 +191,7 @@ final class Screen {
     }
 
     private static func format(_ t: GhosttyTerminal?, _ emit: GhosttyFormatterFormat, modes: Bool = true,
-                               state: Bool = true) -> Data {
+                               state: Bool = true, selection: GhosttySelection? = nil) -> Data {
         var o = GhosttyFormatterTerminalOptions()
         o.size = MemoryLayout<GhosttyFormatterTerminalOptions>.size
         o.emit = emit
@@ -186,7 +212,11 @@ final class Screen {
         o.extra.screen.kitty_keyboard = state
         o.extra.screen.charsets = state
         var f: GhosttyFormatter?
-        guard ghostty_formatter_terminal_new(nil, &f, t, o) == GHOSTTY_SUCCESS else { return Data() }
+        let made = withUnsafePointer(to: selection ?? GhosttySelection()) { p in
+            o.selection = selection == nil ? nil : p
+            return ghostty_formatter_terminal_new(nil, &f, t, o)
+        }
+        guard made == GHOSTTY_SUCCESS else { return Data() }
         defer { ghostty_formatter_free(f) }
         var p: UnsafeMutablePointer<UInt8>?
         var n = 0

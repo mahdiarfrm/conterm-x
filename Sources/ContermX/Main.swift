@@ -1285,7 +1285,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
             // The window showing it opens it, or whoever is in charge.
             guard let what = e.text, wc != nil || InstanceState.ownsSession else { return }
             FarFiles.open(what, from: host) { [weak self] in self?.notifications?.post(tool: .generic, title: $0, message: $1) }
-        case .opened, .command, .connection: break
+        case .opened, .command, .connection, .output: break
         }
     }
 

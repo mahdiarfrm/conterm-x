@@ -87,7 +87,8 @@ public enum Cx {
         /// `tailnet`: who else may come in.
         public var allow: [String]?
         /// `tailnet`: turn it on or off. `stop`: even with shells running.
-        /// `login`: false to give up on one that waits.
+        /// `login`: false to give up on one that waits. `watch`: `output`
+        /// events too.
         public var on: Bool?
         public init(op: Op, id: String? = nil) { self.op = op; self.id = id }
     }
@@ -137,6 +138,9 @@ public enum Cx {
                  browse, connection
             /// `command`: something the app is to do, by its name in `CxActions`.
             case act
+            /// A pane printed something. At most one every two seconds for each
+            /// pane, and only to a `watch` with `on` set.
+            case output
         }
         public var event: Kind
         public var pane: String?
@@ -149,6 +153,9 @@ public enum Cx {
         public var placement: Placement?
         public var label: String?
         public var text: String?
+        /// `output`: `line` and `changed` of the pane.
+        public var line: String?
+        public var changed: Double?
         public init(_ event: Kind, pane: String? = nil, session: String? = nil) {
             self.event = event; self.pane = pane; self.session = session
         }
@@ -173,6 +180,10 @@ public enum Cx {
         public var label: String?
         /// How many terminals show it.
         public var viewers: Int?
+        /// The last line of output on its screen, without the waiting prompt.
+        public var line: String?
+        /// When it last printed something, in seconds since 1970.
+        public var changed: Double?
         public init(id: String, pid: Int32, size: Size, attached: Bool,
                     cwd: String?, title: String?, created: Date) {
             self.id = id; self.pid = pid; self.size = size; self.attached = attached

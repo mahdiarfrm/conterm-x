@@ -290,7 +290,7 @@ import Testing
     """
 
     @Test func theSignedInOneIsUsed() throws {
-        let n = try Net(installed: Self.installed, more: ["CX_TAILNET_PORT": "\(UInt16.random(in: 20000...39000))", "CX_TAILNET_SELF": "1"])
+        let n = try Net(installed: Self.installed, more: ["CX_TAILNET_PORT": "\(UInt16.random(in: 20000...32000))", "CX_TAILNET_SELF": "1"])
         #expect(try n.cx("tailscale", "on").code == 0)
         #expect(try n.info().uses == "installed" && n.info().listening)
         #expect(try n.cx("tailscale").out.contains("the installed Tailscale"))

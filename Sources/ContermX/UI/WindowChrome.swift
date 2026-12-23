@@ -16,7 +16,7 @@ enum WindowChrome {
     /// the buttons' real frame size) rather than offsetting AppKit's
     /// defaults keeps the pill and the lights from drifting apart.
     static let trafficLightCenterY: CGFloat = 25
-    static let trafficLightLeftX: CGFloat = 14
+    static let trafficLightLeftX: CGFloat = 18
 
     static func apply(to window: NSWindow) {
         window.titlebarAppearsTransparent = true
@@ -147,6 +147,16 @@ private final class TrafficLightShifter: NSObject {
             }
             observers.append(token)
         }
+        // AppKit also lays the title bar out again without any window event,
+        // on an appearance or title change for one. The buttons' own frames
+        // tell of every such case.
+        for type in Self.buttons {
+            guard let button = window?.standardWindowButton(type) else { continue }
+            button.postsFrameChangedNotifications = true
+            observers.append(nc.addObserver(forName: NSView.frameDidChangeNotification, object: button, queue: nil) { [weak self] _ in
+                MainActor.assumeIsolated { self?.reposition() }
+            })
+        }
         // Drop the shifter — and with it the observers above — when its window
         // closes, so a long multi-window session doesn't retain one per window
         // for the process lifetime. Removing the last strong ref triggers deinit.
@@ -164,10 +174,15 @@ private final class TrafficLightShifter: NSObject {
     /// offset doesn't accumulate.
     private var originalX: [NSWindow.ButtonType.RawValue: CGFloat] = [:]
 
+    private static let buttons: [NSWindow.ButtonType] = [.closeButton, .miniaturizeButton, .zoomButton]
+    private var moving = false
+
     private func reposition() {
-        guard let window else { return }
-        let buttons: [NSWindow.ButtonType] = [.closeButton, .miniaturizeButton, .zoomButton]
-        for type in buttons {
+        // Moving a button posts the notification this answers.
+        guard let window, !moving else { return }
+        moving = true
+        defer { moving = false }
+        for type in Self.buttons {
             guard let btn = window.standardWindowButton(type) else { continue }
             // Remember the AppKit-default x the first time we see it.
             if originalX[type.rawValue] == nil {
@@ -186,7 +201,7 @@ private final class TrafficLightShifter: NSObject {
                 - centerY - btn.frame.height / 2
             frame.origin.x = (originalX[type.rawValue] ?? btn.frame.origin.x)
                 + (leftX - closeX)
-            btn.frame = frame
+            if btn.frame != frame { btn.frame = frame }
         }
     }
 }

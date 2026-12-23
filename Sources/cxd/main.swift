@@ -88,6 +88,7 @@ final class Server {
             else { e.command = p.activity.command; e.exitCode = p.activity.exitCode }
             self.tell(e)
         }
+        p.onOutput = { [weak self, weak p] in if let self, let p { self.printed(p) } }
         panes[id] = p
         tell(Cx.Event(.opened, pane: id))
         log("open \(id) pid \(p.pid)")
@@ -103,6 +104,23 @@ final class Server {
 
     /// Watching is not using: a watcher alone doesn't keep the server up.
     private var inUse: Bool { !panes.isEmpty || streams > 0 || clients.values.contains { !$0.watching } }
+
+    /// Panes with output that hasn't been told yet.
+    private var printing: Set<String> = []
+    private func printed(_ p: Pane) {
+        guard !printing.contains(p.id), clients.values.contains(where: \.watchesOutput) else { return }
+        printing.insert(p.id)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self, weak p] in
+            guard let self, let p else { return }
+            self.printing.remove(p.id)
+            guard self.panes[p.id] === p else { return }
+            var e = Cx.Event(.output, pane: p.id, session: self.sessions.session(of: p.id))
+            e.line = p.line
+            e.changed = p.printedAt?.timeIntervalSince1970
+            guard let d = try? JSONEncoder().encode(e) else { return }
+            for c in self.clients.values where c.watchesOutput { c.sendEvent(d) }
+        }
+    }
 
     func tell(_ e: Cx.Event) {
         guard let d = try? JSONEncoder().encode(e) else { return }

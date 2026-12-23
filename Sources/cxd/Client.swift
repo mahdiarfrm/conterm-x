@@ -10,6 +10,7 @@ final class Client {
     private weak var pane: Pane?
     private var closing = false
     private(set) var watching = false
+    private(set) var watchesOutput = false
     private(set) var isApp = false
     private var buffer = [UInt8](repeating: 0, count: 65536)
 
@@ -197,6 +198,7 @@ final class Client {
             server.sessions.remove(id)
         case .watch:
             watching = true
+            watchesOutput = r.on == true
             isApp = r.label == "app"
             server.checkIdle()
         case .new, .tab, .split:
