@@ -67,7 +67,7 @@ struct SettingsEntry: Identifiable {
         case claude, codex, opencode, cxSkill, agentToolBubbles
         case commandAlerts, blinkOnAttention, briefingEnabled, briefingAfterHours
         case paletteOrder, shortcuts
-        case tailscaleAccount, tailscale, startAtLogin
+        case tailscaleAccount, tailscale, addPhone, startAtLogin
         case config, reloadConfig, useDefaultConfig, backgroundBlur, diagnosticLogging
         case about
     }
@@ -197,6 +197,7 @@ struct SettingsEntry: Identifiable {
 
         .init(.tailscaleAccount, "Tailscale", .machines, "sign in out login logout account tailnet network vpn"),
         .init(.tailscale, "Open to my devices over Tailscale", .machines, "tailnet remote network share server phone iphone"),
+        .init(.addPhone, "Add to iPhone or iPad", .machines, "qr code scan pair phone ios camera"),
         .init(.startAtLogin, "Start the server at login", .machines, "boot launch background daemon"),
         .init(.config, "Config file", .advanced, "ghostty conterm edit reference link reset"),
         .init(.reloadConfig, "Reload the config", .advanced, "refresh apply"),

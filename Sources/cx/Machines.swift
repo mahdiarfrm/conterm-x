@@ -359,6 +359,14 @@ func tailscaleCommand(_ a: Arguments) throws {
             let state = !m.online ? "offline" : up.contains(m.id) ? "ready" : "online; there, run: cx tailscale on"
             print("\(Tailscale.scheme)\(m.name)  \(m.os)  \(state)")
         }
+    case "qr":
+        guard let t = try ask(.init(op: .server), timeout: 8).server?.tailnet, t.on, t.listening, let name = t.name else {
+            fail("this machine isn't open to your devices; run: cx tailscale on")
+        }
+        let link = MachineLink(name: Tailscale.plain(name), host: name, port: Tailscale.port).text
+        if json { return try printJSON(["link": link]) }
+        guard let code = QRCode(link) else { fail("the name is too long for a code: \(name)") }
+        print("\(code.terminal)\n\nScan it in Conterm X on your phone, under Add a Machine, or with its camera.")
     case "login": try login(open: !a.flags.contains("--no-open"))
     case "logout":
         guard try connect().map({ close($0) }) != nil || TailNode.settings.signedIn == true else { return print("Not signed in.") }
@@ -371,7 +379,7 @@ func tailscaleCommand(_ a: Arguments) throws {
         if let why = r.text {
             print("Tailscale wasn't told (\(why)), so this machine may still be on its list: https://login.tailscale.com/admin/machines")
         }
-    default: fail("usage: cx tailscale [status | login [--no-open] | logout | on [--allow WHO]... | off]", 64)
+    default: fail("usage: cx tailscale [status | qr | login [--no-open] | logout | on [--allow WHO]... | off]", 64)
     }
 }
 

@@ -70,6 +70,7 @@ Machines
   tailscale [status]              your machines, and whether they are open
   tailscale on [--allow WHO] | off
                                   let your other machines in over Tailscale
+  tailscale qr                    a code that adds this machine to a phone
   tailscale login [--no-open] | logout
                                   sign in to Tailscale here, without its app
   server [status | start | stop [--force] | logs | install | uninstall]

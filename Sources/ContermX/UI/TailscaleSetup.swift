@@ -140,6 +140,48 @@ struct TailscaleOpenRow: View {
     }
 }
 
+/// The code a phone scans to add this Mac.
+struct AddPhoneRow: View {
+    @ObservedObject private var net = TailnetModel.shared
+    @State private var shown = false
+
+    private var code: QRCode? {
+        guard let h = net.here, h.on, h.listening, let name = h.name else { return nil }
+        return QRCode(MachineLink(name: Tailscale.plain(name), host: name, port: Tailscale.port).text)
+    }
+
+    var body: some View {
+        LabeledContent {
+            Button("Show Code") { shown = true }
+                .disabled(code == nil)
+                .popover(isPresented: $shown) {
+                    if let code { QRCodeView(code: code).frame(width: 220, height: 220).padding(16) }
+                }
+        } label: {
+            SettingLabel(.addPhone, code == nil ? "Open this Mac to your devices first." : "Scan the code in Conterm X there. The device has to be on your Tailscale network.")
+        }
+    }
+}
+
+private struct QRCodeView: View {
+    let code: QRCode
+    var body: some View {
+        Canvas { c, s in
+            // Readers want it dark on light, with a margin, in either look.
+            let step = s.width / CGFloat(code.size + 6)
+            c.fill(Path(CGRect(origin: .zero, size: s)), with: .color(.white))
+            var p = Path()
+            for y in 0..<code.size { for x in 0..<code.size where code[x, y] {
+                p.addRect(CGRect(x: CGFloat(x + 3) * step, y: CGFloat(y + 3) * step, width: step, height: step))
+            } }
+            c.fill(p, with: .color(.black), style: FillStyle(antialiased: false))
+        }
+        .clipShape(.rect(cornerRadius: 12, style: .continuous))
+        .accessibilityElement()
+        .accessibilityLabel("Code that adds this Mac to a phone")
+    }
+}
+
 struct TailscaleOpenProblem: View {
     @ObservedObject private var net = TailnetModel.shared
     var body: some View {

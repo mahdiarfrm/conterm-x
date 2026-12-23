@@ -11,6 +11,7 @@ struct MachinesPage: View {
             } footer: { TailscaleAccountProblem() }
             Section {
                 TailscaleOpenRow().id(SettingsEntry.ID.tailscale)
+                AddPhoneRow().id(SettingsEntry.ID.addPhone)
                 Toggle(isOn: Binding(get: { net.startsAtLogin }, set: { net.setStartsAtLogin($0) })) {
                     SettingLabel(.startAtLogin, "Your sessions can be reached before Conterm X is opened.")
                 }

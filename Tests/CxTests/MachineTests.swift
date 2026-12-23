@@ -40,6 +40,18 @@ import Testing
         func read(_ name: String) -> Data? { FileManager.default.contents(atPath: h.dir.path + "/" + name) }
     }
 
+    @Test func showsACodeOnceOpen() throws {
+        let n = try Net(on: false)
+        let off = try n.cx("tailscale", "qr")
+        #expect(off.code != 0 && off.out.contains("cx tailscale on"), "\(off.out)")
+        #expect(try n.cx("tailscale", "on").code == 0)
+        let r = try n.cx("tailscale", "qr", "--json")
+        let said = try #require(try JSONSerialization.jsonObject(with: Data(r.out.utf8)) as? [String: String])
+        let link = try #require(said["link"].flatMap(MachineLink.init))
+        #expect(link.host == "here" && "\(link.port)" == n.env["CX_TAILNET_PORT"], "\(link)")
+        #expect(try n.cx("tailscale", "qr").out.contains("▀"))
+    }
+
     @Test func offUntilTurnedOn() throws {
         let n = try Net(on: false)
         #expect(try n.cx("-S", "ts://box", "ls").code != 0)

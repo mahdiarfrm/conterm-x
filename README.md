@@ -87,6 +87,7 @@ Nothing listens on the network.
 ```sh
 cx tailscale login                   # sign in; on a machine without a browser, open the page on another
 cx tailscale                         # your machines, and which are open
+cx tailscale qr                      # a code that adds this machine to a phone
 cx tailscale logout                  # leave the network, and forget the key
 cx -S ts://studio new build -- make  # a session on the machine `studio`
 cx -S ts://studio open build         # show it in a window here

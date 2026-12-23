@@ -352,3 +352,31 @@ public enum Cx {
         }
     }
 }
+
+/// Where a machine is found on the tailnet, as a link a phone can scan. It
+/// holds no secret: the server asks Tailscale who calls, whoever has the link.
+public struct MachineLink: Equatable, Sendable {
+    public static let scheme = "conterm-x"
+    public var name: String
+    public var host: String
+    public var port: UInt16
+    public init(name: String, host: String, port: UInt16) { self.name = name; self.host = host; self.port = port }
+
+    public init?(_ text: String) {
+        guard let c = URLComponents(string: text), c.scheme?.lowercased() == Self.scheme, c.host == "machine" else { return nil }
+        func value(_ n: String) -> String? { c.queryItems?.first { $0.name == n }?.value }
+        guard let host = value("host"), !host.isEmpty, host.utf8.count <= 253,
+              host.unicodeScalars.allSatisfy({ $0.isASCII && ($0.properties.isAlphabetic || $0.properties.numericType != nil || "-.:".unicodeScalars.contains($0)) }),
+              let port = value("port").flatMap(UInt16.init), port > 0 else { return nil }
+        // It is shown to the user, so it can't be long or break the line.
+        let name = String((value("name") ?? "").filter { !$0.isNewline && !$0.unicodeScalars.contains { $0.properties.generalCategory == .control || $0.properties.generalCategory == .format } }.prefix(64))
+        self.init(name: name.isEmpty ? host : name, host: host, port: port)
+    }
+
+    public var text: String {
+        var c = URLComponents()
+        c.scheme = Self.scheme; c.host = "machine"
+        c.queryItems = [.init(name: "name", value: name), .init(name: "host", value: host), .init(name: "port", value: "\(port)")]
+        return c.string ?? ""
+    }
+}
