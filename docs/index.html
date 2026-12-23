@@ -4,7 +4,7 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <title>Conterm X — a terminal for macOS</title>
-<meta name="description" content="Conterm X is a native macOS terminal on Ghostty's engine. It watches your AI agents, SSH hosts and Kubernetes clusters, and tells you when one of them needs you." />
+<meta name="description" content="Conterm X is a native macOS terminal on Ghostty's engine. Its shells run in a small server, so they outlive the window, the app and the network." />
 <meta name="theme-color" content="#080A0E" />
 <meta name="color-scheme" content="dark" />
 <link rel="icon" href="assets/icon.png" />
@@ -12,9 +12,9 @@
 
 <meta property="og:type" content="website" />
 <meta property="og:title" content="Conterm X — a terminal for macOS" />
-<meta property="og:description" content="A native macOS terminal that watches your agents, hosts and clusters. Built on libghostty." />
-<meta property="og:image" content="https://mahdiarfrm.github.io/conterm/assets/banner.png" />
-<meta property="og:url" content="https://mahdiarfrm.github.io/conterm/" />
+<meta property="og:description" content="A native macOS terminal whose shells outlive its windows. Built on libghostty." />
+<meta property="og:image" content="https://mahdiarfrm.github.io/conterm-x/assets/banner.png" />
+<meta property="og:url" content="https://mahdiarfrm.github.io/conterm-x/" />
 <meta name="twitter:card" content="summary_large_image" />
 
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -66,7 +66,6 @@ kbd,code{font-family:var(--mono)}
 :focus-visible{outline:2px solid var(--cyan); outline-offset:3px; border-radius:6px}
 .skip{position:absolute; left:-999px; top:12px; z-index:100; padding:10px 14px; background:var(--text); color:var(--ink); border-radius:10px; font-weight:600}
 .skip:focus{left:12px}
-.sr{position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap}
 
 /* ── Glass ──────────────────────────────────────────────────────
    The CSS stand-in for the app's drop: a frosted body, a light
@@ -202,16 +201,6 @@ html.gl .drop:not(.settled) > *{opacity:0; transform:translateY(10px)}
 .drop > *:nth-child(4){transition-delay:.15s}
 .drop > *:nth-child(5){transition-delay:.2s}
 
-.pill{
-  display:inline-flex; align-items:center; gap:8px;
-  padding:6px 12px 6px 10px; border-radius:999px;
-  font:500 13px/1.2 var(--sans); color:var(--text); text-decoration:none;
-  background:rgba(255,255,255,.07); box-shadow:inset 0 0 0 1px rgba(255,255,255,.1);
-}
-.pill::before{content:""; width:7px; height:7px; border-radius:50%; background:var(--ok); box-shadow:0 0 10px var(--ok)}
-a:has(> .pill){text-decoration:none; display:inline-block}
-a:hover > .pill{background:rgba(255,255,255,.11)}
-
 h1{
   margin:22px 0 18px;
   font:600 clamp(40px, 6.4vw, 76px)/1.0 var(--sans);
@@ -232,15 +221,10 @@ h2{
 }
 h3{margin:0 0 6px; font:600 18px/1.3 var(--sans); letter-spacing:-.01em}
 .copy p{margin:0 0 16px; color:#BFC5D1; max-width:var(--measure)}
-.copy p kbd, .keys-note kbd{font-size:.82em}
+.copy p kbd{font-size:.82em}
 .facts{list-style:none; margin:24px 0 0; padding:0; border-top:1px solid var(--line)}
 .facts li{padding:12px 0; border-bottom:1px solid var(--line); font-size:15px; color:var(--dim)}
 .facts li b{color:var(--text); font-weight:500}
-.beta{
-  display:inline-block; vertical-align:.5em; margin-left:10px;
-  padding:3px 9px; border-radius:999px; font:500 12px/1.4 var(--sans); letter-spacing:0;
-  color:var(--attn); box-shadow:inset 0 0 0 1px rgba(245,181,68,.45);
-}
 
 /* Inline keycaps: small glass keys. */
 kbd{
@@ -284,15 +268,12 @@ kbd{
    of them opens full size. Each is the window over the capture backdrop,
    so the frame here stays a hairline. */
 .shots{display:grid; gap:14px}
-.shots .grid{display:grid; grid-template-columns:repeat(2, minmax(0,1fr)); gap:14px}
-.shots .grid > :last-child:nth-child(odd){grid-column:1 / -1}
 .shot{
   display:block; width:100%; padding:0; border:0; margin:0; cursor:zoom-in;
   border-radius:18px; overflow:hidden; background:var(--pane);
   box-shadow:0 0 0 1px var(--line), 0 30px 70px -36px #000;
 }
 .shot img{display:block; width:100%; height:auto}
-@media (max-width:600px){ .shots .grid{grid-template-columns:minmax(0,1fr)} }
 
 /* Viewer: every screenshot on the page in one sequence — arrows, keys,
    swipe, a thumbnail strip, and zoom by button, double-click, wheel or
@@ -337,40 +318,15 @@ kbd{
 .v-thumb[aria-current="true"]{opacity:1; box-shadow:0 0 0 2px var(--text)}
 @media (max-width:600px){ .v-side{display:none} .v-thumb{height:44px} }
 
-/* Phone screenshots: three to a row, scrolling sideways on a phone. */
-.phones{display:grid; grid-template-columns:repeat(3, minmax(0,1fr)); gap:14px}
-.phone-shot{border-radius:28px}
-@media (max-width:600px){
-  .phones{grid-auto-flow:column; grid-template-columns:none; grid-auto-columns:62%;
-          overflow-x:auto; scroll-snap-type:x mandatory; padding-bottom:6px}
-  .phone-shot{scroll-snap-align:start}
-}
-
 /* Status dots carry a shape as well as a colour. */
 .dot{flex:none; width:8px; height:8px; border-radius:50%; background:var(--faint)}
 .dot.ok{background:var(--ok)}
-.dot.attn{background:var(--attn); box-shadow:0 0 0 3px rgba(245,181,68,.2)}
-.dot.err{background:var(--err); border-radius:2px}
 .dot.work{background:var(--cyan)}
 
 /* ── Mock: phone ──────────────────────────────────────────────── */
 .phone{width:244px; aspect-ratio:9/19; border-radius:42px; padding:12px; background:#05060A; box-shadow:inset 0 0 0 1.5px rgba(255,255,255,.14), inset 0 0 0 6px #0B0D12, 0 40px 80px -30px #000}
-.phone .scr{position:relative; height:100%; border-radius:32px; overflow:hidden; background:linear-gradient(180deg, #121722, #0A0D13); padding:42px 12px 12px; display:flex; flex-direction:column; gap:7px}
-.phone .scr::before{content:""; position:absolute; top:10px; left:50%; transform:translateX(-50%); width:78px; height:22px; border-radius:99px; background:#000}
-.phone .hdr{display:flex; align-items:center; gap:7px; font-weight:600; font-size:14px; margin:0 4px 6px}
 .phone .it{padding:10px 11px; border-radius:14px; font-size:12px; background:rgba(255,255,255,.05); box-shadow:inset 0 0 0 1px var(--line); display:flex; align-items:center; gap:8px}
 .phone .it small{margin-left:auto; color:var(--faint); font-size:10.5px}
-.phone .it.attn{box-shadow:inset 0 0 0 1px rgba(245,181,68,.5)}
-.phone .it.attn small{color:var(--attn)}
-.phone .bottom{margin-top:auto; text-align:center; font-size:11px; color:var(--faint)}
-.pair{display:flex; gap:8px; justify-content:center}
-.pair span{width:40px; height:50px; border-radius:12px; display:grid; place-items:center; font:500 22px/1 var(--mono)}
-
-/* ── Demo video ───────────────────────────────────────────────── */
-.demo{padding-top:clamp(56px, 8vw, 96px)}
-.demo figure{margin:0; border-radius:26px; overflow:hidden; background:var(--pane); box-shadow:inset 0 0 0 1px var(--line), 0 40px 100px -40px #000}
-.demo video{display:block; width:100%; height:auto; aspect-ratio:16/9; object-fit:cover}
-.demo figcaption{padding:14px 20px; font-size:14px; color:var(--dim); border-top:1px solid var(--line)}
 
 /* ── Keys ─────────────────────────────────────────────────────── */
 .keys-head{display:flex; flex-wrap:wrap; justify-content:space-between; align-items:end; gap:16px 48px; margin-bottom:28px}
@@ -410,10 +366,6 @@ footer p a{color:var(--dim)}
 /* Phones: the map gets a taller canvas so its nodes spread out, and
    mocks drop the detail a narrow column can't hold. */
 @media (max-width:600px){
-  .orbit{aspect-ratio:4/5}
-  .orbit .node{padding:5px 8px; font-size:11px; gap:5px}
-  .orbit .node .k{display:none}
-  .orbit .verbs span{padding:7px 10px; font-size:12px}
   .stage{min-height:0}
 }
 @media (max-width:480px){
@@ -428,6 +380,10 @@ footer p a{color:var(--dim)}
   html{scroll-behavior:auto}
   *,*::before,*::after{transition:none !important; animation:none !important}
 }
+.code{margin:0; padding:22px 24px; overflow-x:auto; border-radius:var(--r-card);
+  background:var(--pane); box-shadow:inset 0 0 0 1px var(--line);
+  font:400 14px/1.9 var(--mono); color:var(--text)}
+.code i{font-style:normal; color:var(--dim)}
 </style>
 </head>
 <body>
@@ -435,12 +391,13 @@ footer p a{color:var(--dim)}
 
 <nav class="nav glass float" aria-label="Primary">
   <span class="brand-slot" aria-hidden="true"></span>
+  <a class="link" href="#sessions">Sessions</a>
+  <a class="link" href="#cx">cx</a>
   <a class="link" href="#agents">Agents</a>
   <a class="link" href="#hosts">Hosts</a>
-  <a class="link" href="#orbit">Orbit</a>
   <a class="link" href="#keys">Keys</a>
   <a class="link" href="https://github.com/mahdiarfrm/conterm-x">GitHub</a>
-  <a class="btn btn-solid" href="#install">Download</a>
+  <a class="btn btn-solid" href="#install">Build it</a>
 </nav>
 
 <a class="flybrand" id="flybrand" href="#top" aria-label="Conterm X home">
@@ -453,18 +410,14 @@ footer p a{color:var(--dim)}
   <div class="hero-in">
     <div class="hero-brand-slot" id="heroSlot" aria-hidden="true"></div>
     <div class="drop" id="drop">
-      <a href="https://github.com/mahdiarfrm/conterm-x/releases/latest"><span class="pill">v7.7.0 is out</span></a>
-      <h1>A terminal that knows what's running in it.</h1>
+      <h1>Close the window. The shell keeps running.</h1>
       <p class="lede">
-        Conterm X is a native macOS terminal on Ghostty's engine. It watches
-        your coding agents, SSH hosts and Kubernetes clusters, and tells you
-        when one of them needs you.
+        Conterm X is a native macOS terminal on Ghostty's engine. Its shells
+        belong to a small server, so quitting the app, losing the network or
+        closing a window doesn't end what you were doing.
       </p>
       <div class="ctas">
-        <a class="btn btn-solid" href="https://github.com/mahdiarfrm/conterm-x/releases/latest">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v13m0 0l-5-5m5 5l5-5"/><path d="M5 21h14"/></svg>
-          Download for macOS
-        </a>
+        <a class="btn btn-solid" href="#install">Build from source</a>
         <a class="btn btn-glass" href="https://github.com/mahdiarfrm/conterm-x">View source</a>
       </div>
       <p class="fine">Free and open source. macOS 14 or later, Apple Silicon.</p>
@@ -474,43 +427,59 @@ footer p a{color:var(--dim)}
 
 <main id="main">
 
-  <section class="demo" aria-label="Demo video">
-    <div class="wrap">
-      <figure>
-        <video src="assets/conterm-promo.mp4" poster="assets/conterm-promo-poster.jpg"
-               muted loop playsinline preload="none" width="1920" height="1080" id="demo"></video>
-        <figcaption>Splits, the palette, the agent pill and a host overview in one session.</figcaption>
-      </figure>
+  <section id="sessions">
+    <div class="wrap chapter">
+      <div class="copy">
+        <h2>Shells that outlive their windows.</h2>
+        <p>Each pane's shell belongs to <code>cxd</code>, a small background process. Quit the app, or have it crash, and the shells carry on. Open it again and every pane is as you left it, scrollback included.</p>
+        <p>A window is a session. Close one and it keeps running out of sight; bring it back, tabs and splits included, from <b>Sessions</b> in <kbd>⌘K</kbd>.</p>
+        <ul class="facts">
+          <li><b>Closing a pane or tab ends its shell.</b> Closing a window or quitting doesn't.</li>
+          <li><b>After a restart of the Mac</b> the layout returns with fresh shells in the same folders.</li>
+        </ul>
+      </div>
+      <div class="shots">
+        <button class="shot" type="button" data-full="assets/screens/main.png" aria-label="Enlarge: A Conterm X window with three tabs and three split panes"><img src="assets/screens/main.png" alt="A Conterm X window with three tabs and three split panes" width="1800" height="1146" loading="lazy" decoding="async" /></button>
+      </div>
     </div>
   </section>
 
   <section id="panes">
     <div class="wrap chapter">
       <div class="copy">
-        <h2>Panes, tabs and one search for everything.</h2>
-        <p>
-          <kbd>⌘D</kbd> splits right, <kbd>⌘⇧D</kbd> splits down, to any
-          depth. Tabs sit on top or in a sidebar that hides itself, grouped
-          into colour-coded folders. Every window, tab and working directory
-          comes back on relaunch.
-        </p>
-        <p>
-          <kbd>⌘K</kbd> reaches app commands, shell and clipboard history,
-          your <code>~/.ssh/config</code> hosts, recently changed files,
-          notes, and every open pane in every window. It also does
-          arithmetic and unit conversion as you type.
-        </p>
+        <h2>Made of glass, and only where it helps.</h2>
+        <p>Controls float on Apple's Liquid Glass; your text never does. Tabs sit on top as bubbles or down the side in one pane of glass, and colour is kept for groups and for things that need you.</p>
+        <p><kbd>⌘K</kbd> finds commands, sessions, SSH hosts, recent files, and shell and clipboard history in one field.</p>
         <ul class="facts">
-          <li><b>Drop a file or paste an image</b> on a pane to type its path. On an SSH pane it's uploaded first.</li>
-          <li><b>Find</b> searches scrollback, or a Claude Code conversation that never reached it.</li>
+          <li><b>Three layouts:</b> tabs on top, tabs in a sidebar that can hide itself, or your agents.</li>
+          <li><b>Before macOS 26,</b> and with Reduce Transparency on, the glass becomes a plain material.</li>
         </ul>
       </div>
       <div class="shots">
-        <button class="shot" type="button" data-full="assets/screens/main.webp" aria-label="Enlarge: A Conterm X window: Claude Code beside a kubectl watch and an SSH session"><img src="assets/screens/main.webp" alt="A Conterm X window: Claude Code beside a kubectl watch and an SSH session" width="1800" height="1073" loading="lazy" decoding="async" /></button>
-        <div class="grid">
-          <button class="shot" type="button" data-full="assets/screens/sidebar.webp" aria-label="Enlarge: Sidebar tabs with widgets and three split panes"><img src="assets/screens/sidebar.webp" alt="Sidebar tabs with widgets and three split panes" width="1800" height="1073" loading="lazy" decoding="async" /></button>
-          <button class="shot" type="button" data-full="assets/screens/palette.webp" aria-label="Enlarge: The command palette over a split window"><img src="assets/screens/palette.webp" alt="The command palette over a split window" width="1800" height="1073" loading="lazy" decoding="async" /></button>
-        </div>
+        <button class="shot" type="button" data-full="assets/screens/sidebar.png" aria-label="Enlarge: Tabs and a tab group in the glass sidebar"><img src="assets/screens/sidebar.png" alt="Tabs and a tab group in the glass sidebar" width="1800" height="1146" loading="lazy" decoding="async" /></button>
+        <button class="shot" type="button" data-full="assets/screens/palette.png" aria-label="Enlarge: The command palette over two panes"><img src="assets/screens/palette.png" alt="The command palette over two panes" width="1800" height="1146" loading="lazy" decoding="async" /></button>
+      </div>
+    </div>
+  </section>
+
+  <section id="cx">
+    <div class="wrap chapter">
+      <div class="copy">
+        <h2>Drive it from the command line.</h2>
+        <p><code>cx</code> runs a command in any pane and hands back its output and exit status. It opens splits, tabs and sessions, types, and waits for text to appear.</p>
+        <p>It never takes the keyboard from the pane you are typing in, and every command takes <code>--json</code>.</p>
+        <ul class="facts">
+          <li><b>For agents too.</b> One switch in Settings teaches Claude Code and Codex to use it.</li>
+          <li><b>No window needed.</b> <code>cx new</code> starts a session you can open later, or never.</li>
+        </ul>
+      </div>
+      <div class="shots">
+        <pre class="code">cx new build --cwd ~/app -- make   <i># a session with no window</i>
+P=$(cx split --down)               <i># split this pane</i>
+cx run $P 'npm test'               <i># output, then its status</i>
+cx send $P 'npm run dev' --enter
+cx wait $P --text 'ready in' --timeout 60
+cx open build                      <i># show it in the app</i></pre>
       </div>
     </div>
   </section>
@@ -519,31 +488,15 @@ footer p a{color:var(--dim)}
     <div class="wrap chapter">
       <div class="copy">
         <h2>Every agent, and which one is waiting on you.</h2>
-        <p>
-          Claude Code, Codex and opencode each get a pill on their pane:
-          ready, thinking, or needs you. <kbd>⌘⇧A</kbd> opens a rail with
-          every running agent across every window, blocked ones first, with
-          the task, the branch, and live cost and tokens. Reply, accept or
-          interrupt from the card.
-        </p>
-        <p>
-          Beside the pill, a bubble for each kind of tool call in flight
-          shows what the agent has its hands in. Each card counts the files
-          and lines it has changed since it started; open it for the diffs.
-          Come back after a while away and one card sums up what happened.
-        </p>
+        <p>Claude Code, Codex and opencode each show on their pane: ready, thinking, or needs you. The agents layout lists all of them, blocked ones first. Reply, accept or interrupt from the card.</p>
+        <p>The server knows what they are doing, so an agent in a session with no window can still tell you it needs you.</p>
         <ul class="facts">
-          <li><b>Hooks install non-destructively</b> into Claude's and Codex's own settings.</li>
-          <li><b><code>claude --bg</code> sessions</b> join the roster with one-click resume.</li>
+          <li><b><kbd>⌘⇧A</kbd></b> opens the list from any layout.</li>
+          <li><b>Hooks are added beside your own</b> in each agent's settings, and removed when you turn them off.</li>
         </ul>
       </div>
       <div class="shots">
-        <button class="shot" type="button" data-full="assets/screens/agents.webp" aria-label="Enlarge: The agent command center with a Claude session waiting on you"><img src="assets/screens/agents.webp" alt="The agent command center with a Claude session waiting on you" width="1800" height="1073" loading="lazy" decoding="async" /></button>
-        <div class="grid">
-          <button class="shot" type="button" data-full="assets/screens/history.webp" aria-label="Enlarge: An agent's tool-call history"><img src="assets/screens/history.webp" alt="An agent's tool-call history" width="1800" height="1073" loading="lazy" decoding="async" /></button>
-          <button class="shot" type="button" data-full="assets/screens/review.webp" aria-label="Enlarge: Working-tree review of what an agent changed"><img src="assets/screens/review.webp" alt="Working-tree review of what an agent changed" width="1800" height="1073" loading="lazy" decoding="async" /></button>
-          <button class="shot" type="button" data-full="assets/screens/briefing.webp" aria-label="Enlarge: The While you were away briefing"><img src="assets/screens/briefing.webp" alt="The While you were away briefing" width="1800" height="1073" loading="lazy" decoding="async" /></button>
-        </div>
+        <button class="shot" type="button" data-full="assets/screens/agents.png" aria-label="Enlarge: The agents layout: Codex needs an answer, Claude is working"><img src="assets/screens/agents.png" alt="The agents layout: Codex needs an answer, Claude is working" width="1800" height="1146" loading="lazy" decoding="async" /></button>
       </div>
     </div>
   </section>
@@ -551,94 +504,19 @@ footer p a{color:var(--dim)}
   <section id="hosts">
     <div class="wrap chapter">
       <div class="copy">
-        <h2>The machine on the other end of the SSH session.</h2>
-        <p>
-          Right-click an SSH pane for a briefing on the host: load, memory,
-          disks, containers, VMs, failed units, recent errors and pending
-          updates, gathered in one round trip. A status gem sums it up.
-        </p>
-        <p>
-          A pill shows where <code>kubectl</code> points and turns red on
-          production. Each context opens the same kind of card for the
-          cluster. <code>ansible-playbook</code> runs mirror into a live
-          hosts-by-tasks grid, and <code>terraform plan</code> comes back
-          with what it destroys listed first.
-        </p>
+        <h2>The same, on another machine.</h2>
+        <p>A window's shells can run on any Mac or Linux machine you reach over SSH. Lose the network or close the lid and they keep going there; the panes reconnect by themselves.</p>
+        <p>It uses your own <code>ssh</code>, config and keys. Nothing listens on the network.</p>
         <ul class="facts">
-          <li><b>Containers</b> from Docker, Podman, containerd and Apple's <code>container</code> in one pill.</li>
-          <li><b>Fleet run</b> sends one command to many hosts, a pane each.</li>
+          <li><b>New Session on Host…</b> in <kbd>⌘K</kbd> opens a window there.</li>
+          <li><b>Linux needs one command.</b> <code>install</code> copies the server over, for x86-64 or ARM.</li>
         </ul>
       </div>
       <div class="shots">
-        <button class="shot" type="button" data-full="assets/screens/host.webp" aria-label="Enlarge: Host Overview of an Ubuntu server"><img src="assets/screens/host.webp" alt="Host Overview of an Ubuntu server" width="1800" height="1073" loading="lazy" decoding="async" /></button>
-        <div class="grid">
-          <button class="shot" type="button" data-full="assets/screens/cluster.webp" aria-label="Enlarge: Cluster Overview of a Kubernetes context"><img src="assets/screens/cluster.webp" alt="Cluster Overview of a Kubernetes context" width="1800" height="1073" loading="lazy" decoding="async" /></button>
-          <button class="shot" type="button" data-full="assets/screens/ansible.webp" aria-label="Enlarge: An Ansible run report: hosts by tasks"><img src="assets/screens/ansible.webp" alt="An Ansible run report: hosts by tasks" width="1800" height="1073" loading="lazy" decoding="async" /></button>
-          <button class="shot" type="button" data-full="assets/screens/terraform.webp" aria-label="Enlarge: A Terraform plan card"><img src="assets/screens/terraform.webp" alt="A Terraform plan card" width="1800" height="1073" loading="lazy" decoding="async" /></button>
-        </div>
-      </div>
-    </div>
-  </section>
-
-  <section id="orbit">
-    <div class="wrap chapter">
-      <div class="copy">
-        <h2>Your fleet as a map.<span class="beta">Beta</span></h2>
-        <p>
-          <kbd>⌘⇧M</kbd> gives the window to a live graph of your agent
-          sessions, the hosts they talk to, and the clusters and containers
-          under them. Connect docks a real terminal on the canvas; overviews
-          and logs open as panels over it.
-        </p>
-        <p>
-          Hold <kbd>⌥</kbd> and every card shows a letter. Press it to aim
-          there, then drive the rest from the keyboard. Leaving writes a
-          snapshot, so coming back tells you what changed.
-        </p>
-        <p>
-          Routines are work you do more than once: write the steps, leave
-          the details as fields, run now, later, or after something else.
-          Each host's result is kept, so a step reports <em>11/12 ok</em>
-          and names the one that failed. Anything named like production
-          asks first.
-        </p>
-      </div>
-      <div class="shots">
-        <button class="shot" type="button" data-full="assets/screens/orbit.webp" aria-label="Enlarge: Orbit: sessions, hosts and the cluster context as a graph"><img src="assets/screens/orbit.webp" alt="Orbit: sessions, hosts and the cluster context as a graph" width="1800" height="1073" loading="lazy" decoding="async" /></button>
-      </div>
-    </div>
-  </section>
-
-  <section id="ios">
-    <div class="wrap chapter">
-      <div class="copy">
-        <h2>The sessions you left running, on your phone.</h2>
-        <p>
-          Conterm X for iOS shows every window, tab and pane on your Mac, which
-          agent is waiting, and lets you answer it. It reads what the Mac
-          publishes over the SSH connection you already have: no listening
-          port, no account, no relay.
-        </p>
-        <p>
-          The Mac shows up on the local network by itself. Pairing sends the
-          phone's key over, both screens show the same six digits, and one
-          click installs it. No password is typed anywhere.
-        </p>
-        <ul class="facts">
-          <li><b>Attach to a pane</b> and type into it; a TUI sees real Return and Escape.</li>
-          <li><b>Off by default.</b> Nothing is published until you turn it on.</li>
-        </ul>
-      </div>
-      <div class="phones">
-          <button class="shot phone-shot" type="button" data-full="assets/screens/ios/home.webp" aria-label="Enlarge: Conterm X for iOS home: a Mac, two live shells, activity and heartbeat"><img src="assets/screens/ios/home.webp" alt="Conterm X for iOS home: a Mac, two live shells, activity and heartbeat" width="600" height="1304" loading="lazy" decoding="async" /></button>
-          <button class="shot phone-shot" type="button" data-full="assets/screens/ios/mac.webp" aria-label="Enlarge: Studio Mac's sessions on the phone, one Claude waiting"><img src="assets/screens/ios/mac.webp" alt="Studio Mac's sessions on the phone, one Claude waiting" width="600" height="1304" loading="lazy" decoding="async" /></button>
-          <button class="shot phone-shot" type="button" data-full="assets/screens/ios/mac-pane.webp" aria-label="Enlarge: A Mac pane mirrored on the phone"><img src="assets/screens/ios/mac-pane.webp" alt="A Mac pane mirrored on the phone" width="600" height="1304" loading="lazy" decoding="async" /></button>
-          <button class="shot phone-shot" type="button" data-full="assets/screens/ios/overview.webp" aria-label="Enlarge: Host Overview of web-01, sampled live"><img src="assets/screens/ios/overview.webp" alt="Host Overview of web-01, sampled live" width="600" height="1304" loading="lazy" decoding="async" /></button>
-          <button class="shot phone-shot" type="button" data-full="assets/screens/ios/terminal.webp" aria-label="Enlarge: A shell on web-01 following an access log"><img src="assets/screens/ios/terminal.webp" alt="A shell on web-01 following an access log" width="600" height="1304" loading="lazy" decoding="async" /></button>
-          <button class="shot phone-shot" type="button" data-full="assets/screens/ios/switcher.webp" aria-label="Enlarge: Switching between shells"><img src="assets/screens/ios/switcher.webp" alt="Switching between shells" width="600" height="1304" loading="lazy" decoding="async" /></button>
-          <button class="shot phone-shot" type="button" data-full="assets/screens/ios/activity.webp" aria-label="Enlarge: Activity: traffic through every open shell"><img src="assets/screens/ios/activity.webp" alt="Activity: traffic through every open shell" width="600" height="1304" loading="lazy" decoding="async" /></button>
-          <button class="shot phone-shot" type="button" data-full="assets/screens/ios/heartbeat.webp" aria-label="Enlarge: Heartbeat: hosts sampled after their overview closes"><img src="assets/screens/ios/heartbeat.webp" alt="Heartbeat: hosts sampled after their overview closes" width="600" height="1304" loading="lazy" decoding="async" /></button>
-          <button class="shot phone-shot" type="button" data-full="assets/screens/ios/pairing.webp" aria-label="Enlarge: Pairing with a Mac on the local network"><img src="assets/screens/ios/pairing.webp" alt="Pairing with a Mac on the local network" width="600" height="1304" loading="lazy" decoding="async" /></button>
+        <pre class="code">cx -S myhost install               <i># once per Linux host</i>
+P=$(cx -S myhost new build)        <i># a session on the host</i>
+cx -S myhost run $P 'uname -a'
+cx -S myhost attach $P             <i># reconnects by itself</i></pre>
       </div>
     </div>
   </section>
@@ -667,17 +545,15 @@ footer p a{color:var(--dim)}
             <div class="keyrow"><span>Find</span><span class="k"><kbd>⌘</kbd><kbd>F</kbd></span></div>
             <div class="keyrow"><span>Next match</span><span class="k"><kbd>⌘</kbd><kbd>G</kbd></span></div>
             <div class="keyrow"><span>Previous match</span><span class="k"><kbd>⌘</kbd><kbd>⇧</kbd><kbd>G</kbd></span></div>
-            <div class="keyrow"><span>Find the selection</span><span class="k"><kbd>⌘</kbd><kbd>E</kbd></span></div>
             <div class="keyrow"><span>Previous prompt</span><span class="k"><kbd>⌘</kbd><kbd>↑</kbd></span></div>
             <div class="keyrow"><span>Next prompt</span><span class="k"><kbd>⌘</kbd><kbd>↓</kbd></span></div>
           </div>
           <div class="col glass">
-            <h3>Agents and fleet</h3>
-            <div class="keyrow"><span>Agent command center</span><span class="k"><kbd>⌘</kbd><kbd>⇧</kbd><kbd>A</kbd></span></div>
-            <div class="keyrow"><span>Orbit</span><span class="k"><kbd>⌘</kbd><kbd>⇧</kbd><kbd>M</kbd></span></div>
-            <div class="keyrow"><span>Letters on Orbit cards</span><span class="k"><kbd>⌥</kbd></span></div>
-            <div class="keyrow"><span>Orbit shortcuts</span><span class="k"><kbd>?</kbd></span></div>
+            <h3>Agents and the rest</h3>
+            <div class="keyrow"><span>Agents</span><span class="k"><kbd>⌘</kbd><kbd>⇧</kbd><kbd>A</kbd></span></div>
             <div class="keyrow"><span>Settings</span><span class="k"><kbd>⌘</kbd><kbd>,</kbd></span></div>
+          <div class="keyrow"><span>Favorite commands</span><span class="k"><kbd>⌘</kbd><kbd>⇧</kbd><kbd>K</kbd></span></div>
+          <div class="keyrow"><span>Run in all terminals</span><span class="k"><kbd>⌘</kbd><kbd>⇧</kbd><kbd>I</kbd></span></div>
             <div class="keyrow"><span>Close an overlay</span><span class="k"><kbd>Esc</kbd></span></div>
           </div>
         </div>
@@ -688,30 +564,21 @@ footer p a{color:var(--dim)}
   <section id="install">
     <div class="wrap install">
       <div class="copy">
-        <h2>Install Conterm X.</h2>
-        <p>
-          It checks GitHub for updates at launch and once a day, and a pill
-          in the toolbar installs the new version. Settings, sessions and
-          config back up to a single file you can restore on another Mac.
-        </p>
-        <div class="ctas" style="margin-top:24px">
-          <a class="btn btn-solid" href="https://github.com/mahdiarfrm/conterm-x/releases/latest">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v13m0 0l-5-5m5 5l5-5"/><path d="M5 21h14"/></svg>
-            Download the .dmg
-          </a>
-          <a class="btn btn-glass" href="https://github.com/mahdiarfrm/conterm-x/releases">All releases</a>
-        </div>
+        <h2>Build Conterm X.</h2>
+        <p>It is early work and there is no download yet. One script fetches what it needs and makes the app.</p>
         <ul class="reqs">
           <li>macOS 14 Sonoma or later</li>
           <li>Apple Silicon</li>
-          <li>Liquid Glass chrome on macOS 26</li>
+          <li>Xcode or its Command Line Tools</li>
         </ul>
       </div>
       <ol class="steps">
-        <li><div><h3>Download and drag to Applications</h3><p>Open the <code>.dmg</code> from the latest release and drag Conterm X into Applications.</p></div></li>
-        <li><div><h3>Open it the first time with right-click</h3><p>Conterm X is open source and ad-hoc signed rather than notarized, so the first launch is right-click, Open, then Open again.</p></div></li>
-        <li><div><h3>If macOS still refuses</h3><p>Clear the quarantine flag once:</p><pre>xattr -dr com.apple.quarantine /Applications/ContermX.app</pre></div></li>
+        <li><div><h3>Get the source</h3><pre>git clone https://github.com/mahdiarfrm/conterm-x
+cd conterm-x</pre></div></li>
+        <li><div><h3>Build and open it</h3><p>The first build also compiles Ghostty's terminal library.</p><pre>bash scripts/build.sh
+open ContermX.app</pre></div></li>
         <li><div><h3>Bring your Ghostty config</h3><p>Conterm X reads <code>~/.config/conterm-x/config</code> in Ghostty's syntax. One line shares your existing settings:</p><pre>config-file = ~/.config/ghostty/config</pre></div></li>
+        <li><div><h3>Keep Conterm if you like</h3><p>The two install side by side, with separate settings and sessions.</p></div></li>
       </ol>
     </div>
   </section>
@@ -725,7 +592,6 @@ footer p a{color:var(--dim)}
     </div>
     <nav aria-label="Footer">
       <a href="https://github.com/mahdiarfrm/conterm-x">GitHub</a>
-      <a href="https://github.com/mahdiarfrm/conterm-x/releases">Releases</a>
       <a href="https://github.com/mahdiarfrm/conterm-x/issues">Report a bug</a>
       <a href="https://github.com/mahdiarfrm/conterm-x/blob/main/LICENSE">MIT License</a>
     </nav>
@@ -787,35 +653,29 @@ const S = {
     [['⏺ ','a'],['Waiting for your reply','a']],
     [['',' ']],
   ],
-  kube: [
-    [['$ ','d'],['kubectl get pods -n api -w','t']],
-    [['NAME                     READY  STATUS','d']],
-    [['api-7d9f6c5b8-2kq4x      1/1    ','d'],['Running','g']],
-    [['api-7d9f6c5b8-8vt7n      1/1    ','d'],['Running','g']],
-    [['api-7d9f6c5b8-x9m2p      0/1    ','d'],['ContainerCreating','a']],
-    [['worker-5c4d8b7f9-hq2lz   1/1    ','d'],['Running','g']],
-    [['api-7d9f6c5b8-x9m2p      1/1    ','d'],['Running','g']],
-    [['api-6b8c9d7f4-mn3kd      0/1    ','d'],['Terminating','a']],
-    [['cron-28814160-5wz9q      0/1    ','d'],['Completed','c']],
-    [['worker-5c4d8b7f9-p7r2c   0/1    ','d'],['CrashLoopBackOff','r']],
-    [['worker-5c4d8b7f9-p7r2c   1/1    ','d'],['Running','g']],
+  cx: [
+    [['~ $ ','d'],['P=$(cx split --down)','t']],
+    [['~ $ ','d'],["cx run $P 'npm test'",'t']],
+    [['  ✓ ','g'],['auth        12 tests','d']],
+    [['  ✓ ','g'],['routes      21 tests','d']],
+    [['  ✓ ','g'],['store        8 tests','d']],
+    [['~ $ ','d'],["cx send $P 'npm run dev' --enter",'t']],
+    [["~ $ ",'d'],["cx wait $P --text 'ready in'",'t']],
+    [['  ready in ','d'],['412 ms','g']],
+    [['~ $ ','d'],['cx new build -- make','t']],
+    [['~ $ ','d'],['cx open build','t']],
+    [['',' ']],
   ],
-  ansible: [
-    [['$ ','d'],['ansible-playbook deploy.yml -l web','t']],
-    [['TASK [nginx : render config] ','t'],['***********','d']],
-    [['ok: ','g'],['[web-01]','d']],
-    [['changed: ','a'],['[web-02]','d']],
-    [['changed: ','a'],['[web-03]','d']],
-    [['TASK [app : pull image v2.8.1] ','t'],['*******','d']],
-    [['ok: ','g'],['[web-01]','d']],
-    [['ok: ','g'],['[web-02]','d']],
-    [['fatal: ','r'],['[web-03]: timeout after 30s','d']],
-    [['TASK [app : restart service] ','t'],['*********','d']],
-    [['changed: ','a'],['[web-01]','d']],
-    [['changed: ','a'],['[web-02]','d']],
-    [['PLAY RECAP ','t'],['**************************','d']],
-    [['web-01  ','t'],['ok=14 ','g'],['changed=3 ','a'],['failed=0','d']],
-    [['web-03  ','t'],['ok=9  ','g'],['changed=1 ','a'],['failed=1','r']],
+  remote: [
+    [['~ $ ','d'],['cx -S myhost install','t']],
+    [['~ $ ','d'],['P=$(cx -S myhost new build)','t']],
+    [['~ $ ','d'],["cx -S myhost run $P 'uname -m'",'t']],
+    [['x86_64','d']],
+    [['~ $ ','d'],['cx -S myhost attach $P','t']],
+    [['build@myhost:~/app$ ','g'],['make','t']],
+    [['  CC  ','c'],['src/server.c','d']],
+    [['  CC  ','c'],['src/session.c','d']],
+    [['  LD  ','c'],['server','d']],
     [['',' ']],
   ],
   shell: [
@@ -833,7 +693,6 @@ const S = {
     [[' 08:14 up 41 days, load average: 0.64 0.58 0.51','d']],
   ],
 };
-S.ios = S.agent;
 
 const TONE = { t:'#D9DDE6', d:'#7E8596', g:'#5BD49A', a:'#F5B544', r:'#FF6B6E', c:'#7CC7E8', v:'#C39BF2', ' ':'#000' };
 const CLS  = { t:'t', d:'', g:'g', a:'a', r:'r', c:'c', v:'v', ' ':'' };
@@ -881,8 +740,8 @@ function layout() {
     const lw = Math.round(iw * 0.54), rw = iw - lw - GAP, th = Math.round((ih - GAP) * 0.56);
     panes = [
       { x:m, y:top, w:lw, h:ih, s:S.agent, title:'api-gateway — claude', every:520 },
-      { x:m + lw + GAP, y:top, w:rw, h:th, s:S.kube, title:'kubectl — prod-eu-1', every:900 },
-      { x:m + lw + GAP, y:top + th + GAP, w:rw, h:ih - th - GAP, s:S.ansible, title:'ansible-playbook', every:700 },
+      { x:m + lw + GAP, y:top, w:rw, h:th, s:S.cx, title:'cx', every:900 },
+      { x:m + lw + GAP, y:top + th + GAP, w:rw, h:ih - th - GAP, s:S.remote, title:'myhost', every:700 },
     ];
   }
   panes.forEach((p, i) => {
@@ -1343,18 +1202,6 @@ const release = e => {
 };
 vStage.addEventListener('pointerup', release);
 vStage.addEventListener('pointercancel', release);
-
-/* ── Demo video ──────────────────────────────────────────────────
-   Loads and plays only while on screen. Reduced motion or a data-saver
-   connection gets the poster and controls instead of autoplay. */
-const demo = document.getElementById('demo');
-const saveData = navigator.connection && navigator.connection.saveData;
-if (reduce || saveData) { demo.controls = true; }
-else {
-  new IntersectionObserver(es => {
-    es.forEach(e => { if (e.isIntersecting) { demo.play().catch(() => { demo.controls = true; }); } else demo.pause(); });
-  }, { threshold:0.25 }).observe(demo);
-}
 
 /* ── Docking logo ────────────────────────────────────────────────
    The logo rides up with the hero and shrinks as it goes, reaching
