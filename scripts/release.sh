@@ -44,33 +44,23 @@ ditto ContermX.app "$STAGE/ContermX.app"
 # DMG window, and copied alongside the app).
 cat > "$STAGE/README.txt" <<'EOF'
 Conterm X — Install
-=================
+===================
 
 1) Drag ContermX.app onto the Applications folder (shown in this
    window).
 
-2) First launch only — macOS will say Conterm X is from an
-   "unidentified developer". That's expected: Conterm X is
-   open-source and ad-hoc signed, not notarized through a paid
-   Apple Developer account. To open it:
-
-     • Right-click Conterm X in Applications → Open → Open.
-
-   If macOS still refuses, open Apple's Terminal.app and run:
+2) The first launch: Conterm X is open source and not notarized by
+   Apple, so macOS stops it once. Open it, click Done, then choose
+   Open Anyway in System Settings → Privacy & Security. Or run this in
+   Terminal before opening it:
 
      xattr -dr com.apple.quarantine /Applications/ContermX.app
-
-   then open Conterm X normally.
-
-3) From then on, launch Conterm X any way you like — double-click,
-   Spotlight, or Dock.
 
 
 Requirements
 ------------
   macOS 14 (Sonoma) or later, Apple Silicon.
-  The liquid-glass / blur effects need macOS 26 (Tahoe); on
-  earlier versions Conterm X runs fine with plain chrome.
+  Liquid Glass needs macOS 26 (Tahoe).
 
 
 First time in a protected folder
@@ -107,18 +97,17 @@ ditto -c -k --sequesterRsrc --keepParent "$STAGE" "$ZIP"
 echo "OK: $ZIP ($(du -h "$ZIP" | cut -f1))"
 
 # Optional .dmg — only built when first arg is "dmg". Produces a
-# styled DMG: black window background, the Conterm X text-logo at the
-# bottom, and ContermX.app / Applications / README.txt arranged for a
-# one-drag install.
+# DMG whose window has the wordmark at the top, and ContermX.app,
+# Applications and README.txt arranged for a one-drag install.
 if [[ "$WANT_DMG" == "dmg" ]] && command -v hdiutil >/dev/null 2>&1; then
     echo "==> creating $DMG"
     VOLNAME="Conterm X"
 
-    # Render the window background (black canvas + text-logo) into a
-    # hidden .background folder inside the staged volume contents.
+    # The window's background goes into a hidden folder of the volume.
     mkdir -p "$STAGE/.background"
-    swift scripts/dmg-background.swift \
-        "$STAGE/.background/background.tiff" docs/assets/text-logo.png
+    DRAW="$(mktemp -d)/dmg-background"
+    swiftc -parse-as-library scripts/dmg-background.swift -o "$DRAW"
+    "$DRAW" "$STAGE/.background/background.tiff"
 
     # Detach any stale Conterm X volume from a previous run.
     hdiutil detach "/Volumes/$VOLNAME" -quiet 2>/dev/null || true
@@ -143,7 +132,7 @@ if [[ "$WANT_DMG" == "dmg" ]] && command -v hdiutil >/dev/null 2>&1; then
 
     # Arrange the Finder window: icon view, no toolbar, custom
     # background, and explicit icon positions (see dmg-background.swift
-    # for the matching 620x620 layout). The delays give Finder time to
+    # for the matching 680x600 layout). The delays give Finder time to
     # commit the view settings to .DS_Store before we detach.
     osascript <<OSA
 tell application "Finder"
@@ -153,15 +142,15 @@ tell application "Finder"
         set current view of container window to icon view
         set toolbar visible of container window to false
         set statusbar visible of container window to false
-        set the bounds of container window to {220, 120, 840, 768}
+        set the bounds of container window to {220, 120, 900, 748}
         set opts to the icon view options of container window
         set arrangement of opts to not arranged
         set icon size of opts to 112
         set text size of opts to 12
         set background picture of opts to file ".background:background.tiff"
-        set position of item "ContermX.app" of container window to {215, 200}
-        set position of item "Applications" of container window to {405, 200}
-        set position of item "README.txt" of container window to {310, 360}
+        set position of item "ContermX.app" of container window to {195, 290}
+        set position of item "Applications" of container window to {485, 290}
+        set position of item "README.txt" of container window to {340, 455}
         update without registering applications
         delay 3
         close
