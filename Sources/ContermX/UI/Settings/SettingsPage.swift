@@ -54,7 +54,7 @@ enum SettingsPage: String, CaseIterable, Identifiable {
 struct SettingsEntry: Identifiable {
     /// Raw values are the palette's command ids, which its ranking remembers.
     enum ID: String, CaseIterable {
-        case rememberWindowState, confirmBeforeQuit, launchAnimation, setup
+        case rememberWindowState, confirmBeforeQuit, menuBarItem, launchAnimation, setup
         case autoCheckUpdates, checkUpdates, backup, restore
         case glassMode, lightGlass, glassiness, opaquePanes, paneCornerRadius, uiScale
         case theme, themeFromConfig, followSystemAppearance
@@ -123,6 +123,8 @@ struct SettingsEntry: Identifiable {
               "remember window state size position frame relaunch session", toggle: \.rememberWindowState),
         .init(.confirmBeforeQuit, "Confirm before quitting", .general,
               "cmd q dialog save session close", toggle: \.confirmBeforeQuit),
+        .init(.menuBarItem, "Show in the menu bar", .general,
+              "menubar status item icon x logo agents waiting", toggle: \.menuBarItem),
         .init(.launchAnimation, "Launch animation", .general,
               "splash intro startup preview play", toggle: \.launchAnimationEnabled),
         .init(.setup, "Setup", .general, "wizard welcome first run onboarding"),

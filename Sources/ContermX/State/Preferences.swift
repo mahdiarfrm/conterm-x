@@ -149,6 +149,10 @@ final class Preferences: ObservableObject {
     /// Show a confirmation dialog on ⌘Q with a "save session" toggle.
     /// Lets the user bail out of an accidental quit and choose whether
     /// the next launch restores tabs/panes or starts fresh.
+    /// The X in the menu bar.
+    @Published var menuBarItem: Bool {
+        didSet { ud.set(menuBarItem, forKey: K.menuBarItem) }
+    }
     @Published var confirmBeforeQuit: Bool {
         didSet { ud.set(confirmBeforeQuit, forKey: K.confirmBeforeQuit) }
     }
@@ -341,6 +345,7 @@ final class Preferences: ObservableObject {
         static let sidebar     = "conterm.sidebarWidth"
         static let glassiness       = "conterm.glassiness"
         static let windowSaveState  = "conterm.rememberWindowState"
+        static let menuBarItem = "conterm.menuBarItem"
         static let confirmBeforeQuit = "conterm.confirmBeforeQuit"
         static let hasCompletedSetup = "conterm.hasCompletedSetup"
         static let paletteOrder      = "conterm.paletteCommandOrder"
@@ -396,6 +401,7 @@ final class Preferences: ObservableObject {
         // toward 1.0 for more privacy / legibility on busy wallpapers.
         self.glassiness             = ud.object(forKey: K.glassiness) as? Double ?? 0.0
         self.rememberWindowState    = ud.object(forKey: K.windowSaveState) as? Bool ?? true
+        self.menuBarItem            = ud.object(forKey: K.menuBarItem) as? Bool ?? true
         self.confirmBeforeQuit      = ud.object(forKey: K.confirmBeforeQuit) as? Bool ?? true
         self.hasCompletedSetup      = ud.object(forKey: K.hasCompletedSetup) as? Bool ?? false
         var storedOrder             = ud.stringArray(forKey: K.paletteOrder) ?? []

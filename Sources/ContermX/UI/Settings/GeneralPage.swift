@@ -9,6 +9,9 @@ struct GeneralPage: View {
                 SettingToggle(.rememberWindowState, "Reopen at the last position and size.")
                 SettingToggle(.confirmBeforeQuit, "Ask first, and offer to bring tabs and panes back.")
             }
+            Section("Menu bar") {
+                SettingToggle(.menuBarItem, "The X, with your agents and windows a click away.")
+            }
             Section("Welcome") {
                 SettingToggle(.launchAnimation, "Play the intro at startup.")
                 LabeledContent("Preview the animation") {

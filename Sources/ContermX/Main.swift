@@ -117,6 +117,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         OpenCodeIntegration.refreshIfInstalled()
 
         MainMenu.install(delegate: self)
+        // Not of a copy that runs for a capture: it would sit beside the real one.
+        if !Self.inBackground { MenuBarItem.shared.follow(prefs) }
 
         // Leftovers from the last run: agent records of sessions that ended
         // with it, and restore files no shell took.
@@ -158,6 +160,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         //   history  review  sessions  palette[:<mode>]  search  notifications
         //   rename-tab  rename-session  edit-group  alert  dismiss
         //   pill  copied  pasted, of the active pane
+        //   menu-bar[:open], also in the background
         // or a session step: window  tab  split  session[:<id>]  label:<name>  detach
         //   new-on:<host>  pick-host
         //   close-window  close-pane  quit
@@ -232,6 +235,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         switch name {
         case "settings":  SettingsModel.shared.show(arg.flatMap(SettingsPage.init))
         case "about":     AboutPanel.shared.show()
+        case "menu-bar":  MenuBarItem.shared.inspect(open: arg == "open")
         case "pill":      state.selectedTab?.paneTree.activePane?.pillPinned.toggle()
         case "copied", "pasted":
             state.selectedTab?.paneTree.activePane?.clip = Pane.Clip(pasted: name == "pasted", text: arg ?? "text")
