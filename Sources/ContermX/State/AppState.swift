@@ -533,6 +533,7 @@ final class AppState: ObservableObject {
     /// false when the pane isn't remote, so the caller falls back to
     /// the local path-paste.
     func uploadDroppedFiles(_ paths: [String], to pane: Pane) -> Bool {
+        if pane.remoteHost == nil, let host, !paths.isEmpty { return copyDropped(paths, to: pane, on: host) }
         guard let host = pane.remoteHost, !paths.isEmpty else { return false }
         // The dial is how the shell reached this machine; the host alone is
         // whatever the far end calls itself, which may resolve nowhere here
@@ -633,6 +634,25 @@ final class AppState: ObservableObject {
 
     /// Flip the pane's upload badge to its verdict, then retire it —
     /// unless a newer drop has already replaced it.
+    /// The same for a window whose shells are all on another machine, over
+    /// the connection it has. The paths are typed as a drop here types them,
+    /// so an agent there sees the files.
+    private func copyDropped(_ paths: [String], to pane: Pane, on host: String) -> Bool {
+        let label = paths.count == 1 ? (paths[0] as NSString).lastPathComponent : "\(paths.count) files"
+        pane.upload = Pane.Upload(label: label, phase: .uploading)
+        FarFiles.upload(paths, to: host) { [weak self] r in
+            switch r {
+            case .success(let there):
+                Self.settleUpload(pane, label: label, phase: .done)
+                for p in there { pane.controller?.sendText(Self.quoteForShell(p) + " ") }
+            case .failure(let e):
+                Self.settleUpload(pane, label: label, phase: .failed)
+                self?.notificationStore?.post(tool: .generic, title: "Upload failed", message: e.description)
+            }
+        }
+        return true
+    }
+
     private static func settleUpload(_ pane: Pane, label: String,
                                      phase: Pane.Upload.Phase) {
         let settled = Pane.Upload(label: label, phase: phase)

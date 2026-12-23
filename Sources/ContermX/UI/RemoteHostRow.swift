@@ -1,3 +1,4 @@
+import CxCore
 import SwiftUI
 
 /// A machine that couldn't be asked for its sessions.
@@ -37,7 +38,7 @@ extension CommandPalette {
     }
 
     func startSession(on host: String) {
-        SSHRecents.push(host)
+        if CxRemote.tailnetName(host) == nil { SSHRecents.push(host) }
         state.togglePalette()
         (NSApp.delegate as? AppDelegate)?.openNewSession(on: host)
     }

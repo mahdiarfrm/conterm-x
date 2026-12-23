@@ -9,6 +9,8 @@ public enum CxRemote {
     /// Printed by `cx proxy` once it is through. What a login script prints
     /// before it is skipped.
     public static let greeting = "cx-proxy 1\n"
+    /// Instead of it, and why, from a server that won't have us.
+    public static let refusal = "cx-refused "
 
     /// Run by whatever shell the user has there, so `sh` does the looking.
     static let command = """
@@ -20,6 +22,29 @@ public enum CxRemote {
     public static func isValid(_ host: String) -> Bool {
         // A leading dash would be read by ssh as an option.
         !host.isEmpty && !host.hasPrefix("-") && !host.contains { $0.isWhitespace || $0 == "\0" }
+    }
+
+    /// The name in `ts://name`.
+    public static func tailnetName(_ host: String) -> String? {
+        host.hasPrefix(Tailscale.scheme) && host.count > Tailscale.scheme.count ? String(host.dropFirst(Tailscale.scheme.count)) : nil
+    }
+    /// What to call a machine in a sentence.
+    public static func display(_ host: String) -> String { tailnetName(host) ?? host }
+
+    private static func greeted(_ fd: Int32, by name: String) throws -> Int32 {
+        var wait = timeval(tv_sec: 10, tv_usec: 0)
+        setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &wait, socklen_t(MemoryLayout<timeval>.size))
+        var line: [UInt8] = [], b: UInt8 = 0
+        while line.last != 0x0A, line.count < 1000, read(fd, &b, 1) == 1 { line.append(b) }
+        let said = String(decoding: line, as: UTF8.self)
+        guard said == greeting else {
+            close(fd)
+            throw CxSocket.Failure(said.hasPrefix(refusal) ? said.dropFirst(refusal.count).trimmingCharacters(in: .newlines)
+                                                           : "\(name) does not answer as Conterm X")
+        }
+        wait.tv_sec = 0
+        setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &wait, socklen_t(MemoryLayout<timeval>.size))
+        return fd
     }
 
     static func arguments(_ host: String, unattended: Bool, timeout: Int = 10) -> [String] {
@@ -40,6 +65,7 @@ public enum CxRemote {
     /// and what ssh had to say is in the error.
     public static func connect(_ host: String, unattended: Bool = false, timeout: Int = 10) throws -> Int32 {
         guard isValid(host) else { throw CxSocket.Failure("not a host: \(host)") }
+        if let name = tailnetName(host) { return try greeted(Tailscale.connect(name, timeout: timeout), by: name) }
         // ssh won't make it, and without it there is no sharing.
         try? FileManager.default.createDirectory(atPath: NSHomeDirectory() + "/.ssh", withIntermediateDirectories: false,
                                                  attributes: [.posixPermissions: 0o700])
@@ -93,6 +119,8 @@ public enum CxRemote {
     /// Runs a line of `sh` on `host` and returns what it printed. The line may
     /// hold no single quote: it is quoted for whatever shell the user has there.
     static func run(_ host: String, _ line: String, input: FileHandle = .nullDevice) throws -> String {
+        // Putting it there takes a login; the tailnet has the way to it.
+        let host = try tailnetName(host).map { n in try Tailscale.status().machine(n)?.dnsName ?? n } ?? host
         let p = Process(), out = Pipe()
         p.executableURL = URL(fileURLWithPath: ssh)
         p.arguments = arguments(host, unattended: false) + ["--", host, "exec sh -c '\(line)'"]

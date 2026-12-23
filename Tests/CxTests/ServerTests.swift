@@ -12,7 +12,9 @@ import Testing
             ?? URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
                 .deletingLastPathComponent().appendingPathComponent(".build/debug").path
 
-        init(idle: String = "60", finish: String = "0.1") throws {
+        private let more: [String: String]
+        init(idle: String = "60", finish: String = "0.1", env: [String: String] = [:]) throws {
+            more = env
             dir = URL(fileURLWithPath: "/tmp/cxt-\(UUID().uuidString.prefix(8))")
             try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
             socket = dir.path + "/s"
@@ -26,7 +28,7 @@ import Testing
         }
         private func start(idle: String, finish: String) throws {
             process.executableURL = URL(fileURLWithPath: Self.bin + "/cxd")
-            process.environment = ["HOME": dir.path, "CX_SOCKET": socket, "CX_IDLE_EXIT": idle, "CX_FINISH_DELAY": finish, "CX_SAVE_EVERY": "0.3", "PATH": "/usr/bin:/bin"]
+            process.environment = ["HOME": dir.path, "CX_SOCKET": socket, "CX_IDLE_EXIT": idle, "CX_FINISH_DELAY": finish, "CX_SAVE_EVERY": "0.3", "PATH": "/usr/bin:/bin"].merging(more) { $1 }
             process.standardError = FileHandle.nullDevice
             try process.run()
             try wait("server up") { (try? CxSocket.connect(self.socket)).flatMap { $0 }.map { close($0); return true } ?? false }
@@ -198,17 +200,6 @@ import Testing
         while let (k, d) = try a.next() { if k == .exit { code = d; break } }
         #expect(code == Data([7, 0, 0, 0]))
         #expect(try h.call(.init(op: .list)).panes?.isEmpty == true)
-    }
-
-    @Test func newestClientTakesOver() throws {
-        let h = try Harness()
-        let a = try h.attach("p")
-        let b = try h.attach("p")
-        var last: Cx.Kind?
-        while let (k, _) = try a.next(timeoutMS: 1000) { last = k }
-        #expect(last == .detach)
-        b.type("echo mine$((1+1))\n")
-        _ = try b.until("mine2")
     }
 
     @Test func resizeReachesTheProgram() throws {

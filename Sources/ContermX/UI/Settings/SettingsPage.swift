@@ -2,7 +2,7 @@ import SwiftUI
 
 /// The pages of Settings, in sidebar order.
 enum SettingsPage: String, CaseIterable, Identifiable {
-    case general, appearance, theme, tabs, terminal, agents, notifications
+    case general, appearance, theme, tabs, terminal, agents, machines, notifications
     case palette, shortcuts, advanced, about
 
     var id: String { rawValue }
@@ -22,6 +22,7 @@ enum SettingsPage: String, CaseIterable, Identifiable {
         case .tabs:          "rectangle.topthird.inset.filled"
         case .terminal:      "terminal"
         case .agents:        "sparkles"
+        case .machines:      "macbook.and.iphone"
         case .notifications: "bell.badge"
         case .palette:       "command"
         case .shortcuts:     "keyboard"
@@ -39,6 +40,7 @@ enum SettingsPage: String, CaseIterable, Identifiable {
         case .tabs:          TabsPage()
         case .terminal:      TerminalPage()
         case .agents:        AgentsPage()
+        case .machines:      MachinesPage()
         case .notifications: NotificationsPage()
         case .palette:       PalettePage()
         case .shortcuts:     ShortcutsPage()
@@ -64,6 +66,7 @@ struct SettingsEntry: Identifiable {
         case claude, codex, opencode, cxSkill, agentToolBubbles
         case commandAlerts, blinkOnAttention, briefingEnabled, briefingAfterHours
         case paletteOrder, shortcuts
+        case tailscale, startAtLogin
         case config, reloadConfig, useDefaultConfig, backgroundBlur, diagnosticLogging
         case about
     }
@@ -187,6 +190,8 @@ struct SettingsEntry: Identifiable {
         .init(.paletteOrder, "Palette commands", .palette, "reorder hide show order"),
         .init(.shortcuts, "Keyboard shortcuts", .shortcuts, "keys bindings hotkeys"),
 
+        .init(.tailscale, "Open to my devices over Tailscale", .machines, "tailnet remote network share server phone iphone"),
+        .init(.startAtLogin, "Start the server at login", .machines, "boot launch background daemon"),
         .init(.config, "Config file", .advanced, "ghostty conterm edit reference link reset"),
         .init(.reloadConfig, "Reload the config", .advanced, "refresh apply"),
         .init(.useDefaultConfig, "Safe mode", .advanced, "ignore config recovery default boot",

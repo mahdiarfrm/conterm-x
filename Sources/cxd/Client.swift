@@ -13,13 +13,23 @@ final class Client {
     private(set) var isApp = false
     private var buffer = [UInt8](repeating: 0, count: 65536)
 
-    init(fd: Int32, server: Server) {
+    /// Who it is, when it came over the tailnet.
+    private let who: String?
+    private let since = Date()
+    var info: Cx.ClientInfo { .init(who: who, app: isApp, pane: pane?.id, since: since) }
+    /// The socket now belongs to a stream.
+    private final class Fate { var givenAway = false }
+    /// Apart from the client, which may be gone when its reader ends.
+    private let fate = Fate()
+
+    init(fd: Int32, server: Server, who: String?) {
         self.fd = fd
+        self.who = who
         self.server = server
         writer = Writer(fd: fd)
         let r = DispatchSource.makeReadSource(fileDescriptor: fd, queue: .main)
         r.setEventHandler { [weak self] in self?.readable() }
-        r.setCancelHandler { sysClose(fd) }
+        r.setCancelHandler { [fate] in if !fate.givenAway { sysClose(fd) } }
         reader = r
         r.resume()
     }
@@ -45,8 +55,8 @@ final class Client {
 
     private func handle(_ kind: Cx.Kind, _ payload: Data) {
         switch kind {
-        case .input: pane?.input(payload)
-        case .resize: if let s = Cx.Size(data: payload) { pane?.resize(s) }
+        case .input: pane?.input(payload, from: self)
+        case .resize: if let s = Cx.Size(data: payload) { pane?.resize(s, for: self) }
         case .json:
             guard let r = try? JSONDecoder().decode(Cx.Request.self, from: payload) else {
                 reply(.init(ok: false, error: "unreadable request")); return
@@ -81,6 +91,72 @@ final class Client {
                 pane = p
                 p.attach(self, size: size)
             } catch { reply(.init(ok: false, error: "\(error)")) }
+            return
+        case .server:
+            return server.tailnet.settled { [weak self] in
+                guard let self else { return }
+                ok.server = self.server.info()
+                self.reply(ok)
+            }
+        case .clients: ok.clients = server.clientList
+        case .stop:
+            let running = server.panes.count
+            guard running == 0 || r.on == true else {
+                return reply(.init(ok: false, error: "\(running) shell\(running == 1 ? "" : "s") would end"))
+            }
+            reply(ok)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [server] in server.leave() }
+            return
+        case .tailnet:
+            do { if let on = r.on { try server.tailnet.set(on: on, allow: r.allow) } } catch { return reply(.init(ok: false, error: "\(error)")) }
+            server.checkIdle()
+            return server.tailnet.settled { [weak self] in
+                guard let self else { return }
+                ok.server = self.server.info()
+                self.reply(ok)
+            }
+        case .label:
+            guard let p = r.id.flatMap({ server.panes[$0] }) else { return reply(.init(ok: false, error: "no such pane: \(r.id ?? "")")) }
+            let name = r.label?.trimmingCharacters(in: .whitespacesAndNewlines)
+            if let name, let other = server.panes.values.first(where: { $0.label == name && $0 !== p }) {
+                return reply(.init(ok: false, error: "\(other.id) has that name"))
+            }
+            p.label = name?.isEmpty == false ? name : nil
+            p.changed = true
+        case .browse:
+            var e = Cx.Event(.browse, pane: r.id)
+            e.text = r.text
+            ok.text = server.hasApp ? "app" : nil
+            server.tell(e)
+        case .pipe:
+            if let no = Policy.current.refusal(.files) { return reply(.init(ok: false, error: no)) }
+            var env = CxTools.basicEnvironment()
+            env["COPYFILE_DISABLE"] = "1"   // no ._ files in what tar packs
+            let done = server.began()
+            Streams.pipe(handOver(), r.text ?? "", env: env.merging(r.set ?? [:]) { $1 }, then: done)
+            return
+        case .dial:
+            if let no = Policy.current.refusal(.ports) { return reply(.init(ok: false, error: no)) }
+            let done = server.began()
+            Streams.dial(handOver(), r.text ?? "localhost", r.port ?? 0, then: done)
+            return
+        case .lend:
+            if let no = Policy.current.refusal(.ports) { return reply(.init(ok: false, error: no)) }
+            do {
+                let l = try Lent(port: r.port ?? 0) { [weak self] id in
+                    var e = Cx.Event(.connection); e.text = id
+                    if let d = try? JSONEncoder().encode(e) { self?.sendEvent(d) }
+                }
+                server.lent[ObjectIdentifier(self)] = l
+                ok.text = String(l.port)
+            } catch { return reply(.init(ok: false, error: "\(error)")) }
+        case .answer:
+            guard let c = r.id.flatMap(server.takeLent) else {
+                return reply(.init(ok: false, error: "that connection is gone"))
+            }
+            let done = server.began(), s = handOver()
+            s.send(Cx.Reply(ok: true))
+            Thread.detachNewThread { s.join(c); done() }
             return
         case .sessions: ok.sessions = server.sessions.list(live: server.panes)
         case .session:
@@ -162,6 +238,8 @@ final class Client {
             server.tell(e)
         case .wait:
             guard let id = r.id, let p = server.panes[id] else {
+                // It may have been quicker than the question.
+                if r.until == .exit, let code = r.id.flatMap(server.exitCode) { ok.exitCode = code; break }
                 return reply(.init(ok: false, error: "no such pane: \(r.id ?? "")"))
             }
             return wait(for: p, r)
@@ -193,7 +271,7 @@ final class Client {
         server.waiters.add(self) { [weak p, unowned server] in
             var ok = Cx.Reply(ok: true)
             guard let p, server.panes[id] === p else {
-                if until == .exit { return ok }
+                if until == .exit { ok.exitCode = server.exitCode(of: id); return ok }
                 return .init(ok: false, error: "the pane ended")
             }
             switch until {
@@ -243,6 +321,14 @@ final class Client {
             guard let self, self.writer.pending == 0 || self.writer.failed else { return }
             self.close()
         }
+    }
+
+    /// Stops serving the connection and gives it to a stream.
+    private func handOver() -> CxStream {
+        fate.givenAway = true
+        let s = CxStream(fd, parser: parser, server: true)
+        close()
+        return s
     }
 
     private func close() {

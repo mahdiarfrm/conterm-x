@@ -1,0 +1,266 @@
+@testable import CxCore
+import CxSys
+import Foundation
+import Testing
+
+/// Reaching a server over the tailnet, with a `tailscale` that knows one
+/// machine, and what goes over that way: files, ports, pages.
+@Suite(.serialized) struct MachineTests {
+    /// A server that listens on this machine's own address, and the
+    /// environment that finds it as `ts://box`.
+    final class Net {
+        let h: ServerTests.Harness
+        let env: [String: String]
+        init(user: Int = 7, tags: String = "[]", allow: [String] = [], on: Bool = true) throws {
+            let port = UInt16.random(in: 20000...39000)
+            let dir = "/tmp/cxt-net-\(UUID().uuidString.prefix(8))"
+            try FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
+            let fake = dir + "/tailscale"
+            try """
+            #!/bin/sh
+            case "$1" in
+            status) echo '{"BackendState":"Running","Self":{"ID":"1","DNSName":"here.t.ts.net.","HostName":"here","TailscaleIPs":["127.0.0.1"],"UserID":7,"OS":"macOS","Online":true},"Peer":{"k":{"ID":"2","DNSName":"box.t.ts.net.","HostName":"box","TailscaleIPs":["127.0.0.1"],"UserID":7,"OS":"linux","Online":true}}}';;
+            whois) echo '{"Node":{"Name":"box.t.ts.net.","User":\(user),"Tags":\(tags)},"UserProfile":{"ID":\(user),"LoginName":"who@test"}}';;
+            esac
+            """.write(toFile: fake, atomically: true, encoding: .utf8)
+            chmod(fake, 0o755)
+            env = ["CX_TAILSCALE": fake, "CX_TAILNET_PORT": "\(port)", "CX_TAILNET_SELF": "1"]
+            h = try ServerTests.Harness(env: env)
+            self.dir = dir
+            if on {
+                let r = try h.cx(["tailscale", "on"] + allow.flatMap { ["--allow", $0] }, env: env)
+                #expect(r.code == 0, "\(r.out)")
+            }
+        }
+        private let dir: String
+        deinit { try? FileManager.default.removeItem(atPath: dir) }
+        func cx(_ a: String...) throws -> (out: String, code: Int32) { try h.cx(a, env: env) }
+        func write(_ name: String, _ d: Data) throws { try d.write(to: h.dir.appendingPathComponent(name)) }
+        func read(_ name: String) -> Data? { FileManager.default.contents(atPath: h.dir.path + "/" + name) }
+    }
+
+    @Test func offUntilTurnedOn() throws {
+        let n = try Net(on: false)
+        #expect(try n.cx("-S", "ts://box", "ls").code != 0)
+        _ = try n.cx("tailscale", "on")
+        #expect(try n.cx("-S", "ts://box", "ls").code == 0)
+        // Kept over a restart, and gone at once when turned off.
+        try n.h.restart()
+        try n.h.wait("listening again") { try n.cx("-S", "ts://box", "ls").code == 0 }
+        _ = try n.cx("tailscale", "off")
+        #expect(try n.cx("-S", "ts://box", "ls").code != 0)
+    }
+
+    @Test func strangersAreRefused() throws {
+        #expect(try Net(user: 8).cx("-S", "ts://box", "ls").out.contains("doesn't let who@test in"))
+        // A tagged machine belongs to nobody, whatever user it names.
+        #expect(try Net(tags: #"["tag:ci"]"#).cx("-S", "ts://box", "ls").code != 0)
+        #expect(try Net(user: 8, allow: ["who@test"]).cx("-S", "ts://box", "ls").code == 0)
+        #expect(try Net(tags: #"["tag:ci"]"#, allow: ["tag:ci"]).cx("-S", "ts://box", "ls").code == 0)
+    }
+
+    @Test func runsAShellOverTheTailnet() throws {
+        let n = try Net()
+        let id = try n.h.start().pane
+        #expect(try n.cx("-S", "ts://box", "run", id, "--", "echo over-$((40+2))").out.contains("over-42"))
+    }
+
+    @Test func copiesFilesBothWays() throws {
+        let n = try Net()
+        let big = Data((0..<3_000_000).map { UInt8(truncatingIfNeeded: $0 &* 31 >> 3) })
+        try n.write("a b'c.bin", big)
+        var r = try n.cx("cp", "a b'c.bin", "ts://box:\(n.h.dir.path)/there/")
+        #expect(r.code == 0 && r.out.hasSuffix("/there/a b'c.bin"), "\(r.out)")
+        #expect(n.read("there/a b'c.bin") == big)
+        r = try n.cx("cp", "ts://box:\(n.h.dir.path)/there/a b'c.bin", "back")
+        #expect(r.code == 0, "\(r.out)")
+        #expect(n.read("back") == big)
+        try n.write("empty", Data())
+        #expect(try n.cx("cp", "empty", "ts://box:\(n.h.dir.path)/there/").code == 0)
+        #expect(n.read("there/empty") == Data())
+    }
+
+    @Test func copiesFoldersOnlyWhenAsked() throws {
+        let n = try Net()
+        try FileManager.default.createDirectory(atPath: n.h.dir.path + "/d/e", withIntermediateDirectories: true)
+        try n.write("d/e/f", Data("x".utf8))
+        #expect(try n.cx("cp", "d", "ts://box:\(n.h.dir.path)/there/").code != 0)
+        #expect(try n.cx("cp", "-r", "d", "ts://box:\(n.h.dir.path)/there/").code == 0)
+        #expect(n.read("there/d/e/f") == Data("x".utf8))
+    }
+
+    @Test func aFailedCopyLeavesTheOldFile() throws {
+        let n = try Net()
+        try n.write("old", Data("old".utf8))
+        #expect(try n.cx("cp", "ts://box:\(n.h.dir.path)/missing", "old").code != 0)
+        #expect(n.read("old") == Data("old".utf8))
+        #expect(try FileManager.default.contentsOfDirectory(atPath: n.h.dir.path).allSatisfy { !$0.contains(".part-") })
+    }
+
+    @Test(arguments: [false, true]) func forwardsAPort(_ share: Bool) throws {
+        let n = try Net()
+        // An echo of one line, by a program that is on every Mac and Linux.
+        let service = cx_tcp_listen("127.0.0.1", 0), port = cx_tcp_port(service)
+        defer { close(service) }
+        Thread.detachNewThread {
+            while true {
+                let c = accept(service, nil, nil)
+                guard c >= 0 else { return }
+                var b = [UInt8](repeating: 0, count: 64)
+                let got = Foundation.read(c, &b, 64)
+                _ = CxSocket.writeAll(c, Data("got ".utf8) + b.prefix(max(got, 0)))
+                close(c)
+            }
+        }
+        let other = UInt16.random(in: 40000...48000)
+        let p = Process(), out = Pipe()
+        p.executableURL = URL(fileURLWithPath: ServerTests.Harness.bin + "/cx")
+        p.arguments = ["-S", "ts://box", "forward"] + (share ? ["\(other)", "--share", "--to", "\(port)"] : ["\(port)", "--to", "\(other)"])
+        p.environment = n.h.env.merging(n.env) { $1 }.merging(["CX_SOCKET": n.h.socket]) { $1 }
+        p.standardOutput = out
+        try p.run()
+        defer { p.terminate(); p.waitUntilExit() }
+        _ = out.fileHandleForReading.availableData
+        for _ in 0..<3 {
+            let c = cx_tcp_connect("127.0.0.1", other, 2000)
+            try #require(c >= 0)
+            _ = CxSocket.writeAll(c, Data("hello".utf8))
+            var all = Data(), b = [UInt8](repeating: 0, count: 64)
+            while case let k = Foundation.read(c, &b, 64), k > 0 { all += b.prefix(k) }
+            close(c)
+            #expect(String(decoding: all, as: UTF8.self) == "got hello")
+        }
+    }
+}
+
+/// What the server itself is asked, and terminals that share a pane.
+@Suite struct ServerCommandTests {
+    @Test func stopsOnlyWhenNothingRuns() throws {
+        let h = try ServerTests.Harness()
+        _ = try h.attach("p")
+        #expect(try h.cx(["server", "stop"]).out.contains("1 shell would end"))
+        #expect(try h.cx(["server"]).out.contains("holds      1 shell in"))
+        #expect(try h.cx(["server", "stop", "--force"]).code == 0)
+        try h.wait("gone") { try CxSocket.connect(h.socket) == nil }
+        #expect(try h.cx(["server", "status"]).code == 3)
+    }
+
+    @Test func panesHaveNames() throws {
+        let h = try ServerTests.Harness()
+        let a = try h.start().pane, b = try h.start().pane
+        #expect(try h.cx(["label", a, "api"]).code == 0)
+        #expect(try h.cx(["label", b, "api"]).code != 0)
+        #expect(try h.cx(["run", "api", "--", "echo named"]).out.contains("named"))
+        #expect(try h.cx(["ls"]).out.contains("api"))
+    }
+
+    @Test func waitTellsHowItEnded() throws {
+        let h = try ServerTests.Harness()
+        let id = try h.cx(["new"]).out
+        try h.send(id, "sleep 0.3; exit 7\r")
+        #expect(try h.cx(["wait", id, "--exit"]).code == 7)
+        // Asked late, the answer is the same.
+        #expect(try h.cx(["wait", id, "--exit"]).code == 7)
+    }
+
+    @Test func twoTerminalsShareAPane() throws {
+        let h = try ServerTests.Harness()
+        let a = try h.attach("p", .init(cols: 100, rows: 40)), b = try h.attach("p", .init(cols: 80, rows: 50))
+        b.type("stty size; echo from-b$((1+1))\n")
+        _ = try a.until("40 80")
+        _ = try a.until("from-b2")
+        a.type("echo from-a$((1+1))\n")
+        _ = try b.until("from-a2")
+        #expect(try h.call(.init(op: .list)).panes?.first?.viewers == 2)
+    }
+
+    @Test func programsReportTheirStatus() throws {
+        let h = try ServerTests.Harness()
+        let id = try h.start().pane
+        #expect(try h.cx(["run", id, "--", #"printf '\033]7501;state=working:app=cargo\033\\'"#]).code == 0)
+        try h.send(id, #"printf '\033]7501;state=blocked:app=cargo:kind=permission\007'; sleep 3"# + "\r")
+        try h.wait("blocked") { try h.call(.init(op: .list)).panes?.first?.agent?.phase == .attention }
+        #expect(try h.call(.init(op: .list)).panes?.first?.agent?.tool == "cargo")
+    }
+
+    @Test func programsComeBackAsTheySaid() throws {
+        let h = try ServerTests.Harness()
+        let id = try h.start().pane
+        // What a program does, in sh: signs its report with the pane's token.
+        let script = """
+        b64() { printf %s "$1" | base64 | tr -d '\\n='; }
+        body="pid=$$:time=$(date +%s):argv=$(b64 echo),$(b64 back-again)"
+        mac=$(printf %s "$body:$OSC7577_TOKEN" | shasum -a 256 | cut -c1-64)
+        printf '\\033]7577;%s:mac=%s\\033\\\\' "$body" "$mac"
+        echo told; sleep 30
+        """
+        try script.write(to: h.dir.appendingPathComponent("prog"), atomically: true, encoding: .utf8)
+        try h.send(id, "sh ./prog\r")
+        try h.waitText(id, "told")
+        try h.restart()
+        let a = try RestoreTests().reattach(h, id)
+        _ = try a.until("back-again")
+    }
+}
+
+@Suite struct ReportTests {
+    private func scan(_ parts: [String]) -> [String] {
+        var s = OSCScanner()
+        return parts.flatMap { p in Array(p.utf8).withUnsafeBytes { s.push($0) } }
+    }
+    @Test func findsCodesInPieces() {
+        #expect(scan(["a\u{1b}]7501;state=idle\u{07}b"]) == ["7501;state=idle"])
+        #expect(scan(["a\u{1b}", "]75", "01;x=", "y\u{1b}", "\\z\u{1b}]7577;q\u{1b}\\"]) == ["7501;x=y", "7577;q"])
+        #expect(scan(["\u{1b}]0;title\u{07}\u{1b}]7501;a=b\u{07}"]) == ["7501;a=b"])
+        #expect(scan(["\u{1b}]7501;never ends", "\u{18}\u{1b}]7501;a=b\u{07}"]) == ["7501;a=b"])
+        #expect(scan(["\u{1b}]7501;" + String(repeating: "x", count: 70_000) + "\u{07}\u{1b}]7501;a=b\u{07}"]) == ["7501;a=b"])
+    }
+    @Test func statusRecords() {
+        var s = ProgramStatus()
+        do { let took = s.take("state=working:progress=40:app=cargo"); #expect(took) }
+        #expect(s.foremost == .init(state: .working, app: "cargo", progress: 40))
+        do { let took = s.take("id=a/b:state=blocked:kind=question:msg=aGk"); #expect(took) }
+        #expect(s.foremost?.message == "hi" && s.foremost?.app == "cargo")
+        do { let took = s.take("state=dancing"); #expect(!took) }
+        do { let took = s.take("state=done:msg=Gw"); #expect(!took) }          // an escape character
+        do { let took = s.take("id=a:state=clear"); #expect(took && s.records.count == 1) }
+        let done = s.take("state=done"), changed = s.programEnded()
+        #expect(done && !changed && s.foremost?.state == .done)
+    }
+    @Test func hashes() {
+        #expect(sha256(Array("abc".utf8)) == "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad")
+        #expect(sha256([]) == "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855")
+        // Lengths around where the padding takes another block.
+        #expect(sha256([UInt8](repeating: 0x61, count: 56)) == "b35439a4ac6f0948b6d6f9e3c6af0f5f590ce20f1bde7090ef7970686ec6738a")
+        #expect(sha256([UInt8](repeating: 0x61, count: 64)) == "ffe054fe7ae0cb6dc65c3af9b61d5209f439851db43d0ba5997337df154668eb")
+    }
+    @Test func resumeHasToBeSigned() {
+        let now = Date(timeIntervalSince1970: 1000)
+        func signed(_ b: String, _ t: String = "tok") -> Substring { Substring("\(b):mac=" + sha256(Array("\(b):\(t)".utf8))) }
+        let argv = "argv=" + ["vim", "a'b"].map { Data($0.utf8).base64EncodedString() }.joined(separator: ",")
+        let good = "pid=5:time=1000:\(argv)"
+        #expect(ResumeReport.read(signed(good), token: "tok", now: now) == .set(.init(pid: 5, argv: ["vim", "a'b"], cwd: nil)))
+        #expect(ResumeReport(pid: 5, argv: ["vim", "a'b"], cwd: "/x y").line == #"cd '/x y' && 'vim' 'a'\''b'"#)
+        #expect(ResumeReport.read(signed(good, "other"), token: "tok", now: now) == .ignored)
+        #expect(ResumeReport.read(Substring(good), token: "tok", now: now) == .ignored)
+        #expect(ResumeReport.read(signed(good), token: "tok", now: now + 61) == .ignored)
+        #expect(ResumeReport.read(signed(good + ":need=later"), token: "tok", now: now) == .ignored)
+        #expect(ResumeReport.read(signed("pid=5:time=1000:argv=" + Data("a\nb".utf8).base64EncodedString()), token: "tok", now: now) == .ignored)
+        #expect(ResumeReport.read(signed("pid=5:time=1000:clear=1"), token: "tok", now: now) == .clear(pid: 5))
+    }
+    @Test func policies() {
+        #expect(!Policy.read("/nowhere").forbids(.tailscale))
+        let f = "/tmp/cxt-policy-\(UUID().uuidString)"
+        defer { try? FileManager.default.removeItem(atPath: f) }
+        FileManager.default.createFile(atPath: f, contents: Data(#"{"managed_by":"IT","off":["files"]}"#.utf8))
+        #expect(Policy.read(f).refusal(.files) == "files: turned off on this machine by IT")
+        #expect(!Policy.read(f).forbids(.ports))
+        FileManager.default.createFile(atPath: f, contents: Data("oops".utf8))
+        #expect(Policy.read(f).forbids(.tailscale) && Policy.read(f).forbids(.scripts))
+    }
+    @Test func startsAtLoginOnBothSystems() throws {
+        let mac = try PropertyListSerialization.propertyList(from: CxService.contents(server: "/a b/cxd", log: "/l", isMac: true), format: nil) as? [String: Any]
+        #expect(mac?["ProgramArguments"] as? [String] == ["/a b/cxd"])
+        #expect(String(decoding: try CxService.contents(server: "/a b/cxd", log: "", isMac: false), as: UTF8.self).contains("ExecStart=\"/a b/cxd\""))
+    }
+}

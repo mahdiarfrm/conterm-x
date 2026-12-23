@@ -33,7 +33,8 @@ Drive
   wait <pane> [--idle | --agent | --exit | --text TEXT] [--timeout S]
                                   wait for the prompt (the default), for an
                                   agent to stop working, for the pane to end,
-                                  or for text to appear
+                                  or for text to appear. --exit ends with the
+                                  shell's status, --status with the command's
   report working|attention|ready|end [pane] [--tool NAME]
                                   show a status on a pane, as agents do
 
@@ -43,8 +44,24 @@ Manage
   attach <pane> [--existing]      attach this terminal (--retry keeps trying a
                                   host that can't be reached)
   rename <session> <name>         name a session
+  label <pane> [name]             name a pane, to use instead of its ID
   kill <pane>                     end a pane's shell
   end <session>                   end a session and its shells
+
+Machines
+  cp [-r] FROM... TO              copy files; either side can be HOST:PATH
+  -S HOST forward [NAME:]PORT [--to PORT] [--open]
+                                  use a port of that machine here
+  -S HOST forward PORT --share [--to PORT]
+                                  let that machine use a port of this one
+  open <page or file>             open it where the user is looking
+  tailscale [status]              your machines, and whether they are open
+  tailscale on [--allow WHO] | off
+                                  let your other machines in over Tailscale
+  server [status | start | stop [--force] | logs | install | uninstall]
+                                  the server here; installed, it starts at login
+  clients                         who is connected
+  api <json>                      any request, as the server takes it
   -S HOST install [archive]       put Conterm X on a Linux machine, or a newer
                                   version; shells running there keep running
   skill [--install | --remove]    the guide for AI agents: print it, or add it
@@ -52,7 +69,8 @@ Manage
 
 A pane or session is its full ID or the start of it, four characters at
 least; a session is also its name. A pane left out is the one cx runs in.
--S HOST does it on another machine that has Conterm X, over your own ssh.
+-S HOST does it on another machine that has Conterm X: a name your own ssh
+knows, or ts://NAME for one on your tailnet.
 --json prints any answer as JSON. A wait that times out exits with 124.
 """
 
@@ -104,7 +122,8 @@ func pick(_ arg: String, from ids: [String], _ what: String) -> String {
 }
 
 func resolve(_ arg: String) throws -> String {
-    pick(arg, from: (try request(.init(op: .list)).panes ?? []).map(\.id), "pane")
+    let all = try request(.init(op: .list)).panes ?? []
+    return all.first { $0.label == arg }?.id ?? pick(arg, from: all.map(\.id), "pane")
 }
 
 func resolveSession(_ arg: String) throws -> String {
@@ -130,7 +149,7 @@ struct Arguments {
     var values: [String: [String]] = [:]
     var command: String?
 
-    static let valued: Set = ["--lines", "--cwd", "-e", "-s", "--timeout", "--text", "--tool"]
+    static let valued: Set = ["--lines", "--cwd", "-e", "-s", "--timeout", "--text", "--tool", "--to", "--allow", "--label"]
     init(_ a: [String], flags allowed: Set<String>) {
         var i = 0
         while i < a.count {
@@ -422,7 +441,7 @@ do {
         let panes = try request(.init(op: .list)).panes ?? []
         if json { try printJSON(panes); break }
         for p in panes {
-            print("\(p.id)  \(p.attached ? "attached" : "detached")  \(p.size.cols)x\(p.size.rows)  pid \(p.pid)  [\(status(p))]  \(p.title ?? p.cwd ?? "")")
+            print("\(p.id)\(p.label.map { "  \($0)" } ?? "")  \(p.attached ? "attached" : "detached")  \(p.size.cols)x\(p.size.rows)  pid \(p.pid)  [\(status(p))]  \(p.title ?? p.cwd ?? "")")
         }
     case "sessions":
         _ = parse()
@@ -486,15 +505,20 @@ do {
         r.text = a.words.dropFirst().map(bytes(forKey:)).joined()
         try done(ask(r))
     case "wait":
-        let a = parse(["--idle", "--agent", "--exit", "--text", "--timeout"])
+        let a = parse(["--idle", "--agent", "--exit", "--text", "--timeout", "--status"])
         // One that is gone already has ended, if its ID is given in full.
         if a.flags.contains("--exit"), UUID(uuidString: a.word(0)) != nil,
-           try request(.init(op: .list)).panes?.contains(where: { $0.id == a.word(0) }) != true { break }
+           try request(.init(op: .list)).panes?.contains(where: { $0.id == a.word(0) }) != true {
+            var r = Cx.Request(op: .wait, id: a.word(0))
+            r.until = .exit
+            exit(try request(r).exitCode ?? 0)
+        }
         var r = Cx.Request(op: .wait, id: try resolve(a.word(0)))
         r.text = a.values["--text"]?.last
         r.until = r.text != nil ? .text : a.flags.contains("--agent") ? .agent : a.flags.contains("--exit") ? .exit : .idle
         let reply = try ask(r, timeout: a.number("--timeout"))
         if json { try printJSON(reply) } else if r.until == .agent { print(reply.text ?? "ended") }
+        if r.until == .exit || a.flags.contains("--status") { exit(reply.exitCode ?? 0) }
     case "report":
         let a = parse(["--tool"])
         var r = Cx.Request(op: .report, id: a.words.count > 1 ? try resolve(a.word(1)) : here())
@@ -503,7 +527,20 @@ do {
             r.agent = .init(tool: a.values["--tool"]?.last ?? "generic", phase: phase)
         } else { r.agent = nil }
         try done(ask(r))
-    case "open": try show(.show, resolveSession(parse().word(0)))
+    case "open":
+        let what = parse().word(0)
+        if host == nil, isPageOrFile(what) { try browse(what) } else { try show(.show, resolveSession(what)) }
+    case "label":
+        let a = parse()
+        var r = Cx.Request(op: .label, id: try resolve(a.word(0)))
+        r.label = a.words.dropFirst().joined(separator: " ")
+        try done(ask(r))
+    case "cp": try copy(parse(["-r", "--progress"]))
+    case "forward": try forward(parse(["--to", "--share", "--open"]))
+    case "server": try serverCommand(parse(["--force", "--lines"]))
+    case "tailscale": try tailscaleCommand(parse(["--allow"]))
+    case "clients": _ = parse(); try clientsCommand()
+    case "api": try apiCommand(parse())
     case "focus": try show(.focus, resolve(parse().word(0)))
     case "rename":
         let a = parse()

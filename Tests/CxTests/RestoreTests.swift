@@ -6,7 +6,7 @@ import Testing
 @Suite struct RestoreTests {
     typealias Harness = ServerTests.Harness
 
-    private func reattach(_ h: Harness, _ id: String) throws -> ServerTests.Attached {
+    func reattach(_ h: Harness, _ id: String) throws -> ServerTests.Attached {
         let fd = try #require(try CxSocket.connect(h.socket))
         var r = Cx.Request(op: .attach, id: id)
         r.size = .init(cols: 80, rows: 24); r.env = h.zsh; r.cwd = "/"

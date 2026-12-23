@@ -11,9 +11,13 @@ public enum CxSocket {
         public var description: String { "timed out" }
     }
 
+    static var isDefault: Bool { path == usual }
     /// `CX_SOCKET` wins so a dev instance or a test never meets the real server.
     public static var path: String {
         if let p = ProcessInfo.processInfo.environment["CX_SOCKET"], !p.isEmpty { return p }
+        return usual
+    }
+    private static var usual: String {
         #if os(macOS)
         return NSHomeDirectory() + "/Library/Application Support/ContermX/cx.sock"
         #else

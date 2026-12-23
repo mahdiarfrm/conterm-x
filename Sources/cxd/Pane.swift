@@ -9,7 +9,17 @@ final class Pane {
     private(set) var pid: pid_t = -1
     private(set) var size: Cx.Size
     let screen: Screen
-    private(set) var client: Client?
+    /// Every terminal showing the pane. The last is the one in use: it answers
+    /// the program's questions, which two would answer twice.
+    private(set) var clients: [Client] = []
+    var client: Client? { clients.last }
+    private var sizes: [ObjectIdentifier: Cx.Size] = [:]
+    /// The name it was given.
+    var label: String?
+    /// Signs what programs here say about resuming.
+    private let token = (0..<4).map { _ in String(UInt64.random(in: .min ... .max), radix: 36) }.joined()
+    private var scanner = OSCScanner()
+    private(set) var resume: ResumeReport?
     var onExit: ((Pane) -> Void)?
     private(set) var exitStatus: Int32?
     let activity = Activity()
@@ -41,7 +51,8 @@ final class Pane {
         let login = pw.map { String(cString: $0.pointee.pw_shell) } ?? (CxTools.isMac ? "/bin/zsh" : "/bin/sh")
         let shell = env["SHELL"].flatMap { access($0, X_OK) == 0 ? $0 : nil } ?? login
         let name = (shell as NSString).lastPathComponent
-        let full = Self.environment(env, id: id, shell: shell, home: home)
+        var full = Self.environment(env, id: id, shell: shell, home: home)
+        full["OSC7577_TOKEN"] = token
         announces = switch name {
         case "zsh": full["ZDOTDIR"]?.hasSuffix("/shell-integration/zsh") == true
         case "bash": full["GHOSTTY_BASH_INJECT"] != nil
@@ -128,12 +139,14 @@ final class Pane {
         let n = sysRead(fd, &buffer, buffer.count)
         if n > 0 {
             buffer.withUnsafeBytes { feed(UnsafeRawBufferPointer(rebasing: $0[0..<n])) }
-            if let client {
-                if !ending { client.send(.output, Data(buffer[0..<n])) }
+            if !ending, !clients.isEmpty {
+                let d = Data(buffer[0..<n])
+                for c in clients { c.send(.output, d) }
                 // A program printing faster than the screen can draw waits,
                 // exactly as it would on a terminal of its own.
-                if !ending, client.writer.pending > Self.highWater { pause() }
+                if clients.contains(where: { $0.writer.pending > Self.highWater }) { pause() }
             }
+            for r in buffer.withUnsafeBytes({ scanner.push(UnsafeRawBufferPointer(rebasing: $0[0..<n])) }) { reported(r) }
             flushInjected()
             outputs += 1
             return true
@@ -161,25 +174,22 @@ final class Pane {
         stopReading()
         writer.cancel()
         close(fd)
-        if let client {
-            client.send(.exit, withUnsafeBytes(of: Int32(code).littleEndian) { Data($0) })
-            client.closeAfterFlush()
+        for c in clients {
+            c.send(.exit, withUnsafeBytes(of: Int32(code).littleEndian) { Data($0) })
+            c.closeAfterFlush()
         }
-        client = nil
+        clients = []
         onExit?(self)
     }
 
-    /// The newest client wins: two terminals attached at once would both
-    /// answer the program's queries.
+    /// Adds a terminal. All show the same, at the size of the smallest.
     func attach(_ new: Client, size: Cx.Size) {
-        if let old = client, old !== new {
-            old.send(.detach, Data())
-            old.closeAfterFlush()
-        }
-        client = new
-        resize(size)
-        new.writer.onDrain = { [weak self, weak new] in
-            guard let self, let new, self.client === new, new.writer.pending < Self.lowWater else { return }
+        clients.removeAll { $0 === new }
+        clients.append(new)
+        sizes[ObjectIdentifier(new)] = size
+        fit()
+        new.writer.onDrain = { [weak self] in
+            guard let self, !self.clients.contains(where: { $0.writer.pending >= Self.lowWater }) else { return }
             self.unpause()
         }
         unpause()
@@ -194,12 +204,24 @@ final class Pane {
     }
 
     func detach(_ c: Client) {
-        guard client === c else { return }
-        client = nil
+        guard clients.contains(where: { $0 === c }) else { return }
+        clients.removeAll { $0 === c }
+        sizes[ObjectIdentifier(c)] = nil
+        fit()
         unpause()
     }
 
-    func resize(_ s: Cx.Size) {
+    func resize(_ s: Cx.Size, for c: Client) {
+        sizes[ObjectIdentifier(c)] = s
+        fit()
+    }
+
+    private func fit() {
+        guard var s = clients.last.flatMap({ sizes[ObjectIdentifier($0)] }) else { return }
+        for o in sizes.values where o != s {
+            if o.cols < s.cols { s.cols = o.cols; s.xpix = o.xpix }
+            if o.rows < s.rows { s.rows = o.rows; s.ypix = o.ypix }
+        }
         guard s != size else { return }
         size = s
         screen.resize(s)
@@ -209,6 +231,48 @@ final class Pane {
     func input(_ d: Data) {
         if d.contains(0x0D) || d.contains(0x0A) { activity.submitted() }
         writer.write(d)
+    }
+
+    /// Typed at one of the terminals, or its answer to a program's question.
+    func input(_ d: Data, from c: Client) {
+        if clients.count > 1, clients.last !== c {
+            if Self.isAnswer(d) { return }
+            // Whoever types has it from now on.
+            if let i = clients.firstIndex(where: { $0 === c }) { clients.append(clients.remove(at: i)) }
+        }
+        input(d)
+    }
+
+    /// Whether a terminal sent this by itself: a status, colour or cursor
+    /// report, or that it gained or lost focus.
+    static func isAnswer(_ d: Data) -> Bool {
+        let b = [UInt8](d.prefix(64))
+        guard b.count > 2, b[0] == 0x1B else { return false }
+        if b[1] == 0x5D || b[1] == 0x50 || b[1] == 0x5F { return true }
+        guard b[1] == 0x5B else { return false }
+        if b[2] == 0x3F || b[2] == 0x3E { return true }
+        if b.count == 3, b[2] == 0x49 || b[2] == 0x4F { return true }
+        guard let end = b.dropFirst(2).first(where: { 0x40...0x7E ~= $0 }) else { return false }
+        return [0x52, 0x6E, 0x63, 0x74].contains(end)   // R n c t
+    }
+
+    private func reported(_ r: String) {
+        let body = r.dropFirst(5)
+        if r.hasPrefix("7577;") {
+            switch ResumeReport.read(body, token: token) {
+            case .ignored: break
+            case .clear(let pid): if resume?.pid == pid { resume = nil; changed = true }
+            case .set(let new): if resume != new { resume = new; changed = true }
+            }
+        } else if body == "?" {
+            writer.write(Data(ProgramStatus.answer.utf8))
+        } else if activity.reported(body) {
+            // An app follows agents by what their hooks print.
+            tell(activity.agent)
+        }
+    }
+    private func tell(_ a: Cx.Agent?) {
+        inject("\u{1b}]9;conterm-agent:\(a?.tool ?? "generic"):\(a.map { ["ready": "idle", "working": "prompt"][$0.phase.rawValue] ?? "attention" } ?? "end"):\u{07}")
     }
 
     // MARK: Commands
@@ -239,6 +303,7 @@ final class Pane {
     }
 
     private func marked(_ m: Screen.Mark) {
+        if case .prompt = m { forgetResume() }
         activity.mark(m)
         switch m {
         case .input: DispatchQueue.main.async { [weak self] in self?.typePending() }
@@ -301,8 +366,9 @@ final class Pane {
 
     /// What to keep of it, or nil when nothing changed since the last time.
     func changesToSave() -> SavedPane? {
-        guard outputs != savedAt else { return nil }
+        guard outputs != savedAt || changed else { return nil }
         savedAt = outputs
+        changed = false
         var h = screen.history()
         // Without the empty rows under the prompt, which would push the new one
         // to the bottom of the window.
@@ -312,9 +378,21 @@ final class Pane {
             h = Data(h.suffix(2 << 20))
             if let nl = h.firstIndex(of: 0x0A) { h = Data(h[(nl + 1)...]) }
         }
-        return SavedPane(id: id, cwd: cwd, history: h, agent: activity.agent)
+        return SavedPane(id: id, cwd: cwd, history: h, agent: activity.agent, resume: resume, label: label)
     }
     private var savedAt = 0
+    var changed = false
+
+    /// Back at the prompt, a program that is gone has nothing to come back to.
+    /// Asked a little later: when the Mac goes down it dies first.
+    private func forgetResume() {
+        guard let r = resume else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in
+            guard let self, self.pid > 0, self.resume == r, sysKill(r.pid, 0) != 0, errno == ESRCH else { return }
+            self.resume = nil
+            self.changed = true
+        }
+    }
 
     /// Without the blank lines a shell leaves on its way back to the prompt.
     private static func trimmed(_ s: String) -> String {
@@ -338,7 +416,7 @@ final class Pane {
         injected = []
         for d in all {
             d.withUnsafeBytes { screen.write($0) }
-            client?.send(.output, d)
+            for c in clients { c.send(.output, d) }
         }
     }
 
@@ -379,12 +457,14 @@ final class Pane {
     }
 
     var info: Cx.PaneInfo {
-        var i = Cx.PaneInfo(id: id, pid: pid, size: size, attached: client != nil,
+        var i = Cx.PaneInfo(id: id, pid: pid, size: size, attached: !clients.isEmpty,
                             cwd: cwd, title: screen.title, created: created)
         i.running = running
         i.command = activity.command
         i.exitCode = activity.exitCode
         i.agent = activity.agent
+        i.label = label
+        i.viewers = clients.count
         return i
     }
 }

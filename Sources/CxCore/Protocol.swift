@@ -46,7 +46,13 @@ public enum Cx {
 
     public struct Request: Codable, Sendable {
         public enum Op: String, Codable, Sendable { case attach, list, kill, send, read, ping, sessions, session, put, end,
-                                                      new, tab, split, run, wait, report, show, focus, watch, rename }
+                                                      new, tab, split, run, wait, report, show, focus, watch, rename,
+                                                      // The server itself.
+                                                      server, stop, tailnet, clients,
+                                                      // A pane's name; a page or file for whoever is looking.
+                                                      label, browse,
+                                                      // The connection becomes a CxStream.
+                                                      pipe, dial, lend, answer }
         public var v = Cx.protocolVersion
         public var op: Op
         public var id: String?
@@ -74,6 +80,12 @@ public enum Cx {
         /// `show`, `focus`: the machine it is on, when not this one.
         public var host: String?
         public var agent: Agent?
+        /// `dial`, `lend`: a TCP port, on `text`'s machine as the server sees it.
+        public var port: UInt16?
+        /// `tailnet`: who else may come in.
+        public var allow: [String]?
+        /// `tailnet`: turn it on or off. `stop`: even with shells running.
+        public var on: Bool?
         public init(op: Op, id: String? = nil) { self.op = op; self.id = id }
     }
 
@@ -117,7 +129,9 @@ public enum Cx {
     /// Sent to `watch` as things happen.
     public struct Event: Codable, Sendable {
         public enum Kind: String, Codable, Sendable {
-            case opened, exited, command, agent, placed, show, focus, renamed
+            case opened, exited, command, agent, placed, show, focus, renamed,
+                 /// A page or file to open; a connection to a lent port.
+                 browse, connection
         }
         public var event: Kind
         public var pane: String?
@@ -129,6 +143,7 @@ public enum Cx {
         public var exitCode: Int32?
         public var placement: Placement?
         public var label: String?
+        public var text: String?
         public init(_ event: Kind, pane: String? = nil, session: String? = nil) {
             self.event = event; self.pane = pane; self.session = session
         }
@@ -149,6 +164,10 @@ public enum Cx {
         public var command: String?
         public var exitCode: Int32?
         public var agent: Agent?
+        /// The name it was given.
+        public var label: String?
+        /// How many terminals show it.
+        public var viewers: Int?
         public init(id: String, pid: Int32, size: Size, attached: Bool,
                     cwd: String?, title: String?, created: Date) {
             self.id = id; self.pid = pid; self.size = size; self.attached = attached
@@ -192,6 +211,44 @@ public enum Cx {
         public var name: String { label ?? title }
     }
 
+    public struct TailnetInfo: Codable, Sendable, Equatable {
+        public var on: Bool
+        public var listening: Bool
+        public var name: String?
+        public var addresses: [String]
+        public var port: UInt16
+        public var allow: [String]
+        public var problem: String?
+        public init(on: Bool, listening: Bool, name: String?, addresses: [String], port: UInt16, allow: [String], problem: String?) {
+            self.on = on; self.listening = listening; self.name = name; self.addresses = addresses
+            self.port = port; self.allow = allow; self.problem = problem
+        }
+    }
+    public struct ServerInfo: Codable, Sendable {
+        public var pid: Int32
+        public var started: Date
+        public var program: String
+        /// The program on disk is another one by now.
+        public var outdated: Bool
+        public var stays: Bool
+        public var panes: Int
+        public var sessions: Int
+        public var clients: Int
+        public var tailnet: TailnetInfo
+        public init(pid: Int32, started: Date, program: String, outdated: Bool, stays: Bool, panes: Int, sessions: Int, clients: Int, tailnet: TailnetInfo) {
+            self.pid = pid; self.started = started; self.program = program; self.outdated = outdated; self.stays = stays
+            self.panes = panes; self.sessions = sessions; self.clients = clients; self.tailnet = tailnet
+        }
+    }
+    public struct ClientInfo: Codable, Sendable {
+        /// Who it is, for one that came over the tailnet.
+        public var who: String?
+        public var app: Bool
+        public var pane: String?
+        public var since: Date
+        public init(who: String?, app: Bool, pane: String?, since: Date) { self.who = who; self.app = app; self.pane = pane; self.since = since }
+    }
+
     public struct Reply: Codable, Sendable {
         public var v = Cx.protocolVersion
         public var ok: Bool
@@ -206,6 +263,8 @@ public enum Cx {
         public var pane: String?
         public var session: String?
         public var exitCode: Int32?
+        public var server: ServerInfo?
+        public var clients: [ClientInfo]?
         public init(ok: Bool, error: String? = nil) { self.ok = ok; self.error = error }
     }
 

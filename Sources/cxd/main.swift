@@ -8,6 +8,43 @@ final class Server {
     let waiters = Waiters()
     let saved = SavedPanes()
     private var clients: [ObjectIdentifier: Client] = [:]
+    let tailnet = Tailnet()
+    let started = Date()
+    /// Copies and forwarded connections under way.
+    private(set) var streams = 0
+    var lent: [ObjectIdentifier: Lent] = [:]
+    func takeLent(_ id: String) -> Int32? {
+        for l in lent.values { if let c = l.take(id) { return c } }
+        return nil
+    }
+    /// How the last panes to end did, for who asks after them.
+    private var ended: [(id: String, code: Int32)] = []
+    func exitCode(of pane: String) -> Int32? { ended.last { $0.id == pane }?.code }
+    /// A runaway script stops here and not at the machine's own limit.
+    private let maxPanes = ProcessInfo.processInfo.environment["CX_MAX_PANES"].flatMap(Int.init) ?? 512
+    private let program = CxTools.directory + "/cxd"
+    private lazy var programWas = Self.stamp(program)
+    private static func stamp(_ path: String) -> [Int] {
+        var s = stat()
+        guard stat(path, &s) == 0 else { return [] }
+        return [Int(s.st_ino), Int(s.st_size)]
+    }
+    private var outdated: Bool { let now = Self.stamp(program); return !now.isEmpty && now != programWas }
+    /// Told to be there at all times: open to the tailnet, or started at login.
+    private var stays: Bool { tailnet.isOn || CxService.isInstalled }
+
+    func info() -> Cx.ServerInfo {
+        .init(pid: getpid(), started: started, program: program, outdated: outdated, stays: stays, panes: panes.count,
+              sessions: sessions.list(live: panes).count, clients: clients.count, tailnet: tailnet.info)
+    }
+    var clientList: [Cx.ClientInfo] { clients.values.map(\.info).sorted { $0.since < $1.since } }
+
+    /// Counts a stream while it runs; its connection is no client any more.
+    func began() -> @Sendable () -> Void {
+        streams += 1
+        return { DispatchQueue.main.async { [weak self] in self?.streams -= 1; self?.checkIdle() } }
+    }
+
     private var acceptor: DispatchSourceRead?
     private var idle: DispatchWorkItem?
     /// With nothing to keep alive the server leaves, so an updated app
@@ -19,16 +56,19 @@ final class Server {
     func open(id: String, size: Cx.Size, cwd: String?, env: [String: String]) throws -> Pane {
         // A pane that was running when the Mac went down comes back where it
         // was, with its history and its conversation.
+        guard panes.count < maxPanes else { throw CxSocket.Failure("\(panes.count) panes are open, which is the limit") }
         let before = saved.get(id)
         // Asked for from another machine: the user's basics are to be had here.
         let env = env["HOME"] == nil ? CxTools.basicEnvironment().merging(env) { $1 } : env
         let cwd = cwd.map { $0 == "~" || $0.hasPrefix("~/") ? (env["HOME"] ?? NSHomeDirectory()) + $0.dropFirst() : $0 }
         let p = try Pane(id: id, size: size, cwd: before?.cwd ?? cwd, env: env, history: before?.history)
-        if let line = SavedPanes.resume(before?.agent) { p.typeWhenReady(line) }
+        p.label = before?.label
+        if let line = before?.resume?.line ?? SavedPanes.resume(before?.agent) { p.typeWhenReady(line) }
         p.onExit = { [weak self] p in
             guard let self else { return }
             var e = Cx.Event(.exited, pane: p.id, session: self.sessions.session(of: p.id))
             e.exitCode = p.exitStatus
+            self.ended = self.ended.suffix(199) + [(p.id, p.exitStatus ?? -1)]
             self.panes[p.id] = nil
             self.tell(e)
             if let s = p.changesToSave() { self.saved.save(s) }
@@ -56,11 +96,12 @@ final class Server {
     func drop(_ c: Client) {
         clients[ObjectIdentifier(c)] = nil
         waiters.drop(c)
+        lent.removeValue(forKey: ObjectIdentifier(c))?.stop()
         checkIdle()
     }
 
     /// Watching is not using: a watcher alone doesn't keep the server up.
-    private var inUse: Bool { !panes.isEmpty || clients.values.contains { !$0.watching } }
+    private var inUse: Bool { !panes.isEmpty || streams > 0 || clients.values.contains { !$0.watching } }
 
     func tell(_ e: Cx.Event) {
         guard let d = try? JSONEncoder().encode(e) else { return }
@@ -97,6 +138,12 @@ final class Server {
         guard !inUse else { return }
         let w = DispatchWorkItem { [weak self] in
             guard let self, !self.inUse else { return }
+            if self.stays {
+                // Nothing would be lost, so make way for an updated one.
+                guard self.outdated else { return self.checkIdle() }
+                log("replaced by a newer version")
+                _ = withCStrings([self.program]) { execv(self.program, $0) }
+            }
             unlink(CxSocket.path)
             log("idle, leaving")
             exit(0)
@@ -117,6 +164,9 @@ final class Server {
         sessions.load()
         saved.load(keeping: Set(sessions.list(live: [:]).flatMap(\.panes)))
         startSaving()
+        _ = programWas
+        tailnet.onClient = { [weak self] in self?.adopt($0, who: $1) }
+        tailnet.load()
         unlink(path)
         let fd = cx_socket()
         let old = umask(0o177)
@@ -156,13 +206,18 @@ final class Server {
         let s = DispatchSource.makeSignalSource(signal: SIGTERM, queue: .main)
         s.setEventHandler { [weak self] in
             guard let self else { exit(0) }
-            for p in self.panes.values { if let s = p.changesToSave() { self.saved.save(s) } }
-            log("told to stop; saved \(self.panes.count) panes")
-            unlink(CxSocket.path)
-            exit(0)
+            self.leave()
         }
         s.resume()
         terminate = s
+    }
+
+    /// Ends the server the way a restart of the machine does: panes come back.
+    func leave() -> Never {
+        for p in panes.values { if let s = p.changesToSave() { saved.save(s) } }
+        log("told to stop; saved \(panes.count) panes")
+        unlink(CxSocket.path)
+        exit(0)
     }
 
     private func accept(_ listener: Int32) {
@@ -170,9 +225,13 @@ final class Server {
         guard fd >= 0 else { return }
         var uid: uid_t = 0
         guard cx_peer_uid(fd, &uid) == 0, uid == getuid() else { close(fd); return }
+        adopt(fd, who: nil)
+    }
+
+    private func adopt(_ fd: Int32, who: String?) {
         _ = fcntl(fd, F_SETFD, FD_CLOEXEC)
         _ = fcntl(fd, F_SETFL, O_NONBLOCK)
-        let c = Client(fd: fd, server: self)
+        let c = Client(fd: fd, server: self, who: who)
         clients[ObjectIdentifier(c)] = c
         idle?.cancel()
         idle = nil

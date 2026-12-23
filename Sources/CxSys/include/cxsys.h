@@ -29,4 +29,11 @@ int cx_get_winsize(int fd, uint16_t *cols, uint16_t *rows, uint16_t *xpix, uint1
 /// (stderr on `log_path` when given). Returns 0, or an errno value.
 int cx_spawn_detached(const char *path, char *const argv[], char *const envp[],
                       const char *log_path);
+/// TCP, for machines on the tailnet and forwarded ports.
+void cx_tcp_tune(int fd);
+int cx_tcp_listen(const char *address, uint16_t port);
+int cx_tcp_connect(const char *host, uint16_t port, int timeout_ms);
+int cx_tcp_peer(int fd, char *address, size_t size, uint16_t *port);
+uint16_t cx_tcp_port(int fd);
+
 #endif

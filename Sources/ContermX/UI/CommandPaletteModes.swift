@@ -606,7 +606,14 @@ extension CommandPalette {
     /// happens off the main thread: parsing a long shell history is the
     /// difference between the palette appearing this frame or two frames
     /// from now. The previous rows show meanwhile.
+    /// The machines on the tailnet that can be opened now.
+    static var tailnetRows: [SSHRow] {
+        TailnetModel.shared.machines.filter { $0.state == .ready }
+            .map { SSHRow(host: SSHHost(alias: $0.host, hostname: "Tailscale"), isRecent: true) }
+    }
+
     func refreshSSHRowsIfNeeded() {
+        TailnetModel.shared.refresh()
         if cachedAllSSHRows.isEmpty { cachedAllSSHRows = Self.lastSSHRows }
         Task.detached(priority: .userInitiated) {
             let rows = Self.computeAllSSHRows()
@@ -620,6 +627,7 @@ extension CommandPalette {
     }
 
     var filteredSSHRows: [SSHRow] {
+        let cachedAllSSHRows = Self.tailnetRows + cachedAllSSHRows
         guard !query.isEmpty else { return cachedAllSSHRows }
         let q = query.lowercased()
         return cachedAllSSHRows.filter { row in
@@ -677,7 +685,7 @@ extension CommandPalette {
 
     @ViewBuilder
     func sshHostRow(row: SSHRow, isFocused: Bool) -> some View {
-        PaletteLine(symbol: "network", title: row.host.alias,
+        PaletteLine(symbol: CxRemote.tailnetName(row.host.alias) == nil ? "network" : "desktopcomputer", title: CxRemote.display(row.host.alias),
                     detail: row.host.hostname == row.host.alias ? nil : row.host.hostname) {}
             .paletteRow(isFocused: isFocused)
     }
@@ -697,7 +705,8 @@ extension CommandPalette {
     }
 
     func connectToSSHHost(_ host: SSHHost) {
-        if state.pickingSessionHost { return startSession(on: host.alias) }
+        // Over Tailscale there is no ssh to run; it is a session there.
+        if state.pickingSessionHost || CxRemote.tailnetName(host.alias) != nil { return startSession(on: host.alias) }
         SSHRecents.push(host.alias)
         Self.runInNewTab(state: state, command: "ssh \(host.alias)")
     }

@@ -1167,7 +1167,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
             if let wc, wc.state.sessionLabel != e.label { wc.state.sessionLabel = e.label }
         case .agent: agentReported(e, from: host)
         case .exited: e.pane.map { hiddenAgents[$0] = nil }
-        case .opened, .command: break
+        case .browse:
+            // The window showing it opens it, or whoever is in charge.
+            guard let what = e.text, wc != nil || InstanceState.ownsSession else { return }
+            FarFiles.open(what, from: host) { [weak self] in self?.notifications?.post(tool: .generic, title: $0, message: $1) }
+        case .opened, .command, .connection: break
         }
     }
 
@@ -1429,7 +1433,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
     }
 
     func applicationWillTerminate(_ notification: Notification) {
-        defer { RemoteHosts.shared.handOver() }
+        defer { RemoteHosts.shared.handOver(); FarFiles.stop() }
         // Best-effort second save in case applicationShouldTerminate was
         // bypassed (e.g. uncaught signal). Skip if we already made the
         // save/discard decision above, so a "don't restore" choice

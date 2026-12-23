@@ -8,6 +8,9 @@ final class Activity {
     private(set) var command: String?
     private(set) var exitCode: Int32?
     private(set) var agent: Cx.Agent?
+    /// What programs report themselves (OSC 7501); the foremost stands in for
+    /// an agent.
+    private(set) var status = ProgramStatus()
     /// How many commands have finished; `run` tells its own by it.
     private(set) var finished = 0
     /// Set once the shell has reported anything. One that never does is
@@ -47,6 +50,8 @@ final class Activity {
                 return
             }
             busy = true
+            // The last program's "done" has been seen.
+            if !status.records.isEmpty { status.reset(); if agent != nil { agent = nil; onChange?(.agent) } }
             command = c ?? typed
             typed = nil
             exitCode = nil
@@ -60,8 +65,28 @@ final class Activity {
             finished += 1
             onChange?(.command)
             // The agent was that command; killed, it never said goodbye.
-            if agent != nil { agent = nil; onChange?(.agent) }
+            // One that said it was done before it left is there to be seen.
+            _ = status.programEnded()
+            let left = Self.agent(status)
+            if agent != nil || left != nil { agent = left; onChange?(.agent) }
         }
+    }
+
+    /// Takes a report; the agent it makes, to be passed on, if that changed.
+    func reported(_ body: Substring) -> Bool {
+        guard status.take(body) else { return false }
+        let old = agent
+        agent = Self.agent(status)
+        if agent?.phase == .working || agent?.phase == .attention { settling = .distantPast }
+        guard agent != old else { return false }
+        onChange?(.agent)
+        return true
+    }
+    private static func agent(_ s: ProgramStatus) -> Cx.Agent? {
+        guard let r = s.foremost else { return nil }
+        // Hooks and programs may both speak for one agent: the same name.
+        let tool = ["claude-code": "claude"][r.app ?? ""] ?? r.app ?? "generic"
+        return Cx.Agent(tool: tool, phase: r.state == .working ? .working : r.state == .blocked || r.state == .error ? .attention : .ready)
     }
 
     /// `conterm-agent:<tool>:<state>[:<transcript>]`, as the hooks write it.

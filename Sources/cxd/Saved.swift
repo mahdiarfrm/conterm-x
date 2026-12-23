@@ -8,6 +8,9 @@ struct SavedPane: Codable {
     var cwd: String?
     var history: Data
     var agent: Cx.Agent?
+    /// What a program in it said would bring it back.
+    var resume: ResumeReport?
+    var label: String?
 }
 
 /// One file per pane, beside the sessions. Only the user can read them.
