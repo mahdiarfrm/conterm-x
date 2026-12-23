@@ -18,6 +18,13 @@ import Testing
         #expect(try #require(try info().changed) >= before)
     }
 
+    @Test func shellsThatDontReportPromptsLeaveItOutToo() throws {
+        let h = try Harness()
+        do { _ = try h.attach("plain-sh") }
+        try h.send("plain-sh", "echo do''ne\r")
+        try h.wait("the line") { try h.call(.init(op: .list)).panes?.first?.line == "done" }
+    }
+
     @Test func outputIsToldToThoseWhoAsk() throws {
         let h = try Harness(), p = try h.start().pane
         func watch(_ on: Bool?) throws -> ServerTests.Attached {
