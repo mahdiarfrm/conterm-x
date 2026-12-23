@@ -15,6 +15,7 @@ struct WelcomeStage: View {
     @AccessibilityFocusState private var isOnTitle: Bool
 
     @State private var hasLanded = false
+    @StateObject private var letter = CornerLetter()
     @StateObject private var typist = StageTypist()
     /// The scene as it was, while the front takes it away.
     @State private var old: Dress?
@@ -33,7 +34,16 @@ struct WelcomeStage: View {
         let colors: TerminalColors
         let isBlurred: Bool
     }
-    private var isConnected: Bool { net.signIn == .signedIn || net.isReachable || flow.pretendsConnected }
+    private var isConnected: Bool { flow.pretence.map { $0 == .connected } ?? (net.signIn == .signedIn || net.isReachable) }
+    private var isConnecting: Bool {
+        if let pretence = flow.pretence { return pretence == .connecting }
+        return switch net.signIn {
+        case .starting, .browser, .approval, .connecting: !isConnected
+        default: false
+        }
+    }
+    /// The X in this Mac's place while it connects, and as its dots leave.
+    @State private var link: Swarm.Form?
 
     var body: some View {
         GeometryReader { geo in
@@ -67,6 +77,16 @@ struct WelcomeStage: View {
         .onChange(of: page) { isOnTitle = true }
         .onChange(of: dress) { old, _ in sweep(from: old) }
         .task(id: page != .welcome) { if page != .welcome { await typist.typeSession(still: still) } }
+        .task(id: isConnecting) {
+            let animation = still ? nil : StageMotion.travel
+            if isConnecting {
+                withAnimation(animation) { link = .connecting }
+            } else if link != nil {
+                withAnimation(animation) { link = isConnected ? .connected : .lost }
+                guard (try? await Task.sleep(for: .seconds(1.6))) != nil else { return }
+                withAnimation(animation) { link = nil }
+            }
+        }
         .task(id: hasAgent) { await typist.typeAgent(hasAgent, still: still) }
         .onChange(of: flow.isLeaving) { leave() }
         .onAppear { swipe.start { $0 ? (flow.isLast ? () : flow.next()) : flow.back() } }
@@ -80,7 +100,7 @@ struct WelcomeStage: View {
         ZStack(alignment: .topLeading) {
             backdrop(dress.light)
             Group {
-                figures(place)
+                figures(place, dress.light)
                 terminal(place, dress)
                 mark(place, dress.light)
                 words(place)
@@ -124,13 +144,20 @@ struct WelcomeStage: View {
     // MARK: - What stays
 
     private func mark(_ place: StageLayout, _ light: Bool) -> some View {
-        StageMark(height: place.markHeight, isSmall: page != .welcome, light: light) {
-            withAnimation(StageMotion.travel) { hasLanded = true }
+        let canvas = place.mark
+        return ZStack(alignment: .topLeading) {
+            StageMark(height: canvas.height, isAway: page != .welcome, hasLetter: page == .welcome && letter.isHome, light: light) {
+                withAnimation(StageMotion.travel) { hasLanded = true }
+            }
+            .position(x: canvas.midX, y: canvas.midY)
+            .accessibilityHidden(page != .welcome)
+            DotPlayer { now in
+                letter.frame(now, home: LetterPlace(in: canvas), corner: StageLayout.corner, isAway: page != .welcome,
+                             page: page.rawValue, isConnecting: isConnecting, still: still)
+            }
         }
-        .position(place.mark)
         .blur(radius: flow.isLeaving && !still ? 14 : 0)
         .opacity(flow.isLeaving ? 0 : 1)
-        .accessibilityHidden(page != .welcome)
         .allowsHitTesting(false)
     }
 
@@ -143,23 +170,32 @@ struct WelcomeStage: View {
             .rotation3DEffect(.degrees(page == .look ? 4 + pointer.x * 5 : pointer.x * 2), axis: (x: 0, y: -1, z: 0), perspective: 0.5)
             .rotation3DEffect(.degrees(page == .look ? pointer.y * 4 : 0), axis: (x: 1, y: 0, z: 0), perspective: 0.5)
             .position(place.terminal)
-            .opacity(page == .welcome ? 0 : 1)
+            // Its place is the X's while that is there.
+            .opacity(page == .welcome || page == .devices && link == .connecting ? 0 : 1)
+            .blur(radius: page == .devices && link == .connecting && !still ? 10 : 0)
             .allowsHitTesting(false)
             .accessibilityHidden(page != .look)
     }
 
     @ViewBuilder
-    private func figures(_ place: StageLayout) -> some View {
+    private func figures(_ place: StageLayout, _ light: Bool) -> some View {
         let area = place.figure
         if page == .devices, !flow.isLeaving {
-            StageDevices(isConnected: isConnected, size: area.size,
+            StageDevices(isConnected: isConnected && link != .connecting, size: area.size,
                          center: CGSize(width: (StageTerminal.size.width + 10) * place.terminalScale, height: (StageTerminal.size.height + 10) * place.terminalScale))
                 .position(x: area.midX, y: area.midY)
                 .transition(.scale(scale: 0.7).combined(with: .opacity))
+            if let link {
+                DotFieldView(form: link, side: min(area.height * 0.42, 260),
+                             landing: StageDevices.places(in: area.size))
+                    .frame(width: area.width, height: area.height)
+                    .position(x: area.midX, y: area.midY)
+                    .accessibilityHidden(true)
+                    .transition(.scale(scale: 0.8).combined(with: .opacity))
+            }
         }
         if page == .agents, !flow.isLeaving {
-            StageSphere(lined: flow.choices.agents ? 1 : 0, still: still)
-                .animation(still ? nil : .spring(response: 1.1, dampingFraction: 0.8), value: flow.choices.agents)
+            StageSphere(isLined: flow.choices.agents, light: light, still: still)
                 .frame(width: place.sphere.width, height: place.sphere.height)
                 .position(x: place.sphere.midX, y: place.sphere.midY)
                 .transition(.scale(scale: 0.5).combined(with: .opacity))
@@ -177,7 +213,7 @@ struct WelcomeStage: View {
                     .font(.system(size: 21, weight: .regular))
                     .foregroundStyle(.primary.opacity(0.8))
                     .modifier(LineIn(order: hasLanded ? 4 : 18, isForward: true))
-                    .position(x: place.size.width / 2, y: place.mark.y + place.markHeight / 2 + 44)
+                    .position(x: place.size.width / 2, y: place.mark.maxY + 44)
             case .look:
                 column(place, "Choose a look", "Everything here can be changed later, in Settings.") { look }
             case .devices:
@@ -358,13 +394,13 @@ struct StageLayout {
         return CGRect(x: x, y: 70, width: size.width - x - margin, height: barY - 34 - 70)
     }
 
-    var markHeight: CGFloat {
-        page == .welcome ? min(size.width * 0.70 / WelcomeWordmark.aspect, size.height * 0.36) : SmallLetter.height
+    /// The wordmark on the first page.
+    var mark: CGRect {
+        let height = min(size.width * 0.70 / WelcomeWordmark.aspect, size.height * 0.36), width = height * WelcomeWordmark.aspect
+        return CGRect(x: (size.width - width) / 2, y: size.height * 0.40 - height / 2, width: width, height: height)
     }
-    var mark: CGPoint {
-        page == .welcome ? CGPoint(x: size.width / 2, y: size.height * 0.40)
-                         : CGPoint(x: 111 - (StageMark.letterX - 0.5) * markHeight * WelcomeWordmark.aspect, y: 25)
-    }
+    /// The X on the others, in line with the window's buttons.
+    static let corner = LetterPlace(middle: CGPoint(x: 108, y: 25), side: 29)
 
     private var fit: CGFloat { min(figure.width / StageTerminal.size.width, figure.height / StageTerminal.size.height) }
     var terminalScale: CGFloat {
@@ -395,7 +431,7 @@ struct StageLayout {
     var dots: CGPoint { page == .welcome ? CGPoint(x: size.width / 2, y: barY) : CGPoint(x: margin + 82, y: barY) }
     var next: CGPoint {
         switch page {
-        case .welcome: CGPoint(x: size.width / 2, y: mark.y + markHeight / 2 + 122)
+        case .welcome: CGPoint(x: size.width / 2, y: mark.maxY + 122)
         default: CGPoint(x: size.width - margin - 62, y: barY)
         }
     }

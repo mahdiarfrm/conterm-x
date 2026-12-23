@@ -8,6 +8,8 @@ struct WelcomeWordmark: View {
     let style: AnyShapeStyle
     let height: CGFloat
     var isSharp = true
+    /// Of the X, while dots stand in for it.
+    var letterOpacity = 1.0
 
     static let image = load("text-logo", template: true)
 
@@ -51,6 +53,7 @@ struct WelcomeWordmark: View {
     var body: some View {
         ZStack {
             GlassLetter(isSharp: isSharp, height: height)
+                .opacity(letterOpacity)
             Image(nsImage: Self.fit(Self.image, height))
                 .resizable()
                 .interpolation(.high)
@@ -60,41 +63,6 @@ struct WelcomeWordmark: View {
         .frame(width: width, height: height)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Conterm X")
-    }
-}
-
-/// The lit X alone, for sizes where scaling the full artwork down at draw time
-/// would alias: resampled once, with its transparent canvas cropped away.
-@MainActor
-enum SmallLetter {
-    nonisolated static let height: CGFloat = 26
-    static let onDark = make(GlassLetter.onDark)
-    static let onLight = make(GlassLetter.onLight)
-
-    private static func make(_ base: NSImage) -> NSImage {
-        let layers = [base, GlassLetter.lit].compactMap { $0.cgImage(forProposedRect: nil, context: nil, hints: nil) }
-        guard let first = layers.first, let box = opaqueBounds(first) else { return base }
-        let scale: CGFloat = 3, size = CGSize(width: height * box.width / box.height, height: height)
-        guard let c = CGContext(data: nil, width: Int(size.width * scale), height: Int(size.height * scale), bitsPerComponent: 8,
-                                bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(),
-                                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return base }
-        c.interpolationQuality = .high
-        for image in layers.compactMap({ $0.cropping(to: box) }) {
-            c.draw(image, in: CGRect(x: 0, y: 0, width: c.width, height: c.height))
-        }
-        return c.makeImage().map { NSImage(cgImage: $0, size: size) } ?? base
-    }
-
-    private static func opaqueBounds(_ image: CGImage) -> CGRect? {
-        let w = image.width, h = image.height
-        var alpha = [UInt8](repeating: 0, count: w * h)
-        guard let c = CGContext(data: &alpha, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w,
-                                space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.alphaOnly.rawValue) else { return nil }
-        c.draw(image, in: CGRect(x: 0, y: 0, width: w, height: h))
-        let used = alpha.indices.filter { alpha[$0] > 24 }
-        guard let top = used.first.map({ $0 / w }), let bottom = used.last.map({ $0 / w }),
-              let left = used.map({ $0 % w }).min(), let right = used.map({ $0 % w }).max() else { return nil }
-        return CGRect(x: left, y: top, width: right - left + 1, height: bottom - top + 1)
     }
 }
 

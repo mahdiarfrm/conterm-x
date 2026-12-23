@@ -171,7 +171,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         //   history  review  sessions  palette[:<mode>]  search  notifications
         //   rename-tab  rename-session  edit-group  alert  dismiss
         //   welcome, and on it a choice: welcome:light  match  ghostty  solid  15
-        //   agents, or connect to see that page as with other machines there
+        //   agents, or connecting and connected for that page's scene
         //   pill  copied  pasted, of the active pane
         //   type:<text>  layout:<tabs>  light  dark  at:<seconds>
         //   tabs[:<n>, picking one], menu-bar[:open], also in the background
@@ -343,7 +343,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
             if let size = arg.flatMap(Double.init) { flow.choices.fontSize = size }
             if arg == "agents" { flow.choices.agents.toggle() }
             if arg == "solid" { flow.choices.isBlurred.toggle() }
-            if arg == "connect" { flow.pretendsConnected.toggle() }
+            if let p = arg.flatMap(WelcomeFlow.Pretence.init) { flow.pretence = p }
         case "light", "dark": prefs.lightGlass = name == "light"
         case "quit":      NSApp.terminate(nil)
         default: break

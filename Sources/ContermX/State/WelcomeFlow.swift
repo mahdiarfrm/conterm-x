@@ -38,8 +38,9 @@ final class WelcomeFlow: ObservableObject {
     }
     @Published private(set) var page = Page.welcome
     @Published private(set) var isForward = true
-    /// For captures: the devices page as it is once Tailscale is connected.
-    @Published var pretendsConnected = false
+    /// For captures: a state of Tailscale for the devices page to show.
+    enum Pretence: String { case connecting, connected }
+    @Published var pretence: Pretence?
     /// Everything is saved, and the stage plays its way out.
     @Published private(set) var isLeaving = false
 
