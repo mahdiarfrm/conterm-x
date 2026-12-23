@@ -7,7 +7,7 @@ struct TerminalPage: View {
     var body: some View {
         Form {
             Section("Text") {
-                Picker(selection: Binding(get: { fonts.currentFamily }, set: { fonts.apply(family: $0) })) {
+                SettingPicker(selection: Binding(get: { fonts.currentFamily }, set: { fonts.apply(family: $0) })) {
                     Text("System default").tag(String?.none)
                     Divider()
                     ForEach(families, id: \.self) { Text($0).tag(Optional($0)) }

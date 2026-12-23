@@ -23,8 +23,13 @@ final class FontCatalog: ObservableObject {
     /// `ensureLoaded()` and run off the main thread.
     init() {
         currentFamily = UserConfigStore.read(key: "font-family")
-        currentSize = UserConfigStore.read(key: "font-size")
-            .flatMap(Double.init) ?? 13
+        currentSize = UserConfigStore.read(key: "font-size").flatMap(Double.init) ?? 13
+    }
+
+    /// After the config was changed by something else.
+    func reload() {
+        currentFamily = UserConfigStore.read(key: "font-family")
+        currentSize = UserConfigStore.read(key: "font-size").flatMap(Double.init) ?? 13
     }
 
     /// One-time background font enumeration. No-ops after first call.

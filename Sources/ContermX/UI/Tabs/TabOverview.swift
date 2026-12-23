@@ -349,7 +349,7 @@ private struct TabCard: View {
             ForEach(PaneMapThumb.shown(tree, in: CGRect(origin: .zero, size: size), gap: 3), id: \.pane.id) { tile in
                 pane(tile.pane)
                     .frame(width: tile.rect.width, height: tile.rect.height)
-                    .clipShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
+                    .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
                     .offset(x: tile.rect.minX, y: tile.rect.minY)
             }
         }

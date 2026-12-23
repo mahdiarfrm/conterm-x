@@ -6,7 +6,7 @@ struct AppearancePage: View {
     var body: some View {
         Form {
             Section {
-                Picker(selection: $prefs.glassMode) {
+                SettingPicker(selection: $prefs.glassMode) {
                     Text("Glass").tag(Preferences.GlassMode.glass)
                     Text("Blur").tag(Preferences.GlassMode.blur)
                     Text("Solid").tag(Preferences.GlassMode.solid)
@@ -17,7 +17,7 @@ struct AppearancePage: View {
                 .pickerStyle(.segmented)
                 .id(SettingsEntry.ID.glassMode)
 
-                Picker(selection: $prefs.lightGlass) {
+                SettingPicker(selection: $prefs.lightGlass) {
                     Text("Dark").tag(false)
                     Text("Light").tag(true)
                 } label: {
@@ -32,8 +32,8 @@ struct AppearancePage: View {
                               value: $prefs.glassiness, range: 0...1) { "\(Int(($0 * 100).rounded()))%" }
 
                 SettingToggle(.opaquePanes, prefs.glassMode == .solid
-                              ? "Panes are always solid in a solid window."
-                              : "Keep the window from showing through the terminal.")
+                              ? "The terminal is always solid in a solid window."
+                              : "A plain background, without the blurred desktop behind the text.")
                     .disabled(prefs.glassMode == .solid)
             }
             Section("Size and shape") {

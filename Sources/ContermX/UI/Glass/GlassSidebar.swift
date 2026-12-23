@@ -175,7 +175,7 @@ private struct GroupHeader: View {
             .foregroundStyle(.secondary)
             .padding(.horizontal, Theme.ui(10))
             .frame(height: Theme.ui(26))
-            .glassFill(false, hovering: hovering, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+            .glassFill(false, hovering: hovering, in: RoundedRectangle(cornerRadius: SidebarTab.corner, style: .continuous))
             .contentShape(Rectangle())
         }
         .buttonStyle(.press)

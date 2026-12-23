@@ -1059,9 +1059,9 @@ private struct AgentRowView: View {
                 .padding(.horizontal, Theme.ui(9))
                 .padding(.vertical, Theme.ui(6))
                 .background(
-                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    RoundedRectangle(cornerRadius: 12, style: .continuous)
                         .fill(Theme.selectionFill.opacity(0.55))
-                        .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous)
+                        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous)
                             .strokeBorder(Theme.stroke, lineWidth: 0.75))
                 )
                 .contentShape(Rectangle())

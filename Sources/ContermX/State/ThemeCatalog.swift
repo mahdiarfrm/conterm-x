@@ -4,8 +4,8 @@ import Foundation
 import os
 import SwiftUI
 
-/// Loads the theme catalog, bundled libghostty themes
-/// (`Conterm.app/Contents/Resources/ghostty/themes/`) plus the user's own
+/// Loads the theme catalog: Conterm X's own two themes (`Resources/themes`),
+/// the bundled libghostty ones (`Resources/ghostty/themes`) and the user's own
 /// (`~/.config/conterm-x/themes`), and parses each file just enough to render a swatch grid in Settings ▸ Theme.
 @MainActor
 final class ThemeCatalog: ObservableObject {
@@ -23,6 +23,12 @@ final class ThemeCatalog: ObservableObject {
         static func == (lhs: Theme, rhs: Theme) -> Bool { lhs.id == rhs.id }
     }
 
+    /// Conterm X's own themes. The dark one is in effect until something
+    /// else is chosen.
+    nonisolated static let darkDefault = "Conterm X"
+    nonisolated static let lightDefault = "Conterm X Light"
+    nonisolated static let ownThemes = [darkDefault, lightDefault]
+
     @Published private(set) var themes: [Theme] = []
     @Published private(set) var isLoading = false
     @Published var current: String?     // currently-applied theme name
@@ -35,11 +41,15 @@ final class ThemeCatalog: ObservableObject {
     /// the launch animation (and tripping the OS launch watchdog on
     /// slower machines).
     init() {
-        current = UserConfigStore.managedThemeID() ?? UserConfigStore.read(key: "theme")
+        current = Self.themeInEffect()
     }
 
-    func reloadCurrent() {
-        current = UserConfigStore.managedThemeID() ?? UserConfigStore.read(key: "theme")
+    func reloadCurrent() { current = Self.themeInEffect() }
+
+    /// nil when the user's config sets colours without naming a theme.
+    static func themeInEffect() -> String? {
+        UserConfigStore.managedThemeID() ?? UserConfigStore.read(key: "theme")
+            ?? (TerminalColors.areSet(inConfig: UserConfigStore.path) ? nil : darkDefault)
     }
 
     private weak var prefs: Preferences?
@@ -121,17 +131,24 @@ final class ThemeCatalog: ObservableObject {
             }
         }
         var loaded = Array(byID.values)
-        loaded.sort { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+        loaded.sort { inOrder($0.name, $1.name) }
         return loaded
     }
 
-    /// Bundled libghostty themes, then the user's own in
+    /// Conterm X's own first, then by name.
+    nonisolated static func inOrder(_ a: String, _ b: String) -> Bool {
+        let own = (ownThemes.firstIndex(of: a) ?? ownThemes.count, ownThemes.firstIndex(of: b) ?? ownThemes.count)
+        return own.0 != own.1 ? own.0 < own.1 : a.localizedCaseInsensitiveCompare(b) == .orderedAscending
+    }
+
+    /// Bundled themes, libghostty's and then Conterm X's, then the user's own in
     /// `~/.config/conterm-x/themes` (Ghostty theme-file syntax).
     nonisolated static func themeDirectories() -> [URL] {
         var dirs: [URL] = []
         if let bundled = Bundle.main.resourceURL?.appendingPathComponent("ghostty/themes") {
             dirs.append(bundled)
         }
+        if let own = Bundle.main.resourceURL?.appendingPathComponent("themes") { dirs.append(own) }
         dirs.append(userThemeDirectory)
         return dirs.filter { FileManager.default.fileExists(atPath: $0.path) }
     }
@@ -292,12 +309,23 @@ final class ThemeCatalog: ObservableObject {
             // Seed empty or stale slots from the current pick so the first
             // toggle never blanks the terminal.
             let seed = current.flatMap { Self.url(forThemeID: $0)?.lastPathComponent }
-            if prefs.lightThemeID.flatMap({ Self.url(forThemeID: $0) }) == nil { prefs.lightThemeID = seed }
-            if prefs.darkThemeID.flatMap({ Self.url(forThemeID: $0) }) == nil { prefs.darkThemeID = seed }
+            if prefs.lightThemeID.flatMap({ Self.url(forThemeID: $0) }) == nil {
+                prefs.lightThemeID = Self.slotSeed(seed, light: true)
+            }
+            if prefs.darkThemeID.flatMap({ Self.url(forThemeID: $0) }) == nil {
+                prefs.darkThemeID = Self.slotSeed(seed, light: false)
+            }
             applyFollowedSlot()
         } else if !prefs.themeFromConfig {
             restoreManualTheme(prefs.manualThemeID)
         }
+    }
+
+    /// Our own themes are a pair, so either one brings the other; any other
+    /// theme fills both slots.
+    nonisolated static func slotSeed(_ current: String?, light: Bool) -> String? {
+        guard let current, ownThemes.contains(current) else { return current }
+        return light ? lightDefault : darkDefault
     }
 
     /// A swatch tap: a single theme, or the slot being edited while
@@ -320,7 +348,7 @@ final class ThemeCatalog: ObservableObject {
     /// hardcoded background/palette) then sets the colors again.
     func followConfig() {
         UserConfigStore.removeManagedThemeBlock()
-        current = nil
+        reloadCurrent()
         Ghostty.App.shared?.reloadConfig()
     }
 

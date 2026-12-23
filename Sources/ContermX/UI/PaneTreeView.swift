@@ -91,6 +91,10 @@ func makePaneSurface(pane: Pane,
     controller.onTitleChange = { [weak pane, weak owningTab] newTitle in
         DispatchQueue.main.async {
             if newTitle.contains("\u{FFFD}") { return }
+            if let link = Cx.Link(rawValue: newTitle) {
+                if pane?.link != link { pane?.link = link }
+                return
+            }
             if let dial = extractSshDial(from: newTitle) {
                 if pane?.remoteHost != dial.host { pane?.remoteHost = dial.host }
                 if pane?.remoteDial != dial { pane?.remoteDial = dial }
@@ -1160,7 +1164,7 @@ struct PaneChrome: View {
         ZStack {
             Group {
                 // A pane that needs you is never dimmed.
-                if !isActive, !attention { card.fill(Color.black.opacity(0.12)) }
+                if !isActive, !attention { card.fill(Color.black.opacity(prefs.lightGlass ? 0.05 : 0.12)) }
                 let marked = isActive && !isAlone && !isZoomed
                 edge(.white.opacity(marked ? 0.32 : 0.08), width: marked ? 1 : 0.5)
                 if dropTargeted {
@@ -1185,6 +1189,9 @@ struct PaneChrome: View {
             }
             .allowsHitTesting(false)
 
+            // No ground of its own: the text beside it may be ssh asking for
+            // a password.
+            PaneConnection(link: pane.link)
             chips
         }
         .environment(\.overStreamingPane, pane.agent.phase == .working)

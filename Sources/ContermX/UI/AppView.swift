@@ -84,7 +84,7 @@ struct AppView: View {
         // appearance so the adaptive Theme colors flip to DARK text
         // (legible on the light glass), dark tint → dark appearance
         // with light text.
-        .preferredColorScheme(prefs.lightGlass ? .light : .dark)
+        .preferredColorScheme(state.welcomeLight ?? prefs.lightGlass ? .light : .dark)
         .ignoresSafeArea()
         // Re-focus the active surface whenever something that could have
         // stolen the responder closes or rearranges the view tree.
@@ -104,70 +104,7 @@ struct AppView: View {
 
     // MARK: - Layers
 
-    /// The single window glass sheet. One sheet of real Liquid Glass over
-    /// the desktop fills the whole window; the panes sit on top as opaque
-    /// tiles, so glass only ever shows where there's no terminal under it
-    /// (the top bar + the gaps between panes). It samples the *static*
-    /// desktop — never the streaming terminal — so it composites once and
-    /// stays free, clear or frosted (`prefs.glassiness`). Solid mode
-    /// swaps it for a plain opaque backdrop.
-    @ViewBuilder
-    private var backdrop: some View {
-        // The three modes measure power-equivalent (POWER-TESTS-2026-07
-        // §1) — compositor cost tracks content throughput, not
-        // translucency — so the pick is purely visual.
-        switch prefs.glassMode {
-        case .solid:
-            // Fully opaque window: no desktop read-through anywhere.
-            solidBackdrop
-        case .blur:
-            // Standard behind-window frosted material; the desktop shows
-            // through the top bar + gaps. Follows-window-active-state
-            // flattens it whenever the window isn't key.
-            classicBlurBackdrop
-        case .glass:
-            // Always-on glass. The sheet only ever samples the static
-            // desktop (the panes are opaque tiles on top), so it
-            // composites once whether the window is focused or not.
-            LiquidGlassBackdrop(glassiness: prefs.glassiness,
-                                light: prefs.lightGlass)
-        }
-    }
-
-    /// The Frost slider maps to a tint wash over the material, so the
-    /// clear↔frosted axis keeps meaning in blur mode too.
-    ///
-    /// Plate density keys off Solid panes. Solid: the backdrop shows
-    /// only in the top bar + gaps, so the dense `.underWindowBackground`
-    /// plate and the darker wash floor carry the chrome look.
-    /// See-through: the backdrop is the pane background itself, and a
-    /// translucent terminal transmits only a fraction of it — the
-    /// material must stay the thin HUD plate with a near-zero wash
-    /// floor or nothing reads through the cells.
-    private var classicBlurBackdrop: some View {
-        let seeThroughPanes = !prefs.opaquePanes
-        // The HUD plate is a mid grey in light mode, whatever is behind it.
-        return GlassBackground(material: seeThroughPanes && !prefs.lightGlass ? .hudWindow
-                                                         : .underWindowBackground,
-                        forcedAppearance: prefs.lightGlass ? .aqua : .darkAqua)
-            .overlay(
-                (prefs.lightGlass
-                    ? Theme.backdropLight
-                        .opacity(0.30 + 0.35 * prefs.glassiness)
-                    : Color(red: 0.05, green: 0.06, blue: 0.09)
-                        .opacity((seeThroughPanes ? 0.06 : 0.20) + 0.40 * prefs.glassiness))
-            )
-            .ignoresSafeArea()
-    }
-
-    private var solidBackdrop: some View {
-        (prefs.lightGlass
-            ? Theme.backdropLight
-            : Color(red: 0.07, green: 0.08, blue: 0.11))
-            .opacity(0.92)
-            .ignoresSafeArea()
-    }
-
+    private var backdrop: some View { WindowBackdrop().ignoresSafeArea() }
 
     /// Single stable layout for both tab-bar orientations.
     ///
@@ -351,9 +288,10 @@ struct AppView: View {
         let isSidebar = prefs.tabOrientation != .horizontal
         return ZStack {
             if state.tabs.isEmpty {
-                Text("No tabs open")
-                    .foregroundStyle(Theme.textSecondary)
-                    .font(.system(size: 13, design: .rounded))
+                VStack(spacing: 14) {
+                    WelcomeWordmark(style: WelcomeColor.wordmark(prefs.lightGlass), height: 72)
+                    Text("No tabs open").foregroundStyle(Theme.textSecondary)
+                }
             } else {
                 ForEach(state.tabs) { tab in
                     let selected = (tab.id == state.selectedID)
@@ -513,9 +451,6 @@ struct AppView: View {
         }
     }
 
-    /// The welcome. One design in both interface styles: the style is
-    /// chosen inside it, and nothing it picks reaches the window until
-    /// Finish.
     @ViewBuilder
     private var setupWizardOverlay: some View {
         if let flow = state.welcomeFlow {

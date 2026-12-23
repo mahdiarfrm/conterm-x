@@ -1,546 +1,495 @@
-import AppKit
+import CxCore
 import SwiftUI
 
-/// Where the stage's parts sit for a given window size. The card has a
-/// fixed size for the window, so changing step never moves its edges, its
-/// footer or its button.
-private struct WelcomeLayout {
-    let size: CGSize
-
-    let margin: CGFloat = 56
-    let cardCorner: CGFloat = 34
-    /// The wordmark's drawn height; it is scaled down for the corner.
-    let markHeight: CGFloat = 96
-    let cornerMarkHeight: CGFloat = 14
-
-    /// Room for the card and the preview side by side.
-    var wide: Bool { size.width >= 940 && size.height >= 560 }
-
-    var card: CGRect {
-        let width = wide ? 468 : min(540, size.width - 2 * margin)
-        let top: CGFloat = 60, bottom: CGFloat = 40
-        let height = min(660, max(size.height - top - bottom, 300))
-        let y = max(top, (size.height - height) / 2 + 10)
-        let x = wide ? margin : (size.width - width) / 2
-        return CGRect(x: x, y: y, width: width, height: height)
-    }
-
-    var previewArea: CGRect {
-        let x = card.maxX + 44
-        return CGRect(x: x, y: card.minY,
-                      width: max(size.width - x - margin + 20, 1), height: card.height)
-    }
-    /// The drawn window is laid out at the real window's size and scaled
-    /// to fit here; at Finish it returns to full size over the real one.
-    var previewScale: CGFloat {
-        min(previewArea.width / max(size.width, 1), previewArea.height / max(size.height, 1)) * 0.92
-    }
-    var previewCenter: CGPoint { CGPoint(x: previewArea.midX, y: previewArea.midY) }
-    var fullCenter: CGPoint { CGPoint(x: size.width / 2, y: size.height / 2) }
-
-    /// The hero sets the wordmark low on the left, the way the launch does.
-    var heroMarkOrigin: CGPoint { CGPoint(x: margin, y: size.height - 206) }
-    /// After the hero the wordmark rests beside the traffic lights.
-    var cornerMarkOrigin: CGPoint { CGPoint(x: 92, y: 21) }
-}
-
-/// The welcome, drawn over the whole window from the chrome's own parts: a sheet of glass behind, a card holding
-/// each step, and the drawn window beside it. The hero is the launch's
-/// brand moment; each step after it rolls its content up into a card of
-/// fixed size.
-/// Nothing animates at rest. Picks show in the drawn preview; the real
-/// window takes them at Finish, when the preview grows to the window's
-/// size and the stage fades onto it.
+/// The first launch, over the whole window: one scene that the pages travel
+/// through. The light behind, the logo, the terminal and the bar of buttons
+/// are there throughout and move; only a page's own words and controls come
+/// and go. Return and the arrows are in Main's key monitor.
 struct WelcomeStage: View {
     @ObservedObject var flow: WelcomeFlow
-    @EnvironmentObject private var prefs: Preferences
-    @Environment(\.colorScheme) private var scheme
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @ObservedObject private var net = TailnetModel.shared
+    @Environment(\.accessibilityReduceMotion) private var reducesMotion
+    /// CONTERM_WELCOME_STILL shows the Reduce Motion version without the
+    /// system setting.
+    private var still: Bool { reducesMotion || ProcessInfo.processInfo.environment["CONTERM_WELCOME_STILL"] != nil }
+    @AccessibilityFocusState private var isOnTitle: Bool
 
-    // The hero's arrival.
-    @State private var eyebrowIn = false
-    @State private var markIn = false
-    @State private var taglineIn = false
-    @State private var actionsIn = false
+    @State private var hasLanded = false
+    @StateObject private var letter = CornerLetter()
+    @StateObject private var typist = StageTypist()
+    /// The scene as it was, while the front takes it away.
+    @State private var old: Dress?
+    @State private var sweep: CGFloat = 0
+    /// Where the pointer is, -1…1 from the middle.
+    @State private var pointer = CGPoint.zero
+    @State private var isClear = false
+    @State private var swipe = SwipeWatch()
 
-    @State private var demo = WelcomeDemo()
-    @State private var demoRun = 0
-    /// The preview grows to the window at Finish.
-    @State private var growing = false
-    @State private var shown = true
-    @State private var stageSize: CGSize = .zero
+    private var page: WelcomeFlow.Page { flow.page }
+    private var dress: Dress { Dress(light: flow.isLight, colors: flow.colors, isBlurred: flow.choices.isBlurred) }
 
-    private var light: Bool { scheme == .light }
-    private var onHero: Bool { flow.step == .hero }
-    private struct DemoKey: Hashable {
-        let step: WelcomeFlow.Step
-        let run: Int
+    /// What a choice of look changes on stage.
+    private struct Dress: Equatable {
+        let light: Bool
+        let colors: TerminalColors
+        let isBlurred: Bool
     }
+    private var isConnected: Bool { flow.pretence.map { $0 == .connected } ?? (net.signIn == .signedIn || net.isReachable) }
+    private var isConnecting: Bool {
+        if let pretence = flow.pretence { return pretence == .connecting }
+        return switch net.signIn {
+        case .starting, .browser, .approval, .connecting: !isConnected
+        default: false
+        }
+    }
+    /// The X in this Mac's place while it connects, and as its dots leave.
+    @State private var link: Swarm.Form?
 
     var body: some View {
         GeometryReader { geo in
-            let layout = WelcomeLayout(size: geo.size)
+            let place = StageLayout(size: geo.size, page: page, isLeaving: flow.isLeaving)
             ZStack(alignment: .topLeading) {
-                WelcomeGlass(light: light)
-
-                if onHero {
-                    hero(layout)
-                        .transition(.opacity.animation(WelcomeMotion.depart))
+                scene(place, dress)
+                if let old {
+                    scene(place, old)
+                        .environment(\.isStageSettled, true)
+                        .modifier(SlantWipe(progress: sweep, soft: SweepEdge.soft, isAhead: true))
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
+                        .transition(.identity)
+                    SweepEdge(progress: sweep).transition(.identity)
                 }
-                if !onHero && layout.wide {
-                    preview(layout)
-                        .transition(reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: 0.94))
-                            .animation(WelcomeMotion.arrive.delay(0.2)))
-                }
-                if !onHero {
-                    card(layout)
-                        .frame(width: layout.card.width, height: layout.card.height)
-                        .offset(x: layout.card.minX, y: layout.card.minY)
-                        .opacity(growing ? 0 : 1)
-                        .transition(reduceMotion ? .opacity : .opacity.combined(with: .offset(y: 14))
-                            .animation(WelcomeMotion.arrive.delay(0.1)))
-                }
-                wordmark(layout)
             }
-            .frame(width: geo.size.width, height: geo.size.height, alignment: .topLeading)
-            .clipped()
-            .onAppear { stageSize = geo.size }
-            .onChange(of: geo.size) { _, size in stageSize = size }
+            .frame(width: geo.size.width, height: geo.size.height)
+            .contentShape(Rectangle())
+            .onContinuousHover { phase in
+                guard case .active(let at) = phase, !still else { return withAnimation(StageMotion.travel) { pointer = .zero } }
+                withAnimation(.spring(response: 0.6, dampingFraction: 0.9)) {
+                    pointer = CGPoint(x: at.x / geo.size.width * 2 - 1, y: at.y / geo.size.height * 2 - 1)
+                }
+            }
         }
-        .opacity(shown ? 1 : 0)
-        .task { await playHero() }
-        .task(id: DemoKey(step: flow.step, run: demoRun)) { await playKeys() }
-        .onChange(of: flow.phase) { _, phase in leave(phase) }
+        .clipped()
+        .environment(\.isStageStill, still)
+        .animation(still ? .easeInOut(duration: 0.2) : StageMotion.travel, value: page)
+        .accessibilityElement(children: .contain)
+        .accessibilityAddTraits(.isModal)
+        .onChange(of: page) { isOnTitle = true }
+        .onChange(of: dress) { old, _ in sweep(from: old) }
+        .task(id: page != .welcome) { if page != .welcome { await typist.typeSession(still: still) } }
+        .task(id: isConnecting) {
+            let animation = still ? nil : StageMotion.travel
+            if isConnecting {
+                withAnimation(animation) { link = .connecting }
+            } else if link != nil {
+                withAnimation(animation) { link = isConnected ? .connected : .lost }
+                guard (try? await Task.sleep(for: .seconds(1.6))) != nil else { return }
+                withAnimation(animation) { link = nil }
+            }
+        }
+        .task(id: hasAgent) { await typist.typeAgent(hasAgent, still: still) }
+        .onChange(of: flow.isLeaving) { leave() }
+        .onAppear { swipe.start { $0 ? (flow.isLast ? () : flow.next()) : flow.back() } }
+        .onDisappear { swipe.stop() }
+        .task { if page != .welcome { hasLanded = true } }
     }
 
-    // MARK: - Hero
+    private var hasAgent: Bool { page == .agents && flow.choices.agents }
 
-    private func hero(_ l: WelcomeLayout) -> some View {
-        let origin = l.heroMarkOrigin
+    private func scene(_ place: StageLayout, _ dress: Dress) -> some View {
+        ZStack(alignment: .topLeading) {
+            backdrop(dress.light)
+            Group {
+                figures(place, dress.light)
+                terminal(place, dress)
+                mark(place, dress.light)
+                words(place)
+                    .id(page)
+                    .transition(PageOut(isForward: flow.isForward, still: still))
+                bar(place, dress.light)
+            }
+        }
+        .opacity(isClear ? 0 : 1)
+        .environment(\.colorScheme, dress.light ? .light : .dark)
+        .foregroundStyle(.primary)
+    }
+
+    // MARK: - Ground
+
+    private func backdrop(_ light: Bool) -> some View {
+        ZStack {
+            Color(white: light ? 0.985 : 0.035)
+            StageLight(scene: flow.isLeaving ? .away : hasLanded ? .page(page) : .gathered, light: light, still: still)
+            StageGrain(light: light)
+        }
+        .ignoresSafeArea()
+    }
+
+    private func sweep(from before: Dress) {
+        guard !still else { return }
+        var instantly = Transaction()
+        instantly.disablesAnimations = true
+        withTransaction(instantly) { old = before; sweep = 0 }
+        let target = dress
+        // The old scene has to be on stage at 0 before the front can move.
+        DispatchQueue.main.async {
+            withAnimation(StageMotion.sweep) { sweep = 1 } completion: {
+                // A later choice has a sweep of its own under way.
+                guard dress == target else { return }
+                withTransaction(instantly) { old = nil }
+            }
+        }
+    }
+
+    // MARK: - What stays
+
+    private func mark(_ place: StageLayout, _ light: Bool) -> some View {
+        let canvas = place.mark, isAway = page != .welcome, isConnecting = isConnecting, still = still, page = page.rawValue
         return ZStack(alignment: .topLeading) {
-            DropEyebrow("Welcome", branded: true)
-                .opacity(eyebrowIn ? 1 : 0)
-                .offset(x: origin.x + 2, y: origin.y - 40 + (eyebrowIn ? 0 : 9))
-            WelcomeTagline(light: light)
-                .opacity(taglineIn ? 1 : 0)
-                .offset(x: origin.x + 4, y: origin.y + l.markHeight + 22 + (taglineIn ? 0 : 9))
-            Color.clear
-                .overlay(alignment: .topTrailing) {
-                    if !flow.isRerun {
-                        DropButton(title: "Skip setup") { flow.skip() }
-                            .padding(.top, 14).padding(.trailing, 20)
-                            .opacity(actionsIn ? 1 : 0)
-                    }
-                }
-                .overlay(alignment: .bottomTrailing) {
-                    WelcomePrimaryButton(title: "Get started", pressTick: flow.pressTick) {
-                        flow.primary()
-                    }
-                    .padding(.trailing, l.margin)
-                    .padding(.bottom, 48)
-                    .opacity(actionsIn ? 1 : 0)
-                    .offset(y: actionsIn ? 0 : 9)
-                    .allowsHitTesting(flow.heroSettled)
-                }
+            StageMark(height: canvas.height, isAway: isAway, hasLetter: !isAway && letter.isHome, light: light) {
+                withAnimation(StageMotion.travel) { hasLanded = true }
+            }
+            .position(x: canvas.midX, y: canvas.midY)
+            .accessibilityHidden(isAway)
+            DotPlayer { now in
+                letter.frame(now, home: LetterPlace(in: canvas), corner: StageLayout.corner, isAway: isAway,
+                             page: page, isConnecting: isConnecting, still: still)
+            }
         }
-        .frame(width: l.size.width, height: l.size.height, alignment: .topLeading)
+        .blur(radius: flow.isLeaving && !still ? 14 : 0)
+        .opacity(flow.isLeaving ? 0 : 1)
+        .allowsHitTesting(false)
     }
 
-    /// The wordmark: large in the hero's lower-left corner, then small and
-    /// faded beside the traffic lights for the rest of the run.
-    private func wordmark(_ l: WelcomeLayout) -> some View {
-        let mark = WelcomeWordmark(style: WelcomeColor.wordmark(light), height: l.markHeight)
-        let origin = onHero ? l.heroMarkOrigin : l.cornerMarkOrigin
-        let scale = onHero ? 1 : l.cornerMarkHeight / l.markHeight
-        return mark
-            .blur(radius: markIn && !growing ? 0 : 18)
-            .opacity(markIn ? 1 : 0)
-            .scaleEffect(scale, anchor: .topLeading)
-            .position(x: origin.x + mark.width / 2, y: origin.y + l.markHeight / 2)
-            .opacity((onHero ? 1 : 0.7) * (growing ? 0 : 1))
-            .animation(WelcomeMotion.glide, value: onHero)
+    private func terminal(_ place: StageLayout, _ dress: Dress) -> some View {
+        StageTerminal(colors: dress.colors, fontSize: flow.choices.fontSize, isBlurred: dress.isBlurred, isSplit: hasAgent,
+                      isEmpty: flow.isLeaving, ticks: typist.session, agentTicks: typist.agent,
+                      glint: 250 + Double(page.rawValue) * 65 + pointer.x * 45)
+            .animation(still ? nil : StageMotion.arrive, value: hasAgent)
+            .scaleEffect(place.terminalScale)
+            .rotation3DEffect(.degrees(page == .look ? 4 + pointer.x * 5 : pointer.x * 2), axis: (x: 0, y: -1, z: 0), perspective: 0.5)
+            .rotation3DEffect(.degrees(page == .look ? pointer.y * 4 : 0), axis: (x: 1, y: 0, z: 0), perspective: 0.5)
+            .position(place.terminal)
+            // Its place is the X's while that is there.
+            .opacity(page == .welcome || page == .devices && link == .connecting ? 0 : 1)
+            .blur(radius: page == .devices && link == .connecting && !still ? 10 : 0)
             .allowsHitTesting(false)
-    }
-
-    private func playHero() async {
-        guard onHero else {
-            markIn = true; actionsIn = true
-            return
-        }
-        if reduceMotion {
-            withAnimation(.easeOut(duration: 0.3)) {
-                eyebrowIn = true; markIn = true; taglineIn = true; actionsIn = true
-            }
-            flow.heroSettled = true
-            return
-        }
-        guard await pause(120) else { return }
-        guard await pause(250) else { return }
-        withAnimation(.easeOut(duration: 1.0)) { markIn = true }
-        guard await pause(250) else { return }
-        withAnimation(WelcomeMotion.arrive) { eyebrowIn = true }
-        guard await pause(250) else { return }
-        withAnimation(WelcomeMotion.arrive) { taglineIn = true }
-        guard await pause(300) else { return }
-        withAnimation(WelcomeMotion.arrive) { actionsIn = true }
-        guard await pause(250) else { return }
-        flow.heroSettled = true
-    }
-
-    // MARK: - Steps
-
-    private func preview(_ l: WelcomeLayout) -> some View {
-        WelcomeWindowPreview(picks: flow.picks, demo: demo, size: l.size)
-            .frame(width: l.size.width, height: l.size.height)
-            .scaleEffect(growing ? 1 : l.previewScale)
-            .position(growing ? l.fullCenter : l.previewCenter)
-            .animation(WelcomeMotion.glide, value: flow.picks)
-    }
-
-    /// A step's content arrives by rolling up; the outgoing step only
-    /// fades, quickly, so the two don't crowd each other.
-    private var swap: AnyTransition {
-        .asymmetric(insertion: .identity, removal: .opacity.animation(.easeOut(duration: 0.1)))
-    }
-
-    private func card(_ l: WelcomeLayout) -> some View {
-        let shape = RoundedRectangle(cornerRadius: l.cardCorner, style: .continuous)
-        return VStack(alignment: .leading, spacing: 0) {
-            header
-                .id(flow.step)
-                .transition(swap)
-                .padding(.horizontal, 36)
-                .padding(.top, 32)
-                .padding(.bottom, 20)
-            ScrollView(.vertical, showsIndicators: false) {
-                controls
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal, 36)
-                    .padding(.top, 2)
-                    .padding(.bottom, 20)
-            }
-            .id(flow.step)
-            .transition(swap)
-            .frame(maxHeight: .infinity)
-            footer
-                .padding(.horizontal, 24)
-                .padding(.vertical, 20)
-        }
-        .background(DropLens(shape: shape, light: light, bed: light ? 0.30 : 0.46))
-        .clipShape(shape)
-        .shadow(color: .black.opacity(light ? 0.12 : 0.42), radius: 30, y: 14)
-    }
-
-    private var header: some View {
-        let copy = headerCopy(flow.step)
-        let place = flow.charted.firstIndex(of: flow.step).map { $0 + 1 } ?? 0
-        return VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 8) {
-                DropEyebrow(copy.eyebrow)
-                Spacer(minLength: 8)
-                Text("\(place) / \(flow.charted.count)")
-                    .font(Drop.mono(9.5, .medium))
-                    .foregroundStyle(Theme.textSecondary.opacity(0.7))
-                if flow.isRerun {
-                    DropIconButton(symbol: "xmark", help: "Close (esc on the first step)") { flow.skip() }
-                }
-            }
-            .rollUp(delay: 0)
-            RollUpText(copy.title, font: Drop.title(26), color: Theme.textPrimary,
-                       startDelay: 0.05, step: min(0.028, 0.5 / Double(max(copy.title.count, 1))))
-                .lineLimit(1)
-            Text(copy.sub)
-                .font(Drop.display(12.5, .regular))
-                .foregroundStyle(Theme.textSecondary)
-                .lineSpacing(1.5)
-                .fixedSize(horizontal: false, vertical: true)
-                .rollUp(delay: 0.16)
-        }
-    }
-
-    private func headerCopy(_ step: WelcomeFlow.Step) -> (eyebrow: String, title: String, sub: String) {
-        switch step {
-        case .hero:
-            return ("", "", "")
-        case .config:
-            return ("Config", "Bring your Ghostty setup",
-                    "Conterm X reads Ghostty's config, and found yours at \(abbreviated(flow.found.ghosttyConfig ?? "")).")
-        case .look:
-            return ("Look", "Make it yours",
-                    "A tint, and how much of your desktop shows through.")
-        case .layout:
-            return ("Layout", "Arrange the window",
-                    "Tabs on top or down the side.")
-        case .keys:
-            return ("Keys", "Three keys to start",
-                    "Everything else is one ⌘K away.")
-        case .finish:
-            return ("Ready", "You're all set",
-                    "Conterm X opens with these choices. Change any of them later in Settings.")
-        }
-    }
-
-    private func abbreviated(_ path: String) -> String {
-        let home = InstanceState.userHome
-        return path.hasPrefix(home) ? "~" + path.dropFirst(home.count) : path
+            .accessibilityHidden(page != .look)
     }
 
     @ViewBuilder
-    private var controls: some View {
-        switch flow.step {
-        case .hero:   EmptyView()
-        case .config: configControls
-        case .look:   lookControls
-        case .layout: layoutControls
-        case .keys:   keysControls
-        case .finish: finishControls
+    private func figures(_ place: StageLayout, _ light: Bool) -> some View {
+        let area = place.figure
+        if page == .devices, !flow.isLeaving {
+            StageDevices(isConnected: isConnected && link != .connecting, size: area.size,
+                         center: CGSize(width: (StageTerminal.size.width + 10) * place.terminalScale, height: (StageTerminal.size.height + 10) * place.terminalScale))
+                .position(x: area.midX, y: area.midY)
+                .transition(.scale(scale: 0.7).combined(with: .opacity))
+            if let link {
+                DotFieldView(form: link, side: min(area.height * 0.42, 260),
+                             landing: StageDevices.places(in: area.size))
+                    .frame(width: area.width, height: area.height)
+                    .position(x: area.midX, y: area.midY)
+                    .accessibilityHidden(true)
+                    .transition(.scale(scale: 0.8).combined(with: .opacity))
+            }
+        }
+        if page == .agents, !flow.isLeaving {
+            StageSphere(isLined: flow.choices.agents, light: light, still: still)
+                .frame(width: place.sphere.width, height: place.sphere.height)
+                .position(x: place.sphere.midX, y: place.sphere.midY)
+                .transition(.scale(scale: 0.5).combined(with: .opacity))
         }
     }
 
-    // MARK: Config
+    // MARK: - A page's own
 
-    private var configControls: some View {
-        VStack(alignment: .leading, spacing: Drop.sectionGap - 6) {
-            let found = flow.found.ghostty
-            if found.theme != nil || found.fontFamily != nil {
-                DropSection(label: "Found", order: 0) {
-                    HStack(alignment: .top, spacing: 28) {
-                        if let theme = found.theme { DropFact(label: "Theme", value: theme) }
-                        if let font = found.fontFamily {
-                            DropFact(label: "Font", value: font + (found.fontSize.map { " \($0)" } ?? ""))
-                        }
+    @ViewBuilder
+    private func words(_ place: StageLayout) -> some View {
+        Group {
+            switch page {
+            case .welcome:
+                Text("Your shells keep running, even when the window closes.")
+                    .font(.system(size: 21, weight: .regular))
+                    .foregroundStyle(.primary.opacity(0.8))
+                    .modifier(LineIn(order: hasLanded ? 4 : 18, isForward: true))
+                    .position(x: place.size.width / 2, y: place.mark.maxY + 44)
+            case .look:
+                column(place, "Choose a look", "Everything here can be changed later, in Settings.") { look }
+            case .devices:
+                column(place, "Your devices", "Reach your terminals from any of your machines.") {
+                    StageCard {
+                        TailscaleAccountRow()
+                        TailscaleAccountProblem()
+                        if net.canOpen { Divider(); TailscaleOpenRow(); TailscaleOpenProblem() }
                     }
+                    .keepsTailscaleCurrent()
+                    .modifier(line(2))
                 }
+            case .agents:
+                column(place, "Agents", "Claude Code and Codex can open terminals beside yours.") { agents }
+            case .ready:
+                VStack(spacing: 44) {
+                    title("Ready").modifier(line(0))
+                    StageKeys().modifier(line(1))
+                }
+                .position(x: place.size.width / 2, y: place.size.height * 0.44)
             }
-            DropSection(label: "Use", order: 1) {
-                DropWell {
-                    ForEach(flow.configOptions, id: \.self) { option in
-                        let text = configText(option)
-                        WelcomeOptionRow(title: text.title, detail: text.detail,
-                                         badge: option == .link
-                                             && WelcomeFlow.defaultConfig(for: flow.found) == .link
-                                             ? "Recommended" : nil,
-                                         selected: flow.picks.config == option) {
-                            flow.picks.config = option
-                        }
+        }
+        .opacity(flow.isLeaving ? 0 : 1)
+        .blur(radius: flow.isLeaving && !still ? 14 : 0)
+    }
+
+    private func line(_ order: Int) -> LineIn { LineIn(order: order, isForward: flow.isForward) }
+
+    private func title(_ s: String) -> some View {
+        Text(s)
+            .font(.system(size: 46, weight: .semibold))
+            .tracking(-0.8)
+            .accessibilityAddTraits(.isHeader)
+            .accessibilityFocused($isOnTitle)
+    }
+
+    private func column(_ place: StageLayout, _ name: String, _ about: String,
+                        @ViewBuilder _ controls: () -> some View) -> some View {
+        VStack(alignment: .leading, spacing: 14) {
+            title(name).modifier(line(0))
+            Text(about)
+                .font(.system(size: 17))
+                .foregroundStyle(.primary.opacity(0.8))
+                .fixedSize(horizontal: false, vertical: true)
+                .modifier(line(1))
+            controls().padding(.top, 10)
+        }
+        .frame(width: place.column.width, height: place.column.height, alignment: .leading)
+        .position(x: place.column.midX, y: place.column.midY)
+    }
+
+    @ViewBuilder
+    private var look: some View {
+        let choices = $flow.choices
+        VStack(alignment: .leading, spacing: 12) {
+            StagePicker(label: "Colors", options: [(.dark, "Dark"), (.light, "Light"), (.matchMac, "Match")]
+                            + (flow.start.look == .keep ? [(.keep, "Yours")] : []),
+                        selection: Binding(get: { flow.takesOver ? nil : flow.choices.look }, set: { $0.map { flow.choices.look = $0 } }))
+                .modifier(line(2))
+            StagePicker(label: "Background", options: [(true, "Blur"), (false, "Solid")],
+                        selection: Binding(get: { flow.choices.isBlurred }, set: { $0.map { flow.choices.isBlurred = $0 } }))
+                .modifier(line(3))
+            StageStepper(value: choices.fontSize).disabled(flow.takesOver).opacity(flow.takesOver ? 0.4 : 1)
+                .modifier(line(4))
+            ForEach(flow.sources, id: \.self) { source in
+                let on = flow.choices.look == .use(source)
+                Button { withAnimation(StageMotion.quick) { flow.choices.look = on ? flow.start.look : .use(source) } } label: {
+                    Label("Use my \(source.rawValue) settings", systemImage: on ? "checkmark.circle.fill" : "circle")
+                        .contentTransition(.symbolEffect(.replace))
+                }
+                .buttonStyle(StageButtonStyle())
+                .accessibilityAddTraits(on ? .isSelected : [])
+                .help(source == .ghostty ? "Colors, font and keys, read from Ghostty's config from now on"
+                                         : "Colors, font and keys, copied from Conterm's config")
+                .modifier(line(5))
+            }
+        }
+    }
+
+    private var agents: some View {
+        let canUse = !CxSkill.folders(home: InstanceState.userHome).isEmpty
+        return StageCard {
+            Toggle(isOn: $flow.choices.agents) {
+                SettingLabel(.cxSkill, canUse
+                    ? "Adds a skill named cx to their settings. With it they can open splits, run commands and read output."
+                    : "Neither is set up on this Mac yet. Once one is, turn this on in Settings, under Agents.")
+            }
+            .disabled(!canUse)
+        }
+        .modifier(line(2))
+    }
+
+    // MARK: - Bar
+
+    private func bar(_ place: StageLayout, _ light: Bool) -> some View {
+        ZStack {
+            GlassGroup {
+                HStack(spacing: 10) {
+                    if flow.canGoBack {
+                        Button { flow.back() } label: { Image(systemName: "chevron.left") }
+                            .buttonStyle(StageButtonStyle())
+                            .accessibilityLabel("Back")
+                            .transition(.scale(scale: 0.4).combined(with: .opacity))
                     }
+                    dots(light)
                 }
             }
+            .position(x: place.dots.x, y: place.dots.y)
+            Button { flow.next() } label: { Text(nextTitle).contentTransition(.numericText()) }
+                .buttonStyle(StageButtonStyle(isMain: true))
+                .modifier(LineIn(order: page == .welcome ? 20 : 2, isForward: true))
+                .position(place.next)
+                // Into the bar's row before the terminal comes down beside it.
+                .animation(still ? nil : .spring(response: 0.42, dampingFraction: 0.9), value: page)
+            if !flow.isLast {
+                Button("Skip") { flow.end() }
+                    .buttonStyle(.plain)
+                    .font(.system(size: 14, weight: .medium))
+                    .foregroundStyle(.primary.opacity(0.8))
+                    .accessibilityHint("Closes this and opens your terminal")
+                    .position(x: place.size.width - 40, y: 28)
+                    .transition(.opacity)
+            }
+        }
+        .opacity(flow.isLeaving ? 0 : 1)
+        .offset(y: flow.isLeaving && !still ? 60 : 0)
+    }
+
+    private var nextTitle: String {
+        switch page {
+        case .ready: "Start"
+        case .devices where !isConnected: "Not Now"
+        default: "Continue"
         }
     }
 
-    private func configText(_ choice: WelcomeFlow.ConfigChoice) -> (title: String, detail: String) {
-        switch choice {
-        case .keep:
-            return ("Keep my Conterm X config",
-                    flow.found.linked ? "It already includes your Ghostty config."
-                                      : "It has settings of its own, so nothing replaces it.")
-        case .link:
-            return ("Use my Ghostty config", "Conterm X includes it, so edits in either app apply.")
-        case .copy:
-            return ("Copy it into Conterm X", "An editable copy. Later Ghostty edits won't apply.")
-        case .fresh:
-            return ("Start fresh", "Conterm X's built-in defaults. Your Ghostty config isn't read.")
+    private func dots(_ light: Bool) -> some View {
+        HStack(spacing: 7) {
+            ForEach(WelcomeFlow.Page.allCases, id: \.self) { p in
+                // Plain white or black: on glass the system dims its own.
+                Capsule().fill((light ? Color.black : .white).opacity(p == page ? 1 : 0.45)).frame(width: p == page ? 26 : 7, height: 7)
+            }
+        }
+        .padding(.horizontal, 16)
+        .frame(height: 44)
+        .stageGlass()
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Page \(page.rawValue + 1) of \(WelcomeFlow.Page.allCases.count)")
+    }
+
+    // MARK: - Way out
+
+    /// The light runs off, the terminal grows to the window's size, and the
+    /// real one is under it.
+    private func leave() {
+        withAnimation(still ? .easeOut(duration: 0.2) : .spring(response: 0.75, dampingFraction: 0.9)) { hasLanded = true }
+        withAnimation(.easeInOut(duration: still ? 0.3 : 0.5).delay(still ? 0 : 0.5)) { isClear = true } completion: { flow.complete() }
+    }
+}
+
+/// Where everything is on a page, for a window of this size.
+struct StageLayout {
+    let size: CGSize
+    let page: WelcomeFlow.Page
+    let isLeaving: Bool
+
+    private var margin: CGFloat { max(size.width * 0.055, 40) }
+    private var barY: CGFloat { size.height - max(size.height * 0.075, 46) }
+
+    /// The words and controls, on the left.
+    var column: CGRect {
+        let top: CGFloat = 60, bottom = size.height - barY + 34
+        return CGRect(x: margin, y: top, width: min(370, size.width * 0.40), height: size.height - top - bottom)
+    }
+    /// What a page shows, on the right.
+    var figure: CGRect {
+        let x = column.maxX + margin * 0.8
+        return CGRect(x: x, y: 70, width: size.width - x - margin, height: barY - 34 - 70)
+    }
+
+    /// The wordmark on the first page.
+    var mark: CGRect {
+        let height = min(size.width * 0.70 / WelcomeWordmark.aspect, size.height * 0.36), width = height * WelcomeWordmark.aspect
+        return CGRect(x: (size.width - width) / 2, y: size.height * 0.40 - height / 2, width: width, height: height)
+    }
+    /// The X on the others, in line with the window's buttons.
+    static let corner = LetterPlace(middle: CGPoint(x: 108, y: 25), side: 29)
+
+    private var fit: CGFloat { min(figure.width / StageTerminal.size.width, figure.height / StageTerminal.size.height) }
+    var terminalScale: CGFloat {
+        if isLeaving { return max(size.width / StageTerminal.size.width, size.height / StageTerminal.size.height) }
+        return switch page {
+        case .welcome: fit * 0.8
+        case .look: min(fit, 1.25)
+        case .devices: min(fit * 0.42, 0.45)
+        case .agents: min(fit * 0.80, 0.9)
+        case .ready: 0.9
+        }
+    }
+    var terminal: CGPoint {
+        if isLeaving { return CGPoint(x: size.width / 2, y: size.height / 2) }
+        return switch page {
+        case .welcome: CGPoint(x: figure.midX, y: -StageTerminal.size.height * 0.7)
+        case .look, .devices: CGPoint(x: figure.midX, y: figure.midY)
+        case .agents: CGPoint(x: figure.midX, y: figure.maxY - 20 - StageTerminal.size.height * terminalScale / 2)
+        case .ready: CGPoint(x: size.width / 2, y: -StageTerminal.size.height * 0.7)
+        }
+    }
+    /// Over the terminal's upper edge.
+    var sphere: CGRect {
+        let side = max(figure.height - StageTerminal.size.height * terminalScale + 6, 130)
+        return CGRect(x: figure.minX, y: figure.minY - 38, width: figure.width, height: side)
+    }
+
+    var dots: CGPoint { page == .welcome ? CGPoint(x: size.width / 2, y: barY) : CGPoint(x: margin + 82, y: barY) }
+    var next: CGPoint {
+        switch page {
+        case .welcome: CGPoint(x: size.width / 2, y: mark.maxY + 122)
+        default: CGPoint(x: size.width - margin - 62, y: barY)
+        }
+    }
+}
+
+/// The terminal's text size, in a pill.
+private struct StageStepper: View {
+    @Binding var value: Double
+
+    var body: some View {
+        HStack(spacing: 2) {
+            step(-1, "minus")
+            Text("\(Int(value)) pt")
+                .font(.system(size: 14, weight: .medium)).monospacedDigit()
+                .contentTransition(.numericText(value: value))
+                .frame(width: 52)
+            step(1, "plus")
+        }
+        .padding(4)
+        .stageGlass()
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Text size")
+        .accessibilityValue("\(Int(value)) points")
+        .accessibilityAdjustableAction { change($0 == .increment ? 1 : -1) }
+    }
+
+    private func change(_ by: Double) {
+        withAnimation(StageMotion.quick) { value = min(max(value + by, FontCatalog.minSize), FontCatalog.maxSize) }
+    }
+
+    private func step(_ by: Double, _ symbol: String) -> some View {
+        Button { change(by) } label: {
+            Image(systemName: symbol).font(.system(size: 13, weight: .semibold)).frame(width: 36, height: 36).contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+/// Two fingers across the trackpad: one page a swipe.
+@MainActor
+final class SwipeWatch {
+    private var monitor: Any?
+    private var travelled: CGFloat = 0
+    private var isSpent = false
+
+    func start(_ go: @escaping (_ forward: Bool) -> Void) {
+        monitor = NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { [weak self] event in
+            guard let self, event.hasPreciseScrollingDeltas else { return event }
+            if event.phase == .began { travelled = 0; isSpent = false }
+            guard event.phase == .changed, !isSpent, abs(event.scrollingDeltaX) > abs(event.scrollingDeltaY) else { return event }
+            travelled += event.scrollingDeltaX
+            if abs(travelled) > 70 { isSpent = true; go(travelled < 0) }
+            return event
         }
     }
 
-    // MARK: Look
-
-    private var lookControls: some View {
-        VStack(alignment: .leading, spacing: Drop.sectionGap - 6) {
-            DropSection(label: "Tint", order: 0) {
-                VStack(alignment: .leading, spacing: 6) {
-                    DropChoice(selection: $flow.picks.lightGlass,
-                               options: [(false, "Dark"), (true, "Light")])
-                        .disabled(prefs.followSystemAppearance)
-                    if prefs.followSystemAppearance {
-                        Text("Follows macOS Light and Dark (Settings ▸ Theme).")
-                            .font(Drop.display(11.5, .regular))
-                            .foregroundStyle(Theme.textSecondary)
-                    }
-                }
-            }
-            DropSection(label: "Window", order: 1) {
-                VStack(alignment: .leading, spacing: 10) {
-                    DropChoice(selection: $flow.picks.glassMode,
-                               options: [(Preferences.GlassMode.glass, "Glass"), (.blur, "Blur"), (.solid, "Solid")])
-                    if flow.picks.glassMode == .glass { GlassCostNote() }
-                }
-            }
-            DropSection(label: "Panes", order: 2) {
-                DropWell(padding: 2) {
-                    WelcomeSwitchRow(title: "Solid panes",
-                                     detail: flow.picks.glassMode == .solid
-                                         ? "Already solid with a Solid window."
-                                         : "Panes stay opaque; the glass shows only around them.",
-                                     isOn: $flow.picks.opaquePanes,
-                                     enabled: flow.picks.glassMode != .solid)
-                    WelcomeSwitchRow(title: "Efficient rendering",
-                                     detail: "Redraws the terminal only when its output changes.",
-                                     isOn: $flow.picks.efficientRendering)
-                }
-            }
-        }
-        .animation(.spring(response: 0.32, dampingFraction: 0.8), value: flow.picks.glassMode)
-    }
-
-    // MARK: Layout
-
-    private var layoutControls: some View {
-        VStack(alignment: .leading, spacing: Drop.sectionGap - 6) {
-            DropSection(label: "Tabs", order: 0) {
-                DropChoice(selection: $flow.picks.tabOrientation,
-                           options: [(Preferences.TabOrientation.horizontal, "On top"), (.vertical, "In a sidebar")])
-            }
-        }
-    }
-
-    // MARK: Keys
-
-    private var keysControls: some View {
-        VStack(alignment: .leading, spacing: Drop.sectionGap - 6) {
-            DropSection(label: "Shortcuts", order: 0) {
-                DropWell(padding: 4) {
-                    keyRow(["⌘", "K"], "Command palette", "Every action, host and setting.",
-                           lit: demo.lit == .palette)
-                    keyRow(["⌘", "D"], "Split the pane", "⇧⌘D splits it downward instead.",
-                           lit: demo.lit == .split)
-                    keyRow(["⌥", "1–9"], "Jump to a pane", "By the number on its title bar.",
-                           lit: demo.lit == .jump)
-                }
-            }
-            if stageSize.width >= 940 && !reduceMotion {
-                DropButton(title: "Play again", symbol: "arrow.counterclockwise") { demoRun += 1 }
-                    .rollUp(delay: 0.24)
-            }
-        }
-    }
-
-    private func keyRow(_ keys: [String], _ title: String, _ detail: String,
-                        lit: Bool) -> some View {
-        let shape = RoundedRectangle(cornerRadius: 11, style: .continuous)
-        return HStack(spacing: 14) {
-            HStack(spacing: 4) {
-                ForEach(keys, id: \.self) { WelcomeKeycap(text: $0, lit: lit) }
-            }
-            .frame(width: 86, alignment: .leading)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(Drop.display(13, .semibold)).foregroundStyle(Theme.textPrimary)
-                Text(detail).font(Drop.display(11.5, .regular)).foregroundStyle(Theme.textSecondary)
-            }
-            Spacer(minLength: 0)
-        }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 9)
-        .background(shape.fill(Theme.selectionFill.opacity(lit ? 1 : 0)))
-        .overlay(shape.strokeBorder(Drop.sheen, lineWidth: 0.75).opacity(lit ? 0.55 : 0))
-        .animation(.spring(response: 0.3, dampingFraction: 0.75), value: lit)
-    }
-
-    private func playKeys() async {
-        guard flow.step == .keys else {
-            if demo != WelcomeDemo() {
-                withAnimation(WelcomeMotion.glide) { demo = WelcomeDemo() }
-            }
-            return
-        }
-        withAnimation(WelcomeMotion.glide) { demo = WelcomeDemo() }
-        if reduceMotion || stageSize.width < 940 { return }
-        guard await pause(900) else { return }
-        withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) {
-            demo.lit = .palette; demo.palette = true
-        }
-        guard await pause(380) else { return }
-        for character in "split" {
-            demo.query.append(character)
-            guard await pause(70) else { return }
-        }
-        guard await pause(700) else { return }
-        withAnimation(WelcomeMotion.glide) {
-            demo.palette = false
-            demo.query = ""
-            demo.split = true
-            demo.focusedPane = 1
-            demo.lit = .split
-        }
-        guard await pause(1400) else { return }
-        withAnimation(WelcomeMotion.glide) { demo.focusedPane = 0; demo.lit = .jump }
-        guard await pause(1400) else { return }
-        withAnimation(.easeOut(duration: 0.3)) { demo.lit = nil }
-    }
-
-    // MARK: Finish
-
-    private var finishControls: some View {
-        DropSection(label: "Motion", order: 0) {
-            DropWell(padding: 2) {
-                WelcomeSwitchRow(title: "Launch animation",
-                                 detail: "The wordmark intro each time Conterm X opens.",
-                                 isOn: $flow.picks.launchAnimation)
-            }
-        }
-    }
-
-    // MARK: - Footer
-
-    private var footer: some View {
-        HStack(spacing: 14) {
-            DropIconButton(symbol: "chevron.left", help: "Back (esc)") { flow.back() }
-                .opacity(flow.canGoBack ? 1 : 0)
-                .allowsHitTesting(flow.canGoBack)
-            ticks
-            Spacer(minLength: 8)
-            WelcomePrimaryButton(title: flow.isLast ? "Start" : "Continue",
-                                 symbol: flow.isLast ? "return" : "arrow.right",
-                                 pressTick: flow.pressTick) {
-                flow.primary()
-            }
-            .allowsHitTesting(flow.phase == .running)
-        }
-        .animation(.spring(response: 0.32, dampingFraction: 0.8), value: flow.step)
-    }
-
-    private var ticks: some View {
-        HStack(spacing: 5) {
-            ForEach(flow.charted, id: \.self) { step in
-                let i = flow.steps.firstIndex(of: step) ?? 0
-                let current = step == flow.step
-                let done = i < flow.index
-                Capsule()
-                    .fill(current ? Theme.textPrimary
-                                  : (done ? Theme.textPrimary.opacity(0.4) : Theme.strokeStrong))
-                    .frame(width: current ? 18 : 6, height: 3)
-                    .padding(.vertical, 10)
-                    .contentShape(Rectangle())
-                    .onTapGesture { flow.jump(to: step) }
-            }
-        }
-    }
-
-    // MARK: - Leaving
-
-    private func leave(_ phase: WelcomeFlow.Phase) {
-        switch phase {
-        case .running:
-            return
-        case .finishing where !reduceMotion && WelcomeLayout(size: stageSize).wide:
-            withAnimation(WelcomeMotion.grow) { growing = true }
-            Task { @MainActor in
-                guard await pause(520) else { return }
-                withAnimation(.easeOut(duration: 0.3)) { shown = false }
-                guard await pause(320) else { return }
-                flow.complete()
-            }
-        default:
-            withAnimation(.easeOut(duration: 0.26)) { shown = false }
-            Task { @MainActor in
-                guard await pause(280) else { return }
-                flow.complete()
-            }
-        }
-    }
-
-    private func pause(_ milliseconds: Int) async -> Bool {
-        (try? await Task.sleep(for: .milliseconds(milliseconds))) != nil
+    func stop() {
+        if let monitor { NSEvent.removeMonitor(monitor) }
+        monitor = nil
     }
 }

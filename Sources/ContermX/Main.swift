@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import CxCore
 import GhosttyKit
 import SwiftUI
@@ -32,6 +33,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
     private var titleBarClickMonitor: Any?
     private var scrollMonitor: Any?
     private var mouseMovedMonitor: Any?
+    private var sheetFollower: AnyCancellable?
     private var occlusionObservers: [NSObjectProtocol] = []
     /// Accumulated trackpad scroll travel (points) since the last
     /// palette focus step. A gentle two-finger scroll reports
@@ -89,14 +91,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         } else if !InstanceState.ownsSession {
             clog("conterm: another instance owns the session — starting clean")
         }
-        // Single-source migration: if the user finished setup before
-        // Conterm X switched to reading ONLY ~/.config/conterm-x/config
-        // and they relied on the old auto-loaded Ghostty config, add
-        // a `config-file = ...ghostty/config` include so they don't
-        // silently lose those settings under the new model.
-        if prefs?.hasCompletedSetup == true {
-            SetupAssistant.migrateToSingleSource()
-        }
         ghostty = Ghostty.App()
         // Register the sleep/wake gate early so its NSWorkspace observers
         // are live before the first sleep — it pauses every renderer
@@ -124,6 +118,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         if !Self.inBackground { MenuBarItem.shared.follow(prefs) }
 
         QuickTerminal.shared.follow(self)
+
+        // The terminal's opacity is part of its config, and follows these.
+        TerminalSheet.shared.refresh()
+        sheetFollower = Publishers.MergeMany(
+            prefs.$opaquePanes.dropFirst().map { _ in () }.eraseToAnyPublisher(),
+            prefs.$glassMode.dropFirst().map { _ in () }.eraseToAnyPublisher(),
+            prefs.$lightGlass.dropFirst().map { _ in () }.eraseToAnyPublisher(),
+            NSWorkspace.shared.notificationCenter
+                .publisher(for: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification).map { _ in () }.eraseToAnyPublisher())
+            .debounce(for: .milliseconds(50), scheduler: RunLoop.main)
+            .sink { [weak self] in self?.reloadConfigAndReapplyBlur() }
 
         // Leftovers from the last run: agent records of sessions that ended
         // with it, and restore files no shell took.
@@ -165,6 +170,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         //   settings[:page]  about  briefing  agents  activity
         //   history  review  sessions  palette[:<mode>]  search  notifications
         //   rename-tab  rename-session  edit-group  alert  dismiss
+        //   welcome, and on it a choice: welcome:light  match  ghostty  solid  15
+        //   agents, or connecting and connected for that page's scene
         //   pill  copied  pasted, of the active pane
         //   type:<text>  layout:<tabs>  light  dark  at:<seconds>
         //   tabs[:<n>, picking one], menu-bar[:open], also in the background
@@ -328,6 +335,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
             }
         case "layouts":   state.layoutsOpen.toggle()
         case "layout":    arg.flatMap(Preferences.TabOrientation.init).map { prefs.tabOrientation = $0 }
+        case "welcome":
+            guard let flow = state.welcomeFlow else { return state.setupWizardVisible = true }
+            let looks: [String: WelcomeFlow.Look] = ["dark": .dark, "light": .light, "match": .matchMac,
+                                                     "ghostty": .use(.ghostty), "conterm": .use(.conterm)]
+            if let look = arg.flatMap({ looks[$0] }) { flow.choices.look = look }
+            if let size = arg.flatMap(Double.init) { flow.choices.fontSize = size }
+            if arg == "agents" { flow.choices.agents.toggle() }
+            if arg == "solid" { flow.choices.isBlurred.toggle() }
+            if let p = arg.flatMap(WelcomeFlow.Pretence.init) { flow.pretence = p }
         case "light", "dark": prefs.lightGlass = name == "light"
         case "quit":      NSApp.terminate(nil)
         default: break
@@ -714,6 +730,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
     @objc func openInCursor(_ sender: Any?)  { state.openCurrentDir(in: .cursor) }
     @objc func openInVSCode(_ sender: Any?)  { state.openCurrentDir(in: .vscode) }
     @objc func showShortcuts(_ sender: Any?) { SettingsModel.shared.show(.shortcuts) }
+    @objc func showWelcome(_ sender: Any?) { state?.setupWizardVisible = true }
     @objc func openProjectPage(_ sender: Any?)  { open("https://github.com/mahdiarfrm/conterm-x") }
     @objc func openIssues(_ sender: Any?)       { open("https://github.com/mahdiarfrm/conterm-x/issues") }
     private func open(_ url: String) {
@@ -815,14 +832,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
             }
 
             // The welcome owns the keyboard while it's up: Return moves on,
-            // Esc and ⌘[ go back, ⌘Q still quits, and nothing else reaches
-            // the terminal or opens a panel behind the stage.
-            if let flow = self.state.welcomeFlow {
+            // Esc and ⌘[ go back, the arrows do both, ⌘Q still quits, Tab and
+            // Space work its controls, and nothing reaches the terminal behind it.
+            // A question it asks is a sheet with keys of its own.
+            if let flow = self.state.welcomeFlow, NSApp.keyWindow == nil || NSApp.keyWindow === self.state.ownWindow {
                 let mods = event.modifierFlags.intersection([.command, .option, .control, .shift])
                 switch (event.keyCode, mods) {
-                case (36, []), (76, []):  flow.primary()
+                // Not a held Return, which would run through every page.
+                case (36, []), (76, []):  if !event.isARepeat { flow.next() }
                 case (53, []), (33, [.command]): flow.back()
+                case (123, _):            flow.back()
+                case (124, _):            if !flow.isLast { flow.next() }
                 case (12, [.command]):    return event   // ⌘Q
+                case (48, []), (48, [.shift]), (49, []):
+                    if !(NSApp.keyWindow?.firstResponder is Ghostty.SurfaceView) { return event }
                 default:                  break
                 }
                 return nil

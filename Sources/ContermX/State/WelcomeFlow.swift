@@ -1,227 +1,205 @@
 import AppKit
+import CxCore
 import SwiftUI
 
-/// One run of the welcome: its steps, where the run is, and every pick.
-/// Picks are held until Finish and written in one pass, so Back, Skip and
-/// quitting mid-run leave the app as it was. Owned by the window's
-/// AppState while the welcome is up.
+/// One run of the welcome: where it is and what has been chosen. Choices are
+/// written at the end, by Start or by Skip, and only those that were changed,
+/// so going through it again and touching nothing changes nothing.
 @MainActor
 final class WelcomeFlow: ObservableObject {
-    enum Step: Int, CaseIterable {
-        case hero, config, look, layout, keys, finish
-    }
+    enum Page: Int, CaseIterable { case welcome, look, devices, agents, ready }
 
-    enum ConfigChoice: String, CaseIterable {
-        /// Leave the Conterm X config as it is.
+    enum Look: Hashable {
+        case dark, light, matchMac
+        /// Colours chosen elsewhere before this run.
         case keep
-        /// Include the Ghostty config from the Conterm X config.
-        case link
-        /// Copy the Ghostty config into the Conterm X config.
-        case copy
-        /// A commented template; the Ghostty config isn't read.
-        case fresh
+        case use(Source)
     }
 
-    /// What the machine already has, read once when the run starts.
-    struct Found: Equatable {
-        var ghosttyConfig: String?
-        var ghostty = SetupAssistant.GhosttySummary()
-        /// The Conterm X config has uncommented lines of its own.
-        var customConterm = false
-        /// The Conterm X config already includes the Ghostty config.
-        var linked = false
+    /// An app whose settings can be taken over.
+    enum Source: String, Hashable { case ghostty = "Ghostty", conterm = "Conterm" }
+
+    struct Choices: Equatable {
+        var look = Look.dark
+        /// The desktop blurred behind the terminal, or a solid ground.
+        var isBlurred = true
+        var fontSize = 13.0
+        var agents = false
     }
 
-    struct Picks: Equatable {
-        var config: ConfigChoice = .fresh
-        var lightGlass = false
-        var glassMode: Preferences.GlassMode = .glass
-        var opaquePanes = false
-        var efficientRendering = true
-        var tabOrientation: Preferences.TabOrientation = .horizontal
-        var launchAnimation = true
+    /// As things are; `choices` is written where it differs.
+    let start: Choices
+    let sources: [Source]
+    /// The window's tint as it is, which `start.look` keeps.
+    private let startsLight: Bool
+
+    @Published var choices: Choices {
+        didSet { if choices.look != oldValue.look { onLook?(isLight) } }
     }
+    @Published private(set) var page = Page.welcome
+    @Published private(set) var isForward = true
+    /// Shown on the devices page in place of Tailscale's own state, set only by
+    /// the inspection steps.
+    enum Pretence: String { case connecting, connected }
+    @Published var pretence: Pretence?
+    /// Everything is saved, and the stage plays its way out.
+    @Published private(set) var isLeaving = false
 
-    enum Phase: Equatable {
-        case running
-        /// Picks are written; the stage plays its hand-over.
-        case finishing
-        /// Skipped or closed; nothing was written but completion.
-        case leaving
-    }
-
-    let found: Found
-    let configOptions: [ConfigChoice]
-    let steps: [Step]
-    /// Opened from Settings after setup was completed once.
-    let isRerun: Bool
-
-    @Published var picks: Picks
-    @Published private(set) var step: Step = .hero
-    /// +1 while moving forward, -1 moving back; the stage slides with it.
-    @Published private(set) var direction = 1
-    @Published private(set) var phase: Phase = .running
-    /// Set by the stage once the hero's button has arrived. Return is
-    /// ignored before then, so a held key can't skip the introduction.
-    @Published var heroSettled = false
-    /// Counts presses of the button, by click or Return, so the stage
-    /// can answer a key press the way it answers a click.
-    @Published private(set) var pressTick = 0
-
-    /// Called once the stage has played its exit; the owner unmounts it.
+    var onLook: ((Bool) -> Void)?
     var onDone: (() -> Void)?
     private weak var prefs: Preferences?
 
-    init(picks: Picks, found: Found, isRerun: Bool, prefs: Preferences? = nil) {
-        self.picks = picks
-        self.found = found
-        self.isRerun = isRerun
+    init(start: Choices, sources: [Source] = [], startsLight: Bool = false, prefs: Preferences? = nil) {
+        self.start = start
+        self.sources = sources
+        self.startsLight = startsLight
         self.prefs = prefs
-        let options = Self.configOptions(for: found)
-        configOptions = options
-        // A step with a single answer asks nothing, so it isn't shown.
-        steps = Step.allCases.filter { $0 != .config || options.count > 1 }
-        if let start = Self.requestedStartStep(), steps.contains(start), start != .hero {
-            step = start
-            heroSettled = true
-        }
+        choices = start
+        // CONTERM_WELCOME_PAGE=<page> opens there, to inspect one page.
+        let asked = ProcessInfo.processInfo.environment["CONTERM_WELCOME_PAGE"]
+        page = Page.allCases.first { "\($0)" == asked } ?? .welcome
     }
 
     convenience init(prefs: Preferences) {
-        let found = Self.survey()
-        var picks = Picks()
-        picks.config = Self.defaultConfig(for: found)
-        picks.lightGlass = prefs.lightGlass
-        picks.glassMode = prefs.glassMode
-        picks.opaquePanes = prefs.opaquePanes
-        picks.efficientRendering = prefs.lowPowerRendering
-        picks.tabOrientation = prefs.tabOrientation
-        picks.launchAnimation = prefs.launchAnimationEnabled
-        self.init(picks: picks, found: found, isRerun: prefs.hasCompletedSetup,
-                  prefs: prefs)
+        let size = UserConfigStore.read(key: "font-size").flatMap(Double.init) ?? 13
+        self.init(start: Choices(look: Self.look(theme: ThemeCatalog.themeInEffect(), follows: prefs.followSystemAppearance,
+                                                 light: prefs.lightThemeID, dark: prefs.darkThemeID),
+                                 isBlurred: !prefs.opaquePanes && prefs.glassMode != .solid,
+                                 fontSize: size, agents: CxSkill.isInstalled(home: InstanceState.userHome)),
+                  sources: Self.sources(), startsLight: prefs.lightGlass, prefs: prefs)
     }
 
-    // MARK: - Navigation
+    // MARK: - Moving
 
-    var index: Int { steps.firstIndex(of: step) ?? 0 }
-    var isLast: Bool { step == steps.last }
-    /// Steps with a progress dash: every step but the hero.
-    var charted: [Step] { steps.filter { $0 != .hero } }
-    /// The first step after the hero has nothing behind it to return to.
-    var canGoBack: Bool { phase == .running && index > 1 }
+    var isLast: Bool { page == Page.allCases.last }
+    var canGoBack: Bool { page != .welcome }
 
-    /// The button, or Return: on to the next step, or Finish on the last.
-    func primary() {
-        guard phase == .running else { return }
-        if step == .hero && !heroSettled { return }
-        pressTick &+= 1
-        if isLast { finish() } else { move(to: steps[index + 1]) }
+    func next() {
+        guard !isLeaving else { return }
+        guard let after = Page(rawValue: page.rawValue + 1) else { return end() }
+        isForward = true
+        page = after
     }
 
     func back() {
-        guard canGoBack else { return }
-        move(to: steps[index - 1])
+        guard !isLeaving, let before = Page(rawValue: page.rawValue - 1) else { return }
+        isForward = false
+        page = before
     }
 
-    /// Back to a step already passed. Forward moves go through `primary`,
-    /// so no step is passed unseen.
-    func jump(to target: Step) {
-        guard phase == .running, target != .hero,
-              let i = steps.firstIndex(of: target), i < index else { return }
-        move(to: target)
+    /// Start and Skip both keep what was chosen: the look is on screen by
+    /// then, so dropping it would be the surprise.
+    func end() {
+        guard !isLeaving else { return }
+        if let prefs { save(to: prefs) }
+        isLeaving = true
     }
 
-    private func move(to target: Step) {
-        direction = (steps.firstIndex(of: target) ?? 0) >= index ? 1 : -1
-        withAnimation(WelcomeMotion.glide) { step = target }
-    }
-
-    // MARK: - Ending
-
-    /// Writes every pick, then hands the exit to the stage.
-    func finish() {
-        guard phase == .running else { return }
-        if let prefs { Self.apply(picks, isRerun: isRerun, to: prefs) }
-        phase = .finishing
-    }
-
-    /// Leaves without writing a pick. A first run is still marked done, so
-    /// the welcome doesn't come back at every launch.
-    func skip() {
-        guard phase == .running else { return }
-        prefs?.hasLaunched = true
-        prefs?.hasCompletedSetup = true
-        phase = .leaving
-    }
-
-    /// The stage has finished its exit.
+    /// The stage is gone.
     func complete() {
-        let done = onDone
+        onDone?()
         onDone = nil
-        done?()
     }
 
-    // MARK: - Rules
+    // MARK: - Look
 
-    static func survey() -> Found {
-        var found = Found()
-        if SetupAssistant.ghosttyConfigExists() {
-            let path = SetupAssistant.ghosttyConfigPath
-            found.ghosttyConfig = path
-            found.ghostty = SetupAssistant.ghosttySummary(at: path)
+    static func look(theme: String?, follows: Bool, light: String?, dark: String?) -> Look {
+        if follows { return light == ThemeCatalog.lightDefault && dark == ThemeCatalog.darkDefault ? .matchMac : .keep }
+        return switch theme {
+        case ThemeCatalog.darkDefault: .dark
+        case ThemeCatalog.lightDefault: .light
+        default: .keep
         }
-        found.customConterm = SetupAssistant.hasCustomContermConfig()
-        found.linked = SetupAssistant.isLinkedToGhostty()
+    }
+
+    /// Whether the window is light with the look chosen.
+    var isLight: Bool {
+        if choices.look == start.look { return startsLight }
+        switch choices.look {
+        case .dark: return false
+        case .light: return true
+        case .matchMac: return !ThemeCatalog.systemIsDark
+        case .keep: return startsLight
+        case .use: return colors.isLight
+        }
+    }
+
+    /// What the sample is drawn in.
+    var colors: TerminalColors {
+        func own(_ id: String) -> TerminalColors { TerminalColors(lines: ThemeCatalog.colorLines(forThemeID: id)) }
+        switch choices.look {
+        case .dark: return own(ThemeCatalog.darkDefault)
+        case .light: return own(ThemeCatalog.lightDefault)
+        case .matchMac: return own(ThemeCatalog.systemIsDark ? ThemeCatalog.darkDefault : ThemeCatalog.lightDefault)
+        case .keep: return .inConfig(UserConfigStore.path, light: !ThemeCatalog.systemIsDark)
+        case .use(let source):
+            return .inConfig(Self.path(of: source), light: !ThemeCatalog.systemIsDark, includesFirst: source == .conterm)
+        }
+    }
+
+    // MARK: - Other apps' settings
+
+    static func path(of source: Source) -> String {
+        source == .ghostty ? SetupAssistant.ghosttyConfigPath : SetupAssistant.contermOriginalPath
+    }
+
+    /// Conterm's settings are copied, so they are offered only while there are
+    /// none here to replace. Ghostty's are included, above any that are here.
+    static func sources() -> [Source] {
+        var found: [Source] = []
+        if SetupAssistant.hasSettings(at: path(of: .ghostty)), !SetupAssistant.isLinkedToGhostty() { found.append(.ghostty) }
+        if SetupAssistant.hasSettings(at: path(of: .conterm)), !SetupAssistant.hasSettings(at: UserConfigStore.path) {
+            found.append(.conterm)
+        }
         return found
     }
 
-    /// The config answers that fit what's on disk. A Conterm X config with
-    /// lines of its own is never replaced, so Copy and Start fresh aren't
-    /// offered over one; linking only adds an include above it.
-    static func configOptions(for found: Found) -> [ConfigChoice] {
-        let ghostty = found.ghosttyConfig != nil
-        var options: [ConfigChoice] = []
-        if found.customConterm || found.linked { options.append(.keep) }
-        if ghostty && !found.linked { options.append(.link) }
-        if ghostty && !found.customConterm { options.append(.copy) }
-        if !found.customConterm { options.append(.fresh) }
-        return options
-    }
+    // MARK: - Saving
 
-    static func defaultConfig(for found: Found) -> ConfigChoice {
-        if found.customConterm || found.linked { return .keep }
-        return found.ghosttyConfig != nil ? .link : .fresh
-    }
-
-    static func apply(_ p: Picks, isRerun: Bool, to prefs: Preferences) {
-        prefs.lightGlass = p.lightGlass
-        prefs.glassMode = p.glassMode
-        prefs.opaquePanes = p.opaquePanes
-        prefs.lowPowerRendering = p.efficientRendering
-        prefs.tabOrientation = p.tabOrientation
-        prefs.launchAnimationEnabled = p.launchAnimation
-        // A first run leaves safe mode; a later run leaves it alone unless
-        // it rewrites the config.
-        if !isRerun || p.config != .keep { prefs.useDefaultConfig = false }
+    private func save(to prefs: Preferences) {
         prefs.hasLaunched = true
         prefs.hasCompletedSetup = true
-
-        guard p.config != .keep else { return }
-        switch p.config {
-        case .keep:  break
-        case .link:  SetupAssistant.linkGhosttyConfig()
-        case .copy:  SetupAssistant.importGhosttyConfig(resetBlur: true)
-        case .fresh: SetupAssistant.writeFreshConfig()
+        if choices.agents != start.agents {
+            if choices.agents {
+                do { try CxSkill.install(home: InstanceState.userHome) } catch { clog("conterm: \(error)") }
+            } else {
+                CxSkill.remove(home: InstanceState.userHome)
+            }
         }
-        (NSApp.delegate as? AppDelegate)?.reloadConfigAndReapplyBlur()
-        prefs.refreshPaneBlurFromConfig()
+        if choices.isBlurred != start.isBlurred {
+            prefs.opaquePanes = !choices.isBlurred
+            if choices.isBlurred, prefs.glassMode == .solid { prefs.glassMode = .blur }
+        }
+        guard let app = NSApp?.delegate as? AppDelegate else { return }
+        if choices.look != start.look { save(choices.look, to: prefs, app.themes) }
+        if choices.fontSize != start.fontSize, !takesOver { app.fonts.apply(size: choices.fontSize) }
+        app.fonts.reload()
     }
 
-    /// `CONTERM_WELCOME_STEP=<step>` opens a run straight on that step, for
-    /// working on one step without clicking through the others.
-    private static func requestedStartStep() -> Step? {
-        guard let raw = ProcessInfo.processInfo.environment["CONTERM_WELCOME_STEP"]
-        else { return nil }
-        return Step.allCases.first { "\($0)" == raw.lowercased() }
+    /// Everything comes from another app's config, the font size too.
+    var takesOver: Bool { if case .use = choices.look { true } else { false } }
+
+    private func save(_ look: Look, to prefs: Preferences, _ themes: ThemeCatalog) {
+        let light = isLight
+        if look != .matchMac { prefs.followSystemAppearance = false }
+        prefs.themeFromConfig = false
+        switch look {
+        case .dark, .light:
+            themes.apply(id: look == .dark ? ThemeCatalog.darkDefault : ThemeCatalog.lightDefault)
+        case .matchMac:
+            prefs.lightThemeID = ThemeCatalog.lightDefault
+            prefs.darkThemeID = ThemeCatalog.darkDefault
+            // Its observers write the theme for how macOS is now.
+            prefs.followSystemAppearance = true
+        case .use(let source):
+            if source == .ghostty { SetupAssistant.linkGhosttyConfig() } else { SetupAssistant.copyContermConfig() }
+            // Colours picked here earlier would go over the ones just chosen.
+            if source == .ghostty { UserConfigStore.removeManagedThemeBlock() }
+            themes.reloadCurrent()
+            (NSApp.delegate as? AppDelegate)?.reloadConfigAndReapplyBlur()
+            prefs.refreshPaneBlurFromConfig()
+        case .keep: break
+        }
+        if look != .matchMac { prefs.lightGlass = light }
     }
 }

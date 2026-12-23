@@ -7,6 +7,9 @@ import SwiftUI
 struct WelcomeWordmark: View {
     let style: AnyShapeStyle
     let height: CGFloat
+    var isSharp = true
+    /// Of the X, while dots stand in for it.
+    var letterOpacity = 1.0
 
     static let image = load("text-logo", template: true)
 
@@ -15,6 +18,28 @@ struct WelcomeWordmark: View {
               let image = NSImage(contentsOf: url) else { return NSImage(size: .zero) }
         image.isTemplate = template
         return image
+    }
+
+    private static var fitted: [String: NSImage] = [:]
+
+    /// The artwork at twice `height`, scaled once and well: scaled at draw
+    /// time to a small size, its edges alias.
+    fileprivate static func fit(_ image: NSImage, _ height: CGFloat?) -> NSImage {
+        guard let height, height < 120, image.size.height > 0 else { return image }
+        let key = "\(ObjectIdentifier(image).hashValue) \(height)"
+        if let done = fitted[key] { return done }
+        let size = CGSize(width: height * image.size.width / image.size.height, height: height)
+        guard let source = image.cgImage(forProposedRect: nil, context: nil, hints: nil),
+              let c = CGContext(data: nil, width: Int(size.width * 2), height: Int(size.height * 2), bitsPerComponent: 8, bytesPerRow: 0,
+                                space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
+        else { return image }
+        c.interpolationQuality = .high
+        c.draw(source, in: CGRect(x: 0, y: 0, width: c.width, height: c.height))
+        guard let small = c.makeImage() else { return image }
+        let result = NSImage(cgImage: small, size: size)
+        result.isTemplate = image.isTemplate
+        fitted[key] = result
+        return result
     }
 
     /// Width over height of the artwork.
@@ -27,8 +52,9 @@ struct WelcomeWordmark: View {
 
     var body: some View {
         ZStack {
-            GlassLetter()
-            Image(nsImage: Self.image)
+            GlassLetter(isSharp: isSharp, height: height)
+                .opacity(letterOpacity)
+            Image(nsImage: Self.fit(Self.image, height))
                 .resizable()
                 .interpolation(.high)
                 .renderingMode(.template)
@@ -42,15 +68,21 @@ struct WelcomeWordmark: View {
 
 /// The X. Graphite, except that now and then its thin stroke is drawn in
 /// violet glass, from foot to head behind the heavy one, and goes again.
-private struct GlassLetter: View {
+struct GlassLetter: View {
+    /// Out of its blur. The violet waits for it, or nobody would see it come.
+    let isSharp: Bool
+    /// Keeps the violet once it is drawn in, instead of returning to graphite.
+    var staysLit = false
+    /// Its canvas's height, where that is fixed and small.
+    var height: CGFloat?
     @Environment(\.colorScheme) private var scheme
     @Environment(\.accessibilityReduceMotion) private var still
     /// 0 is graphite, 1 the violet drawn in, 2 graphite again.
     @State private var flow: CGFloat = 0
 
-    private static let onDark = WelcomeWordmark.load("text-logo-x", template: false)
-    private static let onLight = WelcomeWordmark.load("text-logo-x-ink", template: false)
-    private static let lit = WelcomeWordmark.load("text-logo-x-lit", template: false)
+    static let onDark = WelcomeWordmark.load("text-logo-x", template: false)
+    static let onLight = WelcomeWordmark.load("text-logo-x-ink", template: false)
+    static let lit = WelcomeWordmark.load("text-logo-x-lit", template: false)
 
     var body: some View {
         ZStack {
@@ -59,15 +91,17 @@ private struct GlassLetter: View {
                 .modifier(Flow(at: flow))
         }
         // Rare enough to be a surprise.
-        .task(id: still) {
-            flow = 0
-            guard !still else { return }
-            // The first is quick: the splash is over in about two seconds.
-            var wait = 0.2, draw = 0.65
+        .task(id: isSharp && !still) {
+            guard !(staysLit && flow == 1) else { return }
+            flow = staysLit && isSharp && still ? 1 : 0
+            guard isSharp, !still else { return }
+            // The first is quick: the splash is over in under three seconds.
+            var wait = 0.0, draw = LaunchIntro.violet
             while true {
                 do {
                     try await Task.sleep(for: .seconds(wait))
                     withAnimation(.easeInOut(duration: draw)) { flow = 1 }
+                    if staysLit { return }
                     try await Task.sleep(for: .seconds(draw + 1.6))
                     withAnimation(.easeInOut(duration: 1.9)) { flow = 2 }
                     try await Task.sleep(for: .seconds(2))
@@ -80,7 +114,7 @@ private struct GlassLetter: View {
     }
 
     private func picture(_ image: NSImage) -> some View {
-        Image(nsImage: image).resizable().interpolation(.high)
+        Image(nsImage: WelcomeWordmark.fit(image, height)).resizable().interpolation(.high)
     }
 
     /// Draws the violet in behind a slanting front, then takes it away behind
@@ -138,5 +172,33 @@ struct WelcomeTagline: View {
             .tracking(3)
             .foregroundStyle(WelcomeColor.tagline(light))
             .fixedSize()
+    }
+}
+
+/// Brand colours the chrome palette doesn't carry.
+enum WelcomeColor {
+    /// The wordmark: warm cream (#F2EBDB), never a cold white, or
+    /// ink on a light page.
+    static func wordmark(_ light: Bool) -> AnyShapeStyle {
+        light ? AnyShapeStyle(Color(red: 0.08, green: 0.09, blue: 0.12))
+              : AnyShapeStyle(Color(red: 0.95, green: 0.92, blue: 0.86))
+    }
+
+    static func tagline(_ light: Bool) -> Color {
+        light ? Color(red: 0.08, green: 0.09, blue: 0.12).opacity(0.5)
+              : Color(red: 0.95, green: 0.91, blue: 0.82).opacity(0.55)
+    }
+}
+
+/// The page under the splash: one sheet of glass over the window, thick
+/// enough that the terminal under it is only light.
+struct WelcomeGlass: View {
+    let light: Bool
+
+    var body: some View {
+        Color.clear
+            .glassBubble(.tinted(light ? .white : .black), in: Rectangle())
+            .background(.regularMaterial)
+            .allowsHitTesting(false)
     }
 }

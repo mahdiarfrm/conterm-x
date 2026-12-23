@@ -1,3 +1,4 @@
+import CxCore
 import Foundation
 import SwiftUI
 
@@ -49,6 +50,9 @@ final class Pane: ObservableObject, Identifiable {
     /// Showing that as the session's location says `~/Documents` about a shell
     /// sitting in the remote user's home.
     @Published var cwdIsRemote = false
+
+    /// How it stands with the machine its shell is on, if that is another.
+    @Published var link: Cx.Link?
 
     /// Live scp state for a file dropped on this (SSH) pane, rendered
     /// as a pane badge. Set by AppState.uploadDroppedFiles; cleared

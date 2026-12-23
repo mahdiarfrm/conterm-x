@@ -6,7 +6,7 @@ struct TabsPage: View {
     var body: some View {
         Form {
             Section {
-                Picker(selection: $prefs.tabOrientation) {
+                SettingPicker(selection: $prefs.tabOrientation) {
                     ForEach(Preferences.TabOrientation.allCases) { Text($0.label).tag($0) }
                 } label: {
                     SettingLabel(.tabLayout)

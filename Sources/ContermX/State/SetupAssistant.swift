@@ -1,8 +1,7 @@
 import Foundation
 
-/// First-run setup. Detects whether the user has a Ghostty / Conterm X
-/// config, copies/normalises config files, and reports what it did so
-/// the wizard can show an honest disclaimer.
+/// The config files of this app and of those it can take over from, and the
+/// ways to bring one in.
 @MainActor
 enum SetupAssistant {
     private static var home: String { InstanceState.userHome }
@@ -37,18 +36,17 @@ enum SetupAssistant {
         })
     }
 
-    /// True only when the Conterm X config has real (uncommented) settings
-    /// — the auto-seeded template is all comments, so it doesn't count
-    /// as "the user already has a config".
-    static func hasCustomContermConfig() -> Bool {
-        guard let content = try? String(contentsOfFile: contermConfigPath,
-                                        encoding: .utf8) else { return false }
-        for raw in content.split(separator: "\n") {
-            let line = raw.trimmingCharacters(in: .whitespaces)
-            if line.isEmpty || line.hasPrefix("#") { continue }
-            return true
+    /// Conterm's own config, if this Mac has one with settings in it.
+    static var contermOriginalPath: String { "\(home)/.config/conterm/config" }
+
+    /// Whether a config has real (uncommented) settings. The seeded
+    /// template is all comments, so it doesn't count.
+    static func hasSettings(at path: String) -> Bool {
+        guard let content = try? String(contentsOfFile: path, encoding: .utf8) else { return false }
+        return content.split(whereSeparator: \.isNewline).contains {
+            let line = $0.trimmingCharacters(in: .whitespaces)
+            return !line.isEmpty && !line.hasPrefix("#")
         }
-        return false
     }
 
     /// Copy the current conterm config to a timestamped `.backup.*`
@@ -66,46 +64,18 @@ enum SetupAssistant {
         return backup
     }
 
-    /// Copy the user's Ghostty config into the Conterm X config. When
-    /// `resetBlur` is true, force `background-blur = 0` (Conterm X drives
-    /// blur from its own Desktop blur slider, so we start it at 0 to
-    /// avoid doubling up). Returns whether the blur line was changed or
-    /// added, for the disclaimer.
-    @discardableResult
-    static func importGhosttyConfig(resetBlur: Bool) -> (copied: Bool, blurAdjusted: Bool) {
-        guard var content = try? String(contentsOfFile: ghosttyConfigPath,
-                                        encoding: .utf8) else {
-            return (false, false)
-        }
+    /// Takes over Conterm's config as it is. A copy, not an include: Conterm
+    /// reads the files it includes before its own lines, which only the main
+    /// config gets here.
+    static func copyContermConfig() {
+        guard let content = try? String(contentsOfFile: contermOriginalPath, encoding: .utf8) else { return }
         backupContermConfig()
-        var blurAdjusted = false
-        if resetBlur {
-            var lines = content.components(separatedBy: "\n")
-            // Strip ALL existing uncommented background-blur lines so we
-            // never leave a duplicate (libghostty uses the last one).
-            let before = lines.count
-            lines.removeAll { line in
-                let t = line.trimmingCharacters(in: .whitespaces)
-                return !t.hasPrefix("#")
-                    && t.lowercased().hasPrefix("background-blur")
-                    && t.contains("=")
-            }
-            blurAdjusted = lines.count != before
-            lines.append("")
-            lines.append("# Set by Conterm X setup — Conterm X manages window blur")
-            lines.append("# via its Desktop blur slider, so this starts at 0.")
-            lines.append("background-blur = 0")
-            content = lines.joined(separator: "\n")
-        }
-        try? FileManager.default.createDirectory(atPath: contermDir,
-                                                 withIntermediateDirectories: true)
-        try? content.write(toFile: contermConfigPath,
-                           atomically: true, encoding: .utf8)
-        return (true, blurAdjusted)
+        try? FileManager.default.createDirectory(atPath: contermDir, withIntermediateDirectories: true)
+        try? content.write(toFile: contermConfigPath, atomically: true, encoding: .utf8)
     }
 
     /// Write a clean Conterm X config seeded with the standard `config-file`
-    /// reference removed — used by the wizard's "Start fresh".
+    /// reference removed, for Settings' "Reset to defaults".
     static func writeFreshConfig() {
         backupContermConfig()
         let seed = """
@@ -192,65 +162,5 @@ enum SetupAssistant {
             }
         }
         return false
-    }
-
-    /// One-time migration: if the user already had things working via
-    /// the old "Conterm X auto-loads Ghostty config" behaviour, and they
-    /// don't yet have an include line, prepend one so the switch to
-    /// single-source loading doesn't lose their Ghostty settings.
-    static func migrateToSingleSource() {
-        guard ghosttyConfigExists(), !isLinkedToGhostty() else { return }
-        let header = """
-        # Auto-added by Conterm X migration: keeps your Ghostty config
-        # active under the new single-file model. Delete this line if
-        # you don't want to inherit Ghostty's settings.
-        config-file = \(ghosttyConfigPath)
-
-
-        """
-        let current = (try? String(contentsOfFile: contermConfigPath,
-                                   encoding: .utf8)) ?? ""
-        try? FileManager.default.createDirectory(atPath: contermDir,
-                                                 withIntermediateDirectories: true)
-        try? (header + current).write(toFile: contermConfigPath,
-                                       atomically: true, encoding: .utf8)
-    }
-}
-
-extension SetupAssistant {
-    /// The theme and font a Ghostty config sets, read from its own lines
-    /// (not from files it includes). The last occurrence wins, as it does
-    /// for libghostty. Each is nil when the config doesn't set it.
-    struct GhosttySummary: Equatable {
-        var theme: String?
-        var fontFamily: String?
-        var fontSize: String?
-    }
-
-    static func ghosttySummary(at path: String) -> GhosttySummary {
-        guard let content = try? String(contentsOfFile: path, encoding: .utf8)
-        else { return GhosttySummary() }
-        return ghosttySummary(parsing: content)
-    }
-
-    static func ghosttySummary(parsing content: String) -> GhosttySummary {
-        var summary = GhosttySummary()
-        for raw in content.split(separator: "\n") {
-            let line = raw.trimmingCharacters(in: .whitespaces)
-            guard !line.hasPrefix("#"), let eq = line.firstIndex(of: "=") else { continue }
-            let key = line[..<eq].trimmingCharacters(in: .whitespaces).lowercased()
-            var value = line[line.index(after: eq)...].trimmingCharacters(in: .whitespaces)
-            if value.count >= 2, value.hasPrefix("\""), value.hasSuffix("\"") {
-                value = String(value.dropFirst().dropLast())
-            }
-            guard !value.isEmpty else { continue }
-            switch key {
-            case "theme":       summary.theme = value
-            case "font-family": summary.fontFamily = value
-            case "font-size":   summary.fontSize = value
-            default:            break
-            }
-        }
-        return summary
     }
 }

@@ -25,7 +25,7 @@ enum Theme {
     /// on the window glass sheet — opaque so the glass shows only in the
     /// top bar + gaps, and so the streaming region never blends against the
     /// desktop. Near-black to frame the terminal cells at the rounded edge.
-    static let paneTile      = Color(red: 0.05, green: 0.055, blue: 0.075)
+    static let paneTile      = Color(white: 0.04)
 
     /// Backdrop tint endpoints, shared by the glass-material tints and
     /// the window backdrops so the light/dark washes agree across the

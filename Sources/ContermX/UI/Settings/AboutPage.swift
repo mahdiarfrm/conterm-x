@@ -1,13 +1,15 @@
 import SwiftUI
 
 struct AboutPage: View {
+    @Environment(\.colorScheme) private var scheme
+
     var body: some View {
         Form {
             Section {
                 HStack(spacing: 14) {
                     AppIconImage(size: 64)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Conterm X").font(.title2.weight(.semibold))
+                    VStack(alignment: .leading, spacing: 4) {
+                        WelcomeWordmark(style: WelcomeColor.wordmark(scheme == .light), height: 44)
                         Text("A macOS terminal built on libghostty.").foregroundStyle(.secondary)
                     }
                 }
@@ -20,8 +22,8 @@ struct AboutPage: View {
                 LabeledContent("License", value: "MIT")
             }
             Section {
-                LabeledContent("Source code") { Link("GitHub", destination: AppInfo.project) }
-                LabeledContent("Problems and ideas") { Link("Report a bug", destination: AppInfo.issues) }
+                LabeledContent("Source code") { Link("GitHub", destination: AppInfo.project).foregroundStyle(.primary) }
+                LabeledContent("Problems and ideas") { Link("Report a bug", destination: AppInfo.issues).foregroundStyle(.primary) }
             }
             Section {
                 ForEach(AppInfo.credits, id: \.self) { Text($0) }

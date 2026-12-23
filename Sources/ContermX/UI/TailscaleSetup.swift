@@ -92,7 +92,7 @@ struct TailscaleAccountRow: View {
         case .approval, .signedIn: signOut
         case .connecting:
             signOut
-            ProgressView().controlSize(.small).accessibilityLabel("Connecting")
+            DotMark(label: "Connecting")
         case .ended:
             signOut
             signIn
@@ -107,7 +107,7 @@ struct TailscaleAccountRow: View {
     }
     @ViewBuilder private var waiting: some View {
         Button("Cancel") { net.cancelSignIn() }.disabled(net.changing)
-        ProgressView().controlSize(.small).accessibilityLabel("Waiting for you to sign in")
+        DotMark(label: "Waiting for you to sign in")
     }
     private var signOut: some View {
         Button("Sign Out…") { net.asksSignOut = true }.disabled(net.changing)

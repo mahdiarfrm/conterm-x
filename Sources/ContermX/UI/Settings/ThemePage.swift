@@ -26,7 +26,7 @@ private struct ThemeForm: View {
             }
             Group {
                 Section {
-                    Picker(selection: $frontOnly) {
+                    SettingPicker(selection: $frontOnly) {
                         Text("All windows").tag(false)
                         Text("Front window").tag(true)
                     } label: {
@@ -117,7 +117,7 @@ private struct SlotPicker: View {
     let dark: String?
 
     var body: some View {
-        Picker(selection: $editingLight) {
+        SettingPicker(selection: $editingLight) {
             Text("Light").tag(true)
             Text("Dark").tag(false)
         } label: {
@@ -154,7 +154,7 @@ private struct ThemeSwatch: View {
     let selected: Bool
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: 8, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: 12, style: .continuous)
         VStack(spacing: 5) {
             shape.fill(theme.background)
                 .frame(height: 54)
@@ -175,7 +175,7 @@ private struct ThemeSwatch: View {
                 .overlay(shape.strokeBorder(Color.primary.opacity(0.12), lineWidth: 0.5))
                 .overlay {
                     if selected {
-                        RoundedRectangle(cornerRadius: 11, style: .continuous)
+                        RoundedRectangle(cornerRadius: 15.5, style: .continuous)
                             .strokeBorder(Color.accentColor, lineWidth: 2.5)
                             .padding(-3.5)
                     }

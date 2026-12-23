@@ -418,7 +418,7 @@ final class LiquidDropRenderer: @unchecked Sendable {
 
         u.tint = p.light
             ? SIMD4(0.965, 0.965, 0.970, 0.88)
-            : SIMD4(0.050, 0.056, 0.082, 0.66)
+            : SIMD4(0.105, 0.105, 0.105, 0.74)
         u.misc = SIMD4(p.sceneDim, p.light ? 1 : 0, Float(p.bevel), p.dispersion)
         return u
     }
@@ -489,7 +489,7 @@ final class LiquidDropRenderer: @unchecked Sendable {
         // sampled; its tint is the closest flat stand-in.
         pass.colorAttachments[0].clearColor = params.light
             ? MTLClearColor(red: 0.90, green: 0.91, blue: 0.93, alpha: 1)
-            : MTLClearColor(red: 0.07, green: 0.075, blue: 0.095, alpha: 1)
+            : MTLClearColor(red: 0.075, green: 0.075, blue: 0.075, alpha: 1)
         guard let enc = cmd.makeRenderCommandEncoder(descriptor: pass) else { return }
         enc.setRenderPipelineState(pipeline.pane)
 

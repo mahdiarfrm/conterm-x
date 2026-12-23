@@ -226,11 +226,19 @@ func printJSON<T: Encodable>(_ v: T) throws {
 
 nonisolated(unsafe) var winchPipe: [Int32] = [-1, -1]
 
+/// Tells the app how this pane stands with another machine.
+func report(_ link: Cx.Link) {
+    guard host != nil, isatty(STDOUT_FILENO) == 1, ProcessInfo.processInfo.environment["CONTERM_PANE_ID"] != nil else { return }
+    _ = CxSocket.writeAll(STDOUT_FILENO, Data("\u{1b}]2;\(link.rawValue)\u{7}".utf8))
+}
+
 /// The first connection of an attached terminal. With `retry` a machine that
 /// can't be reached is waited for, and the reason stays on screen.
 func connectToAttach(retry: Bool) -> Int32 {
+    report(.connecting)
+    defer { report(.connected) }
     do { return try connectOrStart() } catch {
-        guard let host, retry else { fail("\(error)", host == nil ? 1 : Cx.unreachableExit) }
+        guard let host, retry else { report(.lost); fail("\(error)", host == nil ? 1 : Cx.unreachableExit) }
         FileHandle.standardError.write(Data("cx: \(error)\n[waiting for \(host); return to try now, ctrl-c to close]\n".utf8))
         var failures = 1
         while true {
@@ -262,6 +270,7 @@ func attach(_ id: String, existingOnly: Bool, retry: Bool, cwd: String?) throws 
     cfmakeraw(&raw)
     tcsetattr(STDIN_FILENO, TCSANOW, &raw)
     func leave(_ code: Int32, _ message: String? = nil) -> Never {
+        report(code == 0 ? .connected : .lost)
         tcsetattr(STDIN_FILENO, TCSANOW, &saved)
         if let message { fail(message, code) }
         exit(code)
@@ -280,12 +289,14 @@ func attach(_ id: String, existingOnly: Bool, retry: Bool, cwd: String?) throws 
         close(old)
         func say(_ s: String) { _ = CxSocket.writeAll(STDOUT_FILENO, Data(s.utf8)) }
         say("\u{1b}[0m\r\n[lost \(host!), reconnecting; ctrl-c to stop]")
+        report(.connecting)
         var failures = 0
         while true {
             if let new = try? CxRemote.connect(host!, unattended: true, timeout: 5) {
                 req.size = currentSize()
                 if let f = try? Cx.frame(json: req), CxSocket.writeAll(new, f) {
                     say("\u{1b}c")  // the replay expects an empty terminal
+                    report(.connected)
                     return new
                 }
                 close(new)
