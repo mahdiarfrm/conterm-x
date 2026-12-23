@@ -11,6 +11,7 @@ struct SettingsFormStyle: FormStyle {
                 .toggleStyle(SettingsToggleStyle())
                 .textFieldStyle(.plain)
                 .buttonBorderShape(.capsule)
+                .tint(.gray)
         } else {
             Form(configuration).formStyle(.grouped)
         }
