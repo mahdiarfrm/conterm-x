@@ -282,3 +282,35 @@ enum DotCube {
 
     private static func ease(_ t: Double) -> Double { t < 0.5 ? 4 * t * t * t : 1 - pow(2 - 2 * t, 3) / 2 }
 }
+
+/// A dot as a small ball: lit from the upper left, with a highlight, and darker
+/// towards the edge that is turned away.
+enum DotBall {
+    /// The shading takes light away at the edge; a little more size gives it back.
+    static let swell = 1.12
+
+    /// `ink` is its colour in the light, in red, green and blue from 0 to 1.
+    static func image(_ ink: SIMD3<Double>, side: Int = 64) -> CGImage? {
+        let light = unit(SIMD3(-0.46, 0.56, 0.69)), half = unit(light + SIMD3(0, 0, 1))
+        // On a few pixels full shading only reads as a dimmer dot.
+        let dimmest = side <= 14 ? 0.52 : 0.24
+        var pixels = [UInt8](repeating: 0, count: side * side * 4)
+        for row in 0..<side {
+            for column in 0..<side {
+                let x = (Double(column) + 0.5) / Double(side) * 2 - 1, y = 1 - (Double(row) + 0.5) / Double(side) * 2
+                let far = (x * x + y * y).squareRoot(), covered = min(1, max(0, (1 - far) * Double(side) / 2 + 0.5))
+                guard covered > 0 else { continue }
+                let n = SIMD3(x, y, max(0, 1 - far * far).squareRoot())
+                let shade = dimmest + (1.06 - dimmest) * max(0, (n * light).sum()), shine = 0.6 * pow(max(0, (n * half).sum()), 26)
+                for i in 0..<3 { pixels[(row * side + column) * 4 + i] = UInt8(min(1, ink[i] * shade + shine) * covered * 255) }
+                pixels[(row * side + column) * 4 + 3] = UInt8(covered * 255)
+            }
+        }
+        return CGDataProvider(data: Data(pixels) as CFData).flatMap {
+            CGImage(width: side, height: side, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: side * 4, space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                    bitmapInfo: .init(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue), provider: $0, decode: nil, shouldInterpolate: true, intent: .defaultIntent)
+        }
+    }
+
+    private static func unit(_ v: SIMD3<Double>) -> SIMD3<Double> { v / (v * v).sum().squareRoot() }
+}

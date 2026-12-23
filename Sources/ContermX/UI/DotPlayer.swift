@@ -115,7 +115,7 @@ struct DotPlayer: NSViewRepresentable {
                 field.addSublayer(disc)
                 discs.append(disc)
             }
-            let images = isDark ? Disc.onDark : Disc.onLight
+            let scale = window?.backingScaleFactor ?? 2
             for (i, disc) in discs.enumerated() {
                 guard i < shown else {
                     if !disc.isHidden { disc.isHidden = true }
@@ -124,31 +124,26 @@ struct DotPlayer: NSViewRepresentable {
                 let d = frame.dots[i]
                 // Dim ink on a light ground is harder to see than dim light on a dark one.
                 let light = isDark ? d.brightness : pow(d.brightness, 0.68)
+                let r = d.radius * DotBall.swell, isSmall = 2 * r * scale <= 14
+                let images = isDark ? (isSmall ? Ball.smallOnDark : Ball.onDark) : (isSmall ? Ball.smallOnLight : Ball.onLight)
                 let image = images[Int((min(1, max(0, d.violet)) * Double(images.count - 1)).rounded())]
                 if disc.isHidden { disc.isHidden = false }
                 if disc.contents as AnyObject !== image { disc.contents = image }
                 disc.opacity = Float(min(1, light * (1 + 0.25 * d.violet)))
-                disc.frame = CGRect(x: d.x - d.radius, y: bounds.height - d.y - d.radius, width: 2 * d.radius, height: 2 * d.radius)
+                disc.frame = CGRect(x: d.x - r, y: bounds.height - d.y - r, width: 2 * r, height: 2 * r)
             }
         }
     }
 
-    /// One disc in each step from ink to violet.
+    /// One ball in each step from ink to violet.
     @MainActor
-    private enum Disc {
-        static let onDark = make(ink: 0.95), onLight = make(ink: 0.12)
+    private enum Ball {
+        static let onDark = make(ink: 0.95, side: 64), onLight = make(ink: 0.2, side: 64)
+        static let smallOnDark = make(ink: 0.95, side: 14), smallOnLight = make(ink: 0.2, side: 14)
 
-        private static func make(ink: Double) -> [CGImage] {
-            let violet = (0.518, 0.278, 1.0), side = 32
-            return (0...8).compactMap { step in
-                let v = Double(step) / 8
-                guard let c = CGContext(data: nil, width: side, height: side, bitsPerComponent: 8, bytesPerRow: 0,
-                                        space: CGColorSpace(name: CGColorSpace.sRGB)!,
-                                        bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
-                c.setFillColor(red: ink + (violet.0 - ink) * v, green: ink + (violet.1 - ink) * v, blue: ink + (violet.2 - ink) * v, alpha: 1)
-                c.fillEllipse(in: CGRect(x: 0, y: 0, width: side, height: side))
-                return c.makeImage()
-            }
+        private static func make(ink: Double, side: Int) -> [CGImage] {
+            let grey = SIMD3(repeating: ink), violet = SIMD3(0.56, 0.32, 1.0)
+            return (0...8).compactMap { DotBall.image(grey + (violet - grey) * (Double($0) / 8), side: side) }
         }
     }
 }

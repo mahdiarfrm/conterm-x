@@ -41,7 +41,9 @@ struct Background: View {
         let head = [(x: CGFloat(77), y: CGFloat(-11), t: 0.9), (x: 77, y: 11, t: 0.9), (x: 66, y: -22, t: 0.75), (x: 66, y: 22, t: 0.75)]
         return ZStack {
             ForEach(Array((line + head).enumerated()), id: \.offset) { _, d in
-                Circle().fill(.white.opacity(0.14 + 0.76 * d.t)).frame(width: 3.5 + 3 * d.t, height: 3.5 + 3 * d.t)
+                Circle()
+                    .fill(RadialGradient(colors: [.white, Color(white: 0.78), Color(white: 0.3)], center: UnitPoint(x: 0.33, y: 0.28), startRadius: 0, endRadius: 3.2 + 2.6 * d.t))
+                    .opacity(0.2 + 0.8 * d.t).frame(width: 4 + 3.4 * d.t, height: 4 + 3.4 * d.t)
                     .position(x: 340 - 44 + d.x, y: Place.app.y + d.y)
             }
         }

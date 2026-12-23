@@ -1,5 +1,5 @@
 "use strict";
-const find = id => document.getElementById(id), { Swarm, clamp, sphere, ease } = Dots;
+const find = id => document.getElementById(id), { Swarm, clamp, sphere, ease, drawBall } = Dots;
 const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 // The wordmark's X. On the way down the page it flies into the bar's corner,
@@ -82,8 +82,7 @@ function scatter(step) {
     const wait = 0.34 * Math.hypot(column / COLUMNS, row / ROWS) / 1.42 + 0.12 * noise, q = clamp((gone - wait) / 0.54), e = ease(q), to = places[i % places.length];
     const angle = (1 - e) * e * 2.2, tx = to.x * 55, ty = centre - to.y * 55, dx = x - tx, dy = y - ty, c = Math.cos(angle), s = Math.sin(angle);
     const isText = row > 1 && column < 6 + (row * 7 % 11), light = (isText ? 0.85 : 0.28) * Math.min(1, gone * 9) * (1 - 0.75 * Math.max(0, q - 0.8) / 0.2);
-    g.fillStyle = `rgb(242 242 244 / ${light * (gone > 0.92 ? (1 - gone) / 0.08 : 1)})`;
-    g.beginPath(); g.arc(tx + (dx * c - dy * s) * (1 - e), ty + (dx * s + dy * c) * (1 - e), 1.5 + 1.1 * e * to.near + (isText ? 0.4 : 0), 0, 7); g.fill();
+    drawBall(g, tx + (dx * c - dy * s) * (1 - e), ty + (dx * s + dy * c) * (1 - e), 1.5 + 1.1 * e * to.near + (isText ? 0.4 : 0), light * (gone > 0.92 ? (1 - gone) / 0.08 : 1), 0, scale);
   }
 }
 const FILES = 240, EVERY = 420, begun = performance.now();

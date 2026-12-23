@@ -66,6 +66,36 @@ const Dots = (() => {
 
   const smooth = t => { t = clamp(t); return t * t * (3 - 2 * t); };
 
+  // A dot as a small ball, lit from the upper left. Drawn once in a few sizes,
+  // since a browser scales a much larger picture down badly.
+  const SIZES = [8, 14, 24, 44], unit = v => { const l = Math.hypot(...v); return v.map(n => n / l); };
+  const LIGHT = unit([-0.46, 0.56, 0.69]), HALF = unit([LIGHT[0], LIGHT[1], LIGHT[2] + 1]), balls = new Map();
+  function ball(violet, wide) {
+    const step = Math.round(clamp(violet) * 8), size = SIZES.find(s => s >= wide) ?? SIZES[SIZES.length - 1], key = step * 100 + size;
+    if (balls.has(key)) return balls.get(key);
+    const canvas = document.createElement("canvas"), g = canvas.getContext("2d");
+    canvas.width = canvas.height = size;
+    const dimmest = size <= 14 ? 0.52 : 0.24;
+    const picture = g.createImageData(size, size), ink = [242 - 99 * step / 8, 242 - 160 * step / 8, 242 + 13 * step / 8];
+    for (let row = 0; row < size; row++) for (let column = 0; column < size; column++) {
+      const x = (column + 0.5) / size * 2 - 1, y = 1 - (row + 0.5) / size * 2, far = Math.hypot(x, y), covered = clamp((1 - far) * size / 2 + 0.5);
+      if (!covered) continue;
+      const z = Math.sqrt(Math.max(0, 1 - far * far)), dot = v => Math.max(0, x * v[0] + y * v[1] + z * v[2]);
+      const shade = dimmest + (1.06 - dimmest) * dot(LIGHT), shine = 153 * Math.pow(dot(HALF), 26), at = (row * size + column) * 4;
+      for (let i = 0; i < 3; i++) picture.data[at + i] = Math.min(255, ink[i] * shade + shine);
+      picture.data[at + 3] = covered * 255;
+    }
+    g.putImageData(picture, 0, 0);
+    balls.set(key, canvas);
+    return canvas;
+  }
+  /// `scale` is the canvas's pixels a point.
+  function drawBall(g, x, y, r, light, violet, scale) {
+    r *= 1.12;
+    g.globalAlpha = Math.min(1, light);
+    g.drawImage(ball(violet, 2 * r * scale), x - r, y - r, 2 * r, 2 * r);
+  }
+
   class Swarm {
     /// `side` is the letter's, in points; the canvas is `room` times as large.
     constructor(canvas, side, { isLetter = true, calm = false, room = 1.5 } = {}) {
@@ -139,10 +169,10 @@ const Dots = (() => {
         }
         if (shown < 0.03 || r < 0.1) return;
         const v = d.thin ? clamp(((across + 1) / 2 - 0.62) / 0.3) * k : 0;
-        g.fillStyle = `rgb(${242 - 110 * v} ${242 - 171 * v} ${242 + 13 * v} / ${Math.min(1, shown * (1 + 0.25 * v))})`;
-        g.beginPath(); g.arc(x, y, r, 0, 7); g.fill();
+        drawBall(g, x, y, r, shown * (1 + 0.25 * v), v, k0);
       });
+      g.globalAlpha = 1;
     }
   }
-  return { Swarm, clamp, sphere, ease };
+  return { Swarm, clamp, sphere, ease, drawBall };
 })();

@@ -80,11 +80,13 @@ struct DotSphere: View {
         guard let c = CGContext(data: nil, width: side, height: side, bitsPerComponent: 8, bytesPerRow: 0,
                                 space: CGColorSpaceCreateDeviceRGB(),
                                 bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
-        let whole = CGFloat(side), widest = whole * 0.13, reach = (whole - widest) / 2
+        c.interpolationQuality = .high
+        let whole = CGFloat(side), widest = whole * 0.145, reach = (whole - widest) / 2
+        guard let ball = DotBall.image(.init(repeating: dark ? 1 : 0.16), side: max(8, Int(widest.rounded(.up)))) else { return nil }
         for dot in dots.sorted(by: { $0.near < $1.near }) {
-            let d = widest * (0.5 + 0.5 * dot.near)
-            c.setFillColor(gray: dark ? 1 : 0, alpha: 0.18 + 0.77 * dot.near)
-            c.fillEllipse(in: CGRect(x: whole / 2 + dot.x * reach - d / 2, y: whole / 2 + dot.y * reach - d / 2,
+            let d = widest * (0.5 + 0.5 * dot.near) * DotBall.swell
+            c.setAlpha(0.24 + 0.76 * dot.near)
+            c.draw(ball, in: CGRect(x: whole / 2 + dot.x * reach - d / 2, y: whole / 2 + dot.y * reach - d / 2,
                                      width: d, height: d))
         }
         return c.makeImage()
