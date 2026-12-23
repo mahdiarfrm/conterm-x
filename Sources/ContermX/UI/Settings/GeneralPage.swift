@@ -21,13 +21,13 @@ struct GeneralPage: View {
                     inTerminal { $0.setupWizardVisible = true }
                 }
             }
-            if UpdateChecker.repo != nil {
+            if UpdateChecker.isOffered {
                 Section("Updates") {
-                    SettingToggle(.autoCheckUpdates, "At launch and once a day, without interrupting.")
+                    SettingToggle(.autoCheckUpdates, "Once a day. A new version is offered in the toolbar, never installed unasked.")
                     SettingButton(id: .checkUpdates,
                                   note: "You have version \(UpdateChecker.shared.currentVersion).",
                                   button: "Check now") {
-                        UpdateChecker.shared.checkInBackground(announce: true)
+                        UpdateChecker.shared.check()
                     }
                 }
             }

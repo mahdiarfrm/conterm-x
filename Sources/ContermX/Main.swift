@@ -194,6 +194,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         // or a session step: window  tab  split  session[:<id>]  label:<name>  detach
         //   new-on:<host>  pick-host
         //   close-window  close-pane  undo-close  zoom  quick  quit  drop:<file>
+        // or a look for updates, with a feed in CONTERM_UPDATE_FEED:  update
         // or a key press in the key window, ⇧⌘ first if held: key:⌘w  key:esc
         // or as init.lua writes it: key:ctrl+a  key:n
         // Several, separated by commas, run 1.5 s apart.
@@ -231,19 +232,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
             DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
                 UpdateChecker.shared.showPreview(phase: phase)
             }
-        } else if prefs.autoCheckUpdates {
-            // Silent OTA check shortly after launch (off the
-            // startup-animation path). Lights up the toolbar update pill
-            // if GitHub has a newer release; never interrupts.
-            DispatchQueue.main.asyncAfter(deadline: .now() + 3) {
-                UpdateChecker.shared.checkInBackground()
-            }
-        }
-        // Long-lived sessions re-check on a wall-clock interval; the launch
-        // check only covers fresh starts. The pref is read at each tick, so
-        // the Settings toggle applies without a relaunch.
-        UpdateChecker.shared.beginPeriodicChecks { [weak prefs] in
-            prefs?.autoCheckUpdates ?? false
+        } else {
+            UpdateChecker.shared.start(automatic: prefs.autoCheckUpdates)
         }
     }
 
@@ -362,6 +352,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
             if let p = arg.flatMap(WelcomeFlow.Pretence.init) { flow.pretence = p }
         case "light", "dark": prefs.lightGlass = name == "light"
         case "quit":      NSApp.terminate(nil)
+        case "update":    UpdateChecker.shared.check()
         default: break
         }
     }
@@ -428,7 +419,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
 
     /// Menu / manual "Check for Updates…". Always reports its result.
     @objc func checkForUpdates(_ sender: Any?) {
-        UpdateChecker.shared.checkInBackground(announce: true)
+        UpdateChecker.shared.check()
     }
 
     /// Create another window. Called from File→New Window, Dock-menu
@@ -1522,7 +1513,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
 
         // No confirmation → preserve the prior behaviour (save iff the
         // remember-state preference is on) and quit immediately.
-        guard prefs?.confirmBeforeQuit == true else {
+        // To an update the user has agreed already.
+        guard prefs?.confirmBeforeQuit == true, !UpdateChecker.shared.isRelaunching else {
             saveAll()
             sessionDecisionMade = true
             return .terminateNow

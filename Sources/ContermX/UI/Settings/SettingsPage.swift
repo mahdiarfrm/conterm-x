@@ -118,7 +118,7 @@ struct SettingsEntry: Identifiable {
     /// What search offers: updates are left out of a build without them.
     @MainActor
     static var available: [SettingsEntry] {
-        UpdateChecker.repo != nil ? all
+        UpdateChecker.isOffered ? all
             : all.filter { $0.id != .autoCheckUpdates && $0.id != .checkUpdates }
     }
 
@@ -133,8 +133,8 @@ struct SettingsEntry: Identifiable {
               "splash intro startup preview play", toggle: \.launchAnimationEnabled),
         .init(.setup, "Welcome guide", .general, "wizard setup first run onboarding"),
         .init(.autoCheckUpdates, "Check for updates automatically", .general,
-              "github release new version daily", toggle: \.autoCheckUpdates),
-        .init(.checkUpdates, "Check for updates now", .general, "github release new version"),
+              "release new version daily manual", toggle: \.autoCheckUpdates),
+        .init(.checkUpdates, "Check for updates now", .general, "release new version"),
         .init(.backup, "Back up", .general, "export save sessions settings file"),
         .init(.restore, "Restore a backup", .general, "import load sessions settings file"),
 

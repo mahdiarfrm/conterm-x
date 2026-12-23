@@ -55,7 +55,13 @@ Liquid Glass needs macOS 26.
 
 The app isn't notarized by Apple, so macOS stops it the first time. Click
 **Done**, then choose **Open Anyway** in System Settings → Privacy & Security.
-There are no automatic updates yet.
+
+The app looks for a new version once a day and offers it in the toolbar;
+nothing is installed until you agree. Settings → General turns that off, and
+**Check for Updates…** in the app menu looks at once. Each update is checked
+against the signing key in the app before it is unpacked, and your shells keep
+running while the app is replaced. Versions up to 0.7.1 have to be replaced by
+hand.
 
 ## `cx`
 

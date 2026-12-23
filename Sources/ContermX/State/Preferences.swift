@@ -267,7 +267,10 @@ final class Preferences: ObservableObject {
     /// check is silent — it only lights up the toolbar update pill when
     /// something newer exists. Manual checks always work regardless.
     @Published var autoCheckUpdates: Bool {
-        didSet { ud.set(autoCheckUpdates, forKey: K.autoCheckUpdates) }
+        didSet {
+            ud.set(autoCheckUpdates, forKey: K.autoCheckUpdates)
+            UpdateChecker.shared.checksAutomatically = autoCheckUpdates
+        }
     }
     /// Summarise what happened while the app went unattended.
     @Published var briefingEnabled: Bool {

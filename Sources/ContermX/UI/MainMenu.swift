@@ -27,7 +27,7 @@ enum MainMenu {
         menu.addItem(item("About Conterm X",
                           action: #selector(AppDelegate.showAboutPanel(_:)),
                           target: delegate))
-        if UpdateChecker.repo != nil {
+        if UpdateChecker.isOffered {
             menu.addItem(item("Check for Updates…",
                               action: #selector(AppDelegate.checkForUpdates(_:)),
                               target: delegate))

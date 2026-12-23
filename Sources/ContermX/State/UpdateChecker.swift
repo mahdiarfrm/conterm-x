@@ -1,22 +1,24 @@
 import AppKit
-import Foundation
+import Sparkle
 
-/// Over-the-air updates straight from GitHub Releases — no server of our
-/// own. On launch, every few hours while running, and on demand we ask the
-/// GitHub API for the latest release of `repo`, compare its
-/// tag to this build's version, and surface a Liquid Glass "Update" pill
-/// in the toolbar when something newer exists. Installing downloads the
-/// release `.zip`, unpacks it, and hands a detached shell script the job
-/// of swapping the app bundle once we quit, then relaunching.
+/// Updates over the air. Sparkle checks the feed, downloads, verifies and
+/// swaps the app; this is what the user sees of it, in the app's own pill and
+/// panels. A check never interrupts, and nothing is installed unasked.
+///
+/// The app isn't notarized, so what makes an update trustworthy is the EdDSA
+/// signature over it, checked against the key in Info.plist. Without a key
+/// there are no updates and nothing in the interface offers any.
 @MainActor
-final class UpdateChecker: ObservableObject {
+final class UpdateChecker: NSObject, ObservableObject {
     static let shared = UpdateChecker()
 
     struct Release: Equatable {
-        let version: String      // tag with any leading "v" stripped
-        let notes: String        // release body (markdown)
-        let zipURL: URL?         // browser_download_url of the .zip asset
-        let htmlURL: URL         // release page, for "Release Notes" / fallback
+        let version: String
+        let notes: String
+        /// The page about it.
+        let page: URL?
+        /// Nothing to install, only something to read.
+        let isOnlyNews: Bool
     }
 
     enum Phase: Equatable {
@@ -25,8 +27,6 @@ final class UpdateChecker: ObservableObject {
         case available          // `latest` is set
         case downloading
         case installing
-        case upToDate
-        case failed(String)
     }
 
     @Published private(set) var phase: Phase = .idle
@@ -40,325 +40,201 @@ final class UpdateChecker: ObservableObject {
         }
     }
 
-    /// `owner/name` of the repository whose releases update this app. nil
-    /// until Conterm X publishes its own: Conterm's releases are a different
-    /// app, and installing one would replace this one with it.
-    static let repo: String? = nil
-    private var recheckTimer: Timer?
-    private var wakeObserver: NSObjectProtocol?
-    /// Wall-clock time GitHub last answered a check. A failed check leaves
-    /// it alone, so the next tick tries again.
-    private var lastAnswered: Date?
-    /// Gap between checks while the app stays running, in wall-clock time.
-    static let recheckInterval: TimeInterval = 6 * 3600
+    /// Whether this copy updates itself. One that runs beside the real app,
+    /// for a test, only does with a feed of its own.
+    static let isOffered = offers(key: Bundle.main.object(forInfoDictionaryKey: "SUPublicEDKey") as? String,
+                                  isTest: InstanceState.isolated || AppDelegate.inBackground, testFeed: testFeed)
 
-    /// Re-check while the app stays running; long-lived sessions otherwise
-    /// only ever see the launch check. A timer's interval doesn't advance
-    /// while the Mac sleeps, so the hourly tick and each wake compare the
-    /// wall clock against the last answered check instead of waiting out
-    /// a long interval. `enabled` is read at each tick so the Settings
-    /// toggle applies without a relaunch.
-    func beginPeriodicChecks(enabled: @escaping @MainActor () -> Bool) {
-        guard recheckTimer == nil else { return }
-        let checkIfDue: @MainActor () -> Void = { [weak self] in
-            guard let self, enabled() else { return }
-            if let last = self.lastAnswered,
-               Date().timeIntervalSince(last) < Self.recheckInterval { return }
-            self.checkInBackground()
-        }
-        let t = Timer.scheduledTimer(withTimeInterval: 3600, repeats: true) { _ in
-            Task { @MainActor in checkIfDue() }
-        }
-        t.tolerance = 600
-        recheckTimer = t
-        // The network is rarely back the instant the Mac wakes.
-        wakeObserver = NSWorkspace.shared.notificationCenter.addObserver(
-            forName: NSWorkspace.didWakeNotification, object: nil, queue: .main
-        ) { _ in
-            DispatchQueue.main.asyncAfter(deadline: .now() + 30) {
-                MainActor.assumeIsolated { checkIfDue() }
-            }
-        }
+    nonisolated static func offers(key: String?, isTest: Bool, testFeed: String?) -> Bool {
+        guard let key, Data(base64Encoded: key)?.count == 32 else { return false }
+        return !isTest || testFeed != nil
     }
+
+    private nonisolated static let testFeed: String? = InstanceState.isolated
+        ? ProcessInfo.processInfo.environment["CONTERM_UPDATE_FEED"] : nil
+
+    /// The installer is about to quit the app: that takes no question.
+    private(set) var isRelaunching = false
+
+    /// Whether what opens after the update is the same instance. A copy with a
+    /// state of its own, given by the environment, would open as the real app;
+    /// unless its bundle sets that environment.
+    private static let keepsIsolation = !InstanceState.isolated
+        || (Bundle.main.object(forInfoDictionaryKey: "LSEnvironment") as? [String: String])?["CONTERM_STATE_HOME"] != nil
+
+    private var updater: SPUUpdater?
+    /// What Sparkle waits for while an update is on offer.
+    private var answer: ((SPUUserUpdateChoice) -> Void)?
+    private var offered = Date.distantPast
+    private var staleTimer: Timer?
+    /// The user asked for this check, so its result is worth a panel.
+    private var isAsked = false
 
     var currentVersion: String {
         (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "0"
     }
 
-    // MARK: - Checking
-
-    /// Fire-and-forget check. `announce` = true shows a result alert
-    /// (used by the manual "Check for Updates" command); the launch
-    /// check runs silently and just lights up the toolbar pill.
-    func checkInBackground(announce: Bool = false) {
-        Task { await check(announce: announce) }
+    /// Starts Sparkle, which checks once a day while `automatic`.
+    func start(automatic: Bool) {
+        guard Self.isOffered, updater == nil else { return }
+        let updater = SPUUpdater(hostBundle: .main, applicationBundle: .main, userDriver: self, delegate: self)
+        do { try updater.start() } catch { return clog("updates are off: \(error.localizedDescription)") }
+        updater.automaticallyDownloadsUpdates = false
+        updater.automaticallyChecksForUpdates = automatic
+        self.updater = updater
+        // An offer nobody answers would keep Sparkle from looking further.
+        let timer = Timer.scheduledTimer(withTimeInterval: 3600, repeats: true) { _ in
+            MainActor.assumeIsolated { UpdateChecker.shared.dropStaleOffer() }
+        }
+        timer.tolerance = 600
+        staleTimer = timer
     }
 
-    /// Dev/QA preview of the toolbar indicator without a published
-    /// release. Triggered by `CONTERM_PREVIEW_UPDATE` at launch; the value
-    /// picks the phase (`.available` default, or `.downloading` /
-    /// `.installing` for the longer labels). Points at the live releases
-    /// page with a nil `zipURL`, so "Install & Relaunch" just opens that
-    /// page — nothing is downloaded or swapped.
-    func showPreview(phase: Phase = .available) {
-        let repo = Self.repo ?? "mahdiarfrm/conterm-x"
-        // Empty notes → the install dialog shows the same generic copy a
-        // real release-with-no-notes would, so the preview looks exactly
-        // like the real prompt. zipURL stays nil, so Install harmlessly
-        // opens the releases page instead of downloading.
-        latest = Release(
-            version: currentVersion,
-            notes: "",
-            zipURL: nil,
-            htmlURL: URL(string: "https://github.com/\(repo)/releases")!)
-        self.phase = phase
+    var checksAutomatically: Bool {
+        get { updater?.automaticallyChecksForUpdates ?? false }
+        set { updater?.automaticallyChecksForUpdates = newValue }
     }
 
-    func check(announce: Bool) async {
-        guard let repo = Self.repo else { return }
+    /// The command in the menu and in Settings: always says what it found.
+    func check() {
         switch phase {
-        case .checking, .downloading, .installing: return  // already busy
+        case .available: promptInstall()
+        case .idle: updater?.checkForUpdates()
         default: break
         }
-        phase = .checking
-
-        guard let url = URL(string: "https://api.github.com/repos/\(repo)/releases/latest") else {
-            phase = .failed("Bad URL"); return
-        }
-        var req = URLRequest(url: url)
-        req.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
-        req.setValue("ContermX", forHTTPHeaderField: "User-Agent")
-        req.timeoutInterval = 12
-
-        do {
-            let (data, resp) = try await URLSession.shared.data(for: req)
-            let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
-            if code == 200 || code == 404 { lastAnswered = Date() }
-            // 404 = repo has no published release yet. Treat as "current".
-            if code == 404 {
-                latest = nil; phase = .upToDate
-                if announce { alert("You're up to date", "No releases published yet.") }
-                return
-            }
-            guard code == 200,
-                  let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-                  let tag = obj["tag_name"] as? String else {
-                phase = .failed("Unexpected response (\(code))")
-                if announce {
-                    alert("Couldn't check for updates", "GitHub returned an unexpected response.",
-                          tone: .warn)
-                }
-                return
-            }
-            let notes = (obj["body"] as? String) ?? ""
-            let html = URL(string: (obj["html_url"] as? String) ?? "")
-                ?? URL(string: "https://github.com/\(repo)/releases")!
-            var zip: URL?
-            if let assets = obj["assets"] as? [[String: Any]] {
-                for a in assets where (a["name"] as? String)?.hasSuffix(".zip") == true {
-                    if let s = a["browser_download_url"] as? String { zip = URL(string: s); break }
-                }
-            }
-            let version = String(tag.drop(while: { $0 == "v" || $0 == "V" }))
-
-            if isNewer(tag, than: currentVersion) {
-                let rel = Release(version: version, notes: notes, zipURL: zip, htmlURL: html)
-                latest = rel
-                phase = .available
-                if announce { promptInstall() }
-            } else {
-                latest = nil
-                phase = .upToDate
-                if announce {
-                    alert("You're up to date", "Conterm X \(currentVersion) is the latest version.")
-                }
-            }
-        } catch {
-            phase = .failed(error.localizedDescription)
-            if announce { alert("Couldn't check for updates", error.localizedDescription, tone: .warn) }
-        }
     }
 
-    /// Numeric, dot-wise version compare. Tolerates a leading "v" and
-    /// trailing non-digits in any component.
-    private func isNewer(_ candidate: String, than current: String) -> Bool {
-        func parts(_ s: String) -> [Int] {
-            s.drop(while: { $0 == "v" || $0 == "V" })
-                .split(separator: ".")
-                .map { Int($0.prefix { $0.isNumber }) ?? 0 }
-        }
-        let a = parts(candidate), b = parts(current)
-        for i in 0..<max(a.count, b.count) {
-            let x = i < a.count ? a[i] : 0
-            let y = i < b.count ? b[i] : 0
-            if x != y { return x > y }
-        }
-        return false
+    private func dropStaleOffer() {
+        guard phase == .available, Date().timeIntervalSince(offered) > 86_400 else { return }
+        reply(.dismiss)
+        phase = .idle
     }
 
-    // MARK: - Installing
+    private func reply(_ choice: SPUUserUpdateChoice) {
+        let answer = answer
+        self.answer = nil
+        answer?(choice)
+    }
 
-    /// Confirm, then download + swap. Shown by the toolbar pill and by
-    /// a manual check that finds an update.
+    /// Shown by the toolbar pill, and by a check the user asked for.
     func promptInstall() {
-        guard let rel = latest else { return }
+        guard let latest else { return }
+        let install = latest.isOnlyNews ? "Read More" : "Install"
         DropAlert(
             topic: "Update",
-            title: "Conterm X \(rel.version) is available",
-            message: rel.notes.isEmpty
-                ? "A newer version is available on GitHub."
-                : "You have \(currentVersion).",
-            detail: rel.notes.isEmpty ? nil : String(rel.notes.prefix(600)),
-            buttons: ["Install & Relaunch", "Release Notes", "Later"]
-        ).ask { choice in
-            switch choice {
-            case 0:  Task { await self.downloadAndSwap(rel) }
-            case 1:  NSWorkspace.shared.open(rel.htmlURL)
-            default: break
+            title: "Conterm X \(latest.version) is available",
+            message: "You have \(currentVersion). The app opens again by itself, and your shells keep running.",
+            detail: latest.notes.isEmpty ? nil : String(latest.notes.prefix(600)),
+            buttons: latest.page == nil || latest.isOnlyNews ? [install, "Later"] : [install, "Release Notes", "Later"]
+        ).ask { [weak self] choice in
+            guard let self else { return }
+            if choice == 0, !latest.isOnlyNews {
+                // The offer in the panel may have gone since.
+                guard self.phase == .available, self.answer != nil else { return self.check() }
+                self.phase = .downloading
+                self.reply(.install)
+            } else if choice == 0 || choice == 1, let page = latest.page {
+                NSWorkspace.shared.open(page)
             }
         }
     }
 
-    private func downloadAndSwap(_ rel: Release) async {
-        guard let zip = rel.zipURL else { NSWorkspace.shared.open(rel.htmlURL); return }
-        // Never fetch an update bundle over a downgradeable transport.
-        guard zip.scheme?.lowercased() == "https" else {
-            phase = .failed("Update URL was not HTTPS")
-            alert("Update blocked",
-                  "The update download URL wasn't HTTPS, so it wasn't installed.", tone: .bad)
-            return
-        }
-        let appURL = Bundle.main.bundleURL
-        guard isUpdatableLocation(appURL) else {
-            phase = .available
-            alert("Move Conterm X to Applications",
-                  "Automatic update needs Conterm X to run from a normal, writable "
-                  + "location (e.g. /Applications). It's currently running from "
-                  + appURL.deletingLastPathComponent().path + ".", tone: .warn)
-            return
-        }
-
-        phase = .downloading
-        do {
-            let (tmpZip, _) = try await URLSession.shared.download(from: zip)
-            let work = FileManager.default.temporaryDirectory
-                .appendingPathComponent("conterm-update-" + UUID().uuidString)
-            try FileManager.default.createDirectory(at: work, withIntermediateDirectories: true)
-            let zipPath = work.appendingPathComponent("update.zip")
-            try FileManager.default.moveItem(at: tmpZip, to: zipPath)
-
-            phase = .installing
-            let extractDir = work.appendingPathComponent("x")
-            try FileManager.default.createDirectory(at: extractDir, withIntermediateDirectories: true)
-            // `ditto -x -k` is the macOS-native unzip; preserves bundle
-            // bits a naive unzip can mangle.
-            try await run("/usr/bin/ditto", ["-x", "-k", zipPath.path, extractDir.path])
-
-            guard let newApp = findApp(in: extractDir) else {
-                phase = .failed("No app in the downloaded archive")
-                alert("Update failed", "The downloaded archive didn't contain Conterm.app.",
-                      tone: .bad)
-                return
-            }
-            // Refuse a bundle whose signature seal doesn't verify — a
-            // corrupted or tampered download fails here and is never swapped in.
-            guard await verifiesCodeSignature(newApp) else {
-                phase = .failed("Update failed its signature check")
-                alert("Update blocked",
-                      "The downloaded update failed its code-signature check "
-                      + "and was not installed. Download it manually from the "
-                      + "releases page instead.", tone: .bad)
-                return
-            }
-            swapAndRelaunch(old: appURL, new: newApp)
-        } catch {
-            phase = .failed(error.localizedDescription)
-            alert("Update failed", error.localizedDescription, tone: .bad)
-        }
-    }
-
-    /// The running bundle can only be replaced when it lives somewhere
-    /// writable and isn't a read-only Gatekeeper translocation copy.
-    private func isUpdatableLocation(_ url: URL) -> Bool {
-        if url.path.contains("/AppTranslocation/") { return false }
-        return FileManager.default.isWritableFile(atPath: url.deletingLastPathComponent().path)
-    }
-
-    /// `codesign --verify` on the downloaded bundle. The build is ad-hoc
-    /// signed, so this confirms the on-disk seal is intact (the archive
-    /// wasn't truncated or modified after signing) rather than a Developer-ID
-    /// identity. A determined attacker who controls a release can still
-    /// re-sign a malicious bundle; closing that gap needs Developer-ID
-    /// notarization or a checksum published over a trusted channel.
-    private func verifiesCodeSignature(_ app: URL) async -> Bool {
-        do {
-            try await run("/usr/bin/codesign", ["--verify", "--deep", "--strict", app.path])
-            return true
-        } catch {
-            return false
-        }
-    }
-
-    private func findApp(in dir: URL) -> URL? {
-        let fm = FileManager.default
-        guard let top = try? fm.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil)
-        else { return nil }
-        if let app = top.first(where: { $0.pathExtension == "app" }) { return app }
-        // `ditto` sometimes nests under an intermediate folder.
-        for sub in top where (try? sub.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true {
-            if let app = (try? fm.contentsOfDirectory(at: sub, includingPropertiesForKeys: nil))?
-                .first(where: { $0.pathExtension == "app" }) { return app }
-        }
-        return nil
-    }
-
-    /// Hand the swap to a detached shell so it survives our exit: wait
-    /// for this process to quit, move the old bundle aside, move the new
-    /// one into place, clear quarantine (the running app is already
-    /// trusted), then relaunch.
-    private func swapAndRelaunch(old: URL, new: URL) {
-        let pid = ProcessInfo.processInfo.processIdentifier
-        let oldP = old.path, newP = new.path, bak = old.path + ".old"
-        func q(_ s: String) -> String { "'" + s.replacingOccurrences(of: "'", with: "'\\''") + "'" }
-        let script = """
-        while /bin/kill -0 \(pid) 2>/dev/null; do /bin/sleep 0.2; done
-        /bin/rm -rf \(q(bak))
-        /bin/mv \(q(oldP)) \(q(bak)) && /bin/mv \(q(newP)) \(q(oldP)) \
-          && /usr/bin/xattr -dr com.apple.quarantine \(q(oldP)) && /bin/rm -rf \(q(bak))
-        /usr/bin/open \(q(oldP))
-        """
-        let task = Process()
-        task.launchPath = "/bin/sh"
-        task.arguments = ["-c", script]
-        do { try task.run() } catch {
-            phase = .failed("Couldn't start the installer")
-            alert("Update failed", "Couldn't launch the installer step.", tone: .bad)
-            return
-        }
-        NSApp.terminate(nil)
-    }
-
-    // MARK: - Helpers
-
-    /// Run a tool to completion off the main actor. `waitUntilExit` blocks
-    /// its thread, so a detached task keeps `ditto` unpack and the
-    /// `codesign` walk (both seconds on a multi-MB bundle) off main.
-    private func run(_ launch: String, _ args: [String]) async throws {
-        try await Task.detached(priority: .userInitiated) {
-            let t = Process()
-            t.launchPath = launch
-            t.arguments = args
-            t.standardError = Pipe()
-            try t.run()
-            t.waitUntilExit()
-            if t.terminationStatus != 0 {
-                throw NSError(domain: "Conterm.Update", code: Int(t.terminationStatus),
-                              userInfo: [NSLocalizedDescriptionKey: "Unpacking the update failed."])
-            }
-        }.value
+    /// CONTERM_PREVIEW_UPDATE shows the pill without a release: nothing is
+    /// downloaded or replaced.
+    func showPreview(phase: Phase = .available) {
+        latest = Release(version: currentVersion, notes: "", page: URL(string: "https://github.com/mahdiarfrm/conterm-x/releases"), isOnlyNews: false)
+        self.phase = phase
     }
 
     private func alert(_ title: String, _ message: String, tone: DropAlert.Tone = .neutral) {
         DropAlert(topic: "Updates", title: title, message: message, tone: tone).ask()
+    }
+}
+
+extension UpdateChecker: SPUUpdaterDelegate {
+    func feedURLString(for updater: SPUUpdater) -> String? { Self.testFeed }
+}
+
+extension UpdateChecker: SPUUserDriver {
+    func show(_ request: SPUUpdatePermissionRequest, reply: @escaping (SUUpdatePermissionResponse) -> Void) {
+        reply(.init(automaticUpdateChecks: checksAutomatically, sendSystemProfile: false))
+    }
+
+    func showUserInitiatedUpdateCheck(cancellation: @escaping () -> Void) {
+        isAsked = true
+        phase = .checking
+    }
+
+    func showUpdateFound(with item: SUAppcastItem, state: SPUUserUpdateState, reply: @escaping (SPUUserUpdateChoice) -> Void) {
+        latest = Release(version: item.displayVersionString, notes: item.itemDescription ?? "", page: item.infoURL,
+                         isOnlyNews: item.isInformationOnlyUpdate)
+        answer = reply
+        offered = Date()
+        phase = .available
+        if isAsked { isAsked = false; promptInstall() }
+    }
+
+    func showUpdateReleaseNotes(with downloadData: SPUDownloadData) {}
+    func showUpdateReleaseNotesFailedToDownloadWithError(_ error: any Error) {}
+
+    func showUpdateNotFoundWithError(_ error: any Error, acknowledgement: @escaping () -> Void) {
+        acknowledgement()
+        if isAsked { alert("You're up to date", "Conterm X \(currentVersion) is the latest version.") }
+        settle()
+    }
+
+    /// Of a check that runs by itself, Sparkle says nothing here.
+    func showUpdaterError(_ error: any Error, acknowledgement: @escaping () -> Void) {
+        acknowledgement()
+        clog("update: \(error)")
+        if Self.isForged(error) {
+            alert("Update blocked", "It isn't signed with Conterm X's key, so nothing was installed.", tone: .bad)
+        } else if isAsked {
+            alert("Couldn't check for updates", error.localizedDescription, tone: .warn)
+        } else {
+            alert("Update failed", error.localizedDescription, tone: .bad)
+        }
+        settle()
+    }
+
+    func showDownloadInitiated(cancellation: @escaping () -> Void) { phase = .downloading }
+    func showDownloadDidReceiveExpectedContentLength(_ expectedContentLength: UInt64) {}
+    func showDownloadDidReceiveData(ofLength length: UInt64) {}
+    func showDownloadDidStartExtractingUpdate() { phase = .installing }
+    func showExtractionReceivedProgress(_ progress: Double) {}
+
+    /// The user agreed to both before the download.
+    func showReady(toInstallAndRelaunch reply: @escaping (SPUUserUpdateChoice) -> Void) {
+        phase = .installing
+        isRelaunching = true
+        guard Self.keepsIsolation else {
+            // Dismissed, it is installed once the app has quit.
+            reply(.dismiss)
+            isRelaunching = true
+            return NSApp.terminate(nil)
+        }
+        reply(.install)
+    }
+
+    func showInstallingUpdate(withApplicationTerminated applicationTerminated: Bool, retryTerminatingApplication: @escaping () -> Void) {
+        phase = .installing
+    }
+
+    func showUpdateInstalledAndRelaunched(_ relaunched: Bool, acknowledgement: @escaping () -> Void) { acknowledgement() }
+    func dismissUpdateInstallation() { settle() }
+    func showUpdateInFocus() { if phase == .available { promptInstall() } }
+
+    /// Sparkle wraps the reason in the step that failed.
+    nonisolated static func isForged(_ error: any Error) -> Bool {
+        let e = error as NSError
+        if e.domain == SUSparkleErrorDomain, [SUError.signatureError, .validationError].contains(where: { Int($0.rawValue) == e.code }) { return true }
+        return e.underlyingErrors.contains(where: isForged)
+    }
+
+    private func settle() {
+        answer = nil
+        isAsked = false
+        isRelaunching = false
+        phase = .idle
     }
 }
