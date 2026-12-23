@@ -21,6 +21,9 @@ final class Pane {
     private var scanner = OSCScanner()
     private(set) var resume: ResumeReport?
     var onExit: ((Pane) -> Void)?
+    var onOutput: (() -> Void)?
+    private(set) var printedAt: Date?
+    var line: String? { screen.lastLine(prompt: activity.atInput && !running) }
     private(set) var exitStatus: Int32?
     let activity = Activity()
     /// Counts reads, so a search of the screen is repeated only when it changed.
@@ -327,6 +330,8 @@ final class Pane {
     /// Hands output to the screen in pieces that each start at a prompt mark,
     /// so a mark's callback says exactly where in the output it was.
     private func feed(_ raw: UnsafeRawBufferPointer) {
+        printedAt = Date()
+        onOutput?()
         guard capturing else { screen.write(raw); return }
         var starts = [0]
         let mark: [UInt8] = [0x1B, 0x5D, 0x31, 0x33, 0x33, 0x3B]  // ESC ] 133 ;
@@ -467,6 +472,8 @@ final class Pane {
         i.agent = activity.agent
         i.label = label
         i.viewers = clients.count
+        i.line = line
+        i.changed = printedAt?.timeIntervalSince1970
         return i
     }
 }
