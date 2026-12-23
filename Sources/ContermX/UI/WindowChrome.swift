@@ -84,7 +84,7 @@ enum WindowChrome {
     static func setOpaque(_ opaque: Bool, on window: NSWindow) {
         window.isOpaque = opaque
         window.backgroundColor = opaque
-            ? NSColor(red: 0.05, green: 0.055, blue: 0.075, alpha: 1)
+            ? NSColor(white: 0.04, alpha: 1)
             : .clear
     }
 }

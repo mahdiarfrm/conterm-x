@@ -6,7 +6,7 @@ struct AppearancePage: View {
     var body: some View {
         Form {
             Section {
-                Picker(selection: $prefs.glassMode) {
+                SettingPicker(selection: $prefs.glassMode) {
                     Text("Glass").tag(Preferences.GlassMode.glass)
                     Text("Blur").tag(Preferences.GlassMode.blur)
                     Text("Solid").tag(Preferences.GlassMode.solid)
@@ -17,7 +17,7 @@ struct AppearancePage: View {
                 .pickerStyle(.segmented)
                 .id(SettingsEntry.ID.glassMode)
 
-                Picker(selection: $prefs.lightGlass) {
+                SettingPicker(selection: $prefs.lightGlass) {
                     Text("Dark").tag(false)
                     Text("Light").tag(true)
                 } label: {

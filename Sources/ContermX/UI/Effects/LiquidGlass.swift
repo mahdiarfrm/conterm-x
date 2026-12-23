@@ -69,7 +69,7 @@ struct LiquidGlassBackdrop: View {
     /// slightly-tinted solid whose density tracks the slider.
     private var reducedFallback: some View {
         ZStack {
-            Color(red: 0.09, green: 0.10, blue: 0.13)
+            Color(white: 0.10)
                 .opacity(0.72 + glassiness * 0.22)
         }
     }

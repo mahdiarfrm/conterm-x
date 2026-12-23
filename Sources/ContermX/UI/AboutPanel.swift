@@ -43,7 +43,7 @@ private struct AboutView: View {
             VStack(spacing: 14) {
                 AppIconImage(size: 112).rollUp(delay: 0)
                 VStack(spacing: 6) {
-                    RollUpText("Conterm X", font: Drop.title(30), color: Theme.textPrimary, startDelay: 0.06, step: 0.02)
+                    WelcomeWordmark(style: WelcomeColor.wordmark(scheme == .light), height: 62).rollUp(delay: 0.06)
                     Text("A terminal whose shells outlive its windows.")
                         .font(Drop.display(13, .regular))
                         .foregroundStyle(.secondary)

@@ -178,7 +178,7 @@ struct StageSphere: View, @preconcurrency Animatable {
     }
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1 / 30, paused: still)) { time in
+        TimelineView(.animation(minimumInterval: lined == 1 ? 1 / 24 : 1 / 30, paused: still)) { time in
             Canvas { c, size in
                 let t = still ? 0.9 : time.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 3600)
                 let radius = min(size.width, size.height) / 2 - 6, lean = 0.42, count = Double(Self.dots.count)
@@ -192,6 +192,8 @@ struct StageSphere: View, @preconcurrency Animatable {
                     // A place in the line, four dots to each, and its own moment to leave for it.
                     let along = Double(i / 4) / (count / 4 - 1) * 2 - 1
                     let gone = min(max(lined * 1.5 - 0.5 * Double((i * 37) % 240) / count, 0), 1), move = gone * gone * (3 - 2 * gone)
+                    // In the line the four lie on one another; one is enough.
+                    if gone == 1, i % 4 != 0 { continue }
                     let wave = sin(along * 7 - t * 2.2) * 0.30 * cos(along * .pi / 2)
                     let at = CGPoint(x: size.width / 2 + x * radius + (along * (size.width / 2 - 8) - x * radius) * move,
                                      y: size.height / 2 + y * radius + (wave - y) * radius * move)

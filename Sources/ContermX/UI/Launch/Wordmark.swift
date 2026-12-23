@@ -18,6 +18,28 @@ struct WelcomeWordmark: View {
         return image
     }
 
+    private static var fitted: [String: NSImage] = [:]
+
+    /// The artwork at twice `height`, scaled once and well: scaled at draw
+    /// time to a small size, its edges alias.
+    fileprivate static func fit(_ image: NSImage, _ height: CGFloat?) -> NSImage {
+        guard let height, height < 120, image.size.height > 0 else { return image }
+        let key = "\(ObjectIdentifier(image).hashValue) \(height)"
+        if let done = fitted[key] { return done }
+        let size = CGSize(width: height * image.size.width / image.size.height, height: height)
+        guard let source = image.cgImage(forProposedRect: nil, context: nil, hints: nil),
+              let c = CGContext(data: nil, width: Int(size.width * 2), height: Int(size.height * 2), bitsPerComponent: 8, bytesPerRow: 0,
+                                space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
+        else { return image }
+        c.interpolationQuality = .high
+        c.draw(source, in: CGRect(x: 0, y: 0, width: c.width, height: c.height))
+        guard let small = c.makeImage() else { return image }
+        let result = NSImage(cgImage: small, size: size)
+        result.isTemplate = image.isTemplate
+        fitted[key] = result
+        return result
+    }
+
     /// Width over height of the artwork.
     static var aspect: CGFloat {
         let size = image.size
@@ -28,8 +50,8 @@ struct WelcomeWordmark: View {
 
     var body: some View {
         ZStack {
-            GlassLetter(isSharp: isSharp)
-            Image(nsImage: Self.image)
+            GlassLetter(isSharp: isSharp, height: height)
+            Image(nsImage: Self.fit(Self.image, height))
                 .resizable()
                 .interpolation(.high)
                 .renderingMode(.template)
@@ -83,6 +105,8 @@ struct GlassLetter: View {
     let isSharp: Bool
     /// Keeps the violet once it is drawn in, instead of returning to graphite.
     var staysLit = false
+    /// Its canvas's height, where that is fixed and small.
+    var height: CGFloat?
     @Environment(\.colorScheme) private var scheme
     @Environment(\.accessibilityReduceMotion) private var still
     /// 0 is graphite, 1 the violet drawn in, 2 graphite again.
@@ -122,7 +146,7 @@ struct GlassLetter: View {
     }
 
     private func picture(_ image: NSImage) -> some View {
-        Image(nsImage: image).resizable().interpolation(.high)
+        Image(nsImage: WelcomeWordmark.fit(image, height)).resizable().interpolation(.high)
     }
 
     /// Draws the violet in behind a slanting front, then takes it away behind

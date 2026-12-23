@@ -16,12 +16,12 @@ struct SettingsView: View {
                     Spacer()
                     GlassButton(symbol: "xmark", help: "Close (esc)", size: 28) { model.close() }
                 }
-                .padding(.leading, 30)
+                .padding(.leading, 26)
                 .padding(.trailing, 14)
                 .frame(height: 52)
                 ScrollViewReader { proxy in
                     model.page.content
-                        .formStyle(.grouped)
+                        .formStyle(.settings)
                         .scrollContentBackground(.hidden)
                         .contentMargins(.top, 0, for: .scrollContent)
                         .id(model.page.id)
@@ -97,7 +97,7 @@ private struct SettingsSidebar: View {
                         .tag(Row.page(page))
                         // The list's own selection is paler than light glass.
                         .listRowBackground(
-                            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                            RoundedRectangle(cornerRadius: 10, style: .continuous)
                                 .fill(.primary.opacity(model.page == page ? 0.12 : 0))
                                 .padding(.horizontal, 10))
                 }
@@ -116,11 +116,32 @@ private struct SettingsSidebar: View {
             }
         }
         .listStyle(.sidebar)
+        .background(PlainSelection())
         .scrollContentBackground(.hidden)
         .overlay {
             if !model.query.isEmpty, results.isEmpty {
                 Text("No settings found").foregroundStyle(.secondary)
             }
         }
+    }
+}
+
+/// Turns off the list's own selection, whose corners can't be set; the rows
+/// draw theirs.
+private struct PlainSelection: NSViewRepresentable {
+    func makeNSView(context: Context) -> NSView { NSView() }
+
+    func updateNSView(_ view: NSView, context: Context) {
+        DispatchQueue.main.async {
+            var above = view.superview
+            while let next = above {
+                if let table = Self.table(in: next) { return table.selectionHighlightStyle = .none }
+                above = next.superview
+            }
+        }
+    }
+
+    private static func table(in view: NSView) -> NSTableView? {
+        view as? NSTableView ?? view.subviews.lazy.compactMap { table(in: $0) }.first
     }
 }

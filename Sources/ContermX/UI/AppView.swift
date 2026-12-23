@@ -289,9 +289,10 @@ struct AppView: View {
         let isSidebar = prefs.tabOrientation != .horizontal
         return ZStack {
             if state.tabs.isEmpty {
-                Text("No tabs open")
-                    .foregroundStyle(Theme.textSecondary)
-                    .font(.system(size: 13, design: .rounded))
+                VStack(spacing: 14) {
+                    WelcomeWordmark(style: WelcomeColor.wordmark(prefs.lightGlass), height: 72)
+                    Text("No tabs open").foregroundStyle(Theme.textSecondary)
+                }
             } else {
                 ForEach(state.tabs) { tab in
                     let selected = (tab.id == state.selectedID)
