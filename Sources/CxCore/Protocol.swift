@@ -48,7 +48,7 @@ public enum Cx {
         public enum Op: String, Codable, Sendable { case attach, list, kill, send, read, ping, sessions, session, put, end,
                                                       new, tab, split, run, wait, report, show, focus, watch, rename, act,
                                                       // The server itself.
-                                                      server, stop, tailnet, clients,
+                                                      server, stop, tailnet, machines, clients,
                                                       // A pane's name; a page or file for whoever is looking.
                                                       label, browse,
                                                       // The connection becomes a CxStream.
@@ -226,6 +226,15 @@ public enum Cx {
             self.port = port; self.allow = allow; self.problem = problem
         }
     }
+    /// Another of the user's machines, for one that can't ask Tailscale itself.
+    public struct MachineInfo: Codable, Sendable, Equatable {
+        public var name: String
+        public var os: String
+        public var online: Bool
+        /// It listens for us.
+        public var open: Bool
+        public init(name: String, os: String, online: Bool, open: Bool) { self.name = name; self.os = os; self.online = online; self.open = open }
+    }
     public struct ServerInfo: Codable, Sendable {
         public var pid: Int32
         public var started: Date
@@ -267,6 +276,7 @@ public enum Cx {
         public var exitCode: Int32?
         public var server: ServerInfo?
         public var clients: [ClientInfo]?
+        public var machines: [MachineInfo]?
         public init(ok: Bool, error: String? = nil) { self.ok = ok; self.error = error }
     }
 

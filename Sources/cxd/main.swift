@@ -117,7 +117,7 @@ final class Server {
         let recorded = sessions.get(session, live: panes)?.panes ?? []
         let like = beside ?? recorded.lazy.compactMap { self.panes[$0] }.first
             ?? panes.values.filter { $0.baseEnv["GHOSTTY_RESOURCES_DIR"] != nil }.max { $0.created < $1.created }
-        var env = like?.baseEnv ?? r.env ?? [:]
+        var env = like?.baseEnv ?? r.env ?? CxTools.basicEnvironment()
         for k in ["CONTERM_RESTORE_COMMAND", "CONTERM_RESTORE_SCROLLBACK"] { env[k] = nil }
         env.merge(r.set ?? [:]) { $1 }
         let cwd = r.cwd ?? beside?.cwd

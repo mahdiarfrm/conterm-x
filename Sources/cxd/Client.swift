@@ -85,7 +85,7 @@ final class Client {
             do {
                 let existing = server.panes[id]
                 if existing == nil, r.existingOnly == true { return reply(.init(ok: false, error: "no such pane: \(id)")) }
-                let p = try existing ?? server.open(id: id, size: size, cwd: r.cwd, env: r.env ?? [:])
+                let p = try existing ?? server.open(id: id, size: size, cwd: r.cwd, env: r.env ?? CxTools.basicEnvironment())
                 ok.created = existing == nil
                 reply(ok)
                 pane = p
@@ -97,6 +97,13 @@ final class Client {
                 guard let self else { return }
                 ok.server = self.server.info()
                 self.reply(ok)
+            }
+        case .machines:
+            return server.tailnet.machines { [weak self] in
+                switch $0 {
+                case .success(let all): ok.machines = all; self?.reply(ok)
+                case .failure(let e): self?.reply(.init(ok: false, error: "\(e)"))
+                }
             }
         case .clients: ok.clients = server.clientList
         case .stop:

@@ -59,6 +59,15 @@ import Testing
         #expect(try Net(tags: #"["tag:ci"]"#, allow: ["tag:ci"]).cx("-S", "ts://box", "ls").code == 0)
     }
 
+    @Test func tellsAPhoneOfTheOthers() throws {
+        let n = try Net()
+        #expect(try n.h.call(.init(op: .machines)).machines == [.init(name: "box", os: "linux", online: true, open: true)])
+        // A phone has no environment to give; the shell still gets one.
+        let p = try n.h.call(.init(op: .new)).pane ?? ""
+        try n.h.send(p, "echo home-${HOME:+set}\r")
+        try n.h.waitText(p, "home-set")
+    }
+
     @Test func runsAShellOverTheTailnet() throws {
         let n = try Net()
         let id = try n.h.start().pane

@@ -45,6 +45,22 @@ final class Tailnet {
               allow: settings.allow, problem: isOn && listeners.isEmpty ? problem : nil)
     }
 
+    /// The machines that could be opened, this one left out.
+    func machines(_ then: @escaping (Result<[Cx.MachineInfo], Error>) -> Void) {
+        work.async {
+            let r = Result<[Cx.MachineInfo], Error> {
+                let found = try Tailscale.status().peers.filter(\.canServe)
+                let lock = NSLock()
+                var open: Set<String> = []
+                DispatchQueue.concurrentPerform(iterations: found.count) { i in
+                    if Tailscale.answers(found[i]) { lock.lock(); open.insert(found[i].id); lock.unlock() }
+                }
+                return found.map { .init(name: $0.name, os: $0.os, online: $0.online, open: open.contains($0.id)) }
+            }
+            DispatchQueue.main.async { then(r) }
+        }
+    }
+
     private func start() {
         look()
         guard timer == nil else { return }
