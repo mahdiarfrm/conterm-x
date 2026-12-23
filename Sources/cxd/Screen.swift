@@ -109,14 +109,13 @@ final class Screen {
         return s == GHOSTTY_TERMINAL_SCREEN_ALTERNATE
     }
 
-    /// The last line with text on the active screen, reading only that screen.
-    /// `prompt` says that the cursor's row is a prompt, which is left out.
-    func lastLine(prompt: Bool) -> String? {
-        var cols: UInt16 = 0, rows: UInt16 = 0, y: UInt16 = 0
+    /// The first `rows` of the active screen, or all, without the history:
+    /// that can be megabytes.
+    private func screenText(rows wanted: Int? = nil) -> String? {
+        var cols: UInt16 = 0, rows: UInt16 = 0
         ghostty_terminal_get(term, GHOSTTY_TERMINAL_DATA_COLS, &cols)
         ghostty_terminal_get(term, GHOSTTY_TERMINAL_DATA_ROWS, &rows)
-        ghostty_terminal_get(term, GHOSTTY_TERMINAL_DATA_CURSOR_Y, &y)
-        let below = prompt ? Int(y) : Int(rows)
+        let below = min(wanted ?? Int(rows), Int(rows))
         guard cols > 0, below > 0 else { return nil }
         func ref(_ x: UInt16, _ y: Int) -> GhosttyGridRef? {
             var p = GhosttyPoint(), r = GhosttyGridRef()
@@ -130,8 +129,22 @@ final class Screen {
         s.size = MemoryLayout<GhosttySelection>.size
         s.start = from
         s.end = to
-        let text = String(decoding: Self.format(term, GHOSTTY_FORMATTER_FORMAT_PLAIN, selection: s), as: UTF8.self)
-        return text.split(whereSeparator: \.isNewline).lazy.reversed()
+        return String(decoding: Self.format(term, GHOSTTY_FORMATTER_FORMAT_PLAIN, selection: s), as: UTF8.self)
+    }
+
+    /// The end of what is on the screen, at most so many lines.
+    func visibleText(last: Int) -> String {
+        var lines = (screenText() ?? "").components(separatedBy: "\n")
+        while let l = lines.last, l.allSatisfy(\.isWhitespace) { lines.removeLast() }
+        return lines.suffix(max(last, 0)).joined(separator: "\n")
+    }
+
+    /// The last line with text on the active screen, reading only that screen.
+    /// `prompt` says that the cursor's row is a prompt, which is left out.
+    func lastLine(prompt: Bool) -> String? {
+        var y: UInt16 = 0
+        ghostty_terminal_get(term, GHOSTTY_TERMINAL_DATA_CURSOR_Y, &y)
+        return screenText(rows: prompt ? Int(y) : nil)?.split(whereSeparator: \.isNewline).lazy.reversed()
             .map { $0.trimmingCharacters(in: .whitespaces) }.first { !$0.isEmpty }.map { String($0.prefix(120)) }
     }
 

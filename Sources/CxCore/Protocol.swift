@@ -91,6 +91,9 @@ public enum Cx {
         public var agent: Agent?
         /// `dial`, `lend`: a TCP port, on `text`'s machine as the server sees it.
         public var port: UInt16?
+        /// `read`: only the screen, without its history, and at most so many
+        /// lines from its end. An older server sends everything.
+        public var lines: Int?
         /// `tailnet`: who else may come in.
         public var allow: [String]?
         /// `tailnet`: turn it on or off. `stop`: even with shells running.

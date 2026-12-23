@@ -283,7 +283,7 @@ final class Client {
                 let tool = (r.agent?.tool ?? "generic").filter { $0.isLetter || $0.isNumber || $0 == "-" }
                 p.inject("\u{1b}]9;conterm-agent:\(tool):\(r.agent.map { Self.word($0.phase) } ?? "end"):\u{07}")
             case .run: return run(p, r.text ?? "")
-            default: ok.text = p.screen.plainText
+            default: ok.text = r.lines.map(p.screen.visibleText) ?? p.screen.plainText
             }
         }
         reply(ok)

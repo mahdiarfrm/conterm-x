@@ -125,6 +125,21 @@ import Testing
         }
     }
 
+    @Test func readsOnlyTheScreen() throws {
+        let h = try Harness()
+        let a = try h.attach("P", .init(cols: 40, rows: 10))
+        try h.send("P", "for i in $(seq 1 50); do echo row$i; done; echo end\n")
+        try h.waitText("P", "\nend")
+        var r = Cx.Request(op: .read, id: "P")
+        r.lines = 3
+        let few = try #require(try h.call(r).text)
+        #expect(few.components(separatedBy: "\n").count == 3 && few.contains("row50"), "\(few)")
+        r.lines = 500
+        let screen = try #require(try h.call(r).text)
+        #expect(!screen.contains("row30") && screen.contains("row45"), "\(screen)")
+        #expect(try h.text("P").contains("row30"))
+        withExtendedLifetime(a) {}
+    }
     @Test func shellOutlivesItsClient() throws {
         let h = try Harness()
         do {
