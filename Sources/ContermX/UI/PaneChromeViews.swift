@@ -11,6 +11,7 @@ struct PanePill: View {
     let index: Int
     /// The tab's only pane: nothing to close or choose between.
     let alone: Bool
+    let zoomed: Bool
     let isActive: Bool
     let open: Bool
     /// Only the mark, in a pane too narrow for the name.
@@ -20,7 +21,7 @@ struct PanePill: View {
     let act: (Action) -> Void
     @Namespace private var space
 
-    enum Action { case split(SplitAxis), find, copyPath, close }
+    enum Action { case split(SplitAxis), find, copyPath, zoom, close }
 
     /// The folder's own name; the whole path is in the tooltip.
     private var label: String {
@@ -51,6 +52,11 @@ struct PanePill: View {
                 .paneChip()
                 .glassPart("actions", in: space)
                 if !alone {
+                    button(zoomed ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right",
+                           zoomed ? "Back to its place (⇧⌘↩)" : "Fill the tab (⇧⌘↩)", .zoom)
+                        .frame(width: Glass.chip, height: Glass.chip)
+                        .paneChip(in: Circle())
+                        .glassPart("zoom", in: space)
                     button("xmark", "Close pane (⌘W)", .close)
                         .frame(width: Glass.chip, height: Glass.chip)
                         .paneChip(in: Circle())
@@ -78,6 +84,13 @@ struct PanePill: View {
                     .lineLimit(1)
                     .truncationMode(.middle)
             }
+            // The other panes are out of sight, so this stays while it is so.
+            if zoomed {
+                Image(systemName: "arrow.up.left.and.arrow.down.right")
+                    .font(.system(size: Theme.ui(10), weight: .semibold))
+                    .foregroundStyle(.secondary)
+                    .transition(.opacity)
+            }
             if showsShortcut {
                 Text("⌥\(index)")
                     .font(.system(size: Theme.ui(11)))
@@ -97,7 +110,7 @@ struct PanePill: View {
         }
         .help(remoteHost ?? cwd ?? "")
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Pane \(index), \(label)")
+        .accessibilityLabel("Pane \(index), \(label)\(zoomed ? ", zoomed" : "")")
         .accessibilityHint(open ? "Hides the pane's actions" : "Shows the pane's actions")
         .accessibilityAddTraits(.isButton)
         .accessibilityAction(.default, onToggle)

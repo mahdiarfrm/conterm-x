@@ -79,6 +79,12 @@ struct PaneMapThumb: View {
         return tiles
     }
 
+    /// What the tab shows: only the pane that fills it, if one does.
+    static func shown(_ tree: PaneTree, in rect: CGRect, gap: CGFloat) -> [(pane: Pane, rect: CGRect)] {
+        guard let id = tree.zoomed, let node = tree.root.findLeaf(of: id) else { return tiles(tree.root, in: rect, gap: gap) }
+        return tiles(node, in: rect, gap: gap)
+    }
+
     private static func collect(_ node: PaneNode, in rect: CGRect, gap: CGFloat,
                                 into tiles: inout [(pane: Pane, rect: CGRect)]) {
         switch node.kind {

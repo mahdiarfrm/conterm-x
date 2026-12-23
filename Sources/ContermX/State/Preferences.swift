@@ -150,6 +150,13 @@ final class Preferences: ObservableObject {
     /// Lets the user bail out of an accidental quit and choose whether
     /// the next launch restores tabs/panes or starts fresh.
     /// The X in the menu bar.
+    /// The quick terminal's key, which works from any app.
+    @Published var quickTerminal: Bool {
+        didSet { ud.set(quickTerminal, forKey: K.quickTerminal) }
+    }
+    @Published var quickTerminalKey: HotKey {
+        didSet { ud.set(quickTerminalKey.stored, forKey: K.quickTerminalKey) }
+    }
     @Published var menuBarItem: Bool {
         didSet { ud.set(menuBarItem, forKey: K.menuBarItem) }
     }
@@ -345,6 +352,8 @@ final class Preferences: ObservableObject {
         static let sidebar     = "conterm.sidebarWidth"
         static let glassiness       = "conterm.glassiness"
         static let windowSaveState  = "conterm.rememberWindowState"
+        static let quickTerminal = "conterm.quickTerminal"
+        static let quickTerminalKey = "conterm.quickTerminalKey"
         static let menuBarItem = "conterm.menuBarItem"
         static let confirmBeforeQuit = "conterm.confirmBeforeQuit"
         static let hasCompletedSetup = "conterm.hasCompletedSetup"
@@ -401,6 +410,8 @@ final class Preferences: ObservableObject {
         // toward 1.0 for more privacy / legibility on busy wallpapers.
         self.glassiness             = ud.object(forKey: K.glassiness) as? Double ?? 0.0
         self.rememberWindowState    = ud.object(forKey: K.windowSaveState) as? Bool ?? true
+        self.quickTerminal          = ud.object(forKey: K.quickTerminal) as? Bool ?? true
+        self.quickTerminalKey       = ud.string(forKey: K.quickTerminalKey).flatMap(HotKey.init(stored:)) ?? .controlGrave
         self.menuBarItem            = ud.object(forKey: K.menuBarItem) as? Bool ?? true
         self.confirmBeforeQuit      = ud.object(forKey: K.confirmBeforeQuit) as? Bool ?? true
         self.hasCompletedSetup      = ud.object(forKey: K.hasCompletedSetup) as? Bool ?? false

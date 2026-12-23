@@ -53,6 +53,8 @@ struct AppView: View {
                 // pop. Pinning each overlay above the content keeps the
                 // exit on screen.
                 searchOverlay.windowBound().id("overlay.search").zIndex(10)
+                UndoNote(closes: state.undoClose) { state.reopenClosed() }
+                    .windowBound().id("overlay.undo").zIndex(9)
                 notificationsOverlay.windowBound().id("overlay.notifications").zIndex(11)
                 // Opened from the agent center (14) and the briefing (15),
                 // so it sits above both — a review that appears behind the

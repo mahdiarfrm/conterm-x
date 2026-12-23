@@ -346,7 +346,7 @@ private struct TabCard: View {
         let full = model.paneArea, zoomed = zooms && !inGrid
         let shape = RoundedRectangle(cornerRadius: Self.corner, style: .continuous)
         return ZStack(alignment: .topLeading) {
-            ForEach(PaneMapThumb.tiles(tree.root, in: CGRect(origin: .zero, size: size), gap: 3), id: \.pane.id) { tile in
+            ForEach(PaneMapThumb.shown(tree, in: CGRect(origin: .zero, size: size), gap: 3), id: \.pane.id) { tile in
                 pane(tile.pane)
                     .frame(width: tile.rect.width, height: tile.rect.height)
                     .clipShape(RoundedRectangle(cornerRadius: 5, style: .continuous))

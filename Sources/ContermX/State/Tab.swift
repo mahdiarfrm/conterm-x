@@ -57,6 +57,20 @@ final class Tab: ObservableObject, Identifiable {
         if customTitle != nil { self.customTitle = true }
     }
 
+    /// A closed tab again: the same panes and name, in a tree of its own.
+    init(reopening old: Tab) {
+        indexLabel = old.indexLabel
+        title = old.title
+        customTitle = old.customTitle
+        pwdLabel = old.pwdLabel
+        shellTitle = old.shellTitle
+        // Its group may have been deleted since.
+        groupID = TabGroupStore.shared.group(id: old.groupID)?.id
+        agentPhase = old.agentPhase
+        agentTool = old.agentTool
+        paneTree = PaneTree(root: old.paneTree.root, active: old.paneTree.activePaneID)
+    }
+
     /// Tab name is just the index label ("Terminal N"). The directory
     /// chase was producing garbled output more often than not, so we
     /// keep the title minimal and let the user rename manually (or

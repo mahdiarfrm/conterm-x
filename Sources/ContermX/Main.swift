@@ -123,9 +123,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         // Not of a copy that runs for a capture: it would sit beside the real one.
         if !Self.inBackground { MenuBarItem.shared.follow(prefs) }
 
+        QuickTerminal.shared.follow(self)
+
         // Leftovers from the last run: agent records of sessions that ended
         // with it, and restore files no shell took.
         if InstanceState.ownsSession {
+            UndoClose.endLeftovers()
             AgentSessionRecord.removeStale()
             RestoreHandoff.removeStale()
         }
@@ -167,8 +170,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         //   tabs[:<n>, picking one], menu-bar[:open], also in the background
         // or a session step: window  tab  split  session[:<id>]  label:<name>  detach
         //   new-on:<host>  pick-host
-        //   close-window  close-pane  quit
-        // or a key press in the key window, ⌘ first if held: key:⌘w  key:esc
+        //   close-window  close-pane  undo-close  zoom  quick  quit
+        // or a key press in the key window, ⇧⌘ first if held: key:⌘w  key:esc
         // or as init.lua writes it: key:ctrl+a  key:n
         // Several, separated by commas, run 1.5 s apart.
         // CONTERM_OPEN_DELAY overrides the wait (seconds, default 6), and
@@ -310,6 +313,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
             wc.window.close()
         case "close-window": wc.window.performClose(nil)
         case "close-pane": state.closeActivePaneOrTab()
+        case "zoom":      state.toggleZoom()
+        case "undo-close": state.reopenClosed()
+        case "quick":     QuickTerminal.shared.toggle()
         case "key":       arg.map(pressForInspection)
         case "type":
             // A letter at a time, as a hand would.
@@ -333,10 +339,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         }
         let named: [String: (String, UInt16)] = ["esc": ("\u{1b}", 53), "return": ("\r", 36), "left": ("\u{F702}", 123),
                                                  "right": ("\u{F703}", 124), "down": ("\u{F701}", 125), "up": ("\u{F700}", 126)]
-        let (character, code) = named[key] ?? (String(key.suffix(1)), 0)
+        let bare = String(key.drop { "⇧⌘".contains($0) })
+        let (character, code) = named[bare] ?? (bare, 0)
+        var held: NSEvent.ModifierFlags = key.contains("⌘") ? .command : []
+        if key.contains("⇧") { held.insert(.shift) }
         for type in [NSEvent.EventType.keyDown, .keyUp] {
             guard let event = NSEvent.keyEvent(
-                with: type, location: .zero, modifierFlags: key.hasPrefix("⌘") ? .command : [],
+                with: type, location: .zero, modifierFlags: held,
                 timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
                 context: nil, characters: character, charactersIgnoringModifiers: character,
                 isARepeat: false, keyCode: code) else { return }
@@ -424,6 +433,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
                 // every close path — red button, ⌘⇧W, and the performClose
                 // that drains the last tab.
                 if let wc = self.windows.first(where: { $0.window === closing }) {
+                    wc.state.undoClose.flush()
                     // Before its surfaces go: the record holds their history.
                     self.settleSession(of: wc)
                     // An alert asked here is answered as cancelled, so
@@ -520,7 +530,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
             #selector(newWindow(_:)), #selector(showAboutPanel(_:)),
             #selector(checkForUpdates(_:)), #selector(quitOrCloseWindow(_:)),
             #selector(openProjectPage(_:)), #selector(openIssues(_:)),
+            #selector(toggleQuickTerminal(_:)),
         ]
+        if NSApp.keyWindow is QuickPanel {
+            return item.action.map { windowless.contains($0) || $0 == #selector(openSettings(_:)) } ?? false
+        }
         guard !windows.isEmpty, state != nil else {
             return item.action.map(windowless.contains) ?? false
         }
@@ -539,6 +553,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         // Disabled, their ⌘G chords pass through to the terminal.
         if item.action == #selector(findNext(_:)) || item.action == #selector(findPrevious(_:)) {
             return state.searchOpen
+        }
+        if item.action == #selector(undoClose(_:)) {
+            let last = state.undoClose.closed.last
+            item.title = last.map { $0.isTab ? "Undo Close Tab" : "Undo Close Pane" } ?? "Undo Close"
+            return last != nil
+        }
+        if item.action == #selector(zoomPane(_:)) {
+            let tree = state.selectedTab?.paneTree
+            item.state = check(tree?.zoomed != nil)
+            return tree?.root.isLeaf == false
         }
         switch MenuTag(rawValue: item.tag) {
         case .layoutHorizontal: item.state = check(prefs.tabOrientation == .horizontal)
@@ -584,6 +608,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
     }
     @objc func splitRight(_ sender: Any?)        { state.splitSelected(direction: .horizontal) }
     @objc func splitDown(_ sender: Any?)         { state.splitSelected(direction: .vertical) }
+    @objc func undoClose(_ sender: Any?)         { state.reopenClosed() }
+    @objc func zoomPane(_ sender: Any?)          { state.toggleZoom() }
+    @objc func toggleQuickTerminal(_ sender: Any?) { QuickTerminal.shared.toggle() }
     @objc func togglePalette(_ sender: Any?)     {
         state.togglePalette()
         NSApp.keyWindow?.makeFirstResponder(nil)
@@ -742,7 +769,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
 
         eventMonitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown]) { [weak self] event in
             guard let self else { return event }
+            if QuickTerminal.shared.recording { QuickTerminal.shared.record(event); return nil }
             if let utility = NSApp.keyWindow as? UtilityWindow { return utility.route(event) }
+            if let quick = NSApp.keyWindow as? QuickPanel { return quick.route(event) }
             // During the last-window-close race `state` (windows.first?.state)
             // is nil; a dispatched key event would otherwise crash on the IUO.
             guard self.state != nil else { return event }
@@ -922,6 +951,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
             // ⌘⇧D = horizontal split (down); ⌘D = vertical split (right).
             if cmd && shift && key == "d" {
                 self.state.splitSelected(direction: .vertical)
+                return nil
+            }
+            // ⌘⇧T = put back what was closed last. Never the terminal's.
+            if cmd && shift && !opt && !ctrl && key == "t" {
+                self.state.reopenClosed()
+                return nil
+            }
+            // ⌘⇧↩ = the active pane fills its tab, or goes back.
+            if cmd && shift && !opt && !ctrl && (event.keyCode == 36 || event.keyCode == 76), self.state.toggleZoom() {
                 return nil
             }
             // ⌘⇧A = toggle the agent command center.
@@ -1240,6 +1278,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
             hiddenAgents[id] = nil
             return
         }
+        // Closed a moment ago; what it still does is no news.
+        guard UUID(uuidString: id).map({ UndoClose.waiting[$0] == nil }) ?? true else { return }
         let before = hiddenAgents.updateValue(e.agent?.phase ?? .ready, forKey: id)
         guard InstanceState.ownsSession, let agent = e.agent, let session = e.session,
               agent.phase != before, let notifications else { return }
@@ -1475,12 +1515,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
             // it named: nothing would lead back to them.
             SessionStore.clear()
             windows.forEach(endShells)
+            QuickTerminal.shared.end()
         }
         sessionDecisionMade = true
     }
 
     func applicationWillTerminate(_ notification: Notification) {
         defer { RemoteHosts.shared.handOver(); FarFiles.stop() }
+        // Nothing can bring these back any more.
+        windows.forEach { $0.state.undoClose.flush() }
+        QuickTerminal.shared.state?.undoClose.flush()
         // Best-effort second save in case applicationShouldTerminate was
         // bypassed (e.g. uncaught signal). Skip if we already made the
         // save/discard decision above, so a "don't restore" choice

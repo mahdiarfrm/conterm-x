@@ -6,6 +6,7 @@ struct ShortcutsPage: View {
             "New window": "⌘N",
             "New tab": "⌘T",
             "Close pane or tab": "⌘W",
+            "Undo closing it": "⌘⇧T",
             "Jump to tab 1–9": "⌘1 … ⌘9",
             "Next or previous tab": "⌘⇧]  ⌘⇧[",
             "Minimize window": "⌘M",
@@ -14,6 +15,7 @@ struct ShortcutsPage: View {
             "Split right": "⌘D",
             "Split down": "⌘⇧D",
             "Focus pane 1–9": "⌥1 … ⌥9",
+            "Fill the tab, or go back": "⌘⇧↩",
         ]),
         ("Terminal", [
             "Previous prompt": "⌘↑",
@@ -36,8 +38,13 @@ struct ShortcutsPage: View {
         ]),
     ]
 
+    @EnvironmentObject private var prefs: Preferences
+
     var body: some View {
         Form {
+            Section("From any app") {
+                LabeledContent("Quick terminal") { Text(prefs.quickTerminal ? prefs.quickTerminalKey.label : "Off") }
+            }
             ForEach(Self.groups, id: \.title) { group in
                 Section(group.title) {
                     ForEach(group.items, id: \.key) { item in

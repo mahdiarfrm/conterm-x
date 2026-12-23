@@ -32,6 +32,8 @@ final class DetachedSessions: ObservableObject {
         let states = (NSApp.delegate as? AppDelegate)?.windows.map(\.state) ?? []
         let shown = Set(states.map(\.sessionID.uuidString))
         let shownPanes = Set(states.flatMap(\.tabs).flatMap { $0.paneTree.root.leaves() }.map(\.id.uuidString))
+            .union(UndoClose.waiting.keys.map(\.uuidString))
+            .union(QuickTerminal.shared.shells.map(\.uuidString))
         let hosts = RemoteHosts.shared.hosts.sorted { $0.key < $1.key }
         // What an unreachable machine last had can't be opened now.
         rows = Self.merged(Self.rows(sessions: sessions, panes: panes, shownSessions: shown, shownPanes: shownPanes),

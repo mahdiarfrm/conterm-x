@@ -95,6 +95,9 @@ enum MainMenu {
         menu.addItem(item("Close Tab/Pane",
                           action: #selector(AppDelegate.closeActive(_:)),
                           key: "w", target: delegate))
+        menu.addItem(item("Undo Close",
+                          action: #selector(AppDelegate.undoClose(_:)),
+                          key: "t", modifiers: [.command, .shift], target: delegate))
         menu.addItem(item("Rename Session…",
                           action: #selector(AppDelegate.renameSession(_:)), target: delegate))
         menu.addItem(item("Detach Session",
@@ -146,6 +149,11 @@ enum MainMenu {
         menu.addItem(item("Show All Tabs",
                           action: #selector(AppDelegate.showAllTabs(_:)),
                           key: "\\", modifiers: [.command, .shift], target: delegate))
+        menu.addItem(item("Zoom Pane",
+                          action: #selector(AppDelegate.zoomPane(_:)),
+                          key: "\r", modifiers: [.command, .shift], target: delegate))
+        menu.addItem(item("Quick Terminal",
+                          action: #selector(AppDelegate.toggleQuickTerminal(_:)), target: delegate))
         menu.addItem(item("Agents",
                           action: #selector(AppDelegate.toggleAgents(_:)),
                           key: "a", modifiers: [.command, .shift], target: delegate))
