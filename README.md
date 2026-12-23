@@ -1,42 +1,46 @@
 <img src="docs/assets/banner.png" alt="Conterm X, a modern way to connect">
 
-# Conterm X
+A terminal for macOS whose shells outlive its windows. Shells run in a small
+background server, on this Mac or on any Mac or Linux machine you can reach, and
+windows show them. Conterm X is derived from
+[Conterm](https://github.com/mahdiarfrm/conterm) and draws with
+[libghostty](https://ghostty.org), the core of Ghostty.
 
-A macOS terminal whose shells outlive its windows. Conterm X is derived from
-[Conterm](https://github.com/mahdiarfrm/conterm): the same
-[libghostty](https://ghostty.org) core, with most of the extras removed, a
-session server added and a new look in macOS 26's Liquid Glass.
+There is no release yet; [build it](#build) from source. The iPhone and iPad app
+is in [conterm-x-ios](https://github.com/mahdiarfrm/conterm-x-ios).
 
-> Early work. It builds and runs; there is no release yet.
+<img src="docs/assets/screens/x-window.png" alt="A window with tabs along the top and a terminal split in two">
 
-## What is different
+## Features
 
-- **Shells live in a server.** Each pane's shell belongs to `cxd`, a small
-  background process. Quit or crash the app and the shells keep running; open
-  it again and every pane comes back as it was, scrollback included.
-- **Windows are sessions.** Close one and its shells keep running; reopen it,
-  tabs and splits included, from **Sessions** in `⌘K`. Sessions can be named.
-- **`cx` on the command line.** Run commands in a pane and get their output,
-  open splits, tabs and sessions, wait for things to finish. See below.
-- **Sessions on other machines.** A window's shells can run on any Mac or
-  Linux machine with Conterm X that you reach over Tailscale or SSH. They keep
-  running there when you close the window or lose the network.
-- **Agents, with or without a window.** What Claude Code, Codex and opencode
-  are doing is known to the server, so a detached one can still tell you it
-  needs you.
-- **Less in the app.** No Orbit, routines, widgets, host, Kubernetes,
-  container, Ansible or Terraform views, notes, calculator, sounds, phone
-  pairing or Classic style.
+- **Persistent shells.** Every pane's shell belongs to the server, `cxd`. Quit
+  or crash the app and the shells keep running; open it again and each pane is
+  back with its scrollback.
+- **Sessions.** A window is a session with a name. Close it and reopen it later,
+  tabs and splits included.
+- **Other machines.** Run a window's shells on another Mac or Linux machine over
+  Tailscale, which is built in, or over SSH. Copy files both ways and open the
+  other machine's ports in your browser.
+- **Agents.** Tabs show when Claude Code, Codex or opencode is working or needs
+  you, also for sessions without a window.
+- **A command line.** `cx` opens panes, runs commands in them and returns their
+  output and status. `cx mcp` offers the same to apps that speak MCP.
+- **The window.** Tabs on top or in a sidebar, splits, tab groups, an overview of
+  all tabs, find, themes, and a command palette on `⌘K`.
 
-Kept from Conterm: splits, tabs on top or in a sidebar, tab groups, themes,
-find, the `⌘K` palette, SSH hosts, and status for Claude Code, Codex and
-opencode.
+| | |
+|---|---|
+| <img src="docs/assets/screens/x-palette.png" alt="The command palette"> | <img src="docs/assets/screens/x-agents.png" alt="An agent at work beside a shell"> |
+| <img src="docs/assets/screens/x-overview.png" alt="The overview of all tabs"> | <img src="docs/assets/screens/x-machines.png" alt="Machines in Settings"> |
 
-Closing a pane or a tab ends its shell. Closing a window or quitting leaves
+### What ends a shell
+
+Closing a pane or a tab ends its shell. Closing a window or quitting leaves its
 shells running, unless you turn that off when asked. `⌘W` on a window's last
 pane counts as closing the pane.
+
 Restarting the Mac ends every shell. Windows, tabs and splits come back with
-fresh shells in the same folders, under what was on screen before. Claude Code
+fresh shells in the same folders, below what was on screen before. Claude Code
 returns to its conversation, and so does any program that says how
 ([OSC 7577](https://www.superlogical.com/rex/docs/build/program-resume)).
 
@@ -201,13 +205,15 @@ cx -S myhost install dist/conterm-x-linux-x86_64.tar.gz
 ## Build
 
 Needs macOS 14 or later on Apple silicon, and Xcode or its Command Line Tools.
-The first build also downloads `zig` and compiles Ghostty's terminal library.
+The first build also downloads `zig` and Go into the project folder, and compiles
+Ghostty's terminal library and the Tailscale node.
 
 ```sh
 bash scripts/build.sh     # makes ContermX.app
 bash scripts/dev.sh       # runs a separate copy with its own state
 bash scripts/test.sh      # runs the tests
-bash scripts/build-linux.sh && bash scripts/test-linux.sh   # the server on Linux
+bash scripts/build-linux.sh && bash scripts/test-linux.sh   # the server on Linux; needs Docker
+bash scripts/test-tailnet.sh   # the Tailscale node on a private network; needs Docker
 ```
 
 ## Next to Conterm
@@ -215,7 +221,7 @@ bash scripts/build-linux.sh && bash scripts/test-linux.sh   # the server on Linu
 Both apps can be installed and open together. Conterm X has its own bundle ID
 (`app.conterm.ContermX`), config (`~/.config/conterm-x/config`, Ghostty syntax),
 preferences and logs. They share one folder, `~/.conterm`, where the agent
-hooks report; its files are named by pane, so the two do not mix. Turning an
+hooks report; its files are named by pane, so the two don't mix. Turning an
 agent integration on or off in one app applies to both.
 
 ## Layout
@@ -227,6 +233,8 @@ agent integration on or off in one app applies to both.
 | `Sources/cx` | The command-line client |
 | `Sources/CxCore`, `Sources/CxSys` | What the server and client share |
 | `Sources/GhosttyVT` | Headers for Ghostty's terminal library |
+| `Tailnet` | The built-in Tailscale node, in Go |
+| `Tests` | Tests of the app, and of the server and client |
 
 ## License
 
