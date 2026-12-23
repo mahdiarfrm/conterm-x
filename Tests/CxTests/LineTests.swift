@@ -21,6 +21,8 @@ import Testing
     @Test func shellsThatDontReportPromptsLeaveItOutToo() throws {
         let h = try Harness()
         do { _ = try h.attach("plain-sh") }
+        // Typed any sooner, the prompt would be printed in front of the output.
+        try h.wait("a prompt") { try !h.text("plain-sh").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
         try h.send("plain-sh", "echo do''ne\r")
         try h.wait("the line") { try h.call(.init(op: .list)).panes?.first?.line == "done" }
     }
