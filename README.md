@@ -201,6 +201,23 @@ can get in the way of typing. The app reads the file again when it changes, and
 `cx config check` says what is wrong in it. `cx.app(name)` does what the menus
 do; a wrong name lists the right ones.
 
+### Plugins (experimental)
+
+A Lua file in `~/.config/conterm-x/plugins` can draw its own screen in a pane,
+with lists, text and colours, and gets keys, clicks and scrolling. Two are
+included:
+
+```sh
+cx plugin run files                  # a file browser with a preview
+cx plugin run git                    # stage, unstage and read diffs
+cx plugin list
+```
+
+They run in ordinary panes, so they work on Linux hosts and come back after a
+restart. A plugin can do whatever you can in a shell, and none starts by itself.
+[PLUGINS.md](PLUGINS.md) describes how to write one; its functions may change
+between versions.
+
 ## Linux hosts
 
 Shells on a Linux machine can outlive the connection too. The server and `cx`

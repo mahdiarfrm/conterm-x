@@ -61,6 +61,7 @@ for a in "${ARCHS[@]}"; do
             mkdir -p $out/Helpers $res/ghostty
             cp $bin/cx $bin/cxd .build-linux/tailnet/$ARCH/cx-tailnet $out/Helpers/
             cp -R Resources/ghostty/shell-integration $res/ghostty/
+            cp -R Resources/plugins $res/
             # As scripts/build.sh does for the app.
             cat Resources/conterm-integration.zsh >> $res/ghostty/shell-integration/zsh/ghostty-integration
             # Entries are filed by the first letter on Linux, by its code on a Mac.

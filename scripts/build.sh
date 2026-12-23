@@ -123,6 +123,8 @@ if [[ -d Resources/terminfo ]]; then
     echo "OK: bundled Resources/terminfo ($(du -sh "$APP/Contents/Resources/terminfo" | cut -f1))"
 fi
 
+cp -R Resources/plugins "$APP/Contents/Resources/plugins"
+
 # Bundle app resources FLAT into Contents/Resources/ so they load via
 # Bundle.main with a plain path lookup. We deliberately do NOT rely on
 # SwiftPM's ContermX_ContermX.bundle + Bundle.module at runtime: that

@@ -5,6 +5,8 @@ import Testing
 /// Plugins in a pane of a real server.
 @Suite struct PluginTests {
     typealias Harness = ServerTests.Harness
+    static let included = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+        .deletingLastPathComponent().appendingPathComponent("Resources/plugins").path
 
     private func write(_ h: Harness, _ name: String, _ code: String) throws {
         let dir = h.dir.path + "/.config/conterm-x/plugins"
@@ -200,5 +202,63 @@ import Testing
         let a = try h.attach(r.out)
         try waitRow(h, r.out, "it's beside \(p)")
         _ = a
+    }
+
+    // MARK: Those that come with it
+
+    private func git(_ dir: String, _ args: String...) throws {
+        let p = Process()
+        p.executableURL = URL(fileURLWithPath: "/usr/bin/env")
+        p.arguments = ["git", "-C", dir, "-c", "user.name=Demo", "-c", "user.email=demo@example.com"] + args
+        p.environment = ["PATH": "/usr/bin:/bin", "HOME": dir]
+        p.standardOutput = FileHandle.nullDevice
+        p.standardError = FileHandle.nullDevice
+        try p.run(); p.waitUntilExit()
+        #expect(p.terminationStatus == 0, "git \(args)")
+    }
+
+    @Test func fileBrowser() throws {
+        let h = try Harness(), dir = h.dir.path + "/it's"
+        try FileManager.default.createDirectory(atPath: dir + "/sub/deep", withIntermediateDirectories: true)
+        try "in \u{1b}]0;title\u{7} it\n".write(toFile: dir + "/a file.txt", atomically: true, encoding: .utf8)
+        try "x".write(toFile: dir + "/.hidden", atomically: true, encoding: .utf8)
+        let shell = try h.start().pane
+        let r = try h.cx(["do", "-e", "print((cx.plugin(..., { pane = select(2, ...), cwd = select(3, ...) })))", Self.included + "/files.lua", shell, dir])
+        let id = r.out, a = try h.attach(id)
+        try h.waitText(id, "a file.txt  1")
+        #expect(try !h.text(id).contains(".hidden"))
+        #expect(try h.text(id).contains("│deep/"))
+        a.type("\u{1b}[B"); try h.waitText(id, "│in ␛]0;title␇ it")
+        a.type("t"); try h.waitText(id, "Typed a file.txt")
+        try h.wait("path") { try h.text(shell).replacingOccurrences(of: "\n", with: "").contains("'\\''s/a file.txt'") }
+        a.type("."); try h.waitText(id, ".hidden")
+        a.type("\u{1b}[H\r"); try h.waitText(id, "it's/sub\n")
+        a.type("\u{1b}[D"); try h.waitText(id, "sub/")
+        a.type("q"); try h.wait("end") { try !h.text(id).contains("│") }
+    }
+
+    @Test func gitStatus() throws {
+        guard FileManager.default.isExecutableFile(atPath: "/usr/bin/git") else { return }
+        let h = try Harness(), dir = h.dir.path + "/repo"
+        try FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
+        func put(_ f: String, _ s: String) throws { try s.write(toFile: dir + "/" + f, atomically: true, encoding: .utf8) }
+        try git(dir, "init", "-q")
+        try put("one.txt", "old\n"); try put("moved.txt", "a\nb\nc\nd\n")
+        try git(dir, "add", "."); try git(dir, "commit", "-qm", "x")
+        try put("one.txt", "new\n"); try put("[odd] ü.txt", "fresh\n")
+        try git(dir, "mv", "moved.txt", "to here.txt")
+        let p = try h.start("cx plugin run \(Self.included)/git.lua \(dir)").pane, a = try h.attach(p, .init(cols: 100, rows: 24))
+        try h.waitText(p, "Untracked (1)")
+        #expect(try h.text(p).contains(" R moved.txt → to here.txt"))
+        a.type("j"); try h.waitText(p, "│+new")
+        a.type("\r"); try h.waitText(p, "Staged (2)")
+        try h.waitText(p, "│+fresh")
+        a.type("s"); try h.waitText(p, "Staged (3)")
+        #expect(try !h.text(p).contains("Untracked"))
+        a.type("\u{1b}[Hs"); try h.waitText(p, "Untracked")
+        // Changed from elsewhere, it is seen without a key.
+        try git(dir, "reset", "-q")
+        try h.wait("refresh") { try !h.text(p).contains("Staged") }
+        a.type("q")
     }
 }
