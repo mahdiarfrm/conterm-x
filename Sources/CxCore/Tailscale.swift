@@ -76,8 +76,12 @@ public enum Tailscale {
         }
     }
 
+    /// A machine's own name, without the mark of its built-in node. Tailscale
+    /// numbers a name that is taken, as after signing in again: `studio-cx-1`.
     public static func plain(_ name: String) -> String {
-        name.count > TailNode.suffix.count && name.lowercased().hasSuffix(TailNode.suffix) ? String(name.dropLast(TailNode.suffix.count)) : name
+        guard let r = name.range(of: TailNode.suffix + "(-[0-9]+)?$", options: [.regularExpression, .caseInsensitive]),
+              r.lowerBound > name.startIndex else { return name }
+        return String(name[..<r.lowerBound])
     }
 
     /// Whether an address is one of this machine's own. Tests have but one

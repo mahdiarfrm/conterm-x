@@ -23,7 +23,7 @@ final class Pane {
     var onExit: ((Pane) -> Void)?
     var onOutput: (() -> Void)?
     private(set) var printedAt: Date?
-    var line: String? { screen.lastLine(prompt: activity.atInput && !running) }
+    var line: String? { screen.lastLine(prompt: !running && (activity.atInput || !activity.reports)) }
     private(set) var exitStatus: Int32?
     let activity = Activity()
     /// Counts reads, so a search of the screen is repeated only when it changed.

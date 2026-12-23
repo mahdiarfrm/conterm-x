@@ -28,7 +28,7 @@ struct GlassTabBar: View {
                     }
                 }
                 if updates.wantsAttention { UpdateButton().glassBubble() }
-                LayoutSwitcher().glassBubble()
+                if prefs.showLayoutSwitcher { LayoutSwitcher().glassBubble() }
                 BarActions().glassBubble()
             }
         }
@@ -452,7 +452,7 @@ struct LayoutSwitcher: View {
             ForEach(Preferences.TabOrientation.allCases) { mode in
                 let current = mode == prefs.tabOrientation
                 if state.layoutsOpen || current {
-                    GlassButton(symbol: mode.symbol, help: state.layoutsOpen ? mode.title : "Layout",
+                    GlassButton(symbol: state.layoutsOpen ? mode.symbol : Preferences.TabOrientation.layoutSymbol, help: state.layoutsOpen ? mode.title : "Layout",
                                 tint: state.layoutsOpen ? (current ? .primary : .secondary) : nil) {
                         let picked = state.layoutsOpen
                         withAnimation(Theme.Spring.soft) {

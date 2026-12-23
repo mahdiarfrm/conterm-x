@@ -301,12 +301,9 @@ final class AppState: ObservableObject {
     private var launchDismissScheduled = false
 
     /// Schedule a single, view-independent teardown of the launch
-    /// overlay. The overlay's own animation choreography used to own
-    /// its dismissal via chained `asyncAfter`s inside the SwiftUI view
-    /// — but that view's `onAppear` re-fires whenever the overlay's
-    /// ZStack position churns (any sibling overlay toggling), which restarted + compounded the animation and
-    /// pinned the main thread at ~50% CPU forever. Driving the single
-    /// dismissal from AppState makes it immune to view churn.
+    /// overlay. It isn't left to the overlay: its `onAppear` fires again
+    /// whenever its place in the ZStack changes (any sibling overlay
+    /// toggling), and a dismissal timed there would restart each time.
     func scheduleLaunchOverlayDismissIfNeeded() {
         guard launchOverlayVisible else {
             // No launch overlay will play (animation off + already

@@ -349,12 +349,11 @@ extension Ghostty {
         }
 
         private func installDisplayLinkIfNeeded() {
-            // No always-on 60Hz draw loop anymore. libghostty drives
+            // No permanent draw loop: libghostty drives
             // redraws via its wakeup callback whenever cell content or
             // the cursor state actually changes (see GhosttyApp's
             // wakeup_cb → app.tick → action: RENDER →
-            // SurfaceController.draw()). An idle terminal now uses ~0%
-            // CPU instead of waking the Metal renderer 60×/s.
+            // SurfaceController.draw()), so an idle terminal uses ~0% CPU.
         }
 
         /// Start (or refresh) a short-lived display link that forces a

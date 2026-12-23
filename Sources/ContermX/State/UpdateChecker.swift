@@ -101,7 +101,7 @@ final class UpdateChecker: ObservableObject {
     /// page with a nil `zipURL`, so "Install & Relaunch" just opens that
     /// page — nothing is downloaded or swapped.
     func showPreview(phase: Phase = .available) {
-        let repo = Self.repo ?? "mahdiarfrm/conterm"
+        let repo = Self.repo ?? "mahdiarfrm/conterm-x"
         // Empty notes → the install dialog shows the same generic copy a
         // real release-with-no-notes would, so the preview looks exactly
         // like the real prompt. zipURL stays nil, so Install harmlessly
