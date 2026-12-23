@@ -539,7 +539,7 @@ final class AppState: ObservableObject {
     /// false when the pane isn't remote, so the caller falls back to
     /// the local path-paste.
     func uploadDroppedFiles(_ paths: [String], to pane: Pane) -> Bool {
-        if pane.remoteHost == nil, let host, !paths.isEmpty { return copyDropped(paths, to: pane, on: host) }
+        if let host, pane.remoteHost == nil || pane.remoteHost == CxRemote.display(host), !paths.isEmpty { return copyDropped(paths, to: pane, on: host) }
         guard let host = pane.remoteHost, !paths.isEmpty else { return false }
         // The dial is how the shell reached this machine; the host alone is
         // whatever the far end calls itself, which may resolve nowhere here
@@ -1332,9 +1332,23 @@ final class AppState: ObservableObject {
         case "resize":
             guard words.count > 2, let d = PaneTree.Direction(rawValue: words[1]), let n = Double(words[2]) else { return }
             tree.resize(id, d, by: n / 100)
+        case "move": movePane(id, beside: words.count > 1 ? UUID(uuidString: words[1]) : nil, down: words.contains("down"))
         case "swap": if words.count > 1, let other = UUID(uuidString: words[1]) { tree.swap(id, other) }
         default: break
         }
+    }
+
+    /// Takes a pane out of its tab and puts it beside another, or in a tab of
+    /// its own. The shell stays on the server; a new surface attaches to it.
+    func movePane(_ id: UUID, beside other: UUID?, down: Bool = false) {
+        guard id != other, let pane = pane(id: id),
+              let tab = tabs.first(where: { $0.paneTree.root.findLeaf(of: id) != nil }) else { return }
+        let alone = tab.paneTree.root.leaves().count == 1
+        if let other { guard self.pane(id: other) != nil else { return } } else if alone { return }
+        let to = Cx.Placement(pane: id.uuidString, beside: other?.uuidString, axis: down ? .vertical : .horizontal, cwd: pane.cwd)
+        // The other pane is in another tab then, so this isn't the last one.
+        if alone { closeTab(tab, exited: true) } else { _ = tab.paneTree.closePane(id: id) }
+        adopt(to)
     }
 
     @discardableResult

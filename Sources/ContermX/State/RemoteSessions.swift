@@ -50,13 +50,13 @@ extension AppDelegate {
             guard let self, !show() else { return }
             switch r {
             case .failure(let e):
-                DropAlert(topic: "Sessions", title: "Can't reach \(host)", message: "\(e)", tone: .bad).ask()
+                DropAlert(topic: "Sessions", title: "Can't reach \(CxRemote.display(host))", message: "\(e)", tone: .bad).ask()
             case .success(let s):
                 guard let s, let window = SessionStore.window(from: s)
                         ?? (s.panes == [s.id] ? SessionStore.window(forLooseShell: s) : nil)
                 else {
                     DropAlert(topic: "Sessions", title: "Can't open this session",
-                              message: "\(host) no longer has it, or its record can't be read.", tone: .bad).ask()
+                              message: "\(CxRemote.display(host)) no longer has it, or its record can't be read.", tone: .bad).ask()
                     return
                 }
                 openNewWindow(restore: window)

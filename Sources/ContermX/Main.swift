@@ -170,7 +170,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         //   tabs[:<n>, picking one], menu-bar[:open], also in the background
         // or a session step: window  tab  split  session[:<id>]  label:<name>  detach
         //   new-on:<host>  pick-host
-        //   close-window  close-pane  undo-close  zoom  quick  quit
+        //   close-window  close-pane  undo-close  zoom  quick  quit  drop:<file>
         // or a key press in the key window, ⇧⌘ first if held: key:⌘w  key:esc
         // or as init.lua writes it: key:ctrl+a  key:n
         // Several, separated by commas, run 1.5 s apart.
@@ -314,6 +314,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         case "close-window": wc.window.performClose(nil)
         case "close-pane": state.closeActivePaneOrTab()
         case "zoom":      state.toggleZoom()
+        case "drop":      _ = arg.map { state.selectedTab?.paneTree.activePane?.controller?.onFileDrop?([$0]) }
         case "undo-close": state.reopenClosed()
         case "quick":     QuickTerminal.shared.toggle()
         case "key":       arg.map(pressForInspection)
@@ -1301,7 +1302,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
               agent.phase != before, let notifications else { return }
         let tool = AgentTool(rawValue: agent.tool) ?? .generic
         let name = host.map { h in
-            RemoteHosts.shared.hosts[h]?.sessions.first { $0.id == session }.map { "\($0.name) on \(h)" } ?? "a session on \(h)"
+            RemoteHosts.shared.hosts[h]?.sessions.first { $0.id == session }.map { "\($0.name) on \(CxRemote.display(h))" } ?? "a session on \(h)"
         } ?? CxServer.session(session)?.name ?? "a detached session"
         if agent.phase == .attention {
             notifications.post(tool: tool, title: "\(tool.displayName) needs you", message: "Waiting in \(name)")

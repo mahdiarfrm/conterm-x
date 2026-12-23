@@ -44,6 +44,7 @@ struct CommandPalette: View {
     @State var cachedRunAllTargets: [RunAllTerminals.Target] = []
     @ObservedObject var favorites = FavoritesStore.shared
     @ObservedObject var detached = DetachedSessions.shared
+    @ObservedObject var tailnet = TailnetModel.shared
 
     @EnvironmentObject var tabGroups: TabGroupStore
 

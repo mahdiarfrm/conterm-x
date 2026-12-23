@@ -102,6 +102,18 @@ public enum CxSkill {
 
     Stop a program with `cx key $P ctrl-c`, then `cx wait $P`.
 
+    ## Other machines, files and pages
+
+    ```sh
+    cx tailscale                           # the user's machines; ts://NAME is a host
+    cx -S ts://studio run $P 'make'        # any command, on a pane there
+    cx cp report.pdf ts://studio:Desktop/  # prints where it went; -r for folders
+    cx open http://localhost:3000          # shows a page or file to the user
+    ```
+
+    Don't run `cx tailscale on`, `cx server install` or `cx server stop` unless
+    the user asked for it.
+
     ## Work with other agents
 
     ```sh

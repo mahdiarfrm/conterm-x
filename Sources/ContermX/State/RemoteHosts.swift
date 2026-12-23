@@ -209,7 +209,7 @@ final class RemoteHosts: ObservableObject {
 
     private func refreshOrReport(_ r: Result<Bool, any Error>, _ host: String) {
         guard case .failure(let e) = r else { return refresh(host) }
-        DropAlert(topic: "Sessions", title: "Can't reach \(host)",
+        DropAlert(topic: "Sessions", title: "Can't reach \(CxRemote.display(host))",
                   message: "The change was not made there. \(e)", tone: .bad).ask()
     }
 

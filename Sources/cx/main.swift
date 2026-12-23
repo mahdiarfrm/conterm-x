@@ -56,6 +56,7 @@ Manage
   resize <pane> left|right|up|down [percent]
                                   move the divider beside it
   swap <pane> <pane>              let two panes trade places
+  move <pane> [<pane> [--down]]   put a pane beside another, or in a tab of its own
   kill <pane>                     end a pane's shell
   end <session>                   end a session and its shells
 
@@ -425,6 +426,7 @@ func events() throws -> Never {
     }
 }
 
+cx_unblock_signals()
 signal(SIGPIPE, SIG_IGN)
 var args = Array(CommandLine.arguments.dropFirst())
 if args.first == "-S" {
@@ -546,12 +548,13 @@ do {
         var r = Cx.Request(op: .label, id: try resolve(a.word(0)))
         r.label = a.words.dropFirst().joined(separator: " ")
         try done(ask(r))
-    case "zoom", "resize", "swap":
-        let a = parse(["--off"])
+    case "zoom", "resize", "swap", "move":
+        let a = parse(["--off", "--down"])
         var r = Cx.Request(op: .act, id: try resolve(a.word(0)))
         switch verb {
         case "zoom": r.text = a.flags.contains("--off") ? "unzoom" : "zoom"
         case "swap": r.text = "swap " + (try resolve(a.word(1)))
+        case "move": r.text = "move" + (a.words.count > 1 ? " " + (try resolve(a.word(1))) : "") + (a.flags.contains("--down") ? " down" : "")
         default:
             guard ["left", "right", "up", "down"].contains(a.word(1)) else { fail("say which way: left, right, up or down", 64) }
             guard let n = Double(a.words.count > 2 ? a.words[2] : "10"), n > 0, n < 100 else { fail("not a percentage: \(a.words[2])", 64) }

@@ -168,8 +168,7 @@ import Testing
         let h = try ServerTests.Harness()
         let a = try h.attach("p", .init(cols: 100, rows: 40)), b = try h.attach("p", .init(cols: 80, rows: 50))
         b.type("stty size; echo from-b$((1+1))\n")
-        _ = try a.until("40 80")
-        _ = try a.until("from-b2")
+        #expect(String(decoding: try a.until("from-b2"), as: UTF8.self).contains("40 80"))
         a.type("echo from-a$((1+1))\n")
         _ = try b.until("from-a2")
         #expect(try h.call(.init(op: .list)).panes?.first?.viewers == 2)
@@ -257,7 +256,7 @@ import Testing
         #expect(Policy.read(f).refusal(.files) == "files: turned off on this machine by IT")
         #expect(!Policy.read(f).forbids(.ports))
         FileManager.default.createFile(atPath: f, contents: Data("oops".utf8))
-        #expect(Policy.read(f).forbids(.tailscale) && Policy.read(f).forbids(.scripts))
+        #expect(Policy.read(f).forbids(.tailscale) && Policy.read(f).forbids(.ports))
     }
     @Test func startsAtLoginOnBothSystems() throws {
         let mac = try PropertyListSerialization.propertyList(from: CxService.contents(server: "/a b/cxd", log: "/l", isMac: true), format: nil) as? [String: Any]

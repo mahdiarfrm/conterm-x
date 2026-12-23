@@ -10,7 +10,7 @@ struct RemoteHostRow: View {
         HStack(spacing: 7) {
             Image(systemName: "network.slash")
                 .font(.system(size: 11, weight: .medium))
-            Text("Can't reach \(host)")
+            Text("Can't reach \(CxRemote.display(host))")
                 .font(.system(size: 11, weight: .medium, design: .rounded))
             Text(error)
                 .font(.system(size: 11, design: .rounded))

@@ -19,8 +19,8 @@ session server added and a new look in macOS 26's Liquid Glass.
 - **`cx` on the command line.** Run commands in a pane and get their output,
   open splits, tabs and sessions, wait for things to finish. See below.
 - **Sessions on other machines.** A window's shells can run on any Mac or
-  Linux machine with Conterm X that you reach over SSH. They keep running there when you close the
-  window or lose the network.
+  Linux machine with Conterm X that you reach over Tailscale or SSH. They keep
+  running there when you close the window or lose the network.
 - **Agents, with or without a window.** What Claude Code, Codex and opencode
   are doing is known to the server, so a detached one can still tell you it
   needs you.
@@ -36,7 +36,9 @@ Closing a pane or a tab ends its shell. Closing a window or quitting leaves
 shells running, unless you turn that off when asked. `⌘W` on a window's last
 pane counts as closing the pane.
 Restarting the Mac ends every shell. Windows, tabs and splits come back with
-fresh shells in the same folders, under what was on screen before.
+fresh shells in the same folders, under what was on screen before. Claude Code
+returns to its conversation, and so does any program that says how
+([OSC 7577](https://www.superlogical.com/rex/docs/build/program-resume)).
 
 ## `cx`
 
@@ -58,13 +60,30 @@ the keyboard from where you are typing.
 
 ### Other machines
 
-`cx -S host` does any of this on another machine that has Conterm X, over your
-own `ssh`, with its config and keys. Nothing listens on the network.
+`cx -S host` does any of this on another machine that has Conterm X. There are
+two ways to reach one.
+
+**Tailscale.** Run `cx tailscale on` on the machine, or turn on **Open to my
+devices over Tailscale** in Settings → Machines. Your other devices then reach
+it as `ts://name`, with no ssh and no keys to set up. `cxd` listens on the
+machine's Tailscale addresses and nowhere else, and asks Tailscale who each
+caller is: only devices signed in as you get in, unless you name others with
+`--allow`. It is off until you turn it on.
+
+**SSH.** `host` is anything `ssh` accepts, with your own config and keys.
+Nothing listens on the network.
 
 ```sh
-cx -S studio new build -- make       # a session on the machine `studio`
-cx -S studio open build              # show it in a window here
+cx tailscale                         # your machines, and which are open
+cx -S ts://studio new build -- make  # a session on the machine `studio`
+cx -S ts://studio open build         # show it in a window here
+cx cp shot.png ts://studio:Desktop/  # copy files, either way
+cx -S ts://studio forward 3000 --open   # its localhost:3000, in your browser
+cx open http://localhost:3000        # run there: opens in the browser here
 ```
+
+Files dropped or screenshots pasted into a session on another machine are copied
+there, and their path is typed.
 
 In the app, choose **New Session on Host…** in `⌘K`. Every tab and split of that
 window runs on the host. Closed ones are listed under **Sessions** with the
@@ -72,6 +91,24 @@ host's name.
 
 To let agents use it, turn on **Let agents use terminals** in Settings →
 Agents, or run `cx skill --install`.
+
+### The server
+
+```sh
+cx server                            # what it holds, who may connect
+cx server install                    # start it at login, before the app
+cx server stop                       # refuses while shells run; --force ends them
+cx clients                           # who is connected
+```
+
+Two terminals can show one pane; it takes the size of the smaller. An
+administrator can turn features off with a file only root can write,
+`/etc/conterm-x/policy.json` or, on a Mac,
+`/Library/Application Support/ContermX/policy.json`:
+
+```json
+{ "managed_by": "IT", "off": ["tailscale", "files", "ports"] }
+```
 
 ### Scripts and your own keys
 

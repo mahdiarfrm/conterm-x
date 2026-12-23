@@ -1,3 +1,4 @@
+import CxCore
 import SwiftUI
 
 /// The top row in the horizontal layout: the session, a bubble per tab, and
@@ -405,7 +406,7 @@ struct SessionMenu: ViewModifier {
 extension AppState {
     /// The session's name, and the machine it is on when that isn't this one.
     var sessionBarName: String? {
-        let parts = [sessionLabel, host].compactMap { $0 }
+        let parts = [sessionLabel, host.map(CxRemote.display)].compactMap { $0 }
         return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
 

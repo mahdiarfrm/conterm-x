@@ -179,3 +179,9 @@ pid_t cx_spawn_piped(const char *path, char *const argv[], char *const envp[],
     if (err_fd) *err_fd = e[0];
     return pid;
 }
+
+void cx_unblock_signals(void) {
+    sigset_t none;
+    sigemptyset(&none);
+    sigprocmask(SIG_SETMASK, &none, NULL);
+}

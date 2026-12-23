@@ -1,3 +1,4 @@
+import CxCore
 import AppKit
 import Combine
 import SwiftUI
@@ -27,7 +28,7 @@ func makePaneSurface(pane: Pane,
     pane.controller = controller
     if let host = state.host {
         controller.host = host
-        pane.remoteHost = host
+        pane.remoteHost = CxRemote.display(host)
         pane.remoteDial = SSHDial(host: host)
         // Until it reports one, a new pane has this Mac's home folder.
         pane.cwd = pane.startingDir

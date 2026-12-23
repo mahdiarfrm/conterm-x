@@ -35,5 +35,7 @@ int cx_tcp_listen(const char *address, uint16_t port);
 int cx_tcp_connect(const char *host, uint16_t port, int timeout_ms);
 int cx_tcp_peer(int fd, char *address, size_t size, uint16_t *port);
 uint16_t cx_tcp_port(int fd);
+/// Takes signals whatever whoever started us had blocked. Call it first.
+void cx_unblock_signals(void);
 
 #endif

@@ -572,6 +572,9 @@ extension CommandPalette {
         let host: SSHHost
         let isRecent: Bool
         var id: String { (isRecent ? "r-" : "a-") + host.alias }
+        var section: String {
+            CxRemote.tailnetName(host.alias) != nil ? "Tailscale" : isRecent ? "Recent" : "All hosts"
+        }
     }
 
     /// Last computed rows, held across palette opens so a reopen shows
@@ -609,7 +612,7 @@ extension CommandPalette {
     /// The machines on the tailnet that can be opened now.
     static var tailnetRows: [SSHRow] {
         TailnetModel.shared.machines.filter { $0.state == .ready }
-            .map { SSHRow(host: SSHHost(alias: $0.host, hostname: "Tailscale"), isRecent: true) }
+            .map { SSHRow(host: SSHHost(alias: $0.host, hostname: $0.os == "macOS" ? "Mac" : $0.os.capitalized), isRecent: true) }
     }
 
     func refreshSSHRowsIfNeeded() {
@@ -647,13 +650,9 @@ extension CommandPalette {
                                     ?? "Nothing matches “\(query)”")
                     } else {
                         ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
-                            // Insert a "Recents" / "All hosts" header
-                            // when the section flips.
-                            if index == 0 && row.isRecent {
-                                sshSectionHeader("Recent")
-                            } else if index > 0
-                                       && row.isRecent != rows[index - 1].isRecent {
-                                sshSectionHeader("All hosts")
+                            // A header where the section changes.
+                            if index == 0 ? row.section != "All hosts" : row.section != rows[index - 1].section {
+                                sshSectionHeader(row.section)
                             }
                             sshHostRow(row: row,
                                        isFocused: index == state.paletteFocusedIndex)

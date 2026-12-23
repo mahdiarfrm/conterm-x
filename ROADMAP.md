@@ -8,54 +8,63 @@ not.
 
 - [x] Sessions run on a server and outlive the window, the app and the network
 - [x] Any Mac picks a session up where it is; another terminal can attach
-- [ ] Programs restore after a restart
+- [x] Programs restore after a restart
   - [x] Claude Code comes back in its conversation
-  - [ ] Any program can say how (Program Resume Protocol, OSC 7577)
-- [ ] Undo closing a tab or a pane
+  - [x] Any program can say how (Program Resume Protocol, OSC 7577)
+- [x] Undo closing a tab or a pane
 
 ## Every machine feels like localhost
 
 - [x] Sessions on other machines over SSH, reconnecting by themselves
-- [ ] Machines on your Tailscale network are listed as hosts
-- [ ] Copy files to and from a machine: `cx cp`
-- [ ] Forward ports either way: `cx forward`
-- [ ] `cx open` on another machine opens the page or file here
-- [ ] Drop a file on a remote shell: it is uploaded, its path typed
-- [ ] Paste a screenshot to an agent on another machine
-- [ ] One clipboard: copy in a remote program, paste here, and back
+- [x] Tailscale: a server opens itself to your own devices, asks Tailscale who
+      each caller is, and is reached as `ts://name`, with no ssh
+- [x] Machines on your Tailscale network are listed as hosts, in `⌘K`, in
+      Settings and by `cx tailscale`
+- [x] Copy files to and from a machine: `cx cp`
+- [x] Forward ports either way: `cx forward`
+- [x] `cx open` on another machine opens the page or file here
+- [x] Drop a file on a remote shell: it is uploaded, its path typed
+- [x] Paste a screenshot to an agent on another machine
+- [x] One clipboard: copy in a remote program, paste here, and back
 
 ## A terminal agents and scripts can drive
 
 - [x] Start commands in new panes, tabs and sessions, on any host
 - [x] Wait for a prompt, text, an agent or the end
-- [ ] `cx wait --exit` gives the program's exit status
+- [x] `cx wait --exit` gives the program's exit status
 - [x] Read a pane; type into it; press keys
-- [ ] Panes have names to call them by
-- [ ] Zoom, move, swap and resize panes from the command line
+- [x] Panes have names to call them by
+- [x] Zoom, move, swap and resize panes from the command line
 - [x] Stream what happens: `cx events`
-- [ ] Programs report their own status (Program Status Protocol, OSC 7501)
+- [x] Programs report their own status (Program Status Protocol, OSC 7501)
 - [x] A guide that teaches agents to use it
-- [ ] Lua scripts: `cx do`
+- [x] Lua scripts: `cx do`
 
 ## Make it yours
 
-- [ ] Your own actions in the palette, in Lua
-- [ ] Keys bound to them, key sequences and modes
+- [x] Your own actions in the palette, in Lua
+- [x] Keys bound to them, key sequences and modes
 - [x] Themes, fonts, tab layout, interface size
 
 ## The app
 
 - [x] Tabs, splits, groups, tab overview, palette, find
 - [x] Agents sorted by working, waiting on you and done
-- [ ] Zoom a pane to fill its tab
-- [ ] Quick terminal: one key, from anywhere
+- [x] Zoom a pane to fill its tab
+- [x] Quick terminal: one key, from anywhere
 
-## Not on this Mac's reach
+## The server
 
-Each is a product of its own, not a feature of this one.
+- [x] `cx server`: status, start, stop, logs; start at login (launchd, systemd)
+- [x] Who is connected: `cx clients`
+- [x] Several terminals on one pane, at the size of the smallest
+- [x] A limit on panes, and a policy file for administrators
+- [x] The wire protocol from the command line: `cx api`
+- [ ] A server several accounts share. Over SSH and Tailscale each person has
+      their own.
 
-- [ ] iPhone and iPad app
+## Other systems
+
+- [ ] iPhone and iPad app: started, in a repository of its own
 - [ ] Windows app
 - [ ] Servers on Windows and FreeBSD
-- [ ] A listener of our own on the network. SSH does this job, Tailscale
-      machines included, and nothing has to be open.

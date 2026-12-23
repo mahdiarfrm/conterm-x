@@ -242,6 +242,7 @@ func log(_ s: String) {
     FileHandle.standardError.write(Data("\(ISO8601DateFormatter().string(from: Date())) \(s)\n".utf8))
 }
 
+cx_unblock_signals()
 signal(SIGPIPE, SIG_IGN)
 signal(SIGHUP, SIG_IGN)
 _ = chdir("/")

@@ -108,6 +108,6 @@ final class DetachedSessions: ObservableObject {
             case .ready: return "\(name) is ready"
             }
         }
-        return [agent, size(s), s.host.map { "on \($0)" }].compactMap { $0 }.joined(separator: " · ")
+        return [agent, size(s), s.host.map { "on \(CxRemote.display($0))" }].compactMap { $0 }.joined(separator: " · ")
     }
 }
