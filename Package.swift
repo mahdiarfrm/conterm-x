@@ -13,7 +13,7 @@ let serverLibraries: [LinkerSetting] = [.linkedLibrary("c++")]
 let appTargets: [Target] = [
     .executableTarget(
         name: "ContermX",
-        dependencies: ["GhosttyKit", "CatchNSException", "CxCore"],
+        dependencies: ["GhosttyKit", "CatchNSException", "CxCore", "Sparkle"],
         path: "Sources/ContermX",
         resources: [
             .process("Resources"),
@@ -37,6 +37,13 @@ let appTargets: [Target] = [
     .binaryTarget(
         name: "GhosttyKit",
         path: "GhosttyKit.xcframework"
+    ),
+    // Sparkle 2.11.1, pinned by its checksum. scripts/build.sh puts it into
+    // the app, and scripts/release.sh signs updates with the tools beside it.
+    .binaryTarget(
+        name: "Sparkle",
+        url: "https://github.com/sparkle-project/Sparkle/releases/download/2.11.1/Sparkle-for-Swift-Package-Manager.zip",
+        checksum: "a2117a9371eae8058cee212525e16c0613b553ab068e66e70642e3b0a3ef9628"
     ),
     // The headless terminal, built by scripts/build-vt.sh from the same
     // Ghostty commit. Never linked into the app: both archives carry

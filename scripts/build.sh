@@ -36,6 +36,13 @@ mkdir -p "$APP/Contents/Helpers"
 cp "$BIN_PATH/cx" "$BIN_PATH/cxd" "$APP/Contents/Helpers/"
 # Tailscale for those without its app; `cxd` starts it once someone signs in.
 cp .build-tailnet/macos-arm64/cx-tailnet "$APP/Contents/Helpers/"
+
+# Its XPC services are for sandboxed apps, and the headers for developers.
+mkdir -p "$APP/Contents/Frameworks"
+ditto "$BIN_PATH/Sparkle.framework" "$APP/Contents/Frameworks/Sparkle.framework"
+(cd "$APP/Contents/Frameworks/Sparkle.framework" && rm -rf XPCServices Headers PrivateHeaders Modules Versions/B/{XPCServices,Headers,PrivateHeaders,Modules})
+otool -l "$APP/Contents/MacOS/ContermX" | grep -q '@executable_path/../Frameworks' \
+    || install_name_tool -add_rpath @executable_path/../Frameworks "$APP/Contents/MacOS/ContermX" 2>/dev/null
 # What `cx -S host install` puts on a Linux host, if it has been built.
 for f in dist/conterm-x-linux-*.tar.gz; do
     [[ -f "$f" ]] || continue
@@ -183,6 +190,10 @@ security find-identity -v -p codesigning 2>/dev/null | grep -q "$IDENTITY" && TO
 for tool in cx cxd cx-tailnet; do
     codesign --force --sign "$TOOL_IDENTITY" --identifier "app.conterm-x.$tool" \
         --options runtime --timestamp=none "$APP/Contents/Helpers/$tool"
+done
+SPARKLE="$APP/Contents/Frameworks/Sparkle.framework"
+for part in "$SPARKLE/Versions/B/Autoupdate" "$SPARKLE/Versions/B/Updater.app" "$SPARKLE"; do
+    codesign --force --sign "$TOOL_IDENTITY" --options runtime --timestamp=none "$part"
 done
 if security find-identity -v -p codesigning 2>/dev/null | grep -q "$IDENTITY"; then
     if codesign --force --sign "$IDENTITY" \
