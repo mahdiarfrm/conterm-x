@@ -11,7 +11,7 @@ import SwiftUI
 enum Glass {
     /// Control heights: a bubble in a bar, and a small one over a pane.
     static var bar: CGFloat { Theme.ui(32) }
-    static var chip: CGFloat { Theme.ui(24) }
+    static var chip: CGFloat { Theme.ui(28) }
     /// The gap between bubbles, and between panes and the window's edge.
     static let gap: CGFloat = 8
     /// What a terminal leaves free at its top for the pane's pill, so the
@@ -20,7 +20,7 @@ enum Glass {
         let defaults = InstanceState.defaults
         guard defaults.object(forKey: "conterm.showPaneTitleBar") as? Bool ?? true else { return 6 }
         let scale = defaults.object(forKey: "conterm.uiScale") as? Double ?? 1
-        return Int((24 * scale).rounded(.up)) + 10
+        return Int((28 * scale).rounded(.up)) + 12
     }
     /// The window's corner, and what is concentric with it one gap in.
     static let windowCorner: CGFloat = 20

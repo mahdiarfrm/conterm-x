@@ -230,8 +230,8 @@ extension UIScaleSuites {
         @Test func sharedChromeMetricsFollowTheScale() {
             // Read by layout code that never sees a font size, so it has to scale
             // at its source or the chrome shrinks around bars that don't.
-            withScale(nil) { #expect(Glass.chip == 24) }
-            withScale(1.25) { #expect(Glass.chip == 30) }
+            withScale(nil) { #expect(Glass.chip == 28) }
+            withScale(1.25) { #expect(Glass.chip == 35) }
         }
 
         @Test func scalesUpAndDownFromTheSameSource() {

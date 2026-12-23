@@ -1079,8 +1079,9 @@ struct PaneChrome: View {
     }
 
     private func chipRow(compact: Bool) -> some View {
-        GlassGroup(spacing: 0) {
-            HStack(spacing: 6) {
+        // Less than the gap between them: apart at rest, one body on the way.
+        GlassGroup(spacing: Theme.ui(6)) {
+            HStack(spacing: Theme.ui(8)) {
                 if pane.agent.phase != .idle {
                     if finishedTools > 0, !compact {
                         GlassButton(symbol: "clock.arrow.circlepath", help: "What the agent did in this pane",

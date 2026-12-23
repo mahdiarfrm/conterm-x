@@ -19,24 +19,44 @@ extension View {
     }
 }
 
-/// Glass, except over an agent at work. The system samples what is under
-/// glass each time it changes: with three panes printing, their chips took
-/// the app from 10% to 23% of a core, and an agent can print for hours. The
-/// solid body looks like the glass does over a dark terminal, in both
-/// appearances, so the change passes unnoticed.
+/// The system's own glass, which answers the pointer. While the Mac saves
+/// power, an agent at work gets a solid body instead: the system samples what
+/// is under glass each time it changes, and a terminal that prints for hours
+/// changes all the time.
 private struct PaneChip<S: Shape>: ViewModifier {
     let tint: Color?
     let shape: S
     @Environment(\.overStreamingPane) private var streaming
+    @Environment(\.accessibilityReduceTransparency) private var opaque
+    @State private var saving = false
 
     func body(content: Content) -> some View {
-        if streaming {
-            content
-                .background(Color(red: 0.12, green: 0.13, blue: 0.15), in: shape)
-                .overlay(shape.stroke(Color.white.opacity(0.14), lineWidth: 0.5).allowsHitTesting(false))
-                .environment(\.colorScheme, .dark)
+        Group {
+            if streaming, saving {
+                content
+                    .background(Color(red: 0.12, green: 0.13, blue: 0.15), in: shape)
+                    .overlay(shape.stroke(Color.white.opacity(0.14), lineWidth: 0.5).allowsHitTesting(false))
+                    .environment(\.colorScheme, .dark)
+            } else if #available(macOS 26, *), !opaque {
+                // A terminal is flat and dark, and bare glass all but
+                // vanishes on it; a breath of white gives it a body.
+                content.glassEffect(.regular.tint(tint?.opacity(0.45) ?? .white.opacity(0.08)).interactive(), in: shape)
+            } else {
+                content.glassBubble(tint.map { .tinted($0) } ?? .plain, in: shape)
+            }
+        }
+        .onReceive(SystemPressure.shared.$wantsLowAnimation) { saving = $0 }
+    }
+}
+
+extension View {
+    /// Names a piece of glass, so that it parts from its neighbours and joins
+    /// them again as one body.
+    @ViewBuilder func glassPart(_ name: String, in space: Namespace.ID) -> some View {
+        if #available(macOS 26, *) {
+            glassEffectID(name, in: space).glassEffectTransition(.matchedGeometry)
         } else {
-            content.glassBubble(tint.map { .tinted($0) } ?? .plain, in: shape)
+            transition(.scale(scale: 0.8, anchor: .leading).combined(with: .opacity))
         }
     }
 }

@@ -24,9 +24,15 @@ struct AgentPill: View {
                     .fixedSize()
                     .contentTransition(.opacity)
             }
-            if working { ProgressMark(color: .secondary, percent: status.progress) }
+            if working {
+                if let percent = status.progress {
+                    ProgressMark(color: .secondary, percent: percent)
+                } else {
+                    DotSphere(size: Theme.ui(16))
+                }
+            }
         }
-        .padding(.horizontal, Theme.ui(9))
+        .padding(.horizontal, Theme.ui(11))
         .frame(height: Glass.chip)
         .paneChip(tint: attention ? Glass.attention : nil)
         .contentShape(Capsule())

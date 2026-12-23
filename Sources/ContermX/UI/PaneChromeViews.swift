@@ -18,6 +18,7 @@ struct PanePill: View {
     let dragPayload: String
     let onToggle: () -> Void
     let act: (Action) -> Void
+    @Namespace private var space
 
     enum Action { case split(SplitAxis), find, copyPath, close }
 
@@ -32,23 +33,31 @@ struct PanePill: View {
     private var showsShortcut: Bool { open && !alone && !compact && (1...9).contains(index) }
 
     var body: some View {
-        HStack(spacing: 0) {
+        HStack(spacing: Theme.ui(8)) {
             handle
+                .frame(height: Glass.chip)
+                .paneChip()
+                .glassPart("name", in: space)
             if open {
-                HStack(spacing: 0) {
+                HStack(spacing: Theme.ui(2)) {
                     button("rectangle.split.2x1", "Split right (⌘D)", .split(.horizontal))
                     button("rectangle.split.1x2", "Split down (⇧⌘D)", .split(.vertical))
                     button("magnifyingglass", "Find (⌘F)", .find)
                     if cwd != nil { button("doc.on.doc", "Copy the folder's path", .copyPath) }
-                    if !alone { button("xmark", "Close pane (⌘W)", .close) }
                 }
+                .padding(.horizontal, Theme.ui(3))
+                .frame(height: Glass.chip)
                 .fixedSize()
-                .transition(.scale(scale: 0.8, anchor: .leading).combined(with: .opacity))
+                .paneChip()
+                .glassPart("actions", in: space)
+                if !alone {
+                    button("xmark", "Close pane (⌘W)", .close)
+                        .frame(width: Glass.chip, height: Glass.chip)
+                        .paneChip(in: Circle())
+                        .glassPart("close", in: space)
+                }
             }
         }
-        .frame(height: Glass.chip)
-        .clipShape(Capsule(style: .continuous))
-        .paneChip()
     }
 
     private func button(_ symbol: String, _ help: String, _ action: Action) -> some View {
@@ -58,9 +67,9 @@ struct PanePill: View {
     /// The part that is dragged and clicked. The catcher takes its clicks,
     /// so the buttons stay beside it, never under it.
     private var handle: some View {
-        HStack(spacing: Theme.ui(5)) {
+        HStack(spacing: Theme.ui(6)) {
             Image(systemName: remoteHost == nil ? "folder" : "network")
-                .font(.system(size: Theme.ui(10.5), weight: .medium))
+                .font(.system(size: Theme.ui(11.5), weight: .medium))
                 .foregroundStyle(.secondary)
             if !compact {
                 Text(label)
@@ -77,8 +86,7 @@ struct PanePill: View {
                     .transition(.opacity)
             }
         }
-        .padding(.leading, Theme.ui(10))
-        .padding(.trailing, Theme.ui(open ? 5 : 10))
+        .padding(.horizontal, Theme.ui(12))
         .frame(maxHeight: .infinity)
         .overlay {
             ClickCatcher(onSingle: onToggle, onDouble: onToggle,

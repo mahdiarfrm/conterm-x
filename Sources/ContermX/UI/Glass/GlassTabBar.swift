@@ -156,7 +156,9 @@ struct TabBubble: View {
     var body: some View {
         HStack(spacing: Theme.ui(7)) {
             TabMark(tab: tab)
-            if narrow {
+            if narrow, tab.agentPhase == .working {
+                DotSphere(size: Theme.ui(18))
+            } else if narrow {
                 Text("\(number)").monospacedDigit()
             } else {
                 PaneNamed(tab: tab, tree: tab.paneTree)
@@ -166,11 +168,11 @@ struct TabBubble: View {
         .font(.system(size: Theme.ui(12.5), weight: selected ? .semibold : .medium))
         .foregroundStyle(selected ? .primary : .secondary)
         .padding(.leading, narrow ? 0 : Self.side)
-        .padding(.trailing, narrow ? 0 : tight && !hovering ? Self.side : Self.trailing)
+        .padding(.trailing, narrow ? 0 : tight && !hovering && tab.agentPhase != .working ? Self.side : Self.trailing)
         .frame(width: width, height: Glass.bar)
         .overlay(alignment: .trailing) {
-            if !narrow, hovering || !tight {
-                TabEnd(number: number, hovering: hovering).frame(width: Self.trailing).padding(.trailing, Theme.ui(3))
+            if !narrow, hovering || !tight || tab.agentPhase == .working {
+                TabEnd(tab: tab, number: number, hovering: hovering).frame(width: Self.trailing).padding(.trailing, Theme.ui(3))
             }
         }
         // Glass loses its tint in a window behind others; the fill keeps the
@@ -196,18 +198,31 @@ struct TabBubble: View {
     }
 }
 
-/// A tab's end: the shortcut at rest, the way to close it under the pointer.
+/// A tab's end: the agent at work in it or else its shortcut at rest, and the
+/// way to close it under the pointer.
 struct TabEnd: View {
+    @ObservedObject var tab: Tab
     let number: Int
     let hovering: Bool
+    @Environment(\.accessibilityReduceMotion) private var still
 
     var body: some View {
-        if hovering {
-            Image(systemName: "xmark").font(.system(size: Theme.ui(9.5), weight: .bold)).foregroundStyle(.secondary)
-        } else if number <= 9 {
-            Text("⌘\(number)").font(.system(size: Theme.ui(10.5), weight: .medium)).foregroundStyle(.tertiary)
+        ZStack {
+            if hovering {
+                Image(systemName: "xmark").font(.system(size: Theme.ui(9.5), weight: .bold)).foregroundStyle(.secondary)
+                    .transition(swap)
+            } else if tab.agentPhase == .working {
+                DotSphere(size: Theme.ui(18)).transition(swap)
+            } else if number <= 9 {
+                Text("⌘\(number)").font(.system(size: Theme.ui(10.5), weight: .medium)).foregroundStyle(.tertiary)
+                    .transition(.opacity)
+            }
         }
+        .animation(Theme.Spring.snappy, value: hovering)
+        .animation(Theme.Spring.snappy, value: tab.agentPhase)
     }
+
+    private var swap: AnyTransition { still ? .opacity : .scale(scale: 0.3).combined(with: .opacity) }
 }
 
 /// What can be done with a tab besides selecting it, by menu and VoiceOver.
@@ -280,7 +295,7 @@ struct PaneNamed: View {
     }
 }
 
-/// What an agent in the tab is up to; nothing when there is nothing to say.
+/// That an agent in the tab needs you. One at work shows at the tab's end.
 struct TabMark: View {
     @ObservedObject var tab: Tab
     @Environment(\.accessibilityReduceMotion) private var still
@@ -296,56 +311,7 @@ struct TabMark: View {
                 } else { Circle().fill(.orange) }
             }
             .frame(width: Theme.ui(8), height: Theme.ui(8))
-        case .working:
-            WorkingArc().frame(width: Theme.ui(11), height: Theme.ui(11))
         default: EmptyView()
-        }
-    }
-}
-
-/// A turning arc, moved by the render server.
-struct WorkingArc: NSViewRepresentable {
-    @Environment(\.accessibilityReduceMotion) private var still
-
-    func makeNSView(context: Context) -> Arc { Arc() }
-    func updateNSView(_ v: Arc, context: Context) { v.turning = !still }
-
-    final class Arc: NSView {
-        var turning = true { didSet { if turning != oldValue { spin() } } }
-        private let arc = CAShapeLayer()
-
-        override init(frame: NSRect) {
-            super.init(frame: frame)
-            wantsLayer = true
-            arc.fillColor = nil
-            arc.lineWidth = 1.6
-            arc.lineCap = .round
-            layer?.addSublayer(arc)
-        }
-        required init?(coder: NSCoder) { nil }
-
-        override func hitTest(_ point: NSPoint) -> NSView? { nil }
-        override func layout() {
-            super.layout()
-            arc.frame = bounds
-            arc.path = CGPath(ellipseIn: bounds.insetBy(dx: 1, dy: 1), transform: nil)
-            arc.strokeEnd = 0.7
-            colour()
-        }
-        override func viewDidChangeEffectiveAppearance() { super.viewDidChangeEffectiveAppearance(); colour() }
-        override func viewDidMoveToWindow() { super.viewDidMoveToWindow(); spin() }
-
-        private func colour() {
-            effectiveAppearance.performAsCurrentDrawingAppearance { arc.strokeColor = NSColor.secondaryLabelColor.cgColor }
-        }
-        private func spin() {
-            arc.removeAllAnimations()
-            guard turning, window != nil else { return }
-            let a = CABasicAnimation(keyPath: "transform.rotation.z")
-            a.fromValue = 0; a.toValue = -2 * Double.pi; a.duration = 1.1; a.repeatCount = .infinity
-            // A small arc doesn't need every frame of a 120 Hz screen.
-            a.preferredFrameRateRange = .init(minimum: 15, maximum: 30, preferred: 30)
-            arc.add(a, forKey: "turn")
         }
     }
 }

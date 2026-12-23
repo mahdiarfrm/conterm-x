@@ -132,7 +132,7 @@ private struct SidebarTab: View {
             if let tint { Capsule().fill(tint).frame(width: 3, height: Theme.ui(20)).padding(.leading, 2) }
         }
         .overlay(alignment: .trailing) {
-            TabEnd(number: number, hovering: hovering).frame(width: Self.end)
+            TabEnd(tab: tab, number: number, hovering: hovering).frame(width: Self.end)
         }
         .glassFill(selected, hovering: hovering, in: RoundedRectangle(cornerRadius: Self.corner, style: .continuous))
         .contentShape(Rectangle())
