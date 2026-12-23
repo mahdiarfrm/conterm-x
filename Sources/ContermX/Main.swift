@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import CxCore
 import GhosttyKit
 import SwiftUI
@@ -32,6 +33,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
     private var titleBarClickMonitor: Any?
     private var scrollMonitor: Any?
     private var mouseMovedMonitor: Any?
+    private var sheetFollower: AnyCancellable?
     private var occlusionObservers: [NSObjectProtocol] = []
     /// Accumulated trackpad scroll travel (points) since the last
     /// palette focus step. A gentle two-finger scroll reports
@@ -116,6 +118,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         if !Self.inBackground { MenuBarItem.shared.follow(prefs) }
 
         QuickTerminal.shared.follow(self)
+
+        // The terminal's opacity is part of its config, and follows these.
+        TerminalSheet.shared.refresh()
+        sheetFollower = Publishers.MergeMany(
+            prefs.$opaquePanes.dropFirst().map { _ in () }.eraseToAnyPublisher(),
+            prefs.$glassMode.dropFirst().map { _ in () }.eraseToAnyPublisher(),
+            prefs.$lightGlass.dropFirst().map { _ in () }.eraseToAnyPublisher(),
+            NSWorkspace.shared.notificationCenter
+                .publisher(for: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification).map { _ in () }.eraseToAnyPublisher())
+            .debounce(for: .milliseconds(50), scheduler: RunLoop.main)
+            .sink { [weak self] in self?.reloadConfigAndReapplyBlur() }
 
         // Leftovers from the last run: agent records of sessions that ended
         // with it, and restore files no shell took.

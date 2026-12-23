@@ -36,7 +36,11 @@ struct TerminalColors: Equatable {
     /// Whether a config, or a file it includes, picks a theme or colours. A
     /// cursor or selection colour alone goes over the default ones.
     static func areSet(inConfig path: String) -> Bool {
-        settings(inConfig: path).contains { ["theme", "background", "foreground", "palette"].contains($0.key) }
+        sets(["theme", "background", "foreground", "palette"], inConfig: path)
+    }
+
+    static func sets(_ keys: Set<String>, inConfig path: String) -> Bool {
+        settings(inConfig: path).contains { keys.contains($0.key) }
     }
 
     /// As a config's terminal looks: its theme with its own colours over it,
@@ -68,7 +72,7 @@ struct TerminalColors: Equatable {
             .flatMap { settings(inConfig: $0.path, includesFirst: false, seen: seen.union([path])) }
         let own: [(key: String, value: String)] = text.split(whereSeparator: \.isNewline).compactMap { line in
             guard let (key, value) = split(String(line)), !key.hasPrefix("#"), !value.isEmpty,
-                  ["theme", "background", "foreground", "cursor-color", "palette"].contains(key) else { return nil }
+                  ["theme", "background", "foreground", "cursor-color", "palette", "background-opacity"].contains(key) else { return nil }
             return (key, value)
         }
         return includesFirst ? included + own : own + included

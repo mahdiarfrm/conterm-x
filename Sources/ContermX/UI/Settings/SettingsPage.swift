@@ -142,7 +142,7 @@ struct SettingsEntry: Identifiable {
         .init(.lightGlass, "Light tint", .appearance, "appearance white dark light glass mode bright",
               toggle: \.lightGlass),
         .init(.glassiness, "Frost", .appearance, "glass blur transparency clear"),
-        .init(.opaquePanes, "Solid panes", .appearance, "opaque backing translucent tile glass",
+        .init(.opaquePanes, "Solid terminal", .appearance, "opaque backing translucent tile glass blur panes background",
               toggle: \.opaquePanes),
         .init(.paneCornerRadius, "Pane corners", .appearance, "radius round sharp"),
         .init(.uiScale, "Interface size", .appearance, "scale zoom bigger smaller chrome"),

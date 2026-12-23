@@ -35,6 +35,27 @@ struct DefaultColorsTests {
         }
     }
 
+    /// Over the blurred desktop too, with the worst window behind.
+    @Test(arguments: ThemeCatalog.ownThemes)
+    func everyColourIsReadableOverTheBlur(_ id: String) {
+        let t = theme(id), behind = t.isLight ? TerminalSheet.darkestLight : TerminalSheet.brightestDark
+        let cover = TerminalSheet.cover(light: t.isLight)
+        func over(_ c: UInt32) -> UInt32 {
+            [16, 8, 0].reduce(0) { $0 | UInt32((Double(c >> $1 & 0xff) * cover + behind * 255 * (1 - cover)).rounded()) << $1 }
+        }
+        for (i, c) in t.palette where !(id == ThemeCatalog.darkDefault && i == 0) {
+            #expect(contrast(c, over(t.background)) >= 4.5, "\(id) \(i)")
+        }
+    }
+
+    @Test func theTerminalIsSolidWhereABlurWouldNotSuitIt() {
+        let dark = theme(ThemeCatalog.darkDefault), light = theme(ThemeCatalog.lightDefault)
+        #expect(TerminalSheet.opacity(of: dark, light: false, isSolid: false) == TerminalSheet.cover(light: false))
+        #expect(TerminalSheet.opacity(of: light, light: true, isSolid: false) == TerminalSheet.cover(light: true))
+        #expect(TerminalSheet.opacity(of: dark, light: true, isSolid: false) == 1)
+        #expect(TerminalSheet.opacity(of: dark, light: false, isSolid: true) == 1)
+    }
+
     @Test func theDefaultIsWhiteOnBlack() {
         let dark = theme(ThemeCatalog.darkDefault)
         #expect(dark.background == 0 && dark.foreground == 0xffffff && dark.cursor == 0xffffff)
@@ -80,6 +101,13 @@ struct DefaultColorsTests {
     @Test(arguments: ["theme = Nord", "background = #102030", "  palette = 1=#ff0000", "foreground=eeeeee"])
     func ownColoursAreLeftAlone(_ text: String) throws {
         try withConfig(text) { #expect(defaults($0).isEmpty) }
+    }
+
+    @Test func anOpacityOfOnesOwnIsSeen() throws {
+        try withConfig("background-opacity = 0.7") {
+            #expect(TerminalSheet.isSet(inConfig: $0))
+            #expect(!TerminalColors.areSet(inConfig: $0))
+        }
     }
 
     @Test func coloursOfAnIncludedConfigCount() throws {

@@ -136,7 +136,7 @@ struct WelcomeStage: View {
 
     private func terminal(_ place: StageLayout, _ dress: Dress) -> some View {
         StageTerminal(colors: dress.colors, fontSize: flow.choices.fontSize, isBlurred: dress.isBlurred, isSplit: hasAgent,
-                      ticks: typist.session, agentTicks: typist.agent,
+                      isEmpty: flow.isLeaving, ticks: typist.session, agentTicks: typist.agent,
                       glint: 250 + Double(page.rawValue) * 65 + pointer.x * 45)
             .animation(still ? nil : StageMotion.arrive, value: hasAgent)
             .scaleEffect(place.terminalScale)
@@ -382,13 +382,13 @@ struct StageLayout {
         return switch page {
         case .welcome: CGPoint(x: figure.midX, y: -StageTerminal.size.height * 0.7)
         case .look, .devices: CGPoint(x: figure.midX, y: figure.midY)
-        case .agents: CGPoint(x: figure.midX, y: figure.maxY - StageTerminal.size.height * terminalScale / 2)
+        case .agents: CGPoint(x: figure.midX, y: figure.maxY - 20 - StageTerminal.size.height * terminalScale / 2)
         case .ready: CGPoint(x: size.width / 2, y: -StageTerminal.size.height * 0.7)
         }
     }
     /// Over the terminal's upper edge.
     var sphere: CGRect {
-        let side = max(figure.height - StageTerminal.size.height * terminalScale + 26, 130)
+        let side = max(figure.height - StageTerminal.size.height * terminalScale + 6, 130)
         return CGRect(x: figure.minX, y: figure.minY - 38, width: figure.width, height: side)
     }
 

@@ -178,10 +178,12 @@ struct StageSphere: View, @preconcurrency Animatable {
     }
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1 / 60, paused: still)) { time in
+        TimelineView(.animation(minimumInterval: 1 / 30, paused: still)) { time in
             Canvas { c, size in
                 let t = still ? 0.9 : time.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 3600)
                 let radius = min(size.width, size.height) / 2 - 6, lean = 0.42, count = Double(Self.dots.count)
+                // One path for each of a few depths: a fill per dot costs far more.
+                var layers = [Path](repeating: Path(), count: 10)
                 for (i, p) in Self.dots.enumerated() {
                     let turn = t * 0.35
                     let x = p.x * cos(turn) + p.z * sin(turn), z0 = p.z * cos(turn) - p.x * sin(turn)
@@ -195,8 +197,12 @@ struct StageSphere: View, @preconcurrency Animatable {
                                      y: size.height / 2 + y * radius + (wave - y) * radius * move)
                     let depth = near + (0.6 + 0.4 * cos(along * 7 - t * 2.2) - near) * move
                     let d = radius * (0.018 + (0.034 + 0.02 * move) * depth)
+                    layers[min(Int(depth * 10), 9)].addEllipse(in: CGRect(x: at.x - d / 2, y: at.y - d / 2, width: d, height: d))
+                }
+                for (i, path) in layers.enumerated() {
+                    let depth = (Double(i) + 0.5) / 10
                     c.opacity = 0.12 + 0.88 * depth * depth
-                    c.fill(Path(ellipseIn: CGRect(x: at.x - d / 2, y: at.y - d / 2, width: d, height: d)), with: .foreground)
+                    c.fill(path, with: .foreground)
                 }
             }
         }
@@ -237,13 +243,13 @@ struct StageKeys: View {
         .task {
             guard !still else { return }
             try? await Task.sleep(for: .seconds(1.1))
-            var i = 0
-            while !Task.isCancelled {
+            // Twice through, then at rest.
+            for i in 0..<Self.keys.count * 2 {
+                guard !Task.isCancelled else { return }
                 withAnimation(.spring(response: 0.18, dampingFraction: 0.8)) { pressed = i % 3 }
                 try? await Task.sleep(for: .milliseconds(260))
                 withAnimation(.spring(response: 0.45, dampingFraction: 0.55)) { pressed = nil }
-                i += 1
-                try? await Task.sleep(for: .milliseconds(i % 3 == 0 ? 1800 : 520))
+                try? await Task.sleep(for: .milliseconds(i % 3 == 2 ? 1400 : 520))
             }
         }
     }

@@ -268,6 +268,7 @@ extension Ghostty {
             App.applyConfigChain(newCfg)
             ghostty_config_finalize(newCfg)
             App.logDiagnostics(newCfg)
+            TerminalSheet.shared.refresh()
             // Reaches every live surface too: libghostty's App.updateConfig
             // sends each one `change_config`, which runs the same
             // Surface.updateConfig as `ghostty_surface_update_config`.
@@ -315,6 +316,11 @@ extension Ghostty {
             App.applyConfigChain(cfg, defaultColors: lines.isEmpty)
             if themeID?.isEmpty == false {
                 if !lines.isEmpty {
+                    // The opacity depends on the colors, unless it is the user's.
+                    var lines = lines
+                    if !TerminalSheet.isSet(inConfig: InstanceState.configPath("config")) {
+                        lines.append("background-opacity = \(TerminalSheet.currentOpacity(of: TerminalColors(lines: lines)))")
+                    }
                     // Unique temp file: several windows can hold
                     // different themes, and their configs are built
                     // independently of each other. The load parses the
@@ -400,7 +406,7 @@ extension Ghostty {
         /// Settings that must always win belong in `lastwordText()`
         /// instead.
         /// `colors` are the default theme's lines, or none.
-        nonisolated static func firstwordText(colors: [String] = []) -> String {
+        nonisolated static func firstwordText(colors: [String] = [], opacity: Double = 1) -> String {
             return """
             # Conterm X firstword — overridable defaults.
 
@@ -425,6 +431,9 @@ extension Ghostty {
             # the pill at its top.
             window-padding-x = 8
             window-padding-y = \(Glass.paneTop),6
+
+            # Below 1, the window's blurred material shows through.
+            background-opacity = \(opacity)
             """ + colors.map { "\n" + $0 }.joined()
         }
 
@@ -441,7 +450,11 @@ extension Ghostty {
         /// loads it into the given `ghostty_config_t`.
         nonisolated static func writeAndLoadFirstword(into cfg: ghostty_config_t, defaultColors: Bool = true) {
             let path = NSTemporaryDirectory() + "conterm-firstword.conf"
-            if (try? firstwordText(colors: defaultColors ? defaultColorLines() : []).write(toFile: path, atomically: true,
+            let colors = defaultColors ? defaultColorLines() : []
+            let shown = colors.isEmpty && !useDefaultGhosttyConfig
+                ? TerminalColors.inConfig(InstanceState.configPath("config"), light: InstanceState.defaults.bool(forKey: "conterm.lightGlass"))
+                : TerminalColors(lines: colors)
+            if (try? firstwordText(colors: colors, opacity: TerminalSheet.currentOpacity(of: shown)).write(toFile: path, atomically: true,
                                             encoding: .utf8)) != nil {
                 path.withCString { ghostty_config_load_file(cfg, $0) }
             }

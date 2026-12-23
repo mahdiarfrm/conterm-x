@@ -9,6 +9,8 @@ struct StageTerminal: View {
     let isBlurred: Bool
     /// An agent has a pane beside the shell.
     let isSplit: Bool
+    /// Clears for the real terminal under it.
+    let isEmpty: Bool
     /// How far each script is typed.
     let ticks, agentTicks: Int
     /// Turns the light along the frame's edge.
@@ -71,6 +73,8 @@ struct StageTerminal: View {
                 }
             }
         }
+        .opacity(isEmpty ? 0 : 1)
+        .animation(.easeOut(duration: 0.25), value: isEmpty)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .background(Color(rgb: c.background).opacity(isBlurred ? 0.72 : 1))
     }

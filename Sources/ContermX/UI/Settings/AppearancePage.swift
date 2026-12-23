@@ -32,8 +32,8 @@ struct AppearancePage: View {
                               value: $prefs.glassiness, range: 0...1) { "\(Int(($0 * 100).rounded()))%" }
 
                 SettingToggle(.opaquePanes, prefs.glassMode == .solid
-                              ? "Panes are always solid in a solid window."
-                              : "Keep the window from showing through the terminal.")
+                              ? "The terminal is always solid in a solid window."
+                              : "A plain background, without the blurred desktop behind the text.")
                     .disabled(prefs.glassMode == .solid)
             }
             Section("Size and shape") {

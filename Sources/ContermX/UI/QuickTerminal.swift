@@ -242,11 +242,7 @@ struct QuickTerminalView: View {
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: Glass.windowCorner, style: .continuous)
         ZStack {
-            if prefs.glassMode == .solid {
-                shape.fill(Theme.paneTile)
-            } else {
-                LiquidGlassBackdrop(glassiness: prefs.glassiness, light: prefs.lightGlass).clipShape(shape)
-            }
+            WindowBackdrop().clipShape(shape)
             if let tab = state.selectedTab {
                 TerminalContainer(tab: tab, isActive: true).padding(Glass.gap)
             }

@@ -513,7 +513,14 @@ final class Preferences: ObservableObject {
             ?? (ud.object(forKey: K.solidGlass) as? Bool).map { $0 ? GlassMode.solid : .glass }
             ?? .blur
         self.remoteArrowKeys        = ud.object(forKey: K.remoteArrowKeys) as? Bool ?? false
-        self.opaquePanes            = ud.object(forKey: K.opaquePanes) as? Bool ?? false
+        // Colors chosen before the terminal was see-through stay on a solid
+        // ground, unless the config had already asked for an opacity.
+        let config = InstanceState.configPath("config")
+        if ud.object(forKey: K.opaquePanes) == nil {
+            ud.set(ud.bool(forKey: K.launched) && TerminalColors.areSet(inConfig: config) && !TerminalSheet.isSet(inConfig: config),
+                   forKey: K.opaquePanes)
+        }
+        self.opaquePanes            = ud.bool(forKey: K.opaquePanes)
         self.diagnosticLogging      = ud.object(forKey: K.diagnosticLogging) as? Bool ?? false
         refreshPaneBlurFromConfig()
         syncLightGlassToSystem()
