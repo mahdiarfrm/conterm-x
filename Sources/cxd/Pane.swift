@@ -196,7 +196,7 @@ final class Pane {
             self.unpause()
         }
         unpause()
-        new.send(.output, screen.replay())
+        new.send(.output, screen.replay(rows: size.rows))
         // The screen says nothing of an agent's state, so an app that just
         // drew the pane is told once it has.
         if activity.agent != nil {

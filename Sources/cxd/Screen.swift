@@ -90,8 +90,40 @@ final class Screen {
         ghostty_terminal_vt_write(term, data.bindMemory(to: UInt8.self).baseAddress, data.count)
     }
 
-    func resize(_ s: Cx.Size) {
-        ghostty_terminal_resize(term, s.cols, s.rows, UInt32(s.xpix / s.cols), UInt32(s.ypix / s.rows))
+    func resize(_ s: Cx.Size) { Self.resize(term, s, mayMove: !midSequence) }
+
+    /// A taller screen gets its first lines back from the history only with
+    /// the cursor in the last row. An agent has a status line under its prompt,
+    /// so its screen would keep an empty space below: the cursor goes down for
+    /// the moment of the change. One cleared or never filled is left as it is.
+    private static func resize(_ t: GhosttyTerminal?, _ s: Cx.Size, mayMove: Bool) {
+        let px = (UInt32(s.xpix / s.cols), UInt32(s.ypix / s.rows))
+        func cursor() -> Int { Int(number(t, GHOSTTY_TERMINAL_DATA_CURSOR_Y)) }
+        let rows = number(t, GHOSTTY_TERMINAL_DATA_ROWS)
+        var wraps = false
+        ghostty_terminal_get(t, GHOSTTY_TERMINAL_DATA_CURSOR_PENDING_WRAP, &wraps)
+        guard mayMove, !wraps, s.rows > rows, !onAlternate(t) else {
+            ghostty_terminal_resize(t, s.cols, s.rows, px.0, px.1)
+            return
+        }
+        // The width first: it changes how many rows the lines take.
+        if s.cols != number(t, GHOSTTY_TERMINAL_DATA_COLS) { ghostty_terminal_resize(t, s.cols, rows, px.0, px.1) }
+        let from = cursor()
+        let end = screenText(t, from: max(0, Int(rows) - 2), rows: 2) ?? ""
+        if !end.allSatisfy(\.isWhitespace), from < Int(rows) - 1 { write(t, "\u{1b}[\(Int(rows) - 1 - from)B") }
+        let moved = cursor() - from
+        ghostty_terminal_resize(t, s.cols, s.rows, px.0, px.1)
+        if moved > 0 { write(t, "\u{1b}[\(moved)A") }
+    }
+
+    private static func number(_ t: GhosttyTerminal?, _ key: GhosttyTerminalData) -> UInt16 {
+        var n: UInt16 = 0
+        ghostty_terminal_get(t, key, &n)
+        return n
+    }
+    private static func write(_ t: GhosttyTerminal?, _ s: String) {
+        let b = Array(s.utf8)
+        ghostty_terminal_vt_write(t, b, b.count)
     }
 
     var title: String? { string(GHOSTTY_TERMINAL_DATA_TITLE) }
@@ -103,20 +135,20 @@ final class Screen {
         return Self.text(s)
     }
 
-    private var onAlternate: Bool {
+    private var onAlternate: Bool { Self.onAlternate(term) }
+    private static func onAlternate(_ t: GhosttyTerminal?) -> Bool {
         var s = GHOSTTY_TERMINAL_SCREEN_PRIMARY
-        ghostty_terminal_get(term, GHOSTTY_TERMINAL_DATA_ACTIVE_SCREEN, &s)
+        ghostty_terminal_get(t, GHOSTTY_TERMINAL_DATA_ACTIVE_SCREEN, &s)
         return s == GHOSTTY_TERMINAL_SCREEN_ALTERNATE
     }
 
     /// The first `rows` of the active screen, or all, without the history:
     /// that can be megabytes.
-    private func screenText(rows wanted: Int? = nil) -> String? {
-        var cols: UInt16 = 0, rows: UInt16 = 0
-        ghostty_terminal_get(term, GHOSTTY_TERMINAL_DATA_COLS, &cols)
-        ghostty_terminal_get(term, GHOSTTY_TERMINAL_DATA_ROWS, &rows)
-        let below = min(wanted ?? Int(rows), Int(rows))
-        guard cols > 0, below > 0 else { return nil }
+    private func screenText(rows: Int? = nil) -> String? { Self.screenText(term, from: 0, rows: rows) }
+    private static func screenText(_ term: GhosttyTerminal?, from top: Int, rows wanted: Int?) -> String? {
+        let cols = number(term, GHOSTTY_TERMINAL_DATA_COLS), rows = Int(number(term, GHOSTTY_TERMINAL_DATA_ROWS))
+        let below = min(top + (wanted ?? rows), rows)
+        guard cols > 0, below > top else { return nil }
         func ref(_ x: UInt16, _ y: Int) -> GhosttyGridRef? {
             var p = GhosttyPoint(), r = GhosttyGridRef()
             p.tag = GHOSTTY_POINT_TAG_ACTIVE
@@ -124,7 +156,7 @@ final class Screen {
             r.size = MemoryLayout<GhosttyGridRef>.size
             return ghostty_terminal_grid_ref(term, p, &r) == GHOSTTY_SUCCESS ? r : nil
         }
-        guard let from = ref(0, 0), let to = ref(cols - 1, below - 1) else { return nil }
+        guard let from = ref(0, top), let to = ref(cols - 1, below - 1) else { return nil }
         var s = GhosttySelection()
         s.size = MemoryLayout<GhosttySelection>.size
         s.start = from
@@ -163,8 +195,12 @@ final class Screen {
         return Self.format(clone, GHOSTTY_FORMATTER_FORMAT_VT, modes: false, state: false)
     }
 
-    /// Bytes that turn a fresh terminal of the same size into this one.
-    func replay() -> Data {
+    /// Bytes that turn a fresh terminal into this one. Shared with a shorter
+    /// one, a terminal has more rows than this screen: it is sent the screen as
+    /// it would be with those, or the cursor would end up in another line.
+    func replay(rows wanted: UInt16? = nil) -> Data {
+        let size = Cx.Size(cols: Self.number(term, GHOSTTY_TERMINAL_DATA_COLS), rows: wanted ?? 0)
+        let isTaller = size.rows > Self.number(term, GHOSTTY_TERMINAL_DATA_ROWS)
         var out = Data("\u{1b}[H\u{1b}[2J\u{1b}[3J".utf8)
         // The formatter writes only the active screen. With vim open that
         // would lose the shell's history behind it, so a clone leaves the
@@ -174,11 +210,18 @@ final class Screen {
                 let b = Array(seq.utf8)
                 ghostty_terminal_vt_write(clone, b, b.count)
             }
+            if isTaller { Self.resize(clone, size, mayMove: true) }
             // Modes belong to the live screen and follow with it.
             out.append(Self.format(clone, GHOSTTY_FORMATTER_FORMAT_VT, modes: false))
             ghostty_terminal_free(clone)
         }
-        out.append(Self.format(term, GHOSTTY_FORMATTER_FORMAT_VT))
+        if isTaller, !onAlternate, !midSequence, let clone = clone() {
+            Self.resize(clone, size, mayMove: true)
+            out.append(Self.format(clone, GHOSTTY_FORMATTER_FORMAT_VT))
+            ghostty_terminal_free(clone)
+        } else {
+            out.append(Self.format(term, GHOSTTY_FORMATTER_FORMAT_VT))
+        }
         if let title { out.append(Data("\u{1b}]2;\(title)\u{1b}\\".utf8)) }
         // A sequence cut in half at this moment finishes in the next output.
         var p: UnsafeMutablePointer<UInt8>?

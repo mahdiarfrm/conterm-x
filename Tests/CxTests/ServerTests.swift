@@ -140,6 +140,62 @@ import Testing
         #expect(try h.text("P").contains("row30"))
         withExtendedLifetime(a) {}
     }
+    /// Prints more than fits, then waits with the cursor above its last line,
+    /// as an agent does with its prompt over a status line.
+    private static let agent = "stty -echo; clear; for i in $(seq 1 30); do echo row$i; done; printf 'box\\nstatus\\033[1A\\r'; read x; printf typed; sleep 30\n"
+
+    @Test func aTallerScreenIsFilledFromTheHistory() throws {
+        let h = try Harness()
+        let a = try h.attach("P", .init(cols: 40, rows: 10))
+        try h.send("P", Self.agent)
+        try h.waitText("P", "\nbox\nstatus")
+        for size in [Cx.Size(cols: 40, rows: 20), .init(cols: 40, rows: 8), .init(cols: 36, rows: 24)] {
+            _ = CxSocket.writeAll(a.fd, Cx.frame(.resize, size.data))
+            try h.wait("\(size.rows) rows") { try h.call(.init(op: .list)).panes?.first?.size == size }
+            var r = Cx.Request(op: .read, id: "P")
+            r.lines = 500
+            let lines = try #require(try h.call(r).text).components(separatedBy: "\n")
+            #expect(lines.count == Int(size.rows) && lines.last == "status", "\(size.rows): \(lines)")
+        }
+        try h.send("P", "\n")
+        try h.waitText("P", "\ntyped")
+        #expect(try h.text("P").contains("row30\ntyped\nstatus"))
+    }
+
+    @Test func aClearedScreenStaysClear() throws {
+        let h = try Harness()
+        let a = try h.attach("P", .init(cols: 40, rows: 10))
+        try h.send("P", "stty -echo; for i in $(seq 1 30); do echo row$i; done; printf '\\033[H\\033[2Jalone'; sleep 30\n")
+        var r = Cx.Request(op: .read, id: "P")
+        r.lines = 500
+        try h.wait("cleared") { try h.call(r).text == "alone" }
+        _ = CxSocket.writeAll(a.fd, Cx.frame(.resize, Cx.Size(cols: 40, rows: 20).data))
+        try h.wait("20 rows") { try h.call(.init(op: .list)).panes?.first?.size.rows == 20 }
+        #expect(try h.call(r).text == "alone")
+    }
+
+    /// The size is that of the smallest; the taller terminal still has its
+    /// cursor in the right line.
+    @Test func aTallerTerminalIsSentItsOwnScreen() throws {
+        let h = try Harness()
+        let small = try h.attach("P", .init(cols: 40, rows: 10))
+        try h.send("P", Self.agent)
+        try h.waitText("P", "\nbox\nstatus")
+        let tall = try h.attach("P", .init(cols: 40, rows: 20))
+        let screen = h.dir.appendingPathComponent("screen")
+        try #require(try tall.next()?.1).write(to: screen)
+        #expect(try h.call(.init(op: .list)).panes?.first?.size.rows == 10)
+        // Drawn in a terminal of that size, and written to from there.
+        let other = try h.attach("Q", .init(cols: 40, rows: 20))
+        try h.send("Q", "stty -echo; cat '\(screen.path)'; printf typed; sleep 30\n")
+        try h.waitText("Q", "\ntyped")
+        var r = Cx.Request(op: .read, id: "Q")
+        r.lines = 500
+        let lines = try #require(try h.call(r).text).components(separatedBy: "\n")
+        #expect(lines.count == 20 && lines.suffix(3) == ["row30", "typed", "status"], "\(lines)")
+        withExtendedLifetime((small, other)) {}
+    }
+
     @Test func shellOutlivesItsClient() throws {
         let h = try Harness()
         do {
