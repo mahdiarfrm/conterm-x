@@ -1,0 +1,32 @@
+<?xml version="1.0" standalone="yes"?><!-- sparkle-sign-warning:
+IMPORTANT: This file was signed by Sparkle. Any modifications to this file requires re-signing this file with generate_appcast or sign_update! The signed signature will be embedded at the end of this file.
+--><rss xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle" version="2.0">
+    <channel>
+        <title>ContermX</title>
+        <sparkle:bundleIdentifier>app.conterm.ContermX</sparkle:bundleIdentifier>
+        <item>
+            <title>0.9.0</title>
+            <pubDate>Wed, 23 Dec 2026 21:58:06 +0330</pubDate>
+            <link>https://github.com/mahdiarfrm/conterm-x/releases/tag/v0.9.0</link>
+            <sparkle:version>4</sparkle:version>
+            <sparkle:shortVersionString>0.9.0</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+            <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
+            <description sparkle:format="markdown"><![CDATA[### New
+
+- **Updates.** Conterm X looks for a new version once a day and asks before it installs one. Your shells keep running.
+- **Resume agents.** Codex, Gemini CLI, opencode and Pi return to their conversation after a restart, as Claude Code does. Gemini CLI and opencode need their switch in Settings → Agents.
+- **Links.** *Copy Session Link* and *Copy Tab Link*, or `cx link`, make a link that opens the same session or tab on your other devices.
+- **Pair without Tailscale.** `cx pair` shows a code for the iPhone and iPad app to scan; both sides then show the same six digits. `cx devices` lists or removes what is paired.
+- **Debian and Ubuntu packages** for `cxd` and `cx`, with an apt repository.
+- **Plugins**, experimental: Lua programs that draw their own pane. A file browser and a git status are included; see `cx plugin list`.
+- The names of tab groups reach the iPhone and iPad app.
+- opencode no longer shows as working after it has answered.
+]]></description>
+            <enclosure url="https://github.com/mahdiarfrm/conterm-x/releases/download/v0.9.0/ContermX-0.9.0.dmg" length="128646585" type="application/octet-stream" sparkle:edSignature="sce2L7GIw948DHvSq6H2OJd4Dpgz3jyjiHpmzw41Q0Onk7+T/q+HNJLo6pjadQ5+LUjdkGjTT/sxEm78hwfLBA=="></enclosure>
+        </item>
+    </channel>
+</rss><!-- sparkle-signatures:
+edSignature: rqMxnN37EEUaMBy+FX7Al6N8k0YHi7+tGM7Vw+dS+Rgcku5Dra7SKPJh+0QHoBF1Xm1oOCNO3ZLXbilKMug2CQ==
+length: 2334
+-->
