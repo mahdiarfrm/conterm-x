@@ -16,6 +16,9 @@ import Foundation
 ///   session.updated / message.updated → prompt → "opencode is thinking…"
 ///   session.idle    → idle   → back to "opencode is Ready."
 ///   session.deleted → end    → pill disappears
+///
+/// After the state comes the ID of the conversation the user last wrote in,
+/// with which the server brings it back after a restart.
 @MainActor
 enum OpenCodeIntegration {
     private static var dir: String {
@@ -32,19 +35,22 @@ enum OpenCodeIntegration {
     // Safe to delete (or toggle off "opencode integration" in Conterm X).
     import { writeFileSync } from "node:fs";
 
-    let last = "";
+    let last = "", session = "", ended = false;
+    // Sessions that subagents work in; the user's own is not among them.
+    const children = new Set();
     function raw(state) {
       try {
         // Raw OSC 9 to the controlling terminal; Conterm X only reacts
         // to the `conterm-agent:` prefix so this never spams anything.
-        writeFileSync("/dev/tty", "\x1b]9;conterm-agent:opencode:" + state + "\x07");
+        writeFileSync("/dev/tty", "\x1b]9;conterm-agent:opencode:" + state + (session ? ":" + session : "") + "\x07");
       } catch (e) { /* not a tty / no permission — ignore */ }
     }
     function send(state) {
       // Dedupe: message.updated fires many times a second while
       // opencode streams; only emit on an actual state change.
-      if (state === last) return;
-      last = state;
+      if (state + session === last) return;
+      last = state + session;
+      ended = false;
       raw(state);
     }
 
@@ -52,7 +58,6 @@ enum OpenCodeIntegration {
     // opencode, so no `session.deleted` ever arrives — the only
     // reliable signal is a synchronous write from a process-exit
     // handler (writeFileSync works during exit).
-    let ended = false;
     function end() { if (!ended) { ended = true; raw("end"); } }
     process.on("exit", end);
     process.on("SIGINT", () => { end(); process.exit(0); });
@@ -65,14 +70,16 @@ enum OpenCodeIntegration {
       raw("start"); last = "start";
       return {
         event: async ({ event }) => {
+          const info = event && event.properties && event.properties.info;
+          if (info && info.parentID && /^session\./.test(event.type)) children.add(info.id);
+          if (info && event.type === "message.updated" && info.role === "user" && !children.has(info.sessionID)) session = info.sessionID;
           switch (event && event.type) {
-            // "working" only from an assistant message streaming —
-            // `session.updated` also fires at idle, which made the
-            // pill say "ready" while it was actually thinking.
-            case "message.updated":  send("prompt"); break;
+            // "working" only from an answer being written: the session
+            // and the question are also updated once it is done.
+            case "message.updated":  if (info && info.role === "assistant" && !(info.time && info.time.completed)) send("prompt"); break;
             case "session.idle":     send("idle"); break;
-            case "session.created":  send("start"); break;
-            case "session.deleted":  end(); break;
+            case "session.created":  if (!info || !info.parentID) send("start"); break;
+            case "session.deleted":  if (info && info.id === session) end(); break;
           }
         },
       };

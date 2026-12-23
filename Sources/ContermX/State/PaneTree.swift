@@ -224,12 +224,14 @@ final class Pane: ObservableObject, Identifiable {
 
 /// Which agent is running — selects the pill's logo + name.
 enum AgentTool: String, Equatable {
-    case claude, opencode, codex, generic
+    case claude, opencode, codex, gemini, pi, generic
     var displayName: String {
         switch self {
         case .claude:   return "Claude"
         case .opencode: return "opencode"
         case .codex:    return "Codex"
+        case .gemini:   return "Gemini"
+        case .pi:       return "Pi"
         case .generic:  return "Agent"
         }
     }
@@ -243,7 +245,8 @@ enum AgentTool: String, Equatable {
         case .claude:   return "claude-mark"
         case .opencode: return "opencode-mark"
         case .codex:    return "codex-mark"
-        case .generic:  return nil
+        case .gemini:   return "gemini-mark"
+        case .pi, .generic: return nil
         }
     }
     /// Mark for the floating status pill. Claude shows the Claude Code
@@ -261,8 +264,7 @@ enum AgentTool: String, Equatable {
         // The opencode mark is its own two-tone artwork (white over dark) —
         // render it as-is rather than flattening it to a tint.
         case .opencode: return false
-        case .codex:    return true
-        case .generic:  return true
+        case .codex, .gemini, .pi, .generic: return true
         }
     }
     /// SF Symbol used when the bundled mark isn't present.
@@ -271,6 +273,8 @@ enum AgentTool: String, Equatable {
         case .claude:   return "sparkle"
         case .opencode: return "chevron.left.forwardslash.chevron.right"
         case .codex:    return "asterisk"
+        case .gemini:   return "sparkle"
+        case .pi:       return "terminal"
         case .generic:  return "circle.dotted"
         }
     }

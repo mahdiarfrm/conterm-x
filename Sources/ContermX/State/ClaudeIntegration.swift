@@ -8,13 +8,15 @@ struct AgentHookSpec {
     /// JSON file holding a top-level `hooks` object keyed by event.
     let settingsPath: String
     let events: [String]
+    /// What an event is called in the script, where the agent's name differs.
+    var aliases: [String: String] = [:]
 
     var backupPath: String { settingsPath + ".conterm-backup" }
 }
 
 /// Installs / removes lifecycle hooks for the agent CLIs that speak the
-/// same hook protocol — Claude Code (`~/.claude/settings.json`) and Codex
-/// (`~/.codex/hooks.json`) — so a running session drives Conterm X's
+/// same hook protocol — Claude Code (`~/.claude/settings.json`), Codex
+/// (`~/.codex/hooks.json`) and Gemini CLI (`~/.gemini/settings.json`) — so a running session drives Conterm X's
 /// per-pane status pill and the tool bubbles beside it.
 ///
 /// Mechanism: every hook event runs one bundled script
@@ -61,7 +63,15 @@ enum AgentHooks {
         events: ["SessionStart", "UserPromptSubmit", "PreToolUse", "PostToolUse",
                  "PermissionRequest", "Stop", "SessionEnd"])
 
-    static let all = [claude, codex]
+    /// Gemini CLI has names of its own for the same moments. Its tool events
+    /// carry no ID, so they aren't asked for.
+    static let gemini = AgentHookSpec(
+        identity: "gemini",
+        settingsPath: "\(InstanceState.userHome)/.gemini/settings.json",
+        events: ["SessionStart", "BeforeAgent", "AfterAgent", "Notification", "SessionEnd"],
+        aliases: ["BeforeAgent": "UserPromptSubmit", "AfterAgent": "Stop"])
+
+    static let all = [claude, codex, gemini]
 
     private static let sentinel = "# conterm"
 
@@ -81,7 +91,7 @@ enum AgentHooks {
     /// exits 0, and the trailing `exit 0` covers the script being absent —
     /// a hook that fails surfaces as an error inside the agent.
     private static func command(for event: String, spec: AgentHookSpec) -> String {
-        "sh \(scriptRef) \(event) \(spec.identity) 2>/dev/null; exit 0 \(sentinel)"
+        "sh \(scriptRef) \(spec.aliases[event] ?? event) \(spec.identity) 2>/dev/null; exit 0 \(sentinel)"
     }
 
     /// The hook script. POSIX sh plus awk, ps, base64: nothing that isn't on
@@ -89,12 +99,12 @@ enum AgentHooks {
     nonisolated static let script = #"""
     #!/bin/sh
     # Conterm's agent hook. Written by Conterm (Settings → Claude Code /
-    # Codex integration) and rewritten at every launch; edits here do not
-    # survive.
+    # Codex / Gemini CLI integration) and rewritten at every launch; edits
+    # here do not survive.
     #
     # The agent runs this once per hook event with the event's JSON on
-    # stdin: `agent-hook.sh <Event> <agent>`, where <agent> is `claude` or
-    # `codex`. It writes a private OSC 9 escape to the terminal that owns
+    # stdin: `agent-hook.sh <Event> <agent>`, where <agent> is `claude`,
+    # `codex` or `gemini`. It writes a private OSC 9 escape to the terminal that owns
     # the agent process, which is how the pane learns what the agent is
     # doing:
     #
@@ -450,4 +460,12 @@ enum CodexIntegration {
         }
         return false
     }
+}
+
+/// Gemini CLI's hooks in `~/.gemini/settings.json`.
+@MainActor
+enum GeminiIntegration {
+    static var isInstalled: Bool { AgentHooks.isInstalled(AgentHooks.gemini) }
+    static func install() { AgentHooks.install(AgentHooks.gemini) }
+    static func uninstall() { AgentHooks.uninstall(AgentHooks.gemini) }
 }

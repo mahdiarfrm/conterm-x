@@ -21,8 +21,8 @@ and iPad app is in [conterm-x-ios](https://github.com/mahdiarfrm/conterm-x-ios).
 - **Other machines.** Run a window's shells on another Mac or Linux machine over
   Tailscale, which is built in, or over SSH. Copy files both ways and open the
   other machine's ports in your browser.
-- **Agents.** Tabs show when Claude Code, Codex or opencode is working or needs
-  you, also for sessions without a window.
+- **Agents.** Tabs show when Claude Code, Codex, Gemini CLI or opencode is
+  working or needs you, also for sessions without a window.
 - **A command line.** `cx` opens panes, runs commands in them and returns their
   output and status. `cx mcp` offers the same to apps that speak MCP.
 - **The window.** Tabs on top or in a sidebar, splits, tab groups, an overview of
@@ -40,8 +40,10 @@ shells running, unless you turn that off when asked. `⌘W` on a window's last
 pane counts as closing the pane.
 
 Restarting the Mac ends every shell. Windows, tabs and splits come back with
-fresh shells in the same folders, below what was on screen before. Claude Code
-returns to its conversation, and so does any program that says how
+fresh shells in the same folders, below what was on screen before. Claude Code,
+Codex, Gemini CLI, opencode and Pi return to their conversations. For Claude
+Code, Gemini CLI and opencode this needs their integration, in Settings > Agents;
+Codex and Pi say themselves how to resume, as any program can
 ([OSC 7577](https://www.superlogical.com/rex/docs/build/program-resume)).
 
 ## Install

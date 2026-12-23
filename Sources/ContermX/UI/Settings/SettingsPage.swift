@@ -64,7 +64,7 @@ struct SettingsEntry: Identifiable {
         case autoHideSidebar, showLayoutSwitcher
         case fontFamily, fontSize, showPaneTitleBar, remoteArrowKeys, launchCommandDelay, lowPowerRendering
         case quickTerminal, quickTerminalKey
-        case claude, codex, opencode, cxSkill, agentToolBubbles
+        case claude, codex, opencode, gemini, cxSkill, agentToolBubbles
         case commandAlerts, blinkOnAttention, briefingEnabled, briefingAfterHours
         case paletteOrder, shortcuts
         case tailscaleAccount, tailscale, addPhone, startAtLogin
@@ -180,6 +180,7 @@ struct SettingsEntry: Identifiable {
         .init(.claude, "Claude Code", .agents, "integration hooks status"),
         .init(.codex, "Codex", .agents, "integration hooks status trust"),
         .init(.opencode, "opencode", .agents, "integration plugin status"),
+        .init(.gemini, "Gemini CLI", .agents, "integration hooks status google"),
         .init(.cxSkill, "Let agents use terminals", .agents, "cx skill command splits"),
         .init(.agentToolBubbles, "Tool bubbles", .agents, "terraform kubectl docker ssh git calls",
               toggle: \.agentToolBubbles),

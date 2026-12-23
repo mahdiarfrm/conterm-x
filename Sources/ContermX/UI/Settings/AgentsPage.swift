@@ -8,6 +8,7 @@ struct AgentsPage: View {
     @State private var codex = false
     @State private var codexAwaitsTrust = false
     @State private var openCode = false
+    @State private var gemini = false
     @State private var skill = false
 
     var body: some View {
@@ -27,10 +28,13 @@ struct AgentsPage: View {
                 row(.opencode, "Installs an opencode plugin.", openCode) {
                     $0 ? OpenCodeIntegration.install() : OpenCodeIntegration.uninstall()
                 }
+                row(.gemini, "Adds hooks to ~/.gemini/settings.json.", gemini) {
+                    $0 ? GeminiIntegration.install() : GeminiIntegration.uninstall()
+                }
             } header: {
                 Text("Show status in panes")
             } footer: {
-                Text("Shows whether an agent is working, ready or waiting for you. Your own hooks and plugins are kept.")
+                Text("Shows whether an agent is working, ready or waiting for you, and returns to its conversation after a restart. Your own hooks and plugins are kept.")
             }
             Section("Tools") {
                 SettingToggle(.agentToolBubbles,
@@ -59,6 +63,7 @@ struct AgentsPage: View {
         codex = CodexIntegration.isInstalled
         codexAwaitsTrust = CodexIntegration.awaitsTrust
         openCode = OpenCodeIntegration.isInstalled
+        gemini = GeminiIntegration.isInstalled
         skill = CxSkill.isInstalled(home: InstanceState.userHome)
     }
 }

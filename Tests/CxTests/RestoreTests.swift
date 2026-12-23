@@ -61,6 +61,38 @@ import Testing
         _ = a
     }
 
+    @Test(arguments: ["codex", "gemini", "opencode"]) func otherAgentsResumeTheirConversation(_ tool: String) throws {
+        let h = try Harness(), p = try h.start().pane, id = UUID().uuidString.lowercased(), at = h.dir.path
+        let (file, line, call) = switch tool {
+        case "codex": ("rollout-2026-12-23T10-00-00-\(id).jsonl", "{\"type\":\"session_meta\",\"payload\":{\"id\":\"\(id)\",\"cwd\":\"\(at)\"}}", "resume \(id)")
+        case "gemini": ("session-2026-12-23T10-00-\(id.prefix(8)).jsonl", "{\"sessionId\":\"\(id)\"}\n{\"type\":\"user\"}\n{\"type\":\"user\"}", "--resume \(id)")
+        default: ("", "", "--session ses_4aBc09")
+        }
+        if !file.isEmpty { try (line + "\n").write(toFile: at + "/" + file, atomically: true, encoding: .utf8) }
+        let named = file.isEmpty ? "ses_4aBc09" : at + "/" + file
+        try "\(tool)() { echo \"RESUMED $* in $PWD\"; }\n".write(toFile: at + "/.zshrc", atomically: true, encoding: .utf8)
+        try h.send(p, "printf '\\e]9;conterm-agent:\(tool):prompt:\(named)\\a\\e]7501;state=done:app=\(tool)\\a'; sleep 30\r")
+        try h.wait("agent") { try h.call(.init(op: .list)).panes?.first?.agent == Cx.Agent(tool: tool, phase: .ready, transcript: named) }
+        try h.restart()
+        let a = try reattach(h, p)
+        try h.wait("resume") { try h.text(p).replacingOccurrences(of: "\n", with: "").contains("RESUMED \(call) in") }
+        _ = a
+    }
+
+    /// Anything that isn't an ID would be typed into the shell.
+    @Test func whatIsNotAnIDIsNotTyped() throws {
+        let h = try Harness(), p = try h.start().pane
+        try "opencode() { echo RESUMED; }\n".write(toFile: h.dir.path + "/.zshrc", atomically: true, encoding: .utf8)
+        try h.send(p, "printf '\\e]9;conterm-agent:opencode:idle:ses_1;id\\a'; sleep 30\r")
+        try h.wait("agent") { try h.call(.init(op: .list)).panes?.first?.agent?.transcript == "ses_1;id" }
+        try h.restart()
+        let a = try reattach(h, p)
+        try h.send(p, "echo READY\r")
+        try h.wait("shell") { try h.text(p).contains("\nREADY") }
+        #expect(try !h.text(p).contains("RESUMED"))
+        _ = a
+    }
+
     @Test func endedPanesAreNotKept() throws {
         let h = try Harness(), p = try h.start(), q = try h.cx(["split", p.pane]).out
         try h.wait("both saved") { try h.call(.init(op: .list)).saved?.count == 2 }

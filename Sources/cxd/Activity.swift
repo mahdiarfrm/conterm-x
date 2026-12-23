@@ -77,6 +77,8 @@ final class Activity {
         guard status.take(body) else { return false }
         let old = agent
         agent = Self.agent(status)
+        // Only hooks name the conversation.
+        if agent?.tool == old?.tool { agent?.transcript = old?.transcript }
         if agent?.phase == .working || agent?.phase == .attention { settling = .distantPast }
         guard agent != old else { return false }
         onChange?(.agent)
