@@ -16,8 +16,8 @@ struct SettingsView: View {
                     Spacer()
                     GlassButton(symbol: "xmark", help: "Close (esc)", size: 28) { model.close() }
                 }
-                .padding(.leading, 26)
-                .padding(.trailing, 14)
+                .padding(.leading, 34)
+                .padding(.trailing, 18)
                 .frame(height: 52)
                 ScrollViewReader { proxy in
                     model.page.content

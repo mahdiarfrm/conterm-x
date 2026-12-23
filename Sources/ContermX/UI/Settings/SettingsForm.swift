@@ -50,7 +50,7 @@ private struct SettingsForm<Content: View>: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
             }
-            .padding(.horizontal, Self.inset)
+            .padding(.horizontal, 20)
             .padding(.vertical, Self.inset)
         }
     }
