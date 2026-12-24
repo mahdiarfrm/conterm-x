@@ -289,6 +289,11 @@ final class Client {
             e.command = r.text
             ok.text = server.hasApp ? "app" : nil
             server.tell(e)
+        case .regroup:
+            guard let id = r.id, let change = r.regroup else { return reply(.init(ok: false, error: "regroup needs a session and a change")) }
+            var e = Cx.Event(.regrouped, session: id)
+            do { e.regroup = try server.sessions.regroup(id, change) } catch { return reply(.init(ok: false, error: "\(error)")) }
+            server.tell(e)
         case .rename:
             guard let id = r.id, server.sessions.get(id, live: [:]) != nil else {
                 return reply(.init(ok: false, error: "no such session: \(r.id ?? "")"))

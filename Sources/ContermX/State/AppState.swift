@@ -180,6 +180,7 @@ final class AppState: ObservableObject {
          restore: SessionStore.Window? = nil) {
         self.sessionID = restore?.sessionID.flatMap(UUID.init(uuidString:)) ?? UUID()
         self.sessionLabel = restore?.label
+        self.settledRegroups = restore?.settled ?? []
         self.host = restore?.host
         self.prefs = prefs
         self.ghostty = ghostty
@@ -768,6 +769,22 @@ final class AppState: ObservableObject {
     let sessionID: UUID
     /// The machine every shell in this window is on, when not this one.
     let host: String?
+    /// Changes to the groups that came from another device and are in this
+    /// window. The server drops them once a record says so.
+    private(set) var settledRegroups: [String] = []
+
+    func regroup(_ r: Cx.Regroup, in store: TabGroupStore = .shared) {
+        guard !settledRegroups.contains(r.id) else { return }
+        settledRegroups.append(r.id)
+        withAnimation(Theme.Spring.snappy) {
+            let group = store.take(r)
+            for t in tabs where t.paneTree.root.leaves().contains(where: { r.panes?.contains($0.id.uuidString) == true }) {
+                store.assign(t, to: group)
+            }
+        }
+        CxServer.layoutChanged()
+    }
+
     /// The name the user gave it.
     @Published var sessionLabel: String? {
         didSet { CxServer.layoutChanged() }

@@ -84,6 +84,36 @@ import Testing
         try h.wait("ended") { try h.call(.init(op: .list)).panes?.isEmpty == true }
     }
 
+    @Test func groupChangesWaitForTheApp() throws {
+        let h = try Harness()
+        let one = try h.cx(["new", "box"]).out, two = try h.cx(["tab"], pane: one).out
+        func session() throws -> Cx.SessionInfo { try #require(try h.call(.init(op: .sessions)).sessions?.first) }
+        let s = try session(), work = UUID().uuidString, home = UUID().uuidString
+        func regroup(_ panes: [String]?, _ group: String?, _ name: String?) throws -> Cx.Reply {
+            var r = Cx.Request(op: .regroup, id: s.id)
+            r.regroup = .init(panes: panes, group: group, name: name)
+            return try h.call(r)
+        }
+        #expect(try regroup([one, two], work, " Work ").ok)
+        #expect(try regroup([two], home, "Home").ok)
+        #expect(try session().regroups?.map(\.panes) == [[one], [two]])
+        #expect(try regroup(nil, work, "Office").ok)
+        #expect(try regroup(nil, work, "Desk").ok)
+        let all = try #require(try session().regroups)
+        #expect(all.map(\.name) == ["Desk", "Home", "Desk"] && all.map(\.panes) == [[one], [two], nil])
+        for bad in [try regroup(["nope"], work, "Work"), try regroup([], work, "Work"), try regroup([one], "x", "Work"),
+                    try regroup([one], work, "  "), try regroup(nil, nil, "Work")] { #expect(!bad.ok) }
+        // The app saves a layout that has some of them, then the rest.
+        var put = Cx.Request(op: .put)
+        put.session = Cx.SessionInfo(id: s.id, label: s.label, title: "t", cwd: nil, tabs: 2, panes: [one, two], open: true)
+        put.session?.settled = [all[0].id, all[2].id]
+        #expect(try h.call(put).ok)
+        #expect(try session().regroups == [all[1]] && session().settled == nil)
+        put.session?.settled = all.map(\.id)
+        #expect(try h.call(put).ok)
+        #expect(try session().regroups == nil)
+    }
+
     @Test func agentStatusComesFromTheTerminal() throws {
         let h = try Harness(), p = try h.start().pane
         func agent() throws -> Cx.Agent? { try h.call(.init(op: .list)).panes?.first?.agent }

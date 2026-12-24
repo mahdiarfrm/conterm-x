@@ -1300,6 +1300,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
                 let words = (e.command ?? "").split(separator: " ").map(String.init)
                 windows.first { $0.state.host == host && $0.state.pane(id: id) != nil }?.state.arrange(id, words)
             } else if host == nil, InstanceState.ownsSession, let name = e.command { performAction(name) }
+        case .regrouped:
+            if let r = e.regroup, let wc { wc.state.regroup(r) }
+            else if host == nil, InstanceState.ownsSession, let id = e.session { SessionStore.settleRegroups(of: id) }
         case .renamed:
             if let wc, wc.state.sessionLabel != e.label { wc.state.sessionLabel = e.label }
         case .agent: agentReported(e, from: host)

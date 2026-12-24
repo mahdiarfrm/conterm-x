@@ -1,3 +1,4 @@
+import CxCore
 import Foundation
 import SwiftUI
 
@@ -96,6 +97,21 @@ final class TabGroupStore: ObservableObject {
               let idx = groups.firstIndex(where: { $0.id == id }) else { return }
         groups[idx].name = trimmed
         persist()
+    }
+
+    /// What was changed on another device: a group made or renamed there keeps
+    /// the ID it has there. Gives the group, or nil when it is not one's ID.
+    @discardableResult
+    func take(_ r: Cx.Regroup) -> UUID? {
+        guard let id = r.group.flatMap(UUID.init(uuidString:)) else { return nil }
+        if r.panes == nil { rename(id, to: r.name ?? "") }
+        else if group(id: id) == nil {
+            groups.append(TabGroup(id: id, name: r.name?.nonEmpty ?? "Group \(groups.count + 1)",
+                                   colorKey: TabGroup.colorKeys[nextColorIndex % TabGroup.colorKeys.count]))
+            nextColorIndex += 1
+            persist()
+        }
+        return id
     }
 
     func setColor(_ id: UUID, key: String) {

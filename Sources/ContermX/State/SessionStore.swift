@@ -52,6 +52,9 @@ enum SessionStore {
         /// The groups its tabs are in, in their order. Only for who reads the
         /// record elsewhere, as the iOS app does: here `TabGroupStore` has them.
         var groups: [Group]? = nil
+        /// The server's `regroups` that are in here. Only on the way from the
+        /// record to the window: `put` sends them in the record itself.
+        var settled: [String]? = nil
     }
 
     struct Group: Codable, Equatable {
@@ -102,6 +105,13 @@ enum SessionStore {
                 if let new = one.splitting(id, axis: axis, with: leaf) { return .split(axis: a, fraction: f, first: new, second: two) }
                 if let new = two.splitting(id, axis: axis, with: leaf) { return .split(axis: a, fraction: f, first: one, second: new) }
                 return nil
+            }
+        }
+
+        var paneIDs: Set<String> {
+            switch self {
+            case .leaf(_, _, _, let id): return id.map { [$0] } ?? []
+            case .split(_, _, let one, let two): return one.paneIDs.union(two.paneIDs)
             }
         }
 
@@ -189,6 +199,7 @@ enum SessionStore {
             panes: state.tabs.flatMap { $0.paneTree.root.leaves() }.map(\.id.uuidString),
             open: open, updated: .distantPast, layout: layout)
         info.host = state.host
+        info.settled = state.settledRegroups.isEmpty ? nil : state.settledRegroups
         if lastPut[info.id] == info { return true }
         let sent = info
         info.updated = Date()
@@ -240,11 +251,40 @@ enum SessionStore {
         }
         for p in info.added ?? [] { place(p, in: &w, title: info.title) }
         guard !w.tabs.isEmpty else { return nil }
+        if let changes = info.regroups { regroup(&w, changes, in: .shared) }
         w.sessionID = info.id
         w.label = info.label
         // Not what the layout says: that was written by whichever machine showed it.
         w.host = info.host
         return w
+    }
+
+    /// The changes to the groups that another device made while no window
+    /// showed the session.
+    static func regroup(_ w: inout Window, _ changes: [Cx.Regroup], in store: TabGroupStore) {
+        for r in changes {
+            let group = store.take(r)
+            guard let panes = r.panes else { continue }
+            for i in w.tabs.indices where !(w.tabs[i].tree?.paneIDs ?? []).isDisjoint(with: panes) {
+                w.tabs[i].groupID = group?.uuidString
+            }
+        }
+        w.settled = changes.map(\.id)
+    }
+
+    /// Puts them in the record of a session that no window shows, so that other
+    /// devices read it as it is now.
+    static func settleRegroups(of id: String) {
+        guard var info = CxServer.session(id), info.regroups != nil, var w = window(from: info) else { return }
+        info.settled = w.settled
+        w.settled = nil
+        w.groups = groups(of: w.tabs, in: TabGroupStore.shared.groups)
+        guard let layout = try? JSONEncoder().encode(w) else { return }
+        info.layout = layout
+        info.tabs = w.tabs.count
+        info.updated = Date()
+        _ = CxServer.put(info)
+        forgetSent(id)
     }
 
     private static func place(_ p: Cx.Placement, in w: inout Window, title: String) {

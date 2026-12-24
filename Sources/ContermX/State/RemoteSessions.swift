@@ -16,6 +16,7 @@ extension AppDelegate {
             guard let wc = self?.windows.first(where: { $0.state.host == host && $0.state.sessionID.uuidString == there.id })
             else { return }
             there.added?.forEach(wc.state.adopt)
+            there.regroups?.forEach { wc.state.regroup($0) }
             if wc.state.sessionLabel != there.label { wc.state.sessionLabel = there.label }
         }
         watchRemoteHosts()

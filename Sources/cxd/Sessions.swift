@@ -55,6 +55,12 @@ final class Sessions {
         let waiting = (records[id]?.added ?? []).filter { !s.panes.contains($0.pane) }
         s.added = waiting.isEmpty ? nil : waiting
         s.panes += waiting.map(\.pane)
+        let settled = Set(s.settled ?? []), panes = Set(s.panes)
+        let left = (records[id]?.regroups ?? []).filter { r in
+            !settled.contains(r.id) && r.panes.map { !panes.isDisjoint(with: $0) } ?? true
+        }
+        s.regroups = left.isEmpty ? nil : left
+        s.settled = nil
         try store(s)
     }
 
@@ -68,6 +74,37 @@ final class Sessions {
         if p.beside == nil { s.tabs += 1 }
         s.updated = Date()
         try store(s)
+    }
+
+    /// Keeps a change to the groups until the app has put it in the layout.
+    /// One that a later one makes void is dropped, so they don't pile up.
+    func regroup(_ id: String, _ r: Cx.Regroup) throws -> Cx.Regroup {
+        guard var s = records[id] else { throw CxSocket.Failure("no such session: \(id)") }
+        var r = r
+        r.id = UUID().uuidString
+        r.name = r.name.map { String($0.trimmingCharacters(in: .whitespacesAndNewlines).prefix(80)) }
+        if let g = r.group {
+            guard let uuid = UUID(uuidString: g) else { throw CxSocket.Failure("not a group id: \(g)") }
+            guard r.name?.isEmpty == false else { throw CxSocket.Failure("a group needs a name") }
+            r.group = uuid.uuidString
+        } else { r.name = nil }
+        var all = s.regroups ?? []
+        if let panes = r.panes {
+            guard !panes.isEmpty, Set(panes).isSubset(of: s.panes) else { throw CxSocket.Failure("no such pane in that session") }
+            all = all.compactMap { old in
+                guard let theirs = old.panes else { return old }
+                var old = old
+                old.panes = theirs.filter { !panes.contains($0) }
+                return old.panes == [] ? nil : old
+            }
+        } else {
+            guard r.group != nil else { throw CxSocket.Failure("regroup needs panes or a group") }
+            all.removeAll { $0.panes == nil && $0.group == r.group }
+            for i in all.indices where all[i].group == r.group { all[i].name = r.name }
+        }
+        s.regroups = all + [r]
+        try store(s)
+        return r
     }
 
     func rename(_ id: String, _ label: String?) throws {
