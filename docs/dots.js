@@ -89,8 +89,14 @@ const Dots = (() => {
     balls.set(key, canvas);
     return canvas;
   }
+  function drawDisc(g, x, y, r, light) {
+    g.globalAlpha = Math.min(1, light);
+    g.fillStyle = "rgb(242 242 242)";
+    g.beginPath(); g.arc(x, y, r, 0, 7); g.fill();
+  }
   /// `scale` is the canvas's pixels a point.
   function drawBall(g, x, y, r, light, violet, scale) {
+    if (light <= 0) return;
     r *= 1.12;
     g.globalAlpha = Math.min(1, light);
     g.drawImage(ball(violet, 2 * r * scale), x - r, y - r, 2 * r, 2 * r);
@@ -169,10 +175,12 @@ const Dots = (() => {
         }
         if (shown < 0.03 || r < 0.1) return;
         const v = d.thin ? clamp(((across + 1) / 2 - 0.62) / 0.3) * k : 0;
-        drawBall(g, x, y, r, shown * (1 + 0.25 * v), v, k0);
+        // The letter's dots are balls, the sphere's are flat.
+        if (k < 1) drawDisc(g, x, y, r, shown * (1 - k));
+        drawBall(g, x, y, r, shown * (1 + 0.25 * v) * k, v, k0);
       });
       g.globalAlpha = 1;
     }
   }
-  return { Swarm, clamp, sphere, ease, drawBall };
+  return { Swarm, clamp, sphere, ease, drawDisc };
 })();

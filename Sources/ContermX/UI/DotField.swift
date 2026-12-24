@@ -13,8 +13,9 @@ final class Swarm {
         case connecting, connected, lost
         var isLetter: Bool { self != .sphere }
     }
-    /// A dot to draw. `violet` is how much of its light is violet.
-    struct Dot: Sendable { var x, y, radius, brightness, violet: Double }
+    /// A dot to draw. `violet` is how much of its light is violet, `relief` how
+    /// far it is a ball: the letter's are, the sphere's are flat.
+    struct Dot: Sendable { var x, y, radius, brightness, violet: Double, relief = 1.0 }
 
     private struct Body { var form = 0.0, formSpeed = 0.0, dx = 0.0, dy = 0.0, vx = 0.0, vy = 0.0 }
 
@@ -113,7 +114,7 @@ final class Swarm {
             }
             guard shown > 0.03, r > 0.1 else { continue }
             let tint = d.isThin ? min(1, max(0, (crest - 0.62) / 0.3)) * k * min(1, energy * 1.6) * (form == .lost ? 0 : 1) : 0
-            all.append(.init(x: x, y: y, radius: r, brightness: min(1, shown), violet: tint))
+            all.append(.init(x: x, y: y, radius: r, brightness: min(1, shown), violet: tint, relief: k))
         }
         return all
     }
