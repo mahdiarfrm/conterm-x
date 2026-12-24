@@ -19,6 +19,7 @@ import Testing
             let fake = dir + "/tailscale"
             try """
             #!/bin/sh
+            [ -n "$TAILSCALE_BE_CLI" ] || { echo "The Tailscale GUI failed to start"; exit 0; }
             case "$1" in
             status) echo '{"BackendState":"Running","Self":{"ID":"1","DNSName":"here.t.ts.net.","HostName":"here","TailscaleIPs":["127.0.0.1"],"UserID":7,"OS":"macOS","Online":true},"Peer":{"k":{"ID":"2","DNSName":"box.t.ts.net.","HostName":"box","TailscaleIPs":["127.0.0.1"],"UserID":7,"OS":"linux","Online":true}}}';;
             whois) echo '{"Node":{"Name":"box.t.ts.net.","User":\(user),"Tags":\(tags)},"UserProfile":{"ID":\(user),"LoginName":"who@test"}}';;

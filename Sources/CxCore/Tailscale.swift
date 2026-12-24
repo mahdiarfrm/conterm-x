@@ -159,6 +159,9 @@ public enum Tailscale {
         let p = Process(), out = Pipe(), err = Pipe()
         p.executableURL = URL(fileURLWithPath: tool)
         p.arguments = arguments
+        // The Mac app's program is the command line tool as well. Without a
+        // terminal's variables, as from the Dock, it would open its window.
+        p.environment = ProcessInfo.processInfo.environment.merging(["TAILSCALE_BE_CLI": "1"]) { $1 }
         p.standardInput = FileHandle.nullDevice
         p.standardOutput = out
         p.standardError = err
