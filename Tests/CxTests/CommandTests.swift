@@ -179,6 +179,18 @@ import Testing
         #expect(try h.call(.init(op: .list)).panes?.first { $0.id == p }?.cwd == h.dir.path)
     }
 
+    /// As from an app that an agent opened: its own settings stay behind, the
+    /// rest comes along, and what is asked for by name is kept.
+    @Test func aShellIsNotTheAgentsThatOpenedIt() throws {
+        let h = try Harness(), p = try h.start().pane, new = UUID().uuidString
+        let say = "echo \"<$NO_COLOR|$CLAUDECODE|$KEPT>\""
+        try h.send(p, "NO_COLOR=1 CLAUDECODE=1 KEPT=yes \(Harness.bin)/cx attach \(new)\r")
+        try h.wait("the new shell") { try h.call(.init(op: .list)).panes?.contains { $0.id == new } == true }
+        #expect(try h.cx(["run", new, say]).out == "<||yes>")
+        let asked = try h.cx(["new", "-e", "NO_COLOR=1"]).out
+        #expect(try h.cx(["run", asked, "echo \"<$NO_COLOR>\""]).out == "<1>")
+    }
+
     private static let bash = (["/opt/homebrew/bin/bash", "/usr/local/bin/bash"] + (CxTools.isMac ? [] : ["/bin/bash"])).first { FileManager.default.isExecutableFile(atPath: $0) }
 
     @Test(.enabled(if: bash != nil)) func bashReportsItsCommands() throws {

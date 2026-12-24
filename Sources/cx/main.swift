@@ -311,7 +311,7 @@ func attach(_ id: String, existingOnly: Bool, retry: Bool, cwd: String?) throws 
     var req = Cx.Request(op: .attach, id: id)
     req.size = currentSize()
     req.cwd = cwd ?? (host == nil ? FileManager.default.currentDirectoryPath : nil)
-    req.env = host == nil ? ProcessInfo.processInfo.environment : CxTools.travellingEnvironment()
+    req.env = host == nil ? CxTools.inheritedEnvironment() : CxTools.travellingEnvironment()
     req.existingOnly = existingOnly
     guard CxSocket.writeAll(fd, try Cx.frame(json: req)) else { leave(1, "server closed the connection") }
 

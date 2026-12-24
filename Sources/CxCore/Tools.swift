@@ -43,6 +43,17 @@ public enum CxTools {
         return env
     }
 
+    /// The caller's environment for a shell of its own, without what an agent
+    /// sets for the commands it runs. Started from one, even by way of the app,
+    /// the shell would have no colours, and an agent in it would take itself for
+    /// a child of the first. The shell's own files can still set any of these.
+    public static func inheritedEnvironment(_ all: [String: String] = ProcessInfo.processInfo.environment) -> [String: String] {
+        let agents: Set = ["NO_COLOR", "FORCE_COLOR", "AI_AGENT", "CLAUDECODE", "CLAUDE_PROJECT_DIR", "CLAUDE_PLUGIN_ROOT", "CLAUDE_PLUGIN_DATA",
+                           "CLAUDE_CODE_ENTRYPOINT", "CLAUDE_CODE_SESSION_ID", "CLAUDE_CODE_MESSAGING_SOCKET", "CLAUDE_CODE_MESSAGING_TOKEN",
+                           "CLAUDE_CODE_CHILD_NOTES_DIR", "CLAUDE_CODE_LAUNCHED_BY_SESSION_IDS"]
+        return all.filter { k, _ in !agents.contains(k) }
+    }
+
     /// What of the caller's environment means anything on another machine.
     /// The server there supplies the rest.
     public static func travellingEnvironment() -> [String: String] {
