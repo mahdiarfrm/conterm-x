@@ -5,22 +5,21 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
         <title>ContermX</title>
         <sparkle:bundleIdentifier>app.conterm.ContermX</sparkle:bundleIdentifier>
         <item>
-            <title>0.9.1</title>
-            <pubDate>Thu, 24 Dec 2026 14:50:28 +0330</pubDate>
-            <link>https://github.com/mahdiarfrm/conterm-x/releases/tag/v0.9.1</link>
-            <sparkle:version>5</sparkle:version>
-            <sparkle:shortVersionString>0.9.1</sparkle:shortVersionString>
+            <title>0.9.2</title>
+            <pubDate>Thu, 24 Dec 2026 17:32:56 +0330</pubDate>
+            <link>https://github.com/mahdiarfrm/conterm-x/releases/tag/v0.9.2</link>
+            <sparkle:version>6</sparkle:version>
+            <sparkle:shortVersionString>0.9.2</sparkle:shortVersionString>
             <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
             <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
             <description sparkle:format="markdown"><![CDATA[### New
 
-- Terminals no longer take over settings of an agent that opened them or the app. `NO_COLOR` from one left Claude Code without colours.
-- The sphere beside an agent at work is drawn in flat dots again.
+- With the Tailscale app installed, other devices can reach Conterm X again when it was opened from the Dock or Finder. Before, the iPhone and iPad app said "Access is off". This takes effect once the shells that are open during the update have ended, or after `cx server stop --force`, which ends them.
 ]]></description>
-            <enclosure url="https://github.com/mahdiarfrm/conterm-x/releases/download/v0.9.1/ContermX-0.9.1.dmg" length="128662704" type="application/octet-stream" sparkle:edSignature="nPlQWI0M2Jb9Fh5U6R8ZWtQ2bvBz7SfFEp9+ekkDZT6XcGHx9nMlb2NgZbVAnRPnfZCJqLOE9onWadb13geHDQ=="></enclosure>
+            <enclosure url="https://github.com/mahdiarfrm/conterm-x/releases/download/v0.9.2/ContermX-0.9.2.dmg" length="128663758" type="application/octet-stream" sparkle:edSignature="1hR9BpjfW1tOJQF/a3c8C9O0R+wql15Eq6MVQB150AiAsorixLBdlV4I4aMQiW51DNcRpKYkPfNy090+4pwUCg=="></enclosure>
         </item>
     </channel>
 </rss><!-- sparkle-signatures:
-edSignature: VLHhYeEqGWahyirUK4mZrw8QhxIeEM23WYwT2BsRTOcbYYw6Bnf7Uw3KtJl9g0+X5vrlpwmbdUH2A2UfD9s5AQ==
-length: 1581
+edSignature: f6Y2zw7xofBMupObhMC4KnJtcRATZAVOIRiT8BCElDq8/WjxGngObRQsWdZw3YmS4/Ivbw0X0hq/oBaqNZXrDQ==
+length: 1683
 -->
