@@ -125,6 +125,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         // having to re-toggle the setting.
         AgentHooks.refreshIfInstalled()
         OpenCodeIntegration.refreshIfInstalled()
+        CxSkill.refresh(home: InstanceState.userHome)
 
         MainMenu.install(delegate: self)
         LuaActions.shared.state = { [weak self] in self?.state }

@@ -309,7 +309,7 @@ struct WelcomeStage: View {
         return StageCard {
             Toggle(isOn: $flow.choices.agents) {
                 SettingLabel(.cxSkill, canUse
-                    ? "Adds a skill named cx to their settings. With it they can open splits, run commands and read output."
+                    ? "Adds a skill named cx and a hook to their settings. Ask them to open a split, run a command or read its output."
                     : "Neither is set up on this Mac yet. Once one is, turn this on in Settings, under Agents.")
             }
             .disabled(!canUse)

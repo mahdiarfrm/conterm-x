@@ -20,11 +20,7 @@ struct AgentsPage: View {
                 row(.codex, "Adds hooks to ~/.codex/hooks.json.", codex) {
                     $0 ? CodexIntegration.install() : CodexIntegration.uninstall()
                 }
-                if codexAwaitsTrust {
-                    Label("Type /hooks in Codex and trust the Conterm X entries. Until then Codex ignores them.",
-                          systemImage: "exclamationmark.triangle")
-                        .foregroundStyle(.orange)
-                }
+                if codexAwaitsTrust, codex { trustNote }
                 row(.opencode, "Installs an opencode plugin.", openCode) {
                     $0 ? OpenCodeIntegration.install() : OpenCodeIntegration.uninstall()
                 }
@@ -39,16 +35,23 @@ struct AgentsPage: View {
             Section("Tools") {
                 SettingToggle(.agentToolBubbles,
                               "Show terraform, kubectl, docker, ssh and git calls beside the agent. Click one for its output.")
-                row(.cxSkill, "Teaches Claude Code and Codex to open splits, run commands and read output.", skill) { on in
+                row(.cxSkill, "Claude Code and Codex know from the start how to open splits, run commands and read output. Just ask. Adds a skill and a hook to their settings.", skill) { on in
                     if on {
                         do { try CxSkill.install(home: InstanceState.userHome) } catch { clog("conterm: \(error)") }
                     } else {
                         CxSkill.remove(home: InstanceState.userHome)
                     }
                 }
+                if codexAwaitsTrust, skill, !codex { trustNote }
             }
         }
         .onAppear(perform: refresh)
+    }
+
+    private var trustNote: some View {
+        Label("Type /hooks in Codex and trust the Conterm X entries. Until then Codex ignores them.",
+              systemImage: "exclamationmark.triangle")
+            .foregroundStyle(.orange)
     }
 
     /// The switch shows what is on disk after the change, not what was asked.

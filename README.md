@@ -147,7 +147,11 @@ window runs on the host. Closed ones are listed under **Sessions** with the
 host's name.
 
 To let agents use it, turn on **Let agents use terminals** in Settings →
-Agents, or run `cx skill --install`.
+Agents, or run `cx skill --install`. Claude Code and Codex sessions that start
+in Conterm X then know the commands: ask for "a split with the tests running" or
+"what does the other pane say". It adds a skill named `cx` and a `SessionStart`
+hook to their settings; the hook does nothing in other terminals. Codex runs it
+once you trust it under `/hooks`.
 
 ### The server
 

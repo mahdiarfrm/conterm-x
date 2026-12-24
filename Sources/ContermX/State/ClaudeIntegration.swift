@@ -1,3 +1,4 @@
+import CxCore
 import Foundation
 
 /// Where one agent CLI keeps its lifecycle hooks, which events it raises,
@@ -281,13 +282,8 @@ enum AgentHooks {
         var root = existing ?? [:]
         var hooks = root["hooks"] as? [String: Any] ?? [:]
         for event in spec.events {
-            var groups = hooks[event] as? [[String: Any]] ?? []
-            // Drop any prior conterm entry first (idempotent re-install).
-            groups = stripOurs(groups)
-            groups.append([
-                "hooks": [["type": "command", "command": command(for: event, spec: spec)]]
-            ])
-            hooks[event] = groups
+            hooks[event] = HookFile.setting(command(for: event, spec: spec), mark: sentinel,
+                                            in: hooks[event] as? [[String: Any]] ?? [])
         }
         root["hooks"] = hooks
         writeJSON(root, spec)
@@ -300,7 +296,7 @@ enum AgentHooks {
             // registered under an event this one no longer uses goes too.
             for (event, value) in hooks {
                 guard var groups = value as? [[String: Any]] else { continue }
-                groups = stripOurs(groups)
+                groups = HookFile.removing(sentinel, from: groups)
                 if groups.isEmpty { hooks.removeValue(forKey: event) }
                 else { hooks[event] = groups }
             }
@@ -358,52 +354,15 @@ enum AgentHooks {
 
     // MARK: - JSON helpers (preserve unknown keys)
 
-    private static func stripOurs(_ groups: [[String: Any]]) -> [[String: Any]] {
-        groups.compactMap { g -> [String: Any]? in
-            guard var inner = g["hooks"] as? [[String: Any]] else { return g }
-            inner.removeAll {
-                ($0["command"] as? String)?.contains(sentinel) == true
-            }
-            if inner.isEmpty { return nil }
-            var ng = g
-            ng["hooks"] = inner
-            return ng
-        }
-    }
-
     nonisolated static func readJSON(_ spec: AgentHookSpec) -> [String: Any]? {
-        guard let data = try? Data(contentsOf: URL(fileURLWithPath: spec.settingsPath)),
-              let obj = try? JSONSerialization.jsonObject(with: data),
-              let dict = obj as? [String: Any] else { return nil }
-        return dict
+        HookFile(spec.settingsPath).read()
     }
 
     static func writeJSON(_ root: [String: Any], _ spec: AgentHookSpec) {
-        guard let data = try? JSONSerialization.data(
-            withJSONObject: root,
-            options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
-        ) else { return }
-        try? data.write(to: URL(fileURLWithPath: linkTarget(of: spec.settingsPath)),
-                        options: .atomic)
+        try? HookFile(spec.settingsPath).write(root)
     }
 
-    /// The file a write to `path` lands in. An atomic write renames a new
-    /// file over its destination, so writing to a symlink would replace the
-    /// link (a dotfiles checkout) with a plain file; writing to the final
-    /// target keeps the link. Relative links resolve against their own
-    /// directory, and the hop limit matches the kernel's MAXSYMLINKS.
-    nonisolated static func linkTarget(of path: String) -> String {
-        let fm = FileManager.default
-        var p = path
-        for _ in 0..<32 {
-            guard let dest = try? fm.destinationOfSymbolicLink(atPath: p) else { break }
-            p = dest.hasPrefix("/")
-                ? dest
-                : ((p as NSString).deletingLastPathComponent as NSString)
-                    .appendingPathComponent(dest)
-        }
-        return p
-    }
+    nonisolated static func linkTarget(of path: String) -> String { HookFile.linkTarget(of: path) }
 }
 
 /// Claude Code's hooks in `~/.claude/settings.json`.
@@ -437,7 +396,9 @@ enum CodexIntegration {
     /// `[hooks.state."file:<hooks.json>:<event>:<group>:<hook>"]`, so the
     /// file's own path identifies ours. Only absence is detectable: a hook
     /// whose recorded hash has gone stale reads as trusted here.
-    static var awaitsTrust: Bool { isInstalled && !hasTrustRecord }
+    static var awaitsTrust: Bool {
+        (isInstalled || CxSkill.hookInCodex(home: InstanceState.userHome) != nil) && !hasTrustRecord
+    }
 
     private static var hasTrustRecord: Bool {
         let path = "\(InstanceState.userHome)/.codex/config.toml"

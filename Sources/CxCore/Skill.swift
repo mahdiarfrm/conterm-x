@@ -1,7 +1,8 @@
 import Foundation
 
 /// The guide that teaches an AI agent to use `cx`, and its place in the
-/// agents' skill folders.
+/// agents' skill folders. A hook beside it puts `brief` into each session that
+/// starts in a pane, so that "split this" works before the guide is read.
 public enum CxSkill {
     /// Marks a file as ours, so an edited or foreign one is never removed.
     static let mark = "<!-- installed by cx -->"
@@ -27,14 +28,70 @@ public enum CxSkill {
             }
             try FileManager.default.createDirectory(atPath: d, withIntermediateDirectories: true)
             try text.write(toFile: file, atomically: true, encoding: .utf8)
+            try addHook(beside: d)
             return file
         }
+    }
+
+    /// Brings what an earlier version installed up to this one.
+    public static func refresh(home: String = NSHomeDirectory()) {
+        for d in folders(home: home) where owned(d + "/SKILL.md") {
+            if (try? String(contentsOfFile: d + "/SKILL.md", encoding: .utf8)) != text {
+                try? text.write(toFile: d + "/SKILL.md", atomically: true, encoding: .utf8)
+            }
+            try? addHook(beside: d)
+        }
+    }
+
+    /// Not the mark of the app's status hooks, which come and go by themselves.
+    public static let hookMark = "# cx skill"
+    /// Silent outside Conterm X, and with a `cx` that is missing or older.
+    public static let hook = "[ -z \"$CX_PANE\" ] || cx skill --brief 2>/dev/null; exit 0 \(hookMark)"
+
+    /// Whether Codex has our hook, which it skips until the user trusts it.
+    public static func hookInCodex(home: String = NSHomeDirectory()) -> String? {
+        let file = HookFile(home + "/.codex/hooks.json")
+        return file.has(hookMark, in: "SessionStart") ? file.path : nil
+    }
+
+    static func hookFile(beside folder: String) -> HookFile {
+        let agent = URL(fileURLWithPath: folder).deletingLastPathComponent().deletingLastPathComponent().path
+        return HookFile(agent + (agent.hasSuffix("/.codex") ? "/hooks.json" : "/settings.json"))
+    }
+
+    private static func addHook(beside folder: String) throws {
+        let file = hookFile(beside: folder)
+        let old = file.read()
+        if old == nil, FileManager.default.fileExists(atPath: file.path) {
+            throw CxSocket.Failure("\(file.path) is not a JSON object; left as it is")
+        }
+        var root = old ?? [:]
+        // Hooks in a shape that isn't known are not ours to replace.
+        guard root["hooks"] == nil || root["hooks"] is [String: Any] else { return }
+        var hooks = root["hooks"] as? [String: Any] ?? [:]
+        guard hooks["SessionStart"] == nil || hooks["SessionStart"] is [[String: Any]] else { return }
+        let groups = hooks["SessionStart"] as? [[String: Any]] ?? []
+        let new = HookFile.setting(hook, mark: hookMark, in: groups)
+        if (new as NSArray).isEqual(groups as NSArray) { return }
+        hooks["SessionStart"] = new
+        root["hooks"] = hooks
+        try file.write(root)
+    }
+
+    private static func removeHook(beside folder: String) {
+        let file = hookFile(beside: folder)
+        guard file.has(hookMark, in: "SessionStart"), var root = file.read(), var hooks = root["hooks"] as? [String: Any] else { return }
+        let left = HookFile.removing(hookMark, from: hooks["SessionStart"] as? [[String: Any]] ?? [])
+        hooks["SessionStart"] = left.isEmpty ? nil : left
+        root["hooks"] = hooks.isEmpty ? nil : hooks
+        try? file.write(root)
     }
 
     @discardableResult
     public static func remove(home: String = NSHomeDirectory()) -> [String] {
         folders(home: home).compactMap { d in
             let file = d + "/SKILL.md"
+            removeHook(beside: d)
             guard owned(file), (try? FileManager.default.removeItem(atPath: file)) != nil else { return nil }
             // Only if nothing else was put beside it.
             rmdir(d)
@@ -45,6 +102,26 @@ public enum CxSkill {
     private static func owned(_ file: String) -> Bool {
         (try? String(contentsOfFile: file, encoding: .utf8))?.contains(mark) ?? false
     }
+
+    /// Read at the start of every session, so it is short. The guide has the rest.
+    public static let brief = """
+    This session runs in a pane of Conterm X, a terminal that the `cx` command controls. When the user asks for \
+    something in terms of the terminal, do it with `cx` right away; "here" and "this pane" mean yours, `$CX_PANE`.
+
+    - "split", "open a pane below": `cx split [--down] [-- command]`. "New tab": `cx tab [-- command]`. In the \
+    background: `cx new NAME [-- command]`. Each prints the new pane's ID and takes `--cwd DIR`.
+    - "run the tests beside this": `P=$(cx split)`, then `cx run $P 'npm test'`, which prints the output and exits \
+    with its status. For what keeps running: `cx send $P 'npm run dev' --enter`, then `cx wait $P --text 'ready'`.
+    - "what does the other pane say": `cx ls` lists the panes, `cx read PANE --lines 50` prints one.
+    - "stop it": `cx key PANE ctrl-c`. "Close it": `cx kill PANE`, only for a pane you opened or the user named.
+    - "make it bigger", "swap them", "zoom", "go to": `cx resize`, `swap`, `zoom`, `focus`.
+    - "start another agent on this": `P=$(cx split -- claude)`, `cx wait $P --agent`, then `cx send $P 'the task'; cx key $P enter`.
+    - "show me the page", "send me the file": `cx open URL-or-FILE`. "On my other machine": `cx -S ts://NAME ...`.
+
+    New panes don't take the keyboard from the user. Don't open any unless it was asked for or the work needs it. \
+    `cx help` lists every command; the skill named cx is the full guide.
+
+    """
 
     public static let text = """
     ---

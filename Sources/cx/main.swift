@@ -91,7 +91,8 @@ Machines
   -S HOST install [archive]       put Conterm X on a Linux machine, or a newer
                                   version; shells running there keep running
   skill [--install | --remove]    the guide for AI agents: print it, or add it
-                                  to Claude Code and Codex
+                                  to Claude Code and Codex, whose sessions here
+                                  then start with a summary (--brief) of it
 
 A pane or session is its full ID or the start of it, four characters at
 least; a session is also its name. A pane left out is the one cx runs in.
@@ -635,10 +636,10 @@ do {
     case "kill": try done(ask(.init(op: .kill, id: resolve(parse().word(0)))))
     case "end": try done(ask(.init(op: .end, id: resolveSession(parse().word(0)))))
     case "skill":
-        let a = parse(["--install", "--remove"])
+        let a = parse(["--install", "--remove", "--brief"])
         if a.flags.contains("--install") { for p in try CxSkill.install() { print("installed \(p)") } }
         else if a.flags.contains("--remove") { for p in CxSkill.remove() { print("removed \(p)") } }
-        else { print(CxSkill.text, terminator: "") }
+        else { print(a.flags.contains("--brief") ? CxSkill.brief : CxSkill.text, terminator: "") }
     case "install":
         let a = parse()
         guard let there = host else { fail("install needs a machine: cx -S HOST install", 64) }

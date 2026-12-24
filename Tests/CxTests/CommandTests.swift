@@ -157,6 +157,59 @@ import Testing
         #expect(try String(contentsOfFile: file, encoding: .utf8) == "mine")
     }
 
+    @Test func skillHookKeepsTheUsersOwnAndSpeaksOnlyInAPane() throws {
+        let home = NSTemporaryDirectory() + "cxhook-\(UUID().uuidString)", fm = FileManager.default
+        defer { try? fm.removeItem(atPath: home) }
+        for d in [".claude", ".codex"] { try fm.createDirectory(atPath: home + "/" + d, withIntermediateDirectories: true) }
+        let path = home + "/.claude/settings.json", file = HookFile(path)
+        let mine = #"{"model":"x","hooks":{"Stop":[{"hooks":[{"type":"command","command":"a"}]}],"SessionStart":[{"matcher":"startup","hooks":[{"type":"command","command":"b"}]}]}}"#
+        try mine.write(toFile: path, atomically: true, encoding: .utf8)
+        let before = try #require(file.read()) as NSDictionary
+
+        try CxSkill.install(home: home)
+        try CxSkill.install(home: home)
+        CxSkill.refresh(home: home)
+        let start = (file.read()?["hooks"] as? [String: Any])?["SessionStart"] as? [[String: Any]]
+        #expect(start?.count == 2 && start?.first?["matcher"] as? String == "startup")
+        #expect(CxSkill.hookInCodex(home: home) != nil)
+
+        // Of an older version: only the skill was there.
+        try mine.write(toFile: path, atomically: true, encoding: .utf8)
+        CxSkill.refresh(home: home)
+        #expect(file.has(CxSkill.hookMark, in: "SessionStart"))
+
+        CxSkill.remove(home: home)
+        #expect(try #require(file.read()) as NSDictionary == before && CxSkill.hookInCodex(home: home) == nil)
+        CxSkill.refresh(home: home)
+        #expect(!file.has(CxSkill.hookMark, in: "SessionStart"))
+
+        try "not json".write(toFile: path, atomically: true, encoding: .utf8)
+        #expect(throws: (any Error).self) { try CxSkill.install(home: home) }
+        #expect(try String(contentsOfFile: path, encoding: .utf8) == "not json")
+
+        #expect(CxSkill.brief.utf8.count < 2500)
+        func say(_ pane: String?) throws -> String {
+            let p = Process(), out = Pipe()
+            p.executableURL = URL(fileURLWithPath: "/bin/sh")
+            p.arguments = ["-c", CxSkill.hook]
+            p.environment = ["PATH": ServerTests.Harness.bin + ":/usr/bin:/bin", "CX_PANE": pane ?? ""]
+            p.standardOutput = out
+            try p.run()
+            let d = out.fileHandleForReading.readDataToEndOfFile()
+            p.waitUntilExit()
+            #expect(p.terminationStatus == 0)
+            return String(decoding: d, as: UTF8.self)
+        }
+        #expect(try say(nil).isEmpty)
+        #expect(try say("ABCD") == CxSkill.brief)
+    }
+
+    @Test func aHookStaysWhereItWasTrusted() {
+        func group(_ c: String) -> [String: Any] { ["hooks": [["type": "command", "command": c]]] }
+        let now = HookFile.setting("new # m", mark: "# m", in: [group("old # m"), group("other"), group("twice # m")])
+        #expect(now as NSArray == [group("new # m"), group("other")] as NSArray)
+    }
+
     /// A shell with much to load gets its command once it is ready for it.
     @Test func runWaitsForASlowShell() throws {
         let h = try Harness()
