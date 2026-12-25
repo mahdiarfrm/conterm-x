@@ -38,8 +38,8 @@ h2 { font-size: clamp(2rem, 5vw, 4rem); }
 .bar { position: fixed; z-index: 5; inset: 0 0 auto; display: flex; justify-content: space-between; align-items: center; padding: max(14px, env(safe-area-inset-top)) clamp(14px, 2.4vw, 28px) 0; pointer-events: none; }
 .bar::before { content: ""; position: absolute; z-index: -1; inset: 0 0 auto; height: 104px; backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); -webkit-mask: linear-gradient(#000 45%, transparent); mask: linear-gradient(#000 45%, transparent); }
 .bar > * { pointer-events: auto; }
-.home { position: relative; display: grid; place-items: center; width: 48px; height: 48px; border-radius: 50%; }
-.home canvas { opacity: 0; }
+.home { --shown: 0; position: relative; display: grid; place-items: center; width: 48px; height: 48px; border-radius: 50%; }
+.home canvas { position: relative; opacity: 0; }
 /* The corner's X as glass. Fronts from the thin stroke's foot to its head bring in the glass, then the violet, and take the violet away. */
 .home span { --glass: 0; --lit: 0; --gone: 0; position: absolute; inset: 0; pointer-events: none; }
 .home i { position: absolute; inset: 0; background: url(assets/corner-x.png) center / 100%; -webkit-mask: linear-gradient(39deg, #000 calc(var(--glass) * 150% - 50%), transparent calc(var(--glass) * 150%)); mask: linear-gradient(39deg, #000 calc(var(--glass) * 150% - 50%), transparent calc(var(--glass) * 150%)); }
@@ -108,8 +108,12 @@ h2 { font-size: clamp(2rem, 5vw, 4rem); }
 .phones figcaption { margin-top: 38px; color: #5b5648; font-size: 1.0625rem; text-wrap: pretty; }
 .phones strong { display: block; color: var(--ink); font-weight: 600; font-size: 1.1875rem; letter-spacing: -.015em; }
 .paper :focus-visible { outline-color: var(--ink); }
-.bar .home { transition: filter .25s; }
-.bar.on-paper .home { filter: brightness(0); }
+.home canvas, .home span { transition: filter .25s; }
+.bar.on-paper .home :is(canvas, span) { filter: brightness(0); }
+.bar .glass, .home::before { transition: background-color .25s, color .25s; }
+.bar.on-paper .glass, .bar.on-paper .home::before { background-color: rgb(255 253 247 / .62); color: var(--ink); box-shadow: inset 0 0 0 1px rgb(23 21 15 / .1), inset 0 1px 0 rgb(255 255 255 / .8); }
+.bar.on-paper nav .strong { background: rgb(23 21 15 / .1); }
+.bar.on-paper nav a:hover { background: rgb(23 21 15 / .07); }
 
 /* The window that can be closed. */
 .try { padding: clamp(60px, 9vw, 120px) var(--gutter) 0; text-align: center; }
@@ -202,7 +206,13 @@ footer p:last-child a + a { margin-left: 20px; }
 @media (max-width: 760px) {
   body { font-size: 1.0625rem; }
   .bar nav a:not(.strong) { display: none; }
-  .bar nav a { min-height: 44px; }
+  /* Safari shows the page above this bar, under the clock, where a blurred
+     band can't reach: it would start with a hard edge. Each control has its
+     own glass instead. */
+  .bar::before { display: none; }
+  .bar nav { padding: 0; }
+  .bar nav .strong, .bar.on-paper nav .strong { min-height: 48px; padding: 0 20px; border-radius: 24px; background: none; }
+  .home::before { content: ""; position: absolute; inset: 0; border-radius: 50%; opacity: var(--shown); background: rgb(30 30 33 / .74); backdrop-filter: blur(22px) saturate(1.5); -webkit-backdrop-filter: blur(22px) saturate(1.5); box-shadow: inset 0 0 0 1px var(--edge), inset 0 1px 0 rgb(255 255 255 / .16); }
   .hero { padding-top: 84px; }
   .hero .logo { width: 64vw; margin-bottom: 22px; }
   .actions { gap: 8px; margin-top: 22px; }
@@ -253,4 +263,4 @@ footer p:last-child a + a { margin-left: 20px; }
   html { scroll-behavior: auto; }
   *, *::before, *::after { animation: none !important; transition-duration: .01s !important; transition-delay: 0s !important; }
 }
-@media (prefers-reduced-transparency: reduce) { .glass { background: #262629; backdrop-filter: none; -webkit-backdrop-filter: none; } }
+@media (prefers-reduced-transparency: reduce) { .glass, .home::before { background: #262629; backdrop-filter: none; -webkit-backdrop-filter: none; } .bar.on-paper .glass, .bar.on-paper .home::before { background-color: #fffdf7; } }

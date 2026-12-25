@@ -41,6 +41,7 @@ function fly() {
   shownAt = clamp((1 - p) / 0.12);
   letterCanvas.style.opacity = shownAt;
   cornerCanvas.style.opacity = glass.style.opacity = 1 - shownAt;
+  cornerCanvas.parentElement.style.setProperty("--shown", 1 - shownAt);
 }
 addEventListener("pointermove", event => {
   if (event.pointerType === "touch") return;
@@ -161,7 +162,14 @@ narrow.addEventListener("change", shape); shape();
 new IntersectionObserver(([entry]) => { storySeen = entry.isIntersecting; tell(); }, { threshold: 0.35 }).observe(screenBox);
 
 // The bar's X is white, which the cream section would swallow.
-new IntersectionObserver(([entry]) => { document.querySelector(".bar").classList.toggle("on-paper", entry.isIntersecting); }, { rootMargin: "-38px 0px -95% 0px" }).observe(find("phone"));
+const bar = document.querySelector(".bar"), paper = find("phone");
+function dress() {
+  const middle = bar.getBoundingClientRect().bottom - 24, room = paper.getBoundingClientRect();
+  bar.classList.toggle("on-paper", room.top < middle && room.bottom > middle);
+}
+addEventListener("scroll", dress, { passive: true });
+addEventListener("resize", dress);
+dress();
 
 // What holds on to the server.
 const holds = [...document.querySelectorAll("#map button")];
