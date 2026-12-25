@@ -89,10 +89,16 @@ h2 { font-size: clamp(2rem, 5vw, 4rem); }
 .lead { max-width: 30em; margin-top: 22px; font-size: clamp(1.125rem, 1.8vw, 1.375rem); line-height: 1.45; color: var(--soft); text-wrap: balance; }
 .lead code { color: var(--text); font-size: .94em; }
 /* What a room is about, as an object. */
-.figure { display: block; width: clamp(150px, 19vw, 260px); aspect-ratio: 1; pointer-events: none; }
+.room { --figure: clamp(150px, 19vw, 260px); }
+.figure { display: block; width: var(--figure); aspect-ratio: 1; pointer-events: none; }
 .room > .wide { position: relative; }
 .wide > .figure { position: absolute; right: 0; top: clamp(-72px, -4.4vw, -40px); }
-.build .figure { width: clamp(150px, 15vw, 200px); }
+/* The words beside it end before it does. */
+@media (min-width: 761px) {
+  .wide > .figure ~ :is(h2, .lead, .picks) { margin-right: calc(var(--figure) + 24px); }
+  .picks { flex-wrap: wrap; }
+}
+.build { --figure: clamp(116px, 13.5vw, 180px); }
 .room :focus-visible { outline-color: var(--text); }
 :is(.paper, .metal) .button { background: var(--text); color: #fff; }
 :is(.paper, .metal) .button:hover { background: #000; }
@@ -102,7 +108,7 @@ h2 { font-size: clamp(2rem, 5vw, 4rem); }
 .how { margin-top: clamp(90px, 12vw, 160px); }
 /* What holds on to the server. A tap lets go of it; the server stays. */
 .map { margin-top: clamp(40px, 6vw, 72px); }
-.map ul { display: grid; grid-template-columns: repeat(4, 1fr); gap: clamp(8px, 2vw, 24px); padding: 0; list-style: none; }
+.map ul { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: clamp(8px, 2vw, 24px); padding: 0; list-style: none; }
 .map button { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; width: 100%; aspect-ratio: 5 / 3; min-height: 104px; margin-bottom: 56px; border: 0; border-radius: clamp(20px, 2.4vw, 32px); background: #0b0b0b; box-shadow: 0 0 0 1.5px #8d8778, 0 26px 40px -22px rgb(70 55 20 / .55); color: var(--silver); font: 500 1.0625rem/1 var(--sans); cursor: pointer; transition: background-color .35s, color .35s, box-shadow .35s, transform .35s var(--spring); }
 .map button:active { transform: scale(.97); }
 .map svg { width: clamp(40px, 6vw, 64px); fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
