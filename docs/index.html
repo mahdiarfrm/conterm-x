@@ -13,10 +13,10 @@
 <meta property="og:image" content="https://mahdiarfrm.github.io/conterm-x/assets/banner.png">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="assets/icon.png">
-<link rel="stylesheet" href="site.css?v=0.14.1c">
+<link rel="stylesheet" href="site.css?v=0.14.1d">
 <noscript><style>.try { display: none; }</style></noscript>
-<script src="dots.js?v=0.14.1c" defer></script>
-<script src="site.js?v=0.14.1c" defer></script>
+<script src="dots.js?v=0.14.1d" defer></script>
+<script src="site.js?v=0.14.1d" defer></script>
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
@@ -68,22 +68,25 @@
     <p class="note">Filmed in the real apps and cut for length. The programs in the terminals, the agent included, are stand-ins made for the film.</p>
   </section>
 
-  <section class="how wide" aria-labelledby="how-title">
-    <h2 id="how-title">The shells aren’t in the window. <span>They run in a small server, on your Mac or on a Linux machine. Windows, phones and agents come and go.</span></h2>
-    <div class="map" id="map">
+  <section class="how room paper" aria-labelledby="how-title">
+    <div class="wide">
+      <h2 id="how-title">The shells aren’t in the window</h2>
+      <p class="lead">They run in a small server, on your Mac or on a Linux machine. Windows, phones and agents come and go.</p>
+      <div class="map" id="map">
       <ul>
         <li><button type="button" aria-pressed="true"><svg viewBox="0 0 48 36" aria-hidden="true"><rect x="8" y="5" width="32" height="21" rx="3"/><path d="M3 30.5h42"/></svg>Mac</button></li>
         <li><button type="button" aria-pressed="true"><svg viewBox="0 0 48 36" aria-hidden="true"><rect x="16" y="2" width="16" height="32" rx="4"/><path d="M22 6h4"/></svg>iPhone</button></li>
         <li><button type="button" aria-pressed="true"><svg viewBox="0 0 48 36" aria-hidden="true"><rect x="5" y="3" width="38" height="30" rx="4"/><path d="M17 3v30"/></svg>iPad</button></li>
         <li><button type="button" aria-pressed="true"><svg viewBox="0 0 48 36" aria-hidden="true"><rect x="5" y="3" width="38" height="30" rx="8"/><path d="m14 13 6 5-6 5M24 23h9"/></svg>Agents</button></li>
       </ul>
-      <div class="rack"><b>Your server</b><span id="shells"><i></i>claude<i></i>npm run dev<i></i>npm test</span></div>
-      <p class="note" id="map-note" role="status">Tap one to disconnect it.</p>
-    </div>
-    <div class="three">
-      <p><strong>Nothing to lose.</strong> Quit the app, or let it crash. The shells don’t notice, and every tab, split and line comes back.</p>
-      <p><strong>Every screen is live.</strong> Mac, iPhone and iPad show the same terminals at the same time. Type on any of them.</p>
-      <p><strong>Only your machines.</strong> Devices reach each other over your own Tailscale network, over SSH or by pairing. There is no Conterm account.</p>
+        <div class="rack"><b>Your server</b><span id="shells"><i></i>claude<i></i>npm run dev<i></i>npm test</span></div>
+        <p class="note" id="map-note" role="status">Tap one to disconnect it.</p>
+      </div>
+      <div class="three">
+        <p><strong>Nothing to lose.</strong> Every tab, split and line comes back, even after a crash of the app.</p>
+        <p><strong>Every screen is live.</strong> The same terminals on all of them, at the same time.</p>
+        <p><strong>Only your machines.</strong> They reach each other directly. There is no Conterm account.</p>
+      </div>
     </div>
   </section>
 
@@ -107,31 +110,29 @@
     <p class="note" id="note" role="status">A small imitation of a build. In the app, it is your own shell.</p>
   </section>
 
-  <section class="ends wide" aria-labelledby="ends-title">
-    <h2 id="ends-title">What ends a shell, and what doesn’t</h2>
-    <div class="fates">
-      <div>
-        <h3><canvas id="alive" aria-hidden="true"></canvas>Keeps running</h3>
-        <ul>
-          <li>You close the window</li>
-          <li>You quit the app</li>
-          <li>The app crashes</li>
-          <li>The connection to a host drops</li>
-        </ul>
-        <p>Open the session again and every tab, split and line of scrollback is where it was.</p>
-      </div>
-      <div class="over">
-        <h3><canvas id="ended" aria-hidden="true"></canvas>Ends</h3>
-        <ul>
-          <li>You close its pane or tab</li>
-          <li>Its machine restarts</li>
-        </ul>
-        <p>After a restart of the Mac, the layout comes back with fresh shells in the same folders. Claude Code returns to its conversation.</p>
-      </div>
+  <section class="ends" aria-label="What ends a shell, and what doesn’t">
+    <div class="room metal">
+      <canvas id="alive" aria-hidden="true"></canvas>
+      <h2>It keeps running when</h2>
+      <ul>
+        <li>you close the window</li>
+        <li>you quit the app</li>
+        <li>the app crashes</li>
+        <li>the connection to a host drops</li>
+      </ul>
+    </div>
+    <div class="room night">
+      <canvas id="ended" aria-hidden="true"></canvas>
+      <h2>It ends when</h2>
+      <ul>
+        <li>you close its pane</li>
+        <li>its machine restarts</li>
+      </ul>
+      <p>After a restart of the Mac, the layout comes back with fresh shells in the same folders.</p>
     </div>
   </section>
 
-  <section class="paper" id="phone" aria-labelledby="phone-title">
+  <section class="room paper" id="phone" aria-labelledby="phone-title">
     <div class="wide">
       <h2 id="phone-title">Your terminals, in your pocket</h2>
       <p class="lead">The same terminals as on the Mac, with the keys a phone keyboard leaves out.</p>
@@ -143,9 +144,9 @@
     </div>
   </section>
 
-  <section class="tour" id="window" aria-labelledby="tour-title">
+  <section class="tour room metal" id="window" aria-labelledby="tour-title">
     <div class="wide">
-      <h2 id="tour-title">The window, on the Mac</h2>
+      <h2 id="tour-title">Your terminals, on the Mac</h2>
       <div class="picks" role="tablist" aria-label="Parts of the window">
         <button role="tab" id="t-panes" aria-controls="reel" aria-selected="true" data-film="panes">Tabs and splits</button>
         <button role="tab" id="t-palette" aria-controls="reel" aria-selected="false" tabindex="-1" data-film="palette">Command palette</button>
@@ -164,60 +165,49 @@
     <p class="caption" id="caption" aria-live="polite">Tabs sit along the top or in a sidebar. A window is a session with a name, and reopens with its tabs and splits.</p>
   </section>
 
-  <section class="cx wide" id="cx" aria-labelledby="cx-title">
-    <div>
+  <section class="cx room night" id="cx" aria-labelledby="cx-title">
+    <div class="wide">
       <h2 id="cx-title">Every pane, from the command line</h2>
-      <p><code>cx</code> opens panes, types into them, waits for text to appear, and hands back a command’s output with its exit status. It never takes the keyboard from the pane you are typing in.</p>
-      <p>Your coding agents can use it too: one switch in Settings teaches Claude Code and Codex the commands. Then ask for “a split with the tests running”, or “what does the other pane say”.</p>
-    </div>
-    <pre class="code" tabindex="0" aria-label="Examples of cx"><code><span># a session with no window</span>
-cx new build --cwd ~/app -- make
-
-<span># split this pane, run the tests there</span>
+      <p class="lead">The <code>cx</code> command opens panes, types into them and reads them. So can your agents.</p>
+      <div class="terms">
+        <figure><div class="term"><div class="titlebar" aria-hidden="true"><i></i><i></i><i></i><b>cx</b></div><pre class="code" tabindex="0" aria-label="Running tests in another pane with cx"><code><span># tests, in a pane below</span>
 P=$(cx split --down)
 cx run $P 'npm test'
 
-<span># start a server and wait until it is up</span>
+<span># start it, wait until it is up</span>
 cx send $P 'npm run dev' --enter
-cx wait $P --text 'ready in' --timeout 60
-
-<span># now show the first one</span>
-cx open build</code></pre>
-    <div>
-      <h3>Apps get the same over MCP</h3>
-      <p>An app that can’t run a command, such as Claude Desktop, connects to <code>cx mcp</code>. It can open panes, run commands, read them, type and wait, here and on your other machines. With <code>--read-only</code> it can only look.</p>
-    </div>
-    <pre class="code" tabindex="0" aria-label="Settings for an app that speaks MCP"><code>{ "mcpServers": { "conterm-x": {
+cx wait $P --text 'ready in'</code></pre></div><figcaption><strong>Script it.</strong> Wait for a line, get the exit status. Your keyboard stays in the pane you are typing in.</figcaption></figure>
+        <figure><div class="term"><div class="titlebar" aria-hidden="true"><i></i><i></i><i></i><b>MCP</b></div><pre class="code" tabindex="0" aria-label="Settings for an app that speaks MCP"><code>{ "mcpServers": { "conterm-x": {
     "command": "/Applications/ContermX.app/Contents/Helpers/cx",
     "args": ["mcp"]
-} } }</code></pre>
-    <div>
-      <h3>Any Linux machine can hold the shells</h3>
-      <p>One command puts the server there over your own SSH. It needs no root and opens no port. Updating it leaves running shells alone.</p>
-    </div>
-    <pre class="code" tabindex="0" aria-label="Putting the server on a Linux machine"><code><span># put the server on a machine you can ssh to</span>
+} } }</code></pre></div><figcaption><strong>Give it to an agent.</strong> One switch teaches Claude Code and Codex the commands. Other apps connect over MCP, with <code>--read-only</code> if they should only look.</figcaption></figure>
+        <figure><div class="term"><div class="titlebar" aria-hidden="true"><i></i><i></i><i></i><b>Linux</b></div><pre class="code" tabindex="0" aria-label="Putting the server on a Linux machine"><code><span># put the server on a host</span>
 cx -S myhost install
 
-<span># a session there, shown in a window here</span>
+<span># a session there, a window here</span>
 cx -S myhost new api
-cx -S myhost open api</code></pre>
+cx -S myhost open api</code></pre></div><figcaption><strong>Put it on a server.</strong> One command, over your own SSH. It needs no root and opens no port.</figcaption></figure>
+      </div>
+    </div>
   </section>
 
-  <section class="machines" id="machines" aria-labelledby="machines-title">
+  <section class="machines room paper" id="machines" aria-labelledby="machines-title">
     <div class="wide">
       <h2 id="machines-title">The same shells, from your other machines</h2>
-      <div class="three">
-        <p><strong>Tailscale is built in.</strong> Sign in once and your machines find each other. There is no other app to install, and a machine stays closed until you open it to your devices.</p>
-        <p><strong>Or use SSH,</strong> with the config and keys you already have. One command puts the server on a Linux host, and panes reconnect when the network drops.</p>
-        <p><strong>Or pair a phone.</strong> Run <code>cx pair</code>, scan the code and compare six digits. It needs no Tailscale, only a network on which the two can meet.</p>
-      </div>
+      <p class="lead">Leave the work where it runs, and reach it from whatever is in front of you.</p>
     </div>
     <div class="devices">
       <img class="pad" src="assets/devices/ipad-home.jpg" width="1500" height="1013" loading="lazy" alt="Conterm X on iPad: sessions in their tab groups, one of them waiting for an answer">
     </div>
+    <div class="wide three">
+      <p><strong>Tailscale is built in.</strong> Sign in once and your machines find each other, with no other app to install.</p>
+      <p><strong>Or use SSH.</strong> With the config and keys you have. Panes reconnect when the network drops.</p>
+      <p><strong>Or pair a phone.</strong> Run <code>cx pair</code>, scan the code and compare six digits.</p>
+    </div>
   </section>
 
-  <section class="build wide" id="get" aria-labelledby="build-title">
+  <section class="build room metal" id="get" aria-labelledby="build-title">
+    <div class="wide">
     <h2 id="build-title">Get it. It’s free and open source.</h2>
     <div class="gets">
       <div><h3>Mac</h3><p>Apple silicon, macOS 14 or later. It isn’t notarized by Apple, so the first time you allow it in System Settings, under Privacy &amp; Security.</p><a class="button" href="https://github.com/mahdiarfrm/conterm-x/releases/latest">Download</a></div>
@@ -227,11 +217,12 @@ cx -S myhost open api</code></pre>
     <div class="steps">
       <p>Or build the Mac app yourself, with Xcode or its Command Line Tools. The first build also fetches the compilers it needs, into the project folder.</p>
       <div class="copy">
-        <pre class="code" tabindex="0" aria-label="Commands to build Conterm X"><code id="commands">git clone https://github.com/mahdiarfrm/conterm-x.git
+        <div class="term"><div class="titlebar" aria-hidden="true"><i></i><i></i><i></i><b>Build it</b></div><pre class="code" tabindex="0" aria-label="Commands to build Conterm X"><code id="commands">git clone https://github.com/mahdiarfrm/conterm-x.git
 cd conterm-x
-bash scripts/build.sh</code></pre>
+bash scripts/build.sh</code></pre></div>
         <button class="button quiet" id="copy" type="button">Copy commands</button>
       </div>
+    </div>
     </div>
   </section>
 </main>

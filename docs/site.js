@@ -161,11 +161,14 @@ function shape() {
 narrow.addEventListener("change", shape); shape();
 new IntersectionObserver(([entry]) => { storySeen = entry.isIntersecting; tell(); }, { threshold: 0.35 }).observe(screenBox);
 
-// The bar's X is white, which the cream section would swallow.
-const bar = document.querySelector(".bar"), paper = find("phone");
+// What floats over a bright room turns dark, each for what is behind it.
+const floats = [document.querySelector(".home"), document.querySelector(".bar nav")], bright = [...document.querySelectorAll(".paper, .metal")];
 function dress() {
-  const middle = bar.getBoundingClientRect().bottom - 24, room = paper.getBoundingClientRect();
-  bar.classList.toggle("on-paper", room.top < middle && room.bottom > middle);
+  const rooms = bright.map(room => room.getBoundingClientRect());
+  for (const f of floats) {
+    const box = f.getBoundingClientRect(), x = box.left + box.width / 2, y = box.top + box.height / 2;
+    f.classList.toggle("on-paper", rooms.some(r => r.top < y && r.bottom > y && r.left < x && r.right > x));
+  }
 }
 addEventListener("scroll", dress, { passive: true });
 addEventListener("resize", dress);
@@ -234,7 +237,7 @@ const seen = new Set(), watch = new IntersectionObserver(entries => {
   for (const entry of entries) if (entry.isIntersecting) seen.add(entry.target); else seen.delete(entry.target);
   stageVisible = seen.size > 0;
 });
-watch.observe(stage); watch.observe(document.querySelector(".fates"));
+watch.observe(stage); watch.observe(document.querySelector(".ends"));
 function tick(ms) {
   const now = ms / 1000;
   if (shownAt > 0) letter.frame(now);
