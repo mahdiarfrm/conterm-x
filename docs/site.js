@@ -146,7 +146,7 @@ find("film-full").addEventListener("click", () => fill(find("video")));
 // A narrow screen gets the upright film, at the same moment if it is turned.
 const narrow = matchMedia("(max-width: 760px)"), wide = { src: story.getAttribute("src"), poster: story.getAttribute("poster") };
 function shape() {
-  const tall = story.dataset.tall, to = narrow.matches ? { src: tall + ".mp4", poster: tall + ".jpg" } : wide, at = story.currentTime;
+  const tall = file => file.replace("story.", "story-tall."), to = narrow.matches ? { src: tall(wide.src), poster: tall(wide.poster) } : wide, at = story.currentTime;
   if (story.getAttribute("src") === to.src || document.fullscreenElement === story) return;
   story.poster = to.poster; story.src = to.src;
   if (at > 0) story.addEventListener("loadedmetadata", () => { story.currentTime = at; tell(); }, { once: true });
