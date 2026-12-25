@@ -40,11 +40,14 @@ const Figure = (() => {
   const GLASS = { thick: 0.03, face: ["rgb(255 255 255 / .42)", "rgb(255 255 255 / .13)"], side: "rgb(150 150 160 / .16)", edge: "rgb(255 255 255 / .4)" };
   const METAL = { thick: 0.26, face: ["#ffffff", "#c4c4cc", "#8d8d97", "#dcdce2"], side: "#55555e", edge: "rgb(255 255 255 / .8)", shade: 0.6 };
   const PROMPT = [[-0.86, 0.62], [-0.56, 0.62], [-0.04, 0], [-0.56, -0.62], [-0.86, -0.62], [-0.34, 0]];
+  // A ring, open at the top, with round ends.
+  const RING = (() => {
+    const from = PI / 2 + 0.56, to = PI / 2 + 2 * PI - 0.56, r = 0.72, half = 0.1, y = -0.06, on = (a, r) => [r * cos(a), y + r * sin(a)];
+    const cap = (a, start) => span(9, start, start + PI).map(q => [on(a, r)[0] + half * cos(q), on(a, r)[1] + half * sin(q)]);
+    return [...span(60, from, to).map(a => on(a, r + half)), ...cap(to, to), ...span(60, to, from).map(a => on(a, r - half)), ...cap(from, from + PI)];
+  })();
   const mark = (g, see, x, y, z, w, light) => { g.lineCap = "round"; g.lineWidth = 0.045; g.strokeStyle = `rgb(255 255 255 / ${light})`; g.beginPath(); g.moveTo(...see([x, y, z])); g.lineTo(...see([x + w, y, z])); g.stroke(); };
   const spot = (g, see, x, y, z, r, color) => { g.fillStyle = color; g.beginPath(); g.arc(...see([x, y, z]), r, 0, 7); g.fill(); };
-
-  // Where each of the sphere's 26 dots comes to rest.
-  const HEAP = [9, 7, 5, 3, 2].flatMap((n, row) => span(n, -(n - 1) / 2, (n - 1) / 2).map(x => [x * 0.185 + 0.02 * sin(x * 9 + row), -0.82 + row * 0.158]));
 
   // These draw themselves, into a box from -1 to 1, y down.
   const OBJECTS = {
@@ -108,6 +111,15 @@ const Figure = (() => {
       solid(g, see, box(0.45, -0.53, 0.78, 0.18, 0.02), { ...METAL, z: -0.16 * (1 - on), face: on > 0.5 ? METAL.face : ["#85858d", "#4a4a52"] });
     },
 
+    /// Switched off: its bar goes in, and the light goes out of the metal.
+    power(g, t) {
+      const c = (t + 0.6) % 6, pressed = ease(clamp((c - 2.6) / 0.22)) - ease(clamp((c - 2.95) / 0.5)), on = 1 - ease(clamp((c - 2.75) / 0.6)) + ease(clamp((c - 5) / 0.9));
+      const see = view(0.34 + 0.28 * sin(t * 0.55), 0.24 + 0.05 * sin(t * 0.4)), lit = (v, far = 1) => { const n = Math.round(v * (0.24 + 0.76 * on) * far); return `rgb(${n} ${n} ${Math.min(255, n + 5)})`; };
+      const metal = { ...METAL, face: [255, 196, 141, 220].map(v => lit(v)), side: lit(88, 0.75 + 0.25 * on), edge: `rgb(255 255 255 / ${0.22 + 0.58 * on})` };
+      solid(g, see, RING, metal);
+      solid(g, see, box(0, 0.56, 0.2, 0.78, 0.1), { ...metal, z: 0.06 - 0.2 * pressed });
+    },
+
     /// Work that goes round between two places: a band of threads.
     threads(g, t, { ink }) {
       const see = view(0.35 * sin(t * 0.35), 0.35), at = (u, s) => {
@@ -143,13 +155,6 @@ const Figure = (() => {
   // where `near` goes from 0 at the back to 1 at the front.
   const FORMS = {
     sphere: t => sphere(t).map(d => ({ x: d.x * 0.9, y: d.y * 0.9, near: d.near, size: 1.5 })),
-
-    /// The sphere's dots, fallen.
-    heap: (t, { age }) => sphere(0).map((d, i) => {
-      const fall = clamp((age - 0.9 - noise(i) * 0.4) / 0.8), [x, floorY] = HEAP[i], y = d.y * 0.9;
-      const bounce = fall < 0.7 ? (fall / 0.7) ** 2 : 1 - 0.14 * sin((fall - 0.7) / 0.3 * PI);
-      return { x: d.x * 0.9 + (x - d.x * 0.9) * ease(fall), y: y + (floorY - y) * bounce, near: d.near + (0.8 - d.near) * fall, size: 1.5 + 0.3 * fall };
-    }),
   };
 
   return class Figure {
