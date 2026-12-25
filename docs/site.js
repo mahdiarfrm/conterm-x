@@ -8,7 +8,7 @@ const logo = document.querySelector(".logo"), letters = logo.querySelector("img"
 // Where the X stands in the artwork, as shares of its width and height.
 const X = { x: 0.8461, y: 0.4989, height: 0.9284 };
 const letter = new Swarm(letterCanvas, 100, { isLetter: calm, calm });
-const corner = new Swarm(cornerCanvas, 38, { calm, room: 46 / 38 });
+const corner = new Swarm(cornerCanvas, 44, { calm, room: 46 / 38, violet: false });
 let place = { size: 0, x: 0, y: 0, left: 0, top: 0 };
 
 function measure() {
@@ -19,20 +19,13 @@ function measure() {
             far: box.top + scrollY + box.height * 0.9 };
 }
 let shownAt = 1;
-// In the corner it goes from dots to glass and back, while nobody touches it.
-const glass = find("glass"), DOTS = 4, GLASS = 6;
-let isGlass = false, dwelt = 0, glassAge = 0;
-find("corner").parentElement.addEventListener("pointerenter", () => { isGlass = false; dwelt = 0; });
+// In the corner it turns from dots to glass, and stays so until it flies back.
+const glass = find("glass");
 function melt(step) {
-  dwelt += step; glassAge = isGlass ? glassAge + step : glassAge;
-  if (shownAt > 0) { isGlass = false; dwelt = 0; }
-  else if (dwelt > (isGlass ? GLASS : DOTS)) { isGlass = !isGlass; dwelt = 0; if (isGlass) glassAge = 0; }
-  const before = corner.melt, target = isGlass ? 1 : 0;
-  if (before === 0 && target === 0) return;
-  corner.melt = clamp(before + Math.sign(target - before) * step / (shownAt > 0 ? 0.12 : 0.9));
+  const target = shownAt > 0 ? 0 : 1;
+  if (corner.melt === target) return;
+  corner.melt = calm ? target : clamp(corner.melt + (target ? step / 0.9 : -step / 0.12));
   glass.style.setProperty("--glass", corner.melt);
-  glass.style.setProperty("--lit", ease(clamp((glassAge - 0.5) / 0.8)));
-  glass.style.setProperty("--gone", ease(clamp((glassAge - 3.2) / 1.6)));
 }
 function fly() {
   const p = clamp(scrollY / place.far), e = p * p * (3 - 2 * p), k = 1 + (corner.side / letter.side - 1) * e;
@@ -55,8 +48,8 @@ if (!calm) setTimeout(() => letter.become(true), 900);
 // The window that can be closed. Its build goes by the clock, so it is as far
 // as it should be whether or not anything has drawn it.
 const stage = document.querySelector(".stage"), demo = find("demo"), kept = find("kept"), log = find("log"), count = find("count"), note = find("note");
-const ball = new Swarm(find("sphere"), 120, { isLetter: false, calm, room: 1.25 });
-const alive = new Swarm(find("alive"), 26, { isLetter: false, calm, room: 1.1 }), ended = new Swarm(find("ended"), 26, { isLetter: false, calm: true, room: 1.1 });
+const ball = new Swarm(find("sphere"), 150, { isLetter: false, calm, room: 1.25 });
+const SPHERE = 69;
 
 // What the window turns into when it closes: dots that gather into the sphere.
 // Where each one is follows from `gone` alone, so it can turn back midway.
@@ -76,12 +69,12 @@ function scatter(step) {
   g.setTransform(scale, 0, 0, scale, dust.width / 2, dust.height / 2);
   g.clearRect(-w, -h, 2 * w, 2 * h);
   if (gone === target) return;
-  const centre = find("sphere").offsetTop + 75 - h / 2, places = sphere(ball.turn);
+  const centre = find("sphere").offsetTop + find("sphere").offsetHeight / 2 - h / 2, places = sphere(ball.turn);
   for (let row = 0; row < ROWS; row++) for (let column = 0; column < COLUMNS; column++) {
     const i = row * COLUMNS + column, noise = i * 0.618034 % 1, x = (column / (COLUMNS - 1) - 0.5) * (w - 24), y = (row / (ROWS - 1) - 0.5) * (h - 24);
     // The corner with the button goes first.
     const wait = 0.34 * Math.hypot(column / COLUMNS, row / ROWS) / 1.42 + 0.12 * noise, q = clamp((gone - wait) / 0.54), e = ease(q), to = places[i % places.length];
-    const angle = (1 - e) * e * 2.2, tx = to.x * 55, ty = centre - to.y * 55, dx = x - tx, dy = y - ty, c = Math.cos(angle), s = Math.sin(angle);
+    const angle = (1 - e) * e * 2.2, tx = to.x * SPHERE, ty = centre - to.y * SPHERE, dx = x - tx, dy = y - ty, c = Math.cos(angle), s = Math.sin(angle);
     const isText = row > 1 && column < 6 + (row * 7 % 11), light = (isText ? 0.85 : 0.28) * Math.min(1, gone * 9) * (1 - 0.75 * Math.max(0, q - 0.8) / 0.2);
     drawDisc(g, tx + (dx * c - dy * s) * (1 - e), ty + (dx * s + dy * c) * (1 - e), 1.5 + 1.1 * e * to.near + (isText ? 0.4 : 0), light * (gone > 0.92 ? (1 - gone) / 0.08 : 1));
   }
@@ -178,6 +171,8 @@ dress();
 const holds = [...document.querySelectorAll("#map button")];
 holds.forEach(b => b.addEventListener("click", () => {
   b.setAttribute("aria-pressed", b.getAttribute("aria-pressed") !== "true");
+  figures.find(f => f.canvas.dataset.figure === "server").wanted = holds.map(h => h.getAttribute("aria-pressed") === "true" ? 1 : 0);
+  if (calm) requestAnimationFrame(tick);
   const n = holds.filter(h => h.getAttribute("aria-pressed") === "true").length;
   find("map-note").textContent = n === holds.length ? "Tap one to disconnect it." : n ? `${n} connected. All 3 shells are running.` : "Nobody is connected. All 3 shells are still running.";
 }));
@@ -232,27 +227,30 @@ find("copy").addEventListener("click", async event => {
 });
 
 // One clock for everything drawn; the browser stops it in a hidden tab.
+const figures = [...document.querySelectorAll("[data-figure]")].map(canvas => new Figure(canvas, { calm }));
 let stageVisible = false, before = 0;
-const seen = new Set(), watch = new IntersectionObserver(entries => {
-  for (const entry of entries) if (entry.isIntersecting) seen.add(entry.target); else seen.delete(entry.target);
-  stageVisible = seen.size > 0;
+const watch = new IntersectionObserver(entries => {
+  for (const { target, isIntersecting } of entries) {
+    if (target === stage) stageVisible = isIntersecting; else figures.find(f => f.canvas === target).visible = isIntersecting;
+  }
+  if (calm) requestAnimationFrame(tick);
 });
-watch.observe(stage); watch.observe(document.querySelector(".ends"));
+watch.observe(stage); figures.forEach(f => watch.observe(f.canvas));
 function tick(ms) {
   const now = ms / 1000;
   if (shownAt > 0) letter.frame(now);
   const step = clamp(now - before, 0, 1 / 15);
   before = now;
-  if (!calm) melt(step);
+  melt(step);
   if (shownAt < 1) corner.frame(now);
   if (stageVisible) {
     build(); scatter(calm ? 1 : step);
     if (closed || gone > 0) ball.frame(now);
-    alive.frame(now);
   }
+  for (const f of figures) if (f.visible) f.frame(step);
   if (!calm) requestAnimationFrame(tick);
 }
 addEventListener("scroll", () => { fly(); if (calm) requestAnimationFrame(tick); }, { passive: true });
-addEventListener("resize", () => { measure(); sizeDust(); fly(); if (calm) requestAnimationFrame(tick); });
-measure(); sizeDust(); fly(); ended.frame(0); requestAnimationFrame(tick);
+addEventListener("resize", () => { measure(); sizeDust(); fly(); figures.forEach(f => f.fit()); if (calm) requestAnimationFrame(tick); });
+measure(); sizeDust(); fly(); requestAnimationFrame(tick);
 if (calm) setInterval(() => requestAnimationFrame(tick), 1000);

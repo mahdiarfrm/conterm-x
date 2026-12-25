@@ -13,16 +13,17 @@
 <meta property="og:image" content="https://mahdiarfrm.github.io/conterm-x/assets/banner.png">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="assets/icon.png">
-<link rel="stylesheet" href="site.css?v=0.14.1d">
+<link rel="stylesheet" href="site.css?v=0.14.1e">
 <noscript><style>.try { display: none; }</style></noscript>
-<script src="dots.js?v=0.14.1d" defer></script>
-<script src="site.js?v=0.14.1d" defer></script>
+<script src="dots.js?v=0.14.1e" defer></script>
+<script src="figures.js?v=0.14.1e" defer></script>
+<script src="site.js?v=0.14.1e" defer></script>
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
 
 <header class="bar">
-  <a class="home" href="#top" aria-label="Conterm X, back to the top"><canvas id="corner" width="36" height="36"></canvas><span id="glass"><i></i><i></i></span></a>
+  <a class="home" href="#top" aria-label="Conterm X, back to the top"><canvas id="corner" width="36" height="36"></canvas><span id="glass"></span></a>
   <nav class="glass" aria-label="Page">
     <a href="#film">Film</a>
     <a href="#phone">iPhone</a>
@@ -70,6 +71,7 @@
 
   <section class="how room paper" aria-labelledby="how-title">
     <div class="wide">
+      <canvas class="figure" data-figure="server" aria-hidden="true"></canvas>
       <h2 id="how-title">The shells aren’t in the window</h2>
       <p class="lead">They run in a small server, on your Mac or on a Linux machine. Windows, phones and agents come and go.</p>
       <div class="map" id="map">
@@ -112,7 +114,7 @@
 
   <section class="ends" aria-label="What ends a shell, and what doesn’t">
     <div class="room metal">
-      <canvas id="alive" aria-hidden="true"></canvas>
+      <canvas class="figure" data-figure="sphere" aria-hidden="true"></canvas>
       <h2>It keeps running when</h2>
       <ul>
         <li>you close the window</li>
@@ -122,7 +124,7 @@
       </ul>
     </div>
     <div class="room night">
-      <canvas id="ended" aria-hidden="true"></canvas>
+      <canvas class="figure" data-figure="heap" aria-hidden="true"></canvas>
       <h2>It ends when</h2>
       <ul>
         <li>you close its pane</li>
@@ -134,6 +136,7 @@
 
   <section class="room paper" id="phone" aria-labelledby="phone-title">
     <div class="wide">
+      <canvas class="figure" data-figure="phone" aria-hidden="true"></canvas>
       <h2 id="phone-title">Your terminals, in your pocket</h2>
       <p class="lead">The same terminals as on the Mac, with the keys a phone keyboard leaves out.</p>
       <div class="phones">
@@ -146,6 +149,7 @@
 
   <section class="tour room metal" id="window" aria-labelledby="tour-title">
     <div class="wide">
+      <canvas class="figure" data-figure="window" aria-hidden="true"></canvas>
       <h2 id="tour-title">Your terminals, on the Mac</h2>
       <div class="picks" role="tablist" aria-label="Parts of the window">
         <button role="tab" id="t-panes" aria-controls="reel" aria-selected="true" data-film="panes">Tabs and splits</button>
@@ -167,6 +171,7 @@
 
   <section class="cx room night" id="cx" aria-labelledby="cx-title">
     <div class="wide">
+      <canvas class="figure" data-figure="prompt" aria-hidden="true"></canvas>
       <h2 id="cx-title">Every pane, from the command line</h2>
       <p class="lead">The <code>cx</code> command opens panes, types into them and reads them. So can your agents.</p>
       <div class="terms">
@@ -193,6 +198,7 @@ cx -S myhost open api</code></pre></div><figcaption><strong>Put it on a server.<
 
   <section class="machines room paper" id="machines" aria-labelledby="machines-title">
     <div class="wide">
+      <canvas class="figure" data-figure="threads" aria-hidden="true"></canvas>
       <h2 id="machines-title">The same shells, from your other machines</h2>
       <p class="lead">Leave the work where it runs, and reach it from whatever is in front of you.</p>
     </div>
@@ -208,6 +214,7 @@ cx -S myhost open api</code></pre></div><figcaption><strong>Put it on a server.<
 
   <section class="build room metal" id="get" aria-labelledby="build-title">
     <div class="wide">
+    <canvas class="figure" data-figure="icon" data-picture="assets/icon.png" aria-hidden="true"></canvas>
     <h2 id="build-title">Get it. It’s free and open source.</h2>
     <div class="gets">
       <div><h3>Mac</h3><p>Apple silicon, macOS 14 or later. It isn’t notarized by Apple, so the first time you allow it in System Settings, under Privacy &amp; Security.</p><a class="button" href="https://github.com/mahdiarfrm/conterm-x/releases/latest">Download</a></div>

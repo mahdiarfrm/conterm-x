@@ -104,8 +104,8 @@ const Dots = (() => {
 
   class Swarm {
     /// `side` is the letter's, in points; the canvas is `room` times as large.
-    constructor(canvas, side, { isLetter = true, calm = false, room = 1.5 } = {}) {
-      Object.assign(this, { canvas, calm, room, isLetter, wave: 0, turn: 0, since: 0, last: null, finger: null, settled: false, melt: 0 });
+    constructor(canvas, side, { isLetter = true, calm = false, room = 1.5, violet = true } = {}) {
+      Object.assign(this, { canvas, calm, room, violet, isLetter, wave: 0, turn: 0, since: 0, last: null, finger: null, settled: false, melt: 0 });
       this.context = canvas.getContext("2d");
       this.resize(side);
     }
@@ -174,7 +174,7 @@ const Dots = (() => {
           r *= 1 + 0.35 * flash; shown = Math.min(1, shown + 0.6 * flash) * (1 - smooth(e * 2 - 1));
         }
         if (shown < 0.03 || r < 0.1) return;
-        const v = d.thin ? clamp(((across + 1) / 2 - 0.62) / 0.3) * k : 0;
+        const v = d.thin && this.violet ? clamp(((across + 1) / 2 - 0.62) / 0.3) * k : 0;
         // The letter's dots are balls, the sphere's are flat.
         if (k < 1) drawDisc(g, x, y, r, shown * (1 - k));
         drawBall(g, x, y, r, shown * (1 + 0.25 * v) * k, v, k0);
