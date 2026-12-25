@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Conterm X, a terminal whose shells outlive its windows</title>
-<meta name="description" content="A native macOS terminal. Its shells run in a small server, on this Mac or on another machine, so closing a window or quitting the app doesn't end them.">
+<meta name="description" content="A terminal for Mac, iPhone and iPad. Its shells run in a small server on your own machine, so closing a window doesn't end them and any of your devices can pick them up.">
 <meta name="theme-color" content="#000000">
 <meta name="color-scheme" content="dark">
 <meta property="og:title" content="Conterm X">
@@ -13,10 +13,10 @@
 <meta property="og:image" content="https://mahdiarfrm.github.io/conterm-x/assets/banner.png">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="assets/icon.png">
-<link rel="stylesheet" href="site.css">
+<link rel="stylesheet" href="site.css?v=0.14.1b">
 <noscript><style>.try { display: none; }</style></noscript>
-<script src="dots.js?v=0.9.1" defer></script>
-<script src="site.js?v=0.9.1" defer></script>
+<script src="dots.js?v=0.14.1b" defer></script>
+<script src="site.js?v=0.14.1b" defer></script>
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
@@ -24,10 +24,11 @@
 <header class="bar">
   <a class="home" href="#top" aria-label="Conterm X, back to the top"><canvas id="corner" width="36" height="36"></canvas><span id="glass"><i></i><i></i></span></a>
   <nav class="glass" aria-label="Page">
-    <a href="#window">The window</a>
+    <a href="#film">Film</a>
+    <a href="#phone">iPhone</a>
+    <a href="#window">Mac</a>
     <a href="#cx">Command line</a>
-    <a href="#machines">Machines</a>
-    <a class="strong" href="#build">Get it</a>
+    <a class="strong" href="#get">Get it</a>
   </nav>
 </header>
 
@@ -41,10 +42,48 @@
       <noscript><img class="still" src="assets/wordmark-x.png" alt=""></noscript>
     </div>
     <h1>Close the window.<br>The shell keeps running.</h1>
-    <p>Conterm X is a native macOS terminal. Its shells live in a small server of their own, so the window is only a way to look at them.</p>
+    <p>A terminal for Mac, iPhone and iPad whose shells run on your own machine. Start something at your desk, answer it from the train, and find it all in place the next morning.</p>
     <div class="actions">
       <a class="button" href="https://github.com/mahdiarfrm/conterm-x/releases/latest">Download for Mac</a>
-      <a class="button quiet" href="https://github.com/mahdiarfrm/conterm-x">View it on GitHub</a>
+      <a class="button quiet" href="#get">iPhone, iPad and Linux</a>
+    </div>
+  </section>
+
+  <section class="story" id="film" aria-label="A film of one job, from the Mac to the iPhone and back">
+    <div class="screen" id="screen">
+      <video id="story" muted loop playsinline preload="none" width="1920" height="1080" poster="assets/film/story.jpg" src="assets/film/story.mp4" data-tall="assets/film/story-tall" aria-describedby="chapters"></video>
+      <div class="controls">
+        <button id="story-play" class="glass" type="button">Play</button>
+        <button id="story-full" class="glass" type="button">Full screen</button>
+      </div>
+    </div>
+    <ol class="chapters" id="chapters">
+      <li><button type="button" data-from="0" data-to="7.2"><i></i><b>Close the window</b><span>The shell runs in a server, so it carries on.</span></button></li>
+      <li><button type="button" data-from="7.2" data-to="12.2"><i></i><b>Pick it up</b><span>The same terminal, on your iPhone.</span></button></li>
+      <li><button type="button" data-from="12.2" data-to="17.8"><i></i><b>Answer</b><span>An agent that needs you says so. Reply from anywhere.</span></button></li>
+      <li><button type="button" data-from="17.8" data-to="21.8"><i></i><b>Agents</b><span>They open their own panes, with cx or over MCP.</span></button></li>
+      <li><button type="button" data-from="21.8" data-to="27.4"><i></i><b>Find it</b><span>⌘K for anything, or every tab at once.</span></button></li>
+      <li><button type="button" data-from="27.4" data-to="37"><i></i><b>Come back</b><span>The server runs on your Mac or on Linux.</span></button></li>
+    </ol>
+    <p class="note">Filmed in the real apps and cut for length. The programs in the terminals, the agent included, are stand-ins made for the film.</p>
+  </section>
+
+  <section class="how wide" aria-labelledby="how-title">
+    <h2 id="how-title">The shells aren’t in the window. <span>They run in a small server, on your Mac or on a Linux machine. Windows, phones and agents come and go.</span></h2>
+    <div class="map" id="map">
+      <ul>
+        <li><button type="button" aria-pressed="true"><svg viewBox="0 0 48 36" aria-hidden="true"><rect x="8" y="5" width="32" height="21" rx="3"/><path d="M3 30.5h42"/></svg>Mac</button></li>
+        <li><button type="button" aria-pressed="true"><svg viewBox="0 0 48 36" aria-hidden="true"><rect x="16" y="2" width="16" height="32" rx="4"/><path d="M22 6h4"/></svg>iPhone</button></li>
+        <li><button type="button" aria-pressed="true"><svg viewBox="0 0 48 36" aria-hidden="true"><rect x="5" y="3" width="38" height="30" rx="4"/><path d="M17 3v30"/></svg>iPad</button></li>
+        <li><button type="button" aria-pressed="true"><svg viewBox="0 0 48 36" aria-hidden="true"><rect x="5" y="3" width="38" height="30" rx="8"/><path d="m14 13 6 5-6 5M24 23h9"/></svg>Agents</button></li>
+      </ul>
+      <div class="rack"><b>Your server</b><span id="shells"><i></i>claude<i></i>npm run dev<i></i>npm test</span></div>
+      <p class="note" id="map-note" role="status">Tap one to disconnect it.</p>
+    </div>
+    <div class="three">
+      <p><strong>Nothing to lose.</strong> Quit the app, or let it crash. The shells don’t notice, and every tab, split and line comes back.</p>
+      <p><strong>Every screen is live.</strong> Mac, iPhone and iPad show the same terminals at the same time. Type on any of them.</p>
+      <p><strong>Only your machines.</strong> Devices reach each other over your own Tailscale network, over SSH or by pairing. There is no Conterm account.</p>
     </div>
   </section>
 
@@ -92,20 +131,35 @@
     </div>
   </section>
 
-  <section class="tour" id="window" aria-labelledby="tour-title">
+  <section class="paper" id="phone" aria-labelledby="phone-title">
     <div class="wide">
-      <h2 id="tour-title">The window</h2>
-      <div class="picks" role="tablist" aria-label="Parts of the window">
-        <button role="tab" id="t-panes" aria-controls="film" aria-selected="true" data-film="panes">Tabs and splits</button>
-        <button role="tab" id="t-palette" aria-controls="film" aria-selected="false" tabindex="-1" data-film="palette">Command palette</button>
-        <button role="tab" id="t-agent" aria-controls="film" aria-selected="false" tabindex="-1" data-film="agent">Agents</button>
-        <button role="tab" id="t-overview" aria-controls="film" aria-selected="false" tabindex="-1" data-film="overview">All tabs</button>
-        <button role="tab" id="t-remote" aria-controls="film" aria-selected="false" tabindex="-1" data-film="remote">Another machine</button>
+      <h2 id="phone-title">Your terminals, in your pocket</h2>
+      <p class="lead">The same terminals as on the Mac, with the keys a phone keyboard leaves out.</p>
+      <div class="phones">
+        <figure><img src="assets/devices/iphone-home.jpg" width="560" height="1197" loading="lazy" alt="The list of sessions, with one waiting for an answer at the top and a tab group below it"><figcaption><strong>What needs you comes first.</strong> Then your tab groups, and the rest by whether it works or is done.</figcaption></figure>
+        <figure><img src="assets/devices/iphone-terminal.jpg" width="560" height="1197" loading="lazy" alt="A terminal in which an agent asks whether to make a change"><figcaption><strong>Answer where it asks.</strong> Read the change and reply, by key or with a written message.</figcaption></figure>
+        <figure><img src="assets/devices/iphone-palette.jpg" width="560" height="1197" loading="lazy" alt="The palette, with commands, terminals, agents, machines, files and transfers"><figcaption><strong>Find anything.</strong> Terminals, commands, agents, and the files of every machine, from one field.</figcaption></figure>
       </div>
     </div>
-    <div class="film" id="film" role="tabpanel" aria-labelledby="t-panes">
+  </section>
+
+  <section class="tour" id="window" aria-labelledby="tour-title">
+    <div class="wide">
+      <h2 id="tour-title">The window, on the Mac</h2>
+      <div class="picks" role="tablist" aria-label="Parts of the window">
+        <button role="tab" id="t-panes" aria-controls="reel" aria-selected="true" data-film="panes">Tabs and splits</button>
+        <button role="tab" id="t-palette" aria-controls="reel" aria-selected="false" tabindex="-1" data-film="palette">Command palette</button>
+        <button role="tab" id="t-agent" aria-controls="reel" aria-selected="false" tabindex="-1" data-film="agent">Agents</button>
+        <button role="tab" id="t-overview" aria-controls="reel" aria-selected="false" tabindex="-1" data-film="overview">All tabs</button>
+        <button role="tab" id="t-remote" aria-controls="reel" aria-selected="false" tabindex="-1" data-film="remote">Another machine</button>
+      </div>
+    </div>
+    <div class="film" id="reel" role="tabpanel" aria-labelledby="t-panes">
       <video id="video" muted loop playsinline preload="none" width="1440" height="900" poster="assets/film/panes.jpg" src="assets/film/panes.mp4"></video>
-      <button id="pause" class="glass" type="button">Pause</button>
+      <div class="controls">
+        <button id="pause" class="glass" type="button">Pause</button>
+        <button id="film-full" class="glass" type="button">Full screen</button>
+      </div>
     </div>
     <p class="caption" id="caption" aria-live="polite">Tabs sit along the top or in a sidebar. A window is a session with a name, and reopens with its tabs and splits.</p>
   </section>
@@ -114,7 +168,7 @@
     <div>
       <h2 id="cx-title">Every pane, from the command line</h2>
       <p><code>cx</code> opens panes, types into them, waits for text to appear, and hands back a command’s output with its exit status. It never takes the keyboard from the pane you are typing in.</p>
-      <p>Your coding agents can use it too. One switch in Settings teaches them, and <code>cx mcp</code> offers the same to apps that speak the Model Context Protocol.</p>
+      <p>Your coding agents can use it too: one switch in Settings teaches Claude Code and Codex the commands. Then ask for “a split with the tests running”, or “what does the other pane say”.</p>
     </div>
     <pre class="code" tabindex="0" aria-label="Examples of cx"><code><span># a session with no window</span>
 cx new build --cwd ~/app -- make
@@ -129,27 +183,49 @@ cx wait $P --text 'ready in' --timeout 60
 
 <span># now show the first one</span>
 cx open build</code></pre>
+    <div>
+      <h3>Apps get the same over MCP</h3>
+      <p>An app that can’t run a command, such as Claude Desktop, connects to <code>cx mcp</code>. It can open panes, run commands, read them, type and wait, here and on your other machines. With <code>--read-only</code> it can only look.</p>
+    </div>
+    <pre class="code" tabindex="0" aria-label="Settings for an app that speaks MCP"><code>{ "mcpServers": { "conterm-x": {
+    "command": "/Applications/ContermX.app/Contents/Helpers/cx",
+    "args": ["mcp"]
+} } }</code></pre>
+    <div>
+      <h3>Any Linux machine can hold the shells</h3>
+      <p>One command puts the server there over your own SSH. It needs no root and opens no port. Updating it leaves running shells alone.</p>
+    </div>
+    <pre class="code" tabindex="0" aria-label="Putting the server on a Linux machine"><code><span># put the server on a machine you can ssh to</span>
+cx -S myhost install
+
+<span># a session there, shown in a window here</span>
+cx -S myhost new api
+cx -S myhost open api</code></pre>
   </section>
 
   <section class="machines" id="machines" aria-labelledby="machines-title">
     <div class="wide">
       <h2 id="machines-title">The same shells, from your other machines</h2>
-      <div class="two">
-        <p><strong>Tailscale is built in.</strong> Sign in once and your machines find each other. There is no other app to install and no VPN to set up, and a machine stays closed until you open it to your devices.</p>
-        <p><strong>Or use SSH,</strong> with the config and keys you already have. One command puts the server on a Linux host, and the panes reconnect by themselves when the network drops.</p>
+      <div class="three">
+        <p><strong>Tailscale is built in.</strong> Sign in once and your machines find each other. There is no other app to install, and a machine stays closed until you open it to your devices.</p>
+        <p><strong>Or use SSH,</strong> with the config and keys you already have. One command puts the server on a Linux host, and panes reconnect when the network drops.</p>
+        <p><strong>Or pair a phone.</strong> Run <code>cx pair</code>, scan the code and compare six digits. It needs no Tailscale, only a network on which the two can meet.</p>
       </div>
     </div>
     <div class="devices">
-      <img class="pad" src="assets/devices/ipad-home.jpg" width="1500" height="1013" loading="lazy" alt="Conterm X on iPad: a list of sessions, one of them waiting for an answer">
-      <img class="phone" src="assets/devices/iphone-terminal.jpg" width="560" height="1197" loading="lazy" alt="Conterm X on iPhone: an agent asks whether to make a change">
+      <img class="pad" src="assets/devices/ipad-home.jpg" width="1500" height="1013" loading="lazy" alt="Conterm X on iPad: sessions in their tab groups, one of them waiting for an answer">
     </div>
-    <p class="caption">The iPhone and iPad app opens the sessions on your Mac or server. It is a <a href="https://github.com/mahdiarfrm/conterm-x-ios">project of its own</a>.</p>
   </section>
 
-  <section class="build wide" id="build" aria-labelledby="build-title">
-    <h2 id="build-title">Get it</h2>
+  <section class="build wide" id="get" aria-labelledby="build-title">
+    <h2 id="build-title">Get it. It’s free and open source.</h2>
+    <div class="gets">
+      <div><h3>Mac</h3><p>Apple silicon, macOS 14 or later. It isn’t notarized by Apple, so the first time you allow it in System Settings, under Privacy &amp; Security.</p><a class="button" href="https://github.com/mahdiarfrm/conterm-x/releases/latest">Download</a></div>
+      <div><h3>iPhone and iPad</h3><p>iOS or iPadOS 26. It isn’t in the App Store: sign the app with your own Apple account, or build it in Xcode.</p><a class="button quiet" href="https://github.com/mahdiarfrm/conterm-x-ios#install">How to install</a></div>
+      <div><h3>Linux</h3><p>The server and the command line, for the machines you connect to. As a Debian package, or sent from your Mac with one command.</p><a class="button quiet" href="https://github.com/mahdiarfrm/conterm-x#install">How to install</a></div>
+    </div>
     <div class="steps">
-      <p><a href="https://github.com/mahdiarfrm/conterm-x/releases/latest">Download the disk image</a> for a Mac with Apple silicon and macOS 14 or later. It isn’t notarized by Apple, so the first time you allow it in System Settings, under Privacy &amp; Security. Or build it yourself, with Xcode or its Command Line Tools. The first build also fetches the compilers it needs, into the project folder.</p>
+      <p>Or build the Mac app yourself, with Xcode or its Command Line Tools. The first build also fetches the compilers it needs, into the project folder.</p>
       <div class="copy">
         <pre class="code" tabindex="0" aria-label="Commands to build Conterm X"><code id="commands">git clone https://github.com/mahdiarfrm/conterm-x.git
 cd conterm-x

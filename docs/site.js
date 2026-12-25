@@ -118,7 +118,60 @@ find("close").addEventListener("click", () => setClosed(true));
 find("open").addEventListener("click", () => setClosed(false));
 build();
 
-// The films.
+// The story. It plays while it is on the screen, unless it was paused; its
+// chapters fill as it goes and lead to their part of it.
+const story = find("story"), screenBox = find("screen"), storyPlay = find("story-play"), chapters = [...document.querySelectorAll(".chapters button")];
+let tells = !calm, storySeen = false;
+function tell() {
+  if (tells && storySeen) story.play().catch(() => { tells = false; tell(); }); else story.pause();
+  storyPlay.textContent = tells ? "Pause" : "Play";
+  screenBox.classList.toggle("still", !tells);
+}
+function follow() {
+  const t = story.currentTime;
+  for (const b of chapters) {
+    const from = +b.dataset.from, to = +b.dataset.to;
+    b.style.setProperty("--at", clamp((t - from) / (to - from)));
+    if (t >= from && t < to) b.setAttribute("aria-current", "true"); else b.removeAttribute("aria-current");
+  }
+  if (!story.paused) requestAnimationFrame(follow);
+}
+story.addEventListener("play", follow);
+story.addEventListener("seeked", follow);
+storyPlay.addEventListener("click", () => { tells = !tells; tell(); });
+chapters.forEach(b => b.addEventListener("click", () => {
+  const go = () => { story.currentTime = +b.dataset.from + 0.05; };
+  if (story.readyState) go(); else { story.addEventListener("loadedmetadata", go, { once: true }); story.load(); }
+  tells = true; storySeen = true; tell();
+  screenBox.scrollIntoView({ block: "nearest", behavior: calm ? "auto" : "smooth" });
+}));
+// An iPhone shows only the video itself in full.
+const fill = v => { if (v.requestFullscreen) v.requestFullscreen().catch(() => {}); else v.webkitEnterFullscreen?.(); };
+find("story-full").addEventListener("click", () => fill(story));
+find("film-full").addEventListener("click", () => fill(find("video")));
+// A narrow screen gets the upright film, at the same moment if it is turned.
+const narrow = matchMedia("(max-width: 760px)"), wide = { src: story.getAttribute("src"), poster: story.getAttribute("poster") };
+function shape() {
+  const tall = story.dataset.tall, to = narrow.matches ? { src: tall + ".mp4", poster: tall + ".jpg" } : wide, at = story.currentTime;
+  if (story.getAttribute("src") === to.src || document.fullscreenElement === story) return;
+  story.poster = to.poster; story.src = to.src;
+  if (at > 0) story.addEventListener("loadedmetadata", () => { story.currentTime = at; tell(); }, { once: true });
+}
+narrow.addEventListener("change", shape); shape();
+new IntersectionObserver(([entry]) => { storySeen = entry.isIntersecting; tell(); }, { threshold: 0.35 }).observe(screenBox);
+
+// The bar's X is white, which the cream section would swallow.
+new IntersectionObserver(([entry]) => { document.querySelector(".bar").classList.toggle("on-paper", entry.isIntersecting); }, { rootMargin: "-38px 0px -95% 0px" }).observe(find("phone"));
+
+// What holds on to the server.
+const holds = [...document.querySelectorAll("#map button")];
+holds.forEach(b => b.addEventListener("click", () => {
+  b.setAttribute("aria-pressed", b.getAttribute("aria-pressed") !== "true");
+  const n = holds.filter(h => h.getAttribute("aria-pressed") === "true").length;
+  find("map-note").textContent = n === holds.length ? "Tap one to disconnect it." : n ? `${n} connected. All 3 shells are running.` : "Nobody is connected. All 3 shells are still running.";
+}));
+
+// The films of the window.
 const FILMS = {
   panes: ["Tabs sit along the top or in a sidebar. A window is a session with a name, and reopens with its tabs and splits.", "0%"],
   palette: ["⌘K finds commands, sessions, agents, hosts, and your shell and clipboard history in one field.", "50%"],
@@ -126,7 +179,7 @@ const FILMS = {
   overview: ["Every tab at a glance, as it looks right now. Pick one and it opens out of the grid.", "50%"],
   remote: ["A session’s shells can run on another Mac or a Linux machine. Every tab and split of the window runs there.", "0%"],
 };
-const film = find("film"), video = find("video"), pause = find("pause"), picks = [...document.querySelectorAll(".picks button")];
+const film = find("reel"), video = find("video"), pause = find("pause"), picks = [...document.querySelectorAll(".picks button")];
 let wanted = !calm, visible = false;
 function play() {
   if (wanted && visible) video.play().catch(() => {}); else video.pause();
