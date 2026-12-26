@@ -18,6 +18,10 @@ final class Pane {
     /// be scrambled there, so they are sent pictures of the screen.
     private var pictured: Set<ObjectIdentifier> = []
     private var picturing = false
+    /// Terminals that read slower than the program prints. They get pictures
+    /// too, and everything anew once the program is quiet.
+    private var behind: Set<ObjectIdentifier> = []
+    private var catchingUp = false
     /// The name it was given.
     var label: String?
     /// Signs what programs here say about resuming.
@@ -75,7 +79,8 @@ final class Pane {
         guard pid > 0 else { throw CxSocket.Failure("cannot start \(shell): \(String(cString: strerror(errno)))") }
         writer = Writer(fd: fd)
         screen.onReply = { [weak self] data in
-            guard let self, self.client == nil else { return }
+            // One that is behind hasn't seen the question.
+            guard let self, self.client.map({ self.behind.contains(ObjectIdentifier($0)) }) ?? true else { return }
             self.writer.write(data)
         }
         if let history, !history.isEmpty {
@@ -148,11 +153,9 @@ final class Pane {
             buffer.withUnsafeBytes { feed(UnsafeRawBufferPointer(rebasing: $0[0..<n])) }
             if !ending, !clients.isEmpty {
                 let d = Data(buffer[0..<n])
-                for c in clients where !pictured.contains(ObjectIdentifier(c)) { c.send(.output, d) }
+                for c in clients where follows(c) { c.send(.output, d) }
                 picture()
-                // A program printing faster than the screen can draw waits,
-                // exactly as it would on a terminal of its own.
-                if clients.contains(where: { $0.writer.pending > Self.highWater }) { pause() }
+                holdBack()
             }
             for r in buffer.withUnsafeBytes({ scanner.push(UnsafeRawBufferPointer(rebasing: $0[0..<n])) }) { reported(r) }
             flushInjected()
@@ -162,6 +165,57 @@ final class Pane {
         if n < 0 && (errno == EINTR) { return true }
         if n == 0 || errno != EAGAIN { stopReading() }
         return false
+    }
+
+    private func follows(_ c: Client) -> Bool {
+        !pictured.contains(ObjectIdentifier(c)) && !behind.contains(ObjectIdentifier(c))
+    }
+
+    /// A program printing faster than the screen can draw waits, exactly as it
+    /// would on a terminal of its own. It doesn't wait long for one terminal
+    /// while another keeps up, nor for one that has stopped reading.
+    private func holdBack() {
+        guard !readerPaused, clients.contains(where: { follows($0) && $0.writer.pending > Self.highWater }) else { return }
+        pause()
+        pauses += 1
+        // Any terminal can be slow for a moment.
+        review(pauses, after: 0.05, [:])
+    }
+    /// Looks at who keeps the program waiting. `before` is what each had yet to
+    /// read the last time.
+    private func review(_ pause: Int, after delay: Double, _ before: [ObjectIdentifier: Int]) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
+            guard let self, readerPaused, pauses == pause else { return }
+            let slow = clients.filter { self.follows($0) && $0.writer.pending >= Self.lowWater }
+            let left = Dictionary(uniqueKeysWithValues: slow.map { (ObjectIdentifier($0), $0.writer.pending) })
+            let othersKeepUp = clients.contains { self.follows($0) && $0.writer.pending < Self.lowWater }
+            for c in slow where othersKeepUp || before[ObjectIdentifier(c)] == left[ObjectIdentifier(c)] { leaveBehind(c) }
+            if clients.contains(where: { self.follows($0) && $0.writer.pending >= Self.lowWater }) { review(pause, after: 2, left) } else { unpause() }
+        }
+    }
+    /// Tells one pause from the next.
+    private var pauses = 0
+
+    private func leaveBehind(_ c: Client) {
+        guard behind.insert(ObjectIdentifier(c)).inserted else { return }
+        c.send(.output, Data("\u{1b}c\u{1b}[3J".utf8))
+        catchUp()
+    }
+
+    /// Not while the program still prints a lot: the whole history again and
+    /// again would keep a slow terminal behind for good.
+    private func catchUp() {
+        guard !behind.isEmpty, !catchingUp else { return }
+        catchingUp = true
+        let before = outputs
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { [weak self] in
+            guard let self else { return }
+            catchingUp = false
+            guard outputs == before else { return catchUp() }
+            for c in clients where c.writer.pending == 0 && behind.remove(ObjectIdentifier(c)) != nil {
+                if follows(c) { redraw(c) }
+            }
+        }
     }
 
     private func pause() { if let reader, !readerPaused { reader.suspend(); readerPaused = true } }
@@ -183,6 +237,7 @@ final class Pane {
         writer.cancel()
         close(fd)
         for c in clients {
+            if behind.remove(ObjectIdentifier(c)) != nil, follows(c) { redraw(c) }
             c.send(.exit, withUnsafeBytes(of: Int32(code).littleEndian) { Data($0) })
             c.closeAfterFlush()
         }
@@ -200,8 +255,13 @@ final class Pane {
         clients.append(new)
         sizes[ObjectIdentifier(new)] = size
         fit()
-        new.writer.onDrain = { [weak self] in
-            guard let self, !self.clients.contains(where: { $0.writer.pending >= Self.lowWater }) else { return }
+        new.writer.onDrain = { [weak self, weak new] in
+            guard let self else { return }
+            if let new, new.writer.pending == 0, self.behind.contains(ObjectIdentifier(new)) {
+                self.picture()
+                self.catchUp()
+            }
+            guard !self.clients.contains(where: { self.follows($0) && $0.writer.pending >= Self.lowWater }) else { return }
             self.unpause()
         }
         unpause()
@@ -220,6 +280,7 @@ final class Pane {
         clients.removeAll { $0 === c }
         sizes[ObjectIdentifier(c)] = nil
         pictured.remove(ObjectIdentifier(c))
+        behind.remove(ObjectIdentifier(c))
         fit()
         unpause()
     }
@@ -243,22 +304,25 @@ final class Pane {
 
     /// Everything anew, for a terminal that has shown something else.
     private func redraw(_ c: Client) {
+        // It gets that anyway, once it has caught up.
+        guard !behind.contains(ObjectIdentifier(c)) else { return }
         c.send(.output, Data("\u{1b}c\u{1b}[3J".utf8) + screen.replay(rows: sizes[ObjectIdentifier(c)]?.rows))
     }
 
-    /// Shows the end of the screen to those that are too low for all of it. At
-    /// most so often: nobody types there.
+    /// Shows the end of the screen to those that are too low for all of it or
+    /// too slow. At most so often: nobody types there.
     private func picture() {
-        guard !pictured.isEmpty, !picturing else { return }
+        guard !(pictured.isEmpty && behind.isEmpty), !picturing else { return }
         picturing = true
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { [weak self] in
             guard let self else { return }
             picturing = false
             // One that hasn't drawn the last yet gets the next.
             var waits = false
-            for c in clients where pictured.contains(ObjectIdentifier(c)) {
+            for c in clients where !follows(c) {
                 guard let rows = sizes[ObjectIdentifier(c)]?.rows else { continue }
-                if c.writer.pending > 0 { waits = true } else { c.send(.output, screen.picture(rows: Int(rows))) }
+                // One that is behind says when it has room: it may never.
+                if c.writer.pending > 0 { waits = waits || !behind.contains(ObjectIdentifier(c)) } else { c.send(.output, screen.picture(rows: Int(rows))) }
             }
             if waits { picture() }
         }
@@ -486,7 +550,7 @@ final class Pane {
         injected = []
         for d in all {
             d.withUnsafeBytes { screen.write($0) }
-            for c in clients where !pictured.contains(ObjectIdentifier(c)) { c.send(.output, d) }
+            for c in clients where follows(c) { c.send(.output, d) }
         }
         picture()
     }

@@ -118,8 +118,9 @@ import Testing
         func until(_ s: String) throws -> Data {
             var all = Data()
             while let (k, d) = try next() {
-                if k == .output { all.append(d) }
-                if all.range(of: Data(s.utf8)) != nil { return all }
+                guard k == .output else { continue }
+                all.append(d)
+                if all.suffix(d.count + s.utf8.count).range(of: Data(s.utf8)) != nil { return all }
             }
             throw CxSocket.Failure("never saw \(s)")
         }
@@ -357,6 +358,43 @@ import Testing
         #expect(kb < 200_000, "server grew to \(kb) KB")
         #expect(try h.call(.init(op: .kill, id: "y")).ok)
         try h.wait("kill") { try h.call(.init(op: .list)).panes?.contains { $0.id == "y" } == false }
+    }
+
+    /// More than the sockets and the server hold for a terminal.
+    private static let flood = "yes 0123456789012345678901234567890123456789 | head -c 20000000; echo END$((40+2))\n"
+
+    @Test func aStalledTerminalDoesNotHoldUpAnother() throws {
+        let h = try Harness()
+        let stalled = try h.attach("P"), good = try h.attach("P")
+        good.type(Self.flood)
+        let seen = try good.until("END42")
+        #expect(seen.count > 20_000_000, "it missed output: \(seen.count) bytes")
+        withExtendedLifetime(stalled) {}
+    }
+
+    @Test func aStalledTerminalAloneDoesNotStopTheProgram() throws {
+        let h = try Harness(), a = try h.attach("P")
+        a.type(Self.flood)
+        try h.waitText("P", "END42")
+    }
+
+    @Test func aTerminalThatWasBehindEndsUpWithEverything() throws {
+        let h = try Harness()
+        let late = try h.attach("P"), good = try h.attach("P")
+        good.type("echo FIRST$((40+2)); " + Self.flood)
+        _ = try good.until("END42")
+        // Reading again, it is reset and sent the screen with its history.
+        var all = Data()
+        let reset = Data("\u{1b}c\u{1b}[3J".utf8), whole = Data("\u{1b}[H\u{1b}[2J\u{1b}[3J".utf8)
+        while let (k, d) = try late.next(timeoutMS: 1500) { if k == .output { all.append(d) } }
+        let last = try #require(all.range(of: reset + whole, options: .backwards))
+        let screen = all[last.lowerBound...]
+        #expect(screen.range(of: Data("END42".utf8)) != nil)
+        #expect(screen.count > 200_000, "no history: \(screen.count) bytes")
+        #expect(all.count < 20_000_000, "nothing was left out")
+        // And follows along from then on.
+        good.type("echo NEXT$((40+2))\n")
+        _ = try late.until("NEXT42")
     }
 
     @Test func idleServerLeavesAndBusyOneStays() throws {

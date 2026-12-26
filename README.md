@@ -166,7 +166,9 @@ cx clients                           # who is connected
 ```
 
 Several terminals can show one pane: it is as high as the one last used, and as
-wide as the narrowest. A lower one shows the end of its screen. An
+wide as the narrowest. A lower one shows the end of its screen. One that can't
+keep up skips to what is on the screen, and gets the history once the output
+pauses. An
 administrator can turn features off with a file only root can write,
 `/etc/conterm-x/policy.json` or, on a Mac,
 `/Library/Application Support/ContermX/policy.json`:
