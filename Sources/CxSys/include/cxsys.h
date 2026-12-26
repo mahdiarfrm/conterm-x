@@ -2,6 +2,7 @@
 #define CXSYS_H
 #include <sys/types.h>
 #include <stdint.h>
+#include "cxhold.h"
 
 /// A local stream socket no child inherits, and whose peer going away is an
 /// error to handle and not a signal.

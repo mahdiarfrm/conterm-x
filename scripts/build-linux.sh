@@ -59,7 +59,7 @@ for a in "${ARCHS[@]}"; do
             bin="$("${build[@]}" --show-bin-path)"
             out=$(mktemp -d); res=$out/Resources
             mkdir -p $out/Helpers $res/ghostty
-            cp $bin/cx $bin/cxd .build-linux/tailnet/$ARCH/cx-tailnet $out/Helpers/
+            cp $bin/cx $bin/cxd $bin/cx-hold .build-linux/tailnet/$ARCH/cx-tailnet $out/Helpers/
             cp -R Resources/ghostty/shell-integration $res/ghostty/
             cp -R Resources/plugins $res/
             # As scripts/build.sh does for the app.

@@ -86,6 +86,13 @@ let package = Package(
             path: "Sources/CLua",
             cSettings: [.define("LUA_USE_POSIX")]
         ),
+        // Keeps a pane's shell while the server is replaced. In C, and small:
+        // there is one for each pane, and none is ever updated.
+        .executableTarget(
+            name: "cx-hold",
+            dependencies: ["CxSys"],
+            path: "Sources/cx-hold"
+        ),
         .executableTarget(
             name: "cxd",
             dependencies: ["CxCore", "CxSys", "GhosttyVT"],

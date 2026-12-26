@@ -33,7 +33,7 @@ cp "$EXE" "$APP/Contents/MacOS/ContermX"
 ln -s ContermX "$APP/Contents/MacOS/ghostty"
 # The session server and its client. Each pane runs `cx attach`.
 mkdir -p "$APP/Contents/Helpers"
-cp "$BIN_PATH/cx" "$BIN_PATH/cxd" "$APP/Contents/Helpers/"
+cp "$BIN_PATH/cx" "$BIN_PATH/cxd" "$BIN_PATH/cx-hold" "$APP/Contents/Helpers/"
 # Tailscale for those without its app; `cxd` starts it once someone signs in.
 cp .build-tailnet/macos-arm64/cx-tailnet "$APP/Contents/Helpers/"
 
@@ -150,7 +150,7 @@ fi
 # (14.0) there instead of the SDK it linked against, so stamp the real one.
 # The debug map names object files by their full path, which holds the name of
 # the account that built them. Function names stay, for crash reports.
-strip -S "$APP/Contents/MacOS/"* "$APP/Contents/Helpers/"{cx,cxd,cx-tailnet} 2> >(grep -v 'invalidate the code signature' >&2 || true)
+strip -S "$APP/Contents/MacOS/"* "$APP/Contents/Helpers/"{cx,cxd,cx-hold,cx-tailnet} 2> >(grep -v 'invalidate the code signature' >&2 || true)
 if grep -rlaF "$HOME/" "$APP"; then echo "error: these files hold a path of this machine"; exit 1; fi
 
 # Before codesign, because rewriting a load command invalidates a signature.
@@ -189,7 +189,7 @@ IDENTITY="Conterm Signing"
 # Nested tools are signed first; the app's seal covers their signatures.
 TOOL_IDENTITY=-
 security find-identity -v -p codesigning 2>/dev/null | grep -q "$IDENTITY" && TOOL_IDENTITY="$IDENTITY"
-for tool in cx cxd cx-tailnet; do
+for tool in cx cxd cx-hold cx-tailnet; do
     codesign --force --sign "$TOOL_IDENTITY" --identifier "app.conterm-x.$tool" \
         --options runtime --timestamp=none "$APP/Contents/Helpers/$tool"
 done

@@ -12,7 +12,7 @@ ARCHS=("$@"); [[ ${#ARCHS[@]} -gt 0 ]] || ARCHS=(aarch64 x86_64)
 for a in "${ARCHS[@]}"; do
     archive="dist/conterm-x-linux-$a.tar.gz"
     [[ -f "$archive" ]] || { echo "ERROR: $archive is missing; run scripts/build-linux.sh" >&2; exit 1; }
-    if [[ -n "$(find Sources/cx Sources/cxd Sources/CxCore Sources/CxSys -newer "$archive" -type f | head -1)" ]]; then
+    if [[ -n "$(find Sources/cx Sources/cxd Sources/cx-hold Sources/CxCore Sources/CxSys -newer "$archive" -type f | head -1)" ]]; then
         echo "WARNING: $archive is older than the sources; run scripts/build-linux.sh for a release" >&2
     fi
 done

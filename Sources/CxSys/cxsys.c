@@ -180,6 +180,37 @@ pid_t cx_spawn_piped(const char *path, char *const argv[], char *const envp[],
     return pid;
 }
 
+pid_t cx_hold_spawn(const char *path, char *const argv[], char *const envp[], int *out_fd) {
+    int s[2];
+    if (socketpair(AF_UNIX, SOCK_STREAM, 0, s) != 0) return -1;
+    fcntl(s[0], F_SETFD, FD_CLOEXEC);
+    posix_spawn_file_actions_t fa;
+    posix_spawnattr_t at;
+    posix_spawn_file_actions_init(&fa);
+    posix_spawnattr_init(&at);
+    posix_spawn_file_actions_adddup2(&fa, s[1], 0);
+    posix_spawn_file_actions_addopen(&fa, 1, "/dev/null", O_WRONLY, 0);
+    posix_spawn_file_actions_adddup2(&fa, 2, 2);
+    sigset_t none, all;
+    sigemptyset(&none);
+    sigfillset(&all);
+    posix_spawnattr_setsigmask(&at, &none);
+    posix_spawnattr_setsigdefault(&at, &all);
+    // Apart from the server's session, or it would end with it.
+    posix_spawnattr_setflags(&at, POSIX_SPAWN_SETSID | POSIX_SPAWN_SETSIGMASK |
+                                  POSIX_SPAWN_SETSIGDEF | CX_CLOEXEC_DEFAULT);
+    cloexec_all();
+    pid_t pid;
+    int rc = posix_spawn(&pid, path, &fa, &at, argv, envp);
+    posix_spawn_file_actions_destroy(&fa);
+    posix_spawnattr_destroy(&at);
+    close(s[1]);
+    if (rc != 0) { close(s[0]); errno = rc; return -1; }
+    cx_no_sigpipe(s[0]);
+    *out_fd = s[0];
+    return pid;
+}
+
 void cx_unblock_signals(void) {
     sigset_t none;
     sigemptyset(&none);
