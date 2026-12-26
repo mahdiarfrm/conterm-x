@@ -291,7 +291,7 @@ func serverCommand(_ a: Arguments) throws {
         holds      \(s.panes) shell\(s.panes == 1 ? "" : "s") in \(s.sessions) session\(s.sessions == 1 ? "" : "s"), \(s.clients) connected
         at login   \(CxService.isInstalled && host == nil ? "yes" : host == nil ? "no; cx server install" : "ask there")
         tailscale  \(describe(s.tailnet))
-        program    \(s.program)\(s.outdated ? " (an update waits until its shells have ended)" : "")
+        program    \(s.program)\(s.outdated ? " (an update takes over as soon as nobody is typing)" : "")
         """)
     case "start": close(try connectOrStart()); print("running")
     case "stop":

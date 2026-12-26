@@ -13,9 +13,9 @@ and iPad app is in [conterm-x-ios](https://github.com/mahdiarfrm/conterm-x-ios).
 
 ## Features
 
-- **Persistent shells.** Every pane's shell belongs to the server, `cxd`. Quit
-  or crash the app and the shells keep running; open it again and each pane is
-  back with its scrollback.
+- **Persistent shells.** No shell belongs to a window. Quit or crash the app and
+  they keep running; open it again and each pane is back with its scrollback. They
+  also outlive the server, `cxd`, when it crashes or is replaced by an update.
 - **Sessions.** A window is a session with a name. Close it and reopen it later,
   tabs and splits included. What runs without a window, such as a session started
   from a phone or with `cx new`, is listed in the sidebar, or behind a button
@@ -41,6 +41,11 @@ and iPad app is in [conterm-x-ios](https://github.com/mahdiarfrm/conterm-x-ios).
 Closing a pane or a tab ends its shell. Closing a window or quitting leaves its
 shells running, unless you turn that off when asked. `⌘W` on a window's last
 pane counts as closing the pane.
+
+The server can go without them: each shell is kept by a small process of its own,
+`cx-hold`, which also takes in what it prints until the next server is there. A
+program that prints more than 4 MB in that time waits. `cx server stop --force`
+ends the server and its shells.
 
 Restarting the Mac ends every shell. Windows, tabs and splits come back with
 fresh shells in the same folders, below what was on screen before. Claude Code,

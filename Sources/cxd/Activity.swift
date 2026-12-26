@@ -5,19 +5,33 @@ import Foundation
 /// agent in it says it is doing. Learned from the output as it passes, so it
 /// is known with the app closed too.
 final class Activity {
-    private(set) var command: String?
-    private(set) var exitCode: Int32?
-    private(set) var agent: Cx.Agent?
-    /// What programs report themselves (OSC 7501); the foremost stands in for
-    /// an agent.
-    private(set) var status = ProgramStatus()
-    /// How many commands have finished; `run` tells its own by it.
-    private(set) var finished = 0
-    /// Set once the shell has reported anything. One that never does is
-    /// judged by who holds the terminal.
-    private(set) var reports = false
-    private(set) var atInput = false
-    private var busy = false
+    /// What the next server has to know: the output that told it is gone.
+    struct State: Codable, Equatable {
+        fileprivate(set) var command: String?
+        fileprivate(set) var exitCode: Int32?
+        fileprivate(set) var agent: Cx.Agent?
+        /// What programs report themselves (OSC 7501); the foremost stands in
+        /// for an agent.
+        fileprivate(set) var status = ProgramStatus()
+        /// How many commands have finished; `run` tells its own by it.
+        fileprivate(set) var finished = 0
+        /// Set once the shell has reported anything. One that never does is
+        /// judged by who holds the terminal.
+        fileprivate(set) var reports = false
+        fileprivate(set) var atInput = false
+        fileprivate var busy = false
+    }
+    private(set) var state: State
+    init(_ state: State = State()) { self.state = state }
+
+    private(set) var command: String? { get { state.command } set { state.command = newValue } }
+    private(set) var exitCode: Int32? { get { state.exitCode } set { state.exitCode = newValue } }
+    private(set) var agent: Cx.Agent? { get { state.agent } set { state.agent = newValue } }
+    private var status: ProgramStatus { get { state.status } set { state.status = newValue } }
+    private(set) var finished: Int { get { state.finished } set { state.finished = newValue } }
+    private(set) var reports: Bool { get { state.reports } set { state.reports = newValue } }
+    private(set) var atInput: Bool { get { state.atInput } set { state.atInput = newValue } }
+    private var busy: Bool { get { state.busy } set { state.busy = newValue } }
     /// Input just sent has yet to show an effect: until then "idle" would be
     /// the state from before it.
     private var settling = Date.distantPast

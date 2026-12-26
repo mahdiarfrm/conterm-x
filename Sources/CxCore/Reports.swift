@@ -79,9 +79,9 @@ private func plain(_ s: String) -> String? {
 
 /// What the programs in a terminal say they are doing: the Program Status
 /// Protocol (OSC 7501), one record for each `id`.
-public struct ProgramStatus: Equatable, Sendable {
-    public enum State: String, Sendable { case idle, working, done, blocked, error }
-    public struct Record: Equatable, Sendable {
+public struct ProgramStatus: Codable, Equatable, Sendable {
+    public enum State: String, Codable, Sendable { case idle, working, done, blocked, error }
+    public struct Record: Codable, Equatable, Sendable {
         public var state: State
         public var app: String?, title: String?, message: String?, kind: String?
         public var progress: Int?

@@ -36,6 +36,9 @@ final class Pairing {
     private var refusal: String? { Policy.current.refusal(.pairing) }
     var isOn: Bool { refusal == nil && (!devices.isEmpty || code != nil || question != nil) }
 
+    /// A code is out, or a device waits for an answer.
+    var isPairing: Bool { code != nil || question != nil }
+
     func load() {
         if let d = FileManager.default.contents(atPath: file) {
             do { devices = try JSONDecoder().decode([Cx.DeviceInfo].self, from: d) } catch { log("pairing: \(file) can't be read; no device is let in") }

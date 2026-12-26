@@ -1,0 +1,158 @@
+import CxCore
+import CxSys
+import Foundation
+import Testing
+
+/// Shells that outlive their server.
+@Suite struct HoldTests {
+    typealias Harness = ServerTests.Harness
+
+    func pid(_ h: Harness, _ id: String) throws -> Int32? { try h.call(.init(op: .list)).panes?.first { $0.id == id }?.pid }
+
+    @Test(arguments: [SIGKILL, SIGTERM]) func shellOutlivesItsServer(_ how: Int32) throws {
+        let h = try Harness(), p = try h.start("X=kept; echo BEFORE").pane
+        try h.waitText(p, "\nBEFORE")
+        let shell = try #require(try pid(h, p))
+        try h.replaceServer(how)
+        #expect(try pid(h, p) == shell)
+        #expect(try h.text(p).contains("BEFORE"))
+        // The same shell, with what it had in memory; and `cx run` still knows
+        // where commands begin and end.
+        let r = try h.cx(["run", p, "echo $X; false"])
+        #expect(r.out == "kept" && r.code == 1, "\(r)")
+        #expect(try h.call(.init(op: .sessions)).sessions?.first?.live == 1)
+    }
+
+    @Test func nothingPrintedMeanwhileIsLost() throws {
+        let h = try Harness(), a = try h.attach("P")
+        a.type("echo; i=0; while [ $i -lt 4000 ]; do i=$((i+1)); echo line$i; [ $((i%200)) = 0 ] && sleep 0.05; done; echo END$((40+2))\n")
+        try h.waitText("P", "line200\n")
+        for _ in 0..<4 { try h.replaceServer { usleep(80_000) }; usleep(60_000) }
+        try h.waitText("P", "END42")
+        let text = try h.text("P"), wanted = (1...4000).map { "line\($0)" }
+        let lines = text.components(separatedBy: "\n").filter { $0.hasPrefix("line") }
+        let missing = Set(wanted).subtracting(lines).sorted().prefix(5)
+        #expect(lines == wanted, "\(lines.count) lines, without \(missing); begins \(text.prefix(300).debugDescription)")
+        withExtendedLifetime(a) {}
+    }
+
+    /// More than the ring holds, so it takes snapshots to get there.
+    @Test func screenIsTheSameAfterManySnapshots() throws {
+        let h = try Harness(), a = try h.attach("P"), b = try h.attach("Q")
+        let work = "stty -echo; PS1=; yes 0123456789012345678901234567890123456789 | head -c 9000000; printf '\\033[31mred\\033[0m\\033[?1049h\\033[5;5Hfull\\033[?25l'; sleep 60\n"
+        a.type(work); b.type(work)
+        for x in [a, b] { _ = try x.until("\u{1b}[?25l") }
+        try h.replaceServer()
+        func replay(_ id: String) throws -> Data {
+            let c = try h.attach(id)
+            var all = Data()
+            while let (k, d) = try c.next(timeoutMS: 400) { if k == .output { all.append(d) } }
+            return all
+        }
+        let one = try replay("P")
+        #expect(one.range(of: Data("full".utf8)) != nil && one.range(of: Data("red".utf8)) != nil)
+        // Leaving the full screen still finds the history behind it.
+        #expect(one.count > 200_000, "\(one.count) bytes")
+        #expect(try h.text("P") == h.text("Q"))
+    }
+
+    @Test func programWaitsRatherThanLoseOutput() throws {
+        let h = try Harness(), a = try h.attach("P")
+        a.type("sleep 0.5; yes 0123456789012345678901234567890123456789 | head -c 12000000; touch done; echo END$((40+2))\n")
+        usleep(200_000)
+        try h.replaceServer {
+            usleep(1_500_000)
+            #expect(!FileManager.default.fileExists(atPath: h.dir.path + "/done"), "it ran past what is kept")
+        }
+        try h.waitText("P", "END42")
+    }
+
+    @Test func sizesSinceTheSnapshotAreFollowed() throws {
+        let h = try Harness(), a = try h.attach("P", .init(cols: 80, rows: 24))
+        a.type("stty -echo; PS1=; clear; printf '%s\\n' \(String(repeating: "x", count: 60)); sleep 60\n")
+        try h.wait("only the line") { try h.text("P") == String(repeating: "x", count: 60) }
+        for cols in [40, 100, 30, 70] as [UInt16] {
+            _ = CxSocket.writeAll(a.fd, Cx.frame(.resize, Cx.Size(cols: cols, rows: 20).data))
+            try h.wait("\(cols)") { try h.call(.init(op: .list)).panes?.first?.size.cols == cols }
+        }
+        let before = try h.text("P")
+        try h.replaceServer()
+        let after = try h.text("P")
+        #expect(after == before, "\(after.debugDescription) was \(before.debugDescription)")
+        #expect(try h.call(.init(op: .list)).panes?.first?.size == .init(cols: 70, rows: 20))
+    }
+
+    @Test func agentAndNameAreRemembered() throws {
+        let h = try Harness(), p = try h.start("printf '\\033]7501;state=blocked:app=cargo:kind=permission\\007'; sleep 60").pane
+        var r = Cx.Request(op: .label, id: p); r.label = "mine"
+        #expect(try h.call(r).ok)
+        try h.wait("agent") { try h.call(.init(op: .list)).panes?.first?.agent != nil }
+        let before = try #require(try h.call(.init(op: .list)).panes?.first)
+        try h.replaceServer()
+        let after = try #require(try h.call(.init(op: .list)).panes?.first)
+        #expect(after.agent == before.agent && after.label == "mine" && after.command == before.command && after.running == true)
+    }
+
+    @Test func questionAskedMeanwhileIsAnsweredOnce() throws {
+        let h = try Harness(), p = try h.start("sleep 0.7; printf '\\033[6n'; IFS= read -rsd R x; printf \"GOT%q\\n\" \"$x\"; IFS= read -rst 1 -d R y; echo \"MORE[$y]\"").pane
+        usleep(300_000)
+        try h.replaceServer { usleep(900_000) }
+        try h.waitText(p, "MORE[]")
+        let text = try h.text(p)
+        #expect(text.contains("GOT$'\\033'\\["), "\(text)")
+    }
+
+    @Test func shellThatEndedMeanwhileIsCollected() throws {
+        let h = try Harness(), p = try h.start().pane
+        try h.send(p, "sleep 0.4; echo LAST; exit 7\r")
+        usleep(150_000)
+        try h.replaceServer { usleep(600_000) }
+        try h.wait("gone") { try h.call(.init(op: .list)).panes?.isEmpty == true }
+        let folder = h.socket + "-h"
+        try h.wait("its holder to leave") { try FileManager.default.contentsOfDirectory(atPath: folder).isEmpty }
+    }
+
+    @Test func attachedTerminalGoesOnWithTheNextServer() throws {
+        let h = try Harness(), id = UUID().uuidString
+        // `cx attach` needs a terminal, so it runs in a pane of another server.
+        let outer = try Harness(), o = try outer.start().pane
+        try outer.send(o, "env -u CX_PANE CX_SOCKET=\(h.socket) \(Harness.bin)/cx attach \(id)\r")
+        try h.wait("attached") { try h.call(.init(op: .list)).panes?.first?.attached == true }
+        try h.send(id, "X=kept\r")
+        try h.replaceServer()
+        try h.wait("attached again") { try h.call(.init(op: .list)).panes?.first?.attached == true }
+        try outer.send(o, "echo $X-$((40+2))\r")
+        try outer.waitText(o, "kept-42")
+        // It may have been the one to start that server.
+        if let pid = try h.call(.init(op: .server)).server?.pid { sysKill(pid, SIGTERM) }
+    }
+
+    @Test func aStoppedServerTakesItsShellsAlong() throws {
+        let h = try Harness(), p = try h.start().pane, shell = try #require(try pid(h, p))
+        var r = Cx.Request(op: .stop); r.on = true
+        #expect(try h.call(r).ok)
+        h.process.waitUntilExit()
+        try h.wait("the shell's end") { sysKill(shell, 0) != 0 }
+        #expect(try FileManager.default.contentsOfDirectory(atPath: h.socket + "-h").isEmpty)
+    }
+
+    @Test func anUpdateTakesOverWithShellsRunning() throws {
+        let bin = URL(fileURLWithPath: "/tmp/cxb-\(UUID().uuidString.prefix(8))"), fm = FileManager.default
+        try fm.createDirectory(at: bin, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: bin) }
+        for t in ["cx", "cxd", "cx-hold"] { try fm.copyItem(atPath: Harness.bin + "/" + t, toPath: bin.path + "/" + t) }
+        let h = try Harness(bin: bin.path), p = try h.start("X=kept").pane, shell = try #require(try pid(h, p))
+        let began = try #require(try h.call(.init(op: .server)).server?.started)
+        // As an update does it: a new file with the old one's name.
+        try fm.copyItem(atPath: bin.path + "/cxd", toPath: bin.path + "/new")
+        #expect(rename(bin.path + "/new", bin.path + "/cxd") == 0)
+        // There is a moment with no server at all.
+        try h.wait("the new one") {
+            guard let fd = try? CxSocket.connect(h.socket) else { return false }
+            defer { close(fd) }
+            return ((try? CxSocket.call(fd, .init(op: .server)))?.server?.started).map { $0 > began } ?? false
+        }
+        #expect(try pid(h, p) == shell)
+        #expect(try h.cx(["run", p, "echo $X"]).out == "kept")
+    }
+}

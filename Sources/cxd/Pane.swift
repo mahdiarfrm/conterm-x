@@ -5,7 +5,7 @@ import Foundation
 /// One shell, its pty and its screen. Everything runs on the main queue.
 final class Pane {
     let id: String
-    let created = Date()
+    let created: Date
     private(set) var pid: pid_t = -1
     private(set) var size: Cx.Size
     let screen: Screen
@@ -23,29 +23,30 @@ final class Pane {
     private var behind: Set<ObjectIdentifier> = []
     private var catchingUp = false
     /// The name it was given.
-    var label: String?
+    var label: String? { didSet { keep() } }
     /// Signs what programs here say about resuming.
-    private let token = (0..<4).map { _ in String(UInt64.random(in: .min ... .max), radix: 36) }.joined()
+    private let token: String
     private var scanner = OSCScanner()
-    private(set) var resume: ResumeReport?
+    private(set) var resume: ResumeReport? { didSet { keep() } }
     var onExit: ((Pane) -> Void)?
     var onOutput: (() -> Void)?
     private(set) var printedAt: Date?
     var line: String? { screen.lastLine(prompt: !running && (activity.atInput || !activity.reports)) }
     private(set) var exitStatus: Int32?
-    let activity = Activity()
+    let activity: Activity
     /// Counts reads, so a search of the screen is repeated only when it changed.
     private(set) var outputs = 0
     /// What the shell was started with, for one started beside it.
     let baseEnv: [String: String]
 
-    private var fd: Int32 = -1
-    private var writer: Writer!
-    private var reader: DispatchSourceRead?
+    /// Keeps the shell and its pty, also without this server.
+    private let hold: Hold
+    private var fd: Int32 { hold.pty }
+    private let writer: Writer
+    /// How much of the output has been dealt with.
+    private var at: UInt64
     private var readerPaused = false
     private var ending = false
-    private var process: ExitWatch?
-    private var buffer = [UInt8](repeating: 0, count: 65536)
     private let startDir: String?
 
     static let highWater = 1 << 20, lowWater = 1 << 18
@@ -55,7 +56,11 @@ final class Pane {
         self.size = size
         self.startDir = cwd
         baseEnv = env
+        created = Date()
+        token = (0..<4).map { _ in String(UInt64.random(in: .min ... .max), radix: 36) }.joined()
+        activity = Activity()
         screen = Screen(size: size)
+        at = 0
 
         let pw = getpwuid(getuid())
         let home = pw.map { String(cString: $0.pointee.pw_dir) } ?? NSHomeDirectory()
@@ -71,28 +76,113 @@ final class Pane {
         default: false
         }
         // A leading dash is how a shell learns it is a login shell.
-        pid = withCStrings(["-" + name] + (full["GHOSTTY_BASH_INJECT"] == nil ? [] : ["--posix"])) { argv in
-            withCStrings(full.map { "\($0)=\($1)" }) { envp in
-                cx_spawn_pty(shell, argv, envp, cwd, home, size.cols, size.rows, size.xpix, size.ypix, &fd)
-            }
+        hold = try Hold(shell: shell, argv: ["-" + name] + (full["GHOSTTY_BASH_INJECT"] == nil ? [] : ["--posix"]),
+                        env: full, cwd: cwd, home: home, size: size)
+        pid = hold.pid
+        writer = Writer(fd: hold.pty)
+        if let history, !history.isEmpty {
+            history.withUnsafeBytes { screen.write($0) }
+            Data("\u{1b}[0m\r\n".utf8).withUnsafeBytes { screen.write($0) }
+            // The program didn't print it, so only a snapshot has it.
+            snapshot()
         }
-        guard pid > 0 else { throw CxSocket.Failure("cannot start \(shell): \(String(cString: strerror(errno)))") }
-        writer = Writer(fd: fd)
+        noteSize()
+        keepNow()
+        begin()
+    }
+
+    /// Takes over a shell that an earlier server started. Its screen comes from
+    /// the last snapshot and what was printed since.
+    init?(_ hold: Hold) {
+        guard let kept = try? JSONDecoder().decode(Kept.self, from: hold.meta) else { return nil }
+        self.hold = hold
+        id = kept.id
+        pid = hold.pid
+        created = kept.created
+        startDir = kept.startDir
+        baseEnv = kept.baseEnv
+        token = kept.token
+        announces = kept.announces
+        activity = Activity(kept.activity)
+        writer = Writer(fd: hold.pty)
+        let from = cx_ring_base(hold.ring), seen = cx_ring_seen(hold.ring)
+        let before = hold.withSnapshot { Screen(snapshot: $0) } ?? nil
+        if before == nil, from > 0 { log("no screen of \(kept.id) from before; it goes on with what was printed since") }
+        var sizes: [cx_ring_size] = [], next = cx_ring_size()
+        while cx_ring_size_from(hold.ring, from, UInt32(sizes.count), &next) != 0 { sizes.append(next) }
+        func size(_ s: cx_ring_size) -> Cx.Size { .init(cols: s.cols, rows: s.rows, xpix: s.xpix, ypix: s.ypix) }
+        self.size = sizes.last.map(size) ?? kept.size
+        screen = before ?? Screen(size: sizes.first.map(size) ?? kept.size)
+        at = from
+        label = kept.label
+        resume = kept.resume
+        pendingCommand = kept.pendingCommand
+        // The last server has answered and told of all this already.
+        while at < seen {
+            while let s = sizes.first, s.at <= at { screen.resize(size(s)); sizes.removeFirst() }
+            let part = hold.output(from: at, to: min(seen, sizes.first?.at ?? seen))
+            guard !part.isEmpty else { break }
+            screen.write(part)
+            _ = scanner.push(part)
+            at += UInt64(part.count)
+        }
+        sizes.forEach { screen.resize(size($0)) }
+        savedAt = -1
+        begin()
+        if let c = pendingCommand { typeWhenReady(c) }
+    }
+
+    /// What the next server is told of the pane besides its output.
+    private struct Kept: Codable, Equatable {
+        var id: String, created: Date, startDir: String?, baseEnv: [String: String], token: String, announces: Bool
+        var size: Cx.Size, label: String?, resume: ResumeReport?, pendingCommand: String?, activity: Activity.State
+    }
+    private var lastKept: Kept?
+    private var keeping = false
+    /// Soon, so that several changes make one message.
+    private func keep() {
+        guard !keeping else { return }
+        keeping = true
+        DispatchQueue.main.async { [weak self] in
+            self?.keeping = false
+            self?.keepNow()
+        }
+    }
+    private func keepNow() {
+        guard pid > 0 else { return }
+        let k = Kept(id: id, created: created, startDir: startDir, baseEnv: baseEnv, token: token, announces: announces,
+                     size: size, label: label, resume: resume, pendingCommand: pendingCommand, activity: activity.state)
+        guard k != lastKept, let d = try? JSONEncoder().encode(k) else { return }
+        lastKept = k
+        hold.keep(d)
+    }
+
+    private func snapshot() {
+        guard let sent = screen.withSnapshot({ hold.keep(snapshot: $0, at: at) }), sent else {
+            // Better a screen that begins later than a program that waits.
+            hold.keep(snapshot: UnsafeRawBufferPointer(start: nil, count: 0), at: at)
+            return log("no snapshot of \(id)")
+        }
+    }
+    private func noteSize() {
+        let s = cx_ring_size(at: at, cols: size.cols, rows: size.rows, xpix: size.xpix, ypix: size.ypix)
+        if cx_ring_add_size(hold.ring, s) == 0 { needsSnapshot = true }
+    }
+    /// Its last sizes were too many to note.
+    private var needsSnapshot = false
+
+    private func begin() {
         screen.onReply = { [weak self] data in
             // One that is behind hasn't seen the question.
             guard let self, self.client.map({ self.behind.contains(ObjectIdentifier($0)) }) ?? true else { return }
             self.writer.write(data)
         }
-        if let history, !history.isEmpty {
-            // Before listening, so nothing in it is taken for news.
-            history.withUnsafeBytes { screen.write($0) }
-            Data("\u{1b}[0m\r\n".utf8).withUnsafeBytes { screen.write($0) }
-        }
+        // Only now, so nothing from before is taken for news.
         screen.listen()
         screen.onMark = { [weak self] in self?.marked($0) }
         screen.onNotify = { [weak self] in self?.activity.notified($0) }
-        startReading()
-        process = ExitWatch(pid) { [weak self] in self?.finish() }
+        hold.onNews = { [weak self] in self?.consume() }
+        hold.listen()
     }
 
     /// Ghostty injects its shell integration into shells it starts itself.
@@ -139,32 +229,48 @@ final class Pane {
         return env
     }
 
-    private func startReading() {
-        let r = DispatchSource.makeReadSource(fileDescriptor: fd, queue: .main)
-        r.setEventHandler { [weak self] in _ = self?.readOnce() }
-        reader = r
-        r.resume()
+    /// Deals with what the program has printed. Never with all of it at once:
+    /// the other panes want their turn.
+    private func consume() {
+        // What a shell printed before it ended goes to everyone, as fast as it
+        // may: no program is there to wait.
+        let status = hold.exitStatus
+        if status != nil || hold.isLost { readerPaused = false }
+        for _ in 0..<4 {
+            guard !readerPaused, pid > 0 else { return }
+            let part = hold.output(from: at, to: .max)
+            guard !part.isEmpty else {
+                if let status { return finish(status) }
+                // The holder was killed. The shell loses its terminal with it.
+                if hold.isLost { finish(1 << 8) }
+                return
+            }
+            printed(part)
+            at += UInt64(part.count)
+            if activity.state != lastKept?.activity || resume != lastKept?.resume { keepNow() }
+            // Not inside an escape code, which the listener would lose, unless
+            // the program is about to have to wait.
+            let kept = at - cx_ring_base(hold.ring)
+            if (kept > Hold.capacity / 2 || needsSnapshot) && (!screen.midSequence || kept > Hold.capacity / 4 * 3) {
+                needsSnapshot = false
+                snapshot()
+            }
+            hold.seen(at)
+        }
+        DispatchQueue.main.async { [weak self] in self?.consume() }
     }
 
-    /// Returns false once there is nothing more to read for now.
-    private func readOnce() -> Bool {
-        let n = sysRead(fd, &buffer, buffer.count)
-        if n > 0 {
-            buffer.withUnsafeBytes { feed(UnsafeRawBufferPointer(rebasing: $0[0..<n])) }
-            if !ending, !clients.isEmpty {
-                let d = Data(buffer[0..<n])
-                for c in clients where follows(c) { c.send(.output, d) }
-                picture()
-                holdBack()
-            }
-            for r in buffer.withUnsafeBytes({ scanner.push(UnsafeRawBufferPointer(rebasing: $0[0..<n])) }) { reported(r) }
-            flushInjected()
-            outputs += 1
-            return true
+    private func printed(_ part: UnsafeRawBufferPointer) {
+        feed(part)
+        if !ending, !clients.isEmpty {
+            let d = Data(part)
+            for c in clients where follows(c) { c.send(.output, d) }
+            picture()
+            holdBack()
         }
-        if n < 0 && (errno == EINTR) { return true }
-        if n == 0 || errno != EAGAIN { stopReading() }
-        return false
+        for r in scanner.push(part) { reported(r) }
+        flushInjected()
+        outputs += 1
     }
 
     private func follows(_ c: Client) -> Bool {
@@ -218,24 +324,20 @@ final class Pane {
         }
     }
 
-    private func pause() { if let reader, !readerPaused { reader.suspend(); readerPaused = true } }
-    private func unpause() { if let reader, readerPaused { readerPaused = false; reader.resume() } }
-    private func stopReading() { unpause(); reader?.cancel(); reader = nil }
+    private func pause() { readerPaused = true }
+    private func unpause() {
+        guard readerPaused else { return }
+        readerPaused = false
+        DispatchQueue.main.async { [weak self] in self?.consume() }
+    }
 
-    private func finish() {
+    private func finish(_ status: Int32) {
         guard pid > 0 else { return }
-        unpause()
-        // Last words: whatever the shell printed before it exited.
-        for _ in 0..<256 { if !readOnce() { break } }
-        var status: Int32 = 0
-        waitpid(pid, &status, 0)
         let code = (status & 0x7f) == 0 ? (status >> 8) & 0xff : 128 + (status & 0x7f)
         exitStatus = Int32(code)
         pid = -1
-        process?.cancel()
-        stopReading()
         writer.cancel()
-        close(fd)
+        hold.end()
         for c in clients {
             if behind.remove(ObjectIdentifier(c)) != nil, follows(c) { redraw(c) }
             c.send(.exit, withUnsafeBytes(of: Int32(code).littleEndian) { Data($0) })
@@ -336,6 +438,7 @@ final class Pane {
         if s != size {
             size = s
             screen.resize(s)
+            noteSize()
             _ = cx_set_winsize(fd, s.cols, s.rows, s.xpix, s.ypix)
         }
         for c in clients {
@@ -350,7 +453,13 @@ final class Pane {
         picture()
     }
 
+    /// Nobody typed just now, and nothing waits to be typed or read, so that a
+    /// change of servers loses nothing.
+    var isQuiet: Bool { typedAt.timeIntervalSinceNow < -2 && writer.pending == 0 && pendingCommand == nil && !capturing }
+    private var typedAt = Date.distantPast
+
     func input(_ d: Data) {
+        typedAt = Date()
         if d.contains(0x0D) || d.contains(0x0A) { activity.submitted() }
         writer.write(d)
     }
@@ -424,7 +533,7 @@ final class Pane {
     var isStarting: Bool { !activity.reports && -created.timeIntervalSinceNow < (announces ? 15 : 2) }
     /// Started with the script that marks prompts and commands.
     private let announces: Bool
-    private(set) var pendingCommand: String?
+    private(set) var pendingCommand: String? { didSet { keep() } }
     private func typePending() {
         guard let c = pendingCommand, pid > 0 else { return }
         pendingCommand = nil
@@ -562,14 +671,15 @@ final class Pane {
         // the pty, so a stalled client must not hold the reader back now.
         ending = true
         unpause()
-        sysKill(-target, SIGHUP)
-        sysKill(target, SIGHUP)
+        hold.signal(SIGHUP)
         DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self] in
             guard let self, self.pid == target else { return }
-            sysKill(-target, SIGKILL)
-            sysKill(target, SIGKILL)
+            hold.signal(SIGKILL)
         }
     }
+
+    /// Ends the shell the way a restart of the machine does.
+    func hangUp() { hold.end() }
 
     var cwd: String? { screen.pwd.flatMap(Self.localPath) ?? startDir }
 

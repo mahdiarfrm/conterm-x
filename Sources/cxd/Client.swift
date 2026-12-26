@@ -8,6 +8,7 @@ final class Client {
     private var parser = Cx.Parser()
     private var reader: DispatchSourceRead?
     private weak var pane: Pane?
+    var isAttached: Bool { pane != nil }
     private var closing = false
     private(set) var watching = false
     private(set) var watchesOutput = false
@@ -150,7 +151,7 @@ final class Client {
                 return reply(.init(ok: false, error: "\(running) shell\(running == 1 ? "" : "s") would end"))
             }
             reply(ok)
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [server] in server.leave() }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [server] in server.stop() }
             return
         case .tailnet:
             do { if let on = r.on { try server.tailnet.set(on: on, allow: r.allow) } } catch { return reply(.init(ok: false, error: "\(error)")) }

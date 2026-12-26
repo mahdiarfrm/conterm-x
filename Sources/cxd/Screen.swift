@@ -19,10 +19,23 @@ final class Screen {
     /// A desktop notification (OSC 9), which is how agent hooks report.
     var onNotify: ((String) -> Void)?
 
-    init(size: Cx.Size, history: Int = 10 << 20) {
-        guard ghostty_terminal_new(nil, &term, size.cols, size.rows) == GHOSTTY_SUCCESS else {
+    convenience init(size: Cx.Size, history: Int = 10 << 20) {
+        var t: GhosttyTerminal?
+        guard ghostty_terminal_new(nil, &t, size.cols, size.rows) == GHOSTTY_SUCCESS else {
             fatalError("cannot allocate a terminal")
         }
+        self.init(t, history: history)
+    }
+
+    /// The screen a snapshot was taken of, or nil if this version can't read it.
+    convenience init?(snapshot: UnsafeRawBufferPointer) {
+        guard let t = Self.decode(snapshot) else { return nil }
+        self.init(t, history: 10 << 20)
+    }
+
+    private init(_ t: GhosttyTerminal?, history: Int) {
+        term = t
+        // A snapshot has none of these.
         var scrollback = history
         var continuation = 1 << 20
         ghostty_terminal_set(term, GHOSTTY_TERMINAL_OPT_SCROLLBACK_MAX_BYTES, &scrollback)
@@ -266,8 +279,22 @@ final class Screen {
         var n = 0
         guard ghostty_snapshot_encode_alloc(term, nil, &p, &n) == GHOSTTY_SUCCESS, let p else { return nil }
         defer { ghostty_free(nil, p, n) }
+        return Self.decode(UnsafeRawBufferPointer(start: p, count: n))
+    }
+
+    /// Everything about it, for `init(snapshot:)`, only during the call.
+    func withSnapshot<R>(_ body: (UnsafeRawBufferPointer) -> R) -> R? {
+        var p: UnsafeMutablePointer<UInt8>?
+        var n = 0
+        guard ghostty_snapshot_encode_alloc(term, nil, &p, &n) == GHOSTTY_SUCCESS, let p else { return nil }
+        defer { ghostty_free(nil, p, n) }
+        return body(UnsafeRawBufferPointer(start: p, count: n))
+    }
+
+    private static func decode(_ snapshot: UnsafeRawBufferPointer) -> GhosttyTerminal? {
         var dec: GhosttySnapshotDecoder?
-        guard ghostty_snapshot_decoder_new_buf(nil, &dec, p, n) == GHOSTTY_SUCCESS else { return nil }
+        let bytes = snapshot.bindMemory(to: UInt8.self)
+        guard ghostty_snapshot_decoder_new_buf(nil, &dec, bytes.baseAddress, bytes.count) == GHOSTTY_SUCCESS else { return nil }
         defer { ghostty_snapshot_decoder_free(dec) }
         var t: GhosttyTerminal?
         guard ghostty_snapshot_decoder_decode(dec, &t) == GHOSTTY_SUCCESS else { return nil }

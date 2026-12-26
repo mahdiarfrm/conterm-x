@@ -346,6 +346,25 @@ func attach(_ id: String, existingOnly: Bool, retry: Bool, cwd: String?) throws 
         }
     }
 
+    /// The server crashed or made way for an update. The shell runs on, and
+    /// the next server has it.
+    func next(_ old: Int32) -> Int32 {
+        close(old)
+        req.existingOnly = true
+        for _ in 0..<5 {
+            if let new = try? connectOrStart() {
+                req.size = currentSize()
+                if let f = try? Cx.frame(json: req), CxSocket.writeAll(new, f) {
+                    _ = CxSocket.writeAll(STDOUT_FILENO, Data("\u{1b}c".utf8))  // the replay expects an empty terminal
+                    return new
+                }
+                close(new)
+            }
+            usleep(200_000)
+        }
+        leave(1, "lost the server")
+    }
+
     var parser = Cx.Parser()
     var buf = [UInt8](repeating: 0, count: 65536)
     var fds = [pollfd(fd: fd, events: Int16(POLLIN), revents: 0),
@@ -361,15 +380,14 @@ func attach(_ id: String, existingOnly: Bool, retry: Bool, cwd: String?) throws 
             let n = read(STDIN_FILENO, &buf, buf.count)
             if n > 0 {
                 // A connection that is gone is dealt with below, where it reads as ended.
-                if !CxSocket.writeAll(fd, Cx.frame(.input, Data(buf[0..<n]))), host == nil { leave(1, "server closed the connection") }
+                _ = CxSocket.writeAll(fd, Cx.frame(.input, Data(buf[0..<n])))
             } else if n == 0 || (errno != EINTR && errno != EAGAIN) { leave(0) }  // the terminal went away: detach
         }
         if fds[0].revents != 0 {
             let n = read(fd, &buf, buf.count)
             if n < 0 && errno == EINTR { continue }
             if n <= 0 {
-                guard host != nil else { leave(1, "lost the server") }
-                fd = again(fd)
+                fd = host == nil ? next(fd) : again(fd)
                 fds[0].fd = fd
                 parser = Cx.Parser()
                 continue

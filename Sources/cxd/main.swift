@@ -66,6 +66,13 @@ final class Server {
         let p = try Pane(id: id, size: size, cwd: before?.cwd ?? cwd, env: env, history: before?.history)
         p.label = before?.label
         if let line = before?.resume?.line ?? SavedPanes.resume(before?.agent) { p.typeWhenReady(line) }
+        take(p)
+        tell(Cx.Event(.opened, pane: id))
+        log("open \(id) pid \(p.pid)")
+        return p
+    }
+
+    private func take(_ p: Pane) {
         p.onExit = { [weak self] p in
             guard let self else { return }
             var e = Cx.Event(.exited, pane: p.id, session: self.sessions.session(of: p.id))
@@ -90,10 +97,16 @@ final class Server {
             self.tell(e)
         }
         p.onOutput = { [weak self, weak p] in if let self, let p { self.printed(p) } }
-        panes[id] = p
-        tell(Cx.Event(.opened, pane: id))
-        log("open \(id) pid \(p.pid)")
-        return p
+        panes[p.id] = p
+    }
+
+    /// The shells of a server that crashed or was replaced.
+    private func adopt() {
+        for h in Hold.all() {
+            guard let p = Pane(h) else { log("a shell with pid \(h.pid) can't be taken over"); continue }
+            take(p)
+            log("took over \(p.id) pid \(p.pid)")
+        }
     }
 
     func drop(_ c: Client) {
@@ -197,6 +210,7 @@ final class Server {
         guard lock >= 0, flock(lock, LOCK_EX | LOCK_NB) == 0 else { log("already running"); exit(0) }
         sessions.load()
         saved.load(keeping: Set(sessions.list(live: [:]).flatMap(\.panes)))
+        adopt()
         startSaving()
         _ = programWas
         tailnet.onClient = { [weak self] in self?.adopt($0, who: $1) }
@@ -235,6 +249,7 @@ final class Server {
                     if let s = p?.changesToSave() { self?.saved.save(s) }
                 }
             }
+            self?.makeWay()
         }
         t.resume()
         saver = t
@@ -249,7 +264,28 @@ final class Server {
         terminate = s
     }
 
-    /// Ends the server the way a restart of the machine does: panes come back.
+    /// Lets an updated version take over. The shells don't notice, and whoever
+    /// is attached connects again.
+    private func makeWay() {
+        guard outdated, access(program, X_OK) == 0, access(Hold.program, X_OK) == 0, streams == 0, waiters.isEmpty,
+              !tailnet.node.signingIn, !pairing.isPairing, panes.values.allSatisfy(\.isQuiet) else { return }
+        for p in panes.values { if let s = p.changesToSave() { saved.save(s) } }
+        log("replaced by a newer version, with \(panes.count) shells")
+        _ = withCStrings([program]) { execv(program, $0) }
+        log("cannot start \(program): \(String(cString: strerror(errno)))")
+    }
+
+    /// Ends the shells too, the way a restart of the machine does: the panes
+    /// come back with the next server.
+    func stop() -> Never {
+        for p in panes.values { if let s = p.changesToSave() { saved.save(s) } }
+        // Or they would start the next one at once.
+        for c in clients.values where c.isAttached { c.reply(.init(ok: false, error: "the server was stopped")) }
+        for p in panes.values { p.hangUp() }
+        leave()
+    }
+
+    /// Ends only the server. Its shells wait for the next one.
     func leave() -> Never {
         for p in panes.values { if let s = p.changesToSave() { saved.save(s) } }
         log("told to stop; saved \(panes.count) panes")

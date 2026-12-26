@@ -10,6 +10,7 @@ final class Waiters {
     }
     private var all: [Waiter] = []
     private var scheduled = false
+    var isEmpty: Bool { all.allSatisfy { $0.client == nil } }
 
     /// `check` returns the answer once there is one.
     func add(_ client: Client, _ check: @escaping () -> Cx.Reply?) {

@@ -12,30 +12,56 @@ import Testing
             ?? URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
                 .deletingLastPathComponent().appendingPathComponent(".build/debug").path
 
-        private let more: [String: String]
-        init(idle: String = "60", finish: String = "0.1", env: [String: String] = [:]) throws {
+        private let more: [String: String], tools: String?
+        init(idle: String = "60", finish: String = "0.1", env: [String: String] = [:], bin: String? = nil) throws {
             more = env
+            tools = bin
             dir = URL(fileURLWithPath: "/tmp/cxt-\(UUID().uuidString.prefix(8))")
             try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
             socket = dir.path + "/s"
             try start(idle: idle, finish: finish)
         }
-        /// Ends the server as a restart of the Mac would and brings up another.
+        /// Ends the server and every shell as a restart of the Mac would and
+        /// brings up another server.
         func restart(_ how: Int32 = SIGTERM) throws {
+            try replaceServer(how) { self.endShells() }
+        }
+        /// Ends only the server and brings up another.
+        func replaceServer(_ how: Int32 = SIGKILL, meanwhile: () throws -> Void = {}) throws {
             sysKill(process.processIdentifier, how); process.waitUntilExit()
+            try meanwhile()
             process = Process()
             try start(idle: "60", finish: "0.1")
         }
         private func start(idle: String, finish: String) throws {
             process.executableURL = URL(fileURLWithPath: Self.bin + "/cxd")
+            if let tools {
+                // One that is replaced by an update closes what it inherited.
+                // Foundation on Linux takes that for its end and then waits for
+                // it, and for no other process, so a shell stands between them.
+                process.executableURL = URL(fileURLWithPath: "/bin/sh")
+                process.arguments = ["-c", "\"$0\"; exit", tools + "/cxd"]
+            }
             process.environment = ["HOME": dir.path, "CX_SOCKET": socket, "CX_IDLE_EXIT": idle, "CX_FINISH_DELAY": finish, "CX_SAVE_EVERY": "0.3", "PATH": "/usr/bin:/bin"].merging(more) { $1 }
             process.standardError = FileHandle.nullDevice
             try process.run()
             try wait("server up") { (try? CxSocket.connect(self.socket)).flatMap { $0 }.map { close($0); return true } ?? false }
         }
         deinit {
-            if process.isRunning { process.terminate(); process.waitUntilExit() }
+            if process.isRunning {
+                // The shell in between may have been started deaf to it.
+                if tools != nil, let pid = try? call(.init(op: .server)).server?.pid { sysKill(pid, SIGTERM) } else { process.terminate() }
+                process.waitUntilExit()
+            }
+            endShells()
             try? FileManager.default.removeItem(at: dir)
+        }
+        /// Those of this server only: a holder is started with its socket's path.
+        private func endShells() {
+            let p = Process()
+            p.executableURL = URL(fileURLWithPath: "/usr/bin/pkill")
+            p.arguments = ["-9", "-f", "cx-hold \(socket)-h/"]
+            try? p.run(); p.waitUntilExit()
         }
         func call(_ r: Cx.Request) throws -> Cx.Reply {
             let fd = try #require(try CxSocket.connect(socket))
