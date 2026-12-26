@@ -64,6 +64,8 @@ public enum Cx {
                                                       regroup,
                                                       // Devices that come in by a key of their own.
                                                       pair, devices,
+                                                      // Blocks of every type.
+                                                      block,
                                                       // The connection becomes a CxStream.
                                                       pipe, dial, lend, answer }
         public var v = Cx.protocolVersion
@@ -109,6 +111,13 @@ public enum Cx {
         public var device: String?
         /// `regroup`: the change, to the session `id`.
         public var regroup: Regroup?
+        public var block: BlockRequest?
+        /// `watch`: tells of blocks of every type, by `block` events, instead of
+        /// panes.
+        public var blocks: Bool?
+        /// `watch`: first what happened after this number in this journal.
+        public var after: UInt64?
+        public var journal: String?
         public init(op: Op, id: String? = nil) { self.op = op; self.id = id }
     }
 
@@ -171,7 +180,9 @@ public enum Cx {
                  /// A page or file to open; a connection to a lent port.
                  browse, connection,
                  /// A `regroup` for the app to apply.
-                 regrouped
+                 regrouped,
+                 /// Something about a block, to a `watch` with `blocks` set.
+                 block
             /// `command`: something the app is to do, by its name in `CxActions`.
             case act
             /// A pane printed something. At most one every two seconds for each
@@ -179,6 +190,9 @@ public enum Cx {
             case output
         }
         public var event: Kind
+        /// Its place in the server's journal; higher than any before, not always
+        /// by one. What only asks the app to do something has none.
+        public var number: UInt64?
         public var pane: String?
         public var session: String?
         public var agent: Agent?
@@ -197,6 +211,11 @@ public enum Cx {
         public var changed: Double?
         /// `browse`: how large the file is.
         public var bytes: Int64?
+        /// `block`: which one, what its contract calls the event, and what that
+        /// gives.
+        public var block: String?
+        public var name: String?
+        public var data: JSON?
         public init(_ event: Kind, pane: String? = nil, session: String? = nil) {
             self.event = event; self.pane = pane; self.session = session
         }
@@ -382,6 +401,18 @@ public enum Cx {
         public var node: NodeInfo?
         public var pairing: PairInfo?
         public var devices: [DeviceInfo]?
+        public var types: [BlockTypeInfo]?
+        public var contract: BlockContract?
+        public var blocks: [BlockInfo]?
+        /// `block`: the one opened, and what a method gave.
+        public var block: String?
+        public var result: JSON?
+        /// `watch`: the journal's name and its last number. Another name is that
+        /// of another server, which knows nothing of the numbers before.
+        public var journal: String?
+        public var number: UInt64?
+        /// `watch`: not everything since `after` is known any more, so look anew.
+        public var missed: Bool?
         public init(ok: Bool, error: String? = nil) { self.ok = ok; self.error = error }
     }
 

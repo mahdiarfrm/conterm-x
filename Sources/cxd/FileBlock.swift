@@ -1,0 +1,324 @@
+import CxCore
+import CxSys
+import Foundation
+
+/// The types that come from Lua files in the user's `blocks` folder. None is
+/// run before it is asked for.
+enum BlockFiles {
+    static var folder: String { (CxConfig.path as NSString).deletingLastPathComponent + "/blocks" }
+
+    static var all: [BlockTypeInfo] {
+        ((try? FileManager.default.contentsOfDirectory(atPath: folder)) ?? []).sorted().compactMap { f in
+            let name = String(f.dropLast(4))
+            guard f.hasSuffix(".lua"), BlockContract.isName(name), name != Pane.contract.type else { return nil }
+            return .init(type: name, path: folder + "/" + f)
+        }
+    }
+
+    /// A type by its name, or the full path of a file.
+    static func path(_ type: String) throws -> String {
+        if type.hasPrefix("/") {
+            guard type.hasSuffix(".lua"), access(type, R_OK) == 0 else { throw BlockFailure("cannot read \(type)") }
+            return type
+        }
+        guard let t = all.first(where: { $0.type == type }), let p = t.path else {
+            throw BlockFailure("there is no type of block “\(type)”; there are \(([Pane.contract.type] + all.map(\.type)).joined(separator: ", "))")
+        }
+        return p
+    }
+}
+
+/// The process a file runs in: `cx block host`. Apart from the server, so that
+/// one that hangs or crashes takes nothing with it.
+private final class BlockProgram {
+    var onSay: ((BlockHost.Say) -> Void)?
+    /// Once, when it has ended by itself or as asked.
+    var onEnd: (() -> Void)?
+    let started = Date()
+    private let fd: Int32, pid: pid_t
+    private let writer: Writer
+    private var reader: DispatchSourceRead?
+    private var parser = Cx.Parser()
+    private var watch: ExitWatch?
+    private var isOver = false
+    /// Until each has ended and been collected.
+    nonisolated(unsafe) private static var all: [ObjectIdentifier: BlockProgram] = [:]
+
+    init(path: String, folder: String?, id: String) throws {
+        let env = ProcessInfo.processInfo.environment
+        var its = CxTools.basicEnvironment()
+        for k in ["CONTERM_STATE_HOME", "CX_INIT"] { its[k] = env[k] }
+        its["CX_SOCKET"] = CxSocket.path
+        its["CX_BLOCK"] = id
+        its["PATH"] = (its["PATH"] ?? "/usr/bin:/bin:/usr/sbin:/sbin") + ":" + CxTools.directory
+        let words = [CxTools.directory + "/cx", "block", "host", path, folder ?? its["HOME"] ?? "/"]
+        var fd: Int32 = -1
+        pid = withCStrings(words) { a in withCStrings(its.map { "\($0)=\($1)" }) { e in cx_spawn_piped(words[0], a, e, &fd, nil) } }
+        guard pid > 0 else { throw BlockFailure("cannot start \(words[0]): \(String(cString: strerror(errno)))") }
+        self.fd = fd
+        _ = fcntl(fd, F_SETFL, O_NONBLOCK)
+        writer = Writer(fd: fd)
+        let r = DispatchSource.makeReadSource(fileDescriptor: fd, queue: .main)
+        r.setEventHandler { [weak self] in self?.readable() }
+        r.setCancelHandler { sysClose(fd) }
+        reader = r
+        r.resume()
+        watch = ExitWatch(pid) { [weak self] in self?.ended() }
+        Self.all[ObjectIdentifier(self)] = self
+    }
+
+    func ask(_ a: BlockHost.Ask) { if let d = try? Cx.frame(json: a) { writer.write(d) } }
+
+    private func readable() {
+        var buf = [UInt8](repeating: 0, count: 65536)
+        let n = read(fd, &buf, buf.count)
+        if n < 0, errno == EAGAIN || errno == EINTR { return }
+        // Its end is told of by the watch; without this the source never rests.
+        guard n > 0 else { hangUp(); return }
+        parser.push(Data(buf[0..<n]))
+        do {
+            while let (_, d) = try parser.next() { onSay?(try JSONDecoder().decode(BlockHost.Say.self, from: d)) }
+        } catch {
+            log("a block's program said something unreadable")
+            sysKill(pid, SIGKILL)
+        }
+    }
+    private func hangUp() {
+        writer.cancel()
+        reader?.cancel()
+        reader = nil
+    }
+    private func ended() {
+        guard !isOver else { return }
+        // What it said last may still be unread.
+        while reader != nil {
+            var p = pollfd(fd: fd, events: Int16(POLLIN), revents: 0)
+            guard poll(&p, 1, 0) > 0 else { break }
+            readable()
+        }
+        over()
+        var s: Int32 = 0
+        waitpid(pid, &s, 0)
+        onEnd?()
+    }
+    private func over() {
+        isOver = true
+        hangUp()
+        watch?.cancel()
+        Self.all[ObjectIdentifier(self)] = nil
+    }
+
+    /// Asks it to end, and sees to it.
+    func close(asking: Bool) {
+        onSay = nil
+        onEnd = nil
+        guard !isOver else { return }
+        if asking {
+            var a = BlockHost.Ask()
+            a.close = true
+            ask(a)
+        } else {
+            // It ends when its connection does, and its commands with it.
+            shutdown(fd, Int32(SHUT_RDWR))
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in
+            if let self, !isOver { sysKill(pid, SIGKILL) }
+        }
+    }
+    /// At once, before this process becomes another that knows nothing of it.
+    func endNow() {
+        guard !isOver else { return }
+        shutdown(fd, Int32(SHUT_RDWR))
+        over()
+        var s: Int32 = 0
+        for _ in 0..<30 { if waitpid(pid, &s, WNOHANG) != 0 { return }; usleep(10_000) }
+        sysKill(pid, SIGKILL)
+        waitpid(pid, &s, 0)
+    }
+}
+
+/// A block whose type is a Lua file. Its state is on disk, so it is there again
+/// after its program, the server or the machine has gone down.
+final class FileBlock: Block {
+    struct Record: Codable {
+        var id: String, created: Date, path: String, args: JSON, folder: String?, state: JSON, contract: BlockContract
+    }
+    let id: String
+    let created: Date
+    private(set) var contract: BlockContract
+    private(set) var state: JSON
+    private(set) var problem: String?
+    private let path: String, args: JSON, folder: String?
+    private var program: BlockProgram?
+    private var isReady = false
+    private var opened: ((Result<FileBlock, BlockFailure>) -> Void)?
+    private var calls: [Int: BlockAnswer] = [:]
+    /// Those that came before it was ready for them.
+    private var queue: [BlockHost.Ask] = []
+    private var last = 0
+    private var isSaved = false
+
+    var onState: (() -> Void)?
+    var onEvent: ((String, JSON) -> Void)?
+    var onClosed: (() -> Void)?
+
+    /// Opens a new one, which is there once `opened` is told so.
+    init(path: String, args: JSON, folder: String?, opened: @escaping (Result<FileBlock, BlockFailure>) -> Void) {
+        id = UUID().uuidString
+        created = Date()
+        contract = BlockContract(type: "", about: "")
+        state = .object([:])
+        self.path = path; self.args = args; self.folder = folder; self.opened = opened
+        start()
+    }
+    init(_ r: Record) {
+        id = r.id; created = r.created; path = r.path; args = r.args; folder = r.folder; state = r.state; contract = r.contract
+        isSaved = true
+        start()
+    }
+
+    /// What a file promises, without a block of it.
+    static func inspect(path: String, _ done: @escaping (Result<BlockContract, BlockFailure>) -> Void) {
+        do {
+            let p = try BlockProgram(path: path, folder: nil, id: "")
+            var answer: ((Result<BlockContract, BlockFailure>) -> Void)? = done
+            func give(_ r: Result<BlockContract, BlockFailure>) { p.close(asking: false); answer?(r); answer = nil }
+            p.onSay = { give($0.contract.map { .success($0) } ?? .failure(.init($0.error ?? "it is no block"))) }
+            p.onEnd = { give(.failure(.init("its program ended"))) }
+            DispatchQueue.main.asyncAfter(deadline: .now() + patience) { give(.failure(.init("it did not say what it is"))) }
+        } catch { done(.failure(error as? BlockFailure ?? .init("\(error)"))) }
+    }
+    private static let patience = 10.0
+
+    private func start() {
+        isReady = false
+        do {
+            let p = try BlockProgram(path: path, folder: folder, id: id)
+            program = p
+            p.onSay = { [weak self] in self?.said($0) }
+            p.onEnd = { [weak self] in self?.ended() }
+            DispatchQueue.main.asyncAfter(deadline: .now() + Self.patience) { [weak self, weak p] in
+                if let self, let p, program === p, !isReady { broke("it did not get ready") }
+            }
+        } catch { broke("\(error)") }
+    }
+
+    private func said(_ s: BlockHost.Say) {
+        if let c = s.contract {
+            contract = c
+            do {
+                var a = BlockHost.Ask()
+                // A file that has changed may not know all of the old state.
+                let kept = JSON.object(state.fields.filter { k, v in c.state.first { $0.name == k }?.fit(v) != nil })
+                let args = try c.takes.check(args, of: "opening a \(c.type)")
+                a.open = .init(id: id, args: args, state: isSaved ? kept : nil)
+                if isSaved { state = kept }
+                program?.ask(a)
+            } catch { broke("\(error)") }
+        }
+        if let new = s.state { change(new) }
+        if s.opened == true {
+            isReady = true
+            problem = nil
+            isSaved = true
+            if let opened { self.opened = nil; opened(.success(self)) }
+            for a in queue { program?.ask(a) }
+            queue = []
+            onState?()
+        }
+        if let n = s.answer, let answer = calls.removeValue(forKey: n) {
+            answer(s.error.map { .failure(.init($0)) } ?? .success(s.result ?? .object([:])))
+        } else if s.answer == nil, let e = s.error { broke(e) }
+        if let e = s.event { onEvent?(e, s.data ?? .object([:])) }
+    }
+
+    private func change(_ new: JSON) {
+        var all = state.fields
+        for (k, v) in new.fields { all[k] = v == .null ? nil : v }
+        guard .object(all) != state else { return }
+        state = .object(all)
+        unsaved = true
+        onState?()
+    }
+
+    private func ended() {
+        let long = program.map { $0.started.timeIntervalSinceNow < -10 } ?? false
+        let wasReady = isReady
+        broke("its program ended")
+        // One that fails as soon as it starts would do so for ever. The next
+        // call tries again.
+        if wasReady, long { start() }
+    }
+
+    private func broke(_ why: String) {
+        program?.close(asking: false)
+        program = nil
+        isReady = false
+        queue = []
+        let left = calls
+        calls = [:]
+        for answer in left.values { answer(.failure(.init(why))) }
+        if let opened { self.opened = nil; return opened(.failure(.init(why))) }
+        problem = why
+        log("\(contract.type) \(id): \(why)")
+        onState?()
+    }
+
+    func call(_ method: String, _ args: JSON, for client: Client, _ answer: @escaping BlockAnswer) {
+        last += 1
+        var a = BlockHost.Ask()
+        a.call = last; a.method = method; a.args = args
+        if program == nil { start() }
+        guard program != nil else { return answer(.failure(.init(problem ?? "it can't be started"))) }
+        calls[last] = answer
+        if isReady { program?.ask(a) } else { queue.append(a) }
+    }
+
+    func close() {
+        program?.close(asking: isReady)
+        program = nil
+        for answer in calls.values { answer(.failure(.init("the block was closed"))) }
+        calls = [:]
+        onClosed?()
+    }
+
+    var isQuiet: Bool { calls.isEmpty && (isReady || problem != nil) }
+    /// Before the server goes: nothing it does from here on would be kept.
+    func leave() {
+        program?.onSay = nil
+        program?.onEnd = nil
+        program?.endNow()
+        program = nil
+        isReady = false
+    }
+
+    private var unsaved = true
+    func save(to server: Server) {
+        guard unsaved, isSaved else { return }
+        unsaved = false
+        server.savedBlocks.save(.init(id: id, created: created, path: path, args: args, folder: folder, state: state, contract: contract))
+    }
+}
+
+/// One file per block from a file, beside those of the panes.
+final class SavedBlocks {
+    private let dir = (CxSocket.path as NSString).deletingPathExtension + "-blocks"
+
+    func load() -> [FileBlock.Record] {
+        let fm = FileManager.default
+        return ((try? fm.contentsOfDirectory(atPath: dir)) ?? []).filter { $0.hasSuffix(".json") }.compactMap { name in
+            let r = fm.contents(atPath: dir + "/" + name).flatMap { try? JSONDecoder().decode(FileBlock.Record.self, from: $0) }
+            if r == nil { log("unreadable block \(name), left in place") }
+            return r
+        }
+    }
+    func save(_ r: FileBlock.Record) {
+        do {
+            try FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+            try JSONEncoder().encode(r).write(to: URL(fileURLWithPath: file(r.id)), options: .atomic)
+            chmod(file(r.id), 0o600)
+        } catch { log("cannot save \(r.id): \(error)") }
+    }
+    func remove(_ id: String) { try? FileManager.default.removeItem(atPath: file(id)) }
+    private func file(_ id: String) -> String { dir + "/" + id + ".json" }
+}

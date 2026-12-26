@@ -1,21 +1,22 @@
 import CxCore
 import Foundation
 
-/// Requests answered later: `wait` and `run`. Looked at a few times a second
+/// Calls answered later: `wait` and `run`. Looked at a few times a second
 /// while there are any, less often when looking is itself slow.
 final class Waiters {
     private struct Waiter {
         weak var client: Client?
-        let check: () -> Cx.Reply?
+        let check: () -> Result<JSON, BlockFailure>?
+        let answer: BlockAnswer
     }
     private var all: [Waiter] = []
     private var scheduled = false
     var isEmpty: Bool { all.allSatisfy { $0.client == nil } }
 
     /// `check` returns the answer once there is one.
-    func add(_ client: Client, _ check: @escaping () -> Cx.Reply?) {
-        if let r = check() { client.reply(r); return }
-        all.append(Waiter(client: client, check: check))
+    func add(_ client: Client, _ check: @escaping () -> Result<JSON, BlockFailure>?, _ answer: @escaping BlockAnswer) {
+        if let r = check() { answer(r); return }
+        all.append(Waiter(client: client, check: check, answer: answer))
         schedule(0.05)
     }
 
@@ -31,9 +32,9 @@ final class Waiters {
         scheduled = false
         let start = DispatchTime.now()
         all.removeAll { w in
-            guard let c = w.client else { return true }
+            guard w.client != nil else { return true }
             guard let r = w.check() else { return false }
-            c.reply(r)
+            w.answer(r)
             return true
         }
         guard !all.isEmpty else { return }

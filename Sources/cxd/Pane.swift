@@ -23,13 +23,17 @@ final class Pane {
     private var behind: Set<ObjectIdentifier> = []
     private var catchingUp = false
     /// The name it was given.
-    var label: String? { didSet { keep() } }
+    var label: String? { didSet { keep(); onState?() } }
     /// Signs what programs here say about resuming.
     private let token: String
     private var scanner = OSCScanner()
     private(set) var resume: ResumeReport? { didSet { keep() } }
     var onExit: ((Pane) -> Void)?
     var onOutput: (() -> Void)?
+    /// Something in its state is another, besides what `activity` tells.
+    var onState: (() -> Void)?
+    /// Another pane with that name.
+    var sharesName: ((String) -> String?)?
     private(set) var printedAt: Date?
     var line: String? { screen.lastLine(prompt: !running && (activity.atInput || !activity.reports)) }
     private(set) var exitStatus: Int32?
@@ -430,17 +434,27 @@ final class Pane {
         }
     }
 
+    /// False while terminals show it, whose size it has.
+    func resizeAlone(_ s: Cx.Size) -> Bool {
+        guard clients.isEmpty else { return false }
+        take(s)
+        return true
+    }
+    private func take(_ s: Cx.Size) {
+        guard s != size else { return }
+        size = s
+        screen.resize(s)
+        noteSize()
+        _ = cx_set_winsize(fd, s.cols, s.rows, s.xpix, s.ypix)
+        onState?()
+    }
+
     private func fit() {
         guard var s = clients.last.flatMap({ sizes[ObjectIdentifier($0)] }) else { return }
         for o in sizes.values where o != s {
             if o.cols < s.cols { s.cols = o.cols; s.xpix = o.xpix }
         }
-        if s != size {
-            size = s
-            screen.resize(s)
-            noteSize()
-            _ = cx_set_winsize(fd, s.cols, s.rows, s.xpix, s.ypix)
-        }
+        take(s)
         for c in clients {
             let id = ObjectIdentifier(c)
             guard let own = sizes[id] else { continue }

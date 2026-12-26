@@ -3,10 +3,15 @@ import CxSys
 import Foundation
 
 final class Server {
-    private(set) var panes: [String: Pane] = [:]
+    private(set) var blocks: [String: any Block] = [:]
+    /// Those that are terminals, for what only makes sense for one.
+    var panes: [String: Pane] { blocks.compactMapValues { $0 as? Pane } }
+    func pane(_ id: String?) -> Pane? { id.flatMap { blocks[$0] } as? Pane }
     let sessions = Sessions()
     let waiters = Waiters()
     let saved = SavedPanes()
+    let savedBlocks = SavedBlocks()
+    private(set) var journal = Journal()
     private var clients: [ObjectIdentifier: Client] = [:]
     let tailnet = Tailnet()
     let pairing = Pairing()
@@ -22,7 +27,7 @@ final class Server {
     private var ended: [(id: String, code: Int32)] = []
     func exitCode(of pane: String) -> Int32? { ended.last { $0.id == pane }?.code }
     /// A runaway script stops here and not at the machine's own limit.
-    private let maxPanes = ProcessInfo.processInfo.environment["CX_MAX_PANES"].flatMap(Int.init) ?? 512
+    private let maxBlocks = ProcessInfo.processInfo.environment["CX_MAX_PANES"].flatMap(Int.init) ?? 512
     private let program = CxTools.directory + "/cxd"
     private lazy var programWas = Self.stamp(program)
     private static func stamp(_ path: String) -> [Int] {
@@ -37,7 +42,7 @@ final class Server {
 
     func info() -> Cx.ServerInfo {
         .init(pid: getpid(), started: started, program: program, outdated: outdated, stays: stays, panes: panes.count,
-              sessions: sessions.list(live: panes).count, clients: clients.count, tailnet: tailnet.info)
+              sessions: sessions.list(live: blocks).count, clients: clients.count, tailnet: tailnet.info)
     }
     var clientList: [Cx.ClientInfo] { clients.values.map(\.info).sorted { $0.since < $1.since } }
 
@@ -58,7 +63,7 @@ final class Server {
     func open(id: String, size: Cx.Size, cwd: String?, env: [String: String]) throws -> Pane {
         // A pane that was running when the Mac went down comes back where it
         // was, with its history and its conversation.
-        guard panes.count < maxPanes else { throw CxSocket.Failure("\(panes.count) panes are open, which is the limit") }
+        try checkRoom()
         let before = saved.get(id)
         // Asked for from another machine: the user's basics are to be had here.
         let env = env["HOME"] == nil ? CxTools.basicEnvironment().merging(env) { $1 } : env
@@ -68,6 +73,7 @@ final class Server {
         if let line = before?.resume?.line ?? SavedPanes.resume(before?.agent) { p.typeWhenReady(line) }
         take(p)
         tell(Cx.Event(.opened, pane: id))
+        opened(p)
         log("open \(id) pid \(p.pid)")
         return p
     }
@@ -78,15 +84,16 @@ final class Server {
             var e = Cx.Event(.exited, pane: p.id, session: self.sessions.session(of: p.id))
             e.exitCode = p.exitStatus
             self.ended = self.ended.suffix(199) + [(p.id, p.exitStatus ?? -1)]
-            self.panes[p.id] = nil
+            self.blocks[p.id] = nil
             self.tell(e)
+            self.closed(p, status: p.exitStatus)
             if let s = p.changesToSave() { self.saved.save(s) }
             self.checkIdle()
             // At a restart every shell ends moments before the server does.
             // The wait keeps that from looking like the user finishing.
             DispatchQueue.main.asyncAfter(deadline: .now() + self.finishDelay) {
-                self.sessions.dropFinished(after: p.id, live: self.panes)
-                if self.panes[p.id] == nil { self.saved.remove(p.id) }
+                self.sessions.dropFinished(after: p.id, live: self.blocks)
+                if self.blocks[p.id] == nil { self.saved.remove(p.id) }
             }
         }
         p.activity.onChange = { [weak self, weak p] kind in
@@ -95,9 +102,100 @@ final class Server {
             if kind == .agent { e.agent = p.activity.agent }
             else { e.command = p.activity.command; e.exitCode = p.activity.exitCode }
             self.tell(e)
+            self.happened(p, kind.rawValue, kind == .agent ? p.activity.agent.map(Pane.json) ?? .object([:])
+                : .object(some: ["command": e.command.map { .text($0) }, "status": e.exitCode.map { .integer(Int($0)) }]))
+            self.stateChanged(p)
         }
         p.onOutput = { [weak self, weak p] in if let self, let p { self.printed(p) } }
-        panes[p.id] = p
+        p.onState = { [weak self, weak p] in if let self, let p { self.stateChanged(p) } }
+        p.sharesName = { [weak self, weak p] name in self?.panes.values.first { $0.label == name && $0 !== p }?.id }
+        blocks[p.id] = p
+    }
+
+    // MARK: Blocks
+
+    private func checkRoom() throws {
+        guard blocks.count < maxBlocks else { throw CxSocket.Failure("\(blocks.count) panes are open, which is the limit") }
+    }
+
+    /// Opens a block of any type and gives its ID.
+    func open(type: String, args: JSON, folder: String?, _ done: @escaping (Result<String, BlockFailure>) -> Void) {
+        do {
+            try checkRoom()
+            if type == Pane.contract.type {
+                let args = try Pane.contract.takes.check(args, of: "opening a \(type)")
+                var r = Cx.Request(op: .new)
+                r.cwd = folder; r.text = args["command"]?.text; r.label = args["name"]?.text
+                return done(.success(try start(r, in: UUID().uuidString, beside: nil).id))
+            }
+            let path = try BlockFiles.path(type)
+            var b: FileBlock?
+            b = FileBlock(path: path, args: args, folder: folder) { [weak self] r in
+                // Until now nothing else held it.
+                defer { b = nil }
+                guard let self else { return }
+                done(r.map { b in
+                    self.take(b)
+                    b.save(to: self)
+                    self.opened(b)
+                    log("open \(b.contract.type) \(b.id)")
+                    return b.id
+                })
+            }
+        } catch { done(.failure(error as? BlockFailure ?? .init("\(error)"))) }
+    }
+
+    private func take(_ b: FileBlock) {
+        b.onState = { [weak self, weak b] in
+            guard let self, let b else { return }
+            self.stateChanged(b)
+            // Several changes make one write.
+            guard self.saving.insert(b.id).inserted else { return }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self, weak b] in
+                guard let self, let b else { return }
+                self.saving.remove(b.id)
+                if self.blocks[b.id] === b { b.save(to: self) }
+            }
+        }
+        b.onEvent = { [weak self, weak b] in if let self, let b { self.happened(b, $0, $1) } }
+        b.onClosed = { [weak self, weak b] in
+            guard let self, let b, self.blocks[b.id] === b else { return }
+            self.blocks[b.id] = nil
+            self.savedBlocks.remove(b.id)
+            self.closed(b, status: nil)
+            self.checkIdle()
+        }
+        blocks[b.id] = b
+    }
+    private var saving: Set<String> = []
+
+    /// What was last told of each block's state.
+    private var told: [String: JSON] = [:]
+    private func opened(_ b: any Block) {
+        told[b.id] = b.state
+        happened(b, "opened", .object(["type": .text(b.contract.type)]))
+    }
+    private func closed(_ b: any Block, status: Int32?) {
+        told[b.id] = nil
+        happened(b, "closed", .object(some: ["status": status.map { .integer(Int($0)) }]))
+    }
+    /// Tells only what is new in it, if anything.
+    private func stateChanged(_ b: any Block) {
+        guard blocks[b.id] === b, let before = told[b.id]?.fields else { return }
+        let now = b.state.fields
+        var new = now.filter { before[$0.key] != $0.value }
+        for k in before.keys where now[k] == nil { new[k] = .null }
+        guard !new.isEmpty else { return }
+        told[b.id] = .object(now)
+        happened(b, "changed", .object(["state": .object(new)]))
+    }
+    private func happened(_ b: any Block, _ name: String, _ data: JSON) {
+        var e = Cx.Event(.block, session: sessions.session(of: b.id))
+        e.block = b.id; e.name = name; e.data = data
+        tell(e)
+    }
+    func info(_ b: any Block) -> BlockInfo {
+        .init(id: b.id, type: b.contract.type, created: b.created, session: sessions.session(of: b.id), state: b.state, problem: b.problem)
     }
 
     /// The shells of a server that crashed or was replaced.
@@ -105,7 +203,13 @@ final class Server {
         for h in Hold.all() {
             guard let p = Pane(h) else { log("a shell with pid \(h.pid) can't be taken over"); continue }
             take(p)
+            told[p.id] = p.state
             log("took over \(p.id) pid \(p.pid)")
+        }
+        for r in savedBlocks.load() {
+            let b = FileBlock(r)
+            take(b)
+            told[b.id] = b.state
         }
     }
 
@@ -117,29 +221,34 @@ final class Server {
     }
 
     /// Watching is not using: a watcher alone doesn't keep the server up.
-    private var inUse: Bool { !panes.isEmpty || streams > 0 || clients.values.contains { !$0.watching } }
+    private var inUse: Bool { !blocks.isEmpty || streams > 0 || clients.values.contains { !$0.watching } }
 
     /// Panes with output that hasn't been told yet.
     private var printing: Set<String> = []
     private func printed(_ p: Pane) {
-        guard !printing.contains(p.id), clients.values.contains(where: \.watchesOutput) else { return }
+        guard !printing.contains(p.id), clients.values.contains(where: { $0.watchesOutput || $0.watchesBlocks }) else { return }
         printing.insert(p.id)
         DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self, weak p] in
             guard let self, let p else { return }
             self.printing.remove(p.id)
-            guard self.panes[p.id] === p else { return }
+            guard self.blocks[p.id] === p else { return }
+            self.stateChanged(p)
             var e = Cx.Event(.output, pane: p.id, session: self.sessions.session(of: p.id))
             e.line = p.line
             e.title = p.title
             e.changed = p.printedAt?.timeIntervalSince1970
             guard let d = try? JSONEncoder().encode(e) else { return }
-            for c in self.clients.values where c.watchesOutput { c.sendEvent(d) }
+            for c in self.clients.values where c.watchesOutput && !c.watchesBlocks { c.sendEvent(d) }
         }
     }
 
     func tell(_ e: Cx.Event) {
+        var e = e
+        let kept = Journal.keeps(e.event), ofBlock = e.event == .block
+        if kept { e.number = journal.next() }
         guard let d = try? JSONEncoder().encode(e) else { return }
-        for c in clients.values where c.watching { c.sendEvent(d) }
+        if let n = e.number { journal.add(d, n, ofBlock: ofBlock) }
+        for c in clients.values where c.watching && c.watchesBlocks == ofBlock { c.sendEvent(d) }
     }
     /// The phone or tablet the user typed on last, nil for a computer.
     var typedOn: String?
@@ -161,8 +270,8 @@ final class Server {
     func start(_ r: Cx.Request, in session: String, beside: Pane?) throws -> Pane {
         // The nearest shell the app started knows the app's terminal
         // settings; without one the client's own suggestion has to do.
-        let recorded = sessions.get(session, live: panes)?.panes ?? []
-        let like = beside ?? recorded.lazy.compactMap { self.panes[$0] }.first
+        let recorded = sessions.get(session, live: blocks)?.panes ?? []
+        let like = beside ?? recorded.lazy.compactMap { self.pane($0) }.first
             ?? panes.values.filter { $0.baseEnv["GHOSTTY_RESOURCES_DIR"] != nil }.max { $0.created < $1.created }
         var env = like?.baseEnv ?? r.env ?? CxTools.basicEnvironment()
         for k in ["CONTERM_RESTORE_COMMAND", "CONTERM_RESTORE_SCROLLBACK"] { env[k] = nil }
@@ -244,10 +353,8 @@ final class Server {
         t.schedule(deadline: .now() + saveEvery, repeating: saveEvery, leeway: .seconds(5))
         t.setEventHandler { [weak self] in
             // One at a time, so a keystroke never waits for all of them.
-            for p in self?.panes.values ?? [:].values {
-                DispatchQueue.main.async { [weak self, weak p] in
-                    if let s = p?.changesToSave() { self?.saved.save(s) }
-                }
+            for b in (self?.blocks ?? [:]).values {
+                DispatchQueue.main.async { [weak self, weak b] in if let self { b?.save(to: self) } }
             }
             self?.makeWay()
         }
@@ -268,9 +375,9 @@ final class Server {
     /// is attached connects again.
     private func makeWay() {
         guard outdated, access(program, X_OK) == 0, access(Hold.program, X_OK) == 0, streams == 0, waiters.isEmpty,
-              !tailnet.node.signingIn, !pairing.isPairing, panes.values.allSatisfy(\.isQuiet) else { return }
-        for p in panes.values { if let s = p.changesToSave() { saved.save(s) } }
-        log("replaced by a newer version, with \(panes.count) shells")
+              !tailnet.node.signingIn, !pairing.isPairing, blocks.values.allSatisfy(\.isQuiet) else { return }
+        saveAll()
+        log("replaced by a newer version, with \(blocks.count) shells")
         _ = withCStrings([program]) { execv(program, $0) }
         log("cannot start \(program): \(String(cString: strerror(errno)))")
     }
@@ -278,7 +385,7 @@ final class Server {
     /// Ends the shells too, the way a restart of the machine does: the panes
     /// come back with the next server.
     func stop() -> Never {
-        for p in panes.values { if let s = p.changesToSave() { saved.save(s) } }
+        saveAll()
         // Or they would start the next one at once.
         for c in clients.values where c.isAttached { c.reply(.init(ok: false, error: "the server was stopped")) }
         for p in panes.values { p.hangUp() }
@@ -287,10 +394,18 @@ final class Server {
 
     /// Ends only the server. Its shells wait for the next one.
     func leave() -> Never {
-        for p in panes.values { if let s = p.changesToSave() { saved.save(s) } }
+        saveAll()
         log("told to stop; saved \(panes.count) panes")
         unlink(CxSocket.path)
         exit(0)
+    }
+
+    /// Before the server goes. The programs of blocks go with it.
+    private func saveAll() {
+        for b in blocks.values {
+            (b as? FileBlock)?.leave()
+            b.save(to: self)
+        }
     }
 
     private func accept(_ listener: Int32) {

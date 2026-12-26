@@ -12,6 +12,8 @@ final class Client {
     private var closing = false
     private(set) var watching = false
     private(set) var watchesOutput = false
+    /// Told of blocks of every type, and not of panes besides.
+    private(set) var watchesBlocks = false
     private(set) var isApp = false
     /// The phone or tablet it is.
     private(set) var device: String?
@@ -90,7 +92,7 @@ final class Client {
             guard let id = r.id, !id.isEmpty else { return reply(.init(ok: false, error: "attach needs a pane id")) }
             let size = r.size ?? Cx.Size(cols: 80, rows: 24)
             do {
-                let existing = server.panes[id]
+                let existing = server.pane(id)
                 if existing == nil, r.existingOnly == true { return reply(.init(ok: false, error: "no such pane: \(id)")) }
                 let p = try existing ?? server.open(id: id, size: size, cwd: r.cwd, env: r.env ?? CxTools.basicEnvironment())
                 ok.created = existing == nil
@@ -161,14 +163,6 @@ final class Client {
                 ok.server = self.server.info()
                 self.reply(ok)
             }
-        case .label:
-            guard let p = r.id.flatMap({ server.panes[$0] }) else { return reply(.init(ok: false, error: "no such pane: \(r.id ?? "")")) }
-            let name = r.label?.trimmingCharacters(in: .whitespacesAndNewlines)
-            if let name, let other = server.panes.values.first(where: { $0.label == name && $0 !== p }) {
-                return reply(.init(ok: false, error: "\(other.id) has that name"))
-            }
-            p.label = name?.isEmpty == false ? name : nil
-            p.changed = true
         case .browse:
             var e = Cx.Event(.browse, pane: r.id)
             e.text = r.text
@@ -215,34 +209,47 @@ final class Client {
             s.send(Cx.Reply(ok: true))
             Thread.detachNewThread { s.join(c); done() }
             return
-        case .sessions: ok.sessions = server.sessions.list(live: server.panes)
+        case .sessions: ok.sessions = server.sessions.list(live: server.blocks)
         case .session:
-            guard let s = r.id.flatMap({ server.sessions.get($0, live: server.panes) }) else {
+            guard let s = r.id.flatMap({ server.sessions.get($0, live: server.blocks) }) else {
                 return reply(.init(ok: false, error: "no such session: \(r.id ?? "")"))
             }
             ok.sessions = [s]
+        case .block:
+            guard let q = r.block else { return reply(.init(ok: false, error: "block needs a request")) }
+            return handle(q)
         case .put:
             guard let s = r.session else { return reply(.init(ok: false, error: "put needs a session")) }
             do { try server.sessions.put(s) } catch { return reply(.init(ok: false, error: "\(error)")) }
         case .end:
             guard let id = r.id else { return reply(.init(ok: false, error: "end needs a session id")) }
-            let s = server.sessions.get(id, live: server.panes)
+            let s = server.sessions.get(id, live: server.blocks)
             if r.onlyIfDead == true, (s?.live ?? 0) > 0 { break }
             for p in Set((s?.panes ?? []) + (r.panes ?? [])) {
-                if let live = server.panes[p] { live.kill() } else { server.saved.remove(p) }
+                if let live = server.blocks[p] { live.close() } else { server.saved.remove(p) }
             }
             server.sessions.remove(id)
         case .watch:
             watching = true
             watchesOutput = r.on == true
+            watchesBlocks = r.blocks == true
             isApp = r.label == "app"
             server.checkIdle()
+            ok.journal = server.journal.name
+            ok.number = server.journal.last
+            if let after = r.after {
+                let old = server.journal.since(after, in: r.journal, ofBlocks: watchesBlocks)
+                ok.missed = old == nil
+                reply(ok)
+                for d in old ?? [] { send(.event, d) }
+                return
+            }
         case .new, .tab, .split:
             do {
                 var beside: Pane?
                 var session = UUID().uuidString
                 if r.op == .split {
-                    guard let p = r.id.flatMap({ server.panes[$0] }) else {
+                    guard let p = server.pane(r.id) else {
                         return reply(.init(ok: false, error: "no such pane: \(r.id ?? "")"))
                     }
                     beside = p
@@ -285,7 +292,7 @@ final class Client {
             ok.session = id
             server.tell(.init(r.op == .show ? .show : .focus, pane: r.op == .focus ? r.id : nil, session: id))
         case .act:
-            if let id = r.id, server.panes[id] == nil { return reply(.init(ok: false, error: "no such pane: \(id)")) }
+            if let id = r.id, server.blocks[id] == nil { return reply(.init(ok: false, error: "no such pane: \(id)")) }
             var e = Cx.Event(.act, pane: r.id)
             e.command = r.text
             ok.text = server.hasApp ? "app" : nil
@@ -305,86 +312,103 @@ final class Client {
             var e = Cx.Event(.renamed, session: id)
             e.label = label
             server.tell(e)
-        case .wait:
-            guard let id = r.id, let p = server.panes[id] else {
-                // It may have been quicker than the question.
-                if r.until == .exit, let code = r.id.flatMap(server.exitCode) { ok.exitCode = code; break }
-                return reply(.init(ok: false, error: "no such pane: \(r.id ?? "")"))
-            }
-            return wait(for: p, r)
-        case .kill, .send, .read, .report, .run:
-            guard let p = r.id.flatMap({ server.panes[$0] }) else {
-                return reply(.init(ok: false, error: "no such pane: \(r.id ?? "")"))
-            }
-            switch r.op {
-            case .kill: p.kill()
-            case .send:
-                if device != nil { server.typedOn = device }
-                p.input(Data((r.text ?? "").utf8))
-            case .report:
-                // It becomes part of an escape sequence; nothing in it may end one.
-                let tool = (r.agent?.tool ?? "generic").filter { $0.isLetter || $0.isNumber || $0 == "-" }
-                p.inject("\u{1b}]9;conterm-agent:\(tool):\(r.agent.map { Self.word($0.phase) } ?? "end"):\u{07}")
-            case .run: return run(p, r.text ?? "")
-            default: ok.text = r.lines.map(p.screen.visibleText) ?? p.screen.plainText
-            }
+        case .kill:
+            guard let p = server.pane(r.id) else { return reply(.init(ok: false, error: "no such pane: \(r.id ?? "")")) }
+            p.close()
+        case .send, .read, .report, .run, .wait, .label: return call(r)
         }
         reply(ok)
     }
 
-    private static func word(_ p: Cx.Agent.Phase) -> String {
-        switch p { case .ready: "idle"; case .working: "prompt"; case .attention: "attention" }
+    /// The requests of before there were blocks, as calls of a terminal.
+    private func call(_ r: Cx.Request) {
+        guard let p = server.pane(r.id) else {
+            // It may have been quicker than the question.
+            if r.op == .wait, r.until == .exit, let code = r.id.flatMap(server.exitCode) {
+                var ok = Cx.Reply(ok: true)
+                ok.exitCode = code
+                return reply(ok)
+            }
+            return reply(.init(ok: false, error: "no such pane: \(r.id ?? "")"))
+        }
+        let text = r.text.map { JSON.text($0) }
+        let (method, args): (String, [String: JSON?]) = switch r.op {
+        case .send: ("send", ["text": text ?? .text("")])
+        case .run: ("run", ["command": text ?? .text("")])
+        case .wait: ("wait", ["until": .text((r.until ?? .idle).rawValue), "text": text])
+        case .label: ("rename", ["name": r.label.map { .text($0) }])
+        case .report: ("report", ["phase": .text(r.agent?.phase.rawValue ?? "end"), "tool": r.agent.map { .text($0.tool) }])
+        default: ("read", ["lines": r.lines.map { .integer($0) }])
+        }
+        call(p, method, .object(some: args)) { [weak self] in
+            switch $0 {
+            case .failure(let e): self?.reply(.init(ok: false, error: e.description))
+            case .success(let v):
+                var ok = Cx.Reply(ok: true)
+                ok.text = v["text"]?.text ?? v["agent"]?.text
+                ok.exitCode = v["status"]?.integer.flatMap(Int32.init(exactly:))
+                self?.reply(ok)
+            }
+        }
     }
 
-    private func wait(for p: Pane, _ r: Cx.Request) {
-        let id = p.id, until = r.until ?? .idle, text = r.text ?? ""
-        var seen = -1
-        server.waiters.add(self) { [weak p, unowned server] in
-            var ok = Cx.Reply(ok: true)
-            guard let p, server.panes[id] === p else {
-                if until == .exit { ok.exitCode = server.exitCode(of: id); return ok }
-                return .init(ok: false, error: "the pane ended")
-            }
-            switch until {
-            case .exit: return nil
-            case .idle:
-                guard p.pendingCommand == nil, !p.running else { return nil }
-                ok.exitCode = p.activity.exitCode
-            case .agent:
-                // One that has yet to report is still starting.
-                guard p.pendingCommand == nil, !p.activity.agentWorking,
-                      p.activity.agent != nil || !p.running else { return nil }
-                ok.text = p.activity.agent?.phase.rawValue
-            case .text:
-                guard p.outputs != seen else { return nil }
-                seen = p.outputs
-                guard p.screen.plainText.contains(text) else { return nil }
-            }
-            return ok
-        }
+    /// The one way to a block's methods.
+    private func call(_ b: any Block, _ method: String, _ args: JSON, _ answer: @escaping BlockAnswer) {
+        do {
+            let m = try b.contract.method(method)
+            let args = try m.takes.check(args, of: method)
+            if m.effect == .act, device != nil { server.typedOn = device }
+            b.call(method, args, for: self, answer)
+        } catch { answer(.failure(error as? BlockFailure ?? .init("\(error)"))) }
     }
 
-    /// Types a command and answers when it is done, with its output.
-    private func run(_ p: Pane, _ command: String) {
-        // A shell runs programs of its own while it starts; the command waits
-        // for the first prompt.
-        guard p.pendingCommand == nil, !p.running || p.isStarting else {
-            return reply(.init(ok: false, error: "the pane is busy\(p.activity.command.map { ": \($0)" } ?? "")"))
+    /// Answers a call once `check` has something to say.
+    func later(_ check: @escaping () -> Result<JSON, BlockFailure>?, _ answer: @escaping BlockAnswer) {
+        server.waiters.add(self, check, answer)
+    }
+
+    private func handle(_ q: BlockRequest) {
+        func finish<T>(_ r: Result<T, BlockFailure>, _ fill: (inout Cx.Reply, T) -> Void) {
+            switch r {
+            case .success(let v):
+                var ok = Cx.Reply(ok: true)
+                fill(&ok, v)
+                reply(ok)
+            case .failure(let e): reply(.init(ok: false, error: e.description))
+            }
         }
-        let id = p.id, before = p.activity.finished
-        p.captureNext()
-        p.typeWhenReady(command)
-        server.waiters.add(self) { [weak p, unowned server] in
-            guard let p, server.panes[id] === p else { return .init(ok: false, error: "the shell ended") }
-            guard p.pendingCommand == nil else { return nil }
-            var ok = Cx.Reply(ok: true)
-            if p.activity.reports {
-                guard p.activity.finished > before else { return nil }
-                ok.exitCode = p.activity.exitCode
-                ok.text = p.output
-            } else if p.running { return nil }
-            return ok
+        func block() throws -> any Block {
+            guard let b = q.id.flatMap({ server.blocks[$0] }) else { throw BlockFailure("no such block: \(q.id ?? "")") }
+            return b
         }
+        do {
+            switch q.verb {
+            case .types: finish(.success([BlockTypeInfo(type: Pane.contract.type)] + BlockFiles.all)) { $0.types = $1 }
+            case .list: finish(.success(server.blocks.values.map(server.info).sorted { $0.created < $1.created })) { $0.blocks = $1 }
+            case .inspect where q.id != nil:
+                let b = try block()
+                finish(.success(b)) { $0.contract = $1.contract; $0.blocks = [server.info($1)] }
+            case .inspect where q.type == Pane.contract.type: finish(.success(Pane.contract)) { $0.contract = $1 }
+            case .inspect:
+                FileBlock.inspect(path: try BlockFiles.path(q.type ?? "")) { [weak self] r in
+                    guard self != nil else { return }
+                    finish(r) { $0.contract = $1 }
+                }
+            case .open:
+                server.open(type: q.type ?? "", args: q.args ?? .null, folder: q.folder) { [weak self] r in
+                    guard self != nil else { return }
+                    finish(r) { $0.block = $1 }
+                }
+            case .call:
+                call(try block(), q.method ?? "", q.args ?? .null) { [weak self] r in
+                    guard self != nil else { return }
+                    finish(r) { $0.result = $1 }
+                }
+            case .close:
+                try block().close()
+                reply(.init(ok: true))
+            }
+        } catch { reply(.init(ok: false, error: "\(error)")) }
     }
 
     func closeAfterFlush() {

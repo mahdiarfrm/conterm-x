@@ -21,7 +21,7 @@ final class Sessions {
     }
 
     /// Without layouts, which carry scrollback and can be large.
-    func list(live: [String: Pane]) -> [Cx.SessionInfo] {
+    func list(live: [String: any Block]) -> [Cx.SessionInfo] {
         records.values.map { r in
             var s = r
             s.layout = nil
@@ -29,16 +29,16 @@ final class Sessions {
         }.sorted { $0.updated > $1.updated }
     }
 
-    func get(_ id: String, live: [String: Pane]) -> Cx.SessionInfo? {
+    func get(_ id: String, live: [String: any Block]) -> Cx.SessionInfo? {
         records[id].map { Self.counted($0, live) }
     }
 
-    private static func counted(_ s: Cx.SessionInfo, _ live: [String: Pane]) -> Cx.SessionInfo {
+    private static func counted(_ s: Cx.SessionInfo, _ live: [String: any Block]) -> Cx.SessionInfo {
         var s = s
         let mine = s.panes.compactMap { live[$0] }
         s.live = mine.count
-        s.attached = mine.filter { $0.client != nil }.count
-        let agents = mine.compactMap(\.activity.agent)
+        s.attached = mine.filter { $0.isShown }.count
+        let agents = mine.compactMap(\.agent)
         s.agent = agents.first { $0.phase == .attention } ?? agents.first { $0.phase == .working } ?? agents.first
         return s
     }
@@ -139,7 +139,7 @@ final class Sessions {
 
     /// A session nobody has open ends when its last shell does. One that is
     /// open belongs to the app, which decides for itself.
-    func dropFinished(after pane: String, live: [String: Pane]) {
+    func dropFinished(after pane: String, live: [String: any Block]) {
         // A pane that ended before the app ever showed it leaves no trace.
         for var s in records.values where s.added?.contains(where: { $0.pane == pane }) == true {
             s.added?.removeAll { $0.pane == pane }
