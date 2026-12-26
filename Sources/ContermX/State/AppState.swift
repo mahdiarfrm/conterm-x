@@ -41,6 +41,7 @@ final class AppState: ObservableObject {
 
     /// Notification-center glass panel (bell button next to search).
     @Published var notificationsOpen: Bool = false
+    @Published var otherSessionsOpen = false
     /// The layout button is showing all three.
     @Published var layoutsOpen = false
     let tabOverview = TabOverviewModel()

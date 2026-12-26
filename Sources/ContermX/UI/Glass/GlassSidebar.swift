@@ -69,6 +69,7 @@ struct GlassSidebar: View {
                     VStack(spacing: Theme.ui(2)) {
                         ForEach(state.tabs.filter { tabGroups.group(id: $0.groupID) == nil }) { row($0) }
                         ForEach(tabGroups.groups) { group($0) }
+                        OtherSessionsSection()
                     }
                     .padding(.vertical, Theme.ui(4))
                 }

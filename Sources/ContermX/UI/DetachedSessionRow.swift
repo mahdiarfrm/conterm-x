@@ -93,11 +93,8 @@ extension CommandPalette {
 
     /// Asked only when something is still running in it.
     private func confirmEnd(_ s: Cx.SessionInfo) {
-        let end = { DetachedSessions.end(s) }
-        guard (s.live ?? 0) > 0 else { end(); detached.refresh(); clampFocus(); return }
+        guard (s.live ?? 0) > 0 else { DetachedSessions.end(s); detached.refresh(); clampFocus(); return }
         state.togglePalette()
-        DropAlert(topic: "Sessions", title: "End “\(s.name)”?",
-                  message: "\(DetachedSessions.summary(s)). Anything running in it stops.",
-                  tone: .bad, buttons: ["End Session", "Cancel"]).ask { if $0 == 0 { end() } }
+        DetachedSessions.confirmEnd(s)
     }
 }

@@ -485,10 +485,16 @@ struct LayoutSwitcher: View {
 struct BarActions: View {
     @EnvironmentObject var state: AppState
     @EnvironmentObject var notifications: NotificationStore
+    @EnvironmentObject var prefs: Preferences
     @ObservedObject private var agents = AgentCenter.shared
+    @ObservedObject private var detached = DetachedSessions.shared
 
     var body: some View {
         HStack(spacing: 0) {
+            // The vertical layout lists them under its tabs.
+            if prefs.tabOrientation != .vertical, !detached.running.isEmpty {
+                OtherSessionsButton(sessions: detached.running).transition(.scale(scale: 0.6).combined(with: .opacity))
+            }
             if agents.runningCount > 0 {
                 GlassButton(symbol: "sparkles", help: "Agents", count: agents.runningCount) {
                     if state.agentCenterOpen { state.toggleAgentCenter(); return }

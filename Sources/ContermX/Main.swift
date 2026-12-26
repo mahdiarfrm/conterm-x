@@ -179,12 +179,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         runLaunchScaleIn()
 
         if !Self.inBackground { NSApp.activate(ignoringOtherApps: true) }
+        DetachedSessions.shared.refreshSoon()
 
         // CONTERM_OPEN_ON_LAUNCH opens one surface shortly after launch and
         // leaves it open, so its cost at rest can be measured — and the
         // surface captured — from outside without driving the UI. A value
         // is a surface name, optionally `name:argument`:
-        //   settings[:page]  about  briefing  agents  activity
+        //   settings[:page]  about  briefing  agents  activity  other-sessions
         //   history  review  sessions  palette[:<mode>]  search  notifications
         //   rename-tab  rename-session  edit-group  alert  dismiss
         //   welcome, and on it a choice: welcome:light  match  ghostty  solid  15
@@ -282,6 +283,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         case "sessions":
             state.paletteOpen = true
             state.paletteMode = .sessions
+        case "other-sessions": state.otherSessionsOpen = true
         case "rename-session": state.beginRenameSession()
         case "rename-tab": state.selectedTab.map(state.beginRename)
         case "edit-group": state.beginRenameGroup(tabGroups.create().id)
@@ -295,6 +297,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
             state.paletteOpen = false
             state.searchOpen = false
             state.notificationsOpen = false
+            state.otherSessionsOpen = false
             state.agentCenterOpen = false
             state.agentTools = nil
             state.worktreeReview = nil
@@ -440,6 +443,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
             restore: restore
         )
         windows.append(wc)
+        DetachedSessions.shared.refreshSoon()
         watchRemoteHosts()
         // Per-window close confirmation routes through windowShouldClose
         // (red button, ⌘⇧W, and the performClose that drains the last pane).
@@ -477,6 +481,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
                     }
                 }
                 self.windows.removeAll { $0.window === closing }
+                DetachedSessions.shared.refreshSoon()
                 self.watchRemoteHosts()
                 // Settings or About left open would keep an app without
                 // terminals running.
@@ -1272,6 +1277,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
 
     /// `host`: the machine it happened on, when not this one.
     func handle(_ e: Cx.Event, from host: String? = nil) {
+        switch e.event {
+        case .opened, .exited, .renamed, .agent, .placed: DetachedSessions.shared.refreshSoon()
+        default: break
+        }
         let wc = windows.first { $0.state.sessionID.uuidString == e.session && $0.state.host == host }
         switch e.event {
         case .placed:

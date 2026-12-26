@@ -1,9 +1,10 @@
 import AppKit
 import CxCore
+import SwiftUI
 
 /// The sessions the server holds that no window of this app shows: windows
 /// closed with their shells left running, and shells whose session was lost.
-/// Read when the palette lists them, not watched.
+/// Read when the palette lists them, and after anything that changes them.
 @MainActor
 final class DetachedSessions: ObservableObject {
     static let shared = DetachedSessions()
@@ -19,10 +20,29 @@ final class DetachedSessions: ObservableObject {
     private var released: [String: Date] = [:]
     func noteReleased(_ id: String) { released[id] = Date() }
 
-    func refresh() {
+    /// The ones with something running, which the window offers.
+    var running: [Cx.SessionInfo] { rows.filter { ($0.live ?? 0) > 0 } }
+
+    /// Reads this Mac's own once whatever is going on has settled. One look
+    /// answers for all that asked before it.
+    func refreshSoon() {
+        guard !waiting else { return }
+        waiting = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { [self] in
+            waiting = false
+            read()
+        }
+    }
+    private var waiting = false
+
+    private func read() {
         sessions = CxServer.sessions() ?? []
         panes = CxServer.panes() ?? []
         update()
+    }
+
+    func refresh() {
+        read()
         // These answer later, and `update` runs again then.
         RemoteHosts.shared.refresh()
     }
@@ -36,13 +56,15 @@ final class DetachedSessions: ObservableObject {
             .union(QuickTerminal.shared.shells.map(\.uuidString))
         let hosts = RemoteHosts.shared.hosts.sorted { $0.key < $1.key }
         // What an unreachable machine last had can't be opened now.
-        rows = Self.merged(Self.rows(sessions: sessions, panes: panes, shownSessions: shown, shownPanes: shownPanes),
+        var rows = Self.merged(Self.rows(sessions: sessions, panes: panes, shownSessions: shown, shownPanes: shownPanes),
                            hosts.filter { $0.value.error == nil }.map { host, h in
             (host, Self.rows(sessions: h.sessions, panes: h.panes, shownSessions: shown, shownPanes: shownPanes))
         })
         unreachable = hosts.compactMap { host, h in h.error.map { (host, $0) } }
         released = released.filter { $0.value.timeIntervalSinceNow > -5 }
         for i in rows.indices where released[rows[i].id] != nil { rows[i].attached = 0 }
+        // Asked for after every event, and most change nothing.
+        if rows != self.rows { withAnimation(Theme.Spring.snappy) { self.rows = rows } }
     }
 
     static func rows(sessions: [Cx.SessionInfo], panes: [Cx.PaneInfo],
@@ -83,6 +105,13 @@ final class DetachedSessions: ObservableObject {
         if let host = s.host { RemoteHosts.shared.end(s.id, panes: s.panes, on: host) }
         else { CxServer.end(s.id, panes: s.panes) }
         SessionStore.forgetSent(s.id)
+        shared.refreshSoon()
+    }
+
+    static func confirmEnd(_ s: Cx.SessionInfo) {
+        DropAlert(topic: "Sessions", title: "End “\(s.name)”?",
+                  message: "\(summary(s)). Anything running in it stops.",
+                  tone: .bad, buttons: ["End Session", "Cancel"]).ask { if $0 == 0 { end(s) } }
     }
 
     static func matches(_ s: Cx.SessionInfo, _ query: String) -> Bool {
