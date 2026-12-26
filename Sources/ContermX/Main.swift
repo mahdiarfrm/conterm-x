@@ -179,6 +179,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         runLaunchScaleIn()
 
         if !Self.inBackground { NSApp.activate(ignoringOtherApps: true) }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2) { Sounds.shared.isReady = true }
         DetachedSessions.shared.refreshSoon()
 
         // CONTERM_OPEN_ON_LAUNCH opens one surface shortly after launch and
@@ -443,6 +444,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
             restore: restore
         )
         windows.append(wc)
+        Sounds.play(.open)
         DetachedSessions.shared.refreshSoon()
         watchRemoteHosts()
         // Per-window close confirmation routes through windowShouldClose
@@ -481,6 +483,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
                     }
                 }
                 self.windows.removeAll { $0.window === closing }
+                Sounds.play(.close)
                 DetachedSessions.shared.refreshSoon()
                 self.watchRemoteHosts()
                 // Settings or About left open would keep an app without
@@ -674,6 +677,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
     @objc func clearScreen(_ sender: Any?) {
         _ = state.selectedTab?.paneTree.activePane?.controller?
             .performBindingAction("clear_screen")
+        Sounds.play(.confirm)
     }
     @objc func showAllTabs(_ sender: Any?) {
         state.tabOverview.isOpen ? state.tabOverview.dismiss(state) : state.tabOverview.open(state)
@@ -700,6 +704,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
     private func jumpToPrompt(_ delta: Int) {
         _ = state.selectedTab?.paneTree.activePane?.controller?
             .performBindingAction("jump_to_prompt:\(delta)")
+        Sounds.play(.move)
     }
     @objc func selectNextTab(_ sender: Any?)     { stepTab(1) }
     @objc func selectPreviousTab(_ sender: Any?) { stepTab(-1) }
@@ -717,8 +722,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
     @objc func actualSizeText(_ sender: Any?) { fontBinding("reset_font_size") }
     private func fontBinding(_ action: String) {
         _ = state.selectedTab?.paneTree.activePane?.controller?.performBindingAction(action)
+        Sounds.play(.move)
     }
-    @objc func reloadConfiguration(_ sender: Any?) { reloadConfigAndReapplyBlur() }
+    @objc func reloadConfiguration(_ sender: Any?) { reloadConfigAndReapplyBlur(); Sounds.play(.confirm) }
     @objc func selectTabFromMenu(_ sender: NSMenuItem) {
         guard let id = sender.representedObject as? UUID else { return }
         state.select(id)
@@ -1352,7 +1358,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
             RemoteHosts.shared.hosts[h]?.sessions.first { $0.id == session }.map { "\($0.name) on \(CxRemote.display(h))" } ?? "a session on \(h)"
         } ?? CxServer.session(session)?.name ?? "a detached session"
         if agent.phase == .attention {
-            notifications.post(tool: tool, title: "\(tool.displayName) needs you", message: "Waiting in \(name)")
+            notifications.post(tool: tool, title: "\(tool.displayName) needs you", message: "Waiting in \(name)", sound: .attention)
         } else if agent.phase == .ready, before == .working {
             notifications.post(tool: tool, title: "\(tool.displayName) finished", message: "In \(name)")
         }

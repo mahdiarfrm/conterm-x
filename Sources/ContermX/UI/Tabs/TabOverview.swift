@@ -30,6 +30,7 @@ import SwiftUI
         focus = id
         photograph(state, first: id)
         stage = .zoomed
+        Sounds.play(.zoom)
         NSApp.keyWindow?.makeFirstResponder(nil)
     }
 
@@ -50,6 +51,7 @@ import SwiftUI
         front = id
         focus = id
         if state.selectedID != id { state.select(id) }
+        Sounds.play(.zoom)
         withAnimation(still ? .easeOut(duration: 0.15) : .spring(response: 0.36, dampingFraction: 0.92)) { stage = .zoomed }
         DispatchQueue.main.asyncAfter(deadline: .now() + (still ? 0.16 : 0.38)) {
             guard self.run == mine else { return }
@@ -91,6 +93,7 @@ import SwiftUI
     private func move(_ way: Move) {
         guard let focus, let next = Self.next(from: focus, way, in: rows) else { return }
         withAnimation(.easeOut(duration: 0.12)) { self.focus = next }
+        Sounds.play(.move)
     }
 
     /// Left and right run on into the next row; up and down keep the column.

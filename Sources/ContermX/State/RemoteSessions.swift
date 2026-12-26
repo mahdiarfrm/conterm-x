@@ -25,7 +25,7 @@ extension AppDelegate {
     func watchRemoteHosts() { RemoteHosts.shared.watch(Set(windows.compactMap(\.state.host))) }
 
     func openNewSession(on host: String) {
-        guard CxServer.toolPath != nil, CxRemote.isValid(host) else { return NSSound.beep() }
+        guard CxServer.toolPath != nil, CxRemote.isValid(host) else { return Sounds.play(.error) }
         RemoteHosts.shared.remember(host)
         openNewWindow(restore: SessionStore.window(newOn: host))
         CxServer.layoutChanged()
@@ -67,7 +67,7 @@ extension AppDelegate {
     /// Shows a session on `host`, or the shell `pane` when no session has it,
     /// once that machine has said what is in it.
     func openRemoteSession(_ id: String?, pane: String? = nil, on host: String, activate: Bool = false) {
-        guard CxRemote.isValid(host) else { return NSSound.beep() }
+        guard CxRemote.isValid(host) else { return Sounds.play(.error) }
         let show = { [weak self] () -> Bool in
             guard let self, let wc = windows.first(where: { wc in
                 wc.state.host == host && (wc.state.sessionID.uuidString == id

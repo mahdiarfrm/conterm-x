@@ -59,7 +59,9 @@ final class Pane: ObservableObject, Identifiable {
     @Published var cwdIsRemote = false
 
     /// How it stands with the machine its shell is on, if that is another.
-    @Published var link: Cx.Link?
+    @Published var link: Cx.Link? {
+        didSet { if link == .lost, oldValue != .lost { Sounds.play(.disconnect) } else if link == .connected, oldValue == .connecting || oldValue == .lost { Sounds.play(.connect) } }
+    }
 
     /// Live scp state for a file dropped on this (SSH) pane, rendered
     /// as a pane badge. Set by AppState.uploadDroppedFiles; cleared
@@ -69,7 +71,12 @@ final class Pane: ObservableObject, Identifiable {
         var label: String
         var phase: Phase
     }
-    @Published var upload: Upload?
+    @Published var upload: Upload? {
+        didSet {
+            guard let phase = upload?.phase, phase != oldValue?.phase else { return }
+            Sounds.play(phase == .uploading ? .confirm : phase == .done ? .done : .error)
+        }
+    }
 
     /// Initial working directory to pass to libghostty when this
     /// pane's surface is created. Set when the pane is born from a
@@ -185,7 +192,12 @@ final class Pane: ObservableObject, Identifiable {
     @Published var pillPinned = false
 
     /// The last copy from or paste into this pane, shown for a moment.
-    @Published var clip: Clip?
+    @Published var clip: Clip? {
+        didSet {
+            guard let clip else { return }
+            Sounds.play(clip.failed ? .error : clip.symbol != nil ? .toggle : clip.pasted ? .paste : .copy)
+        }
+    }
 
     struct Clip: Equatable {
         let pasted: Bool
@@ -545,6 +557,7 @@ final class PaneTree: ObservableObject {
         guard a != b, let x = root.findLeaf(of: a), let y = root.findLeaf(of: b) else { return false }
         zoomed = nil
         (x.kind, y.kind) = (y.kind, x.kind)
+        Sounds.play(.zoom)
         revision += 1
         return true
     }
@@ -706,6 +719,7 @@ final class PaneTree: ObservableObject {
     private static var lastCloseAt: CFTimeInterval = 0
 
     func focus(_ pane: Pane) {
+        if activePaneID != pane.id { Sounds.play(.paneSwitch) }
         activePaneID = pane.id
     }
 }

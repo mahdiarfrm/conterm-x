@@ -13,14 +13,20 @@ final class AppState: ObservableObject {
         didSet { syncSurfaceOcclusion() }
     }
     @Published var paletteOpen: Bool = false {
-        didSet { if !paletteOpen { pickingSessionHost = false } }
+        didSet {
+            if !paletteOpen { pickingSessionHost = false }
+            hear(oldValue, paletteOpen)
+        }
     }
     @Published var launchOverlayVisible: Bool = false
 
     /// Index of the focused row in the palette (0-based). Updated by the
     /// event monitor on up/down; consumed by CommandPalette for rendering
     /// and by Enter to invoke the focused command.
-    @Published var paletteFocusedIndex: Int = 0
+    @Published var paletteFocusedIndex: Int = 0 {
+        // Under the pointer it would sound with every row passed over.
+        didSet { if paletteOpen, !paletteHoverArmed, paletteFocusedIndex != oldValue { Sounds.play(.move) } }
+    }
 
     /// While `false`, palette rows ignore `onHover` events so the
     /// (often hidden) cursor sitting on top of a row can't snap focus
@@ -29,7 +35,7 @@ final class AppState: ObservableObject {
     @Published var paletteHoverArmed: Bool = true
     /// Bumped each time the event monitor fires Enter while the palette
     /// is open. CommandPalette watches it and runs the focused command.
-    @Published var paletteRunTick: Int = 0
+    @Published var paletteRunTick: Int = 0 { didSet { Sounds.play(.confirm) } }
     /// Bumped each time the event monitor fires Esc while the palette
     /// is open — lets the palette unwind one mode level at a time
     /// (edit → list → command-root → closed).
@@ -40,8 +46,8 @@ final class AppState: ObservableObject {
     @Published var paletteDeleteTick: Int = 0
 
     /// Notification-center glass panel (bell button next to search).
-    @Published var notificationsOpen: Bool = false
-    @Published var otherSessionsOpen = false
+    @Published var notificationsOpen: Bool = false { didSet { hear(oldValue, notificationsOpen) } }
+    @Published var otherSessionsOpen = false { didSet { hear(oldValue, otherSessionsOpen) } }
     /// The layout button is showing all three.
     @Published var layoutsOpen = false
     let tabOverview = TabOverviewModel()
@@ -50,7 +56,7 @@ final class AppState: ObservableObject {
     /// across all windows, with jump + inline control. Toggled by ⌘⇧A or
     /// the toolbar button; presented as a docked right rail.
     @Published var settingsOpen = false
-    @Published var agentCenterOpen: Bool = false
+    @Published var agentCenterOpen: Bool = false { didSet { hear(oldValue, agentCenterOpen) } }
 
     /// Which section of the agent center is showing: the live roster, or
     /// the activity log (the old notification center, folded in).
@@ -65,7 +71,7 @@ final class AppState: ObservableObject {
     /// so its conversation never enters scrollback and the transcript
     /// is the only searchable record of it.
     enum SearchScope: String { case terminal, conversation }
-    @Published var searchOpen: Bool = false
+    @Published var searchOpen: Bool = false { didSet { hear(oldValue, searchOpen) } }
     @Published var searchQuery: String = ""
     @Published var searchScope: SearchScope = .terminal
     /// The pane the current find session targets, captured at open —
@@ -810,7 +816,7 @@ final class AppState: ObservableObject {
         let message: String
     }
 
-    @Published var closePrompt: ClosePrompt?
+    @Published var closePrompt: ClosePrompt? { didSet { hear(oldValue != nil, closePrompt != nil) } }
     /// The prompt's switch: keep the shells when a window closes, restore at
     /// the next launch when quitting.
     @Published var closePromptRestore = false
@@ -840,7 +846,7 @@ final class AppState: ObservableObject {
     // MARK: In-window alerts
 
     /// The alert this window is asking; see `DropAlert.ask`.
-    @Published var dropAlert: DropAlert?
+    @Published var dropAlert: DropAlert? { didSet { hear(oldValue != nil, dropAlert != nil) } }
     private var dropAlertAnswer: ((Int) -> Void)?
 
     func ask(_ alert: DropAlert, answer: @escaping (Int) -> Void) {
@@ -860,7 +866,12 @@ final class AppState: ObservableObject {
     /// "While you were away" card. One window shows it — the app delegate
     /// picks the key one — so a return doesn't stack the same summary on
     /// every open window.
-    @Published var briefingOpen = false
+    @Published var briefingOpen = false { didSet { hear(oldValue, briefingOpen) } }
+
+    /// A panel that opens or goes away.
+    private func hear(_ was: Bool, _ now: Bool) {
+        if was != now { Sounds.play(now ? .open : .close) }
+    }
 
     func openBriefing() {
         Briefing.shared.willPresent()
@@ -902,6 +913,7 @@ final class AppState: ObservableObject {
             tabs.append(tab)
             selectedID = tab.id
         }
+        Sounds.play(.tabAdd)
         focusActiveSurface()
         return tab
     }
@@ -924,6 +936,7 @@ final class AppState: ObservableObject {
             tabs.append(tab)
             selectedID = tab.id
         }
+        Sounds.play(.tabAdd)
         focusActiveSurface()
         if let pane = tab.paneTree.activePane {
             Self.sendWhenMounted(pane, command: command)
@@ -1020,6 +1033,7 @@ final class AppState: ObservableObject {
         for pane in tab.paneTree.root.leaves() { pane.controller?.forceFreeSurface() }
         if !exited { undoClose.keep(.tab(tab, index: idx)) }
         CxServer.layoutChanged()
+        Sounds.play(.tabRemove)
         withAnimation(Theme.Spring.crisp) {
             tabs.remove(at: idx)
             if selectedID == tab.id {
@@ -1127,8 +1141,7 @@ final class AppState: ObservableObject {
             selectedID = id
         }
         focusActiveSurface()
-        // Only an actual switch ticks — re-selecting the current tab
-        // (and flows that select before acting, like split) stays silent.
+        if changed { Sounds.play(.tabSwitch) }
     }
 
     /// Jump to a tab by its 1-based index. No-op when out of range. Hooked
@@ -1145,8 +1158,6 @@ final class AppState: ObservableObject {
         guard let tab = selectedTab else { return }
         let leaves = tab.paneTree.root.leaves()
         guard n >= 1, n <= leaves.count else { return }
-        if tab.paneTree.activePaneID != leaves[n - 1].id {
-        }
         tab.paneTree.focus(leaves[n - 1])
         focusActiveSurface()
     }
@@ -1199,7 +1210,7 @@ final class AppState: ObservableObject {
     /// the pane has no directory on this machine.
     func openCurrentDir(in target: OpenTarget) {
         guard host == nil, let cwd = selectedTab?.paneTree.activePane?.cwd, !cwd.isEmpty else {
-            NSSound.beep()
+            Sounds.play(.error)
             return
         }
         switch target {
@@ -1314,12 +1325,13 @@ final class AppState: ObservableObject {
         guard let from = tabs.firstIndex(where: { $0.id == id }),
               let to = tabs.firstIndex(where: { $0.id == target }), from != to else { return }
         tabs.move(fromOffsets: [from], toOffset: to > from ? to + 1 : to)
+        Sounds.play(.toggle)
         CxServer.layoutChanged()
     }
 
     func splitSelected(direction axis: SplitAxis) {
         guard let tab = selectedTab else { return }
-        tab.paneTree.split(axis: axis)
+        if tab.paneTree.split(axis: axis) { Sounds.play(.paneAdd) }
         focusActiveSurface()
         refreshAfterRelayout(tab)
     }
@@ -1330,6 +1342,7 @@ final class AppState: ObservableObject {
     func setZoom(pane id: UUID, on: Bool? = nil) -> Bool {
         guard let tab = tabs.first(where: { $0.paneTree.root.findLeaf(of: id) != nil }),
               tab.paneTree.setZoom(id, on: on) else { return false }
+        Sounds.play(.zoom)
         if tab.id == selectedID { focusActiveSurface() }
         return true
     }
@@ -1339,7 +1352,8 @@ final class AppState: ObservableObject {
         jumpToPane(next)
     }
     func resizePane(_ d: PaneTree.Direction) {
-        guard let tree = selectedTab?.paneTree, tree.resize(tree.activePaneID, d) else { return NSSound.beep() }
+        guard let tree = selectedTab?.paneTree, tree.resize(tree.activePaneID, d) else { return Sounds.play(.error) }
+        Sounds.play(.move)
     }
 
     /// What `cx` asks of the panes on show, by name: `zoom`, `unzoom`,
@@ -1389,6 +1403,7 @@ final class AppState: ObservableObject {
         if let beside = p.beside.flatMap(UUID.init(uuidString:)),
            let tab = tabs.first(where: { $0.paneTree.root.findLeaf(of: beside) != nil }) {
             tab.paneTree.insert(pane, beside: beside, axis: p.axis == .vertical ? .vertical : .horizontal)
+            Sounds.play(.paneAdd)
             refreshAfterRelayout(tab)
         } else {
             let inUse = Set(tabs.map(\.indexLabel))
@@ -1400,6 +1415,7 @@ final class AppState: ObservableObject {
             tree.activePaneID = id
             tab.paneTree = tree
             withAnimation(Theme.Spring.crisp) { tabs.append(tab) }
+            Sounds.play(.tabAdd)
         }
         CxServer.layoutChanged()
     }
@@ -1436,6 +1452,7 @@ final class AppState: ObservableObject {
         let pane = tab.paneTree.root.leaves().first { $0.id == paneID }
         let stillAlive = tab.paneTree.closePane(id: paneID)
         if stillAlive {
+            Sounds.play(.paneRemove)
             if !exited, let pane, let place { undoClose.keep(.pane(pane, place)) }
             CxServer.layoutChanged()
             // The tab's dot and app-wide presence drop the closed pane's agent.
@@ -1478,6 +1495,7 @@ final class AppState: ObservableObject {
             }
         }
         CxServer.layoutChanged()
+        Sounds.play(.tabAdd)
         focusActiveSurface()
         AgentCenter.shared.noteAgentActivity()
         return true

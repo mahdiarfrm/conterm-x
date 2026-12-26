@@ -53,12 +53,13 @@ final class NotificationStore: ObservableObject {
     /// what they are reporting say so; the rest are classified by tool,
     /// which is right for the agent transitions that make up most of them.
     func post(tool: AgentTool, briefing kind: Briefing.Kind? = nil,
-              title: String, message: String) {
+              title: String, message: String, sound: Sounds.Effect = .done) {
         let n = AppNotification(tool: tool, title: title, message: message)
         items.insert(n, at: 0)
         Briefing.shared.record(kind: kind ?? (tool == .generic ? .run : .agent),
                                title: title, message: message)
         if items.count > cap { items.removeLast(items.count - cap) }
+        Sounds.play(sound)
         // Banner only when the user isn't looking at Conterm X — the
         // whole point is "tell me when I've stepped away from a long
         // agent run". Frontmost → the in-app pill/center already shows

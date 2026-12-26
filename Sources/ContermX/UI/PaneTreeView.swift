@@ -208,7 +208,7 @@ func makePaneSurface(pane: Pane,
             let name = tool.displayName
             if phase == .attention, prev != .attention {
                 notifications.post(tool: tool, title: "\(name) needs you",
-                                   message: "Waiting for your input")
+                                   message: "Waiting for your input", sound: .attention)
             } else if phase == .ready, prev == .working {
                 notifications.post(tool: tool, title: "\(name) finished",
                                    message: "Task complete — back to you")
@@ -260,7 +260,7 @@ func makePaneSurface(pane: Pane,
             let dur = formatCommandDuration(durationNs)
             if result.failed {
                 notifications.post(tool: .generic, briefing: .command, title: "Command failed",
-                                   message: "exit \(exitCode) · \(dur) · \(dir)")
+                                   message: "exit \(exitCode) · \(dur) · \(dir)", sound: .error)
             } else {
                 notifications.post(tool: .generic, briefing: .command, title: "Command finished",
                                    message: "\(dur) · \(dir)")
@@ -1023,6 +1023,7 @@ struct PaneChrome: View {
     /// The copy, paste or note on show, and the flash of the edge with it.
     @State private var clip: Pane.Clip?
     @State private var flash = 0.0
+    @State private var born = Date()
     @State private var attentionGen = 0
     @State private var pillHovered = false
     /// Counts the pointer coming and going, so a late close can tell it is stale.
@@ -1217,6 +1218,13 @@ struct PaneChrome: View {
             liveBubbles.sync(on ? pane.toolRuns : [])
         }
         .onReceive(SystemPressure.shared.$wantsLowAnimation) { systemLite = $0 }
+        .onChange(of: pane.cwd) {
+            // A new shell says where it is, which is no move.
+            if Date().timeIntervalSince(born) > 3, isActive, activeState == .key { Sounds.play(.folder) }
+        }
+        .onChange(of: pane.remoteHost) { _, host in
+            if isActive, activeState == .key { Sounds.play(host == nil ? .disconnect : .connect) }
+        }
         .onChange(of: pane.clip) { _, new in
             guard let new else { withAnimation(Theme.Spring.snappy) { clip = nil }; return }
             withAnimation(reduceMotion ? .default : Theme.Spring.bouncy) { clip = new }
@@ -1232,6 +1240,8 @@ struct PaneChrome: View {
         .onChange(of: pane.lastCommand) { _, result in
             guard prefs.commandAlerts, let result,
                   result.failed || result.durationSeconds >= 2 else { return }
+            // A quick one that fails, like a search without a match, is no news.
+            if result.durationSeconds >= 2 { Sounds.play(result.failed ? .error : .done) }
             withAnimation(motion(Theme.Spring.snappy)) { commandBadge = result }
             Task { @MainActor in
                 try? await Task.sleep(nanoseconds: 5_000_000_000)

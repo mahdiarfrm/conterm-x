@@ -36,6 +36,9 @@ struct PressStyle: ButtonStyle {
             .scaleEffect(configuration.isPressed && !still ? depth : 1)
             .animation(configuration.isPressed ? .easeOut(duration: 0.08) : Theme.Spring.bouncy,
                        value: configuration.isPressed)
+            // On release, together with what the button does: if that has a
+            // sound of its own, this one gives way to it.
+            .onChange(of: configuration.isPressed) { _, pressed in if !pressed { Sounds.play(.click) } }
     }
 }
 

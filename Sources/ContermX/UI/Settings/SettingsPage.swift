@@ -56,7 +56,7 @@ enum SettingsPage: String, CaseIterable, Identifiable {
 struct SettingsEntry: Identifiable {
     /// Raw values are the palette's command ids, which its ranking remembers.
     enum ID: String, CaseIterable {
-        case rememberWindowState, confirmBeforeQuit, menuBarItem, launchAnimation, setup
+        case rememberWindowState, confirmBeforeQuit, menuBarItem, soundEffects, soundVolume, launchAnimation, setup
         case autoCheckUpdates, checkUpdates, backup, restore
         case glassMode, lightGlass, glassiness, opaquePanes, paneCornerRadius, uiScale
         case theme, themeFromConfig, followSystemAppearance
@@ -109,6 +109,7 @@ struct SettingsEntry: Identifiable {
     func set(_ on: Bool, in prefs: Preferences) {
         guard let toggle else { return }
         prefs[keyPath: toggle] = on
+        Sounds.play(.toggle)
         if reloads { Ghostty.App.shared?.reloadConfig() }
     }
 
@@ -129,6 +130,8 @@ struct SettingsEntry: Identifiable {
               "cmd q dialog save session close", toggle: \.confirmBeforeQuit),
         .init(.menuBarItem, "Show in the menu bar", .general,
               "menubar status item icon x logo agents waiting", toggle: \.menuBarItem),
+        .init(.soundEffects, "Sound effects", .general, "audio click tick noise mute silent quiet", toggle: \.soundEffects),
+        .init(.soundVolume, "Volume", .general, "sound effects loud quiet audio"),
         .init(.launchAnimation, "Launch animation", .general,
               "splash intro startup preview play", toggle: \.launchAnimationEnabled),
         .init(.setup, "Welcome guide", .general, "wizard setup first run onboarding"),

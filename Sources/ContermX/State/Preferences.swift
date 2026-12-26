@@ -219,6 +219,13 @@ final class Preferences: ObservableObject {
     }
     /// Pulse a pane's border while its Claude agent is waiting on you
     /// (the "needs you" / attention state).
+    @Published var soundEffects: Bool {
+        didSet { ud.set(soundEffects, forKey: Sounds.key) }
+    }
+    /// 0…1, of the system's volume.
+    @Published var soundVolume: Double {
+        didSet { ud.set(soundVolume, forKey: Sounds.volumeKey) }
+    }
     @Published var blinkOnAttention: Bool {
         didSet { ud.set(blinkOnAttention, forKey: K.blinkOnAttention) }
     }
@@ -495,6 +502,8 @@ final class Preferences: ObservableObject {
         self.hiddenPaletteCommands  = hiddenCommands
         self.showPaneTitleBar       = ud.object(forKey: K.showPaneTitleBar) as? Bool ?? true
         self.showLayoutSwitcher     = ud.object(forKey: K.showLayoutSwitcher) as? Bool ?? true
+        self.soundEffects           = ud.object(forKey: Sounds.key) as? Bool ?? true
+        self.soundVolume            = ud.object(forKey: Sounds.volumeKey) as? Double ?? 1
         self.blinkOnAttention       = ud.object(forKey: K.blinkOnAttention) as? Bool ?? true
         self.agentToolBubbles       = ud.object(forKey: K.agentToolBubbles) as? Bool ?? true
         self.paneCornerRadius       = ud.object(forKey: K.paneCornerRadius) as? Double ?? Double(Theme.defaultPaneCorner)

@@ -168,6 +168,7 @@ final class QuickTerminal: ObservableObject {
             panel.makeKeyAndOrderFront(nil)
         }
         PaneMotion.drop(slide, in: true)
+        Sounds.play(.open)
         state?.syncSurfaceOcclusion()
         state?.focusActiveSurface()
     }
@@ -178,6 +179,7 @@ final class QuickTerminal: ObservableObject {
         turn += 1
         let mine = turn
         PaneMotion.drop(slide, in: false)
+        Sounds.play(.close)
         DispatchQueue.main.asyncAfter(deadline: .now() + PaneMotion.dropOut) { [weak self] in
             guard let self, self.turn == mine else { return }
             panel.orderOut(nil)

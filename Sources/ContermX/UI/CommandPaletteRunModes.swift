@@ -103,7 +103,7 @@ extension CommandPalette {
     /// with the new favorite last.
     func saveFavorite(_ command: String) {
         guard favorites.add(command) == .added else {
-            NSSound.beep()
+            Sounds.play(.error)
             return
         }
         query = ""
@@ -182,7 +182,7 @@ extension CommandPalette {
         guard !command.isEmpty,
               cachedRunAllTargets.contains(where: { $0.disposition == .run })
         else {
-            NSSound.beep()
+            Sounds.play(.error)
             return
         }
         state.togglePalette()

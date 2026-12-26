@@ -2,6 +2,7 @@ import SwiftUI
 
 struct GeneralPage: View {
     @EnvironmentObject private var model: SettingsModel
+    @EnvironmentObject private var prefs: Preferences
 
     var body: some View {
         Form {
@@ -11,6 +12,14 @@ struct GeneralPage: View {
             }
             Section("Menu bar") {
                 SettingToggle(.menuBarItem, "The X, with your agents and windows a click away.")
+            }
+            Section("Sound") {
+                SettingToggle(.soundEffects, "Tabs, panes, copying, panels and agents each have their own.")
+                SettingSlider(id: .soundVolume, value: $prefs.soundVolume, range: 0.1...1, step: 0.1) {
+                    "\(Int(($0 * 100).rounded()))%"
+                }
+                .disabled(!prefs.soundEffects)
+                .onChange(of: prefs.soundVolume) { Sounds.play(.copy) }
             }
             Section("Welcome") {
                 SettingToggle(.launchAnimation, "Play the intro at startup.")
