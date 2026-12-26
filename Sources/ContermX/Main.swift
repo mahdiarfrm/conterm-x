@@ -54,7 +54,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
 
     /// The terminal window nearest the front, for when Settings or About is
     /// the key window.
-    private var frontTerminal: WindowController? {
+    var frontTerminal: WindowController? {
         NSApp.orderedWindows.lazy
             .compactMap { w in self.windows.first { $0.window === w } }
             .first { $0.window.isVisible }

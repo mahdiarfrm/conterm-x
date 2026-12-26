@@ -12,6 +12,7 @@ final class AboutPanel {
     func show() {
         let win = window ?? make()
         window = win
+        if !win.isVisible { centre(win) }
         win.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
     }
@@ -30,8 +31,26 @@ final class AboutPanel {
         win.contentViewController = NSHostingController(rootView: AboutView())
         tint = (NSApp.delegate as? AppDelegate)?.prefs.$lightGlass
             .sink { [weak win] in win?.appearance = NSAppearance(named: $0 ? .aqua : .darkAqua) }
-        win.center()
         return win
+    }
+
+    /// Over the middle of the terminal in front, or of the screen without
+    /// one, and never past the screen's edges. The content is measured first:
+    /// until then the window has no size to centre.
+    private func centre(_ win: NSWindow) {
+        if let view = win.contentViewController?.view {
+            view.layoutSubtreeIfNeeded()
+            win.setContentSize(view.fittingSize)
+        }
+        let behind = (NSApp.delegate as? AppDelegate)?.frontTerminal?.window
+        let over = behind.flatMap { $0.isVisible && !$0.isMiniaturized ? $0 : nil }
+        guard let screen = (over?.screen ?? NSScreen.main)?.visibleFrame else { return win.center() }
+        win.setFrameOrigin(Self.origin(of: win.frame.size, over: over?.frame ?? screen, in: screen))
+    }
+
+    static func origin(of size: CGSize, over r: CGRect, in screen: CGRect) -> CGPoint {
+        CGPoint(x: min(max(r.midX - size.width / 2, screen.minX), max(screen.minX, screen.maxX - size.width)).rounded(),
+                y: min(max(r.midY - size.height / 2, screen.minY), max(screen.minY, screen.maxY - size.height)).rounded())
     }
 }
 
