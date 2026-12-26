@@ -323,7 +323,8 @@ local function move(step)
 end
 
 local function handle(o, e)
-  if e.type == "key" then
+  if e.type == "ask" then o.ask(e)
+  elseif e.type == "key" then
     if o.key and o.key(e.key) then return end
     if focused and focused:key(e.key) then return end
     if e.key == "tab" then move(1) elseif e.key == "shift-tab" then move(-1) end
@@ -349,7 +350,7 @@ end
 local function loop(o)
   local fresh = true
   while not ending do
-    if fresh then show(o) end
+    if fresh and o.view then show(o) end
     local due
     for _, t in ipairs(timers) do if t.f then due = math.min(due or t.due, t.due) end end
     local v = call("ui-next", { timeout = due and math.max(0, due - now) })
@@ -400,4 +401,84 @@ function ui.run(o)
 end
 
 cx.ui = ui
+
+-- MARK: Blocks
+
+local function fields(t)
+  local out = {}
+  for i, f in ipairs(t or {}) do
+    out[i] = type(f) == "table" and { name = f[1], kind = f[2], about = f[3], required = f.required, options = f.options } or {}
+  end
+  return out
+end
+
+--- What is given by name, in an order that is always the same.
+local function named(t, more)
+  local out = {}
+  for name, d in pairs(t or {}) do
+    if type(name) ~= "string" or type(d) ~= "table" then error("methods and events are given by name, each as a table", 0) end
+    local v = { name = name, about = d[1], gives = fields(d.gives) }
+    if more then more(v, d) end
+    out[#out + 1] = v
+  end
+  table.sort(out, function(a, b) return a.name < b.name end)
+  return out
+end
+
+local block = {}
+block.__index = block
+--- Changes some of the state, and tells who watches.
+function block:set(new)
+  for k, v in pairs(call("block-state", { state = new })) do self.state[k] = v end
+end
+function block:clear(...)
+  call("block-clear", { names = { ... } })
+  for _, k in ipairs { ... } do self.state[k] = nil end
+end
+function block:tell(name, data) call("block-tell", { name = name, data = data }) end
+--- Returned by a method whose answer comes later, by its third argument.
+block.later = setmetatable({}, { __name = "later" })
+
+local function serve(d, kind)
+  if type(d) ~= "table" then error("the file must return a table that says what the block is", 0) end
+  call("block-contract", {
+    type = kind, about = d.about, takes = fields(d.takes), state = fields(d.state), events = named(d.events),
+    methods = named(d.methods, function(v, m)
+      if type(m.run) ~= "function" then error(v.name .. " has no run = function(self, args) … end", 0) end
+      v.effect, v.takes = m.effect, fields(m.takes)
+    end),
+  })
+  local self = setmetatable({ state = {} }, block)
+
+  local function ask(e)
+    if e.open then
+      self.id = e.open.id
+      -- Checked and kept already, so there is nobody to tell.
+      self.state = e.open.state or {}
+      if d.open then d.open(self, e.open.args or {}, e.open.state ~= nil) end
+      call("block-opened", { state = self.state })
+    elseif e.call then
+      local answered = false
+      local function done(result, why)
+        if answered then return end
+        answered = true
+        call("block-answer", { call = e.call, method = e.method, result = result, error = why and tostring(why) })
+      end
+      local ok, v = pcall(d.methods[e.method].run, self, e.args or {}, done)
+      if not ok then done(nil, v) elseif v ~= block.later then done(v) end
+    elseif e.close then
+      if d.close then d.close(self) end
+      ending = 0
+    end
+  end
+
+  now = call("block-start", {}).now
+  -- Timers set while the file was read have waited for this.
+  for _, t in ipairs(timers) do t.due = t.due + now end
+  running, ending = true, nil
+  loop { ask = ask }
+  os.exit(ending)
+end
+
+return serve
 """#

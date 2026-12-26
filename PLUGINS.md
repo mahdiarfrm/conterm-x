@@ -117,5 +117,82 @@ and a click move the focus.
 | `ui.quit(status)` | ends `ui.run` |
 | `ui.resume(…)` | the arguments to come back with after a restart, instead of those it was started with |
 
+## Blocks
+
+A plugin draws in a pane. A block is the part that others can use: it has
+methods, a state and events, and says so in a contract. The terminal is one type
+of block, built in. Yours are Lua files in `~/.config/conterm-x/blocks`, one type
+each, named after the file: lower-case letters, digits, `-` and `_`.
+
+A block of your own has no window yet: it is used with `cx block`, from scripts
+and by AI agents.
+
+```lua
+-- ~/.config/conterm-x/blocks/counter.lua
+return {
+  about = "Counts.",
+  takes = { { "start", "integer", "Where it begins" } },
+  state = { { "count", "integer", "How far it is", required = true } },
+  methods = {
+    add = { "Adds to it",
+      takes = { { "by", "integer", "How much", required = true } },
+      gives = { { "count", "integer", "How far it is now" } },
+      run = function(self, args)
+        self:set { count = self.state.count + args.by }
+        if self.state.count >= 10 then self:tell("full") end
+        return { count = self.state.count }
+      end },
+  },
+  events = { full = { "It has reached ten" } },
+  open = function(self, args, again)
+    if not again then self:set { count = args.start or 0 } end
+  end,
+}
+```
+
+```sh
+cx block inspect counter             # its contract, also with --json
+B=$(cx block open counter start=5)
+cx block call $B add by=2            # prints 7
+cx events --blocks                   # what happens, as it happens
+cx block close $B
+```
+
+`takes`, `gives` and `state` are lists of fields: a name, a kind, what it is, and
+if wanted `required = true` or, for text, `options = { … }`. The kinds are
+`text`, `integer`, `number`, `flag`, `list`, `object` and `any`. Whatever goes in
+or out is held to them, and a mistake is reported with the line it was made on.
+
+| | |
+| --- | --- |
+| `open(self, args, again)` | runs first. `again` is true when the block comes back with the state it had |
+| `close(self)` | runs when it is closed for good |
+| `run(self, args, done)` | a method. It returns its result, or `self.later` and calls `done(result)` or `done(nil, "why not")` afterwards |
+| `effect` | of a method: `"look"` if it changes nothing, `"end"` if it ends something, `"act"` unless given |
+| `self:set { … }`, `self:clear(name, …)` | change the state, which is told as the event `changed` |
+| `self:tell(event, data)` | tells an event of its own |
+| `self.id`, `self.state` | its ID, and its state to read |
+
+`ui.exec`, `ui.after`, `ui.every` and `ui.files` work in a block; use `ui.exec`
+rather than `cx.exec`, which holds up its other calls.
+
+Each block runs in a process of its own. One that crashes or hangs affects no
+other, and is started again by the next call. Its state is kept on disk, up to a
+megabyte, and is there again after a restart of the server or the machine; what
+it only holds in Lua variables is not. A file is run when its type is inspected or
+opened and when the server starts with such a block open, never just for being in
+the folder. What it prints goes to `cx server logs`.
+
+Every event has a number. `cx events --blocks` first prints the name of the
+journal and its last number; `--after JOURNAL:NUMBER` starts with what happened
+since. `"missed":true` means that some of it is no longer known, or that the
+server is another, so read the state anew.
+
+From Lua: `cx.block.types()`, `.list()`, `.inspect(block)`, `.open(type, args,
+{ cwd })`, `.call(block, method, args, { timeout })`, `.close(block)`, and
+`cx.events { blocks = true }`. A block must not call itself this way.
+
+## Scripts
+
 Everything `cx do` scripts have is there too: `cx.send`, `cx.panes`, `cx.open`
 and so on. Those hold up the drawing until they return.

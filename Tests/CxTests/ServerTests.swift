@@ -13,10 +13,11 @@ import Testing
                 .deletingLastPathComponent().appendingPathComponent(".build/debug").path
 
         private let more: [String: String], tools: String?
-        init(idle: String = "60", finish: String = "0.1", env: [String: String] = [:], bin: String? = nil) throws {
-            more = env
+        /// `home`: the server too has its settings in the folder of the test.
+        init(idle: String = "60", finish: String = "0.1", home: Bool = false, env: [String: String] = [:], bin: String? = nil) throws {
             tools = bin
             dir = URL(fileURLWithPath: "/tmp/cxt-\(UUID().uuidString.prefix(8))")
+            more = home ? env.merging(["CONTERM_STATE_HOME": dir.path]) { $1 } : env
             try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
             socket = dir.path + "/s"
             try start(idle: idle, finish: finish)

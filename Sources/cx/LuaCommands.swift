@@ -64,6 +64,12 @@ final class LuaCommands {
         }
     }
 
+    private func blocks(_ q: BlockRequest, _ host: String?, timeout: Double? = 5) throws -> Cx.Reply {
+        var r = Cx.Request(op: .block)
+        r.block = q
+        return try ask(r, host, timeout: timeout)
+    }
+
     private func match(_ s: String, _ ids: [String], _ what: String, _ a: Asked) throws -> String {
         if ids.contains(s) { return s }
         let hits = s.count >= 4 ? ids.filter { $0.lowercased().hasPrefix(s.lowercased()) } : []
@@ -124,7 +130,8 @@ final class LuaCommands {
     }
 
     private func perform(_ name: String, _ a: Asked, _ host: String?) throws -> LuaValue {
-        if name.hasPrefix("ui-") { return try PluginScreen.shared.perform(name, a.all) }
+        if name.hasPrefix("block-"), name != "block-start" { return try BlockPipe.shared.perform(name, a.all) }
+        if name.hasPrefix("ui-") || name == "block-start" { return try PluginScreen.shared.perform(name, a.all) }
         switch name {
         case "new":
             let label = try a.some("name")
@@ -154,12 +161,8 @@ final class LuaCommands {
         case "key":
             var r = Cx.Request(op: .send, id: try pane(a, host))
             r.text = try (a.all["keys"]?.list ?? []).map { k in
-                let word = (k.string ?? "").lowercased()
-                if let b = keys[word] { return b }
-                guard word.hasPrefix("ctrl-"), word.utf8.count == 6, let c = word.utf8.last, (0x61...0x7A).contains(c) else {
-                    throw a.failure("unknown key \(word)")
-                }
-                return String(UnicodeScalar(c - 0x60))
+                guard let b = TerminalKeys.bytes(k.string ?? "") else { throw a.failure("unknown key \(k.string ?? "")") }
+                return b
             }.joined()
             guard r.text?.isEmpty == false else { throw a.failure("name a key") }
             _ = try ask(r, host)
@@ -186,6 +189,20 @@ final class LuaCommands {
             // Which one is not to be guessed at.
             _ = try a.text("session")
             _ = try ask(.init(op: .end, id: session(a, host)), host)
+        case "blocks":
+            var q = BlockRequest(BlockRequest.Verb(rawValue: try a.text("verb")) ?? .list)
+            q.type = try a.some("type"); q.id = try a.some("block"); q.method = try a.some("method"); q.folder = try a.some("cwd")
+            q.args = a.all["args"]?.json
+            if let id = q.id { q.id = try match(id, (blocks(.init(.list), host).blocks ?? []).map(\.id), "block", a) }
+            let r = try blocks(q, host, timeout: q.verb == .call ? a.seconds("timeout") : 15)
+            switch q.verb {
+            case .types: return try .init(encoding: r.types ?? [])
+            case .list: return try .init(encoding: r.blocks ?? [])
+            case .inspect: return try .init(encoding: r.contract)
+            case .open: return .string(r.block ?? "")
+            case .call: return LuaValue(r.result ?? .null)
+            case .close: return .null
+            }
         case "rename":
             var r = Cx.Request(op: .rename, id: try session(a, host))
             r.label = try a.text("name")
@@ -232,7 +249,9 @@ final class LuaCommands {
             return .table(["status": .int(Int(status)), "output": .string(output)])
         case "events":
             let fd = try host.map { try CxRemote.connect($0) } ?? CxSocket.connectOrStart(server: serverPath())
-            guard CxSocket.writeAll(fd, try Cx.frame(json: Cx.Request(op: .watch))) else { throw a.failure("the server closed the connection") }
+            var watch = Cx.Request(op: .watch)
+            watch.blocks = a.flag("blocks")
+            guard CxSocket.writeAll(fd, try Cx.frame(json: watch)) else { throw a.failure("the server closed the connection") }
             var w = Watch(fd: fd)
             // From its answer on nothing is missed.
             guard try next(&w, .json, until: Date(timeIntervalSinceNow: 5)) != nil else { throw a.failure("the server did not answer") }
@@ -245,10 +264,10 @@ final class LuaCommands {
             defer { watches[id] = w }
             while let d = try next(&w, .event, until: limit) {
                 let e = try JSONDecoder().decode(LuaValue.self, from: d)
-                let fits = try ["event", "pane", "session"].allSatisfy { k in
+                let fits = try ["event", "pane", "session", "block", "name"].allSatisfy { k in
                     guard let want = try a.some(k) else { return true }
                     let has = e[k]?.string ?? ""
-                    return has == want || k != "event" && want.count >= 4 && has.lowercased().hasPrefix(want.lowercased())
+                    return has == want || k != "event" && k != "name" && want.count >= 4 && has.lowercased().hasPrefix(want.lowercased())
                 }
                 if fits { return e }
             }

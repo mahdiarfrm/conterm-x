@@ -59,7 +59,7 @@ import Testing
         #expect(i["protocolVersion"] as? String == "2025-06-18" && i["serverInfo"] != nil)
         try c.send(["jsonrpc": "2.0", "method": "notifications/initialized"])
         let old = try #require(try c.ask("tools/list")["result"] as? [String: Any])
-        #expect((old["tools"] as? [Any])?.count == 11 && old["resultType"] == nil)
+        #expect((old["tools"] as? [Any])?.count == 15 && old["resultType"] == nil)
         // A new one says its version each time.
         func meta(_ v: String) -> [String: Any] { ["_meta": ["io.modelcontextprotocol/protocolVersion": v]] }
         let d = try #require(try c.ask("server/discover", meta("2026-07-28"))["result"] as? [String: Any])
@@ -68,6 +68,22 @@ import Testing
         #expect((try c.ask("nonsense")["error"] as? [String: Any])?["code"] as? Int == -32601)
         try c.to.fileHandleForWriting.write(contentsOf: Data("{broken\n".utf8))
         #expect(try c.ask("ping")["result"] != nil)
+    }
+
+    @Test func anAppUsesABlock() throws {
+        let h = try Harness(home: true), c = try Client(h)
+        defer { c.end() }
+        let dir = h.dir.path + "/.config/conterm-x/blocks"
+        try FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
+        try BlockTests.counter.write(toFile: dir + "/counter.lua", atomically: true, encoding: .utf8)
+        #expect(try c.tool("list_blocks", ["types": true]).text.contains("counter"))
+        #expect(try c.tool("describe_block", ["block": "counter"]).text.contains("Adds to it"))
+        let opened = try c.tool("open_block", ["type": "counter", "arguments": ["start": 2]])
+        let id = try #require(try JSONDecoder().decode([String: String].self, from: Data(opened.text.utf8))["block"])
+        #expect(try c.tool("call_block", ["block": id, "method": "add", "arguments": ["by": 3]]).text.contains("5"))
+        let bad = try c.tool("call_block", ["block": id, "method": "add", "arguments": ["by": "x"]])
+        #expect(bad.failed && bad.text == "cx: by of add must be a whole number", "\(bad)")
+        #expect(try c.tool("list_blocks").text.contains(id))
     }
 
     @Test func anAppDoesWorkInAPane() throws {
@@ -107,7 +123,7 @@ import Testing
         let look = try Client(h, ["--read-only"])
         defer { look.end() }
         let l = try #require(try look.ask("tools/list")["result"] as? [String: Any])
-        #expect((l["tools"] as? [[String: Any]])?.count == 5)
+        #expect((l["tools"] as? [[String: Any]])?.count == 7)
         #expect(try look.ask("tools/call", ["name": "run", "arguments": ["pane": p, "command": "ls"]])["error"] != nil)
     }
 }

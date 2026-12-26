@@ -141,8 +141,12 @@ import Testing
         try fm.createDirectory(at: bin, withIntermediateDirectories: true)
         defer { try? fm.removeItem(at: bin) }
         for t in ["cx", "cxd", "cx-hold"] { try fm.copyItem(atPath: Harness.bin + "/" + t, toPath: bin.path + "/" + t) }
-        let h = try Harness(bin: bin.path), p = try h.start("X=kept").pane, shell = try #require(try pid(h, p))
+        let h = try Harness(home: true, bin: bin.path), p = try h.start("X=kept").pane, shell = try #require(try pid(h, p))
         let began = try #require(try h.call(.init(op: .server)).server?.started)
+        let blocks = h.dir.path + "/.config/conterm-x/blocks"
+        try fm.createDirectory(atPath: blocks, withIntermediateDirectories: true)
+        try BlockTests.counter.write(toFile: blocks + "/counter.lua", atomically: true, encoding: .utf8)
+        let b = try h.cx(["block", "open", "counter", "start=6"]).out
         // As an update does it: a new file with the old one's name.
         try fm.copyItem(atPath: bin.path + "/cxd", toPath: bin.path + "/new")
         #expect(rename(bin.path + "/new", bin.path + "/cxd") == 0)
@@ -154,5 +158,6 @@ import Testing
         }
         #expect(try pid(h, p) == shell)
         #expect(try h.cx(["run", p, "echo $X"]).out == "kept")
+        #expect(try h.cx(["block", "call", b, "add", "by=1"]).out == "7")
     }
 }

@@ -249,6 +249,22 @@ restart. A plugin can do whatever you can in a shell, and none starts by itself.
 [PLUGINS.md](PLUGINS.md) describes how to write one; its functions may change
 between versions.
 
+### Blocks (experimental)
+
+Everything the server runs is a block with a contract: the methods it has, the
+state it is in and the events it tells of. A terminal is one type. A Lua file in
+`~/.config/conterm-x/blocks` makes another, which scripts and AI agents can use
+in the same way; it has no window yet.
+
+```sh
+cx block inspect terminal            # what can be done with one
+cx block call work run command='npm test'
+cx block types
+cx events --blocks                   # what happens to them, numbered
+```
+
+[PLUGINS.md](PLUGINS.md#blocks) describes how to write one.
+
 ## Linux hosts
 
 Shells on a Linux machine can outlive the connection too. The server and `cx`

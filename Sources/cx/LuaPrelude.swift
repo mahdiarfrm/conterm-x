@@ -104,14 +104,32 @@ local function make(host)
 
   function cx.events(o)
     o = options(o)
-    local handle = call("events", {})
+    local handle = call("events", { blocks = o.blocks })
     return function()
       local ok, e = primitive(host, "next", { handle = handle, event = o.event, pane = o.pane,
-                                              session = o.session, timeout = o.timeout })
+                                              session = o.session, block = o.block, name = o.name,
+                                              timeout = o.timeout })
       if not ok then error(e, 2) end
       return e or nil
     end
   end
+
+  --- Blocks of every type, by what their contracts say.
+  cx.block = {}
+  function cx.block.types() local v = call("blocks", { verb = "types" }) return v end
+  function cx.block.list() local v = call("blocks", { verb = "list" }) return v end
+  function cx.block.open(kind, args, o)
+    o = options(o)
+    local v = call("blocks", { verb = "open", type = kind, args = args, cwd = o.cwd })
+    return v
+  end
+  function cx.block.inspect(block) local v = call("blocks", { verb = "inspect", block = block }) return v end
+  function cx.block.call(block, method, args, o)
+    o = options(o)
+    local v = call("blocks", { verb = "call", block = block, method = method, args = args, timeout = o.timeout })
+    return v
+  end
+  function cx.block.close(block) call("blocks", { verb = "close", block = block }) end
 
   return cx
 end

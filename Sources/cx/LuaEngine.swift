@@ -113,6 +113,7 @@ final class LuaEngine {
     private let L: OpaquePointer
     /// Where the prelude's own functions are kept.
     private var prelude: Int32 = 0
+    private var serve: Int32 = 0
 
     /// `host`: the machine `cx` means when a script doesn't say.
     init(host: String? = nil) throws {
@@ -127,7 +128,17 @@ final class LuaEngine {
         Self.pushPrimitive(L)
         lua_getglobal(L, "cx")
         pushPrelude("isLoading")
-        try call(args: 3, results: 0)
+        try call(args: 3, results: 1)
+        serve = luaL_ref(L, cxlua_registry())
+    }
+
+    /// Runs a file that says what a block is, for as long as the block is there.
+    func serve(file: String, type: String) throws {
+        lua_rawgeti(L, cxlua_registry(), lua_Integer(serve))
+        guard cxlua_loadfile(L, file) == LUA_OK else { throw LuaFailure(text: LuaValue.text(L, -1)) }
+        try call(args: 0, results: 1)
+        LuaValue.string(type).push(L)
+        try call(args: 2, results: 0)
     }
     deinit { lua_close(L) }
 

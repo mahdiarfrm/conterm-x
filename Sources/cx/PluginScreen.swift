@@ -52,6 +52,8 @@ final class PluginScreen {
 
     func perform(_ name: String, _ a: LuaValue) throws -> LuaValue {
         switch name {
+        case "ui-start" where BlockPipe.shared.fd >= 0: throw LuaFailure(text: "a block has no terminal to draw in")
+        case "block-start": return state([:])
         case "ui-start": return try start(title: a["title"]?.string)
         case "ui-stop": stop()
         case "ui-next": return next(timeout: a["timeout"]?.number)
@@ -194,7 +196,8 @@ final class PluginScreen {
             if input.isWaiting, out.isEmpty { settling = wait < 0 || wait > 50; if settling { wait = 50 } }
             // One that closed its output and still runs is looked after.
             if jobs.values.contains(where: { $0.fd < 0 }), wait < 0 || wait > 50 { wait = 50 }
-            var fds = [pollfd(fd: STDIN_FILENO, events: Int16(POLLIN), revents: 0), pollfd(fd: screenPipe[0], events: Int16(POLLIN), revents: 0)]
+            let server = BlockPipe.shared.fd
+            var fds = [pollfd(fd: server >= 0 ? server : STDIN_FILENO, events: Int16(POLLIN), revents: 0), pollfd(fd: screenPipe[0], events: Int16(POLLIN), revents: 0)]
             let running = jobs.filter { $0.value.fd >= 0 }.map(\.key)
             fds += running.map { pollfd(fd: jobs[$0]!.fd, events: Int16(POLLIN), revents: 0) }
             screenWaits = true
@@ -209,7 +212,10 @@ final class PluginScreen {
             settling = false
             defer { if out.isEmpty, let limit, Self.now >= limit { first = 0 } }
             if fds[1].revents != 0 { while read(screenPipe[0], &buf, buf.count) > 0 {}; resized = !screenInterrupted }
-            if fds[0].revents != 0 {
+            if fds[0].revents != 0, server >= 0 {
+                guard let asked = BlockPipe.shared.read() else { stop(); fflush(stdout); exit(0) }
+                out += asked
+            } else if fds[0].revents != 0 {
                 let n = read(STDIN_FILENO, &buf, buf.count)
                 if n > 0 { input.push(buf[0..<n]).forEach(add) }
                 // The terminal is gone.

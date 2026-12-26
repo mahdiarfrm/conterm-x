@@ -14,7 +14,10 @@ Look
   ls                              running panes, with what each is doing
   sessions                        sessions, open and detached
   read [pane] [--lines N]         a pane's screen and history as text
-  events                          follow what happens, one JSON object a line
+  events [--blocks] [--after JOURNAL:NUMBER]
+                                  follow what happens, one JSON object a line;
+                                  with --blocks for blocks of every type, and
+                                  first what is new since an earlier line
 
 Start
   new [name] [-- command]         a new session, detached
@@ -48,6 +51,16 @@ Script
                                   a plugin, which draws its own screen here;
                                   experimental
   plugin list                     yours and those that came with Conterm X
+
+Blocks
+  block types                     what can be opened: terminal, and your files
+  block list                      all that are there, terminals too
+  block inspect <type or block>   what it can do, what it tells, how it is now
+  block open <type> [name=value]... [--cwd DIR]
+                                  open one and print its ID
+  block call <block> <method> [name=value]... [--timeout S]
+                                  use it; the values can also be a JSON object
+  block close <block>             end it
 
 Manage
   open <session>                  show a session in the app
@@ -198,7 +211,7 @@ struct Arguments {
     var values: [String: [String]] = [:]
     var command: String?
 
-    static let valued: Set = ["--lines", "--cwd", "-e", "-s", "--timeout", "--text", "--tool", "--to", "--allow", "--label", "--host"]
+    static let valued: Set = ["--lines", "--cwd", "-e", "-s", "--timeout", "--text", "--tool", "--to", "--allow", "--label", "--host", "--after"]
     init(_ a: [String], flags allowed: Set<String>) {
         var i = 0
         while i < a.count {
@@ -233,21 +246,6 @@ struct Arguments {
         if !s.isEmpty, s.unicodeScalars.allSatisfy(plain.contains) { return s }
         return "'" + s.replacingOccurrences(of: "'", with: "'\\''") + "'"
     }
-}
-
-let keys: [String: String] = [
-    "enter": "\r", "tab": "\t", "esc": "\u{1b}", "space": " ", "backspace": "\u{7f}",
-    "up": "\u{1b}[A", "down": "\u{1b}[B", "right": "\u{1b}[C", "left": "\u{1b}[D",
-    "home": "\u{1b}[H", "end": "\u{1b}[F", "pageup": "\u{1b}[5~", "pagedown": "\u{1b}[6~",
-    "delete": "\u{1b}[3~", "shift-tab": "\u{1b}[Z",
-]
-func bytes(forKey k: String) -> String {
-    let k = k.lowercased()
-    if let s = keys[k] { return s }
-    if k.hasPrefix("ctrl-"), k.utf8.count == 6, let c = k.utf8.last, (0x61...0x7A).contains(c) {
-        return String(UnicodeScalar(c - 0x60))
-    }
-    fail("unknown key \(k)", 64)
 }
 
 func printJSON<T: Encodable>(_ v: T) throws {
@@ -475,9 +473,16 @@ func show(_ op: Cx.Request.Op, _ id: String) throws {
     fail("the app did not answer")
 }
 
-func events() throws -> Never {
+func events(_ a: Arguments) throws -> Never {
     guard let fd = try connect() else { fail("no server is running") }
-    guard CxSocket.writeAll(fd, try Cx.frame(json: Cx.Request(op: .watch))) else { fail("server closed the connection") }
+    var r = Cx.Request(op: .watch)
+    r.blocks = a.flags.contains("--blocks")
+    if let after = a.values["--after"]?.last {
+        let parts = after.split(separator: ":")
+        guard parts.count == 2, let n = UInt64(parts[1]) else { fail("--after needs JOURNAL:NUMBER, as the first line gives them", 64) }
+        r.journal = String(parts[0]); r.after = n
+    }
+    guard CxSocket.writeAll(fd, try Cx.frame(json: r)) else { fail("server closed the connection") }
     setvbuf(stdout, nil, _IOLBF, 0)
     var parser = Cx.Parser()
     var buf = [UInt8](repeating: 0, count: 65536)
@@ -488,6 +493,12 @@ func events() throws -> Never {
         parser.push(Data(buf[0..<n]))
         while let (kind, payload) = try parser.next() {
             if kind == .event { print(String(decoding: payload, as: UTF8.self)) }
+            // Without these options the output is as it always was.
+            else if kind == .json, r.blocks == true || r.after != nil {
+                let all = try JSONDecoder().decode(JSON.self, from: payload)
+                let first = JSON.object(all.fields.filter { ["journal", "number", "missed", "error"].contains($0.key) })
+                print(String(decoding: try JSONEncoder().encode(first), as: UTF8.self))
+            }
         }
     }
 }
@@ -531,7 +542,11 @@ do {
         for s in all {
             print("\(s.id)  \(s.open ? "open" : "detached")  tabs \(s.tabs)  running \(s.live ?? 0)/\(s.panes.count)  \(s.name)")
         }
-    case "events": try events()
+    case "events": try events(parse(["--blocks", "--after"]))
+    case "block" where args.first == "host":
+        guard args.count == 3 else { fail("block host is for the server", 64) }
+        BlockPipe.host(args[1], folder: args[2])
+    case "block": try blockCommand(parse(["--cwd", "--timeout"]), json: json)
     case "read":
         let a = parse(["--lines"])
         var r = try ask(.init(op: .read, id: a.words.isEmpty ? here() : resolve(a.word(0))))
@@ -581,7 +596,7 @@ do {
         let a = parse()
         var r = Cx.Request(op: .send, id: try resolve(a.word(0)))
         _ = a.word(1)
-        r.text = a.words.dropFirst().map(bytes(forKey:)).joined()
+        r.text = a.words.dropFirst().map { k in TerminalKeys.bytes(k) ?? { fail("unknown key \(k)", 64) }() }.joined()
         try done(ask(r))
     case "wait":
         let a = parse(["--idle", "--agent", "--exit", "--text", "--timeout", "--status"])

@@ -1,0 +1,265 @@
+import CxCore
+import CxSys
+import Foundation
+
+extension LuaValue {
+    var json: JSON {
+        switch self {
+        case .null: .null
+        case .bool(let b): .flag(b)
+        case .int(let i): .integer(i)
+        case .number(let d): d.isFinite ? .number(d) : .null
+        case .string(let s): .text(s)
+        case .list(let l): .list(l.map(\.json))
+        case .table(let t): .object(t.mapValues(\.json))
+        }
+    }
+    init(_ j: JSON) {
+        self = switch j {
+        case .null: .null
+        case .flag(let b): .bool(b)
+        case .integer(let i): .int(i)
+        case .number(let d): .number(d)
+        case .text(let s): .string(s)
+        case .list(let l): .list(l.map(LuaValue.init))
+        case .object(let o): .table(o.mapValues(LuaValue.init))
+        }
+    }
+}
+
+/// The server's connection of a block that runs here, and the checks that keep
+/// a block to its contract. A mistake is found where the file makes it.
+final class BlockPipe {
+    static let shared = BlockPipe()
+    private(set) var fd: Int32 = -1
+    private var parser = Cx.Parser()
+    private var contract: BlockContract?
+    private static let most = 1 << 20
+
+    /// Takes over the socket the program was started with. What the file and
+    /// its commands print goes to the server's log.
+    func start() {
+        fd = dup(STDIN_FILENO)
+        _ = fcntl(fd, F_SETFD, FD_CLOEXEC)
+        let null = open("/dev/null", O_RDONLY)
+        dup2(null, STDIN_FILENO)
+        close(null)
+        dup2(STDERR_FILENO, STDOUT_FILENO)
+        setvbuf(stdout, nil, _IOLBF, 0)
+    }
+
+    /// What the server asks next, or nil when it is gone.
+    func read() -> [LuaValue]? {
+        var buf = [UInt8](repeating: 0, count: 65536)
+        let n = Foundation.read(fd, &buf, buf.count)
+        if n < 0, errno == EINTR || errno == EAGAIN { return [] }
+        guard n > 0 else { return nil }
+        parser.push(Data(buf[0..<n]))
+        var out: [LuaValue] = []
+        while let (_, d) = try? parser.next() {
+            guard var v = try? JSONDecoder().decode(LuaValue.self, from: d), case .table(var t) = v else { continue }
+            t["type"] = .string("ask")
+            v = .table(t)
+            out.append(v)
+        }
+        return out
+    }
+
+    private func say(_ s: BlockHost.Say) { if let d = try? Cx.frame(json: s) { _ = CxSocket.writeAll(fd, d) } }
+    func fail(_ why: String) { var s = BlockHost.Say(); s.error = why; say(s) }
+
+    private func checked(_ what: String, _ body: (BlockContract) throws -> JSON) throws -> JSON {
+        guard let contract else { throw LuaFailure(text: "not in a block") }
+        do {
+            let v = try body(contract)
+            guard try JSONEncoder().encode(v).count <= Self.most else { throw BlockFailure("\(what) is larger than a megabyte") }
+            return v
+        } catch let e as BlockFailure { throw LuaFailure(text: e.description) }
+    }
+
+    func perform(_ name: String, _ a: LuaValue) throws -> LuaValue {
+        var s = BlockHost.Say()
+        switch name {
+        case "block-contract":
+            let c = try Self.contract(a)
+            contract = c
+            s.contract = c
+        case "block-opened":
+            _ = try checked("the state") { try $0.state.check(a["state"]?.json ?? .null, of: "the state") }
+            s.opened = true
+        case "block-state":
+            let v = try checked("the state") { try $0.state.check(a["state"]?.json ?? .null, of: "the state", partly: true) }
+            s.state = v
+            say(s)
+            return LuaValue(v)
+        case "block-clear":
+            let names = (a["names"]?.list ?? []).compactMap(\.string)
+            s.state = try checked("the state") { try $0.state.check(.object(Dictionary(names.map { ($0, .null) }) { $1 }), of: "the state", partly: true) }
+        case "block-tell":
+            let event = a["name"]?.string ?? ""
+            s.event = event
+            s.data = try checked("what \(event) gives") { c in
+                guard let e = c.events.first(where: { $0.name == event }) else {
+                    throw BlockFailure("the block has no event “\(event)”" + (c.events.isEmpty ? "" : "; it has \(c.events.map(\.name).joined(separator: ", "))"))
+                }
+                return try e.gives.check(a["data"]?.json ?? .null, of: event)
+            }
+        case "block-answer":
+            s.answer = a["call"]?.line
+            if let e = a["error"]?.string { s.error = e } else {
+                let method = a["method"]?.string ?? ""
+                do { s.result = try checked("what \(method) gives") { try $0.method(method).gives.check(a["result"]?.json ?? .null, of: "what \(method) gives") } }
+                catch let e as LuaFailure { s.error = e.text }
+            }
+        default: throw LuaFailure(text: "cx has no “\(name)”")
+        }
+        say(s)
+        return .null
+    }
+
+    private static func contract(_ d: LuaValue) throws -> BlockContract {
+        func fields(_ v: LuaValue?, _ of: String) throws -> [BlockContract.Field] {
+            try (v?.list ?? []).map { f in
+                guard let name = f["name"]?.string, let about = f["about"]?.string else {
+                    throw LuaFailure(text: "write what is in \(of) as { \"name\", \"text\", \"What it is\" }")
+                }
+                guard let kind = f["kind"]?.string.flatMap(BlockContract.Kind.init) else {
+                    throw LuaFailure(text: "\(name) in \(of) must be \(BlockContract.Kind.allCases.map(\.rawValue).joined(separator: ", "))")
+                }
+                let options = f["options"]?.list.compactMap(\.string) ?? []
+                return .init(name, kind, about, required: f["required"]?.isTrue == true ? true : nil, options: options.isEmpty ? nil : options)
+            }
+        }
+        var c = BlockContract(type: d["type"]?.string ?? "", about: d["about"]?.string ?? "")
+        guard !c.about.isEmpty else { throw LuaFailure(text: "say what the block is, with about") }
+        c.takes = try fields(d["takes"], "takes")
+        c.state = try fields(d["state"], "state")
+        c.methods = try (d["methods"]?.list ?? []).map { m in
+            let name = m["name"]?.string ?? ""
+            guard let about = m["about"]?.string else { throw LuaFailure(text: "say what \(name) does: \(name) = { \"What it does\", run = … }") }
+            guard let effect = BlockContract.Effect(rawValue: m["effect"]?.string ?? "act") else {
+                throw LuaFailure(text: "the effect of \(name) must be look, act or end")
+            }
+            return try .init(name, about, effect, takes: fields(m["takes"], "what \(name) takes"), gives: fields(m["gives"], "what \(name) gives"))
+        }
+        c.events = try (d["events"]?.list ?? []).map { e in
+            let name = e["name"]?.string ?? ""
+            guard let about = e["about"]?.string else { throw LuaFailure(text: "say what \(name) means: \(name) = { \"What happened\" }") }
+            return try .init(name, about, gives: fields(e["gives"], "what \(name) gives"))
+        }
+        if let p = c.problem { throw LuaFailure(text: p) }
+        return c
+    }
+
+    /// `cx block host`, which only the server runs.
+    static func host(_ path: String, folder: String) -> Never {
+        shared.start()
+        // Or wherever the server is, if that is gone.
+        _ = chdir(folder)
+        do { try LuaEngine().serve(file: path, type: ((path as NSString).lastPathComponent as NSString).deletingPathExtension) }
+        catch let e as LuaFailure { log(path, e.text); shared.fail(e.text) } catch { shared.fail("\(error)") }
+        // Its commands go with it.
+        _ = try? PluginScreen.shared.perform("ui-stop", .null)
+        exit(1)
+    }
+    private static func log(_ path: String, _ s: String) { FileHandle.standardError.write(Data("\(path): \(s)\n".utf8)) }
+}
+
+// MARK: `cx block`
+
+func blockRequest(_ q: BlockRequest, timeout: Double? = 15) throws -> Cx.Reply {
+    var r = Cx.Request(op: .block)
+    r.block = q
+    let fd = try connectOrStart()
+    defer { close(fd) }
+    let reply = try CxSocket.call(fd, r, timeoutMS: timeout.map { Int32(min($0 * 1000, 2e9)) } ?? -1)
+    if !reply.ok {
+        fail(reply.error == "unreadable request" ? "that server is older than blocks; update Conterm X there" : reply.error ?? "refused")
+    }
+    return reply
+}
+
+/// A block by its ID, the start of it, or a terminal's name.
+func resolveBlock(_ s: String) throws -> BlockInfo {
+    let all = try blockRequest(.init(.list)).blocks ?? []
+    if let b = all.first(where: { $0.state["name"]?.text == s }) { return b }
+    let id = pick(s, from: all.map(\.id), "block")
+    return all.first { $0.id == id }!
+}
+
+/// `name=value …`, each read as its field has it, or all as one JSON object.
+private func arguments(_ words: [String], _ fields: [BlockContract.Field], _ what: String) -> JSON {
+    if words.count == 1, words[0].hasPrefix("{") {
+        guard let v = try? JSONDecoder().decode(JSON.self, from: Data(words[0].utf8)) else { fail("that is not JSON", 64) }
+        return v
+    }
+    var out: [String: JSON] = [:]
+    for w in words {
+        guard let eq = w.firstIndex(of: "=") else { fail("write it as name=value: \(w)", 64) }
+        let name = String(w[..<eq])
+        guard let f = fields.first(where: { $0.name == name }) else {
+            fail("\(what) has no \(name)" + (fields.isEmpty ? "" : "; it has \(fields.map(\.name).joined(separator: ", "))"), 64)
+        }
+        guard let v = f.read(String(w[w.index(after: eq)...])) else { fail("\(name) must be \(f.wants)", 64) }
+        out[name] = v
+    }
+    return .object(out)
+}
+
+private func plain(_ v: JSON) -> String {
+    if let t = v.text { return t }
+    let e = JSONEncoder()
+    e.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
+    return String(decoding: (try? e.encode(v)) ?? Data(), as: UTF8.self)
+}
+
+func blockCommand(_ a: Arguments, json: Bool) throws {
+    let words = Array(a.words.dropFirst(2))
+    /// A type can be a file here; the server wants its full path.
+    func type(_ s: String) -> String {
+        guard host == nil, s.contains("/") || s.hasSuffix(".lua") else { return s }
+        return URL(fileURLWithPath: (s as NSString).expandingTildeInPath).standardizedFileURL.path
+    }
+    switch a.word(0) {
+    case "types":
+        let all = try blockRequest(.init(.types)).types ?? []
+        if json { return try printJSON(all) }
+        for t in all { print("\(t.type)  \(t.path ?? "built in")") }
+    case "list":
+        let all = try blockRequest(.init(.list)).blocks ?? []
+        if json { return try printJSON(all) }
+        for b in all {
+            print("\(b.id)  \(b.type)  \(b.problem.map { "not working: \($0)" } ?? plain(b.state["name"] ?? b.state["title"] ?? b.state))")
+        }
+    case "inspect":
+        let types = try blockRequest(.init(.types)).types ?? [], s = a.word(1), t = type(s)
+        let isType = t.hasPrefix("/") || types.contains { $0.type == t }
+        let r = try blockRequest(isType ? .init(.inspect, type: t) : .init(.inspect, id: resolveBlock(s).id))
+        guard let c = r.contract else { fail("the server gave no contract") }
+        if json { return try printJSON(c) }
+        print(c.described)
+        if let b = r.blocks?.first { print("\nNow"); for (k, v) in b.state.fields.sorted(by: { $0.key < $1.key }) { print("  \(k)  \(plain(v))") } }
+    case "open":
+        let t = type(a.word(1))
+        let c = words.isEmpty ? nil : try blockRequest(.init(.inspect, type: t)).contract
+        // On another machine only a folder that was named can be meant.
+        let folder = a.values["--cwd"]?.last.map { host == nil ? URL(fileURLWithPath: ($0 as NSString).expandingTildeInPath).standardizedFileURL.path : $0 }
+            ?? (host == nil ? FileManager.default.currentDirectoryPath : nil)
+        let r = try blockRequest(.init(.open, type: t, args: arguments(words, c?.takes ?? [], t), folder: folder))
+        if json { try printJSON(["block": r.block ?? ""]) } else { print(r.block ?? "") }
+    case "call":
+        let b = try resolveBlock(a.word(1))
+        guard a.words.count > 2 else { fail("name a method; cx block inspect \(a.word(1)) lists them", 64) }
+        let name = a.word(2), given = Array(a.words.dropFirst(3))
+        let m = given.isEmpty ? nil : try blockRequest(.init(.inspect, id: b.id)).contract.map { c in
+            do { return try c.method(name) } catch { fail("\(error)", 64) }
+        }
+        let r = try blockRequest(.init(.call, id: b.id, method: name, args: arguments(given, m?.takes ?? [], name)), timeout: a.number("--timeout"))
+        let result = r.result ?? .object([:])
+        if json { return try printJSON(result) }
+        if result.fields.count == 1, let v = result.fields.values.first { print(plain(v)); return }
+        for (k, v) in result.fields.sorted(by: { $0.key < $1.key }) { print("\(k): \(plain(v))") }
+    case "close": _ = try blockRequest(.init(.close, id: resolveBlock(a.word(1)).id))
+    default: fail("block types | list | inspect | open | call | close", 64)
+    }
+}
