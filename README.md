@@ -17,7 +17,9 @@ and iPad app is in [conterm-x-ios](https://github.com/mahdiarfrm/conterm-x-ios).
   or crash the app and the shells keep running; open it again and each pane is
   back with its scrollback.
 - **Sessions.** A window is a session with a name. Close it and reopen it later,
-  tabs and splits included.
+  tabs and splits included. What runs without a window, such as a session started
+  from a phone or with `cx new`, is listed in the sidebar, or behind a button
+  beside the notifications.
 - **Other machines.** Run a window's shells on another Mac or Linux machine over
   Tailscale, which is built in, or over SSH. Copy files both ways and open the
   other machine's ports in your browser.
@@ -26,7 +28,8 @@ and iPad app is in [conterm-x-ios](https://github.com/mahdiarfrm/conterm-x-ios).
 - **A command line.** `cx` opens panes, runs commands in them and returns their
   output and status. `cx mcp` offers the same to apps that speak MCP.
 - **The window.** Tabs on top or in a sidebar, splits, tab groups, an overview of
-  all tabs, find, themes, and a command palette on `⌘K`.
+  all tabs, find, themes, and a command palette on `⌘K`. Actions have quiet
+  sounds, which Settings → General turns down or off.
 
 | | |
 |---|---|
