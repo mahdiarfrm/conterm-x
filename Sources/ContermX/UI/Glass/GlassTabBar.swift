@@ -289,14 +289,16 @@ struct PaneNamed: View {
         @ObservedObject var tab: Tab
         @ObservedObject var pane: Pane
         let brief: Bool
+        @Environment(\.accessibilityReduceMotion) private var still
 
         var body: some View {
             let n = TabName(tab)
             HStack(spacing: Theme.ui(5)) {
-                Text(n.main).layoutPriority(1)
+                Text(n.main).layoutPriority(1).contentTransition(.numericText(countsDown: pane.wentUp))
                 if !brief, !n.detail.isEmpty { Text(n.detail).fontWeight(.regular).foregroundStyle(.secondary) }
             }
             .lineLimit(1)
+            .animation(still ? nil : Theme.Spring.snappy, value: n.main)
         }
     }
 }

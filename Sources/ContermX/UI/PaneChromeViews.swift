@@ -8,6 +8,8 @@ import SwiftUI
 struct PanePill: View {
     let cwd: String?
     let remoteHost: String?
+    /// The folder's name rolls the way the change went.
+    let wentUp: Bool
     let index: Int
     /// The tab's only pane: nothing to close or choose between.
     let alone: Bool
@@ -76,6 +78,8 @@ struct PanePill: View {
         HStack(spacing: Theme.ui(6)) {
             Image(systemName: remoteHost == nil ? "folder" : "network")
                 .font(.system(size: Theme.ui(11.5), weight: .medium))
+                .contentTransition(.symbolEffect(.replace))
+                .symbolEffect(.bounce, value: label)
                 .foregroundStyle(.secondary)
             if !compact {
                 Text(label)
@@ -83,6 +87,7 @@ struct PanePill: View {
                     .foregroundStyle(isActive && !alone ? .primary : .secondary)
                     .lineLimit(1)
                     .truncationMode(.middle)
+                    .contentTransition(.numericText(countsDown: wentUp))
             }
             // The other panes are out of sight, so this stays while it is so.
             if zoomed {
@@ -118,18 +123,22 @@ struct PanePill: View {
 }
 
 struct PaneNote<Mark: View>: View {
-    let text: String
+    /// None leaves the mark.
+    let text: String?
     @ViewBuilder let mark: Mark
 
     var body: some View {
         HStack(spacing: Theme.ui(5)) {
             mark
-            Text(text)
-                .font(.system(size: Theme.ui(11), weight: .medium))
-                .monospacedDigit()
-                .foregroundStyle(.primary)
-                .lineLimit(1)
-                .truncationMode(.middle)
+            if let text {
+                Text(text)
+                    .font(.system(size: Theme.ui(11), weight: .medium))
+                    .monospacedDigit()
+                    .foregroundStyle(.primary)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                    .contentTransition(.numericText())
+            }
         }
         .padding(.horizontal, Theme.ui(9))
         .frame(height: Glass.chip)
@@ -141,15 +150,16 @@ struct PaneNote<Mark: View>: View {
 /// An scp drop on an ssh pane: running, then briefly how it went.
 struct UploadBadge: View {
     let upload: Pane.Upload
+    var compact = false
 
     var body: some View {
         switch upload.phase {
         case .uploading:
-            PaneNote(text: "Uploading \(upload.label)…") { ProgressMark(color: .secondary) }
+            PaneNote(text: compact ? nil : "Uploading \(upload.label)…") { ProgressMark(color: .secondary) }
         case .done:
-            PaneNote(text: "Uploaded \(upload.label)") { ResultMark(failed: false) }
+            PaneNote(text: compact ? nil : "Uploaded \(upload.label)") { ResultMark(failed: false) }
         case .failed:
-            PaneNote(text: "Upload failed") { ResultMark(failed: true) }
+            PaneNote(text: compact ? nil : "Upload failed") { ResultMark(failed: true) }
         }
     }
 }
@@ -157,10 +167,11 @@ struct UploadBadge: View {
 /// How the last command ended, for a few seconds.
 struct CommandBadge: View {
     let result: Pane.CommandResult
+    var compact = false
 
     var body: some View {
         let took = formatCommandDuration(result.durationNs)
-        PaneNote(text: result.failed ? "exit \(result.exitCode) · \(took)" : took) {
+        PaneNote(text: compact ? nil : result.failed ? "exit \(result.exitCode) · \(took)" : took) {
             // Below zero the shell never said how it ended.
             ResultMark(failed: result.exitCode < 0 ? nil : result.failed)
         }

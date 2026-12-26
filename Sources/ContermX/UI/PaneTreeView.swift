@@ -122,8 +122,6 @@ func makePaneSurface(pane: Pane,
     controller.onActivate = { [weak pane, weak owningTab] in
         DispatchQueue.main.async {
             guard let pane, let tab = owningTab else { return }
-            if tab.paneTree.activePaneID != pane.id {
-            }
             tab.paneTree.focus(pane)
         }
     }
@@ -553,7 +551,11 @@ final class PaneTreeView: NSView {
         }
         shownCancellable = state.$selectedID.removeDuplicates().dropFirst().sink { [weak self] id in
             guard let self, let id, self.state.tabs.first(where: { $0.id == id })?.paneTree === self.tree else { return }
-            PaneMotion.surface(self)
+            let tabs = self.state.tabs.map(\.id)
+            // It is still the old one while the change is announced.
+            let old = self.state.selectedID.flatMap { tabs.firstIndex(of: $0) }, new = tabs.firstIndex(of: id)
+            let forward = old.flatMap { o in new.map { $0 > o } }
+            PaneMotion.surface(self, forward: forward, down: self.prefs.tabOrientation != .horizontal)
         }
         apply()
     }
@@ -996,8 +998,8 @@ final class PaneBox: NSView {
     }
 }
 
-/// What is drawn over a pane: its edge and dimming, the row of chips at the
-/// top right, and how the last command or upload ended at the bottom.
+/// What is drawn over a pane: its edge and dimming, and the row of chips at
+/// the top: its agent, its folder, and a word on what just happened in it.
 /// Keyboard focus is driven by PaneTreeView, not here.
 ///
 /// It covers the whole pane, so nothing in it but the chips may take hits:
@@ -1018,6 +1020,9 @@ struct PaneChrome: View {
     var quick = false
     var recomputeAgentPhase: () -> Void
     @State private var commandBadge: Pane.CommandResult?
+    /// The copy, paste or note on show, and the flash of the edge with it.
+    @State private var clip: Pane.Clip?
+    @State private var flash = 0.0
     @State private var attentionGen = 0
     @State private var pillHovered = false
     /// Counts the pointer coming and going, so a late close can tell it is stale.
@@ -1143,18 +1148,31 @@ struct PaneChrome: View {
                     .transition(chipTransition)
                 }
                 if prefs.showPaneTitleBar {
-                    PanePill(cwd: pane.cwd, remoteHost: pane.remoteHost, index: index,
+                    PanePill(cwd: pane.cwd, remoteHost: pane.remoteHost, wentUp: pane.wentUp, index: index,
                              alone: isAlone, zoomed: isZoomed, isActive: isActive, open: !quick && (pillHovered || pane.pillPinned),
                              compact: compact, dragPayload: PaneDrag.payload(for: pane.id),
                              onToggle: { pane.pillPinned.toggle(); if !pane.pillPinned { pillHovered = false } },
                              act: act)
                 }
+                Group {
+                    if let upload = pane.upload { UploadBadge(upload: upload, compact: compact).transition(chipTransition) }
+                    if let badge = commandBadge { CommandBadge(result: badge, compact: compact).transition(chipTransition) }
+                    if let clip { ClipNote(clip: clip, compact: compact).transition(clipTransition(clip)) }
+                }
+                .allowsHitTesting(false)
             }
         }
     }
 
     private var chipTransition: AnyTransition {
         reduceMotion ? .opacity : .scale(scale: 0.7).combined(with: .opacity)
+    }
+
+    /// A copy comes up out of the text, a paste goes down into it.
+    private func clipTransition(_ clip: Pane.Clip) -> AnyTransition {
+        guard !reduceMotion else { return .opacity }
+        return .asymmetric(insertion: .offset(y: clip.pasted ? -18 : 26).combined(with: .scale(scale: 0.6)).combined(with: .opacity),
+                           removal: .offset(y: clip.pasted ? 16 : 0).combined(with: .scale(scale: 0.7)).combined(with: .opacity))
     }
 
     private func motion(_ spring: Animation) -> Animation? { reduceMotion ? nil : spring }
@@ -1172,20 +1190,7 @@ struct PaneChrome: View {
                     edge(.white.opacity(0.7), width: 2)
                 }
                 if attention, prefs.blinkOnAttention { attentionEdge }
-                if let badge = commandBadge {
-                    CommandBadge(result: badge)
-                        .padding(8)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
-                        .transition(chipTransition)
-                }
-                ClipNote(pane: pane)
-                if let upload = pane.upload {
-                    UploadBadge(upload: upload)
-                        .frame(maxWidth: 280)
-                        .padding(8)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
-                        .transition(chipTransition)
-                }
+                edge(.white.opacity(flash), width: 1.5)
             }
             .allowsHitTesting(false)
 
@@ -1196,7 +1201,9 @@ struct PaneChrome: View {
         }
         .environment(\.overStreamingPane, pane.agent.phase == .working)
         .animation(motion(Theme.Spring.snappy), value: pane.agent.phase)
-        .animation(motion(Theme.Spring.snappy), value: pane.upload)
+        .animation(motion(Theme.Spring.bouncy), value: pane.cwd)
+        .animation(motion(Theme.Spring.bouncy), value: pane.remoteHost)
+        .animation(motion(Theme.Spring.bouncy), value: pane.upload)
         .animation(motion(Theme.Spring.snappy), value: liveBubbles.items.map(\.id))
         .animation(motion(Theme.Spring.snappy), value: finishedTools)
         .animation(motion(Theme.Spring.snappy), value: isActive)
@@ -1210,6 +1217,18 @@ struct PaneChrome: View {
             liveBubbles.sync(on ? pane.toolRuns : [])
         }
         .onReceive(SystemPressure.shared.$wantsLowAnimation) { systemLite = $0 }
+        .onChange(of: pane.clip) { _, new in
+            guard let new else { withAnimation(Theme.Spring.snappy) { clip = nil }; return }
+            withAnimation(reduceMotion ? .default : Theme.Spring.bouncy) { clip = new }
+            guard new.symbol == nil else { return }
+            flash = 0.55
+            withAnimation(.easeOut(duration: 0.55)) { flash = 0 }
+        }
+        .task(id: clip?.at) {
+            guard let clip, !clip.stays,
+                  (try? await Task.sleep(for: .seconds(clip.failed ? 6 : 1.4))) != nil else { return }
+            withAnimation(Theme.Spring.snappy) { self.clip = nil }
+        }
         .onChange(of: pane.lastCommand) { _, result in
             guard prefs.commandAlerts, let result,
                   result.failed || result.durationSeconds >= 2 else { return }

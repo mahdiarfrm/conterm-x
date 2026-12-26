@@ -34,8 +34,11 @@ enum PaneMotion {
         spring(view, scale: grows ? 0.88 : 1.08, shift: shift, damping: 24)
     }
 
-    /// The tab that comes to the front.
-    static func surface(_ view: NSView) { spring(view, scale: 0.985, damping: 24) }
+    /// The tab that comes to the front, from the side it has in the list.
+    static func surface(_ view: NSView, forward: Bool? = nil, down: Bool = false) {
+        let way: CGFloat = forward.map { $0 ? 26 : -26 } ?? 0
+        spring(view, scale: 0.985, shift: down ? CGSize(width: 0, height: way) : CGSize(width: way, height: 0), damping: 26)
+    }
 
     /// Text landed in it.
     static func dip(_ view: NSView) { spring(view, scale: 0.992, damping: 13) }

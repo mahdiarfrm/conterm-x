@@ -145,7 +145,7 @@ private struct SidebarTab: View {
         .onHover { hovering = $0 }
         .animation(still ? nil : Theme.Spring.snappy, value: hovering)
         .modifier(TabActions(tab: tab, selected: selected))
-        .transition(.opacity)
+        .transition(still ? .opacity : .scale(scale: 0.92, anchor: .leading).combined(with: .opacity))
     }
 }
 

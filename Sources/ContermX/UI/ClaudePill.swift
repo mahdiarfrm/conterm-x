@@ -22,7 +22,7 @@ struct AgentPill: View {
                     .foregroundStyle(attention ? .primary : .secondary)
                     .lineLimit(1)
                     .fixedSize()
-                    .contentTransition(.opacity)
+                    .contentTransition(.numericText())
             }
             if working {
                 if let percent = status.progress {
