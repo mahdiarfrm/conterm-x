@@ -267,6 +267,9 @@ extension AppState {
     @discardableResult
     func reopenClosed() -> Bool {
         if let home { return home.reopenClosed() }
+        if let session = ClosedSessions.shared.closed.last, session.at > undoClose.closed.last?.at ?? .distantPast {
+            return (NSApp.delegate as? AppDelegate)?.reopenClosedSession() ?? false
+        }
         guard let closed = undoClose.takeLast() else { return false }
         for pane in closed.panes {
             // Its old terminal is freed. A new one attaches to the same shell.

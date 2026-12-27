@@ -134,7 +134,11 @@ extension AppDelegate {
             return state.searchOpen
         }
         if item.action == #selector(undoClose(_:)) {
-            let last = state.undoClose.closed.last
+            let last = state.undoClose.closed.last, session = ClosedSessions.shared.closed.last
+            if let session, session.at > last?.at ?? .distantPast {
+                item.title = "Undo Close Session"
+                return true
+            }
             item.title = last.map { $0.isTab ? "Undo Close Tab" : "Undo Close Pane" } ?? "Undo Close"
             return last != nil
         }

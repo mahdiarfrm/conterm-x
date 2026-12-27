@@ -84,7 +84,10 @@ final class SessionCoordinator {
         SessionStore.save(windows: windows.filter { $0.state.host != nil }, open: false, waits: true)
         SessionStore.clear()
         (CxServer.sessions() ?? []).filter { !shown.contains($0.id) }.forEach(DetachedSessions.end)
-        ours.forEach(end)
+        for wc in ours {
+            ClosedSessions.end(.init(wc.state))
+            TabWindows.forget(wc.state.sessionID)
+        }
         QuickTerminal.shared.end()
         isDecided = true
     }
@@ -225,17 +228,6 @@ final class SessionCoordinator {
         DetachedSessions.shared.refresh()
     }
 
-    func end(_ wc: WindowController) {
-        let id = wc.state.sessionID.uuidString
-        let all = wc.state.tabs.flatMap { $0.paneTree.root.leaves() }
-        for p in all { if let host = p.host { RemoteHosts.shared.kill(p.id, on: host) } }
-        let panes = all.filter { $0.host == nil }.map(\.id.uuidString)
-        if let host = wc.state.host { RemoteHosts.shared.end(id, panes: panes, on: host) }
-        CxServer.end(id, panes: panes)
-        SessionStore.forgetSent(id)
-        TabWindows.forget(wc.state.sessionID)
-    }
-
     /// What its agents were doing in sight is no news once they are out of it.
     private func noteAgents(of wc: WindowController) {
         for pane in wc.state.tabs.flatMap({ $0.paneTree.root.leaves() }) {
@@ -272,7 +264,11 @@ final class SessionCoordinator {
             if wc.state.isFresh, wc.state.sessionLabel == nil, panes.count == 1, !panes[0].wasUsed, panes[0].host == nil {
                 DetachedSessions.endIfUnused(id, pane: panes[0].id, on: wc.state.host)
             } else { DetachedSessions.remember(id, on: wc.state.host) }
-        case .end: end(wc)
+        case .end:
+            // The record is what undoing opens again.
+            SessionStore.save(windows: [wc], open: false, waits: true)
+            DetachedSessions.shared.noteReleased(wc.state.sessionID.uuidString)
+            ClosedSessions.shared.keep(.init(wc.state))
         case .exited:
             if let host = wc.state.host { RemoteHosts.shared.forgetIfDead(wc.state.sessionID.uuidString, on: host) }
             CxServer.forgetIfDead(wc.state.sessionID.uuidString)

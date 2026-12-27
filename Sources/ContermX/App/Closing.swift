@@ -194,6 +194,7 @@ extension AppDelegate {
         // Nothing can bring these back any more.
         windows.forEach { $0.state.undoClose.flush() }
         QuickTerminal.shared.state?.undoClose.flush()
+        ClosedSessions.shared.flush()
         sessions.saveAtTheEnd()
     }
 }

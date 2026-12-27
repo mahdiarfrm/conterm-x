@@ -50,6 +50,10 @@ extension AppState {
         select(tabs[((at + delta) % tabs.count + tabs.count) % tabs.count].id)
     }
 
+    func isFrontWindow() -> Bool {
+        (NSApp.delegate as? AppDelegate)?.frontTerminal?.state === self
+    }
+
     /// Where the note about undoing it belongs: with the tab a pane was in.
     func wasClosedHere(_ closed: UndoClose.Closed) -> Bool {
         guard case .pane(_, let place) = closed.what, let near = place.sibling.leaves().first,

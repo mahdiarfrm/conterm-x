@@ -163,9 +163,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         // with it, and restore files no shell took.
         if InstanceState.ownsSession {
             UndoClose.endLeftovers()
+            ClosedSessions.endLeftovers()
             AgentSessionRecord.removeStale()
             RestoreHandoff.removeStale()
         }
+        ClosedSessions.shared.onExpiry = { [weak self] in self?.quitIfNothingIsLeft() }
 
         // Try to rehydrate the prior session (if the user enabled
         // "remember windows" + we have a snapshot on disk). Falls
@@ -231,6 +233,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
                         restore: SessionStore.Window? = nil,
                         instead old: WindowController? = nil) -> WindowController {
         comeBack(orNew: false)
+        if let id = restore?.sessionID { ClosedSessions.shared.release("\(id)") }
         var restore = restore
         if let old { restore?.frame = NSStringFromRect(old.window.frame) }
         // Nothing of the old one closes the window any more.

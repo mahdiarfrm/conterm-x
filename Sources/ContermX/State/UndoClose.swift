@@ -14,6 +14,7 @@ final class UndoClose: ObservableObject {
     struct Closed: Identifiable {
         let id = UUID()
         let what: What
+        let at = Date()
 
         @MainActor var panes: [Pane] {
             switch what {

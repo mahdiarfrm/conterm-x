@@ -116,12 +116,36 @@ extension AppDelegate {
     /// the app stays for that; with none it quits.
     func staysWithoutWindows() -> Bool {
         if away != nil { return true }
-        guard staysInBackground, !sessions.isDecided,
-              (CxServer.sessions() ?? []).contains(where: { ($0.live ?? 0) > 0 })
-                || DetachedSessions.shared.running.contains(where: { $0.host != nil })
-        else { return false }
+        guard staysInBackground, !sessions.isDecided, hasRunningSessions else { return false }
         goToBackground()
         return true
+    }
+
+    /// Opens the session again whose last tab was closed last.
+    @discardableResult
+    func reopenClosedSession() -> Bool {
+        guard let session = ClosedSessions.shared.closed.last else { return false }
+        // Before it opens, which takes a while on another machine.
+        ClosedSessions.shared.release(session.id)
+        openSession(session.id, on: session.host)
+        return true
+    }
+
+    /// Without windows and with nothing left running there is no reason to stay.
+    func quitIfNothingIsLeft() {
+        guard let away, away.windows.isEmpty, windows.isEmpty else { return }
+        // The shells take a moment to end.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [self] in
+            guard self.away?.windows.isEmpty == true, windows.isEmpty, ClosedSessions.shared.closed.isEmpty,
+                  !NSApp.windows.contains(where: { $0.isVisible && $0.styleMask.contains(.titled) }),
+                  !hasRunningSessions else { return }
+            NSApp.terminate(nil)
+        }
+    }
+
+    private var hasRunningSessions: Bool {
+        (CxServer.sessions() ?? []).contains { ($0.live ?? 0) > 0 }
+            || DetachedSessions.shared.running.contains { $0.host != nil }
     }
 
     /// Every way to a window comes through here first, so that none opens
@@ -139,7 +163,7 @@ extension AppDelegate {
             let wc = openNewWindow(restore: record)
             if w.isMiniaturized { wc.window.miniaturize(nil) }
         }
-        if orNew, windows.isEmpty { openNewWindow() }
+        if orNew, windows.isEmpty, !reopenClosedSession() { openNewWindow() }
         clog("conterm: back with \(windows.count) of \(away.windows.count) windows")
         return true
     }
