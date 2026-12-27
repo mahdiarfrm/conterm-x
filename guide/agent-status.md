@@ -90,6 +90,9 @@ cx.bind("cmd+shift+n", "next-agent")
 | It goes from working to ready | "Claude finished" |
 | The same in a session without a window | the same, with the name of the session |
 
+The Dock icon and the X in the menu bar show how many agents wait for you, in
+windows and in sessions without one, on every machine that can be reached.
+
 View › Notifications shows the last 60 inside the app. A macOS notification
 comes only while another app is in front, and at most one in eight seconds for
 each kind of agent. macOS asks once whether Conterm X may show them; change that
@@ -100,6 +103,7 @@ Settings that belong to this:
 | Setting | Where |
 | --- | --- |
 | Highlight a pane that needs you | Settings › Notifications |
+| Badge on the Dock icon | Settings › Notifications |
 | Summary when you return, Away for at least | Settings › Notifications |
 | Sound effects, Volume | Settings › General |
 

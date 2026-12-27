@@ -226,6 +226,9 @@ final class Preferences: ObservableObject {
     @Published var blinkOnAttention: Bool {
         didSet { ud.set(blinkOnAttention, forKey: K.blinkOnAttention) }
     }
+    @Published var dockBadge: Bool {
+        didSet { ud.set(dockBadge, forKey: K.dockBadge) }
+    }
     /// A bubble beside a pane's agent pill for each infrastructure call in
     /// flight (terraform, kubectl, docker, ssh…), and the finished ones as
     /// a row of history at the pane's top right.
@@ -387,6 +390,7 @@ final class Preferences: ObservableObject {
         static let showPaneTitleBar = "conterm.showPaneTitleBar"
         static let showLayoutSwitcher = "conterm.showLayoutSwitcher"
         static let blinkOnAttention = "conterm.blinkOnAttention"
+        static let dockBadge = "conterm.dockBadge"
         static let agentToolBubbles = "conterm.agentToolBubbles"
         static let paneCornerRadius = "conterm.paneCornerRadius"
         static let uiScale          = "conterm.uiScale"
@@ -500,6 +504,7 @@ final class Preferences: ObservableObject {
         self.soundEffects           = ud.object(forKey: Sounds.key) as? Bool ?? true
         self.soundVolume            = ud.object(forKey: Sounds.volumeKey) as? Double ?? 1
         self.blinkOnAttention       = ud.object(forKey: K.blinkOnAttention) as? Bool ?? true
+        self.dockBadge              = ud.object(forKey: K.dockBadge) as? Bool ?? true
         self.agentToolBubbles       = ud.object(forKey: K.agentToolBubbles) as? Bool ?? true
         self.paneCornerRadius       = ud.object(forKey: K.paneCornerRadius) as? Double ?? Double(Theme.defaultPaneCorner)
         self.uiScale                = ud.object(forKey: K.uiScale) as? Double ?? 1

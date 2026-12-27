@@ -133,6 +133,7 @@ first. See [Find and install plugins](find-plugins.md).
 | --- | --- | --- |
 | Command alerts | marks commands that failed or took long, and notifies you when one ends while you are elsewhere. Needs shell integration | on |
 | Highlight a pane that needs you | turns the pane's border amber while its agent waits | on |
+| Badge on the Dock icon | shows how many agents wait for you, those in sessions without a window included | on |
 | Summary when you return | shows what happened while you were in other apps | on |
 | Away for at least | after how long there is a summary, 1 to 24 hours | 3 hours |
 

@@ -67,7 +67,7 @@ struct SettingsEntry: Identifiable {
         case fontFamily, fontSize, showPaneTitleBar, remoteArrowKeys, launchCommandDelay, lowPowerRendering
         case quickTerminal, quickTerminalKey
         case claude, codex, opencode, gemini, cxSkill, agentToolBubbles
-        case commandAlerts, blinkOnAttention, briefingEnabled, briefingAfterHours
+        case commandAlerts, blinkOnAttention, dockBadge, briefingEnabled, briefingAfterHours
         case paletteOrder, shortcuts
         case tailscaleAccount, tailscale, addPhone, startAtLogin
         case installPlugin
@@ -194,6 +194,8 @@ struct SettingsEntry: Identifiable {
               toggle: \.commandAlerts),
         .init(.blinkOnAttention, "Highlight a pane that needs you", .notifications,
               "blink pulse agent attention border waiting", toggle: \.blinkOnAttention),
+        .init(.dockBadge, "Badge on the Dock icon", .notifications,
+              "count number waiting agents attention", toggle: \.dockBadge),
         .init(.briefingEnabled, "Summary when you return", .notifications, "while you were away briefing",
               toggle: \.briefingEnabled),
         .init(.briefingAfterHours, "Away for at least", .notifications, "hours briefing while you were away"),

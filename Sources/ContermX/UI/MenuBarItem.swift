@@ -40,10 +40,10 @@ import Combine
         item = nil
     }
 
-    /// The count beside the X. Called as agents start, stop and ask.
+    /// The count beside the X.
     func refresh() {
         guard let button = item?.button else { return }
-        let waiting = agents.filter { $0.pane.agent.phase == .attention }.count
+        let waiting = WaitingAgents.shared.count
         let title = waiting > 0 ? "\(waiting)" : ""
         if button.title != title { button.title = title }
         button.setAccessibilityLabel(waiting > 0 ? "Conterm X, \(waiting) waiting for you" : "Conterm X")

@@ -11,6 +11,7 @@ struct NotificationsPage: View {
             }
             Section("Agents") {
                 SettingToggle(.blinkOnAttention, "The pane's border turns amber while its agent waits for you.")
+                SettingToggle(.dockBadge, "How many agents wait for you, in any session.")
             }
             Section("While you were away") {
                 SettingToggle(.briefingEnabled, "Finished agents, failed runs, alerts and unreviewed changes.")

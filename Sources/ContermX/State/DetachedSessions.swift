@@ -94,11 +94,17 @@ final class DetachedSessions: ObservableObject {
         for i in machines.indices {
             for j in machines[i].sessions.indices { machines[i].sessions[j].title = title(of: machines[i].sessions[j]) }
         }
+        WaitingAgents.shared.refresh()
         MachineIcons.shared.learn(nil)
         for m in machines where m.error == nil { m.host.map(MachineIcons.shared.learn) }
         if machines != self.machines { withAnimation(Theme.Spring.snappy) { self.machines = machines } }
         // Asked for after every event, and most change nothing.
         if rows != self.rows { withAnimation(Theme.Spring.snappy) { self.rows = rows } }
+    }
+
+    /// On this Mac, and on each machine that can be reached.
+    var allPanes: [Cx.PaneInfo] {
+        panes + RemoteHosts.shared.hosts.values.filter { $0.error == nil }.flatMap(\.panes)
     }
 
     func pane(_ id: String, on host: String?) -> Cx.PaneInfo? {

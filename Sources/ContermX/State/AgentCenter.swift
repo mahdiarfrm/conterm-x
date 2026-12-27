@@ -724,7 +724,7 @@ final class AgentCenter: ObservableObject {
         if tools != openTools { openTools = tools }
         codexTranscripts = panes.filter { $0.agent.tool == .codex }.compactMap(\.agentTranscriptPath)
         if observers > 0 { refresh() }
-        MenuBarItem.shared.refresh()
+        WaitingAgents.shared.refresh()
         syncToolPoll()
     }
 

@@ -64,6 +64,14 @@ struct PlacesTests {
         #expect(try JSONDecoder().decode([MachineKind].self, from: Data(#"["mini","watch"]"#.utf8)) == [.mini, .other])
     }
 
+    @Test func eachWaitingAgentCountsOnce() {
+        let hidden = pane(agent: .attention), both = pane(agent: .attention), closed = pane(agent: .attention)
+        let all = [hidden, hidden, both, closed, pane(agent: .working), pane()]
+        #expect(WaitingAgents.count(shown: [(both.id, true), ("x", false)], others: all, closed: [closed.id]) == 2)
+        // The window has heard that it goes on; the list hasn't yet.
+        #expect(WaitingAgents.count(shown: [(both.id, false)], others: all, closed: [closed.id]) == 1)
+    }
+
     @MainActor @Test func everyKindHasASymbolThatExists() {
         for k in MachineKind.allCases { #expect(NSImage(systemSymbolName: k.symbol, accessibilityDescription: nil) != nil, "\(k)") }
     }
