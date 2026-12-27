@@ -40,10 +40,11 @@
 <div class="table"><table><thead><tr><th>Key</th><th>What it does</th></tr></thead><tbody><tr><td>⌘K</td><td>command palette</td></tr><tr><td>⇧⌘K</td><td>favorites</td></tr><tr><td>⇧⌘I</td><td>runs a command in all terminals</td></tr><tr><td>⇧⌘A</td><td>agents</td></tr><tr><td>⌘,</td><td>settings</td></tr><tr><td>⇧⌘,</td><td>reads the configuration file again</td></tr><tr><td>⌘H and ⌥⌘H</td><td>hides the app, or the others</td></tr><tr><td>⌘Q</td><td>closes all windows, and the app <a href="window.html#running-in-the-background">stays in the background</a></td></tr><tr><td>⌥⌘Q</td><td>quits completely</td></tr><tr><td>Esc</td><td>closes the palette, find, or an open panel; otherwise it goes to the program</td></tr><tr><td>⌃ and backtick</td><td>the quick terminal, from any app</td></tr></tbody></table></div>
 <h2 id="inside-a-part-of-the-window"><a href="#inside-a-part-of-the-window">Inside a part of the window</a></h2>
 <p>In the command palette:</p>
-<div class="table"><table><thead><tr><th>Key</th><th>What it does</th></tr></thead><tbody><tr><td>↑ and ↓</td><td>choose</td></tr><tr><td>↩</td><td>runs or opens the choice</td></tr><tr><td>⌘1 to ⌘6</td><td>commands, sessions, agents, history, hosts, clipboard</td></tr><tr><td>⌘⌫</td><td>removes a favorite</td></tr><tr><td>Esc</td><td>back a level, then closes</td></tr></tbody></table></div>
+<div class="table"><table><thead><tr><th>Key</th><th>What it does</th></tr></thead><tbody><tr><td>↑ and ↓</td><td>choose</td></tr><tr><td>↩</td><td>runs or opens the choice</td></tr><tr><td>⌘1 to ⌘7</td><td>commands, sessions, panes, agents, history, machines, clipboard</td></tr><tr><td>⌘⌫</td><td>removes a favorite</td></tr><tr><td>Tab</td><td>on to the buttons beside the list, such as Clear History; Space or ↩ presses the marked one. Whatever you type still goes to the field</td></tr><tr><td>Esc</td><td>back a level, then closes</td></tr></tbody></table></div>
 <p>In the view of all tabs, the arrows choose, ↩ or Space goes to a tab, ⌘W closes it and Esc goes back.</p>
 <p>In a <a href="files.html#the-files-block">files block</a>, ↑ and ↓ choose, ↩ opens, ⌫ goes to the folder above and ⌘F narrows the list.</p>
-<p>In a question about closing, ↩ confirms and Esc cancels.</p>
+<p>In a session's timeline, ↑ and ↓ choose a moment and ↩ branches from it.</p>
+<p>In a question about closing, ↩ confirms and Esc cancels. Tab goes through its buttons, and Space presses the marked one.</p>
 <h2 id="who-gets-a-key-first"><a href="#who-gets-a-key-first">Who gets a key first</a></h2>
 <p>When you press a key with a terminal in front, it is offered in this order, and the first that has a use for it takes it:</p>
 <ol><li>The palette, find, a question or a panel, if one is open.</li><li>Your keys in <code class=whole>init.lua</code>.</li><li>The app's own shortcuts, listed above.</li><li><code class=whole>keybind</code> lines in the <a href="settings.html#the-configuration-file">configuration file</a>, and the defaults of the terminal engine, Ghostty's.</li><li>The program in the pane.</li></ol>
@@ -62,7 +63,7 @@ keybind = super+shift+home=scroll_to_top</code></pre></div>
 cx.bind("ctrl+shift+tab", "previous-tab")</code></pre></div>
 <ul><li><strong>Esc, ⌃Space, ⌘⌫, ⌃[, ⌃\, ⌃] and ⌃ with a letter can't be changed there.</strong> The app sets them after your file, so that programs get the plain codes they expect. <code class=whole>init.lua</code> can take these too, which keeps them from the program.</li></ul>
 <h2 id="what-can-t-be-changed"><a href="#what-can-t-be-changed">What can't be changed</a></h2>
-<ul><li>Keys inside the palette, find, the view of all tabs and questions.</li><li>⌘↩ in a terminal does nothing, unless <code class=whole>init.lua</code> gives it a meaning.</li><li>The quick terminal's key isn't set in <code class=whole>init.lua</code> but in Settings › Terminal. It needs ⌘, ⌃ or ⌥, or has to be a function key.</li></ul>
+<ul><li>Keys inside the palette, find, the view of all tabs and questions.</li><li>⌘↩ in a terminal does nothing, unless <code class=whole>init.lua</code> gives it a meaning.</li><li>The quick terminal's key isn't set in <code class=whole>init.lua</code> but in Settings › General. It needs ⌘, ⌃ or ⌥, or has to be a function key.</li></ul>
 <h2 id="when-a-key-does-nothing"><a href="#when-a-key-does-nothing">When a key does nothing</a></h2>
 <p>First see whether <code class=whole>init.lua</code> has a mistake in it:</p>
 <div class="code"><pre tabindex="0"><code>cx config check</code></pre></div>

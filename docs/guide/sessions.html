@@ -31,7 +31,8 @@
 <div class="code"><pre tabindex="0"><code>cx new build --cwd ~/app -- make      <i># a name, a folder, a command to run in it</i></code></pre></div>
 <p>It prints the ID of the new pane. The command is typed into a shell, so the shell is still there when the command ends, with its output above the prompt.</p>
 <h2 id="find-and-open-one"><a href="#find-and-open-one">Find and open one</a></h2>
-<p>⇧⌘\ shows them all, by the machine that keeps them; see <a href="window.html#all-tabs-at-a-glance">All tabs at a glance</a>. With the tabs at the side, they are listed under the tabs too. Click one, and the window goes over to it. What the window showed before runs on. To have both, right-click and choose <strong>Open in New Window</strong>. They are in <code class=whole>⌘K</code> under <strong>Sessions</strong> as well.</p>
+<p>⇧⌘\ shows them all, by the machine that keeps them; see <a href="window.html#all-tabs-at-a-glance">All tabs at a glance</a>. With the tabs at the side, they are listed under the tabs too. Click one, and the window goes over to it. What the window showed before runs on. To have both, right-click and choose <strong>Open in New Window</strong>. <strong>Sessions</strong> in <code class=whole>⌘K</code> leads to the switcher as well. That also has those in which nothing runs any more, after a restart for example. Those start again when you open them.</p>
+<p>A session on another machine takes a moment to answer. What was last seen of it fills the window at once, and its terminals take over when they are connected. Esc calls it off.</p>
 <p>A session without a name goes by what is in it: an agent's conversation, the program that runs, or the folder.</p>
 <p>A window you opened and leave without a key typed in it doesn't leave a session behind. One where anything was used, named or split does, and so does one whose shell took more than five seconds to be ready.</p>
 <p>Quitting the app ends none of them. The windows that were open come back when you open it again after Quit Completely, unless you turn that off in Settings ▸ General.</p>
@@ -58,7 +59,7 @@ cx layout build                       <i># prints it all as JSON</i></code></pre
 cx undo build                         <i># take back the last change, or cx redo</i>
 cx branch build --at 1h               <i># another session, as this one was then</i></code></pre></div>
 <p>A pane that was closed comes back with its history. See <a href="commands.html#cx-undo"><code class=whole>cx undo</code></a> for what does and doesn't.</p>
-<p>In the app, <strong>File ▸ Session Timeline</strong> lists the same, newest first, with buttons to undo and redo. Point at a line and choose <strong>Branch</strong> to open a session that begins as this one was then.</p>
+<p>In the app, <strong>File ▸ Session Timeline</strong> lists the same, newest first, with buttons to undo and redo. Point at a line, or go to it with ↑ and ↓, and choose <strong>Branch</strong> or press ↩ to open a session that begins as this one was then.</p>
 <h2 id="show-it-in-two-places"><a href="#show-it-in-two-places">Show it in two places</a></h2>
 <p>Several terminals can show one pane: two windows, a phone, <code class=whole>cx attach</code> in another terminal. All see the same and all can type. It is as high as the one used last and as wide as the narrowest; a lower one shows the end of the screen.</p>
 <p>Two windows can show one session too, also on two Macs: open it from the palette on the other. Each tells the server only what was changed in it, so both end up the same and neither undoes the other.</p>
