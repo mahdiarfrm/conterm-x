@@ -120,10 +120,40 @@ does the same.
 something is still running there, or the shell is on another machine, Conterm X
 asks first.
 
-⌘Q closes the window you are in while more than one is open, and quits with the
-last one. To quit at once with several open, choose Quit Conterm X in the menu
-bar item or in the command palette. Nothing ends by quitting: open Conterm X again,
-and your sessions are there. The first time, it says so.
+### Running in the background
+
+⌘Q closes all windows, and so does Quit in the Dock icon's menu. Conterm X stays:
+its icon remains in the Dock with the number of agents that wait for you, and
+notifications go on. Closing the last window does the same. The first time, it
+says so.
+
+Click the icon in the Dock and all windows are back, where they were, with the
+same tabs and splits. ⌘⇥, a click on a notification, Show Windows in the menu of
+the Dock icon or of the X in the menu bar, `cx open` and links to a session bring
+them back too. Both menus also list the agents that wait for you.
+
+Without windows the app frees the memory of its terminals and draws nothing. The
+shells are not in the app but in [the server](server.md), and run on either way.
+
+To end the app, choose Quit Completely in the Conterm X menu or press ⌥⌘Q. When it
+is in the background already, choose Quit in the Dock icon's menu or Quit
+Completely in the menu bar item. Your sessions run on, and are there when you open
+Conterm X again, but until then nothing tells you of your agents. A quit that
+another program asks for, such as an installer, also ends the app.
+
+From macOS 27 on, the Dock may show "Running in Background" for an app after it has
+quit, because something it started still runs. After Quit Completely that can be
+the server. Stop Running in Background in that menu ends such processes, and your
+shells would end with the server.
+
+If the last window closes because its shell ended and nothing else is running, the
+app quits.
+
+To have ⌘Q quit, turn off Stay in the background in Settings › General. ⌘Q then
+closes the window you are in while more than one is open, and quits with the last
+one.
+
+### Ending your sessions
 
 To end everything, choose Quit and End All Sessions in the Conterm X menu. It asks
 first, and then ends every session of this Mac, also those that no window shows.

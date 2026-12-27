@@ -73,7 +73,8 @@ and ⌃U), so a program that gives those another meaning does that instead.
 | ⌘, | settings |
 | ⇧⌘, | reads the configuration file again |
 | ⌘H and ⌥⌘H | hides the app, or the others |
-| ⌘Q | closes the window while there are several; with the last, quits |
+| ⌘Q | closes all windows, and the app [stays in the background](window.md#running-in-the-background) |
+| ⌥⌘Q | quits completely |
 | Esc | closes the palette, find, or an open panel; otherwise it goes to the program |
 | ⌃ and backtick | the quick terminal, from any app |
 

@@ -31,7 +31,7 @@ behind. One where anything was used, named or split does, and so does one whose
 shell took more than five seconds to be ready.
 
 Quitting the app ends none of them. The windows that were open come back when you
-open it again, unless you turn that off in Settings ▸ General.
+open it again after Quit Completely, unless you turn that off in Settings ▸ General.
 
 ```sh
 cx sessions                           # all of them

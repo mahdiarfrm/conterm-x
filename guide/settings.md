@@ -15,6 +15,7 @@ text file; see [The configuration file](#the-configuration-file) at the end.
 | Setting | What it does | Default |
 | --- | --- | --- |
 | Restore windows | opens your windows again at the next launch, with their tabs and panes, where they were | on |
+| Stay in the background | ⌘Q closes the windows, and the app [stays in the Dock](window.md#running-in-the-background) and tells you when an agent needs you. Off: ⌘Q quits | on |
 | Show in the menu bar | shows the X in the menu bar, with the agents that wait for you | on |
 | Sound effects | plays a sound for things you do and for agents that need you | on |
 | Volume | how loud, 10 to 100 percent | 100 % |
