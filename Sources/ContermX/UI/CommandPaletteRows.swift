@@ -180,6 +180,7 @@ struct RollUpReveal<Content: View>: View {
     private func run() {
         guard !ran else { return }
         ran = true
+        guard !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else { return shown = true }
         withAnimation(.spring(response: 0.5, dampingFraction: 0.68).delay(delay)) {
             shown = true
         }

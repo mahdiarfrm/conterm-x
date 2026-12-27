@@ -42,7 +42,6 @@ enum Theme {
     static let accent        = dynamic(
         light: NSColor(calibratedRed: 0.10, green: 0.12, blue: 0.16, alpha: 1.0),
         dark:  NSColor(calibratedRed: 0.92, green: 0.96, blue: 1.00, alpha: 1.0))
-    static let highlight     = Color(red: 0.85, green: 0.95, blue: 1.00)
 
     static let warning       = Color(red: 1.00, green: 0.80, blue: 0.55)
 
@@ -160,14 +159,19 @@ enum Theme {
     // shaved at both edges. Everything in that stack scales, so the headroom
     // here holds at every scale.
 
-    // Springs — three flavors that get reused everywhere.
+    /// The app's animations. With Reduce Motion what they would move is in its
+    /// place at once, wherever they are used.
     enum Spring {
-        static let snappy = Animation.spring(response: 0.32, dampingFraction: 0.85)
-        static let soft   = Animation.spring(response: 0.45, dampingFraction: 0.78)
-        static let bouncy = Animation.spring(response: 0.50, dampingFraction: 0.62)
-        /// Shorter, slightly damped — used for split / tab adds
-        /// where a long animation feels laggy because the whole
-        /// SwiftUI tree rebuilds (via `.id()`) underneath.
-        static let crisp  = Animation.spring(response: 0.22, dampingFraction: 0.88)
+        static var snappy: Animation { spring(response: 0.32, damping: 0.85) }
+        static var soft: Animation { spring(response: 0.45, damping: 0.78) }
+        static var bouncy: Animation { spring(response: 0.50, damping: 0.62) }
+        /// For a new split or tab, where all of the tab is built again under it
+        /// and a longer one looks slow.
+        static var crisp: Animation { spring(response: 0.22, damping: 0.88) }
+
+        private static func spring(response: Double, damping: Double) -> Animation {
+            NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+                ? .linear(duration: 0) : .spring(response: response, dampingFraction: damping)
+        }
     }
 }
