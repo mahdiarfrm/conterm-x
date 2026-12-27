@@ -5,7 +5,7 @@ import CxCore
 extension AppDelegate {
     func startRemoteHosts() {
         let hosts = RemoteHosts.shared
-        hosts.onEvent = { [weak self] host, e in self?.handle(e, from: host) }
+        hosts.onEvent = { [weak self] host, e in self?.sessions.handle(e, from: host) }
         hosts.onConnect = { [weak self] host in
             // What changed on either side while it was out of reach is settled
             // by sending the record again.

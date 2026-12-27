@@ -1,0 +1,281 @@
+import AppKit
+import CxCore
+import SwiftUI
+
+/// What the menus do, and the names they go by in `init.lua` and `cx act`.
+extension AppDelegate {
+    /// `CxActions.builtin`, as the menus do them.
+    static let actionSelectors: [String: Selector] = [
+        "new-window": #selector(newWindow), "new-tab": #selector(newTab), "close": #selector(closeActive),
+        "close-window": #selector(closeWindow), "split-right": #selector(splitRight), "split-down": #selector(splitDown), "files": #selector(openFiles),
+        "next-tab": #selector(selectNextTab), "previous-tab": #selector(selectPreviousTab), "all-tabs": #selector(showAllTabs),
+        "palette": #selector(togglePalette), "find": #selector(showSearch), "sessions": #selector(jumpToPane),
+        "history": #selector(showShellHistory), "clipboard": #selector(showClipboardHistory), "hosts": #selector(connectToHost),
+        "settings": #selector(openSettings), "agents": #selector(toggleAgents), "next-agent": #selector(nextBlockedAgent),
+        "notifications": #selector(toggleNotifications), "rename-tab": #selector(renameTab), "rename-session": #selector(renameSession),
+        "clear": #selector(clearScreen), "next-prompt": #selector(nextPrompt), "previous-prompt": #selector(previousPrompt),
+        "bigger-text": #selector(biggerText), "smaller-text": #selector(smallerText), "actual-size": #selector(actualSizeText),
+        "reload": #selector(reloadConfiguration),
+        "pane-left": #selector(paneLeft), "pane-right": #selector(paneRight), "pane-up": #selector(paneUp), "pane-down": #selector(paneDown),
+        "resize-left": #selector(resizeLeft), "resize-right": #selector(resizeRight), "resize-up": #selector(resizeUp),
+        "resize-down": #selector(resizeDown), "zoom": #selector(zoomPane), "undo-close": #selector(undoClose),
+        "quick-terminal": #selector(toggleQuickTerminal),
+    ]
+
+    func performAction(_ name: String) {
+        guard state != nil, let s = Self.actionSelectors[name] else { return }
+        _ = perform(s, with: nil)
+    }
+
+    /// Dock menu: the two ways to start work, then every agent waiting on
+    /// the user — the one thing worth reaching from outside the app — each
+    /// jumping to its pane. macOS appends the window list itself.
+    func applicationDockMenu(_ sender: NSApplication) -> NSMenu? {
+        let menu = NSMenu()
+        let newWindow = NSMenuItem(title: "New Window",
+                                    action: #selector(newWindow(_:)),
+                                    keyEquivalent: "")
+        newWindow.target = self
+        menu.addItem(newWindow)
+
+        let newTab = NSMenuItem(title: "New Tab",
+                                 action: #selector(newTab(_:)),
+                                 keyEquivalent: "")
+        newTab.target = self
+        menu.addItem(newTab)
+
+        let waiting = AgentCenter.shared.entries.filter { $0.phase == .attention }
+        if !waiting.isEmpty {
+            menu.addItem(.separator())
+            let header = NSMenuItem(title: waiting.count == 1 ? "Waiting on You"
+                                                              : "\(waiting.count) Waiting on You",
+                                    action: nil, keyEquivalent: "")
+            header.isEnabled = false
+            menu.addItem(header)
+            for entry in waiting.prefix(8) {
+                let where_ = entry.dirLabel == "—" ? "" : " — \(entry.dirLabel)"
+                let mi = NSMenuItem(title: entry.tool.displayName + where_,
+                                    action: #selector(jumpToWaitingAgent(_:)),
+                                    keyEquivalent: "")
+                mi.target = self
+                mi.representedObject = entry.id
+                menu.addItem(mi)
+            }
+        }
+        return menu
+    }
+
+    @objc func jumpToWaitingAgent(_ sender: NSMenuItem) {
+        guard let id = sender.representedObject as? UUID,
+              let entry = AgentCenter.shared.entries.first(where: { $0.id == id }) else { return }
+        NSApp.activate(ignoringOtherApps: true)
+        AgentCenter.shared.jump(to: entry)
+    }
+
+    /// Close a window and leave its shells running, without asking: nothing
+    /// is lost by it.
+    @objc func detachSession(_ sender: Any?) {
+        guard let wc = windows.first(where: { $0.window === NSApp.keyWindow }) else { return }
+        wc.state.closeOutcome = .detach
+        wc.window.close()
+    }
+
+    @objc func renameSession(_ sender: Any?) { state.beginRenameSession() }
+    @objc func copySessionLink(_ sender: Any?) { copyLink(to: state) }
+    @objc func copyTabLink(_ sender: Any?) { copyLink(to: state, tab: state.selectedTab) }
+
+    /// Checks the View menu's mode items against the state they mirror, and
+    /// greys out what needs a window when none is open.
+    func validateMenuItem(_ item: NSMenuItem) -> Bool {
+        let windowless: Set<Selector> = [
+            #selector(newWindow(_:)), #selector(showAboutPanel(_:)),
+            #selector(checkForUpdates(_:)), #selector(quitOrCloseWindow(_:)),
+            #selector(openProjectPage(_:)), #selector(openIssues(_:)),
+            #selector(toggleQuickTerminal(_:)),
+        ]
+        if NSApp.keyWindow is QuickPanel {
+            return item.action.map { windowless.contains($0) || $0 == #selector(openSettings(_:)) } ?? false
+        }
+        guard !windows.isEmpty, state != nil else {
+            return item.action.map(windowless.contains) ?? false
+        }
+        // With Settings or About in front, what acts on a terminal is off:
+        // its shortcut would change a window the user isn't looking at.
+        if NSApp.keyWindow is UtilityWindow {
+            let anywhere: Set<Selector> = [
+                #selector(openSettings(_:)), #selector(showShortcuts(_:)),
+                #selector(reloadConfiguration(_:)), #selector(closeActive(_:)),
+                #selector(closeWindow(_:)), #selector(setLayout(_:)),
+                #selector(toggleAutoHideSidebar(_:)),
+            ]
+            guard let action = item.action,
+                  windowless.contains(action) || anywhere.contains(action) else { return false }
+        }
+        // Disabled, their ⌘G chords pass through to the terminal.
+        if item.action == #selector(findNext(_:)) || item.action == #selector(findPrevious(_:)) {
+            return state.searchOpen
+        }
+        if item.action == #selector(undoClose(_:)) {
+            let last = state.undoClose.closed.last
+            item.title = last.map { $0.isTab ? "Undo Close Tab" : "Undo Close Pane" } ?? "Undo Close"
+            return last != nil
+        }
+        if item.action == #selector(zoomPane(_:)) {
+            let tree = state.selectedTab?.paneTree
+            item.state = check(tree?.zoomed != nil)
+            return tree?.root.isLeaf == false
+        }
+        switch MenuTag(rawValue: item.tag) {
+        case .layoutHorizontal: item.state = check(prefs.tabOrientation == .horizontal)
+        case .layoutVertical:   item.state = check(prefs.tabOrientation == .vertical)
+        case .layoutAgents:     item.state = check(prefs.tabOrientation == .agents)
+        case .autoHideSidebar:
+            item.state = check(prefs.autoHideSidebar)
+            return prefs.tabOrientation == .vertical
+        case nil: break
+        }
+        return true
+    }
+
+    private func check(_ on: Bool) -> NSControl.StateValue { on ? .on : .off }
+
+    /// Customized "About Conterm X" panel. Standard macOS layout: big
+    /// app icon, name, version, copyright line. Name attribution lives
+    /// in the copyright string only — no separate credits block.
+    @objc func showAboutPanel(_ sender: Any?) {
+        AboutPanel.shared.show()
+    }
+
+    @objc func newWindow(_ sender: Any?)         { openNewWindow() }
+    @objc func newTab(_ sender: Any?)            { state.addTab() }
+    @objc func closeActive(_ sender: Any?) {
+        if let utility = NSApp.keyWindow as? UtilityWindow { return utility.performClose(sender) }
+        state.closeActivePaneOrTab()
+    }
+    /// Close only the focused window (⌘⇧W). Routes through performClose so
+    /// windowShouldClose can confirm; never quits the app.
+    @objc func closeWindow(_ sender: Any?)       { NSApp.keyWindow?.performClose(nil) }
+
+    /// ⌘Q closes just the focused window while more than one is open, and only
+    /// quits the app (with its save prompt) when closing the last one.
+    @objc func quitOrCloseWindow(_ sender: Any?) {
+        if windows.count > 1,
+           let key = NSApp.keyWindow,
+           windows.contains(where: { $0.window === key }) {
+            key.performClose(nil)
+        } else {
+            NSApp.terminate(sender)
+        }
+    }
+    @objc func splitRight(_ sender: Any?)        { state.splitSelected(direction: .horizontal) }
+    @objc func openFiles(_ sender: Any?)         { state.openBlock("files") }
+    @objc func splitDown(_ sender: Any?)         { state.splitSelected(direction: .vertical) }
+    @objc func paneLeft(_ sender: Any?)          { state.focusPane(.left) }
+    @objc func paneRight(_ sender: Any?)         { state.focusPane(.right) }
+    @objc func paneUp(_ sender: Any?)            { state.focusPane(.up) }
+    @objc func paneDown(_ sender: Any?)          { state.focusPane(.down) }
+    @objc func resizeLeft(_ sender: Any?)        { state.resizePane(.left) }
+    @objc func resizeRight(_ sender: Any?)       { state.resizePane(.right) }
+    @objc func resizeUp(_ sender: Any?)          { state.resizePane(.up) }
+    @objc func resizeDown(_ sender: Any?)        { state.resizePane(.down) }
+    @objc func undoClose(_ sender: Any?)         { state.reopenClosed() }
+    @objc func zoomPane(_ sender: Any?)          { state.toggleZoom() }
+    @objc func toggleQuickTerminal(_ sender: Any?) { QuickTerminal.shared.toggle() }
+    @objc func togglePalette(_ sender: Any?)     {
+        state.togglePalette()
+        NSApp.keyWindow?.makeFirstResponder(nil)
+    }
+    @objc func openSettings(_ sender: Any?)      { SettingsModel.shared.show() }
+    @objc func renameTab(_ sender: Any?) {
+        guard let tab = state.selectedTab else { return }
+        state.beginRename(tab)
+        NSApp.keyWindow?.makeFirstResponder(nil)
+    }
+    @objc func showSearch(_ sender: Any?) {
+        state.toggleSearch()
+        NSApp.keyWindow?.makeFirstResponder(nil)
+    }
+    @objc func findNext(_ sender: Any?)     { _ = state.navigateSearch(next: true) }
+    @objc func findPrevious(_ sender: Any?) { _ = state.navigateSearch(next: false) }
+    @objc func clearScreen(_ sender: Any?) {
+        _ = state.selectedTab?.paneTree.activePane?.controller?
+            .performBindingAction("clear_screen")
+        Sounds.play(.confirm)
+    }
+    @objc func showAllTabs(_ sender: Any?) {
+        state.tabOverview.isOpen ? state.tabOverview.dismiss(state) : state.tabOverview.open(state)
+    }
+    @objc func toggleAgents(_ sender: Any?) {
+        state.toggleAgentCenter()
+        NSApp.keyWindow?.makeFirstResponder(nil)
+    }
+    @objc func toggleNotifications(_ sender: Any?) {
+        withAnimation(Theme.Spring.bouncy) { state.notificationsOpen.toggle() }
+    }
+    @objc func setLayout(_ sender: NSMenuItem) {
+        let mode: Preferences.TabOrientation
+        switch MenuTag(rawValue: sender.tag) {
+        case .layoutVertical: mode = .vertical
+        case .layoutAgents:   mode = .agents
+        default:              mode = .horizontal
+        }
+        withAnimation(Theme.Spring.soft) { prefs.tabOrientation = mode }
+    }
+    @objc func toggleAutoHideSidebar(_ sender: Any?) { prefs.autoHideSidebar.toggle() }
+    @objc func previousPrompt(_ sender: Any?) { jumpToPrompt(-1) }
+    @objc func nextPrompt(_ sender: Any?)     { jumpToPrompt(1) }
+    private func jumpToPrompt(_ delta: Int) {
+        _ = state.selectedTab?.paneTree.activePane?.controller?
+            .performBindingAction("jump_to_prompt:\(delta)")
+        Sounds.play(.move)
+    }
+    @objc func selectNextTab(_ sender: Any?)     { stepTab(1) }
+    @objc func selectPreviousTab(_ sender: Any?) { stepTab(-1) }
+    private func stepTab(_ delta: Int) {
+        let tabs = state.tabs
+        guard tabs.count > 1,
+              let at = tabs.firstIndex(where: { $0.id == state.selectedID }) else { return }
+        state.select(tabs[((at + delta) % tabs.count + tabs.count) % tabs.count].id)
+    }
+    @objc func showBriefing(_ sender: Any?)       { state.openBriefing() }
+    @objc func showAgentHistory(_ sender: Any?)   { state.openAgentToolsForActivePane() }
+    @objc func showWorktreeReview(_ sender: Any?) { state.openWorktreeReviewForActivePane() }
+    @objc func biggerText(_ sender: Any?)     { fontBinding("increase_font_size:1") }
+    @objc func smallerText(_ sender: Any?)    { fontBinding("decrease_font_size:1") }
+    @objc func actualSizeText(_ sender: Any?) { fontBinding("reset_font_size") }
+    private func fontBinding(_ action: String) {
+        _ = state.selectedTab?.paneTree.activePane?.controller?.performBindingAction(action)
+        Sounds.play(.move)
+    }
+    @objc func reloadConfiguration(_ sender: Any?) { reloadConfigAndReapplyBlur(); Sounds.play(.confirm) }
+    @objc func selectTabFromMenu(_ sender: NSMenuItem) {
+        guard let id = sender.representedObject as? UUID else { return }
+        state.select(id)
+    }
+    @objc func selectPaneFromMenu(_ sender: NSMenuItem) {
+        guard let index = sender.representedObject as? Int else { return }
+        state.selectPaneByIndex(index)
+    }
+    @objc func jumpToPane(_ sender: Any?)       { openPalette(.sessions) }
+    @objc func nextBlockedAgent(_ sender: Any?) { AgentCenter.shared.jumpToNextAttention() }
+    @objc func showTabGroups(_ sender: Any?)    { openPalette(.groups) }
+    @objc func connectToHost(_ sender: Any?)    { openPalette(.sshHosts) }
+    @objc func showClipboardHistory(_ sender: Any?) { openPalette(.clipboard) }
+    @objc func showShellHistory(_ sender: Any?) { openPalette(.shellHistory) }
+    @objc func showFavorites(_ sender: Any?)    { openPalette(.favorites) }
+    @objc func showRunInAllTerminals(_ sender: Any?) { openPalette(.runAll) }
+    private func openPalette(_ mode: AppState.PaletteMode) {
+        state.openPalette(mode: mode)
+        NSApp.keyWindow?.makeFirstResponder(nil)
+    }
+    @objc func openInFinder(_ sender: Any?)  { state.openCurrentDir(in: .finder) }
+    @objc func openInCursor(_ sender: Any?)  { state.openCurrentDir(in: .cursor) }
+    @objc func openInVSCode(_ sender: Any?)  { state.openCurrentDir(in: .vscode) }
+    @objc func showShortcuts(_ sender: Any?) { SettingsModel.shared.show(.shortcuts) }
+    @objc func showWelcome(_ sender: Any?) { state?.setupWizardVisible = true }
+    @objc func openProjectPage(_ sender: Any?)  { open("https://github.com/mahdiarfrm/conterm-x") }
+    @objc func openIssues(_ sender: Any?)       { open("https://github.com/mahdiarfrm/conterm-x/issues") }
+    private func open(_ url: String) {
+        if let u = URL(string: url) { NSWorkspace.shared.open(u) }
+    }
+}

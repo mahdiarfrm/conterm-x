@@ -1,0 +1,242 @@
+import AppKit
+import SwiftUI
+
+/// Decides who gets a key before a terminal does. Whatever is in front is asked
+/// first, from a question that has to be answered down to the app's own
+/// shortcuts; a key that nobody takes goes on to the terminal.
+@MainActor
+final class KeyRouter {
+    private enum Answer {
+        /// It was used, and nobody else gets it.
+        case taken
+        /// It goes to whatever has the keyboard, past all that would follow.
+        case passed
+        case next
+    }
+    private typealias Step = (NSEvent, AppState) -> Answer
+
+    private unowned let app: AppDelegate
+    private var monitor: Any?
+    init(_ app: AppDelegate) { self.app = app }
+
+    func install() {
+        monitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown]) { [weak self] e in
+            guard let self else { return e }
+            return self.route(e)
+        }
+    }
+
+    /// Nil when it was taken.
+    private func route(_ event: NSEvent) -> NSEvent? {
+        if QuickTerminal.shared.recording { QuickTerminal.shared.record(event); return nil }
+        if let utility = NSApp.keyWindow as? UtilityWindow { return utility.route(event) }
+        if let quick = NSApp.keyWindow as? QuickPanel { return quick.route(event) }
+        // There is none while the last window closes.
+        guard let state = app.state else { return event }
+        let steps: [Step] = [question, welcome, settings, overview, userKeys, escape, palette, editing, prompts, numbers, chords, commands]
+        for step in steps {
+            switch step(event, state) {
+            case .taken: return nil
+            case .passed: return event
+            case .next: continue
+            }
+        }
+        return event
+    }
+
+    // MARK: What is in front
+
+    /// The prompt before closing and an alert in a window own the keyboard while
+    /// they are up: Esc cancels, Return confirms, and only chords with ⌘ pass.
+    private func question(_ event: NSEvent, _: AppState) -> Answer {
+        let isEscape = event.keyCode == 53, isReturn = event.keyCode == 36 || event.keyCode == 76
+        if let asking = app.windows.first(where: { $0.state.closePrompt != nil })?.state {
+            if isEscape || isReturn { asking.answerClosePrompt(confirmed: isReturn); return .taken }
+            if !event.modifierFlags.contains(.command) { return .taken }
+        }
+        if let asking = app.windows.first(where: { $0.state.dropAlert != nil })?.state, let alert = asking.dropAlert {
+            if isEscape { asking.answerDropAlert(); return .taken }
+            if isReturn { if alert.returnAnswers { asking.answerDropAlert(0) }; return .taken }
+            if !event.modifierFlags.contains(.command) { return .taken }
+        }
+        return .next
+    }
+
+    /// The welcome owns the keyboard while it's up: Return moves on, Esc and ⌘[
+    /// go back, the arrows do both, ⌘Q still quits, Tab and Space work its
+    /// controls, and nothing reaches the terminal behind it. A question it asks
+    /// is a sheet with keys of its own.
+    private func welcome(_ event: NSEvent, _ state: AppState) -> Answer {
+        guard let flow = state.welcomeFlow, NSApp.keyWindow == nil || NSApp.keyWindow === state.ownWindow else { return .next }
+        switch (event.keyCode, event.modifierFlags.intersection([.command, .option, .control, .shift])) {
+        // Not a held Return, which would run through every page.
+        case (36, []), (76, []): if !event.isARepeat { flow.next() }
+        case (53, []), (33, [.command]), (123, _): flow.back()
+        case (124, _): if !flow.isLast { flow.next() }
+        case (12, [.command]): return .passed   // ⌘Q
+        case (48, []), (48, [.shift]), (49, []):
+            if !(NSApp.keyWindow?.firstResponder is Ghostty.SurfaceView) { return .passed }
+        default: break
+        }
+        return .taken
+    }
+
+    /// Settings has text fields, and is in front of what the rest of the
+    /// shortcuts act on.
+    private func settings(_ event: NSEvent, _ state: AppState) -> Answer {
+        guard state.settingsOpen, !state.paletteOpen else { return .next }
+        if event.keyCode == 53 { SettingsModel.shared.escape(); return .taken }
+        switch TextEditingKeys.route(event, in: NSApp.keyWindow) {
+        case .done: return .taken
+        case .deliver: return .passed
+        case .notForText: break
+        }
+        guard event.modifierFlags.contains(.command) else { return .passed }
+        switch event.charactersIgnoringModifiers?.lowercased() {
+        case "w", ",": state.settingsOpen = false; return .taken
+        case "q", "h", "m": return .passed
+        default: return .taken
+        }
+    }
+
+    private func overview(_ event: NSEvent, _ state: AppState) -> Answer {
+        state.tabOverview.isOpen && !state.paletteOpen && state.dropAlert == nil && state.closePrompt == nil
+            && state.tabOverview.key(event, state) ? .taken : .next
+    }
+
+    /// The keys of init.lua, where the terminal has the keyboard.
+    private func userKeys(_ event: NSEvent, _ state: AppState) -> Answer {
+        !state.paletteOpen && !state.searchOpen && !state.agentCenterOpen && state.agentTools == nil
+            && LuaActions.shared.press(event, typing: NSApp.keyWindow?.firstResponder is NSText) ? .taken : .next
+    }
+
+    /// Closes what is open, one thing at a time.
+    private func escape(_ event: NSEvent, _ state: AppState) -> Answer {
+        guard event.keyCode == 53 else { return .next }
+        // The palette goes back a level before it closes.
+        if state.paletteOpen { state.paletteEscTick &+= 1 }
+        else if state.searchOpen { state.toggleSearch() }
+        else if state.agentTools != nil { state.closeAgentTools() }
+        else if state.agentCenterOpen { state.toggleAgentCenter() }
+        else { return .passed }
+        return .taken
+    }
+
+    /// Its text field has the keyboard and would keep the arrows and Return to
+    /// itself, so that `.onMoveCommand` around it never fires.
+    private func palette(_ event: NSEvent, _ state: AppState) -> Answer {
+        guard state.paletteOpen else { return .next }
+        if event.has([.command]) {
+            // ⌘⌫ deletes the focused favorite.
+            if event.keyCode == 51 { state.paletteDeleteTick &+= 1; return .taken }
+            if let n = Int(event.charactersIgnoringModifiers ?? ""), AppState.paletteCategories.indices.contains(n - 1) {
+                withAnimation(Theme.Spring.snappy) { state.paletteMode = AppState.paletteCategories[n - 1].mode }
+                return .taken
+            }
+        }
+        switch event.keyCode {
+        case 126: state.paletteFocusedIndex -= 1
+        case 125: state.paletteFocusedIndex += 1
+        case 36: state.paletteRunTick &+= 1
+        default: return .next
+        }
+        return .taken
+    }
+
+    // MARK: Shortcuts
+
+    /// The Edit menu has no keys, so that it never takes ⌘C and ⌘V from the
+    /// terminal. Text fields get theirs here; a terminal is no `NSText`.
+    private func editing(_ event: NSEvent, _: AppState) -> Answer {
+        guard event.has([.command]) || event.has([.command, .shift]), NSApp.keyWindow?.firstResponder is NSText else { return .next }
+        let action: Selector? = switch event.key {
+        case "a": #selector(NSText.selectAll(_:))
+        case "c": #selector(NSText.copy(_:))
+        case "v": #selector(NSText.paste(_:))
+        case "x": #selector(NSText.cut(_:))
+        case "z": event.modifierFlags.contains(.shift) ? Selector(("redo:")) : Selector(("undo:"))
+        default: nil
+        }
+        return action.map { NSApp.sendAction($0, to: nil, from: nil) } == true ? .taken : .next
+    }
+
+    /// ⌘↑ and ⌘↓ jump between the shell's prompts, by the marks it makes. In one
+    /// that makes none the key is the terminal's.
+    private func prompts(_ event: NSEvent, _ state: AppState) -> Answer {
+        guard event.has([.command]), event.keyCode == 126 || event.keyCode == 125, !state.paletteOpen, !state.searchOpen,
+              let terminal = state.selectedTab?.paneTree.activePane?.controller else { return .next }
+        return terminal.performBindingAction("jump_to_prompt:\(event.keyCode == 126 ? -1 : 1)") ? .taken : .next
+    }
+
+    /// ⌘1 to ⌘9 go to a tab, ⌥1 to ⌥9 to a pane in it, by the number in its bar.
+    private func numbers(_ event: NSEvent, _ state: AppState) -> Answer {
+        // Without modifiers: ⌥ makes another character of the digit.
+        guard event.key.count == 1, let n = Int(event.key), (1...9).contains(n) else { return .next }
+        if event.has([.command]) { state.selectTab(index: n) }
+        else if event.has([.option]) { state.selectPaneByIndex(n) }
+        else { return .next }
+        return .taken
+    }
+
+    /// Those with more than ⌘.
+    ///
+    /// ⌘↩ and ⌥↩ aren't here on purpose. `SurfaceView.keyDown` keeps them from
+    /// the terminal but lets them go on through AppKit, for the shortcuts of
+    /// apps that arrange windows.
+    private func chords(_ event: NSEvent, _ state: AppState) -> Answer {
+        let flags = event.modifierFlags
+        if flags.contains([.command, .shift]) {
+            switch event.key {
+            case "d": state.splitSelected(direction: .vertical); return .taken
+            case "a": state.toggleAgentCenter(); return dropKeyboard()
+            default: break
+            }
+        }
+        if event.has([.command, .shift]) {
+            switch event.key {
+            case "t": state.reopenClosed(); return .taken
+            case "k": state.togglePalette(mode: .favorites); return dropKeyboard()
+            case "i": state.togglePalette(mode: .runAll); return dropKeyboard()
+            default: break
+            }
+            if event.keyCode == 36 || event.keyCode == 76, state.toggleZoom() { return .taken }
+        }
+        // Only while something is searched for; otherwise it is the terminal's.
+        if event.key == "g", event.has([.command]) || event.has([.command, .shift]) {
+            return state.navigateSearch(next: !flags.contains(.shift)) ? .taken : .passed
+        }
+        return .next
+    }
+
+    private func commands(_ event: NSEvent, _ state: AppState) -> Answer {
+        guard event.has([.command]) else { return .passed }
+        switch event.key {
+        case "k": state.togglePalette(); return dropKeyboard()
+        case "f": state.toggleSearch(); return dropKeyboard()
+        case "t": state.addTab()
+        case "w": state.closeActivePaneOrTab()
+        case ",": SettingsModel.shared.show()
+        case "d": state.splitSelected(direction: .horizontal)
+        case "e":
+            // The terminal takes its selection and answers with a search, which
+            // opens the find bar. Without a selection the key goes on.
+            guard state.selectedTab?.paneTree.activePane?.controller?.performBindingAction("search_selection") == true else { return .passed }
+            return dropKeyboard()
+        default: return .passed
+        }
+        return .taken
+    }
+
+    /// Takes the keyboard from the terminal, or the field that comes up couldn't
+    /// have it and what is typed would go on into the shell.
+    private func dropKeyboard() -> Answer {
+        NSApp.keyWindow?.makeFirstResponder(nil)
+        return .taken
+    }
+}
+
+private extension NSEvent {
+    /// With these modifiers and no other.
+    func has(_ flags: NSEvent.ModifierFlags) -> Bool { modifierFlags.intersection([.command, .option, .control, .shift]) == flags }
+    var key: String { charactersIgnoringModifiers?.lowercased() ?? "" }
+}

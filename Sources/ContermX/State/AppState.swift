@@ -1250,7 +1250,7 @@ final class AppState: ObservableObject {
         paletteFocusedIndex = 0
         // Disarm hover so a stationary cursor over a palette row can't
         // steal focus from keyboard navigation. The hover flag re-arms on
-        // the first real mouse movement (see AppDelegate.mouseMovedMonitor).
+        // the first real mouse movement (see PointerRouter).
         NSCursor.setHiddenUntilMouseMoves(true)
         paletteHoverArmed = false
         NSApp.keyWindow?.acceptsMouseMovedEvents = true
@@ -1358,7 +1358,7 @@ final class AppState: ObservableObject {
     func commitRenameSession(_ name: String) {
         if let target = renameSession {
             let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
-            (NSApp.delegate as? AppDelegate)?.labelSession(target.id, trimmed.isEmpty ? nil : trimmed)
+            (NSApp.delegate as? AppDelegate)?.sessions.label(target.id, trimmed.isEmpty ? nil : trimmed)
         }
         cancelRenameSession()
     }
