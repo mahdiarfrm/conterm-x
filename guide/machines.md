@@ -29,9 +29,14 @@ more.
 
 ## A session on another machine
 
-In the app, press `⌘K` and choose **New Session on Host…**. Every tab and split
-of that window then runs on the host. When you close the window, the session is
-listed under **Sessions** with the host's name.
+In the app, press `⌘K` and choose **Connect to a Machine…**. The window goes over
+to what is going on there: the session that is open in a window on that machine,
+else the last one used, and a new one only if there is none. The machine and all
+its sessions are then in the [list of sessions](sessions.md#find-and-open-one),
+where you switch between them and those of this Mac.
+
+A session shown on two Macs stays open on both. Closing its window on one, or
+quitting the app there, changes nothing on the other.
 
 In a terminal, put `-S` and the machine in front of a command:
 

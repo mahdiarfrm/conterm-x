@@ -52,15 +52,16 @@ for.
 ## Machines
 
 A machine is a computer that runs a server. You reach another one by its name in
-front of any command, or with **New Session on Host…** in the app:
+front of any command, or with **Connect to a Machine…** in the app:
 
 ```sh
 cx -S ts://studio ls          # over Tailscale
 cx -S myhost ls               # over SSH
 ```
 
-Its server does the work there. No server ever talks to another: your app or
-your `cx` does, as you.
+Its server does the work there. Your app or your `cx` talks to it, as you. A
+server goes to another by itself only to [keep a copy](machines.md#keep-a-copy-on-another-machine)
+of a session up to date, once you have asked for that.
 
 A session is kept on one machine. Its panes can run on
 [several](machines.md#several-machines-in-one-session).

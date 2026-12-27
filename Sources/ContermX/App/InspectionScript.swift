@@ -15,7 +15,7 @@ import CxCore
 ///   type:<text>  layout:<tabs>  light  dark  at:<seconds>
 ///   tabs[:<n>, picking one], menu-bar[:open], also in the background
 /// or a session step: window  tab  split  block[:<type>]  session[:<id>]  label:<name>  detach
-///   new-on:<host>  pick-host
+///   new-on:<host>  connect:<host>  pick-host
 ///   close-window  close-pane  undo-close  zoom  quick  quit  drop:<file>
 /// or a look for updates, with a feed in CONTERM_UPDATE_FEED:  update
 /// or a key press in the key window, ⇧⌘ first if held: key:⌘w  key:esc
@@ -134,8 +134,9 @@ struct InspectionScript {
         case "session":
             DetachedSessions.shared.refresh()
             let rows = DetachedSessions.shared.rows
-            if let s = arg == nil ? rows.first : rows.first(where: { $0.id == arg }) { app.openSession(s) }
-        case "new-on":    arg.map(app.openNewSession(on:))
+            if let s = arg == nil ? rows.first : rows.first(where: { $0.id == arg }) { app.openSession(s, instead: state) }
+        case "new-on":    arg.map { app.openNewSession(on: $0) }
+        case "connect":   arg.map { app.connect(to: $0, instead: state) }
         case "pick-host":
             state.paletteOpen = true
             state.paletteMode = .sshHosts

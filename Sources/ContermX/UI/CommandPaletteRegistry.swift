@@ -313,7 +313,7 @@ extension CommandPalette {
                         }
                     }),
             Command(id: "new_remote_session", icon: "macwindow.badge.plus",
-                    title: "New Session on Host…",
+                    title: "Connect to a Machine…",
                     subtitle: "Open a window whose shells run on another machine",
                     shortcut: "",
                     run: {
@@ -532,7 +532,7 @@ extension CommandPalette {
         ("open_vscode",      "Open in VS Code",             "chevron.left.forwardslash.chevron.right"),
         ("sessions",         "Sessions",                    "rectangle.3.group"),
         ("ssh_hosts",        "SSH",                         "network"),
-        ("new_remote_session", "New Session on Host…",      "macwindow.badge.plus"),
+        ("new_remote_session", "Connect to a Machine…",      "macwindow.badge.plus"),
         ("run_all",          "Run in All Terminals",        "rectangle.split.3x3"),
         ("favorites",        "Favorites",                   "star"),
         ("tab_groups",       "Tab Groups",                  "square.stack.3d.up"),

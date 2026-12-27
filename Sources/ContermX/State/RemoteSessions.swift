@@ -31,10 +31,28 @@ extension AppDelegate {
 
     func watchRemoteHosts() { RemoteHosts.shared.watch(windows.reduce(into: []) { $0.formUnion($1.state.machines) }) }
 
-    func openNewSession(on host: String) {
+    /// Shows what is going on over there: a session that is a window on that
+    /// machine, else the last one used. A new one only if there is none.
+    func connect(to host: String, instead old: AppState? = nil) {
         guard CxServer.toolPath != nil, CxRemote.isValid(host) else { return Sounds.play(.error) }
         RemoteHosts.shared.remember(host)
-        openNewWindow(restore: SessionStore.window(newOn: host))
+        RemoteHosts.shared.send(.init(op: .sessions), to: host) { [weak self, weak old] r in
+            guard let self else { return }
+            switch r {
+            case .failure(let e):
+                DropAlert(topic: "Sessions", title: "Can't reach \(CxRemote.display(host))", message: "\(e)", tone: .bad).ask()
+            case .success(let r):
+                RemoteHosts.shared.refresh(host)
+                if let s = DetachedSessions.first(of: r.sessions ?? []) { openRemoteSession(s.id, on: host, instead: old) }
+                else { openNewSession(on: host, instead: old) }
+            }
+        }
+    }
+
+    func openNewSession(on host: String, instead old: AppState? = nil) {
+        guard CxServer.toolPath != nil, CxRemote.isValid(host) else { return Sounds.play(.error) }
+        RemoteHosts.shared.remember(host)
+        openNewWindow(restore: SessionStore.window(newOn: host), instead: controller(of: old))
         CxServer.layoutChanged()
     }
 
@@ -79,7 +97,7 @@ extension AppDelegate {
 
     /// Shows a session on `host`, or the shell `pane` when no session has it,
     /// once that machine has said what is in it.
-    func openRemoteSession(_ id: String?, pane: String? = nil, on host: String, activate: Bool = false) {
+    func openRemoteSession(_ id: String?, pane: String? = nil, on host: String, activate: Bool = false, instead old: AppState? = nil) {
         guard CxRemote.isValid(host) else { return Sounds.play(.error) }
         let show = { [weak self] () -> Bool in
             guard let self, let wc = windows.first(where: { wc in
@@ -92,7 +110,7 @@ extension AppDelegate {
             return true
         }
         if show() { return }
-        RemoteHosts.shared.session(id, pane: pane, on: host) { [weak self] r in
+        RemoteHosts.shared.session(id, pane: pane, on: host) { [weak self, weak old] r in
             // It may have been opened while this was on its way.
             guard let self, !show() else { return }
             switch r {
@@ -106,7 +124,7 @@ extension AppDelegate {
                               message: "\(CxRemote.display(host)) no longer has it, or its record can't be read.", tone: .bad).ask()
                     return
                 }
-                openNewWindow(restore: window)
+                openNewWindow(restore: window, instead: controller(of: old))
                 CxServer.layoutChanged()
                 _ = show()
             }

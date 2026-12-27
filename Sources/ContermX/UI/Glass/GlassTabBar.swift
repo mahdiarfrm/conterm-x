@@ -495,8 +495,8 @@ struct BarActions: View {
     var body: some View {
         HStack(spacing: 0) {
             // The vertical layout lists them under its tabs.
-            if prefs.tabOrientation != .vertical, !detached.running.isEmpty {
-                OtherSessionsButton(sessions: detached.running).transition(.scale(scale: 0.6).combined(with: .opacity))
+            if prefs.tabOrientation != .vertical, detached.hasElsewhereToGo {
+                SessionsButton(others: detached.running.count).transition(.scale(scale: 0.6).combined(with: .opacity))
             }
             if agents.runningCount > 0 {
                 GlassButton(symbol: "sparkles", help: "Agents", count: agents.runningCount) {

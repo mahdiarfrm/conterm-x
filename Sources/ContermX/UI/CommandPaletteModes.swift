@@ -705,7 +705,7 @@ extension CommandPalette {
 
     func connectFocusedSSHHost() {
         let rows = filteredSSHRows
-        if let host = typedSessionHost { return startSession(on: host) }
+        if let host = typedSessionHost { return goTo(host) }
         guard !rows.isEmpty else { return }
         var i = state.palette.focused % rows.count
         if i < 0 { i += rows.count }
@@ -727,7 +727,7 @@ extension CommandPalette {
 
     func connectToSSHHost(_ host: SSHHost) {
         // Over Tailscale there is no ssh to run; it is a session there.
-        if state.pickingSessionHost || CxRemote.tailnetName(host.alias) != nil { return startSession(on: host.alias) }
+        if state.pickingSessionHost || CxRemote.tailnetName(host.alias) != nil { return goTo(host.alias) }
         SSHRecents.push(host.alias)
         Self.runInNewTab(state: state, command: "ssh \(host.alias)")
     }

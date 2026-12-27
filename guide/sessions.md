@@ -17,9 +17,14 @@ is still there when the command ends, with its output above the prompt.
 
 ## Find and open one
 
-Sessions without a window are listed in the sidebar, or behind a button beside
-the notifications when tabs are on top, and in `⌘K` under **Sessions**. Those on
-other machines are there too, with the machine's name.
+All sessions are listed by the machine that keeps them: in the sidebar, or
+behind a button beside the notifications when tabs are on top. Click one and the
+window goes over to it; what it showed before runs on, and is one click away.
+Right-click for **Open in New Window**. `+` beside a machine starts a new session
+there. They are in `⌘K` under **Sessions** as well.
+
+Quitting the app ends none of them. The windows that were open come back when you
+open it again, unless you turn that off in Settings ▸ General.
 
 ```sh
 cx sessions                           # all of them

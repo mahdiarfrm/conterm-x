@@ -111,7 +111,7 @@ These switches show what is in the agents' own files at the moment. More is in
 | Open to my devices over Tailscale | lets your other machines reach the sessions here | off |
 | Add to iPhone or iPad | shows a code to scan with the app there | |
 | Start the server at login | your sessions can be reached before Conterm X is opened | off |
-| Your machines | the ones on your network, with a button for a new session on each | |
+| Your machines | the ones on your network, with a button to connect to each | |
 
 A machine in the list is ready, online but not open to your devices, or offline.
 How to set this up is in [Tailscale](tailscale.md), and for phones in [iPhone

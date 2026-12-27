@@ -114,8 +114,8 @@ asks what to do with its shells.
 ⇧⌘W closes the window. The question it asks names what is running, and has the
 option **Keep its shells running**:
 
-- With it on, the session goes on without a window. Find it again under
-  Window › Sessions….
+- With it on, the session runs on. Find it again in the
+  [list of sessions](sessions.md#find-and-open-one).
 - With it off, the shells end.
 
 The option starts out on, except when you close the last pane of a window with

@@ -42,10 +42,10 @@ iPhone app ───┘             └── files (a block)</code></pre></div>
 cx block list                 <i># all that are open here</i></code></pre></div>
 <p>An ID is a UUID that stays the same for as long as the pane exists, over restarts too. The first four characters or more will do wherever one is asked for.</p>
 <h2 id="machines"><a href="#machines">Machines</a></h2>
-<p>A machine is a computer that runs a server. You reach another one by its name in front of any command, or with <strong>New Session on Host…</strong> in the app:</p>
+<p>A machine is a computer that runs a server. You reach another one by its name in front of any command, or with <strong>Connect to a Machine…</strong> in the app:</p>
 <div class="code"><pre tabindex="0"><code>cx -S ts://studio ls          <i># over Tailscale</i>
 cx -S myhost ls               <i># over SSH</i></code></pre></div>
-<p>Its server does the work there. No server ever talks to another: your app or your <code class=whole>cx</code> does, as you.</p>
+<p>Its server does the work there. Your app or your <code class=whole>cx</code> talks to it, as you. A server goes to another by itself only to <a href="machines.html#keep-a-copy-on-another-machine">keep a copy</a> of a session up to date, once you have asked for that.</p>
 <p>A session is kept on one machine. Its panes can run on <a href="machines.html#several-machines-in-one-session">several</a>.</p>
 <h2 id="what-belongs-to-what"><a href="#what-belongs-to-what">What belongs to what</a></h2>
 <div class="table"><table><thead><tr><th></th><th>Is kept by</th><th>Ends when</th></tr></thead><tbody><tr><td>A window</td><td>The app</td><td>You close it</td></tr><tr><td>A session</td><td>The server of one machine</td><td>Its last pane ends, or you end it</td></tr><tr><td>A pane</td><td>The server of the machine it runs on</td><td>Its shell exits, or you close it</td></tr><tr><td>Settings and themes</td><td>The app</td><td></td></tr><tr><td>Your scripts, plugins and blocks</td><td>Files in <code>~/.config/conterm-x</code></td><td></td></tr></tbody></table></div>

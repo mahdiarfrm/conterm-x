@@ -11,6 +11,18 @@ final class DetachedSessions: ObservableObject {
     @Published private(set) var rows: [Cx.SessionInfo] = []
     /// Machines whose sessions can't be listed, and why.
     @Published private(set) var unreachable: [(host: String, error: String)] = []
+    /// Every session by the machine that keeps it, this one first. Those that a
+    /// window shows are there too.
+    @Published private(set) var machines: [Machine] = []
+
+    struct Machine: Identifiable, Equatable {
+        /// Nil for this one.
+        var host: String?
+        var error: String?
+        var sessions: [Cx.SessionInfo]
+        var id: String { host ?? "" }
+    }
+
     private var sessions: [Cx.SessionInfo] = []
     private var panes: [Cx.PaneInfo] = []
 
@@ -69,6 +81,15 @@ final class DetachedSessions: ObservableObject {
         unreachable = hosts.compactMap { host, h in h.error.map { (host, $0) } }
         released = released.filter { $0.value.timeIntervalSinceNow > -5 }
         for i in rows.indices where released[rows[i].id] != nil { rows[i].attached = 0 }
+        let known = Dictionary(uniqueKeysWithValues: hosts.map { ($0.key, $0.value.error) })
+        var machines = Self.byMachine(
+            Self.rows(sessions: sessions, panes: panes, shownSessions: [], shownPanes: shownPanes),
+            hosts.map { host, h in (host, Self.rows(sessions: h.sessions, panes: h.panes, shownSessions: [], shownPanes: shownPanes)) })
+        for i in machines.indices {
+            machines[i].error = machines[i].host.flatMap { known[$0] ?? nil }
+            for j in machines[i].sessions.indices where released[machines[i].sessions[j].id] != nil { machines[i].sessions[j].attached = 0 }
+        }
+        if machines != self.machines { withAnimation(Theme.Spring.snappy) { self.machines = machines } }
         // Asked for after every event, and most change nothing.
         if rows != self.rows { withAnimation(Theme.Spring.snappy) { self.rows = rows } }
     }
@@ -104,6 +125,21 @@ final class DetachedSessions: ObservableObject {
                 return r
             }
         }
+    }
+
+    /// The same, apart. A machine without sessions is still one to go to.
+    static func byMachine(_ local: [Cx.SessionInfo], _ remote: [(host: String, rows: [Cx.SessionInfo])]) -> [Machine] {
+        let all = Dictionary(grouping: merged(local, remote)) { $0.host }
+        // In an order that stays while they are used.
+        return ([nil] + remote.map { $0.host }).map { host in
+            Machine(host: host, sessions: (all[host] ?? []).sorted { ($0.name.lowercased(), $0.id) < ($1.name.lowercased(), $1.id) })
+        }
+    }
+
+    /// Where to go on when a machine is chosen and no session: one that is a
+    /// window there, else the last one used.
+    nonisolated static func first(of all: [Cx.SessionInfo]) -> Cx.SessionInfo? {
+        all.filter { $0.host == nil }.max { ($0.open ? 1 : 0, $0.updated) < ($1.open ? 1 : 0, $1.updated) }
     }
 
     /// End a listed session, wherever it is.

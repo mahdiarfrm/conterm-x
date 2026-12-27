@@ -26,6 +26,25 @@ import Testing
         #expect(rows.last?.panes == [ids[2]] && rows.last?.live == 1)
     }
 
+    @Test func sessionsAreListedByMachine() {
+        var far = session("b", ["p"]); far.label = "web"
+        let all = DetachedSessions.byMachine([session("a", ["q"])], [("box", [far]), ("mini", [])])
+        #expect(all.map(\.host) == [nil, "box", "mini"])
+        #expect(all.map { $0.sessions.map(\.id) } == [["a"], ["b"], []])
+        #expect(all[1].sessions.first?.host == "box")
+    }
+
+    /// Connecting to a Mac leads to the window it has, not to a new session.
+    @Test func whatIsAWindowThereComesFirst() {
+        var window = session("window", ["a"]), newer = session("newer", ["b"]), note = session("note", ["c"])
+        window.open = true; window.updated = .distantPast
+        newer.open = false; newer.updated = Date()
+        note.open = true; note.host = "third"
+        #expect(DetachedSessions.first(of: [newer, note, window])?.id == "window")
+        #expect(DetachedSessions.first(of: [newer])?.id == "newer")
+        #expect(DetachedSessions.first(of: [note]) == nil)
+    }
+
     @Test func summarySaysWhatIsLeft() {
         #expect(DetachedSessions.summary(session("s", ["a"], live: 1)) == "1 shell")
         #expect(DetachedSessions.summary(session("s", ["a", "b", "c"], tabs: 2, live: 3)) == "2 tabs · 3 shells")

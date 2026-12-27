@@ -26,9 +26,10 @@ struct MachinesPage: View {
                     ForEach(net.machines) { m in
                         LabeledContent {
                             if m.state == .ready {
-                                Button("New Session") {
+                                Button("Connect") {
                                     SettingsModel.shared.close()
-                                    (NSApp.delegate as? AppDelegate)?.openNewSession(on: m.host)
+                                    let app = NSApp.delegate as? AppDelegate
+                                    app?.connect(to: m.host, instead: app?.frontTerminal?.state)
                                 }
                             }
                         } label: {

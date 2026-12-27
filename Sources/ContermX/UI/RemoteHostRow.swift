@@ -38,8 +38,18 @@ extension CommandPalette {
     }
 
     func startSession(on host: String) {
+        use(host)
+        (NSApp.delegate as? AppDelegate)?.openNewSession(on: host, instead: state)
+    }
+
+    /// To what is going on there, or a new session if nothing is.
+    func goTo(_ host: String) {
+        use(host)
+        (NSApp.delegate as? AppDelegate)?.connect(to: host, instead: state)
+    }
+
+    private func use(_ host: String) {
         if CxRemote.tailnetName(host) == nil { SSHRecents.push(host) }
         state.togglePalette()
-        (NSApp.delegate as? AppDelegate)?.openNewSession(on: host)
     }
 }

@@ -220,7 +220,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
     /// the user doesn't see the intro every time.
     @discardableResult
     func openNewWindow(showLaunchOverlay: Bool = false,
-                        restore: SessionStore.Window? = nil) -> WindowController {
+                        restore: SessionStore.Window? = nil,
+                        instead old: WindowController? = nil) -> WindowController {
+        var restore = restore
+        if let old { restore?.frame = NSStringFromRect(old.window.frame) }
         let wc = WindowController(
             prefs: prefs,
             ghostty: ghostty,
@@ -238,8 +241,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         // Per-window close confirmation routes through windowShouldClose
         // (red button, ⌘⇧W, and the performClose that drains the last pane).
         wc.window.delegate = self
+        if let old { take(the: wc, placeOf: old) }
         clog("conterm: openNewWindow #\(wc.window.windowNumber) → windows=\(windows.count) nsappWindows=\(NSApp.windows.count)")
         return wc
+    }
+
+    /// A window goes over to another session. What it showed runs on.
+    private func take(the new: WindowController, placeOf old: WindowController) {
+        if old.window.styleMask.contains(.fullScreen) { new.window.toggleFullScreen(nil) }
+        old.state.closeOutcome = .detach
+        old.window.close()
     }
 
     /// At once and not in a task: AppKit asks right after this whether the last
@@ -354,8 +365,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
 
     /// Show a session: its window if it has one, else a new window attached
     /// to its shells.
-    func openSession(_ info: Cx.SessionInfo) {
-        if let host = info.host { return openRemoteSession(info.id, on: host) }
+    /// `instead`: the window that goes over to it. Without one it gets its own.
+    func openSession(_ info: Cx.SessionInfo, instead old: AppState? = nil) {
+        if let host = info.host { return openRemoteSession(info.id, on: host, instead: old) }
         if let wc = windows.first(where: { $0.state.sessionID.uuidString == info.id }) {
             wc.window.makeKeyAndOrderFront(nil)
             return
@@ -368,7 +380,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
                       message: "Its record is gone or can't be read.", tone: .bad).ask()
             return
         }
-        openNewWindow(restore: window)
+        openNewWindow(restore: window, instead: controller(of: old))
         CxServer.layoutChanged()
     }
+
+    /// Nil for the quick terminal, which stays what it is.
+    func controller(of state: AppState?) -> WindowController? { windows.first { $0.state === state } }
 }
