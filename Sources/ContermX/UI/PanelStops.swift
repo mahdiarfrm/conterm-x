@@ -32,7 +32,7 @@ final class PanelStops {
     /// Whether the key was for a control. Any other goes back to the field.
     func key(_ event: NSEvent) -> Bool {
         // An input method picks its words with these keys.
-        if (NSApp.keyWindow?.firstResponder as? NSTextView)?.hasMarkedText() == true { return false }
+        if (NSApp?.keyWindow?.firstResponder as? NSTextView)?.hasMarkedText() == true { return false }
         let held = event.modifierFlags.intersection([.command, .option, .control, .shift])
         switch event.keyCode {
         case 48 where held.isEmpty || held == .shift: move(back: held == .shift)
