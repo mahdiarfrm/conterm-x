@@ -31,6 +31,7 @@ final class AppState: ObservableObject {
     /// The layout button is showing all three.
     @Published var layoutsOpen = false
     let tabOverview = TabOverviewModel()
+    let switcher = SwitcherModel()
 
     /// Agent command center (this window): a roster of every running agent
     /// across all windows, with jump + inline control. Toggled by ⌘⇧A or

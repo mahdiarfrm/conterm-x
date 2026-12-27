@@ -1,0 +1,349 @@
+import AppKit
+import CxCore
+import SwiftUI
+
+/// Every session by its machine, with what goes on in it: from the name of the
+/// machine at the left of the tabs. What has the focus is shown large beside
+/// the list.
+@MainActor
+final class SwitcherModel: ObservableObject {
+    @Published var isOpen = false
+    @Published var query = "" { didSet { if query != oldValue { settle() } } }
+    @Published var focus: String?
+    /// The button it drops from, in the window.
+    var origin = CGRect.zero
+    /// As listed, for the arrow keys.
+    var order: [String] = [] { didSet { if order != oldValue { settle() } } }
+
+    /// Where the pointer was at the last key.
+    private var rest = NSEvent.mouseLocation
+
+    /// A row that comes to lie under a pointer at rest counts as hovered too, and
+    /// would take the focus from the arrow keys.
+    func hover(_ id: String, pointer: CGPoint = NSEvent.mouseLocation) {
+        if hypot(pointer.x - rest.x, pointer.y - rest.y) > 2 { focus = id }
+    }
+
+    func rests(at pointer: CGPoint = NSEvent.mouseLocation) { rest = pointer }
+
+    func toggle(_ state: AppState) { isOpen ? close() : open(state) }
+
+    private func open(_ state: AppState) {
+        query = ""
+        rests()
+        focus = state.sessionID.uuidString
+        Elsewhere.shared.look(for: state, shown: true)
+        isOpen = true
+        NSApp.keyWindow?.makeFirstResponder(nil)
+    }
+
+    func close() { isOpen = false }
+
+    private func settle() {
+        if focus.map(order.contains) != true { focus = order.first }
+    }
+
+    func key(_ event: NSEvent, _ state: AppState) -> Bool {
+        rests()
+        switch event.keyCode {
+        case 53: query.isEmpty ? close() : (query = "")
+        case 125, 126:
+            guard !order.isEmpty else { return true }
+            let at = focus.flatMap(order.firstIndex) ?? 0
+            focus = order[(at + (event.keyCode == 125 ? 1 : -1) + order.count) % order.count]
+        case 36, 76: focus.map { go($0, state) }
+        default: return false
+        }
+        return true
+    }
+
+    func go(_ id: String, _ state: AppState) {
+        guard let app = NSApp.delegate as? AppDelegate else { return }
+        close()
+        if let s = DetachedSessions.shared.machines.flatMap(\.sessions).first(where: { $0.id == id }) {
+            if s.id != state.sessionID.uuidString { app.openSession(s, instead: state) }
+        } else { app.connect(to: id, instead: state) }
+    }
+}
+
+/// What a session is about, in a line.
+struct SessionNews: Equatable {
+    enum Tone: Equatable { case waiting, working, running, quiet }
+    let title: String, line: String, tone: Tone
+    var agent: AgentTool?
+
+    init(_ s: Cx.SessionInfo, _ panes: [Cx.PaneInfo], now: Date = Date()) {
+        let first = Elsewhere.foremost(panes)
+        let title = s.label ?? Elsewhere.title(of: s, panes)
+        self.title = title
+        guard let first else { (line, tone) = (s.tabs == 1 ? "1 tab" : "\(s.tabs) tabs", .quiet); return }
+        if let agent = first.agent {
+            self.agent = AgentTool(rawValue: agent.tool) ?? .generic
+            // The name may say already what it was asked for.
+            let topic = Elsewhere.topic(of: first).flatMap { title.hasPrefix($0) ? nil : ": " + $0 } ?? ""
+            switch agent.phase {
+            case .attention: (line, tone) = ("Waiting" + topic, .waiting)
+            case .working: (line, tone) = ("Working" + topic, .working)
+            case .ready: (line, tone) = ("Ready" + topic, .quiet)
+            }
+        } else if first.running == true, let name = first.command.flatMap({ Running.name(of: $0) }) {
+            (line, tone) = ("\(name) is running", .running)
+        } else if let last = panes.compactMap(\.changed).max() {
+            (line, tone) = ("Idle since " + Self.when(Date(timeIntervalSince1970: last), now), .quiet)
+        } else { (line, tone) = ("Idle", .quiet) }
+    }
+
+    private static func when(_ d: Date, _ now: Date) -> String {
+        Calendar.current.isDate(d, inSameDayAs: now) ? d.formatted(date: .omitted, time: .shortened)
+            : d.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated))
+    }
+
+    /// Those that wait for the user, then what a window shows, then the rest as
+    /// they were used.
+    static func order(_ a: Cx.SessionInfo, _ b: Cx.SessionInfo) -> Bool {
+        func rank(_ s: Cx.SessionInfo) -> (Int, Int, Int, Date) {
+            (s.agent?.phase == .attention ? 1 : 0, s.open ? 1 : 0, s.panes.count, s.updated)
+        }
+        return rank(a) > rank(b)
+    }
+}
+
+struct Switcher: View {
+    @EnvironmentObject private var state: AppState
+    @ObservedObject var model: SwitcherModel
+    @ObservedObject private var detached = DetachedSessions.shared
+    @ObservedObject private var elsewhere = Elsewhere.shared
+    @ObservedObject private var net = TailnetModel.shared
+    @Environment(\.colorScheme) private var scheme
+
+    private struct Group: Identifiable {
+        let machine: DetachedSessions.Machine, sessions: [Cx.SessionInfo]
+        var id: String { machine.id }
+    }
+
+    private func panes(_ s: Cx.SessionInfo) -> [Cx.PaneInfo] { s.panes.compactMap { detached.pane($0, on: s.host) } }
+
+    /// The window's machine first.
+    private var groups: [Group] {
+        let here = detached.machines.filter { $0.host == state.host }, rest = detached.machines.filter { $0.host != state.host }
+        return (here + rest).compactMap { m in
+            let isNamed = matches(MachineName.text(m.host))
+            let all = m.error == nil ? m.sessions.filter { ($0.live ?? 0) > 0 && (isNamed || matches(SessionNews($0, panes($0)).title)) } : []
+            return all.isEmpty && !isNamed ? nil : Group(machine: m, sessions: all.sorted(by: SessionNews.order))
+        }
+    }
+    /// On the network and open to this one, and not used yet.
+    private var unused: [String] {
+        net.machines.filter { $0.state == .ready }.map(\.host)
+            .filter { h in !detached.machines.contains { $0.host == h } && matches(MachineName.text(h)) }
+    }
+    private func matches(_ s: String) -> Bool { model.query.isEmpty || s.localizedCaseInsensitiveContains(model.query) }
+
+    var body: some View {
+        let groups = groups, unused = unused
+        HStack(alignment: .top, spacing: Glass.gap) {
+            VStack(spacing: 0) {
+                NeonCaretField(text: $model.query, placeholder: "Go to…", lightBackground: scheme == .light)
+                    .frame(height: 22)
+                    .padding(.horizontal, Drop.inset)
+                    .padding(.vertical, 13)
+                DropScroll(maxHeight: 460) {
+                    VStack(alignment: .leading, spacing: 14) {
+                        ForEach(groups) { g in
+                            VStack(alignment: .leading, spacing: 2) {
+                                heading(g.machine)
+                                ForEach(g.sessions) { row($0) }
+                            }
+                        }
+                        ForEach(unused, id: \.self) { host in
+                            Button { model.go(host, state) } label: {
+                                HStack {
+                                    MachineName(host: host).font(Drop.display(12.5))
+                                    Spacer()
+                                    Text("Connect").font(Drop.display(11.5, .regular)).foregroundStyle(.secondary)
+                                }
+                                .padding(.horizontal, 10).frame(height: 32)
+                                .glassFill(model.focus == host, hovering: false, in: Self.shape)
+                                .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.press)
+                            .onHover { if $0 { model.hover(host) } }
+                        }
+                        if groups.isEmpty && unused.isEmpty { DropStatement(symbol: "magnifyingglass", title: "Nothing matches").frame(maxWidth: .infinity) }
+                    }
+                    .padding(.horizontal, 10)
+                    .padding(.bottom, 12)
+                }
+            }
+            .frame(width: 350)
+            .glassPanel()
+            if let s = groups.flatMap(\.sessions).first(where: { $0.id == model.focus }) {
+                let tabs = elsewhere.tabs(of: s)
+                // As large as the window has room for beside the list.
+                ViewThatFits(in: .horizontal) {
+                    preview(s, tabs, 440)
+                    preview(s, tabs, 300)
+                    Color.clear.frame(width: 0, height: 0)
+                }
+                .transition(.opacity)
+            }
+        }
+        .animation(Theme.Spring.snappy, value: model.focus)
+        .onAppear { model.order = order(groups, unused) }
+        .onChange(of: order(groups, unused)) { _, new in model.order = new }
+        .onChange(of: detached.machines) { elsewhere.fetch(shown: true) }
+        .task {
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(2))
+                guard !Task.isCancelled, NSApp.isActive else { continue }
+                detached.refreshReachable()
+                elsewhere.fetch(shown: true)
+            }
+        }
+    }
+
+    private func preview(_ s: Cx.SessionInfo, _ tabs: [FarTab], _ width: CGFloat) -> some View {
+        SwitcherPreview(session: s, tabs: tabs, width: width) { tab in
+            model.close()
+            (NSApp.delegate as? AppDelegate)?.show(PanePlace(pane: tab.id, session: s.id, host: s.host), instead: state)
+        }
+    }
+
+    fileprivate static let shape = RoundedRectangle(cornerRadius: Drop.wellRadius, style: .continuous)
+    private func order(_ groups: [Group], _ unused: [String]) -> [String] { groups.flatMap { $0.sessions.map(\.id) } + unused }
+
+    private func heading(_ m: DetachedSessions.Machine) -> some View {
+        HStack(spacing: 6) {
+            MachineName(host: m.host).font(Drop.display(12))
+                .foregroundStyle(state.host == m.host ? .primary : .secondary)
+            Spacer()
+            if m.error != nil {
+                Text("Can't be reached").foregroundStyle(.tertiary)
+                Button("Try Again") { m.host.map(RemoteHosts.shared.refresh) }.buttonStyle(.press).foregroundStyle(.secondary)
+            }
+        }
+        .font(Drop.display(11.5, .regular))
+        .padding(.horizontal, 10)
+        .frame(height: 26)
+        .contextMenu { MachineIconMenu(host: m.host) }
+        .accessibilityAddTraits(.isHeader)
+    }
+
+    private func row(_ s: Cx.SessionInfo) -> some View {
+        let news = SessionNews(s, panes(s)), isHere = s.id == state.sessionID.uuidString, focused = model.focus == s.id
+        return Button { model.go(s.id, state) } label: {
+            HStack(spacing: 11) {
+                SessionThumb(session: s, tab: elsewhere.tabs(of: s).first, size: CGSize(width: 74, height: 46))
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(spacing: 5) {
+                        Text(news.title).font(Drop.display(13)).lineLimit(1)
+                        if isHere { Image(systemName: "checkmark").font(.system(size: 9.5, weight: .bold)).foregroundStyle(.secondary) }
+                    }
+                    HStack(spacing: 5) {
+                        if let agent = news.agent { AgentMark(tool: agent, size: 11) }
+                        Text(news.line).font(Drop.display(11.5, .regular)).foregroundStyle(news.tone == .waiting ? .primary : .secondary).lineLimit(1)
+                    }
+                }
+                Spacer(minLength: 4)
+                switch news.tone {
+                case .waiting: Circle().fill(.orange).frame(width: 7, height: 7)
+                case .working: DotSphere(size: 16)
+                default: EmptyView()
+                }
+            }
+            .padding(7)
+            .padding(.trailing, 5)
+            .glassFill(focused, hovering: false, in: Self.shape)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.press)
+        .onHover { if $0 { model.hover(s.id) } }
+        .contextMenu {
+            Button("Open in New Window") { model.close(); (NSApp.delegate as? AppDelegate)?.openSession(s) }.disabled(isHere)
+            Divider()
+            Button("End Session…", role: .destructive) { model.close(); DetachedSessions.confirmEnd(s) }.disabled(isHere)
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(news.title), \(news.agent.map { $0.displayName + ", " } ?? "")\(news.line)\(isHere ? ", shown here" : "")")
+        .accessibilityAddTraits(.isButton)
+    }
+}
+
+/// The first tab of a session, small.
+private struct SessionThumb: View {
+    let session: Cx.SessionInfo
+    let tab: FarTab?
+    let size: CGSize
+    @ObservedObject private var elsewhere = Elsewhere.shared
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: 7, style: .continuous)
+        ZStack {
+            if let tab { FarScreens(tab: tab, texts: elsewhere.texts, theme: elsewhere.theme, gap: 1.5, inset: 2.5) }
+            else { shape.fill(Color.primary.opacity(0.08)) }
+        }
+        .frame(width: size.width, height: size.height)
+        .clipShape(shape)
+        .overlay { shape.strokeBorder(Color.primary.opacity(0.16), lineWidth: 0.5) }
+        .accessibilityHidden(true)
+    }
+}
+
+/// Its tabs, large enough to read, the first above the rest.
+private struct SwitcherPreview: View {
+    let session: Cx.SessionInfo
+    let tabs: [FarTab]
+    let width: CGFloat
+    let open: (FarTab) -> Void
+    @ObservedObject private var elsewhere = Elsewhere.shared
+    @State private var over: UUID?
+
+    var body: some View {
+        let big = tabs.first { $0.id == over } ?? tabs.first
+        VStack(alignment: .leading, spacing: 10) {
+            if let big {
+                card(big, CGSize(width: width, height: (width * 0.625).rounded()), corner: 12)
+                HStack(spacing: 6) {
+                    if let agent = big.pane?.agent { AgentMark(tool: AgentTool(rawValue: agent.tool) ?? .generic, size: 13) }
+                    Text(big.name).font(Drop.display(12.5)).lineLimit(1)
+                    Spacer()
+                    Text(counts).font(Drop.display(11.5, .regular)).foregroundStyle(.secondary)
+                }
+                .padding(.horizontal, 4)
+            }
+            if tabs.count > 1 {
+                HStack(spacing: 8) {
+                    ForEach(tabs.prefix(width > 400 ? 5 : 3)) { t in
+                        Button { open(t) } label: {
+                            card(t, CGSize(width: 81, height: 51), corner: 7)
+                                .overlay {
+                                    RoundedRectangle(cornerRadius: 7, style: .continuous)
+                                        .strokeBorder(Color.primary.opacity(t.id == big?.id ? 0.7 : 0), lineWidth: 1.5)
+                                }
+                        }
+                        .buttonStyle(.press)
+                        .onHover { if $0 { over = t.id } }
+                        .help(t.name)
+                    }
+                }
+            }
+        }
+        .frame(width: width)
+        .padding(12)
+        .glassPanel()
+        .onChange(of: session.id) { over = nil }
+    }
+
+    private var counts: String {
+        let t = session.tabs == 1 ? "1 tab" : "\(session.tabs) tabs", p = session.panes.count
+        return p > session.tabs ? "\(t), \(p) panes" : t
+    }
+
+    private func card(_ tab: FarTab, _ size: CGSize, corner: CGFloat) -> some View {
+        let shape = RoundedRectangle(cornerRadius: corner, style: .continuous)
+        return FarScreens(tab: tab, texts: elsewhere.texts, theme: elsewhere.theme, gap: corner > 10 ? 3 : 1.5, inset: corner > 10 ? 6 : 2.5)
+            .frame(width: size.width, height: size.height)
+            .clipShape(shape)
+            .overlay { shape.strokeBorder(Color.primary.opacity(0.14), lineWidth: 0.5) }
+    }
+}

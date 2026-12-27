@@ -96,7 +96,8 @@ final class KeyRouter {
     }
 
     private func overview(_ event: NSEvent, _ state: AppState) -> Answer {
-        state.tabOverview.isOpen && !state.paletteOpen && state.dropAlert == nil
+        if state.switcher.isOpen, state.dropAlert == nil, !state.paletteOpen { return state.switcher.key(event, state) ? .taken : .passed }
+        return state.tabOverview.isOpen && !state.paletteOpen && state.dropAlert == nil
             && state.tabOverview.key(event, state) ? .taken : .next
     }
 

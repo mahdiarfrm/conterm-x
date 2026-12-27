@@ -1,0 +1,53 @@
+import CxCore
+import Foundation
+import Testing
+@testable import ContermX
+
+struct SwitcherTests {
+    private func pane(_ more: String) throws -> Cx.PaneInfo {
+        try JSONDecoder().decode(Cx.PaneInfo.self, from: Data(#"{"id":"a","pid":1,"size":{"cols":80,"rows":24,"xpix":0,"ypix":0},"attached":false,"created":0\#(more)}"#.utf8))
+    }
+
+    private func session(_ id: String, open: Bool = false, updated: Int = 0, _ more: String = "") throws -> Cx.SessionInfo {
+        try JSONDecoder().decode(Cx.SessionInfo.self, from: Data(#"{"id":"\#(id)","title":"Terminal 1","tabs":1,"panes":["a"],"open":\#(open),"updated":\#(updated)\#(more)}"#.utf8))
+    }
+
+    @Test func theLineSaysWhatGoesOn() throws {
+        let named = try session("s", #","label":"shop""#)
+        let asked = try pane(#","title":"✳ Fix the login page","agent":{"tool":"claude","phase":"attention"}"#)
+        let waiting = SessionNews(named, [try pane(#","running":true,"command":"npm run dev""#), asked])
+        #expect(waiting.title == "shop" && waiting.line == "Waiting: Fix the login page" && waiting.tone == .waiting)
+        // Nobody named it, so its name is the chat already.
+        #expect(SessionNews(try session("s"), [asked]).line == "Waiting")
+        #expect(SessionNews(named, [try pane(#","running":true,"command":"npm run dev""#)]).line == "npm is running")
+        #expect(SessionNews(named, [try pane("")]).tone == .quiet)
+    }
+
+    @Test func whatWaitsComesFirst() throws {
+        let rows = [try session("old"), try session("open", open: true), try session("new", updated: 9),
+                    try session("asks", #","agent":{"tool":"claude","phase":"attention"}"#)]
+        #expect(rows.sorted(by: SessionNews.order).map(\.id) == ["asks", "open", "new", "old"])
+    }
+
+    @MainActor @Test func theFocusStaysOnWhatIsListed() {
+        let model = SwitcherModel()
+        model.order = ["a", "b", "c"]
+        #expect(model.focus == "a")
+        model.focus = "b"
+        model.order = ["c", "b"]
+        #expect(model.focus == "b")
+        model.order = ["c"]
+        #expect(model.focus == "c")
+    }
+
+    @MainActor @Test func aPointerAtRestLeavesTheFocusAlone() {
+        let model = SwitcherModel()
+        model.order = ["a", "b"]
+        model.focus = "b"
+        model.rests(at: CGPoint(x: 100, y: 100))
+        model.hover("a", pointer: CGPoint(x: 100, y: 100))
+        #expect(model.focus == "b")
+        model.hover("a", pointer: CGPoint(x: 100, y: 112))
+        #expect(model.focus == "a")
+    }
+}

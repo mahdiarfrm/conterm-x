@@ -13,6 +13,7 @@ import CxCore
 ///   agents, or connecting and connected for that page's scene
 ///   pill  copied  pasted, of the active pane
 ///   type:<text>  layout:<tabs>  light  dark  at:<seconds>
+///   switcher, and in it focus:<n>
 ///   tabs[:<n>, picking one, or :far, the largest elsewhere], menu-bar[:open], also in the background
 /// or a session step: window  tab  split  block[:<type>]  session[:<id>]  label:<name>  detach
 ///   new-on:<host>  connect:<host>  pick-host
@@ -159,6 +160,8 @@ struct InspectionScript {
                     (window?.firstResponder as? NSTextView)?.insertText(String(c), replacementRange: NSRange(location: NSNotFound, length: 0))
                 }
             }
+        case "switcher":  state.switcher.toggle(state)
+        case "focus":     arg.flatMap(Int.init).map { n in if state.switcher.order.indices.contains(n - 1) { state.switcher.focus = state.switcher.order[n - 1] } }
         case "layouts":   state.layoutsOpen.toggle()
         case "layout":    arg.flatMap(Preferences.TabOrientation.init).map { app.prefs.tabOrientation = $0 }
         case "welcome":

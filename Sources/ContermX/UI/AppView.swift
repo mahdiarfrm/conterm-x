@@ -66,6 +66,7 @@ struct AppView: View {
                 // Over Settings, which backup and update checks are asked from.
                 dropAlertOverlay.windowBound().id("overlay.alert").zIndex(26)
                 agentCenterOverlay.windowBound().id("overlay.agentCenter").zIndex(14)
+                switcherOverlay.windowBound().id("overlay.switcher").zIndex(14)
                 renameOverlay.windowBound().id("overlay.rename").zIndex(12)
                 groupRenameOverlay.windowBound().id("overlay.groupRename").zIndex(13)
                 sessionRenameOverlay.windowBound().id("overlay.sessionRename").zIndex(13)
@@ -403,6 +404,10 @@ struct AppView: View {
         }
     }
 
+    private var switcherOverlay: some View {
+        SwitcherPresenter(model: state.switcher)
+    }
+
     private var agentCenterOverlay: some View {
         PanelPresenter(item: state.agentCenterOpen ? true : nil,
                        alignment: .topTrailing, insets: PanelInsets.popover, dim: 0,
@@ -501,5 +506,20 @@ private struct BottomBleedRect: Shape {
     func path(in rect: CGRect) -> Path {
         Path(CGRect(x: rect.minX, y: rect.minY,
                     width: rect.width, height: rect.height + bleed))
+    }
+}
+
+/// Under the machine's name, where the panel comes from.
+private struct SwitcherPresenter: View {
+    @ObservedObject var model: SwitcherModel
+    @EnvironmentObject private var state: AppState
+
+    var body: some View {
+        PanelPresenter(item: model.isOpen ? true : nil, alignment: .topLeading,
+                       insets: EdgeInsets(top: PanelInsets.popover.top, leading: max(model.origin.minX - 4, 2 * Glass.gap), bottom: 24, trailing: 2 * Glass.gap),
+                       dim: 0, onDismiss: { model.close() }) { _ in
+            Switcher(model: model)
+        }
+        .onChange(of: model.isOpen) { _, open in if !open { state.focusActiveSurface() } }
     }
 }

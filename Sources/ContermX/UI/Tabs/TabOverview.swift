@@ -638,17 +638,19 @@ private struct TabCard: View {
 }
 
 /// The panes of a tab elsewhere, arranged and coloured as they are there.
-private struct FarScreens: View {
+struct FarScreens: View {
     let tab: FarTab
     let texts: [String: String]
     let theme: ThemeCatalog.Theme?
+    var gap: CGFloat = 3
+    var inset: CGFloat = 5
 
     var body: some View {
         GeometryReader { geo in
             let all = CGRect(origin: .zero, size: geo.size)
-            let tiles = tab.tree.map { FarTab.tiles($0, in: all, gap: 3) } ?? tab.panes.first.map { [($0, all)] } ?? []
+            let tiles = tab.tree.map { FarTab.tiles($0, in: all, gap: gap) } ?? tab.panes.first.map { [($0, all)] } ?? []
             ForEach(tiles, id: \.0) { id, rect in
-                FarScreen(text: texts[id] ?? "", cols: DetachedSessions.shared.pane(id, on: tab.session.host)?.size.cols, size: rect.size, theme: theme)
+                FarScreen(text: texts[id] ?? "", cols: DetachedSessions.shared.pane(id, on: tab.session.host)?.size.cols, size: rect.size, theme: theme, inset: inset)
                     .offset(x: rect.minX, y: rect.minY)
             }
         }
@@ -662,9 +664,9 @@ private struct FarScreen: View, Equatable {
     let cols: UInt16?
     let size: CGSize
     let theme: ThemeCatalog.Theme?
+    let inset: CGFloat
 
     var body: some View {
-        let inset: CGFloat = 5
         // A character is about 0.6 as wide as the font is high, a line 1.2.
         let font = max((size.width - 2 * inset) / (CGFloat(max(cols ?? 80, 20)) * 0.602), 1)
         let rows = Int((size.height - 2 * inset) / (font * 1.2))

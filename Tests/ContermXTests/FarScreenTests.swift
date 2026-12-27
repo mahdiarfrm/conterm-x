@@ -49,16 +49,6 @@ import Testing
         }
     }
 
-    @available(macOS 14.4, *)
-    @Test func machinesInAMenuHaveTheirIcons() {
-        let menu = NSHostingMenu(rootView: MachineChoices(here: nil, known: [nil, "box"], others: ["third"]) { _ in }.labelStyle(.titleOnly))
-        menu.update()
-        let rows = menu.items.filter { !$0.isSectionHeader && !$0.isSeparatorItem }
-        #expect(rows.map(\.title) == ["This Mac", "box", "third"])
-        #expect(rows.allSatisfy { $0.image != nil })
-        #expect(rows.map(\.state) == [.on, .off, .off])
-    }
-
     @Test func aCommandIsNamedWithoutWhatItWasGiven() {
         #expect(Running.name(of: "KEY=secret /usr/bin/npm run dev") == "npm")
         for hidden in [#"KEY="my secret" ./deploy"#, "KEY='a b' ./deploy", #"KEY=a\ b ./deploy"#, "KEY=$(pass show x) ./deploy", " ./deploy"] {

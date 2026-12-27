@@ -44,7 +44,7 @@ final class Elsewhere: ObservableObject {
     /// What the window that asks is coloured with.
     private(set) var theme: ThemeCatalog.Theme?
 
-    func look(for state: AppState) {
+    func look(for state: AppState, shown: Bool = false) {
         theme = ThemeCatalog.theme(state.theme.shown ?? ThemeCatalog.themeInEffect())
         asked = [:]
         // Of what is still there; the rest would add up.
@@ -53,14 +53,15 @@ final class Elsewhere: ObservableObject {
         texts = texts.filter { panes.contains($0.key) }
         tabs = tabs.filter { known.contains($0.key) }
         DetachedSessions.shared.refresh()
-        fetch()
+        fetch(shown: shown)
     }
 
     /// The records of sessions with more than one pane, and every screen, of
     /// those where something changed since they were asked for.
-    func fetch() {
+    /// `shown`: also of the sessions in windows here.
+    func fetch(shown: Bool = false) {
         for m in DetachedSessions.shared.machines where m.error == nil {
-            let sessions = m.sessions.filter { !Self.isShown($0) && asked.updateValue(state(of: $0), forKey: $0.id) != state(of: $0) }
+            let sessions = m.sessions.filter { (shown || !Self.isShown($0)) && asked.updateValue(state(of: $0), forKey: $0.id) != state(of: $0) }
             guard !sessions.isEmpty else { continue }
             let several = sessions.filter { $0.panes.count > 1 }.map(\.id)
             let panes = sessions.flatMap(\.panes)

@@ -378,7 +378,7 @@ private struct SessionBubble: View {
         }
         .glassBubble()
         .modifier(SessionMenu())
-        if state.host != nil || detached.machines.count > 1 || state.sessionLabel != nil { PlaceTitle() }
+        if state.host != nil || detached.hasElsewhereToGo || state.sessionLabel != nil { PlaceTitle() }
     }
 }
 
@@ -391,19 +391,8 @@ struct PlaceTitle: View {
     @State private var hovering = false
 
     private var name: String { state.host.map(CxRemote.display) ?? "This Mac" }
-    /// On the network and open to this one, and not used yet.
-    private var unused: [String] {
-        net.machines.filter { $0.state == .ready }.map(\.host).filter { h in !detached.machines.contains { $0.host == h } }
-    }
-
     var body: some View {
-        Menu {
-            MachineChoices(here: state.host, known: detached.machines.map(\.host), others: unused, go: go)
-            Divider()
-            Button("All Tabs and Sessions") { state.tabOverview.open(state) }
-            Button("Rename Session…") { state.beginRenameSession() }
-            MachineIconMenu(host: state.host)
-        } label: {
+        Button { state.switcher.toggle(state) } label: {
             HStack(spacing: Theme.ui(6)) {
                 Image(systemName: icons.symbol(state.host)).font(.system(size: Theme.ui(14), weight: .medium))
                     .contentTransition(.symbolEffect(.replace))
@@ -424,38 +413,18 @@ struct PlaceTitle: View {
             .frame(height: Glass.bar)
             .contentShape(Rectangle())
         }
-        .menuStyle(.button)
-        .buttonStyle(.plain)
-        .menuIndicator(.hidden)
+        .buttonStyle(.press)
         .fixedSize()
         .onHover { hovering = $0 }
-        .help("On \(name). Choose another machine")
+        .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .global) }) { state.switcher.origin = $0 }
+        .contextMenu {
+            Button("All Tabs and Sessions") { state.tabOverview.open(state) }
+            Button("Rename Session…") { state.beginRenameSession() }
+            MachineIconMenu(host: state.host)
+        }
+        .help("On \(name). Go to another session or machine")
         .accessibilityLabel("Machine: \(name)")
         .keepsTailscaleCurrent()
-    }
-
-    private func go(to host: String?) {
-        guard host != state.host else { return }
-        (NSApp.delegate as? AppDelegate)?.connect(to: host, instead: state)
-    }
-}
-
-/// The machines in a menu, each with its icon, and a mark at the one shown.
-struct MachineChoices: View {
-    let here: String?
-    let known: [String?]
-    let others: [String]
-    let go: (String?) -> Void
-
-    var body: some View {
-        Section("Go to") {
-            ForEach(known, id: \.self) { host in
-                Toggle(isOn: .init(get: { host == here }, set: { _ in go(host) })) { MachineName(host: host) }
-            }
-            ForEach(others, id: \.self) { host in Button { go(host) } label: { MachineName(host: host) } }
-        }
-        // The toolbar's own style leaves the icons out.
-        .labelStyle(.titleAndIcon)
     }
 }
 
