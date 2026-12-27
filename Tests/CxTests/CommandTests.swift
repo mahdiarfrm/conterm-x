@@ -70,15 +70,14 @@ import Testing
         let all = try h.call(.init(op: .sessions)).sessions ?? []
         let s = try #require(all.first)
         #expect(all.count == 1 && s.label == "build box" && s.tabs == 2 && s.live == 3)
-        #expect(s.added == [.init(pane: first, cwd: h.real), .init(pane: split, beside: first, axis: .vertical, cwd: h.real),
-                            .init(pane: tab, cwd: h.real)])
-        // The app saving a layout that has only some of them keeps the rest.
+        #expect(s.panes == [first, split, tab] && s.added == nil && s.revision == 3)
+        // An app that knows of no numbers saves a layout with only some of them.
         var layout = Cx.SessionInfo(id: s.id, label: s.label, title: "t", cwd: nil, tabs: 1, panes: [first, split], open: true)
-        layout.added = []
+        layout.layout = Data(#"{"frame":"","selectedIndex":0,"tabs":[{"title":"t","customTitle":false,"indexLabel":"Terminal 1","tree":{"kind":"split","axis":"vertical","fraction":0.5,"first":{"kind":"leaf","paneID":"\#(first)"},"second":{"kind":"leaf","paneID":"\#(split)"}}}]}"#.utf8)
         var put = Cx.Request(op: .put); put.session = layout
         #expect(try h.call(put).ok)
         let after = try #require(try h.call(.init(op: .sessions)).sessions?.first)
-        #expect(after.added?.map(\.pane) == [tab] && after.panes == [first, split, tab])
+        #expect(after.panes == [first, split, tab] && after.tabs == 2)
         #expect(try h.cx(["rename", "build box", "ci"]).code == 0)
         #expect(try h.cx(["end", "ci"]).code == 0)
         try h.wait("ended") { try h.call(.init(op: .list)).panes?.isEmpty == true }
@@ -96,16 +95,18 @@ import Testing
         }
         #expect(try regroup([one, two], work, " Work ").ok)
         #expect(try regroup([two], home, "Home").ok)
-        #expect(try session().regroups?.map(\.panes) == [[one], [two]])
-        #expect(try regroup(nil, work, "Office").ok)
         #expect(try regroup(nil, work, "Desk").ok)
-        let all = try #require(try session().regroups)
-        #expect(all.map(\.name) == ["Desk", "Home", "Desk"] && all.map(\.panes) == [[one], [two], nil])
         for bad in [try regroup(["nope"], work, "Work"), try regroup([], work, "Work"), try regroup([one], "x", "Work"),
                     try regroup([one], work, "  "), try regroup(nil, nil, "Work")] { #expect(!bad.ok) }
-        // The app saves a layout that has some of them, then the rest.
+        let all = try #require(try session().regroups)
+        #expect(all.map(\.name) == ["Work", "Home", "Desk"])
+        let stored = try #require(try h.call(.init(op: .session, id: s.id)).sessions?.first?.layout.flatMap(Arrangement.init))
+        #expect(stored.tabs.map(\.group) == [work, home])
+        #expect(stored.groups == [.init(id: work, name: "Desk"), .init(id: home, name: "Home")])
+        // An app that knows of no numbers names those it has.
         var put = Cx.Request(op: .put)
-        put.session = Cx.SessionInfo(id: s.id, label: s.label, title: "t", cwd: nil, tabs: 2, panes: [one, two], open: true)
+        put.session = try session()
+        put.session?.revision = nil
         put.session?.settled = [all[0].id, all[2].id]
         #expect(try h.call(put).ok)
         #expect(try session().regroups == [all[1]] && session().settled == nil)

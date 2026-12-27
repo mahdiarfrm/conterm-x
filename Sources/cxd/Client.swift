@@ -220,7 +220,11 @@ final class Client {
             return handle(q)
         case .put:
             guard let s = r.session else { return reply(.init(ok: false, error: "put needs a session")) }
-            do { try server.sessions.put(s) } catch { return reply(.init(ok: false, error: "\(error)")) }
+            do {
+                let r = try server.sessions.put(s) { server.blocks[$0] != nil }
+                ok.revision = r.revision
+                ok.changes = r.changes.isEmpty ? nil : r.changes
+            } catch { return reply(.init(ok: false, error: "\(error)")) }
         case .end:
             guard let id = r.id else { return reply(.init(ok: false, error: "end needs a session id")) }
             let s = server.sessions.get(id, live: server.blocks)
@@ -257,7 +261,7 @@ final class Client {
                     else if p.client != nil { return reply(.init(ok: false, error: "that pane is not in a session")) }
                     else {
                         // A shell on its own becomes a session to be split.
-                        try server.sessions.add(.init(pane: p.id, cwd: p.cwd), to: session, label: nil, title: p.screen.title ?? "Shell")
+                        _ = try server.sessions.add(.init(pane: p.id, cwd: p.cwd), to: session, label: nil, title: p.screen.title ?? "Shell")
                     }
                 } else if r.op == .tab {
                     guard let id = r.sessionID, server.sessions.get(id, live: [:]) != nil else {
@@ -295,12 +299,27 @@ final class Client {
             if let id = r.id, server.blocks[id] == nil { return reply(.init(ok: false, error: "no such pane: \(id)")) }
             var e = Cx.Event(.act, pane: r.id)
             e.command = r.text
+            // A pane in no record yet is one that only its window knows.
+            if let id = r.id, let c = LayoutChange((r.text ?? "").split(separator: " ").map(String.init), of: id),
+               let s = server.sessions.session(of: id) {
+                do {
+                    guard let made = try server.sessions.change(s, c) else { return reply(.init(ok: false, error: Self.cannot(c))) }
+                    e.change = made
+                    e.session = s
+                } catch { return reply(.init(ok: false, error: "\(error)")) }
+                server.tell(e)
+                ok.text = "done"
+                break
+            }
             ok.text = server.hasApp ? "app" : nil
             server.tell(e)
         case .regroup:
             guard let id = r.id, let change = r.regroup else { return reply(.init(ok: false, error: "regroup needs a session and a change")) }
             var e = Cx.Event(.regrouped, session: id)
-            do { e.regroup = try server.sessions.regroup(id, change) } catch { return reply(.init(ok: false, error: "\(error)")) }
+            do {
+                e.change = try server.sessions.regroup(id, change)
+                e.regroup = e.change?.regroup
+            } catch { return reply(.init(ok: false, error: "\(error)")) }
             server.tell(e)
         case .rename:
             guard let id = r.id, server.sessions.get(id, live: [:]) != nil else {
@@ -349,6 +368,15 @@ final class Client {
                 ok.exitCode = v["status"]?.integer.flatMap(Int32.init(exactly:))
                 self?.reply(ok)
             }
+        }
+    }
+
+    private static func cannot(_ c: LayoutChange) -> String {
+        switch c.kind {
+        case .resize: "there is no divider to move that way"
+        case .swap: "only two panes in one tab can trade places"
+        case .move where c.other == nil: "it is alone in its tab already"
+        default: "that pane is not in the session"
         }
     }
 

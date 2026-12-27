@@ -181,6 +181,8 @@ public enum Cx {
                  browse, connection,
                  /// A `regroup` for the app to apply.
                  regrouped,
+                 /// A `change` to a session's layout that no other event tells of.
+                 arranged,
                  /// Something about a block, to a `watch` with `blocks` set.
                  block
             /// `command`: something the app is to do, by its name in `CxActions`.
@@ -202,6 +204,8 @@ public enum Cx {
         public var exitCode: Int32?
         public var placement: Placement?
         public var regroup: Regroup?
+        /// The change to the session's layout that this is about.
+        public var change: LayoutChange?
         public var label: String?
         public var text: String?
         /// `output`: `line`, `changed` and `title` of the pane. An older server
@@ -267,11 +271,17 @@ public enum Cx {
         public var updated: Date
         /// The app's own description of tabs, splits and history.
         public var layout: Data?
+        /// How many changes others have made to the layout. It has them all, as
+        /// the server answers; with `put`, it has those up to this one. A
+        /// server or app from before there was a number leaves it out.
+        public var revision: UInt64?
+        /// The last of them, for the server's own record.
+        public var changes: [LayoutChange]?
         /// Panes started from the command line that the layout doesn't have
-        /// yet. The server's to keep: `put` can't change them.
+        /// yet. Only from a server that gives no `revision`.
         public var added: [Placement]?
-        /// Changes to the groups that the layout doesn't have yet, oldest first.
-        /// The server's to keep, like `added`.
+        /// Changes to the groups that no window has taken over yet, oldest
+        /// first. Where there is a `revision`, the layout has them.
         public var regroups: [Regroup]?
         /// With `put`: the IDs of the `regroups` that the layout now has.
         public var settled: [String]?
@@ -401,6 +411,10 @@ public enum Cx {
         public var node: NodeInfo?
         public var pairing: PairInfo?
         public var devices: [DeviceInfo]?
+        /// `put`: changes that the layout sent didn't have. The server has added
+        /// them; the window has yet to.
+        public var changes: [LayoutChange]?
+        public var revision: UInt64?
         public var types: [BlockTypeInfo]?
         public var contract: BlockContract?
         public var blocks: [BlockInfo]?

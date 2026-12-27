@@ -65,10 +65,17 @@ enum CxServer {
         return call(.init(op: .list))?.panes
     }
 
-    static func put(_ s: Cx.SessionInfo) -> Bool {
+    /// nil when it wasn't taken. The reply has what the layout lacks.
+    static func put(_ s: Cx.SessionInfo) -> Cx.Reply? {
         var r = Cx.Request(op: .put)
         r.session = s
-        return call(r, timeoutMS: 2000)?.ok ?? false
+        return call(r, timeoutMS: 2000).flatMap { $0.ok ? $0 : nil }
+    }
+
+    static func rename(_ id: String, _ label: String?) {
+        var r = Cx.Request(op: .rename, id: id)
+        r.label = label
+        _ = call(r)
     }
 
     /// End a session: its shells, `panes` besides, and the record.

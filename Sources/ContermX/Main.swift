@@ -1284,11 +1284,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
     /// `host`: the machine it happened on, when not this one.
     func handle(_ e: Cx.Event, from host: String? = nil) {
         switch e.event {
-        case .opened, .exited, .renamed, .agent, .placed: DetachedSessions.shared.refreshSoon()
+        case .opened, .exited, .renamed, .agent, .placed, .arranged: DetachedSessions.shared.refreshSoon()
         default: break
         }
         let wc = windows.first { $0.state.sessionID.uuidString == e.session && $0.state.host == host }
+        // Numbered by the server, whatever else the event says for apps that
+        // don't know of it.
+        if let c = e.change, let wc { return wc.state.take(c) }
         switch e.event {
+        case .arranged: break
         case .placed:
             if let p = e.placement { wc?.state.adopt(p) }
         case .show, .focus:
@@ -1369,9 +1373,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
             wc.state.sessionLabel = label
         } else if let host = DetachedSessions.shared.rows.first(where: { $0.id == id })?.host {
             RemoteHosts.shared.rename(id, label, on: host)
-        } else if var s = CxServer.session(id) {
-            s.label = label
-            _ = CxServer.put(s)
+        } else {
+            CxServer.rename(id, label)
             SessionStore.forgetSent(id)
         }
         DetachedSessions.shared.refresh()
@@ -1493,6 +1496,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         RunLoop.main.add(timer, forMode: .common)
         sessionAutosave = timer
         ServerEvents.shared.onEvent = { [weak self] in self?.handle($0) }
+        ServerEvents.shared.onConnect = { [weak self] in
+            // A record sent again brings back what was changed meanwhile.
+            for wc in self?.windows ?? [] where wc.state.host == nil { SessionStore.forgetSent(wc.state.sessionID.uuidString) }
+            CxServer.layoutChanged()
+        }
         ServerEvents.shared.start()
         startRemoteHosts()
         CxServer.saveLayout = { [weak self] in self?.autosaveSession() }

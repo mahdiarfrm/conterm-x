@@ -55,6 +55,8 @@ enum SessionStore {
         /// The server's `regroups` that are in here. Only on the way from the
         /// record to the window: `put` sends them in the record itself.
         var settled: [String]? = nil
+        /// The server's last change that is in here; on that way too.
+        var revision: UInt64? = nil
     }
 
     struct Group: Codable, Equatable {
@@ -200,6 +202,7 @@ enum SessionStore {
             open: open, updated: .distantPast, layout: layout)
         info.host = state.host
         info.settled = state.settledRegroups.isEmpty ? nil : state.settledRegroups
+        info.revision = state.layoutRevision
         if lastPut[info.id] == info { return true }
         let sent = info
         info.updated = Date()
@@ -213,8 +216,16 @@ enum SessionStore {
                 return true
             }
         }
-        guard CxServer.put(info) else { lastPut[info.id] = nil; return false }
+        guard let reply = CxServer.put(info) else { lastPut[info.id] = nil; return false }
         lastPut[info.id] = sent
+        if let lacks = reply.changes {
+            // Later, as this may be a window's last record: then the server has
+            // them, and the next window gets them from there.
+            DispatchQueue.main.async { [weak wc] in
+                guard let wc, (NSApp?.delegate as? AppDelegate)?.windows.contains(where: { $0 === wc }) == true else { return }
+                wc.state.take(lacks)
+            }
+        }
         return true
     }
 
@@ -249,14 +260,27 @@ enum SessionStore {
             // Started from the command line and never shown.
             w = Window(frame: "", tabs: [], selectedIndex: 0)
         }
-        for p in info.added ?? [] { place(p, in: &w, title: info.title) }
+        if let seen = info.revision {
+            w.revision = seen
+            takeGroups(of: w, changed: info.regroups ?? [], in: .shared)
+        } else {
+            // From a server that leaves the layout to the app.
+            for p in info.added ?? [] { place(p, in: &w, title: info.title) }
+            if let changes = info.regroups { regroup(&w, changes, in: .shared) }
+        }
         guard !w.tabs.isEmpty else { return nil }
-        if let changes = info.regroups { regroup(&w, changes, in: .shared) }
         w.sessionID = info.id
         w.label = info.label
         // Not what the layout says: that was written by whichever machine showed it.
         w.host = info.host
         return w
+    }
+
+    /// The layout has its tabs in their groups. The names are the app's, for
+    /// all its windows.
+    static func takeGroups(of w: Window, changed: [Cx.Regroup], in store: TabGroupStore) {
+        for r in changed { store.take(r) }
+        for g in w.groups ?? [] { store.take(.init(panes: [], group: g.id, name: g.name)) }
     }
 
     /// The changes to the groups that another device made while no window
@@ -276,6 +300,8 @@ enum SessionStore {
     /// devices read it as it is now.
     static func settleRegroups(of id: String) {
         guard var info = CxServer.session(id), info.regroups != nil, var w = window(from: info) else { return }
+        // Then its layout has them. Sending it back says that they were seen.
+        if info.revision != nil { _ = CxServer.put(info); return forgetSent(id) }
         info.settled = w.settled
         w.settled = nil
         w.groups = groups(of: w.tabs, in: TabGroupStore.shared.groups)

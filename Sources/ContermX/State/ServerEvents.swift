@@ -7,6 +7,8 @@ import Foundation
 final class ServerEvents {
     static let shared = ServerEvents()
     var onEvent: ((Cx.Event) -> Void)?
+    /// Events may have been missed before this.
+    var onConnect: (() -> Void)?
 
     private var source: DispatchSourceRead?
     private var parser = Cx.Parser()
@@ -37,6 +39,7 @@ final class ServerEvents {
         s.setCancelHandler { close(fd) }
         source = s
         s.resume()
+        onConnect?()
     }
 
     private func readable(_ fd: Int32) {

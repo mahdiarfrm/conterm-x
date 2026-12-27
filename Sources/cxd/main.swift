@@ -244,7 +244,7 @@ final class Server {
 
     func tell(_ e: Cx.Event) {
         var e = e
-        let kept = Journal.keeps(e.event), ofBlock = e.event == .block
+        let kept = Journal.keeps(e), ofBlock = e.event == .block
         if kept { e.number = journal.next() }
         guard let d = try? JSONEncoder().encode(e) else { return }
         if let n = e.number { journal.add(d, n, ofBlock: ofBlock) }
@@ -280,10 +280,12 @@ final class Server {
         let p = try open(id: UUID().uuidString, size: beside?.size ?? .init(cols: 100, rows: 30), cwd: cwd, env: env)
         let title = r.text ?? cwd.map { ($0 as NSString).lastPathComponent } ?? "Session"
         let place = Cx.Placement(pane: p.id, beside: beside?.id, axis: beside == nil ? nil : r.axis ?? .horizontal, cwd: cwd)
-        do { try sessions.add(place, to: session, label: r.label, title: title) } catch { p.kill(); throw error }
+        let change: LayoutChange?
+        do { change = try sessions.add(place, to: session, label: r.label, title: title) } catch { p.kill(); throw error }
         if let c = r.text, !c.isEmpty { p.typeWhenReady(c) }
         var e = Cx.Event(.placed, pane: p.id, session: session)
         e.placement = place
+        e.change = change
         tell(e)
         return p
     }
@@ -318,6 +320,11 @@ final class Server {
         let lock = sysOpen(path + ".lock", O_CREAT | O_RDWR | O_CLOEXEC, 0o600)
         guard lock >= 0, flock(lock, LOCK_EX | LOCK_NB) == 0 else { log("already running"); exit(0) }
         sessions.load()
+        sessions.onRemoved = { [weak self] id, c in
+            var e = Cx.Event(.arranged, pane: c.pane, session: id)
+            e.change = c
+            self?.tell(e)
+        }
         saved.load(keeping: Set(sessions.list(live: [:]).flatMap(\.panes)))
         adopt()
         startSaving()

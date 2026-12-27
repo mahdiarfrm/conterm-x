@@ -188,6 +188,7 @@ final class AppState: ObservableObject {
         self.sessionID = restore?.sessionID.flatMap(UUID.init(uuidString:)) ?? UUID()
         self.sessionLabel = restore?.label
         self.settledRegroups = restore?.settled ?? []
+        self.layoutRevision = restore?.revision ?? 0
         self.host = restore?.host
         self.prefs = prefs
         self.ghostty = ghostty
@@ -792,6 +793,42 @@ final class AppState: ObservableObject {
         CxServer.layoutChanged()
     }
 
+    /// The last of the server's changes to the layout that is in this window.
+    private(set) var layoutRevision: UInt64 = 0
+
+    /// Takes over a change the server told of. After a gap it asks for what is
+    /// missing: changes only make sense in their order.
+    func take(_ c: LayoutChange) {
+        guard c.revision > layoutRevision else { return }
+        guard c.revision == layoutRevision + 1 else {
+            SessionStore.forgetSent(sessionID.uuidString)
+            return CxServer.layoutChanged()
+        }
+        carryOut(c)
+    }
+    /// All that the server says this window lacks.
+    func take(_ all: [LayoutChange]) {
+        for c in all where c.revision > layoutRevision { carryOut(c) }
+    }
+
+    private func carryOut(_ c: LayoutChange) {
+        layoutRevision = c.revision
+        let id = c.pane.flatMap(UUID.init(uuidString:)), other = c.other.flatMap(UUID.init(uuidString:))
+        let tab = id.flatMap { id in tabs.first { $0.paneTree.root.findLeaf(of: id) != nil } }
+        switch c.kind {
+        case .place: if let p = c.placement { adopt(p) }
+        case .move: if let id { movePane(id, beside: other, down: c.axis == .vertical) }
+        case .swap: if let id, let other { tab?.paneTree.swap(id, other) }
+        case .resize:
+            if let id, let d = c.direction.flatMap({ PaneTree.Direction(rawValue: $0.rawValue) }), let step = c.step {
+                tab?.paneTree.resize(id, d, by: step)
+            }
+        case .remove: if let id, let tab { closePane(tab: tab, paneID: id, exited: true) }
+        case .group: if let r = c.regroup { regroup(r) }
+        }
+        CxServer.layoutChanged()
+    }
+
     /// The name the user gave it.
     @Published var sessionLabel: String? {
         didSet { CxServer.layoutChanged() }
@@ -1370,6 +1407,7 @@ final class AppState: ObservableObject {
         case "swap": if words.count > 1, let other = UUID(uuidString: words[1]) { tree.swap(id, other) }
         default: break
         }
+        CxServer.layoutChanged()
     }
 
     /// Takes a pane out of its tab and puts it beside another, or in a tab of

@@ -90,6 +90,11 @@ cx link build                        # a link that opens it on your other device
 `cx help` lists the rest, and every command takes `--json`. New panes never take
 the keyboard from where you are typing.
 
+The server keeps each session's tabs and splits. `cx swap`, `move` and `resize`
+change them whether or not a window shows the session, and `cx layout build`
+prints them. A window takes over what was changed while it was closed or out of
+reach.
+
 ### Other machines
 
 `cx -S host` does any of this on another machine that has Conterm X. There are

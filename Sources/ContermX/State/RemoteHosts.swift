@@ -136,7 +136,8 @@ final class RemoteHosts: ObservableObject {
             if let theirs = there { mine.label = Self.label(ours: s.label, theirs: theirs.label, agreed: known) }
             var r = Cx.Request(op: .put)
             r.session = mine
-            let ok = try CxSocket.call(fd, r).ok
+            let reply = try CxSocket.call(fd, r), ok = reply.ok
+            there?.changes = reply.changes
             there?.label = mine.label
             there?.layout = nil
             return (ok: ok, label: mine.label, there: there)

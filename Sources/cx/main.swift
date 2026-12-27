@@ -74,6 +74,7 @@ Manage
                                   move the divider beside it
   swap <pane> <pane>              let two panes trade places
   move <pane> [<pane> [--down]]   put a pane beside another, or in a tab of its own
+  layout <session>                its tabs and how each is split, as JSON
   kill <pane>                     end a pane's shell
   end <session>                   end a session and its shells
 
@@ -666,6 +667,10 @@ do {
         var r = Cx.Request(op: .rename, id: try resolveSession(a.word(0)))
         r.label = a.words.dropFirst().joined(separator: " ")
         try done(ask(r))
+    case "layout":
+        let id = try resolveSession(parse().word(0))
+        guard let s = try ask(.init(op: .session, id: id)).sessions?.first, let all = s.layout.flatMap(Arrangement.init) else { fail("cannot read the layout of \(id)") }
+        try printJSON(all.outline)
     case "kill": try done(ask(.init(op: .kill, id: resolve(parse().word(0)))))
     case "end": try done(ask(.init(op: .end, id: resolveSession(parse().word(0)))))
     case "skill":

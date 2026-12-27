@@ -1,10 +1,15 @@
 import CxCore
 import Foundation
 
-/// The sessions the server remembers: which panes belong together and how the
-/// app laid them out. Each is one file, so a record outlives the server too,
-/// and saving one never rewrites another. The layout is the app's own JSON;
-/// nothing here looks inside it.
+/// The sessions the server remembers: which panes belong together and how they
+/// are laid out. Each is one file, so a record outlives the server too, and
+/// saving one never rewrites another.
+///
+/// The layout is the server's. Changes are made here, whether or not a window
+/// shows the session, and numbered. A window changes its own copy at once and
+/// sends all of it, with the number of the last change it has taken over;
+/// later ones are then made again on what it sent, so neither side undoes what
+/// the other did.
 final class Sessions {
     private var records: [String: Cx.SessionInfo] = [:]
     private let dir = (CxSocket.path as NSString).deletingPathExtension + "-sessions"
@@ -15,22 +20,84 @@ final class Sessions {
         let fm = FileManager.default
         for name in (try? fm.contentsOfDirectory(atPath: dir)) ?? [] where name.hasSuffix(".json") {
             guard let data = fm.contents(atPath: dir + "/" + name) else { continue }
-            if let s = try? JSONDecoder().decode(Cx.SessionInfo.self, from: data) { records[s.id] = s }
-            else { log("unreadable session \(name), left in place") }
+            guard let s = try? JSONDecoder().decode(Cx.SessionInfo.self, from: data) else {
+                log("unreadable session \(name), left in place")
+                continue
+            }
+            records[s.id] = s
+            takeOver(s)
         }
+    }
+
+    /// Of an older server, which left it to the app to put what is new into the
+    /// layout.
+    private func takeOver(_ s: Cx.SessionInfo) {
+        guard s.added != nil || s.regroups != nil else { return }
+        var new = s, all = layout(of: s)
+        new.added = nil; new.regroups = nil
+        for p in s.added ?? [] { make(.init(.place, p.pane, other: p.beside, axis: p.axis, cwd: p.cwd, title: s.title), &new, &all) }
+        for r in s.regroups ?? [] { make(.init(.group, regroup: r), &new, &all) }
+        do { try store(new, all) } catch { log("cannot save session \(s.id): \(error)") }
+    }
+
+    private func layout(of s: Cx.SessionInfo) -> Arrangement {
+        if let d = s.layout {
+            if let a = Arrangement(d) { return a }
+            // Kept for whoever can read it; from here on it is written anew.
+            log("unreadable layout of session \(s.id); kept beside it")
+            try? d.write(to: URL(fileURLWithPath: file(s.id) + ".unreadable"))
+        }
+        var a = Arrangement()
+        for p in s.panes { a.apply(.init(.place, p, title: s.title)) }
+        return a
+    }
+
+    /// Makes a change and numbers it. False, and no number, if it does nothing.
+    @discardableResult
+    private func make(_ c: LayoutChange, _ s: inout Cx.SessionInfo, _ all: inout Arrangement) -> Bool {
+        // A group's new name is for every session that has it, maybe not this.
+        guard all.apply(c) || c.kind == .group else { return false }
+        var c = c
+        c.revision = (s.revision ?? 0) + 1
+        s.revision = c.revision
+        s.changes = (s.changes ?? []).suffix(Self.remembered - 1) + [c]
+        return true
+    }
+    /// For windows that were out of reach.
+    private static let remembered = 200
+
+    /// Changes a session's layout. Gives the change with its number, or nil if
+    /// it can't be made.
+    func change(_ id: String, _ c: LayoutChange) throws -> LayoutChange? {
+        guard var s = records[id] else { throw CxSocket.Failure("no such session: \(id)") }
+        guard s.host == nil else { throw CxSocket.Failure("that session is on \(s.host!)") }
+        var all = layout(of: s)
+        guard make(c, &s, &all) else { return nil }
+        s.updated = Date()
+        try store(s, all)
+        return s.changes?.last
     }
 
     /// Without layouts, which carry scrollback and can be large.
     func list(live: [String: any Block]) -> [Cx.SessionInfo] {
         records.values.map { r in
-            var s = r
+            var s = Self.told(r)
             s.layout = nil
             return Self.counted(s, live)
         }.sorted { $0.updated > $1.updated }
     }
 
     func get(_ id: String, live: [String: any Block]) -> Cx.SessionInfo? {
-        records[id].map { Self.counted($0, live) }
+        records[id].map { Self.counted(Self.told($0), live) }
+    }
+
+    /// As others are to see a record.
+    private static func told(_ s: Cx.SessionInfo) -> Cx.SessionInfo {
+        var s = s
+        let left = (s.changes ?? []).filter { $0.settled != true }.compactMap(\.regroup)
+        s.regroups = left.isEmpty ? nil : left
+        s.changes = nil
+        return s
     }
 
     private static func counted(_ s: Cx.SessionInfo, _ live: [String: any Block]) -> Cx.SessionInfo {
@@ -43,43 +110,65 @@ final class Sessions {
         return s
     }
 
-    func put(_ s: Cx.SessionInfo) throws {
+    /// Takes a session as a window has it. Gives what the window lacks.
+    func put(_ s: Cx.SessionInfo, isLive: (String) -> Bool) throws -> (revision: UInt64, changes: [LayoutChange]) {
         // The ID becomes a file name.
         guard let id = UUID(uuidString: s.id)?.uuidString else { throw CxSocket.Failure("not a session id: \(s.id)") }
         var s = s
+        let old = records[id], seen = s.revision, settled = Set(s.settled ?? [])
         s.id = id
-        s.live = nil
-        s.attached = nil
-        s.agent = nil
-        // What the layout now shows is placed; the rest still waits.
-        let waiting = (records[id]?.added ?? []).filter { !s.panes.contains($0.pane) }
-        s.added = waiting.isEmpty ? nil : waiting
-        s.panes += waiting.map(\.pane)
-        let settled = Set(s.settled ?? []), panes = Set(s.panes)
-        let left = (records[id]?.regroups ?? []).filter { r in
-            !settled.contains(r.id) && r.panes.map { !panes.isDisjoint(with: $0) } ?? true
+        s.live = nil; s.attached = nil; s.agent = nil
+        s.settled = nil; s.added = nil; s.regroups = nil
+        s.layout = s.layout ?? old?.layout
+        // Kept on another machine, which numbers its changes itself. This is a
+        // note of what the window has seen there.
+        guard s.host == nil else {
+            s.changes = nil
+            try store(s)
+            return (seen ?? 0, [])
         }
-        s.regroups = left.isEmpty ? nil : left
-        s.settled = nil
-        try store(s)
+        // Never back to a number the window has seen: it would take the next
+        // change for an old one.
+        s.revision = max(old?.revision ?? 0, seen ?? 0)
+        s.changes = old?.changes
+        // Of a newer app, maybe. It is that app's to change, not lost to it.
+        let given = s.layout.map(Arrangement.init)
+        if case .some(nil) = given {
+            try store(s)
+            return (s.revision ?? 0, (s.changes ?? []).filter { $0.revision > seen ?? .max })
+        }
+        var all = (given ?? nil) ?? layout(of: s)
+        var lacks: [LayoutChange] = []
+        for (i, c) in (s.changes ?? []).enumerated() {
+            let has = if let seen { c.revision <= seen } else {
+                // An app from before there were numbers names the groups it has
+                // seen to, and shows the panes. Other changes it was told of.
+                switch c.kind {
+                case .place: c.settled == true || all.index(of: c.pane ?? "") != nil || !isLive(c.pane ?? "")
+                case .group: c.settled == true || settled.contains(c.regroup?.id ?? "")
+                default: true
+                }
+            }
+            if has { s.changes?[i].settled = true } else { all.apply(c); lacks.append(c) }
+        }
+        try store(s, all, changed: !lacks.isEmpty || s.layout == nil)
+        return (s.revision ?? 0, lacks)
     }
 
     /// Puts a pane started from the command line into a session, or into a
     /// new one when `id` has no record.
-    func add(_ p: Cx.Placement, to id: String, label: String?, title: String) throws {
-        var s = records[id] ?? Cx.SessionInfo(id: id, label: label, title: title, cwd: p.cwd,
-                                              tabs: 0, panes: [], open: false)
-        s.added = (s.added ?? []) + [p]
-        s.panes.append(p.pane)
-        if p.beside == nil { s.tabs += 1 }
+    func add(_ p: Cx.Placement, to id: String, label: String?, title: String) throws -> LayoutChange? {
+        var s = records[id] ?? Cx.SessionInfo(id: id, label: label, title: title, cwd: p.cwd, tabs: 0, panes: [], open: false)
+        var all = layout(of: s)
+        make(.init(.place, p.pane, other: p.beside, axis: p.axis, cwd: p.cwd, title: title), &s, &all)
         s.updated = Date()
-        try store(s)
+        try store(s, all)
+        return s.changes?.last
     }
 
-    /// Keeps a change to the groups until the app has put it in the layout.
-    /// One that a later one makes void is dropped, so they don't pile up.
-    func regroup(_ id: String, _ r: Cx.Regroup) throws -> Cx.Regroup {
-        guard var s = records[id] else { throw CxSocket.Failure("no such session: \(id)") }
+    /// Changes the groups of a session's tabs.
+    func regroup(_ id: String, _ r: Cx.Regroup) throws -> LayoutChange? {
+        guard let s = records[id] else { throw CxSocket.Failure("no such session: \(id)") }
         var r = r
         r.id = UUID().uuidString
         r.name = r.name.map { String($0.trimmingCharacters(in: .whitespacesAndNewlines).prefix(80)) }
@@ -88,23 +177,12 @@ final class Sessions {
             guard r.name?.isEmpty == false else { throw CxSocket.Failure("a group needs a name") }
             r.group = uuid.uuidString
         } else { r.name = nil }
-        var all = s.regroups ?? []
         if let panes = r.panes {
             guard !panes.isEmpty, Set(panes).isSubset(of: s.panes) else { throw CxSocket.Failure("no such pane in that session") }
-            all = all.compactMap { old in
-                guard let theirs = old.panes else { return old }
-                var old = old
-                old.panes = theirs.filter { !panes.contains($0) }
-                return old.panes == [] ? nil : old
-            }
         } else {
             guard r.group != nil else { throw CxSocket.Failure("regroup needs panes or a group") }
-            all.removeAll { $0.panes == nil && $0.group == r.group }
-            for i in all.indices where all[i].group == r.group { all[i].name = r.name }
         }
-        s.regroups = all + [r]
-        try store(s)
-        return r
+        return try change(id, .init(.group, regroup: r))
     }
 
     func rename(_ id: String, _ label: String?) throws {
@@ -121,6 +199,13 @@ final class Sessions {
 
     func session(of pane: String) -> String? { records.values.first { $0.panes.contains(pane) }?.id }
 
+    private func store(_ s: Cx.SessionInfo, _ all: Arrangement, changed: Bool = true) throws {
+        var s = s
+        if changed { s.layout = all.data }
+        s.panes = all.panes
+        s.tabs = all.tabs.count
+        try store(s)
+    }
     private func store(_ s: Cx.SessionInfo) throws {
         let id = s.id
         try FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true,
@@ -137,20 +222,19 @@ final class Sessions {
         try? FileManager.default.removeItem(atPath: file(id))
     }
 
-    /// A session nobody has open ends when its last shell does. One that is
-    /// open belongs to the app, which decides for itself.
+    /// A session nobody has open ends when its last shell does, and until then
+    /// has no place for one that ended. One that is open belongs to the app,
+    /// which decides for itself, but for a pane that it never showed.
     func dropFinished(after pane: String, live: [String: any Block]) {
-        // A pane that ended before the app ever showed it leaves no trace.
-        for var s in records.values where s.added?.contains(where: { $0.pane == pane }) == true {
-            s.added?.removeAll { $0.pane == pane }
-            if s.added?.isEmpty == true { s.added = nil }
-            s.panes.removeAll { $0 == pane }
-            if s.panes.isEmpty { remove(s.id) } else { try? store(s) }
-        }
-        for s in records.values where !s.open && s.panes.contains(pane) {
-            if !s.panes.contains(where: { live[$0] != nil }) { log("session \(s.id) finished"); remove(s.id) }
+        guard live[pane] == nil else { return }
+        for s in records.values where s.panes.contains(pane) {
+            let shown = s.changes?.contains { $0.kind == .place && $0.pane == pane && $0.settled != true } != true
+            if s.open && shown { continue }
+            if !s.panes.contains(where: { live[$0] != nil }), !s.open || s.panes == [pane] { log("session \(s.id) finished"); remove(s.id); continue }
+            do { if let c = try change(s.id, .init(.remove, pane)) { onRemoved?(s.id, c) } } catch { log("cannot save session \(s.id): \(error)") }
         }
     }
+    var onRemoved: ((String, LayoutChange) -> Void)?
 
     private func file(_ id: String) -> String { dir + "/" + id + ".json" }
 }

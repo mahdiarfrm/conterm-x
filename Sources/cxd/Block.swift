@@ -44,9 +44,10 @@ struct Journal {
     private static let most = 512 << 10
 
     /// What asks an app to do something now would be wrong later.
-    static func keeps(_ k: Cx.Event.Kind) -> Bool {
-        switch k {
-        case .show, .focus, .act, .browse, .connection, .output: false
+    static func keeps(_ e: Cx.Event) -> Bool {
+        switch e.event {
+        case .act: e.change != nil
+        case .show, .focus, .browse, .connection, .output: false
         default: true
         }
     }
