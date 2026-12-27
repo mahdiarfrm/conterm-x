@@ -15,10 +15,16 @@ final class ServerEvents {
     private var retry: Timer?
 
     func start() {
-        guard CxServer.toolPath != nil, retry == nil else { return }
+        guard CxServer.toolPath != nil, source == nil, retry == nil else { return }
         connect()
-        // The server leaves when it has nothing to do and comes back with the
-        // next pane, so a lost connection is looked for again.
+        if source == nil { lookAgain() }
+    }
+
+    /// The server leaves when it has nothing to do and comes back with the next
+    /// pane, so a lost connection is looked for again. While there is one, no
+    /// timer runs.
+    private func lookAgain() {
+        guard retry == nil else { return }
         let t = Timer(timeInterval: 2, repeats: true) { _ in
             MainActor.assumeIsolated { ServerEvents.shared.connect() }
         }
@@ -40,6 +46,8 @@ final class ServerEvents {
         s.setCancelHandler { close(fd) }
         source = s
         s.resume()
+        retry?.invalidate()
+        retry = nil
         onConnect?()
     }
 
@@ -58,5 +66,9 @@ final class ServerEvents {
         } catch { drop() }
     }
 
-    private func drop() { source?.cancel(); source = nil }
+    private func drop() {
+        source?.cancel()
+        source = nil
+        lookAgain()
+    }
 }
