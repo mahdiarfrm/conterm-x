@@ -11,6 +11,7 @@ final class Waiters {
     }
     private var all: [Waiter] = []
     private var scheduled = false
+    func count(_ c: Client) -> Int { all.count { $0.client === c } }
     var isEmpty: Bool { all.allSatisfy { $0.client == nil } }
 
     /// `check` returns the answer once there is one.
@@ -31,12 +32,15 @@ final class Waiters {
     private func look() {
         scheduled = false
         let start = DispatchTime.now()
+        // Answered once the list is whole again: an answer can add to it.
+        var done: [() -> Void] = []
         all.removeAll { w in
             guard w.client != nil else { return true }
             guard let r = w.check() else { return false }
-            w.answer(r)
+            done.append { w.answer(r) }
             return true
         }
+        for answer in done { answer() }
         guard !all.isEmpty else { return }
         let took = Double(DispatchTime.now().uptimeNanoseconds - start.uptimeNanoseconds) / 1e9
         schedule(max(0.05, took * 10))

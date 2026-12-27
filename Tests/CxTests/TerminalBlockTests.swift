@@ -174,6 +174,16 @@ import Testing
         }
     }
 
+    @Test func waitingForOneThatHasNotStartedYet() throws {
+        let h = try Harness(home: true), file = h.dir.path + "/slow.lua"
+        try "return { about = \"Slow\", terminal = function() cx.sleep(1) return \"echo rea''dy; cat\" end }".write(toFile: file, atomically: true, encoding: .utf8)
+        let id = try h.cx(["block", "open", file]).out, before = try h.call(.init(op: .server)).server?.pid
+        var r = Cx.Request(op: .wait, id: id)
+        r.until = .text; r.text = "ready"
+        #expect(try h.call(r).ok)
+        #expect(try h.call(.init(op: .server)).server?.pid == before)
+    }
+
     @Test func startingAnewEndsWhatRuns() throws {
         let h = try harness()
         let id = try open(h)
