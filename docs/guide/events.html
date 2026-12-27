@@ -87,7 +87,7 @@
 {"event":"block","name":"closed","block":"7C1D52E8","session":"B81D07E4","number":221,"data":{"status":1}}</code></pre></div>
 <h2 id="numbers"><a href="#numbers">Numbers</a></h2>
 <p>Every event gets the next number, and later events have higher ones. Both kinds share one count, so in either of them you see gaps. A gap doesn't mean that you missed something.</p>
-<p>The server keeps the last events in its memory, half a megabyte of them. This is the journal. It has a name, and when the server starts anew, it begins a new one with another name.</p>
+<p>The server keeps the last events in its memory, half a megabyte of them. This is the journal. It has a name. A server that takes over after an update goes on with it; after a crash or a restart of the machine a new one begins, with another name.</p>
 <h3 id="pick-up-where-you-left-off"><a href="#pick-up-where-you-left-off">Pick up where you left off</a></h3>
 <p>Give the journal's name and the last number you saw to <code class=whole>--after</code>, and you get first what has happened since:</p>
 <div class="code"><pre tabindex="0"><code>cx events --after D937489B-7979-4D3C-94A3-FC202F6A3A81:200</code></pre></div>

@@ -270,6 +270,24 @@ import Testing
         #expect(try Watch(h, after: 1 << 40, journal: journal).first?.missed == true)
     }
 
+    /// An update replaces the server; who watches goes on where it was.
+    @Test func theJournalGoesOnWithTheNextServer() throws {
+        let h = try harness(), s = try h.start(), id = try open(h)
+        let first = try #require(try Watch(h).first)
+        _ = try call(h, id, "add", ["by": .integer(1)])
+        let pid = try #require(try h.call(.init(op: .list)).panes?.first { $0.id == s.pane }?.pid)
+        try h.replaceServer(SIGTERM) { kill(pid, SIGKILL); usleep(200_000) }
+        let back = try Watch(h, after: first.number, journal: first.journal)
+        #expect(back.first?.missed == false && back.first?.journal == first.journal)
+        #expect(try back.until("changed").last?.data?["state"]?["count"] == .integer(1))
+        // The shell ended while nobody was there.
+        let panes = try Watch(h, blocks: false, after: first.number, journal: first.journal)
+        #expect(try #require(try panes.next()).event == .exited)
+        // One that was killed may have told of more than it left word of.
+        try h.replaceServer(SIGKILL)
+        #expect(try Watch(h, after: first.number, journal: first.journal).first?.missed == true)
+    }
+
     @Test func whatIsForgottenIsAdmitted() throws {
         let h = try harness()
         let id = try open(h)

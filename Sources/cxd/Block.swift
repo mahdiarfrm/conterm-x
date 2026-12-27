@@ -70,12 +70,12 @@ func builtInBlock(_ type: String?) -> (any BuiltInBlock.Type)? { builtInBlocks.f
 
 /// What an event is about. One that can be attached to has events both as a pane
 /// and as a block.
-enum Topic { case pane, terminal, other }
+enum Topic: String, Codable { case pane, terminal, other }
 
 /// What has happened, by number, so that one who was away can be told of it.
 /// Only as much is kept as is told at once without filling a connection.
 struct Journal {
-    let name = UUID().uuidString
+    private(set) var name = UUID().uuidString
     private(set) var last: UInt64 = 0
     private var kept: [(number: UInt64, event: Data, topic: Topic)] = []
     private var size = 0
@@ -97,6 +97,45 @@ struct Journal {
         var gone = 0
         while size > Self.most, gone < kept.count { size -= kept[gone].event.count; gone += 1 }
         if gone > 0 { kept.removeFirst(gone) }
+    }
+
+    // MARK: From one server to the next
+
+    /// What the next one goes on with. After a restart of the machine every
+    /// program is another one, and so is the journal.
+    private struct Left: Codable {
+        struct Event: Codable { var number: UInt64, event: Data, topic: Topic }
+        var boot: String, name: String, last: UInt64, events: [Event], blocks: [String]
+    }
+    private static let path = (CxSocket.path as NSString).deletingPathExtension + "-journal.json"
+    /// Changes with each start of the machine.
+    private static var boot: String {
+        #if canImport(Darwin)
+        var n = 0
+        guard sysctlbyname("kern.bootsessionuuid", nil, &n, nil, 0) == 0, n > 1 else { return "" }
+        var b = [UInt8](repeating: 0, count: n)
+        guard sysctlbyname("kern.bootsessionuuid", &b, &n, nil, 0) == 0 else { return "" }
+        return String(decoding: b.prefix { $0 != 0 }, as: UTF8.self)
+        #else
+        return ((try? String(contentsOfFile: "/proc/sys/kernel/random/boot_id", encoding: .utf8)) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        #endif
+    }
+    func leave(blocks: [String]) {
+        guard !Self.boot.isEmpty else { return }
+        Disk.shared.write(Self.path, json: Left(boot: Self.boot, name: name, last: last,
+                                                events: kept.map { .init(number: $0.number, event: $0.event, topic: $0.topic) }, blocks: blocks))
+    }
+    /// Gives the blocks there were. What was left is read once: a server that
+    /// ends without a word has more to tell than is in there.
+    mutating func takeOver() -> [String] {
+        guard let d = Disk.shared.contents(Self.path) else { return [] }
+        Disk.shared.remove(Self.path)
+        Disk.shared.flush()
+        guard let l = try? JSONDecoder().decode(Left.self, from: d), l.boot == Self.boot else { return [] }
+        name = l.name
+        last = l.last
+        for e in l.events { add(e.event, e.number, e.topic) }
+        return l.blocks
     }
 
     /// Nil when some of it is forgotten, or was another server's.

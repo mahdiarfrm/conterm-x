@@ -506,8 +506,11 @@ final class Server {
         }
         sessions.onGone = { [weak self] in self?.store.forgetEnded(of: $0) }
         sessions.onRemoved = { [weak self] id, c in self?.tell(c, in: id) }
+        let were = journal.takeOver()
         store.load(sessions: sessions.isWhole ? Set(sessions.list(live: [:]).flatMap(\.panes)) : nil)
         adopt()
+        // Ended while no server was there to tell.
+        for id in were where blocks[id] == nil { tell(.init(.exited, pane: id, session: sessions.session(of: id))) }
         startSaving()
         cleanUploads()
         _ = programWas
@@ -577,6 +580,8 @@ final class Server {
         guard outdated, access(program, X_OK) == 0, access(Hold.program, X_OK) == 0, streams == 0, waiters.isEmpty,
               !tailnet.node.signingIn, !pairing.isPairing, blocks.values.allSatisfy(\.isQuiet) else { return }
         saveAll()
+        journal.leave(blocks: blocks.values.filter(\.contract.isAttachable).map(\.id))
+        Disk.shared.flush()
         log("replaced by a newer version, with \(blocks.count) shells")
         _ = withCStrings([program]) { execv(program, $0) }
         log("cannot start \(program): \(String(cString: strerror(errno)))")
@@ -585,15 +590,16 @@ final class Server {
     /// Ends the shells too, the way a restart of the machine does: the panes
     /// come back with the next server.
     func stop() -> Never {
-        saveAll()
         // Or they would start the next one at once.
         for c in clients.values where c.isAttached { c.reply(.init(ok: false, error: "the server was stopped")) }
+        saveAll()
         for p in panes.values { p.hangUp() }
-        leave()
+        leave(goesOn: false)
     }
 
     /// Ends only the server. Its shells wait for the next one.
-    func leave() -> Never {
+    func leave(goesOn: Bool = true) -> Never {
+        if goesOn { journal.leave(blocks: blocks.values.filter(\.contract.isAttachable).map(\.id)) }
         saveAll()
         log("told to stop; saved \(panes.count) panes")
         unlink(CxSocket.path)

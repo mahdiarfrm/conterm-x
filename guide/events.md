@@ -194,8 +194,8 @@ share one count, so in either of them you see gaps. A gap doesn't mean that you
 missed something.
 
 The server keeps the last events in its memory, half a megabyte of them. This is
-the journal. It has a name, and when the server starts anew, it begins a new one
-with another name.
+the journal. It has a name. A server that takes over after an update goes on with
+it; after a crash or a restart of the machine a new one begins, with another name.
 
 ### Pick up where you left off
 
