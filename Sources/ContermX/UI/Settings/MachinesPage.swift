@@ -4,6 +4,7 @@ import SwiftUI
 struct MachinesPage: View {
     @ObservedObject private var net = TailnetModel.shared
     @ObservedObject private var auto = AutoConnect.shared
+    @ObservedObject private var icons = MachineIcons.shared
 
     var body: some View {
         Form {
@@ -38,8 +39,14 @@ struct MachinesPage: View {
                                 }
                             }
                         } label: {
-                            Text(m.name)
-                            Text(says(m))
+                            Label {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(m.name)
+                                    Text(says(m)).font(.caption).foregroundStyle(.secondary)
+                                }
+                            } icon: {
+                                Image(systemName: icons.symbol(m.host)).foregroundStyle(.primary)
+                            }
                         }
                     }
                 } header: {
