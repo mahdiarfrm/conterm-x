@@ -3,9 +3,14 @@ import SwiftUI
 /// The pages of Settings, in sidebar order.
 enum SettingsPage: String, CaseIterable, Identifiable {
     case general, appearance, theme, tabs, terminal, agents, machines, plugins, notifications
-    case permissions, palette, shortcuts, advanced, about
+    case palette, shortcuts, advanced, about
 
     var id: String { rawValue }
+
+    /// By name, for what leads to a page. Permissions was one of its own.
+    init?(named name: String) {
+        self.init(rawValue: name == "permissions" ? "general" : name)
+    }
 
     var label: String {
         switch self {
@@ -25,7 +30,7 @@ enum SettingsPage: String, CaseIterable, Identifiable {
         case .machines:      "macbook.and.iphone"
         case .plugins:       "puzzlepiece.extension"
         case .notifications: "bell.badge"
-        case .permissions:   "hand.raised"
+
         case .palette:       "command"
         case .shortcuts:     "keyboard"
         case .advanced:      "gearshape.2"
@@ -45,7 +50,7 @@ enum SettingsPage: String, CaseIterable, Identifiable {
         case .machines:      MachinesPage()
         case .plugins:       PluginsPage()
         case .notifications: NotificationsPage()
-        case .permissions:   PermissionsPage()
+
         case .palette:       PalettePage()
         case .shortcuts:     ShortcutsPage()
         case .advanced:      AdvancedPage()
@@ -140,7 +145,7 @@ struct SettingsEntry: Identifiable {
         .init(.launchAnimation, "Launch animation", .general,
               "splash intro startup preview play", toggle: \.launchAnimationEnabled),
         .init(.setup, "Welcome guide", .general, "wizard setup first run onboarding"),
-        .init(.permissions, "Set up permissions", .permissions, "full disk access screen recording notifications privacy tcc allow grant"),
+        .init(.permissions, "Permissions", .general, "set up permissions full disk access screen recording notifications privacy tcc allow grant"),
         .init(.autoCheckUpdates, "Check for updates automatically", .general,
               "release new version daily manual", toggle: \.autoCheckUpdates),
         .init(.checkUpdates, "Check for updates now", .general, "release new version"),

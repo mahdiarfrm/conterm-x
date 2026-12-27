@@ -12,6 +12,12 @@ struct SettingsEntryTests {
         #expect(Set(SettingsEntry.all.map(\.page)) == Set(SettingsPage.allCases))
     }
 
+    @Test func whatLedToAPageStillDoes() {
+        for p in SettingsPage.allCases { #expect(SettingsPage(named: p.rawValue) == p) }
+        #expect(SettingsPage(named: "permissions") == .general)
+        #expect(SettingsPage(named: "nope") == nil)
+    }
+
     @Test func searchFindsNewAndFormerNames() {
         func pages(_ q: String) -> Set<SettingsPage> {
             Set(SettingsEntry.all.filter { $0.matches(q) }.map(\.page))

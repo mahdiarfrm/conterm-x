@@ -21,6 +21,11 @@ struct GeneralPage: View {
                 .disabled(!prefs.soundEffects)
                 .onChange(of: prefs.soundVolume) { Sounds.play(.copy) }
             }
+            Section("Privacy") {
+                SettingButton(id: .permissions,
+                              note: "What programs in your terminals may do, such as open protected folders. Conterm X needs none of it.",
+                              button: "Open…") { PermissionsPanel.shared.show() }
+            }
             Section("Welcome") {
                 SettingToggle(.launchAnimation, "Play the intro at startup.")
                 LabeledContent("Preview the animation") {

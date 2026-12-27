@@ -19,6 +19,7 @@ text file; see [The configuration file](#the-configuration-file) at the end.
 | Show in the menu bar | shows the X in the menu bar, with the agents that wait for you | on |
 | Sound effects | plays a sound for things you do and for agents that need you | on |
 | Volume | how loud, 10 to 100 percent | 100 % |
+| Permissions | opens a panel with what the programs in your terminals may do on this Mac, and helps to allow it; see [Security and privacy](security.md#what-macos-asks-about) | |
 | Launch animation | plays the opening animation. Play shows it now | on |
 | Welcome guide | Open goes through the first steps again | |
 | Check for updates automatically | looks once a day and offers a new version in the toolbar. It is never installed unasked | on |
@@ -141,11 +142,6 @@ first. See [Find and install plugins](find-plugins.md).
 
 With the summary off, nothing is recorded for it either.
 
-## Permissions
-
-Shows whether the programs in your terminals have Full Disk Access and Screen
-Recording. **Open…** helps to allow them; see
-[Security and privacy](security.md#what-macos-asks-about).
 
 ## Command palette
 

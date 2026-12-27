@@ -92,7 +92,7 @@ struct InspectionScript {
     private func step(_ name: String, _ arg: String?, in wc: WindowController) {
         let state = wc.state
         switch name {
-        case "settings":  SettingsModel.shared.show(arg.flatMap(SettingsPage.init))
+        case "settings":  SettingsModel.shared.show(arg.flatMap(SettingsPage.init(named:)))
         case "about":     AboutPanel.shared.show()
         case "permissions": PermissionsPanel.shared.show()
         case "auto-connect": AutoConnect.shared.set(arg != "off")
