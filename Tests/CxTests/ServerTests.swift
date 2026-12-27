@@ -184,8 +184,8 @@ import Testing
         try h.send("P", "stty raw -echo; echo READ''Y; sleep 2; head -c 12000000 | wc -c; stty sane\r")
         try h.waitText("P", "READY")
         let piece = Data(repeating: 0x78, count: 60_000)
-        let done = DispatchSemaphore(value: 0)
-        Thread.detachNewThread { for _ in 0..<200 { _ = CxSocket.writeAll(a.fd, Cx.frame(.input, piece)) }; done.signal() }
+        let done = DispatchSemaphore(value: 0), fd = a.fd
+        Thread.detachNewThread { for _ in 0..<200 { _ = CxSocket.writeAll(fd, Cx.frame(.input, piece)) }; done.signal() }
         var slowest = 0.0
         for _ in 0..<40 {
             let t = Date()
@@ -196,6 +196,7 @@ import Testing
         #expect(slowest < 0.5, "\(slowest) s")
         #expect(done.wait(timeout: .now() + 30) == .success)
         try h.wait("all of it") { try h.text("P").contains("12000000") }
+        _ = a
     }
 
     /// The terminal of one who left while their paste was waited for.

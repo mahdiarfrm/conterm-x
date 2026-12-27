@@ -151,6 +151,8 @@ import Testing
             #expect(Set(w.layout.panes) == [s.a, s.b])
             w.make(.init(.move, s.b))
             try w.send()
+            let n = try #require(try Self.stored(h, s.id).revision), file = h.socket + "-sessions/" + s.id + ".json"
+            try h.wait("the move on disk") { try String(contentsOfFile: file, encoding: .utf8).contains("\"revision\":\(n)") }
             try h.replaceServer()
             #expect(try now(h, s.id).tabs.count == 2)
         }

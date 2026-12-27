@@ -112,7 +112,7 @@ import Testing
     }
 
     /// A disk that is full for a while.
-    @Test func whatCouldNotBeSavedIsTriedAgain() throws {
+    @Test(.enabled(if: geteuid() != 0, "root may write anywhere")) func whatCouldNotBeSavedIsTriedAgain() throws {
         let h = try Harness(), s = try h.start(), dir = h.socket + "-sessions", file = dir + "/" + s.session + ".json"
         try h.wait("the record") { FileManager.default.fileExists(atPath: file) }
         chmod(dir, 0o500)
