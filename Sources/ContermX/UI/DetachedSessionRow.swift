@@ -57,7 +57,7 @@ extension CommandPalette {
         let rows = filteredDetached
         unreachableHosts
         if !rows.isEmpty {
-            PaletteSectionCaption(text: "Detached")
+            PaletteSectionCaption(text: "In the Background")
             ForEach(Array(rows.enumerated()), id: \.element.id) { i, s in
                 let index = offset + i
                 DetachedSessionRow(session: s, isFocused: index == state.palette.focused) {

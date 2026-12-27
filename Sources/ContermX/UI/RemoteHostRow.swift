@@ -25,7 +25,7 @@ struct RemoteHostRow: View {
         .help(error)
         .contextMenu {
             Button("Try Again") { RemoteHosts.shared.refresh(host) }
-            Button("Forget This Host") { RemoteHosts.shared.forget(host) }
+            Button("Forget This Machine") { RemoteHosts.shared.forget(host) }
         }
     }
 }
