@@ -676,7 +676,7 @@ extension CommandPalette {
                 VStack(spacing: 0) {
                     let rows = filteredSSHRows
                     if rows.isEmpty {
-                        emptyNote("No machines yet. Type the name of one to connect over SSH")
+                        emptyNote(query.isEmpty ? "No machines yet. Type the name of one to connect over SSH" : "Nothing matches")
                     } else {
                         ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
                             // A header where the section changes.

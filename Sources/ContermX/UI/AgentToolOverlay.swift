@@ -17,7 +17,7 @@ struct AgentToolOverlay: View {
                 AgentToolPanel(pane: pane, focus: target.runID)
             } else {
                 VStack(spacing: 0) {
-                    DropHeader(title: "Agent Tools", onClose: { state.closeAgentTools() }) {
+                    DropHeader(title: "Agent Calls", onClose: { state.closeAgentTools() }) {
                         EmptyView()
                     }
                     DropStatement(symbol: "macwindow", title: "That pane is closed",
