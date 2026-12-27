@@ -475,6 +475,9 @@ final class AppState: ObservableObject {
         dropAlert = alert
     }
 
+    /// Its window has gone over to another session, and this fades from sight.
+    @Published var isLeaving = false
+
     /// Every terminal of the tab in front has something on it.
     var hasDrawn: Bool {
         guard let tree = selectedTab?.paneTree else { return true }

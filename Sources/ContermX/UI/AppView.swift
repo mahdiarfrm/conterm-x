@@ -104,7 +104,7 @@ struct AppView: View {
 
     // MARK: - Layers
 
-    private var backdrop: some View { WindowBackdrop().ignoresSafeArea() }
+    private var backdrop: some View { WindowBackdrop().ignoresSafeArea().opacity(state.isLeaving ? 0 : 1) }
 
     /// Single stable layout for both tab-bar orientations.
     ///

@@ -134,18 +134,34 @@ back.
 
 ## All tabs at a glance
 
-⇧⌘\ shows a picture of every tab in the window, by group. So does a click on
-the session's name at the left of the tabs.
+⇧⌘\, or the button at the left of the tabs, shows every tab within reach. The
+machine you are on comes first, with the tabs of this window as pictures. Then
+come its other sessions, and those of each other machine you have used, with the
+text that is on their screens. An orange dot marks an agent that waits for you.
 
 | Key | What it does |
 | --- | --- |
 | Arrows | move between tabs |
 | ↩ or Space | goes to the chosen one |
-| ⌘W | closes the chosen one |
+| ⌘W | closes the chosen one, if it is this window's |
 | Esc | goes back |
 
-Sessions without a window are not here: click **All Sessions**, or choose
-Window › Sessions….
+A tab of another session takes the window there. At the top right you can choose
+one machine to see alone. Sessions that have ended and can start again are under
+**All Sessions** beside it.
+
+## The machine you are on
+
+Once you have used another machine, the name of the one you are on stands at the
+left of the tabs. Click it to go to another: you come to the session that is open
+in a window there, or else to the last one used.
+
+A tab says what it is about: an agent's conversation or the folder. It names a
+machine only if that isn't the window's, for example after `ssh` in a pane.
+
+The symbol beside the name shows what the machine is, as its server reports it: a
+laptop, Mac mini, Mac Studio, desktop, server or cloud machine. To choose another,
+use **Icon** in the same menu.
 
 ## The command palette
 

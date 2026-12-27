@@ -371,11 +371,8 @@ private struct SessionBubble: View {
     @EnvironmentObject var state: AppState
     @ObservedObject private var detached = DetachedSessions.shared
 
-    /// An agent waits in a session no window here shows.
-    private var isWanted: Bool { detached.running.contains { $0.agent?.phase == .attention } }
-
     var body: some View {
-        GlassButton(symbol: "square.on.square", help: "Show All Tabs (⇧⌘\\)", tint: isWanted ? .orange : nil) {
+        GlassButton(symbol: "square.on.square", help: "Show All Tabs (⇧⌘\\)") {
             state.tabOverview.open(state)
         }
         .glassBubble()

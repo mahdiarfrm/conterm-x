@@ -38,6 +38,7 @@ final class WindowController {
          tabGroups: TabGroupStore,
          showLaunchOverlay: Bool,
          restore: SessionStore.Window? = nil,
+         insteadOf leaving: AppState? = nil,
          in old: NSWindow? = nil) {
         self.state = AppState(
             prefs: prefs,
@@ -64,7 +65,7 @@ final class WindowController {
             backing: .buffered,
             defer: false
         )
-        if let old { Self.fade(to: host, in: old) { [weak state] in state?.hasDrawn ?? true } } else { win.contentView = host }
+        if let old { Self.fade(to: host, in: old, leaving: leaving) { [weak state] in state?.hasDrawn ?? true } } else { win.contentView = host }
         FrameHitchMonitor.shared.start(in: host)
         win.title = "Conterm X"
         // This window's lifetime is ARC-owned: WindowController holds the only
@@ -164,7 +165,7 @@ final class WindowController {
 
     /// Shows `new` in place of what the window has, which stays in sight until
     /// the terminals behind it have something to show.
-    private static func fade(to new: NSView, in window: NSWindow, ready: @escaping @MainActor () -> Bool) {
+    private static func fade(to new: NSView, in window: NSWindow, leaving: AppState?, ready: @escaping @MainActor () -> Bool) {
         guard let before = window.contentView, let frame = before.superview else { return window.contentView = new }
         window.contentView = new
         before.frame = new.frame
@@ -176,6 +177,9 @@ final class WindowController {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.03) { MainActor.assumeIsolated { look() } }
                 return
             }
+            // Layers with glass among them fade each by itself, and the ground
+            // would shine through the panes on it. The new one has the same.
+            leaving?.isLeaving = true
             NSAnimationContext.runAnimationGroup { c in
                 c.duration = fadeTime
                 c.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)

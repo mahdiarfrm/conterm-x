@@ -235,6 +235,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
             tabGroups: tabGroups,
             showLaunchOverlay: showLaunchOverlay,
             restore: restore,
+            insteadOf: old?.state,
             in: old?.window
         )
         windows.append(wc)

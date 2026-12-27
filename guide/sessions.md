@@ -17,11 +17,14 @@ is still there when the command ends, with its output above the prompt.
 
 ## Find and open one
 
-All sessions are listed by the machine that keeps them: in the sidebar, or
-behind a button beside the notifications when tabs are on top. Click one and the
-window goes over to it; what it showed before runs on, and is one click away.
-Right-click for **Open in New Window**. `+` beside a machine starts a new session
-there. They are in `⌘K` under **Sessions** as well.
+⇧⌘\ shows them all, by the machine that keeps them; see [All tabs at a
+glance](window.md#all-tabs-at-a-glance). With the tabs at the side, they are
+listed under the tabs too. Click one, and the window goes over to it. What the
+window showed before runs on. To have both, right-click and choose **Open in New
+Window**. They are in `⌘K` under **Sessions** as well.
+
+A session without a name goes by what is in it: an agent's conversation, the
+program that runs, or the folder.
 
 Quitting the app ends none of them. The windows that were open come back when you
 open it again, unless you turn that off in Settings ▸ General.
