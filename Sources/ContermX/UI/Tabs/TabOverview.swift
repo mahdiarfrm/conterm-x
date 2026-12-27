@@ -79,8 +79,7 @@ import SwiftUI
             // Still here: it is shown in another window, or its machine didn't
             // answer.
             DispatchQueue.main.asyncAfter(deadline: .now() + 4) {
-                guard self.run == mine, self.stage == .zoomed else { return }
-                withAnimation(Theme.Spring.snappy) { self.stage = .grid }
+                if self.run == mine { self.stay(state) }
             }
             return
         }
@@ -100,7 +99,16 @@ import SwiftUI
         }
     }
 
+    /// Back to the grid from a tab elsewhere that hasn't come.
+    private func stay(_ state: AppState) {
+        guard stage == .zoomed else { return }
+        run += 1
+        state.trip += 1
+        withAnimation(Theme.Spring.snappy) { stage = .grid }
+    }
+
     func dismiss(_ state: AppState) {
+        if stage == .zoomed, let front, far[front] != nil { return stay(state) }
         if let id = state.selectedID { pick(id, state) }
     }
 
@@ -376,7 +384,7 @@ struct TabOverview: View {
                 while !Task.isCancelled {
                     try? await Task.sleep(for: .seconds(2))
                     guard !Task.isCancelled, NSApp.isActive else { continue }
-                    detached.refresh()
+                    detached.refreshReachable()
                     elsewhere.fetch()
                 }
             }
@@ -501,7 +509,7 @@ private struct FarCard: View {
                         .scaleEffect(zoomed && at.width > 0 ? full.width / at.width : 1)
                         .offset(x: zoomed ? full.midX - at.midX : 0, y: zoomed ? full.midY - at.midY : 0)
                 }
-                .scaleEffect(hovering && !still ? 1.025 : 1)
+                .scaleEffect(hovering && inGrid && !still ? 1.025 : 1)
                 .animation(Theme.Spring.snappy, value: hovering)
                 .accessibilityHidden(true)
             HStack(spacing: 6) {

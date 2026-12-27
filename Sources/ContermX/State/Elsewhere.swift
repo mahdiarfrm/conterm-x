@@ -71,7 +71,7 @@ final class Elsewhere: ObservableObject {
                 return (records, texts)
             }
             let take: @MainActor ((records: [Cx.SessionInfo], texts: [String: String])?) -> Void = { [self] r in
-                guard let r else { return }
+                guard let r else { return sessions.forEach { asked[$0.id] = nil } }
                 for s in r.records { tabs[s.id] = Self.tabs(of: s) }
                 texts.merge(r.texts) { $1 }
             }
@@ -97,6 +97,8 @@ final class Elsewhere: ObservableObject {
 
     /// What fits on a card: the last lines with something on them.
     nonisolated static func end(_ text: String) -> String {
+        // More than any screen has: it would only keep the app from drawing.
+        guard text.utf8.count < 1 << 19 else { return "" }
         var lines = text.split(separator: "\n", omittingEmptySubsequences: false)
         while lines.last?.allSatisfy(\.isWhitespace) == true { lines.removeLast() }
         return lines.suffix(60).joined(separator: "\n")

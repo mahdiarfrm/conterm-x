@@ -59,6 +59,18 @@ import Testing
         #expect(rows.map(\.state) == [.on, .off, .off])
     }
 
+    @Test func aCommandIsNamedWithoutWhatItWasGiven() {
+        #expect(Running.name(of: "KEY=secret /usr/bin/npm run dev") == "npm")
+        for hidden in [#"KEY="my secret" ./deploy"#, "KEY='a b' ./deploy", #"KEY=a\ b ./deploy"#, "KEY=$(pass show x) ./deploy", " ./deploy"] {
+            #expect(Running.name(of: hidden) == nil, "\(hidden)")
+        }
+    }
+
+    @Test func aScreenTooLargeToDrawIsLeftOut() {
+        #expect(Elsewhere.end(String(repeating: "\u{1b}[31mx", count: 200_000)).isEmpty)
+        #expect(Elsewhere.end("a\nb\n\n") == "a\nb")
+    }
+
     @Test func aTransferEndsItsProgram() throws {
         for early in [true, false] {
             let p = Process(), t = Transfer()
