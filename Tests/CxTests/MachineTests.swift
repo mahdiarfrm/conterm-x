@@ -315,13 +315,25 @@ import Testing
     }
     @Test func policies() {
         #expect(!Policy.read("/nowhere").forbids(.tailscale))
-        let f = "/tmp/cxt-policy-\(UUID().uuidString)"
-        defer { try? FileManager.default.removeItem(atPath: f) }
-        FileManager.default.createFile(atPath: f, contents: Data(#"{"managed_by":"IT","off":["files"]}"#.utf8))
-        #expect(Policy.read(f).refusal(.files) == "files: turned off on this machine by IT")
-        #expect(!Policy.read(f).forbids(.ports))
-        FileManager.default.createFile(atPath: f, contents: Data("oops".utf8))
-        #expect(Policy.read(f).forbids(.tailscale) && Policy.read(f).forbids(.ports))
+        let dir = "/tmp/cxt-policy-\(UUID().uuidString)", f = dir + "/policy.json"
+        defer { try? FileManager.default.removeItem(atPath: dir) }
+        func mode(_ m: Int, _ path: String) { try? FileManager.default.setAttributes([.posixPermissions: m], ofItemAtPath: path) }
+        try? FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
+        mode(0o755, dir)
+        FileManager.default.createFile(atPath: f, contents: Data(#"{"managed_by":"IT","off":["files"]}"#.utf8), attributes: [.posixPermissions: 0o644])
+        let me = getuid()
+        #expect(Policy.read(f, owner: me).refusal(.files) == "files: turned off on this machine by IT")
+        #expect(!Policy.read(f, owner: me).forbids(.ports))
+        // Written by someone else than it should be, it says nothing.
+        let other = Policy.read(f, owner: me + 1)
+        #expect(other.forbids(.ports) && other.refusal(.ports)?.contains("can be written by others") == true)
+        mode(0o666, f)
+        #expect(Policy.read(f, owner: me).forbids(.ports))
+        mode(0o644, f); mode(0o777, dir)
+        #expect(Policy.read(f, owner: me).forbids(.ports))
+        mode(0o755, dir)
+        try? Data("oops".utf8).write(to: URL(fileURLWithPath: f))
+        #expect(Policy.read(f, owner: me).forbids(.tailscale) && Policy.read(f, owner: me).forbids(.ports))
     }
     @Test func startsAtLoginOnBothSystems() throws {
         let mac = try PropertyListSerialization.propertyList(from: CxService.contents(server: "/a b/cxd", log: "/l", isMac: true), format: nil) as? [String: Any]
