@@ -58,7 +58,7 @@ import Testing
         #expect(try t.here.call(.init(op: .end, id: s.session)).ok)
         try t.there.wait("it to go") { try mirrors(t.there).isEmpty }
         try t.here.wait("word of it") { try mirrors(t.here).isEmpty }
-        #expect(try FileManager.default.contentsOfDirectory(atPath: t.there.socket + "-mirrored").isEmpty)
+        try t.there.wait("its files to go") { try FileManager.default.contentsOfDirectory(atPath: t.there.socket + "-mirrored").isEmpty }
     }
 
     @Test func stoppingRemovesTheCopy() throws {

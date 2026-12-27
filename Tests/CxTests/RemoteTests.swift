@@ -17,15 +17,14 @@ import Testing
             here = try Harness(env: ["CX_SSH": ssh].merging(env) { $1 })
             // The last argument is the command, as sshd would get it. A login
             // that greets, and a network that can be down.
-            try """
+            try Harness.script("""
             #!/bin/sh
             for last; do :; done
             echo "$@" >> '\(there.dir.path)/calls'
             if [ -e '\(there.dir.path)/down' ]; then echo "noise" >&2; echo "ssh: connect to host box: Network is down" >&2; exit 255; fi
             echo "Welcome to box"
             exec env -i HOME='\(there.dir.path)' USER="$USER" SHELL=/bin/zsh PATH='\(Harness.bin)':/usr/bin:/bin CX_SOCKET='\(there.socket)' /bin/sh -c "$last"
-            """.write(toFile: ssh, atomically: true, encoding: .utf8)
-            chmod(ssh, 0o755)
+            """, at: ssh)
         }
         func cx(_ a: String...) throws -> (out: String, code: Int32) {
             try here.cx(["-S", "box"] + a, env: ["CX_SSH": ssh])
@@ -112,8 +111,7 @@ import Testing
     /// A stand-in that answers as a machine of the given kind would.
     private func ask(_ says: String, status: Int = 0, _ args: String...) throws -> (out: String, code: Int32) {
         let h = try Harness(), ssh = h.dir.path + "/ssh"
-        try "#!/bin/sh\necho Welcome\n\(says.isEmpty ? "" : "echo '\(says)'")\nexit \(status)\n".write(toFile: ssh, atomically: true, encoding: .utf8)
-        chmod(ssh, 0o755)
+        try Harness.script("#!/bin/sh\necho Welcome\n\(says.isEmpty ? "" : "echo '\(says)'")\nexit \(status)\n", at: ssh)
         return try h.cx(["-S", "box"] + args, env: ["CX_SSH": ssh])
     }
 

@@ -71,7 +71,22 @@ import Testing
                     : "it ended with \(process.terminationStatus), \(process.terminationReason == .exit ? "by itself" : "by a signal")"))
             }
             defer { close(fd) }
-            return try CxSocket.call(fd, r)
+            do { return try CxSocket.call(fd, r) } catch let e as CxSocket.Failure {
+                let why = errno
+                usleep(200_000)
+                throw CxSocket.Failure("\(e) at \(r.op), errno \(why); the server " + (process.isRunning ? "runs" : "ended with \(process.terminationStatus)"))
+            }
+        }
+        /// Written by another process: a program that this one starts at the
+        /// same time would inherit the open file, and Linux runs none that is
+        /// open for writing.
+        static func script(_ text: String, at path: String) throws {
+            let p = Process()
+            p.executableURL = URL(fileURLWithPath: "/bin/sh")
+            p.arguments = ["-c", "printf %s \"$1\" > \"$0\" && chmod 755 \"$0\"", path, text]
+            try p.run()
+            p.waitUntilExit()
+            #expect(p.terminationStatus == 0)
         }
         /// The folder as a program in it sees it.
         var real: String { String(cString: realpath(dir.path, nil)) }

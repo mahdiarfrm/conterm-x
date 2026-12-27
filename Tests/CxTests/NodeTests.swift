@@ -17,8 +17,7 @@ import Testing
             dir = "/tmp/cxt-node-\(UUID().uuidString.prefix(8))"
             try FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
             if let installed {
-                try "#!/bin/sh\n\(installed)\n".write(toFile: dir + "/tailscale", atomically: true, encoding: .utf8)
-                chmod(dir + "/tailscale", 0o755)
+                try ServerTests.Harness.script("#!/bin/sh\n\(installed)\n", at: dir + "/tailscale")
             }
             env = ["CX_TAILSCALE": installed == nil ? "/nowhere" : dir + "/tailscale", "CX_TAILNET_HELPER": Self.fake,
                    "CX_TAILNET_CONTROL": "http://127.0.0.1:9" + dir, "TS_AUTHKEY": "not-to-be-passed-on"].merging(more) { $1 }
