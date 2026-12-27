@@ -13,6 +13,9 @@ final class Server {
     let savedBlocks = SavedBlocks()
     private(set) var journal = Journal()
     private var clients: [ObjectIdentifier: Client] = [:]
+    var clientsNow: [Client] { Array(clients.values) }
+    let shares = Shares()
+    var guestTimer: DispatchWorkItem?
     let tailnet = Tailnet()
     let pairing = Pairing()
     let started = Date()
@@ -27,7 +30,7 @@ final class Server {
     private var ended: [(id: String, code: Int32)] = []
     func exitCode(of pane: String) -> Int32? { ended.last { $0.id == pane }?.code }
     /// A runaway script stops here and not at the machine's own limit.
-    private let maxBlocks = ProcessInfo.processInfo.environment["CX_MAX_PANES"].flatMap(Int.init) ?? 512
+    let maxBlocks = ProcessInfo.processInfo.environment["CX_MAX_PANES"].flatMap(Int.init) ?? 512
     private let program = CxTools.directory + "/cxd"
     private lazy var programWas = Self.stamp(program)
     private static func stamp(_ path: String) -> [Int] {
@@ -291,7 +294,7 @@ final class Server {
             e.title = p.title
             e.changed = p.printedAt?.timeIntervalSince1970
             guard let d = try? JSONEncoder().encode(e) else { return }
-            for c in self.clients.values where c.watchesOutput && c.topics.contains(.pane) { c.sendEvent(d) }
+            for c in self.clients.values where c.watchesOutput && c.topics.contains(.pane) && c.hears(e) { c.sendEvent(d) }
         }
     }
 
@@ -301,7 +304,9 @@ final class Server {
         if Journal.keeps(e) { e.number = journal.next() }
         guard let d = try? JSONEncoder().encode(e) else { return }
         if let n = e.number { journal.add(d, n, topic) }
-        for c in clients.values where c.watching && c.topics.contains(topic) { c.sendEvent(d) }
+        for c in clients.values where c.watching && c.topics.contains(topic) && c.hears(e) { c.sendEvent(d) }
+        // A pane may have gone to another session.
+        if e.event != .block, clients.values.contains(where: { $0.guest != nil }) { checkGuests() }
     }
     /// The phone or tablet the user typed on last, nil for a computer.
     var typedOn: String?
@@ -314,7 +319,7 @@ final class Server {
     /// A page or file, only where the user is looking.
     func offer(_ e: Cx.Event, to phone: String?) {
         guard let d = try? JSONEncoder().encode(e) else { return }
-        for c in clients.values where c.watching && c.device == phone { c.sendEvent(d) }
+        for c in clients.values where c.watching && c.device == phone && c.guest == nil { c.sendEvent(d) }
     }
     /// Whether an app is there to act on `show` and `focus`.
     var hasApp: Bool { clients.values.contains { $0.isApp } }
@@ -428,6 +433,11 @@ final class Server {
         let lock = sysOpen(path + ".lock", O_CREAT | O_RDWR | O_CLOEXEC, 0o600)
         guard lock >= 0, flock(lock, LOCK_EX | LOCK_NB) == 0 else { log("already running"); exit(0) }
         sessions.load()
+        sessions.onStored = { [weak self] in
+            guard let self, clients.values.contains(where: { $0.guest != nil }) else { return }
+            // Whoever changes them isn't done yet.
+            DispatchQueue.main.async { [weak self] in self?.checkGuests() }
+        }
         sessions.onRemoved = { [weak self] id, c in
             var e = Cx.Event(.arranged, pane: c.pane, session: id)
             e.change = c
@@ -438,7 +448,10 @@ final class Server {
         startSaving()
         cleanUploads()
         _ = programWas
-        tailnet.onClient = { [weak self] in self?.adopt($0, who: $1) }
+        tailnet.onClient = { [weak self] in self?.adopt($0, who: $1, guest: $2) }
+        tailnet.guests = { [weak self] in self?.shares.guests ?? [] }
+        shares.load(sessions: Set(sessions.list(live: [:]).map(\.id)))
+        checkGuests()
         tailnet.load()
         pairing.onClient = { [weak self] in self?.adopt($0, who: $1) }
         pairing.onIdle = { [weak self] in self?.checkIdle() }
@@ -539,10 +552,10 @@ final class Server {
         adopt(fd, who: nil)
     }
 
-    private func adopt(_ fd: Int32, who: String?) {
+    private func adopt(_ fd: Int32, who: String?, guest: String? = nil) {
         _ = fcntl(fd, F_SETFD, FD_CLOEXEC)
         _ = fcntl(fd, F_SETFL, O_NONBLOCK)
-        let c = Client(fd: fd, server: self, who: who)
+        let c = Client(fd: fd, server: self, who: who, guest: guest)
         clients[ObjectIdentifier(c)] = c
         idle?.cancel()
         idle = nil

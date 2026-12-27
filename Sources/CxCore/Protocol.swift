@@ -52,7 +52,7 @@ public enum Cx {
     }
 
     public struct Request: Codable, Sendable {
-        public enum Op: String, Codable, Sendable { case attach, list, kill, send, read, ping, sessions, session, put, end,
+        public enum Op: String, Codable, CaseIterable, Sendable { case attach, list, kill, send, read, ping, sessions, session, put, end,
                                                       new, tab, split, run, wait, report, show, focus, watch, rename, act,
                                                       // The server itself.
                                                       server, stop, tailnet, machines, clients,
@@ -69,7 +69,9 @@ public enum Cx {
                                                       // Puts what runs on another machine in a session here.
                                                       place,
                                                       // The connection becomes a CxStream.
-                                                      pipe, dial, lend, answer }
+                                                      pipe, dial, lend, answer,
+                                                      // A session others may see.
+                                                      share }
         public var v = Cx.protocolVersion
         public var op: Op
         public var id: String?
@@ -114,6 +116,9 @@ public enum Cx {
         /// `regroup`: the change, to the session `id`.
         public var regroup: Regroup?
         public var block: BlockRequest?
+        /// `share`: with `on`, a new one. Without, `sessionID` and `text`, who it
+        /// was, say which to end.
+        public var share: Share?
         /// `place`: where, beside a pane or else in the session `sessionID`.
         public var placement: Placement?
         /// `new`: its session is kept on another machine, so it gets none here.
@@ -378,6 +383,20 @@ public enum Cx {
             self.panes = panes; self.sessions = sessions; self.clients = clients; self.tailnet = tailnet
         }
     }
+    /// A session that somebody else may see over the tailnet.
+    public struct Share: Codable, Sendable, Equatable {
+        public var session: String
+        /// Their login in Tailscale.
+        public var who: String
+        /// They may type in it too, and so do all that its shells can.
+        public var typing: Bool
+        public var until: Date?
+        /// Told only: they look at a pane of it now.
+        public var here: Bool?
+        public init(session: String, who: String, typing: Bool, until: Date? = nil) {
+            self.session = session; self.who = who; self.typing = typing; self.until = until
+        }
+    }
     public struct ClientInfo: Codable, Sendable {
         /// Who it is, for one that came over the tailnet.
         public var who: String?
@@ -425,6 +444,7 @@ public enum Cx {
         public var exitCode: Int32?
         public var server: ServerInfo?
         public var clients: [ClientInfo]?
+        public var shares: [Share]?
         public var machines: [MachineInfo]?
         public var node: NodeInfo?
         public var pairing: PairInfo?

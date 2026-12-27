@@ -17,7 +17,9 @@ final class Tailnet {
     private var timer: DispatchSourceTimer?
     private var me: Tailscale.Machine?
     /// Given a socket whose owner was let in, and who that is.
-    var onClient: ((Int32, String) -> Void)?
+    var onClient: ((Int32, String, _ guest: String?) -> Void)?
+    /// The logins that some session is shared with, in small letters.
+    var guests: () -> Set<String> = { [] }
     private var asking = false
     private let work = DispatchQueue(label: "tailnet", attributes: .concurrent)
     private var waiting = 0
@@ -140,7 +142,7 @@ final class Tailnet {
     private func arrived(_ fd: Int32) {
         guard isOn, way == .node, waiting < 16, let me = node.status.me, me.user != 0 || !me.tags.isEmpty else { sysClose(fd); return }
         waiting += 1
-        let allowed = settings.allow, admitsSelf = admitsSelf
+        let allowed = settings.allow, guests = guests(), admitsSelf = admitsSelf
         work.async { [weak self] in
             // One who isn't introduced gets no answer at all.
             guard let c = TailNode.line(fd, within: 5000).flatMap(TailCaller.init(line:)) else {
@@ -148,7 +150,7 @@ final class Tailnet {
                 DispatchQueue.main.async { self?.waiting -= 1; log("tailnet: dropped a caller without a name") }
                 return
             }
-            self?.judge(fd, me, allowed) {
+            self?.judge(fd, me, allowed, guests) {
                 // Over the Tailscale app it could be any user of this machine.
                 if !admitsSelf, me.addresses.contains(c.address) || cx_is_own_address(c.address) != 0 {
                     throw CxSocket.Failure("this is the same machine")
@@ -262,9 +264,9 @@ final class Tailnet {
         // Strangers can't make us ask Tailscale without end.
         guard waiting < 16, let me else { sysClose(fd); return }
         waiting += 1
-        let allowed = settings.allow, admitsSelf = admitsSelf
+        let allowed = settings.allow, guests = guests(), admitsSelf = admitsSelf
         work.async { [weak self] in
-            self?.judge(fd, me, allowed) {
+            self?.judge(fd, me, allowed, guests) {
                 var buf = [CChar](repeating: 0, count: 64), port: UInt16 = 0
                 guard cx_tcp_peer(fd, &buf, buf.count, &port) == 0 else { throw CxSocket.Failure("it left") }
                 let address = String(cString: buf)
@@ -276,21 +278,26 @@ final class Tailnet {
     }
 
     /// Lets a caller in or says why not, once `ask` has said who it is.
-    private func judge(_ fd: Int32, _ me: Tailscale.Machine, _ allowed: [String], _ ask: () throws -> Tailscale.Caller) {
+    private func judge(_ fd: Int32, _ me: Tailscale.Machine, _ allowed: [String], _ guests: Set<String>, _ ask: () throws -> Tailscale.Caller) {
+        var guest: String?
         let r = Result<String, Error> {
             let c = try ask()
-            guard Tailscale.admits(c, to: me, allowed: allowed) else {
+            if !Tailscale.admits(c, to: me, allowed: allowed) {
+                // A machine with a tag is nobody's, whatever login it tells.
+                if c.tags.isEmpty, !c.login.isEmpty, guests.contains(c.login.lowercased()) { guest = c.login }
+            }
+            guard guest != nil || Tailscale.admits(c, to: me, allowed: allowed) else {
                 throw CxSocket.Failure("\(Tailscale.plain(me.name)) doesn't let \(c.tags.first ?? c.login) in")
             }
             return "\(c.login.isEmpty ? c.tags.joined(separator: ",") : c.login) on \(c.machine)"
         }
-        DispatchQueue.main.async { [weak self] in
+        DispatchQueue.main.async { [weak self, guest] in
             self?.waiting -= 1
             switch r {
             case .success(let who) where self?.isOn == true:
                 log("tailnet: \(who)")
                 guard CxSocket.writeAll(fd, Data(CxRemote.greeting.utf8)) else { sysClose(fd); return }
-                self?.onClient?(fd, who)
+                self?.onClient?(fd, who, guest)
             case .failure(let e):
                 log("tailnet: refused, \(e)")
                 let line = "\(e)".split(whereSeparator: \.isNewline).first ?? ""

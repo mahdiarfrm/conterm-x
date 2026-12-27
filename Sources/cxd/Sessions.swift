@@ -225,11 +225,15 @@ final class Sessions {
         try JSONEncoder().encode(s).write(to: URL(fileURLWithPath: file(id)), options: .atomic)
         chmod(file(id), 0o600)
         records[id] = s
+        onStored?()
     }
+    /// One was changed or is gone, and with it who may see which pane.
+    var onStored: (() -> Void)?
 
     func remove(_ id: String) {
         guard records.removeValue(forKey: id) != nil else { return }
         try? FileManager.default.removeItem(atPath: file(id))
+        onStored?()
     }
 
     /// A session nobody has open ends when its last shell does, and until then

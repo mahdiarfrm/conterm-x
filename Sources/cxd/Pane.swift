@@ -431,7 +431,8 @@ final class Pane {
     /// as the one in use.
     func attach(_ new: Client, size: Cx.Size) {
         clients.removeAll { $0 === new }
-        clients.append(new)
+        // The last is the one in use, which a guest never is.
+        if new.guest == nil { clients.append(new) } else { clients.insert(new, at: 0) }
         sizes[ObjectIdentifier(new)] = size
         fit()
         new.writer.onDrain = { [weak self, weak new] in
@@ -472,7 +473,7 @@ final class Pane {
 
     /// Makes it the one in use. False if it was already.
     private func use(_ c: Client) -> Bool {
-        guard clients.last !== c, let i = clients.firstIndex(where: { $0 === c }) else { return false }
+        guard c.guest == nil, clients.last !== c, let i = clients.firstIndex(where: { $0 === c }) else { return false }
         clients.append(clients.remove(at: i))
         let before = size, wasPicture = pictured.contains(ObjectIdentifier(c))
         fit()
@@ -526,18 +527,23 @@ final class Pane {
     }
 
     private func fit() {
-        guard var s = clients.last.flatMap({ sizes[ObjectIdentifier($0)] }) else { return }
-        for o in sizes.values where o != s {
-            if o.cols < s.cols { s.cols = o.cols; s.xpix = o.xpix }
+        // Guests see it as it is, whatever they look at it with.
+        let own = clients.filter { $0.guest == nil }
+        if var s = own.last.flatMap({ sizes[ObjectIdentifier($0)] }) {
+            for o in own.compactMap({ sizes[ObjectIdentifier($0)] }) where o != s {
+                if o.cols < s.cols { s.cols = o.cols; s.xpix = o.xpix }
+            }
+            take(s)
         }
-        take(s)
         for c in clients {
             let id = ObjectIdentifier(c)
             guard let own = sizes[id] else { continue }
-            if own.rows < size.rows {
+            if own.rows < size.rows || own.cols < size.cols {
                 // Reset, it reports no mouse and no focus for a program it
                 // doesn't show.
-                if pictured.insert(id).inserted { c.send(.output, Data("\u{1b}c\u{1b}[3J".utf8)) }
+                // Only a guest can be narrower: what doesn't fit is left out
+                // rather than put on the next line.
+                if pictured.insert(id).inserted { c.send(.output, Data("\u{1b}c\u{1b}[3J\u{1b}[?7l".utf8)) }
             } else if pictured.remove(id) != nil { redraw(c) }
         }
         picture()
@@ -556,7 +562,7 @@ final class Pane {
 
     /// Typed at one of the terminals, or its answer to a program's question.
     func input(_ d: Data, from c: Client) {
-        if clients.count > 1, clients.last !== c {
+        if c.guest == nil, clients.count > 1, clients.last !== c {
             if Self.isAnswer(d) || Self.isMotion(d) { return }
             // Whoever types has it from now on.
             _ = use(c)

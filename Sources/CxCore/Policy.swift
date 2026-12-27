@@ -5,7 +5,7 @@ import Foundation
 /// can write. One that is there and can't be read, or that someone else could
 /// have written, turns everything here off.
 public struct Policy: Codable, Sendable {
-    public enum Feature: String, CaseIterable, Sendable { case tailscale, files, ports, mcp, pairing, plugins }
+    public enum Feature: String, CaseIterable, Sendable { case tailscale, files, ports, mcp, pairing, plugins, sharing }
     public var managedBy: String?
     public var off: [String]?
     /// Why what the file says doesn't count.

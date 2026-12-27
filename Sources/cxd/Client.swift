@@ -21,6 +21,15 @@ final class Client {
 
     /// Who it is, when it came over the tailnet.
     private let who: String?
+    /// The login of one who sees only what is shared with them.
+    let guest: String?
+    var attachedTo: String? { pane?.id }
+    func hears(_ e: Cx.Event) -> Bool { guest.map { server.tells($0, of: e) } ?? true }
+    /// Tells a guest that it is over.
+    func sendAway() {
+        send(.json, (try? JSONEncoder().encode(Cx.Reply(ok: false, error: "it is no longer shared with you"))) ?? Data())
+        closeAfterFlush()
+    }
     private let since = Date()
     var info: Cx.ClientInfo { .init(who: who, app: isApp, pane: pane?.id, since: since) }
     /// The socket now belongs to a stream.
@@ -28,9 +37,10 @@ final class Client {
     /// Apart from the client, which may be gone when its reader ends.
     private let fate = Fate()
 
-    init(fd: Int32, server: Server, who: String?) {
+    init(fd: Int32, server: Server, who: String?, guest: String? = nil) {
         self.fd = fd
         self.who = who
+        self.guest = guest
         self.server = server
         writer = Writer(fd: fd)
         let r = DispatchSource.makeReadSource(fileDescriptor: fd, queue: .main)
@@ -47,7 +57,10 @@ final class Client {
 
     func send(_ kind: Cx.Kind, _ data: Data) { writer.write(Cx.frame(kind, data)) }
 
-    func reply(_ r: Cx.Reply) { if let d = try? Cx.frame(json: r) { writer.write(d) } }
+    func reply(_ r: Cx.Reply) {
+        let r = guest.map { server.cut(r, for: $0) } ?? r
+        if let d = try? Cx.frame(json: r) { writer.write(d) }
+    }
 
     private func readable() {
         let n = read(fd, &buffer, buffer.count)
@@ -62,6 +75,11 @@ final class Client {
     private func handle(_ kind: Cx.Kind, _ payload: Data) {
         switch kind {
         case .input:
+            if let guest {
+                // What their terminal says by itself would answer for the user's.
+                guard let pane, server.share(guest, of: pane.id)?.typing == true, !Pane.isAnswer(payload) else { return }
+                return pane.input(payload, from: self)
+            }
             if !Pane.isAnswer(payload), !Pane.isMotion(payload) { server.typedOn = device }
             pane?.input(payload, from: self)
         case .resize: if let s = Cx.Size(data: payload) { pane?.resize(s, for: self) }
@@ -77,7 +95,14 @@ final class Client {
         }
     }
 
-    private func handle(_ r: Cx.Request) {
+    private func handle(_ asked: Cx.Request) {
+        var r = asked
+        if let guest {
+            switch server.admit(asked, from: guest) {
+            case .success(let cut): r = cut
+            case .failure(let e): return reply(.init(ok: false, error: e.description))
+            }
+        }
         var ok = Cx.Reply(ok: true)
         if let d = r.device { device = d }
         switch r.op {
@@ -168,6 +193,9 @@ final class Client {
                 self.reply(ok)
             }
         case .clients: ok.clients = server.clientList
+        case .share:
+            if let who { return reply(.init(ok: false, error: "\(who): only at the machine itself")) }
+            do { ok.shares = try server.share(r) } catch { return reply(.init(ok: false, error: "\(error)")) }
         case .stop:
             let running = server.panes.count
             guard running == 0 || r.on == true else {
@@ -262,6 +290,8 @@ final class Client {
             server.checkIdle()
             ok.journal = server.journal.name
             ok.number = server.journal.last
+            // The journal has what happened to the others too.
+            if guest != nil { ok.missed = r.after != nil ? true : nil; ok.journal = nil; ok.number = nil; break }
             if let after = r.after {
                 let old = server.journal.since(after, in: r.journal, of: topics)
                 ok.missed = old == nil
