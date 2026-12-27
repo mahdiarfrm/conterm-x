@@ -177,7 +177,7 @@ private struct ThemeSwatch: View {
                 .overlay {
                     if selected {
                         RoundedRectangle(cornerRadius: 15.5, style: .continuous)
-                            .strokeBorder(Color.accentColor, lineWidth: 2.5)
+                            .strokeBorder(Color.primary, lineWidth: 2.5)
                             .padding(-3.5)
                     }
                 }

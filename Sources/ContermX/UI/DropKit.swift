@@ -444,7 +444,7 @@ struct DropChoice<Value: Hashable>: View {
     }
 }
 
-/// A capsule: a faint fill, or the accent for the default.
+/// A capsule: a faint fill, or the ink itself for the default.
 struct DropButtonStyle: ButtonStyle {
     var prominent = false
     var tint: Color? = nil
@@ -465,12 +465,12 @@ struct DropButtonStyle: ButtonStyle {
         var body: some View {
             configuration.label
                 .font(Drop.display(12.5, .medium))
-                .foregroundStyle(prominent ? AnyShapeStyle(.white) : AnyShapeStyle(tint ?? .primary))
+                .foregroundStyle(!prominent ? AnyShapeStyle(tint ?? .primary) : tint == nil ? AnyShapeStyle(Color(nsColor: .windowBackgroundColor)) : AnyShapeStyle(.white))
                 .padding(.horizontal, Theme.ui(14))
                 .frame(height: Theme.ui(28))
                 .background {
                     if prominent {
-                        Capsule().fill(tint ?? .accentColor)
+                        Capsule().fill(tint ?? Color.primary.opacity(0.9))
                             .overlay(Capsule().fill(Color.black.opacity(lift)))
                     } else {
                         Capsule().fill(Color.primary.opacity(0.09 + lift))
