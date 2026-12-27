@@ -39,9 +39,12 @@ import Testing
         func pane(_ more: String) throws -> Cx.PaneInfo {
             try JSONDecoder().decode(Cx.PaneInfo.self, from: Data(#"{"id":"a","pid":1,"size":{"cols":80,"rows":24,"xpix":0,"ypix":0},"attached":false,"created":0\#(more)}"#.utf8))
         }
-        #expect(DetachedSessions.isUnused(try pane(#","running":false"#)))
-        for used in ["", #","running":true"#, #","running":false,"command":"ls""#, #","running":false,"exitCode":0"#,
-                     #","running":false,"label":"x""#, #","running":false,"viewers":2"#] {
+        // Dates are counted from 2001 here, `changed` from 1970.
+        let start = Date(timeIntervalSinceReferenceDate: 0).timeIntervalSince1970
+        let fresh = #","running":false,"changed":\#(start + 1)"#
+        #expect(DetachedSessions.isUnused(try pane(fresh)))
+        for used in ["", #","running":false"#, #","running":true,"changed":\#(start + 1)"#, #","running":false,"changed":\#(start + 60)"#,
+                     fresh + #","command":"ls""#, fresh + #","exitCode":0"#, fresh + #","label":"x""#] {
             #expect(!DetachedSessions.isUnused(try pane(used)), "\(used)")
         }
     }

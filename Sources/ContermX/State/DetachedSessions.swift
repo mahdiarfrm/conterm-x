@@ -167,10 +167,12 @@ final class DetachedSessions: ObservableObject {
         return all.filter { $0.host == host }.max { rank($0) < rank($1) }
     }
 
-    /// At its first prompt, with nobody else looking. What isn't known counts
-    /// as used.
+    /// At its first prompt. What isn't known counts as
+    /// used. A shell that doesn't report its commands still shows by what it
+    /// printed after its start that there were some.
     nonisolated static func isUnused(_ p: Cx.PaneInfo) -> Bool {
-        p.running == false && p.command == nil && p.exitCode == nil && p.agent == nil && p.type == nil && p.label == nil && (p.viewers ?? 0) <= 1
+        guard let changed = p.changed, changed - p.created.timeIntervalSince1970 < 5 else { return false }
+        return p.running == false && p.command == nil && p.exitCode == nil && p.agent == nil && p.type == nil && p.label == nil
     }
 
     /// The program a pane ran last, by its name only: what follows it can hold
@@ -197,22 +199,24 @@ final class DetachedSessions: ObservableObject {
 
     /// Ends a session that was opened and left without a key typed in it, or
     /// each look at another machine would leave a shell behind. The server is
-    /// asked, as something else may have used it meanwhile.
-    static func endIfUnused(_ id: String, pane: UUID, on host: String?) {
-        let isUnused: (Cx.Reply?) -> Bool = { r in
-            r?.panes?.first { $0.id == pane.uuidString }.map(Self.isUnused) ?? false
+    /// asked, as something else may have used it meanwhile, and again while
+    /// somebody looks at it: a window lets go of its shells only some time
+    /// after it closed.
+    static func endIfUnused(_ id: String, pane: UUID, on host: String?, tries: Int = 4) {
+        let answered: @MainActor (Cx.Reply?) -> Void = { r in
+            guard let p = r?.panes?.first(where: { $0.id == pane.uuidString }), isUnused(p) else { return }
+            guard p.viewers ?? 0 == 0 else {
+                if tries > 1 { endIfUnused(id, pane: pane, on: host, tries: tries - 1) }
+                return
+            }
+            if let host { return RemoteHosts.shared.end(id, panes: [pane.uuidString], on: host) }
+            CxServer.end(id, panes: [pane.uuidString])
+            SessionStore.forgetSent(id)
+            shared.refreshSoon()
         }
-        if let host {
-            RemoteHosts.shared.send(.init(op: .list), to: host) { r in
-                if isUnused(try? r.get()) { RemoteHosts.shared.end(id, panes: [pane.uuidString], on: host) }
-            }
-        } else {
-            CxServer.tell(.init(op: .list)) { r in
-                guard isUnused(r) else { return }
-                CxServer.end(id, panes: [pane.uuidString])
-                SessionStore.forgetSent(id)
-                shared.refreshSoon()
-            }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
+            if let host { RemoteHosts.shared.send(.init(op: .list), to: host) { answered(try? $0.get()) } }
+            else { CxServer.tell(.init(op: .list), then: answered) }
         }
     }
 
