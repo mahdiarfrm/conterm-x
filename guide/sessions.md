@@ -27,7 +27,8 @@ A session without a name goes by what is in it: an agent's conversation, the
 program that runs, or the folder.
 
 A window you opened and leave without a key typed in it doesn't leave a session
-behind. Any other does.
+behind. One where anything was used, named or split does, and so does one whose
+shell took more than five seconds to be ready.
 
 Quitting the app ends none of them. The windows that were open come back when you
 open it again, unless you turn that off in Settings ▸ General.

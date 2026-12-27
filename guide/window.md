@@ -137,8 +137,8 @@ back.
 
 ⇧⌘\, or the button at the left of the tabs, shows every tab within reach. The
 machine you are on comes first, with the tabs of this window, then each other
-machine you have used. Each tab is shown with its panes as they are arranged,
-and kept up to date. An orange dot marks an agent that waits for you.
+machine you have used. Each tab is shown with its panes as they are arranged.
+Those of other sessions are kept up to date. An orange dot marks an agent that waits for you.
 
 For another machine, the session you would come to by going there is at the top.
 The rest are in two groups: **In Other Windows** are sessions that a window
