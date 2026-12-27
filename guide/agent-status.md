@@ -67,8 +67,10 @@ cx ls
   amber.
 - **The tab** shows a mark while an agent works and when one needs you. If a tab
   has several agents, the one that needs you counts first, then one that works.
-- **The toolbar** has a button with the number of agents, as long as there are
-  any.
+- **The bell** counts the agents that need you, in every session and on every
+  machine you are connected to. A click opens [Needs You](#answer-from-anywhere).
+- **The sidebar** shows up to three of them with their question.
+- **⌘K** lists them first.
 - **The menu bar item** counts those that wait for you.
 - **The Dock icon's menu** lists up to eight that wait.
 - **An iPhone or iPad** with the app shows them as well; see
@@ -117,6 +119,23 @@ in that time: agents that finished or waited, commands that failed, and
 repositories with changes an agent made. Tools › While You Were Away shows it at
 any time. Change the hours in Settings › Notifications.
 
+## Answer from anywhere
+
+The bell opens **Needs You**: agents that wait for you, in any session and on any
+machine you are connected to, then those that work, then what happened earlier.
+An agent that waits is a card with its question and a button for each answer. The
+sidebar shows the same cards. Click the name to go to the agent.
+
+A click on an answer moves the cursor in the agent's own list and presses Return
+there. **It is confirmed only if the question is still the one on the card and
+the cursor is on your answer.** Otherwise nothing is chosen, and the card shows
+what the agent asks now.
+
+A question that isn't a list of answers has one button, Waiting for your input,
+which goes to the agent. + starts Claude Code, opencode, Codex or Gemini CLI in a
+folder you choose, or Claude Code in one of the last eight projects you used it
+in.
+
 ## The agents panel
 
 ⇧⌘A opens a list of all agents in all windows. Those that need you are on top.
@@ -131,12 +150,9 @@ Each has a card:
 | Sub-agents | those it has started that were busy in the last minute |
 | Shell | the last five commands it ran, for five minutes |
 | Reply… | type an answer and press ↩. It is typed into the agent and sent |
-| ✓ and ✕ | when it needs you: accepts the choice that is selected in the agent, or declines |
+| Its Question | when it needs you: opens Needs You, with its answers |
 | ■ | while it works: interrupts it |
 | ↗ | goes to its pane |
-
-**The check mark presses Return and the cross presses Esc in the agent.** Look
-at the question in the pane before you accept one.
 
 The task, the cost, the tokens, sub-agents and shell commands come from the
 conversation Claude Code keeps on this Mac, so they are shown for Claude Code
@@ -144,13 +160,6 @@ only, and not for one on another machine.
 
 Below the agents are Claude Code sessions that run in the background, without a
 pane. One button stops such a session, the other opens it in a new tab.
-
-### Agents in sidebar
-
-View › Layout › Agents in Sidebar puts these cards at the side of the window in
-place of the tabs. Its + starts Claude Code, opencode or Codex in a folder you
-choose, or Claude Code in one of the last eight projects you used it in. The
-button beside it lists the tabs and panes.
 
 ## What an agent did
 

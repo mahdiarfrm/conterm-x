@@ -27,19 +27,28 @@ A new tab starts in the folder of the pane you were in. To start elsewhere, set
 for splits and for windows too.
 
 A tab without a name of its own shows what the agent in it is working on, or
-else the machine or folder it is in. Renaming a tab to nothing changes nothing.
+else its folder. If it is on another machine than the window, the tooltip says
+which. In a split tab, an agent that needs you names it first, then one that
+works. Renaming a tab to nothing changes nothing.
+
+Hold ⌘ to see the number that goes to each tab.
 
 When there are more tabs than fit, the row scrolls.
 
 ### Where tabs are shown
 
-View › Layout chooses one of three layouts, and so does Settings › Tabs:
+View › Layout chooses one of two layouts, and so does Settings › Tabs:
 
 | Layout | What it shows |
 | --- | --- |
 | Tabs on Top | a row of tabs above the panes. This is the default |
-| Tabs in Sidebar | tabs in a column on the left, each with a small map of its panes |
-| Agents in Sidebar | the agents that are running, in place of tabs; see [Agents at work](agent-status.md#agents-in-sidebar) |
+| Tabs in Sidebar | a column on the left with the window's tabs and your other sessions, by machine |
+
+At the top of the sidebar are agents that wait for you in another tab, session or
+machine, up to three, with their question and its answers; see [Answer from
+anywhere](agent-status.md#answer-from-anywhere). Below are your machines. Under
+each are its sessions, and under **This Window** its tabs. A click on a session
+opens it in this window.
 
 Drag the edge of the sidebar to make it 260 to 360 points wide. With View ›
 Layout › Hide Sidebar Automatically the column of tabs goes away, and comes back
@@ -106,7 +115,8 @@ A new pane starts in the folder of the pane it was split from. Each press of
 does nothing in a tab with one pane.
 
 At the top of each pane is a pill with the name of its folder or machine and,
-in a split tab, the number that goes with ⌥. Point at it and it opens, with
+in a split tab, the number that goes with ⌥. A single pane without an agent
+shows it when you point there, as its tab has the same name. Point at it and it opens, with
 buttons to split, to find, to copy the folder's path, to fill the tab and to
 close the pane. A click on it keeps it open. **Drag the pill onto another pane
 to let the two trade places.** Settings › Terminal › Pane title turns the pills
@@ -260,7 +270,8 @@ Without a mode, what you type is looked for in:
 - settings, up to 8. A setting that is on or off changes there and then; others
   open their page
 
-The commands you use most are on top, under Recently used.
+Before you type, it shows agents that need you, then other sessions that run, and
+then the commands you use most.
 
 ### Its lists
 
