@@ -33,7 +33,7 @@ final class KeyRouter {
         if let quick = NSApp.keyWindow as? QuickPanel { return quick.route(event) }
         // There is none while the last window closes.
         guard let state = app.state else { return event }
-        let steps: [Step] = [question, welcome, settings, overview, userKeys, escape, palette, editing, page, prompts, numbers, chords, commands]
+        let steps: [Step] = [question, welcome, settings, overview, userKeys, escape, palette, timeline, editing, page, prompts, numbers, chords, commands]
         for step in steps {
             switch step(event, state) {
             case .taken: return nil
@@ -155,6 +155,19 @@ final class KeyRouter {
         case 36:
             state.palette.withOption = event.has([.option])
             state.palette.returns &+= 1
+        default: return .next
+        }
+        return .taken
+    }
+
+    /// ↑ and ↓ go through what happened, and Return branches from there.
+    private func timeline(_ event: NSEvent, _ state: AppState) -> Answer {
+        guard state.sessionPanel != nil, !state.paletteOpen, !state.moments.order.isEmpty,
+              event.modifierFlags.isDisjoint(with: [.command, .option, .control, .shift]) else { return .next }
+        switch event.keyCode {
+        case 125: state.moments.move(back: false)
+        case 126: state.moments.move(back: true)
+        case 36 where !event.isARepeat, 76 where !event.isARepeat: state.moments.press()
         default: return .next
         }
         return .taken

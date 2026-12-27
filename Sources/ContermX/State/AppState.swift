@@ -500,15 +500,15 @@ final class AppState: ObservableObject {
     /// The alert this window is asking; see `DropAlert.ask`.
     @Published var dropAlert: DropAlert? { didSet { hear(oldValue != nil, dropAlert != nil) } }
     private var dropAlertAnswer: ((Int) -> Void)?
+    /// The button Space presses, once Tab was used.
+    @Published var dropAlertFocus: Int?
 
     func ask(_ alert: DropAlert, answer: @escaping (Int) -> Void) {
         dropAlertAnswer = answer
-    /// The button Space presses, once Tab was used.
-    @Published var dropAlertFocus: Int?
+        dropAlertFocus = nil
         dropAlert = alert
     }
 
-        dropAlertFocus = nil
     /// Its window has gone over to another session, and this fades from sight.
     @Published var isLeaving = false
 
