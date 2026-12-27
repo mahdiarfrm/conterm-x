@@ -88,7 +88,10 @@ cx.bind("cmd+shift+n", "next-agent")
 | --- | --- |
 | An agent begins to wait for you | "Claude needs you" |
 | It goes from working to ready | "Claude finished" |
-| The same in a session without a window | the same, with the name of the session |
+| The same in a session without a window | the same |
+
+Under it stand what the agent was asked for, if it is known, and the folder, the
+tab and the machine. Click a notification in the list to go to its pane.
 
 The Dock icon and the X in the menu bar show how many agents wait for you, in
 windows and in sessions without one, on every machine that can be reached.

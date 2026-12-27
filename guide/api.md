@@ -140,7 +140,7 @@ holds is named in the tables below. Two errors can come for any request:
 | `new` | `label`, `cwd`, `set`, `env`, `text`, `elsewhere` | `pane`, `session` |
 | `tab` | `sessionID`, and as `new` | `pane`, `session` |
 | `split` | `id`, `axis`, and as `new` | `pane`, `session` |
-| `read` | `id`, `lines` | `text` |
+| `read` | `id`, `lines`, `on` | `text` |
 | `send` | `id`, `text` | |
 | `run` | `id`, `text` | `text`, `exitCode` |
 | `wait` | `id`, `until`, `text` | `exitCode`, or `text` for an agent |
@@ -155,6 +155,8 @@ holds is named in the tables below. Two errors can come for any request:
 - `elsewhere` of `new` makes a pane without a session, for one that is kept on
   another machine.
 - `axis` is `horizontal` for the right and `vertical` for below.
+- `read` with `lines` and `on` keeps the escape sequences for colour. A server
+  before 0.23.0 leaves them out.
 - `read` without `lines` gives the screen and history, with it only the screen,
   and at most so many lines.
 - `send` types the text as it is. Return is `\r`, and ctrl-c is `\u0003`.

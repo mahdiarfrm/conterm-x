@@ -95,8 +95,9 @@ the same; see [Commands](commands.md).
 After a command that failed or took long, a badge in the corner shows its exit
 status and how long it ran. If a command ran for ten seconds or longer and you
 were in another pane or another app when it ended, you also get a notification,
-"Command finished" or "Command failed". Both need shell integration, which
-Conterm X sets up by itself for the shells it knows. Settings ›
+"“make” finished" or "“make” failed". Both need shell integration, which
+Conterm X sets up by itself for the shells it knows. The notification names the
+program, the tab and the machine; click it in the list to go there. Settings ›
 Notifications › Command alerts turns both off.
 
 ## Undo close
@@ -135,9 +136,14 @@ back.
 ## All tabs at a glance
 
 ⇧⌘\, or the button at the left of the tabs, shows every tab within reach. The
-machine you are on comes first, with the tabs of this window as pictures. Then
-come its other sessions, and those of each other machine you have used, with the
-text that is on their screens. An orange dot marks an agent that waits for you.
+machine you are on comes first, with the tabs of this window, then each other
+machine you have used. Each tab is shown with its panes as they are arranged,
+and kept up to date. An orange dot marks an agent that waits for you.
+
+For another machine, the session you would come to by going there is at the top.
+The rest are in two groups: **In Other Windows** are sessions that a window
+shows somewhere, **In the Background** those that no window shows. They run on
+until you end them: right-click one and choose **End Session**.
 
 | Key | What it does |
 | --- | --- |
@@ -153,8 +159,10 @@ one machine to see alone. Sessions that have ended and can start again are under
 ## The machine you are on
 
 Once you have used another machine, the name of the one you are on stands at the
-left of the tabs. Click it to go to another: you come to the session that is open
-in a window there, or else to the last one used.
+left of the tabs. Click it to go to another. The window goes over to the session
+you last left there, with the same tabs, splits and proportions. The first time
+it is the one that is open in a window there, or else the one with the most
+panes. A new session is started only if the machine has none.
 
 A tab says what it is about: an agent's conversation or the folder. It names a
 machine only if that isn't the window's, for example after `ssh` in a pane.

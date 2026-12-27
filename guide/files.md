@@ -100,7 +100,8 @@ copied there first, and the path of the copy is typed:
 | an `ssh` session you started yourself | with `scp` | the folder the remote shell is in if it reports one, else your home folder there |
 
 Folders are copied with all that is in them. While it runs the pane says
-"Uploading", then "Uploaded" or "Upload failed". The server on the other machine
+"Uploading", then "Uploaded" or "Upload failed". Click "Uploading" to cancel;
+part of it may be left in the folder there. The server on the other machine
 removes an upload after 30 days in which nothing in it changed. Move what you
 want to keep.
 

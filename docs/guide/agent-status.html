@@ -45,7 +45,8 @@
 <p>Window › Next Blocked Agent goes to the next one that needs you, and on to the one after when you choose it again. It has no key; to give it one, put this in <a href="init.html">init.lua</a>:</p>
 <div class="code"><pre tabindex="0"><code>cx.bind("cmd+shift+n", "next-agent")</code></pre></div>
 <h2 id="notifications-and-sounds"><a href="#notifications-and-sounds">Notifications and sounds</a></h2>
-<div class="table"><table><thead><tr><th>When</th><th>You get</th></tr></thead><tbody><tr><td>An agent begins to wait for you</td><td>"Claude needs you"</td></tr><tr><td>It goes from working to ready</td><td>"Claude finished"</td></tr><tr><td>The same in a session without a window</td><td>the same, with the name of the session</td></tr></tbody></table></div>
+<div class="table"><table><thead><tr><th>When</th><th>You get</th></tr></thead><tbody><tr><td>An agent begins to wait for you</td><td>"Claude needs you"</td></tr><tr><td>It goes from working to ready</td><td>"Claude finished"</td></tr><tr><td>The same in a session without a window</td><td>the same</td></tr></tbody></table></div>
+<p>Under it stand what the agent was asked for, if it is known, and the folder, the tab and the machine. Click a notification in the list to go to its pane.</p>
 <p>The Dock icon and the X in the menu bar show how many agents wait for you, in windows and in sessions without one, on every machine that can be reached.</p>
 <p>View › Notifications shows the last 60 inside the app. A macOS notification comes only while another app is in front, and at most one in eight seconds for each kind of agent. macOS asks once whether Conterm X may show them; change that later in System Settings › Notifications.</p>
 <p>Settings that belong to this:</p>
