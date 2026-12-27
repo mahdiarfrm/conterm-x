@@ -9,9 +9,12 @@ final class Permissions: ObservableObject {
     /// The server is of before 0.22 and can't tell.
     @Published private(set) var isUnknown = false
     private var watch: Task<Void, Never>?
+    /// The page in Settings and the panel can be open at once.
+    private var viewers = 0
 
     /// While they are looked at: System Settings tells nobody of a change.
     func start() {
+        viewers += 1
         guard watch == nil else { return }
         watch = Task {
             while !Task.isCancelled {
@@ -22,6 +25,8 @@ final class Permissions: ObservableObject {
     }
 
     func stop() {
+        viewers -= 1
+        guard viewers == 0 else { return }
         watch?.cancel()
         watch = nil
     }

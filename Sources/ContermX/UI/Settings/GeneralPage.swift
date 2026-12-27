@@ -29,10 +29,6 @@ struct GeneralPage: View {
                     inTerminal { $0.setupWizardVisible = true }
                 }
             }
-            Section("Permissions") {
-                SettingButton(id: .permissions, note: "What macOS lets programs in your terminals do: protected folders, the screen, notifications.",
-                              button: "Review…") { PermissionsPanel.shared.show() }
-            }
             if UpdateChecker.isOffered {
                 Section("Updates") {
                     SettingToggle(.autoCheckUpdates, "Once a day. A new version is offered in the toolbar, never installed unasked.")
