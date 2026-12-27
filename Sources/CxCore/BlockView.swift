@@ -85,6 +85,20 @@ public struct BlockView: Codable, Equatable, Sendable {
         .init("note", .text, "Why there is nothing to see"),
     ])
 
+    /// With an empty list where an empty object stands for one: Lua has one
+    /// empty table for both, and whoever draws the view tells them apart.
+    public static func tidy(_ v: JSON) -> JSON {
+        guard case .object(let o) = v else { return v }
+        return .object(Dictionary(uniqueKeysWithValues: o.map { k, v in
+            guard ["parts", "rows", "actions"].contains(k) else { return (k, v) }
+            return switch v {
+            case .object(let e) where e.isEmpty: (k, .list([]))
+            case .list(let l): (k, .list(l.map(tidy)))
+            default: (k, v)
+            }
+        }))
+    }
+
     /// Checked against the methods it can call, so that a mistake is found
     /// where it is made and not when something is touched.
     public init(_ v: JSON, of c: BlockContract) throws {
