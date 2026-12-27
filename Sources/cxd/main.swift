@@ -242,7 +242,7 @@ final class Server {
     }
     func info(_ b: any Block) -> BlockInfo {
         .init(id: b.id, type: b.contract.type, created: b.created, session: sessions.session(of: b.id), state: b.state, problem: b.problem,
-              terminal: b.contract.isAttachable ? true : nil)
+              terminal: b.contract.isAttachable ? true : nil, starting: b.isStarting ? true : nil)
     }
 
     /// The shells of a server that crashed or was replaced.

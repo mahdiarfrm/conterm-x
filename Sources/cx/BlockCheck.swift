@@ -81,8 +81,12 @@ private final class Checker {
             try stopServer()
             // A shell comes back for whoever wants to see it.
             if isTerminal(contract) { try attach(id) }
-            guard try ask(.init(.list)).blocks?.contains(where: { $0.id == id }) == true else { throw BlockFailure("the block is not there again") }
-            return ""
+            for _ in 0..<150 {
+                guard let b = try ask(.init(.list)).blocks?.first(where: { $0.id == id }) else { throw BlockFailure("the block is not there again") }
+                if b.starting != true { return "" }
+                usleep(100_000)
+            }
+            throw BlockFailure("the block did not start again in 15 seconds")
         }) { look(id, contract, "again: ") }
 
         check("close") {

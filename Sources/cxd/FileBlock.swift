@@ -387,6 +387,7 @@ final class FileBlock: Block {
         calls = [:]
     }
 
+    var isStarting: Bool { program != nil && !isReady && problem == nil }
     var isQuiet: Bool { calls.isEmpty && (isReady || problem != nil) && terminal?.isQuiet != false }
     /// Before the server goes: nothing it does from here on would be kept.
     func leave() {

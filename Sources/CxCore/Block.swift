@@ -273,7 +273,10 @@ public struct BlockInfo: Codable, Sendable {
     public var problem: String?
     /// Whether it has a screen to attach to.
     public var terminal: Bool?
-    public init(id: String, type: String, created: Date, session: String?, state: JSON, problem: String?, terminal: Bool? = nil) {
+    /// Its program is not there yet; what is told of it is from before.
+    public var starting: Bool?
+    public init(id: String, type: String, created: Date, session: String?, state: JSON, problem: String?, terminal: Bool? = nil, starting: Bool? = nil) {
+        self.starting = starting
         self.id = id; self.type = type; self.created = created; self.session = session; self.state = state; self.problem = problem
         self.terminal = terminal
     }

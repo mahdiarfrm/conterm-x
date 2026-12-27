@@ -20,6 +20,8 @@ protocol Block: AnyObject {
     var terminal: Pane? { get }
     /// Whether someone looks at it.
     var isShown: Bool { get }
+    /// Whether its program is still getting ready.
+    var isStarting: Bool { get }
     /// Whether the server can be replaced now without anything being lost.
     var isQuiet: Bool { get }
     /// `args` have been checked. The answer may come later, or never if the
@@ -46,6 +48,7 @@ protocol Block: AnyObject {
 
 extension Block {
     var problem: String? { nil }
+    var isStarting: Bool { false }
     var agent: Cx.Agent? { terminal?.activity.agent }
     var isShown: Bool { terminal?.client != nil }
     /// What a layout calls it. What can be attached to needs no name there: any
