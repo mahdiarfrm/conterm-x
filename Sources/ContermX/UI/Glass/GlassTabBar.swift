@@ -261,8 +261,9 @@ struct TabName {
     let detail: String
     let full: String
 
-    init(_ tab: Tab) {
-        let pane = tab.paneTree.activePane, n = tab.paneTree.root.leaves().count
+    /// `pane`: one of its panes, when not the active one.
+    init(_ tab: Tab, pane: Pane? = nil) {
+        let pane = pane ?? tab.paneTree.activePane, n = tab.paneTree.root.leaves().count
         let host = pane?.awayHost
         let path = pane?.cwd.map { ($0 as NSString).abbreviatingWithTildeInPath }
         let place = host ?? path.map { $0 == "~" ? $0 : ($0 as NSString).lastPathComponent }

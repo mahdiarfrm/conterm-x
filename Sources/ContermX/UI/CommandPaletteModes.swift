@@ -47,7 +47,7 @@ extension CommandPalette {
                         tabIndex: ti + 1,
                         paneIndex: pi + 1,
                         paneCount: leaves.count,
-                        tabLabel: tab.title,
+                        tabLabel: TabName(tab, pane: pane).main,
                         dirLabel: friendlyDirLabel(for: pane.cwd),
                         remoteHost: pane.remoteHost,
                         isActive: isActive,

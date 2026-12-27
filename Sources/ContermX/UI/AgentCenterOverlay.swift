@@ -393,7 +393,7 @@ private struct PanesMenu: View {
         .help("Jump to a pane")
     }
 
-    private func label(_ tab: Tab) -> String { tab.title.isEmpty ? "shell" : tab.title }
+    private func label(_ tab: Tab) -> String { TabName(tab).main }
     private func leaf(_ cwd: String) -> String { (cwd as NSString).lastPathComponent }
 
     private func jump(_ tab: Tab, _ pane: Pane?) {
