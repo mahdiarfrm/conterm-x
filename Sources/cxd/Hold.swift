@@ -78,7 +78,11 @@ final class Hold {
     static func all() -> [Hold] {
         ((try? FileManager.default.contentsOfDirectory(atPath: folder)) ?? []).compactMap { name in
             let path = folder + "/" + name
-            guard let fd = try? CxSocket.connect(path) else { unlink(path); return nil }
+            let there: Int32?
+            // Any other failure is this server's, and the shell can still be
+            // reached by the next.
+            do { there = try CxSocket.connect(path) } catch { log("cannot reach the holder at \(path): \(error)"); return nil }
+            guard let fd = there else { unlink(path); return nil }
             guard let g = greeting(fd) else {
                 close(fd)
                 log("the holder at \(path) doesn't answer, or is of a version this one can't serve")

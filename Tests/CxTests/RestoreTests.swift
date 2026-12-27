@@ -93,6 +93,23 @@ import Testing
         _ = a
     }
 
+    /// What it had can't be told, so nothing is thrown away for it.
+    @Test func anUnreadableSessionCostsNoHistory() throws {
+        let h = try Harness(), s = try h.start()
+        try h.send(s.pane, "echo KEPT''THIS\r"); try h.waitText(s.pane, "KEPTTHIS")
+        let session = h.socket + "-sessions/" + s.session + ".json", pane = h.socket + "-panes/" + s.pane + ".json"
+        try h.wait("the record") { FileManager.default.fileExists(atPath: session) }
+        let good = try #require(FileManager.default.contents(atPath: session))
+        #expect(try h.call({ var r = Cx.Request(op: .stop); r.on = true; return r }()).ok)
+        try h.wait("its end") { !FileManager.default.fileExists(atPath: h.socket) && FileManager.default.fileExists(atPath: pane) }
+        try Data("{".utf8).write(to: URL(fileURLWithPath: session))
+        try h.restart()
+        #expect(FileManager.default.fileExists(atPath: pane))
+        try good.write(to: URL(fileURLWithPath: session))
+        try h.restart()
+        _ = try reattach(h, s.pane).until("KEPTTHIS")
+    }
+
     @Test func endedPanesAreNotKept() throws {
         let h = try Harness(), p = try h.start(), q = try h.cx(["split", p.pane]).out
         try h.wait("both saved") { try h.call(.init(op: .list)).saved?.count == 2 }

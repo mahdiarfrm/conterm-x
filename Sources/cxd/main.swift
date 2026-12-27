@@ -447,7 +447,8 @@ final class Server {
             e.change = c
             self?.tell(e)
         }
-        saved.load(keeping: Set(sessions.list(live: [:]).flatMap(\.panes) + savedBlocks.load().map(\.id)))
+        let known = Set(sessions.list(live: [:]).flatMap(\.panes) + savedBlocks.load().map(\.id))
+        saved.load(keeping: sessions.isWhole && savedBlocks.isWhole ? known : nil)
         adopt()
         startSaving()
         cleanUploads()
@@ -557,6 +558,11 @@ final class Server {
     }
 
     private func adopt(_ fd: Int32, who: String?, guest: String? = nil) {
+        if let guest, clients.values.count(where: { $0.guest.map { Shares.same($0, guest) } == true }) >= 16 {
+            log("a guest has too many connections")
+            sysClose(fd)
+            return
+        }
         _ = fcntl(fd, F_SETFD, FD_CLOEXEC)
         _ = fcntl(fd, F_SETFL, O_NONBLOCK)
         let c = Client(fd: fd, server: self, who: who, guest: guest)

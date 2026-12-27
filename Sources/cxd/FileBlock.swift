@@ -411,12 +411,14 @@ final class FileBlock: Block {
 /// One file per block from a file, beside those of the panes.
 final class SavedBlocks {
     private let dir = (CxSocket.path as NSString).deletingPathExtension + "-blocks"
+    /// Whether every record could be read.
+    private(set) var isWhole = true
 
     func load() -> [FileBlock.Record] {
         let fm = FileManager.default
         return ((try? fm.contentsOfDirectory(atPath: dir)) ?? []).filter { $0.hasSuffix(".json") }.compactMap { name in
             let r = fm.contents(atPath: dir + "/" + name).flatMap { try? JSONDecoder().decode(FileBlock.Record.self, from: $0) }
-            if r == nil { log("unreadable block \(name), left in place") }
+            if r == nil { log("unreadable block \(name), left in place"); isWhole = false }
             return r
         }
     }

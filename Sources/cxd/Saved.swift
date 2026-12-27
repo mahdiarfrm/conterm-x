@@ -21,12 +21,13 @@ final class SavedPanes {
     private let dir = (CxSocket.path as NSString).deletingPathExtension + "-panes"
     private(set) var ids: Set<String> = []
 
-    /// Panes no session has any more are cleared out.
-    func load(keeping known: Set<String>) {
+    /// Panes no session has any more are cleared out. `known` is nil when some
+    /// can't be told, and then each is kept.
+    func load(keeping known: Set<String>?) {
         let fm = FileManager.default
         for name in (try? fm.contentsOfDirectory(atPath: dir)) ?? [] where name.hasSuffix(".json") {
             let id = String(name.dropLast(5))
-            if known.contains(id) { ids.insert(id) } else { try? fm.removeItem(atPath: dir + "/" + name) }
+            if known?.contains(id) != false { ids.insert(id) } else { try? fm.removeItem(atPath: dir + "/" + name) }
         }
     }
 

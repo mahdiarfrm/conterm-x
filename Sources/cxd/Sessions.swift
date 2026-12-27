@@ -12,6 +12,8 @@ import Foundation
 /// the other did.
 final class Sessions {
     private var records: [String: Cx.SessionInfo] = [:]
+    /// Whether every record could be read.
+    private(set) var isWhole = true
     private let dir = (CxSocket.path as NSString).deletingPathExtension + "-sessions"
 
     /// Called once the server holds its lock: before that another server may
@@ -19,9 +21,9 @@ final class Sessions {
     func load() {
         let fm = FileManager.default
         for name in (try? fm.contentsOfDirectory(atPath: dir)) ?? [] where name.hasSuffix(".json") {
-            guard let data = fm.contents(atPath: dir + "/" + name) else { continue }
-            guard let s = try? JSONDecoder().decode(Cx.SessionInfo.self, from: data) else {
+            guard let data = fm.contents(atPath: dir + "/" + name), let s = try? JSONDecoder().decode(Cx.SessionInfo.self, from: data) else {
                 log("unreadable session \(name), left in place")
+                isWhole = false
                 continue
             }
             records[s.id] = s
