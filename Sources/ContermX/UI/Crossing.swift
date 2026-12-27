@@ -33,12 +33,12 @@ final class CrossingModel: ObservableObject {
               IOSurfaceLock(s, .readOnly, nil) == 0 else { return nil }
         defer { IOSurfaceUnlock(s, .readOnly, nil) }
         let p = IOSurfaceGetBaseAddress(s).advanced(by: 2 * IOSurfaceGetBytesPerRow(s) + 8).assumingMemoryBound(to: UInt8.self)
-        // Seen through, it has some of the window's frost in it, whose colour is
-        // the desktop's. This is about what that comes to.
-        let isDark = NSApp.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
-        let frost = (1 - Double(p[3]) / 255) * (isDark ? 0.29 : 0.86)
-        // Its own colours are multiplied by its alpha already.
-        return Color(.displayP3, red: Double(p[2]) / 255 + frost, green: Double(p[1]) / 255 + frost, blue: Double(p[0]) / 255 + frost)
+        // As clear as the terminal is, for the window to show through alike. Its
+        // colours are multiplied by that already.
+        let alpha = Double(p[3]) / 255
+        guard alpha > 0 else { return .clear }
+        func part(_ i: Int) -> Double { min(1, Double(p[i]) / 255 / alpha) }
+        return Color(.displayP3, red: part(2), green: part(1), blue: part(0), opacity: alpha)
     }
 
     /// It didn't come, or is no longer wanted: back to what the window shows.
@@ -68,6 +68,15 @@ struct CrossingPresenter: View {
     }
 }
 
+/// The terminals the window had, out of sight while a picture lies over them.
+struct FadesForCrossing: ViewModifier {
+    @ObservedObject var model: CrossingModel
+    func body(content: Content) -> some View {
+        content.opacity(model.way == nil ? 1 : 0)
+            .animation(.easeOut(duration: 0.22), value: model.way == nil)
+    }
+}
+
 private struct Crossing: View {
     let way: CrossingModel.Way
     let area: CGRect
@@ -83,7 +92,6 @@ private struct Crossing: View {
 
     var body: some View {
         ZStack(alignment: .topLeading) {
-            Color.black.opacity(isThere ? 0.35 : 0)
             picture
                 .frame(width: area.width, height: area.height)
                 .overlay { if !still { sweep } }

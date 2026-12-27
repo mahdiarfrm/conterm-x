@@ -317,6 +317,7 @@ struct AppView: View {
                 }
             }
         }
+        .modifier(FadesForCrossing(model: state.crossing))
         .background(GeometryReader { geo in
             let frame = geo.frame(in: .global)
             Color.clear.onChange(of: frame, initial: true) { _, f in state.tabOverview.paneArea = f }
