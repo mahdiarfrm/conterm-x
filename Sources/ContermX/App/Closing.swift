@@ -216,8 +216,11 @@ struct Running: Equatable {
     }
 
     /// The program alone: the rest of the line, and variables set before it, may
-    /// hold what shouldn't be on screen.
+    /// hold what shouldn't be on screen. No name if a value is quoted, as it can
+    /// have spaces, or for a line kept out of the history by a space before it.
     static func name(of command: String) -> String? {
-        command.split(separator: " ").first { !$0.contains("=") }.map { ($0 as NSString).lastPathComponent }
+        guard !command.hasPrefix(" "),
+              !command.split(separator: " ").prefix(while: { $0.contains("=") }).contains(where: { $0.contains { "\"'\\$`(".contains($0) } }) else { return nil }
+        return command.split(separator: " ").first { !$0.contains("=") }.map { ($0 as NSString).lastPathComponent }
     }
 }
