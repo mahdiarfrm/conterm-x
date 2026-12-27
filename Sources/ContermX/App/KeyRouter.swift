@@ -114,7 +114,7 @@ final class KeyRouter {
     private func escape(_ event: NSEvent, _ state: AppState) -> Answer {
         guard event.keyCode == 53 else { return .next }
         // The palette goes back a level before it closes.
-        if state.paletteOpen { state.paletteEscTick &+= 1 }
+        if state.paletteOpen { state.palette.escapes &+= 1 }
         else if state.searchOpen { state.toggleSearch() }
         else if state.agentTools != nil { state.closeAgentTools() }
         else if state.agentCenterOpen { state.toggleAgentCenter() }
@@ -128,16 +128,16 @@ final class KeyRouter {
         guard state.paletteOpen else { return .next }
         if event.has([.command]) {
             // ⌘⌫ deletes the focused favorite.
-            if event.keyCode == 51 { state.paletteDeleteTick &+= 1; return .taken }
+            if event.keyCode == 51 { state.palette.deletes &+= 1; return .taken }
             if let n = Int(event.charactersIgnoringModifiers ?? ""), AppState.paletteCategories.indices.contains(n - 1) {
                 withAnimation(Theme.Spring.snappy) { state.paletteMode = AppState.paletteCategories[n - 1].mode }
                 return .taken
             }
         }
         switch event.keyCode {
-        case 126: state.paletteFocusedIndex -= 1
-        case 125: state.paletteFocusedIndex += 1
-        case 36: state.paletteRunTick &+= 1
+        case 126: state.palette.focused -= 1
+        case 125: state.palette.focused += 1
+        case 36: state.palette.returns &+= 1
         default: return .next
         }
         return .taken

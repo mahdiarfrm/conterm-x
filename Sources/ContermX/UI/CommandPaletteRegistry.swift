@@ -22,12 +22,12 @@ extension CommandPalette {
                                 PaletteSectionCaption(text: heading)
                             }
                             CommandRow(command: command,
-                                       isFocused: index == state.paletteFocusedIndex)
+                                       isFocused: index == state.palette.focused)
                                 .id("cmd-\(index)")
                                 .onTapGesture { runCommand(command) }
                                 .onHover { hovering in
-                                    if hovering && state.paletteHoverArmed {
-                                        state.paletteFocusedIndex = index
+                                    if hovering && state.palette.hoverArmed {
+                                        state.palette.focused = index
                                     }
                                 }
                         }
@@ -35,7 +35,7 @@ extension CommandPalette {
                     .paletteList()
                 }
                 .frame(maxHeight: listMaxHeight)
-                .onChange(of: state.paletteFocusedIndex) { _, i in
+                .onChange(of: state.palette.focused) { _, i in
                     // From the top, so the first heading comes back too.
                     if i == 0 { proxy.scrollTo("cmd-0", anchor: .bottom) } else { proxy.scrollTo("cmd-\(i)") }
                 }
@@ -228,7 +228,7 @@ extension CommandPalette {
     func refreshSuggestions() {
         // Not under the user's hands: a late source must not move a row they
         // are about to pick.
-        guard state.paletteFocusedIndex == 0 else { return }
+        guard state.palette.focused == 0 else { return }
         var rows: [Command] = []
         var seen = Set<String>()
         for key in FrecencyStore.shared.top(20) where rows.count < 5 {
@@ -572,7 +572,7 @@ extension CommandPalette {
     func runFocusedCommand() {
         let list = filteredCommands
         guard !list.isEmpty else { return }
-        var i = state.paletteFocusedIndex % list.count
+        var i = state.palette.focused % list.count
         if i < 0 { i += list.count }
         runCommand(list[i])
     }

@@ -59,7 +59,7 @@ struct CommandPalette: View {
                 .glassPanel(corner: PaletteMetrics.corner)
         }
         .onAppear {
-            query = ""; state.paletteFocusedIndex = 0
+            query = ""; state.palette.focused = 0
             if state.paletteMode == .sshHosts { refreshSSHRowsIfNeeded() }
             if state.paletteMode == .runAll { refreshRunAllTargets() }
             // These search across hosts + cwd files too.
@@ -68,7 +68,7 @@ struct CommandPalette: View {
         .onChange(of: state.paletteMode) { _, mode in
             // Mode change resets query + focus.
             query = ""
-            state.paletteFocusedIndex = 0
+            state.palette.focused = 0
             if mode == .sshHosts { refreshSSHRowsIfNeeded() }
             if mode == .runAll { refreshRunAllTargets() }
             if [.commands, .actions].contains(mode) { refreshOmniSources() }
@@ -85,14 +85,14 @@ struct CommandPalette: View {
                 cachedOmniResults = r.rows
                 cachedRecentBand = r.recentBand
             }
-            state.paletteFocusedIndex = 0
+            state.palette.focused = 0
         }
-        .onChange(of: state.paletteFocusedIndex) { _, _ in
+        .onChange(of: state.palette.focused) { _, _ in
             clampFocus()
         }
-        .onChange(of: state.paletteRunTick) { _, _ in handleEnter() }
-        .onChange(of: state.paletteEscTick) { _, _ in handleEsc() }
-        .onChange(of: state.paletteDeleteTick) { _, _ in handleDelete() }
+        .onChange(of: state.palette.returns) { _, _ in handleEnter() }
+        .onChange(of: state.palette.escapes) { _, _ in handleEsc() }
+        .onChange(of: state.palette.deletes) { _, _ in handleDelete() }
     }
 
     func handleDelete() {
@@ -211,10 +211,10 @@ struct CommandPalette: View {
         case .runAll:       count = 1
         case .groups:    return
         }
-        guard count > 0 else { state.paletteFocusedIndex = 0; return }
-        var i = state.paletteFocusedIndex % count
+        guard count > 0 else { state.palette.focused = 0; return }
+        var i = state.palette.focused % count
         if i < 0 { i += count }
-        if i != state.paletteFocusedIndex { state.paletteFocusedIndex = i }
+        if i != state.palette.focused { state.palette.focused = i }
     }
 
     // MARK: - Building blocks
@@ -237,8 +237,8 @@ struct CommandPalette: View {
     /// What Return would run, as its icon, once there is a search.
     @ViewBuilder private var fieldEnd: some View {
         let rows = query.isEmpty ? [] : cachedOmniResults
-        if [.commands, .actions].contains(state.paletteMode), rows.indices.contains(state.paletteFocusedIndex) {
-            CommandIcon(command: rows[state.paletteFocusedIndex]).foregroundStyle(.secondary)
+        if [.commands, .actions].contains(state.paletteMode), rows.indices.contains(state.palette.focused) {
+            CommandIcon(command: rows[state.palette.focused]).foregroundStyle(.secondary)
         } else {
             Image(systemName: "magnifyingglass")
                 .font(.system(size: PaletteMetrics.iconSize))
@@ -251,7 +251,7 @@ struct CommandPalette: View {
     /// every command, as Escape does.
     @ViewBuilder var token: some View {
         if let mode = modeToken {
-            Button { state.paletteEscTick &+= 1 } label: {
+            Button { state.palette.escapes &+= 1 } label: {
                 HStack(spacing: 6) {
                     Image(systemName: "chevron.left")
                         .font(.system(size: 10, weight: .semibold))

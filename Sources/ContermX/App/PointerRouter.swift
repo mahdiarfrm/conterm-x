@@ -15,7 +15,7 @@ final class PointerRouter {
         monitors = [
             NSEvent.addLocalMonitorForEvents(matching: [.mouseMoved]) { [weak self] e in
                 // One that lies still must not take the selection from the arrows.
-                if let state = self?.app.state, state.paletteOpen, !state.paletteHoverArmed { state.paletteHoverArmed = true }
+                if let state = self?.app.state, state.paletteOpen, !state.palette.hoverArmed { state.palette.hoverArmed = true }
                 return e
             },
             NSEvent.addLocalMonitorForEvents(matching: [.scrollWheel]) { [weak self] e in
@@ -36,7 +36,7 @@ final class PointerRouter {
         let y = event.scrollingDeltaY
         guard event.hasPreciseScrollingDeltas else {
             // A wheel: a row for each notch.
-            if y != 0 { state.paletteFocusedIndex += y > 0 ? -1 : 1 }
+            if y != 0 { state.palette.focused += y > 0 ? -1 : 1 }
             return nil
         }
         // The selection follows the fingers and doesn't glide on.
@@ -44,7 +44,7 @@ final class PointerRouter {
         scrolled += y
         let rows = Int(scrolled / Self.step)
         if rows != 0 {
-            state.paletteFocusedIndex -= rows
+            state.palette.focused -= rows
             scrolled -= Double(rows) * Self.step
         }
         if event.phase == .ended || event.phase == .cancelled { scrolled = 0 }

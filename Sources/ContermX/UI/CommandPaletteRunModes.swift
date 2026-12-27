@@ -27,12 +27,12 @@ extension CommandPalette {
                     let rows = filteredFavorites
                     ForEach(Array(rows.enumerated()), id: \.element) { index, command in
                         favoriteRow(command: command,
-                                    isFocused: index == state.paletteFocusedIndex)
+                                    isFocused: index == state.palette.focused)
                             .id("fav-\(index)")
                             .onTapGesture { runFavorite(command) }
                             .onHover { hovering in
-                                if hovering && state.paletteHoverArmed {
-                                    state.paletteFocusedIndex = index
+                                if hovering && state.palette.hoverArmed {
+                                    state.palette.focused = index
                                 }
                             }
                     }
@@ -40,12 +40,12 @@ extension CommandPalette {
                         let index = rows.count
                         favoriteSaveRow(command: command,
                                         full: favorites.commands.count >= FavoritesStore.limit,
-                                        isFocused: index == state.paletteFocusedIndex)
+                                        isFocused: index == state.palette.focused)
                             .id("fav-\(index)")
                             .onTapGesture { saveFavorite(command) }
                             .onHover { hovering in
-                                if hovering && state.paletteHoverArmed {
-                                    state.paletteFocusedIndex = index
+                                if hovering && state.palette.hoverArmed {
+                                    state.palette.focused = index
                                 }
                             }
                     } else if rows.isEmpty {
@@ -55,7 +55,7 @@ extension CommandPalette {
                 .paletteList()
             }
             .frame(maxHeight: listMaxHeight)
-            .onChange(of: state.paletteFocusedIndex) { _, i in
+            .onChange(of: state.palette.focused) { _, i in
                 proxy.scrollTo("fav-\(i)")
             }
         }
@@ -86,7 +86,7 @@ extension CommandPalette {
 
     func runFocusedFavorite() {
         let rows = filteredFavorites
-        let i = state.paletteFocusedIndex
+        let i = state.palette.focused
         if i >= 0, i < rows.count {
             runFavorite(rows[i])
         } else if let command = favoriteToSave {
@@ -111,11 +111,11 @@ extension CommandPalette {
 
     func removeFocusedFavorite() {
         let rows = filteredFavorites
-        let i = state.paletteFocusedIndex
+        let i = state.palette.focused
         guard i >= 0, i < rows.count else { return }
         favorites.remove(rows[i])
         let count = favoriteRowCount
-        if i >= count { state.paletteFocusedIndex = max(0, count - 1) }
+        if i >= count { state.palette.focused = max(0, count - 1) }
     }
 
     // MARK: - Run in all terminals mode

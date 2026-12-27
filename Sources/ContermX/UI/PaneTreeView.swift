@@ -276,7 +276,7 @@ func makePaneSurface(pane: Pane,
     // this window carries its own theme, layer it on now — splits
     // and new tabs in a themed window open themed, not global.
     if owningTab != nil,
-       let themeID = state.effectiveWindowThemeID,
+       let themeID = state.theme.shown,
        !state.prefs.themeFromConfig {
         app.applyTheme(themeID, to: [controller])
     }

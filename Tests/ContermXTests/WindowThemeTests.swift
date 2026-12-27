@@ -20,24 +20,24 @@ struct WindowThemeTests {
     /// shown: Follow off keeps what's on screen, not A.
     @Test func turningFollowOffKeepsOnScreenTheme() {
         let state = makeState()
-        state.setWindowTheme("A")
-        state.setWindowThemeFollowsSystem(true)
-        state.setWindowSlotTheme("B", dark: true)
-        state.setWindowSlotTheme("B", dark: false)
-        #expect(state.effectiveWindowThemeID == "B")
+        state.change { $0.pick("A") }
+        state.change { $0.follow(system: true) }
+        state.change { $0.pick("B", dark: true) }
+        state.change { $0.pick("B", dark: false) }
+        #expect(state.theme.shown == "B")
 
-        state.setWindowThemeFollowsSystem(false)
-        #expect(state.windowThemeFollowsSystem == false)
-        #expect(state.windowThemeID == "B")
-        #expect(state.effectiveWindowThemeID == "B")
+        state.change { $0.follow(system: false) }
+        #expect(state.theme.followsSystem == false)
+        #expect(state.theme.fixed == "B")
+        #expect(state.theme.shown == "B")
     }
 
     @Test func turningFollowOffWithoutPairKeepsFixedTheme() {
         let state = makeState()
-        state.setWindowTheme("A")
-        state.setWindowThemeFollowsSystem(true)
-        state.setWindowThemeFollowsSystem(false)
-        #expect(state.windowThemeID == "A")
-        #expect(state.effectiveWindowThemeID == "A")
+        state.change { $0.pick("A") }
+        state.change { $0.follow(system: true) }
+        state.change { $0.follow(system: false) }
+        #expect(state.theme.fixed == "A")
+        #expect(state.theme.shown == "A")
     }
 }

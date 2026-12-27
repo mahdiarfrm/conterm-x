@@ -60,13 +60,13 @@ extension CommandPalette {
             PaletteSectionCaption(text: "Detached")
             ForEach(Array(rows.enumerated()), id: \.element.id) { i, s in
                 let index = offset + i
-                DetachedSessionRow(session: s, isFocused: index == state.paletteFocusedIndex) {
+                DetachedSessionRow(session: s, isFocused: index == state.palette.focused) {
                     confirmEnd(s)
                 }
                 .id("ses-\(index)")
                 .onTapGesture { open(s) }
                 .onHover { hovering in
-                    if hovering && state.paletteHoverArmed { state.paletteFocusedIndex = index }
+                    if hovering && state.palette.hoverArmed { state.palette.focused = index }
                 }
                 .contextMenu {
                     Button("Open in New Window") { open(s) }

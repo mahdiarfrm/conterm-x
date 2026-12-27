@@ -15,35 +15,13 @@ final class AppState: ObservableObject {
     @Published var paletteOpen: Bool = false {
         didSet {
             if !paletteOpen { pickingSessionHost = false }
+            palette.isOpen = paletteOpen
             hear(oldValue, paletteOpen)
         }
     }
     @Published var launchOverlayVisible: Bool = false
 
-    /// Index of the focused row in the palette (0-based). Updated by the
-    /// event monitor on up/down; consumed by CommandPalette for rendering
-    /// and by Enter to invoke the focused command.
-    @Published var paletteFocusedIndex: Int = 0 {
-        // Under the pointer it would sound with every row passed over.
-        didSet { if paletteOpen, !paletteHoverArmed, paletteFocusedIndex != oldValue { Sounds.play(.move) } }
-    }
-
-    /// While `false`, palette rows ignore `onHover` events so the
-    /// (often hidden) cursor sitting on top of a row can't snap focus
-    /// back when the user is navigating with arrow keys. Re-armed
-    /// the moment the mouse moves (see `AppDelegate` monitors).
-    @Published var paletteHoverArmed: Bool = true
-    /// Bumped each time the event monitor fires Enter while the palette
-    /// is open. CommandPalette watches it and runs the focused command.
-    @Published var paletteRunTick: Int = 0 { didSet { Sounds.play(.confirm) } }
-    /// Bumped each time the event monitor fires Esc while the palette
-    /// is open — lets the palette unwind one mode level at a time
-    /// (edit → list → command-root → closed).
-    @Published var paletteEscTick: Int = 0
-    /// Bumped on ⌘⌫ while palette open — palette interprets it
-    /// contextually (delete focused note in list mode, delete current
-    /// note in edit mode).
-    @Published var paletteDeleteTick: Int = 0
+    let palette = PaletteList()
 
     /// Notification-center glass panel (bell button next to search).
     @Published var notificationsOpen: Bool = false { didSet { hear(oldValue, notificationsOpen) } }
@@ -125,35 +103,8 @@ final class AppState: ObservableObject {
     let ghostty: Ghostty.App?
     let prefs: Preferences
 
-    /// This window's own terminal theme (a `ThemeCatalog` theme id).
-    /// Nil = follow the global theme (`ThemeCatalog.current`, or the
-    /// user's config when `prefs.themeFromConfig` is on). Applied to
-    /// this window's surfaces only — see `setWindowTheme` — and
-    /// persisted per window by `SessionStore`.
-    @Published var windowThemeID: String?
-
-    /// When true, this window ignores `windowThemeID` and themes
-    /// itself from the light/dark pair below, switching live with
-    /// macOS appearance. Both slots nil = follow the global theme.
-    @Published var windowThemeFollowsSystem: Bool = false
-    @Published var windowLightThemeID: String?
-    @Published var windowDarkThemeID: String?
-
-    /// The theme this window renders right now (nil = global).
-    var effectiveWindowThemeID: String? {
-        ThemeCatalog.effectiveThemeID(
-            fixed: windowThemeID, light: windowLightThemeID,
-            dark: windowDarkThemeID,
-            followsSystem: windowThemeFollowsSystem,
-            isDark: ThemeCatalog.systemIsDark)
-    }
-
-    /// True when the window carries any theme of its own, fixed or
-    /// following macOS — drives the picker's scope and reset button.
-    var hasWindowTheme: Bool {
-        windowThemeID != nil || windowLightThemeID != nil
-            || windowDarkThemeID != nil
-    }
+    /// Kept with the session by `SessionStore`.
+    @Published private(set) var theme: WindowTheme
 
     /// The `.contermConfigReloaded` observer. A global reload pushes
     /// the global config to EVERY surface, so a window holding an
@@ -192,23 +143,8 @@ final class AppState: ObservableObject {
         self.host = restore?.host
         self.prefs = prefs
         self.ghostty = ghostty
-        // Drop a saved theme whose file is gone (renamed/removed
-        // theme, older build): the window follows the global theme
-        // and the picker shows no dead selection.
-        let restoredThemeID = ThemeCatalog.validatedThemeID(restore?.themeID)
-        self.windowThemeID = restoredThemeID
-        if restore?.themeID != nil, restoredThemeID == nil {
-            clog("conterm: saved window theme '\(restore?.themeID ?? "")' "
-                 + "no longer exists — following the global theme")
-        }
-        // Same validation for the follow-macOS pair; following with
-        // both slots gone is no override at all, so drop that too.
-        let restoredLight = ThemeCatalog.validatedThemeID(restore?.lightThemeID)
-        let restoredDark = ThemeCatalog.validatedThemeID(restore?.darkThemeID)
-        self.windowLightThemeID = restoredLight
-        self.windowDarkThemeID = restoredDark
-        self.windowThemeFollowsSystem = restore?.themeFollowsSystem == true
-            && (restoredLight != nil || restoredDark != nil)
+        self.theme = WindowTheme(fixed: restore?.themeID, light: restore?.lightThemeID, dark: restore?.darkThemeID,
+                                 followsSystem: restore?.themeFollowsSystem == true).withoutMissing(ThemeCatalog.validatedThemeID)
         // On a first run the welcome is the intro: it replaces the launch
         // overlay in the launch window and is up from the first frame, so
         // the terminal never shows beneath it first. SPLASH_SCREEN keeps
@@ -363,83 +299,24 @@ final class AppState: ObservableObject {
         }
     }
 
-    // MARK: - Per-window theme
+    // MARK: - The window's theme
 
-    /// Set this window's fixed terminal theme and push it to every
-    /// live pane in the window; nil drops the whole override (fixed,
-    /// follow-macOS, and both slots) back to the global theme. Other
-    /// windows keep the global theme (`ThemeCatalog.current`).
-    /// Persisted per window by `SessionStore`.
-    func setWindowTheme(_ id: String?) {
-        windowThemeID = id
-        windowThemeFollowsSystem = false
-        if id == nil {
-            windowLightThemeID = nil
-            windowDarkThemeID = nil
-        }
-        pushWindowTheme()
+    func change(theme change: (inout WindowTheme) -> Void) {
+        change(&theme)
+        // None of its own is the shared one, which surfaces are given too.
+        ghostty?.applyTheme(prefs.themeFromConfig ? nil : theme.shown, to: liveControllers)
     }
 
-    /// Switch this window between its fixed theme and following
-    /// macOS Light/Dark. Turning follow on seeds the current
-    /// appearance's slot from the fixed theme when the pair is
-    /// empty; turning it off keeps the theme currently on screen
-    /// as the fixed one, so the window doesn't jump.
-    func setWindowThemeFollowsSystem(_ on: Bool) {
-        if on {
-            if windowLightThemeID == nil, windowDarkThemeID == nil,
-               let fixed = windowThemeID {
-                if ThemeCatalog.systemIsDark {
-                    windowDarkThemeID = fixed
-                } else {
-                    windowLightThemeID = fixed
-                }
-            }
-            windowThemeFollowsSystem = true
-        } else {
-            // Unconditionally: an older fixed theme must not come
-            // back over the pair theme currently on screen.
-            let shown = effectiveWindowThemeID
-            windowThemeFollowsSystem = false
-            windowThemeID = shown
-        }
-        pushWindowTheme()
-    }
-
-    /// Fill one follow-macOS slot (the picker's Light/Dark chips
-    /// choose which) and push the result.
-    func setWindowSlotTheme(_ id: String?, dark: Bool) {
-        if dark { windowDarkThemeID = id } else { windowLightThemeID = id }
-        pushWindowTheme()
-    }
-
-    /// macOS switched Light/Dark: a following window swaps themes.
-    /// (Queued delivery is fine here — the system animates its own
-    /// transition, unlike the reload path's flash constraint.)
+    /// macOS went light or dark.
     func systemAppearanceChanged() {
-        guard windowThemeFollowsSystem else { return }
-        applyWindowTheme()
+        if theme.followsSystem { applyWindowTheme() }
     }
 
-    /// Push the effective theme to this window's surfaces. While
-    /// the user's config owns the colors, push the plain chain
-    /// instead — the config wins, matching the picker's disabled
-    /// state.
-    private func pushWindowTheme() {
-        guard let ghostty else { return }
-        ghostty.applyTheme(
-            prefs.themeFromConfig ? nil : effectiveWindowThemeID,
-            to: liveControllers)
-    }
-
-    /// Re-apply this window's override after a global reload pushed
-    /// the global config to every surface. Windows without an
-    /// override already hold the right config, so they skip the
-    /// rebuild entirely.
+    /// Over the shared theme, which a reload has just given every surface. In a
+    /// window without one there is nothing to do.
     func applyWindowTheme() {
-        guard let id = effectiveWindowThemeID, !prefs.themeFromConfig,
-              let ghostty else { return }
-        ghostty.applyTheme(id, to: liveControllers)
+        guard let id = theme.shown, !prefs.themeFromConfig else { return }
+        ghostty?.applyTheme(id, to: liveControllers)
     }
 
     /// Every live pane surface in this window.
@@ -532,153 +409,19 @@ final class AppState: ObservableObject {
         return true
     }
 
-    // MARK: - Remote file drop (scp)
-
-    /// Best ssh target for a detected host: the user's own most recent `ssh`
-    /// invocation of it (which carries the login, `root@web-01`), else the
-    /// bare host.
-    private static func resolveHostTarget(_ host: String) -> String {
-        SSHHistory.recentTargets(limit: 50)
-            .first { $0 == host || $0.hasSuffix("@\(host)") } ?? host
-    }
-
     weak var notificationStore: NotificationStore?
 
-    /// A file dropped on an SSH pane uploads to the pane's remote
-    /// working directory instead of pasting a meaningless local path;
-    /// on success the remote paths are typed at the prompt — the same
-    /// affordance a local drop gives (and what agents read). Returns
-    /// false when the pane isn't remote, so the caller falls back to
-    /// the local path-paste.
+    /// Files dropped on a pane whose shell is on another machine go there, and
+    /// their paths are typed as a drop here types them. False when it is here.
     func uploadDroppedFiles(_ paths: [String], to pane: Pane) -> Bool {
-        if let host = host(of: pane), pane.remoteHost == nil || pane.remoteHost == CxRemote.display(host), !paths.isEmpty { return copyDropped(paths, to: pane, on: host) }
-        guard let host = pane.remoteHost, !paths.isEmpty else { return false }
-        // The dial is how the shell reached this machine; the host alone is
-        // whatever the far end calls itself, which may resolve nowhere here
-        // or resolve on the wrong port.
-        let dial = pane.remoteDial
-        let target = dial?.target ?? Self.resolveHostTarget(host)
-        // Only the far end can say where the remote shell is. Until it has
-        // reported one, `cwd` holds a local path that means nothing there,
-        // so those uploads land in the remote $HOME instead.
-        let cwd = pane.cwd ?? ""
-        let dir = (pane.cwdIsRemote && cwd.hasPrefix("/")) ? cwd : ""
-        let names = paths.map { ($0 as NSString).lastPathComponent }
-        let label = names.count == 1 ? names[0] : "\(names.count) files"
-        pane.upload = Pane.Upload(label: label, phase: .uploading)
-        Task.detached(priority: .userInitiated) {
-            // A dropped folder is a directory tree; without -r scp refuses it.
-            let recursive = paths.contains { path in
-                var isDir: ObjCBool = false
-                return FileManager.default.fileExists(atPath: path, isDirectory: &isDir)
-                    && isDir.boolValue
-            }
-            let destination = "\(target):\(dir.isEmpty ? "" : dir + "/")"
-            let args = InstanceState.sshArguments
-                + ["-o", "BatchMode=yes", "-o", "ConnectTimeout=10", "-q"]
-                + (recursive ? ["-r"] : [])
-                + (dial?.scpFlags ?? [])
-                + paths + [destination]
-            clog("upload: scp " + args.joined(separator: " "))
-            let p = Process()
-            p.executableURL = URL(fileURLWithPath: "/usr/bin/scp")
-            p.arguments = args
-            let err = Pipe()
-            p.standardOutput = FileHandle.nullDevice
-            p.standardError = err
-            do {
-                try p.run()
-            } catch {
-                await MainActor.run {
-                    Self.settleUpload(pane, label: label, phase: .failed)
-                    self.notificationStore?.post(tool: .generic,
-                                                 title: "Upload failed",
-                                                 message: error.localizedDescription)
-                }
-                return
-            }
-            p.waitUntilExit()
-            let stderr = String(data: err.fileHandleForReading.readDataToEndOfFile(),
-                                encoding: .utf8) ?? ""
-            let status = p.terminationStatus
-            clog("upload: scp exited \(status)"
-                 + (stderr.isEmpty ? "" : " — " + stderr
-                    .trimmingCharacters(in: .whitespacesAndNewlines)))
-            await MainActor.run {
-                if status == 0 {
-                    Self.settleUpload(pane, label: label, phase: .done)
-                    for name in names {
-                        let remote = dir.isEmpty ? name : dir + "/" + name
-                        pane.controller?.sendText(Self.quoteForShell(remote) + " ")
-                    }
-                    self.notificationStore?.post(tool: .generic,
-                        title: "Uploaded to \(target)",
-                        message: "\(names.joined(separator: ", ")) → \(dir.isEmpty ? "~" : dir)")
-                } else {
-                    Self.settleUpload(pane, label: label, phase: .failed)
-                    self.notificationStore?.post(
-                        tool: .generic,
-                        title: "Upload failed",
-                        message: Self.uploadFailure(stderr, status: status, target: target))
-                }
-            }
-        }
+        guard !paths.isEmpty else { return false }
+        let upload = Upload(paths: paths, pane: pane, notifications: notificationStore)
+        // Its own connection does for the machine the pane runs on, but not for
+        // one that someone went on to from there.
+        if let host = host(of: pane), pane.remoteHost == nil || pane.remoteHost == CxRemote.display(host) { upload.overConnection(to: host) }
+        else if let host = pane.remoteHost { upload.overSCP(to: host) }
+        else { return false }
         return true
-    }
-
-    /// scp's own first line, unless it names a cause the user can act on.
-    /// A GUI process has no terminal to ask a passphrase on, so every
-    /// interactive path shows up here as a refusal.
-    private static func uploadFailure(_ stderr: String, status: Int32,
-                                      target: String) -> String {
-        let line = stderr.split(whereSeparator: \.isNewline)
-            .map(String.init)
-            .first(where: { !$0.trimmingCharacters(in: .whitespaces).isEmpty })
-            ?? "scp exited \(status)"
-        let low = line.lowercased()
-        if low.contains("permission denied") || low.contains("publickey") {
-            return "\(target) refused the key. Uploads can't type a password — "
-                + "load the key with ssh-add first."
-        }
-        if low.contains("could not resolve hostname") {
-            return "\(target) isn't a name this Mac can reach. Connect by the "
-                + "name in ~/.ssh/config so the upload can follow."
-        }
-        if low.contains("host key verification failed") {
-            return "\(target)'s host key isn't trusted for this login yet."
-        }
-        return line
-    }
-
-    /// Flip the pane's upload badge to its verdict, then retire it —
-    /// unless a newer drop has already replaced it.
-    /// The same for a window whose shells are all on another machine, over
-    /// the connection it has. The paths are typed as a drop here types them,
-    /// so an agent there sees the files.
-    private func copyDropped(_ paths: [String], to pane: Pane, on host: String) -> Bool {
-        let label = paths.count == 1 ? (paths[0] as NSString).lastPathComponent : "\(paths.count) files"
-        pane.upload = Pane.Upload(label: label, phase: .uploading)
-        FarFiles.upload(paths, to: host) { [weak self] r in
-            switch r {
-            case .success(let there):
-                Self.settleUpload(pane, label: label, phase: .done)
-                for p in there { pane.controller?.sendText(Self.quoteForShell(p) + " ") }
-            case .failure(let e):
-                Self.settleUpload(pane, label: label, phase: .failed)
-                self?.notificationStore?.post(tool: .generic, title: "Upload failed", message: e.description)
-            }
-        }
-        return true
-    }
-
-    private static func settleUpload(_ pane: Pane, label: String,
-                                     phase: Pane.Upload.Phase) {
-        let settled = Pane.Upload(label: label, phase: phase)
-        pane.upload = settled
-        DispatchQueue.main.asyncAfter(deadline: .now()
-                                      + (phase == .failed ? 4.0 : 2.5)) {
-            if pane.upload == settled { pane.upload = nil }
-        }
     }
 
     /// Bring an arbitrary pane forward from anywhere in the app: locate the owning window /
@@ -698,15 +441,6 @@ final class AppState: ObservableObject {
         wc.window.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { st.focusActiveSurface() }
-    }
-
-    /// Single-quote-wrap for POSIX shells; safe for spaces, `$`,
-    /// backticks, glob chars. Embedded `'` becomes `'\''`.
-    nonisolated private static func quoteForShell(_ s: String) -> String {
-        if s.range(of: #"[^A-Za-z0-9_/.\-]"#, options: .regularExpression) == nil {
-            return s
-        }
-        return "'" + s.replacingOccurrences(of: "'", with: #"'\''"#) + "'"
     }
 
     /// Working-tree review overlay, keyed by repository root. Holds the
@@ -1247,12 +981,12 @@ final class AppState: ObservableObject {
     /// that claims the keyboard last can be the one being removed.
     private func presentPalette(in mode: PaletteMode) {
         paletteMode = mode
-        paletteFocusedIndex = 0
+        palette.focused = 0
         // Disarm hover so a stationary cursor over a palette row can't
         // steal focus from keyboard navigation. The hover flag re-arms on
         // the first real mouse movement (see PointerRouter).
         NSCursor.setHiddenUntilMouseMoves(true)
-        paletteHoverArmed = false
+        palette.hoverArmed = false
         NSApp.keyWindow?.acceptsMouseMovedEvents = true
         withAnimation(Theme.Spring.bouncy) { paletteOpen = true }
     }
@@ -1262,7 +996,7 @@ final class AppState: ObservableObject {
     func openPalette(mode: PaletteMode) {
         if paletteOpen {
             withAnimation(Theme.Spring.soft) { paletteMode = mode }
-            paletteFocusedIndex = 0
+            palette.focused = 0
         } else {
             presentPalette(in: mode)
         }

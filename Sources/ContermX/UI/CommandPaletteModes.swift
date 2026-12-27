@@ -128,13 +128,13 @@ extension CommandPalette {
                                     TabGroup.color(forKey: $0.colorKey)
                                 }
                             },
-                            isFocused: index == state.paletteFocusedIndex
+                            isFocused: index == state.palette.focused
                         )
                         .id("ses-\(index)")
                         .onTapGesture { jump(to: row) }
                         .onHover { hovering in
-                            if hovering && state.paletteHoverArmed {
-                                state.paletteFocusedIndex = index
+                            if hovering && state.palette.hoverArmed {
+                                state.palette.focused = index
                             }
                         }
                         .contextMenu { sessionGroupMenu(for: row) }
@@ -147,7 +147,7 @@ extension CommandPalette {
                 .paletteList()
             }
             .frame(maxHeight: listMaxHeight)
-            .onChange(of: state.paletteFocusedIndex) { _, i in
+            .onChange(of: state.palette.focused) { _, i in
                 proxy.scrollTo("ses-\(i)")
             }
             .onAppear { detached.refresh() }
@@ -214,13 +214,13 @@ extension CommandPalette {
                                 PaletteAgentRow(
                                     pane: pane,
                                     row: row,
-                                    isFocused: index == state.paletteFocusedIndex
+                                    isFocused: index == state.palette.focused
                                 )
                                 .id("agent-\(index)")
                                 .onTapGesture { jump(to: row) }
                                 .onHover { hovering in
-                                    if hovering && state.paletteHoverArmed {
-                                        state.paletteFocusedIndex = index
+                                    if hovering && state.palette.hoverArmed {
+                                        state.palette.focused = index
                                     }
                                 }
                             }
@@ -229,7 +229,7 @@ extension CommandPalette {
                     .paletteList()
                 }
                 .frame(maxHeight: listMaxHeight)
-                .onChange(of: state.paletteFocusedIndex) { _, i in
+                .onChange(of: state.palette.focused) { _, i in
                     proxy.scrollTo("agent-\(i)")
                 }
             }
@@ -239,7 +239,7 @@ extension CommandPalette {
     func jumpToFocusedAgent() {
         let rows = filteredAgents
         guard !rows.isEmpty else { return }
-        var i = state.paletteFocusedIndex % rows.count
+        var i = state.palette.focused % rows.count
         if i < 0 { i += rows.count }
         jump(to: rows[i])
     }
@@ -394,7 +394,7 @@ extension CommandPalette {
         let away = filteredDetached
         let count = rows.count + away.count
         guard count > 0 else { return }
-        var i = state.paletteFocusedIndex % count
+        var i = state.palette.focused % count
         if i < 0 { i += count }
         if i < rows.count { jump(to: rows[i]) } else { open(away[i - rows.count]) }
     }
@@ -437,12 +437,12 @@ extension CommandPalette {
                     let rows = filteredShellHistory
                     ForEach(Array(rows.prefix(500).enumerated()), id: \.element.id) { index, entry in
                         historyRow(entry: entry,
-                                    isFocused: index == state.paletteFocusedIndex)
+                                    isFocused: index == state.palette.focused)
                             .id("hist-\(index)")
                             .onTapGesture { runHistory(entry) }
                             .onHover { hovering in
-                                if hovering && state.paletteHoverArmed {
-                                state.paletteFocusedIndex = index
+                                if hovering && state.palette.hoverArmed {
+                                state.palette.focused = index
                             }
                             }
                     }
@@ -453,7 +453,7 @@ extension CommandPalette {
                 .paletteList()
             }
             .frame(maxHeight: listMaxHeight)
-            .onChange(of: state.paletteFocusedIndex) { _, i in
+            .onChange(of: state.palette.focused) { _, i in
                 proxy.scrollTo("hist-\(i)")
             }
         }
@@ -468,7 +468,7 @@ extension CommandPalette {
     func runFocusedHistoryEntry() {
         let rows = filteredShellHistory
         guard !rows.isEmpty else { return }
-        var i = state.paletteFocusedIndex % rows.count
+        var i = state.palette.focused % rows.count
         if i < 0 { i += rows.count }
         runHistory(rows[i])
     }
@@ -494,12 +494,12 @@ extension CommandPalette {
                     let rows = filteredClipboard
                     ForEach(Array(rows.enumerated()), id: \.element.id) { index, entry in
                         clipboardRow(entry: entry,
-                                     isFocused: index == state.paletteFocusedIndex)
+                                     isFocused: index == state.palette.focused)
                             .id("clip-\(index)")
                             .onTapGesture { pasteClipboard(entry) }
                             .onHover { hovering in
-                                if hovering && state.paletteHoverArmed {
-                                    state.paletteFocusedIndex = index
+                                if hovering && state.palette.hoverArmed {
+                                    state.palette.focused = index
                                 }
                             }
                     }
@@ -518,7 +518,7 @@ extension CommandPalette {
                 .paletteList()
             }
             .frame(maxHeight: listMaxHeight)
-            .onChange(of: state.paletteFocusedIndex) { _, i in
+            .onChange(of: state.palette.focused) { _, i in
                 proxy.scrollTo("clip-\(i)")
             }
         }
@@ -545,7 +545,7 @@ extension CommandPalette {
     func pasteFocusedClipboardEntry() {
         let rows = filteredClipboard
         guard !rows.isEmpty else { return }
-        var i = state.paletteFocusedIndex % rows.count
+        var i = state.palette.focused % rows.count
         if i < 0 { i += rows.count }
         pasteClipboard(rows[i])
     }
@@ -661,7 +661,7 @@ extension CommandPalette {
                                 sshSectionHeader(row.section)
                             }
                             sshHostRow(row: row,
-                                       isFocused: index == state.paletteFocusedIndex)
+                                       isFocused: index == state.palette.focused)
                                 .id("ssh-\(index)")
                                 .onTapGesture { choose(row) }
                                 .contextMenu {
@@ -670,8 +670,8 @@ extension CommandPalette {
                                     }
                                 }
                                 .onHover { hovering in
-                                    if hovering && state.paletteHoverArmed {
-                                state.paletteFocusedIndex = index
+                                    if hovering && state.palette.hoverArmed {
+                                state.palette.focused = index
                             }
                                 }
                         }
@@ -680,7 +680,7 @@ extension CommandPalette {
                 .paletteList()
             }
             .frame(maxHeight: listMaxHeight)
-            .onChange(of: state.paletteFocusedIndex) { _, i in
+            .onChange(of: state.palette.focused) { _, i in
                 proxy.scrollTo("ssh-\(i)")
             }
         }
@@ -707,7 +707,7 @@ extension CommandPalette {
         let rows = filteredSSHRows
         if let host = typedSessionHost { return startSession(on: host) }
         guard !rows.isEmpty else { return }
-        var i = state.paletteFocusedIndex % rows.count
+        var i = state.palette.focused % rows.count
         if i < 0 { i += rows.count }
         choose(rows[i])
     }

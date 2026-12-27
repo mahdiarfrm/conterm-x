@@ -58,7 +58,7 @@ private struct ThemeForm: View {
             // Not at launch: reading every theme is slow.
             themes.ensureLoaded()
             // A window with its own theme shouldn't offer a pick for all.
-            frontOnly = front.hasWindowTheme
+            frontOnly = front.theme.isOwn
         }
     }
 
@@ -72,37 +72,37 @@ private struct ThemeForm: View {
 
     @ViewBuilder
     private var frontRows: some View {
-        Toggle(isOn: Binding(get: { front.windowThemeFollowsSystem }, set: { on in
+        Toggle(isOn: Binding(get: { front.theme.followsSystem }, set: { on in
             if on { editingLight = !ThemeCatalog.systemIsDark }
-            front.setWindowThemeFollowsSystem(on)
+            front.change { $0.follow(system: on) }
         })) {
             Text("Match macOS light and dark")
             Text("In this window only.")
         }
-        if front.windowThemeFollowsSystem {
+        if front.theme.followsSystem {
             SlotPicker(editingLight: $editingLight,
-                       light: front.windowLightThemeID, dark: front.windowDarkThemeID)
+                       light: front.theme.light, dark: front.theme.dark)
         }
-        if front.hasWindowTheme {
+        if front.theme.isOwn {
             LabeledContent("This window has its own theme") {
-                Button("Use the shared theme") { front.setWindowTheme(nil) }
+                Button("Use the shared theme") { front.change { $0.pick(nil) } }
             }
         }
     }
 
     private var selected: String? {
         guard frontOnly else { return themes.selectedID(editingLight: editingLight, prefs: prefs) }
-        guard front.windowThemeFollowsSystem else { return front.windowThemeID ?? themes.current }
-        return editingLight ? front.windowLightThemeID : front.windowDarkThemeID
+        guard front.theme.followsSystem else { return front.theme.fixed ?? themes.current }
+        return editingLight ? front.theme.light : front.theme.dark
     }
 
     private func pick(_ theme: ThemeCatalog.Theme) {
         if !frontOnly {
             themes.pick(theme, editingLight: editingLight, prefs: prefs)
-        } else if front.windowThemeFollowsSystem {
-            front.setWindowSlotTheme(theme.id, dark: !editingLight)
+        } else if front.theme.followsSystem {
+            front.change { $0.pick(theme.id, dark: !editingLight) }
         } else {
-            front.setWindowTheme(theme.id)
+            front.change { $0.pick(theme.id) }
         }
     }
 

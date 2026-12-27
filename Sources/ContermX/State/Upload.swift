@@ -1,0 +1,115 @@
+import AppKit
+import CxCore
+
+/// Files on their way from a drop to the machine a pane's shell is on. The pane
+/// shows how it goes, and gets their paths there typed once they arrive.
+@MainActor
+struct Upload {
+    let paths: [String]
+    let pane: Pane
+    let notifications: NotificationStore?
+
+    private var names: [String] { paths.map { ($0 as NSString).lastPathComponent } }
+    private var label: String { names.count == 1 ? names[0] : "\(names.count) files" }
+
+    /// To a machine the app has a connection with.
+    func overConnection(to host: String) {
+        show(.uploading)
+        FarFiles.upload(paths, to: host) { r in
+            switch r {
+            case .success(let there): arrived(there)
+            case .failure(let e): failed(e.description)
+            }
+        }
+    }
+
+    /// To one that the shell itself went to with `ssh`.
+    func overSCP(to host: String) {
+        // How the shell got there. The host alone is what the far end calls
+        // itself, which may lead nowhere from here, or to another port.
+        let dial = pane.remoteDial
+        let target = dial?.target ?? Self.recentTarget(host)
+        // Until the far end has said where its shell is, the folder is one of
+        // this Mac, and the files go to the home folder there.
+        let folder = pane.cwd.flatMap { pane.cwdIsRemote && $0.hasPrefix("/") ? $0 : nil }
+        let arguments = InstanceState.sshArguments + ["-o", "BatchMode=yes", "-o", "ConnectTimeout=10", "-q"]
+            + (paths.contains(where: Self.isFolder) ? ["-r"] : []) + (dial?.scpFlags ?? []) + paths + ["\(target):\(folder.map { $0 + "/" } ?? "")"]
+        show(.uploading)
+        Task {
+            let (status, said) = await Self.scp(arguments)
+            guard status == 0 else { return failed(Self.reason(said, status: status, target: target)) }
+            arrived(names.map { name in folder.map { $0 + "/" + name } ?? name })
+            notifications?.post(tool: .generic, title: "Uploaded to \(target)", message: "\(names.joined(separator: ", ")) → \(folder ?? "~")")
+        }
+    }
+
+    /// Or a link to one: `scp` follows those, and refuses folders without `-r`.
+    private static func isFolder(_ path: String) -> Bool {
+        var yes: ObjCBool = false
+        return FileManager.default.fileExists(atPath: path, isDirectory: &yes) && yes.boolValue
+    }
+
+    private nonisolated static func scp(_ arguments: [String]) async -> (Int32, String) {
+        clog("upload: scp " + arguments.joined(separator: " "))
+        let p = Process(), errors = Pipe()
+        p.executableURL = URL(fileURLWithPath: "/usr/bin/scp")
+        p.arguments = arguments
+        p.standardOutput = FileHandle.nullDevice
+        p.standardError = errors
+        do { try p.run() } catch { return (-1, error.localizedDescription) }
+        // Before waiting for its end, which wouldn't come with the pipe full.
+        let said = String(decoding: errors.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+        p.waitUntilExit()
+        clog("upload: scp exited \(p.terminationStatus) \(said.trimmingCharacters(in: .whitespacesAndNewlines))")
+        return (p.terminationStatus, said)
+    }
+
+    // MARK: How it went
+
+    private func arrived(_ there: [String]) {
+        show(.done)
+        for path in there { pane.controller?.sendText(Self.quoted(path) + " ") }
+    }
+
+    private func failed(_ why: String) {
+        show(.failed)
+        notifications?.post(tool: .generic, title: "Upload failed", message: why)
+    }
+
+    private func show(_ phase: Pane.Upload.Phase) {
+        let shown = Pane.Upload(label: label, phase: phase)
+        pane.upload = shown
+        guard phase != .uploading else { return }
+        // Unless something else was dropped since.
+        DispatchQueue.main.asyncAfter(deadline: .now() + (phase == .failed ? 4 : 2.5)) { [pane] in
+            if pane.upload == shown { pane.upload = nil }
+        }
+    }
+
+    /// How the user last connected to a host, which has the login too.
+    private static func recentTarget(_ host: String) -> String {
+        SSHHistory.recentTargets(limit: 50).first { $0 == host || $0.hasSuffix("@\(host)") } ?? host
+    }
+
+    /// What `scp` said first, or what to do about it where that is known. It has
+    /// no terminal to ask for a password in, so all it would ask is a refusal.
+    nonisolated static func reason(_ said: String, status: Int32, target: String) -> String {
+        let line = said.split(whereSeparator: \.isNewline).map(String.init)
+            .first { !$0.trimmingCharacters(in: .whitespaces).isEmpty } ?? "scp exited \(status)"
+        let low = line.lowercased()
+        if low.contains("permission denied") || low.contains("publickey") {
+            return "\(target) refused the key. Uploads can't type a password — load the key with ssh-add first."
+        }
+        if low.contains("could not resolve hostname") {
+            return "\(target) isn't a name this Mac can reach. Connect by the name in ~/.ssh/config so the upload can follow."
+        }
+        if low.contains("host key verification failed") { return "\(target)'s host key isn't trusted for this login yet." }
+        return line
+    }
+
+    /// Safe for any POSIX shell.
+    nonisolated static func quoted(_ s: String) -> String {
+        if s.range(of: #"[^A-Za-z0-9_/.\-]"#, options: .regularExpression) == nil { return s }
+        return "'" + s.replacingOccurrences(of: "'", with: #"'\''"#) + "'"
+    }
+}
