@@ -28,6 +28,7 @@ struct NotificationsOverlay: View {
                 Button("Clear") { notifications.clearAll() }
                     .buttonStyle(.drop)
             }
+            DropIconButton(symbol: "xmark", help: "Close (esc)") { state.notificationsOpen = false }
         }
         .frame(height: 28)
         .padding(.leading, Drop.inset)
