@@ -168,7 +168,9 @@ extension Client {
             guard r.id != nil else { throw BlockFailure("end needs a session id") }
             let s = server.sessions.get(id, live: server.blocks)
             if r.onlyIfDead == true, (s?.live ?? 0) > 0 { return Cx.Reply(ok: true) }
-            for p in Set((s?.panes ?? []) + (r.panes ?? [])) {
+            // One on another machine isn't this session's to end, also when that
+            // machine is this one.
+            for p in Set((s?.panes ?? []).filter { s?.hosts?[$0] == nil } + (r.panes ?? [])) {
                 if let live = server.blocks[p] { live.close() } else { server.store.remove(p) }
             }
             server.sessions.remove(id)

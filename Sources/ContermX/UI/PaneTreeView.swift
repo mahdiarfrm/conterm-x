@@ -321,7 +321,9 @@ struct RestoreHandoff {
     /// file can't be written.
     static func make(resumeSession: String?, scrollback: String?,
                      cwd: String?) -> RestoreHandoff? {
-        if let id = resumeSession, !id.isEmpty {
+        // The layout may be another machine's, and one that starts with a dash
+        // would be an option.
+        if let id = resumeSession, UUID(uuidString: id)?.uuidString == id.uppercased() {
             // The session's own directory, from its transcript — not the
             // pane's. Claude runs full-screen and the shell emits no OSC 7
             // while it does, so `cwd` here is wherever you were before it

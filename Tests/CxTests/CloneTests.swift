@@ -83,11 +83,66 @@ import Testing
         func kept() throws -> Bool {
             let id = try #require(try h.call(r).session)
             let pane = try #require(try h.call(.init(op: .session, id: id)).sessions?.first?.panes.first)
-            return try String(contentsOfFile: h.socket + "-panes/" + pane + ".json", encoding: .utf8).contains("\"resume\"")
+            let file = h.socket + "-panes/" + pane + ".json"
+            try h.wait("its record") { FileManager.default.fileExists(atPath: file) }
+            return try String(contentsOfFile: file, encoding: .utf8).contains("\"resume\"")
         }
         #expect(try kept())
         r.elsewhere = true
         #expect(try !kept())
+    }
+
+    private func parcel(_ h: ServerTests.Harness, _ id: String, _ edit: (inout [String: Any]) throws -> Void) throws -> Data {
+        let d = try #require(try h.call(.init(op: .pack, id: id)).parcel)
+        var o = try #require(try JSONSerialization.jsonObject(with: d) as? [String: Any])
+        var s = try #require(o["session"] as? [String: Any])
+        try edit(&s)
+        o["session"] = s
+        return try JSONSerialization.data(withJSONObject: o)
+    }
+    private func layout(_ leaf: [String: Any]) throws -> String {
+        try JSONSerialization.data(withJSONObject: ["selectedTabIndex": 0, "tabs": [["title": "a", "tree": ["kind": "leaf"].merging(leaf) { $1 }]]])
+            .base64EncodedString()
+    }
+
+    /// The app brings an agent back from the layout, too.
+    @Test func anAgentInAFetchedLayoutIsLeftOut() throws {
+        let h = try ServerTests.Harness(), s = try h.start()
+        var r = Cx.Request(op: .unpack)
+        r.parcel = try parcel(h, s.session) {
+            $0["layout"] = try layout(["paneID": s.pane, "agentSession": "--settings=x", "scrollback": "SHOWN"])
+        }
+        func has() throws -> String {
+            let id = try #require(try h.call(r).session)
+            let data = try #require(try h.call(.init(op: .session, id: id)).sessions?.first?.layout)
+            return String(decoding: data, as: UTF8.self)
+        }
+        #expect(try has().contains("--settings=x"))
+        r.elsewhere = true
+        let taken = try has()
+        #expect(!taken.contains("settings") && !taken.contains("SHOWN") && taken.contains("paneID"), "\(taken)")
+    }
+
+    /// Ending such a session would end a pane of another one.
+    @Test func aLayoutNamesOnlyItsOwnPanes() throws {
+        let h = try ServerTests.Harness(), s = try h.start(), other = try h.start()
+        var r = Cx.Request(op: .unpack)
+        r.parcel = try parcel(h, s.session) { $0["layout"] = try layout(["paneID": other.pane]) }
+        #expect(try h.call(r).error?.contains("doesn't fit") == true)
+        r.parcel = try parcel(h, s.session) {
+            $0["layout"] = try layout(["paneID": s.pane, "host": "-oProxyCommand=x"])
+            $0["hosts"] = [s.pane: "-oProxyCommand=x"]
+        }
+        #expect(try !h.call(r).ok)
+        // One that is said to be on a third machine, and is here.
+        r.parcel = try parcel(h, s.session) {
+            $0["panes"] = [other.pane]
+            $0["layout"] = try layout(["paneID": other.pane, "host": "box"])
+            $0["hosts"] = [other.pane: "box"]
+        }.replacingPanes()
+        let id = try #require(try h.call(r).session)
+        #expect(try h.call(.init(op: .end, id: id)).ok)
+        #expect(try h.call(.init(op: .list)).panes?.contains { $0.id == other.pane } == true)
     }
 
     @Test func whatIsNoParcelIsRefused() throws {
@@ -101,5 +156,14 @@ import Testing
         r.parcel = good
         #expect(try h.call(r).ok)
         #expect(try h.call(.init(op: .sessions)).sessions?.count == 2)
+    }
+}
+
+private extension Data {
+    /// Without what its panes had, which are no longer in its session.
+    func replacingPanes() throws -> Data {
+        var o = try #require(try JSONSerialization.jsonObject(with: self) as? [String: Any])
+        o["panes"] = [Any]()
+        return try JSONSerialization.data(withJSONObject: o)
     }
 }

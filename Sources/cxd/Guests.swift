@@ -39,7 +39,10 @@ final class Shares {
 extension Server {
     /// The share that lets a guest at a pane or other block.
     func share(_ guest: String, of block: String) -> Cx.Share? {
-        shares.current(guest).filter { sessions.get($0.session, live: [:])?.panes.contains(block) == true }.max { !$0.typing && $1.typing }
+        shares.current(guest).filter {
+            // What it only shows of another machine isn't shared with it.
+            sessions.get($0.session, live: [:]).map { $0.panes.contains(block) && $0.hosts?[block] == nil } == true
+        }.max { !$0.typing && $1.typing }
     }
 
     /// Whether a guest is told of an event. Only what says what happened to a

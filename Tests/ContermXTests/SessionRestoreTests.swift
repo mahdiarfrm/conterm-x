@@ -123,13 +123,20 @@ struct SessionRestoreTests {
     }
 
     @Test func resumeHandoffCarriesTheCommand() throws {
-        let id = "no-such-session-\(UUID().uuidString)"
+        let id = UUID().uuidString.lowercased()
         let h = try #require(RestoreHandoff.make(resumeSession: id, scrollback: "ignored",
                                                   cwd: "/tmp/w"))
         #expect(h.environment.0 == "CONTERM_RESTORE_COMMAND")
         let line = try #require(h.claimLine())
         #expect(line == "cd '/tmp/w' && claude --resume '\(id)'")
         #expect(!FileManager.default.fileExists(atPath: h.path + ".typed"))
+    }
+
+    /// A fetched session's layout says what another machine wrote.
+    @Test func whatIsNoIDIsNotResumed() {
+        for id in ["--settings=x", "\(UUID().uuidString)\0;x", "x"] {
+            #expect(RestoreHandoff.make(resumeSession: id, scrollback: nil, cwd: "/tmp") == nil)
+        }
     }
 
     @Test func plainPaneHasNoHandoff() {

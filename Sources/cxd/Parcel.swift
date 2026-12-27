@@ -54,6 +54,15 @@ struct Parcel: Codable {
         // Each becomes a file name and is looked for in the rest.
         guard own.allSatisfy({ UUID(uuidString: $0)?.uuidString == $0 }), Set(own).count == own.count,
               Set(panes.map(\.id)).isSubset(of: own), Set(blocks.map(\.id)).isSubset(of: own) else { throw BlockFailure("its panes have no proper IDs") }
+        // What the layout names is what the session has from then on, so a pane
+        // named only there could be one of this machine's own.
+        if let data = session.layout {
+            guard let all = Arrangement(data), all.panes.count == session.panes.count, Set(all.panes) == Set(session.panes),
+                  all.hosts == session.hosts ?? [:] else { throw BlockFailure("its layout doesn't fit its panes") }
+        }
+        guard (session.hosts ?? [:]).allSatisfy({ UUID(uuidString: $0)?.uuidString == $0 && CxRemote.isValid($1) }) else {
+            throw BlockFailure("it names a machine that can't be one")
+        }
         var swaps = own.map { ($0, UUID().uuidString) }
         // Not a folder that only begins the same.
         if home.hasPrefix("/"), home.count > 1, home != here {
@@ -147,7 +156,13 @@ extension Server {
         return try take(sent, foreign: foreign, forks: forks)
     }
     func take(_ sent: Parcel, foreign: Bool, forks: Bool = false) throws -> String {
-        let p = try sent.unpacked(home: Self.home)
+        var p = try sent.unpacked(home: Self.home)
+        // The app brings back an agent or what was on screen from the layout, for
+        // a pane that has no history.
+        if foreign, let data = p.session.layout {
+            let all = try JSONDecoder().decode(JSON.self, from: data)
+            p.session.layout = try JSONEncoder().encode(all.without(["agentSession", "scrollback"]))
+        }
         guard blocks.count + p.blocks.count <= maxBlocks else { throw BlockFailure("\(blocks.count) panes are open here, which is too many to add to") }
         for s in p.panes {
             var s = s
@@ -162,5 +177,15 @@ extension Server {
         }
         log("took in session \(p.session.id) with \(p.session.panes.count) panes")
         return p.session.id
+    }
+}
+
+private extension JSON {
+    func without(_ keys: Set<String>) -> JSON {
+        switch self {
+        case .object(let o): .object(o.filter { !keys.contains($0.key) }.mapValues { $0.without(keys) })
+        case .list(let l): .list(l.map { $0.without(keys) })
+        default: self
+        }
     }
 }
