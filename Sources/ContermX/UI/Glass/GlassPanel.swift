@@ -53,6 +53,7 @@ struct GlassPanel: ViewModifier {
             let shown = drop.open && formed
             content
                 .clipShape(shape)
+                .contrasting(in: shape)
                 .opacity(shown ? 1 : 0)
                 .animation(shown ? .easeOut(duration: 0.2) : .easeIn(duration: 0.08), value: shown)
                 .background {

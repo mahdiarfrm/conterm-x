@@ -51,9 +51,9 @@ struct DropLens<S: InsettableShape>: View {
     var body: some View {
         ZStack {
             if bed > 0 { shape.fill(light ? Color.white.opacity(bed) : Color.black.opacity(bed)) }
-            shape.fill(Color.primary.opacity(lit ? 0.12 : 0.06))
+            shape.fill(lit ? Theme.ink(0.12, strong: 0.24) : Theme.ink(0.06, strong: 0.1))
             if let tint { shape.fill(tint.opacity(0.08)) }
-            shape.strokeBorder(Color.primary.opacity(lit ? 0.18 : 0.08))
+            shape.strokeBorder(lit ? Theme.ink(0.18, strong: 0.9) : Theme.ink(0.08, strong: 0.5))
         }
     }
 }
@@ -232,7 +232,8 @@ extension View {
     /// The bed of a `DropWell`, for content that lays itself out.
     func dropWell(_ radius: CGFloat = Drop.wellRadius) -> some View {
         background(RoundedRectangle(cornerRadius: radius, style: .continuous)
-            .fill(Color.primary.opacity(0.05)))
+            .fill(Theme.ink(0.05, strong: 0.08))
+            .strokeBorder(Theme.ink(0, strong: 0.4)))
     }
 }
 
@@ -325,8 +326,8 @@ struct DropIconButton: View {
                         .foregroundStyle(hovering ? .primary : .secondary)
                 }
             }
-            .frame(width: 24, height: 24)
-            .background(Circle().fill(Color.primary.opacity(hovering ? 0.14 : 0.07)))
+            .frame(width: Theme.ui(24), height: Theme.ui(24))
+            .background(Circle().fill(Color.primary.opacity(hovering ? 0.14 : 0.07)).strokeBorder(Theme.ink(0, strong: 0.6)))
             .opacity(enabled ? 1 : 0.4)
             .contentShape(Circle())
         }
@@ -495,6 +496,7 @@ struct DropButtonStyle: ButtonStyle {
                 .onHover { hovering = $0 }
         }
     }
+                            .strokeBorder(Theme.ink(0, strong: 0.6))
 }
 
 extension ButtonStyle where Self == DropButtonStyle {

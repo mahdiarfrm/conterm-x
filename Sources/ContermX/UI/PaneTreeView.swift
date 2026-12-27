@@ -1232,7 +1232,7 @@ struct PaneChrome: View {
                 // A pane that needs you is never dimmed.
                 if !isActive, !attention { card.fill(Color.black.opacity(prefs.lightGlass ? 0.05 : 0.12)) }
                 let marked = isActive && !isAlone && !isZoomed
-                edge(.white.opacity(marked ? 0.32 : 0.08), width: marked ? 1 : 0.5)
+                edge(Theme.ink(marked ? 0.32 : 0.08, strong: marked ? 0.9 : 0.4), width: marked ? 1 : 0.5)
                 if dropTargeted {
                     card.fill(Color.white.opacity(0.10))
                     edge(.white.opacity(0.7), width: 2)

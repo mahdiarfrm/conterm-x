@@ -45,19 +45,21 @@ enum Theme {
 
     static let warning       = Color(red: 1.00, green: 0.80, blue: 0.55)
 
-    static let textPrimary   = dynamic(
-        light: NSColor(white: 0.0, alpha: 0.88),
-        dark:  NSColor(white: 1.0, alpha: 0.96))
-    static let textSecondary = dynamic(
-        light: NSColor(white: 0.0, alpha: 0.55),
-        dark:  NSColor(white: 1.0, alpha: 0.55))
+    /// Black on light and white on dark, so strong; `more` with Increase Contrast.
+    private static func ink(light: Double, dark: Double, more: Double) -> (Color, Color) {
+        func at(_ l: Double, _ d: Double) -> Color { dynamic(light: NSColor(white: 0, alpha: l), dark: NSColor(white: 1, alpha: d)) }
+        return (at(light, dark), at(more, more))
+    }
+    private static func pick(_ of: (Color, Color)) -> Color { Contrast.shared.isIncreased ? of.1 : of.0 }
 
-    static let stroke        = dynamic(
-        light: NSColor(white: 0.0, alpha: 0.10),
-        dark:  NSColor(white: 1.0, alpha: 0.08))
-    static let strokeStrong  = dynamic(
-        light: NSColor(white: 0.0, alpha: 0.16),
-        dark:  NSColor(white: 1.0, alpha: 0.18))
+    static var textPrimary: Color   { pick(primaryInk) }
+    static var textSecondary: Color { pick(secondaryInk) }
+    static var stroke: Color        { pick(strokeInk) }
+    static var strokeStrong: Color  { pick(strongStrokeInk) }
+    private static let primaryInk      = ink(light: 0.88, dark: 0.96, more: 1)
+    private static let secondaryInk    = ink(light: 0.55, dark: 0.55, more: 0.85)
+    private static let strokeInk       = ink(light: 0.10, dark: 0.08, more: 0.5)
+    private static let strongStrokeInk = ink(light: 0.16, dark: 0.18, more: 0.7)
 
     /// Opaque bed for floating chrome (command palette, overlays) when
     /// Liquid Glass is off — a clean near-white on light (kept bright so a
@@ -73,9 +75,8 @@ enum Theme {
         dark:  NSColor(calibratedRed: 0.12, green: 0.13, blue: 0.16, alpha: 1.0))
     /// Focused/hover row wash. Preserves the dark-mode value (white 0.08)
     /// and gives a matching dark wash in light mode.
-    static let selectionFill = dynamic(
-        light: NSColor(white: 0.0, alpha: 0.06),
-        dark:  NSColor(white: 1.0, alpha: 0.08))
+    static var selectionFill: Color { pick(selectionInk) }
+    private static let selectionInk = ink(light: 0.06, dark: 0.08, more: 0.14)
     /// Translucent recessed wash for a heavier chrome bar (the system-stats
     /// widget, the layout switcher) — a dark veil that sinks the bar a step
     /// below the glass around it. Lighter in light mode so it reads as a

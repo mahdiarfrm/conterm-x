@@ -198,6 +198,8 @@ struct InspectionScript {
         case "undo-close": state.reopenClosed()
         case "elements":  logElements(with: arg, in: wc.window)
         case "keyboard-navigation":
+        case "contrast":  Contrast.shared.force(arg != "off")
+        case "scale":     arg.flatMap(Double.init).map { app.prefs.uiScale = $0 }
             // The setting is the whole Mac's, so only this process is told that it is on.
             if let m = class_getInstanceMethod(NSApplication.self, #selector(getter: NSApplication.isFullKeyboardAccessEnabled)) {
                 let on: @convention(block) (AnyObject) -> Bool = { _ in true }
