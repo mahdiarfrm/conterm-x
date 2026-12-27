@@ -116,6 +116,9 @@ final class KeyRouter {
         else if state.sessionPanel != nil { state.closeSessionPanel() }
         else if state.agentTools != nil { state.closeAgentTools() }
         else if state.agentCenterOpen { state.toggleAgentCenter() }
+        else if state.worktreeReview != nil { state.closeWorktreeReview() }
+        else if state.briefingOpen { state.closeBriefing() }
+        else if state.notificationsOpen { state.notificationsOpen = false }
         else { return .passed }
         return .taken
     }

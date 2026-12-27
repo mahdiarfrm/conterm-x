@@ -90,6 +90,7 @@ struct AppView: View {
         // Re-focus the active surface whenever something that could have
         // stolen the responder closes or rearranges the view tree.
         .onChange(of: prefs.tabOrientation) { _, _ in state.focusActiveSurface() }
+        .onChange(of: state.isCovered) { _, covered in covered ? state.releaseTerminal() : state.focusActiveSurface() }
         .onChange(of: state.paletteOpen)    { _, open in if !open { state.focusActiveSurface() } }
         .onChange(of: state.searchOpen)     { _, open in if !open { state.focusActiveSurface() } }
         .onChange(of: state.notificationsOpen) { _, open in if !open { state.focusActiveSurface() } }

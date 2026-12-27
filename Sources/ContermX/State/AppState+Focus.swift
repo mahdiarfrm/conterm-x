@@ -109,19 +109,23 @@ extension AppState {
         }
     }
 
+    /// Something lies over the terminals and has the keyboard. Whatever is new
+    /// belongs here, or what is typed goes on into the shell under it.
+    var isCovered: Bool {
+        paletteOpen || searchOpen || setupWizardVisible || settingsOpen || notificationsOpen || briefingOpen
+            || agentCenterOpen || switcher.isOpen || tabOverview.isOpen
+            || sessionPanel != nil || worktreeReview != nil || agentTools != nil || dropAlert != nil
+            || renameTarget != nil || renameGroupID != nil || renameSession != nil
+    }
+
+    /// The terminal gives the keyboard up; a field that has it already keeps it.
+    func releaseTerminal() {
+        if ownWindow?.firstResponder is Ghostty.SurfaceView { ownWindow?.makeFirstResponder(nil) }
+    }
+
     func tryClaimFocus(targetPaneID: UUID) {
-        // Bail if any modal-ish overlay is currently open. Without this
-        // check, a focus retry scheduled by the *previous* close (e.g.
-        // closing search) can fire after the user has *re-opened* the
-        // overlay, pulling focus back to the surface and making typing
-        // land in the terminal instead of the overlay's TextField.
-        // Bail while any focused overlay owns the keyboard, otherwise a
-        // stray focus retry yanks first responder back to the terminal
-        // and typing lands there instead of the overlay's TextField.
-        if paletteOpen || searchOpen || setupWizardVisible || sessionPanel != nil
-           || renameTarget != nil || renameGroupID != nil || renameSession != nil {
-            return
-        }
+        // A retry of the last close can come after something else has opened.
+        if isCovered { return }
         guard let tab = selectedTab,
               // Bail if the active pane changed mid-retry — don't
               // fight against legitimate focus changes.
