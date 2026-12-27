@@ -11,20 +11,20 @@ enum AgentResume {
         let file = ((named as NSString).lastPathComponent as NSString).deletingPathExtension
         switch a.tool {
         case "claude":
-            guard UUID(uuidString: file) != nil, let lines = head(of: named) else { return nil }
+            guard isID(file), let lines = head(of: named), let cd = go(to: lines.lazy.compactMap(\.cwd).first) else { return nil }
             // Claude finds a conversation only from the folder it was held
             // in, which the transcript records near its start.
-            return go(to: lines.lazy.compactMap(\.cwd).first) + "claude --resume " + file + (forks ? " --fork-session" : "")
+            return cd + "claude --resume " + file + (forks ? " --fork-session" : "")
         case "codex":
             // rollout-<time>-<ID>.jsonl
             let id = String(file.suffix(36))
-            guard UUID(uuidString: id) != nil, let lines = head(of: named) else { return nil }
-            return go(to: lines.first?.payload?.cwd) + "codex resume " + id
+            guard isID(id), let lines = head(of: named), let cd = go(to: lines.first?.payload?.cwd) else { return nil }
+            return cd + "codex resume " + id
         case "gemini":
             // The name has only the start of the ID. The folder isn't
             // recorded; the pane comes back in the one it was in. The first
             // message is Gemini's own, and it won't resume with only that.
-            guard let lines = head(of: named), let id = lines.first?.sessionId, UUID(uuidString: id) != nil,
+            guard let lines = head(of: named), let id = lines.first?.sessionId, isID(id),
                   lines.count(where: { $0.type != nil }) > 1 else { return nil }
             return "gemini --resume " + id
         case "opencode":
@@ -44,7 +44,13 @@ enum AgentResume {
         defer { try? f.close() }
         return ((try? f.read(upToCount: 256 << 10)) ?? Data()).split(separator: 0x0A).compactMap { try? JSONDecoder().decode(Line.self, from: $0) }
     }
-    private static func go(to cwd: String?) -> String {
-        cwd.map { "cd '" + $0.replacingOccurrences(of: "'", with: "'\\''") + "' && " } ?? ""
+    /// Foundation takes one with anything after a null byte, too.
+    private static func isID(_ s: String) -> Bool { UUID(uuidString: s)?.uuidString == s.uppercased() }
+    /// Nil if it can't be typed. Quotes hold for the shell, but a control
+    /// character is for its line editor, which knows no quotes.
+    private static func go(to cwd: String?) -> String? {
+        guard let cwd else { return "" }
+        guard !cwd.unicodeScalars.contains(where: { $0.properties.generalCategory == .control }) else { return nil }
+        return "cd '" + cwd.replacingOccurrences(of: "'", with: "'\\''") + "' && "
     }
 }

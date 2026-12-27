@@ -93,6 +93,24 @@ import Testing
         _ = a
     }
 
+    /// Quotes don't hold for the line editor, which takes a Ctrl-U for one.
+    @Test(arguments: ["folder", "id"]) func aTranscriptCannotTypeKeys(_ what: String) throws {
+        let h = try Harness(), p = try h.start().pane, id = UUID().uuidString.lowercased(), at = h.dir.path
+        let named = at + "/rollout-2026-12-23T10-00-00-\(id).jsonl", key = "\\u0015touch \(at)/typed\\r"
+        let tool = what == "id" ? "gemini" : "codex"
+        try (what == "id" ? "{\"sessionId\":\"\(id)\\u0000\(key)\"}\n{\"type\":\"user\"}\n{\"type\":\"user\"}\n"
+            : "{\"payload\":{\"cwd\":\"\(at)\(key)\"}}\n").write(toFile: named, atomically: true, encoding: .utf8)
+        try "\(tool)() { echo RESUMED; }\n".write(toFile: at + "/.zshrc", atomically: true, encoding: .utf8)
+        try h.send(p, "printf '\\e]9;conterm-agent:\(tool):prompt:\(named)\\a\\e]7501;state=done:app=\(tool)\\a'; sleep 30\r")
+        try h.wait("agent") { try h.call(.init(op: .list)).panes?.first?.agent?.transcript == named }
+        try h.restart()
+        let a = try reattach(h, p)
+        try h.send(p, "echo READY\r")
+        try h.wait("shell") { try h.text(p).contains("\nREADY") }
+        #expect(try !h.text(p).contains("RESUMED") && !FileManager.default.fileExists(atPath: at + "/typed"))
+        _ = a
+    }
+
     /// A disk that is full for a while.
     @Test func whatCouldNotBeSavedIsTriedAgain() throws {
         let h = try Harness(), s = try h.start(), dir = h.socket + "-sessions", file = dir + "/" + s.session + ".json"
