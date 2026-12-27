@@ -147,6 +147,15 @@ struct DropGem: View {
     }
 }
 
+extension View {
+    /// Marks what the keyboard is on, a gap out from its edge.
+    func keyboardRing<S: InsettableShape>(_ on: Bool, in shape: S) -> some View {
+        overlay {
+            if on { shape.inset(by: -4).strokeBorder(Color.primary.opacity(0.85), lineWidth: 2).allowsHitTesting(false) }
+        }
+    }
+}
+
 // MARK: - Sections
 
 /// A titled group.

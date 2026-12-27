@@ -96,7 +96,10 @@ it and Esc goes back.
 In a [files block](files.md#the-files-block), ↑ and ↓ choose, ↩ opens, ⌫ goes to
 the folder above and ⌘F narrows the list.
 
-In a question about closing, ↩ confirms and Esc cancels.
+In a session's timeline, ↑ and ↓ choose a moment and ↩ branches from it.
+
+In a question about closing, ↩ confirms and Esc cancels. Tab goes through its
+buttons, and Space presses the marked one.
 
 ## Who gets a key first
 

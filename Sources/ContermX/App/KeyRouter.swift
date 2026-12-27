@@ -47,13 +47,22 @@ final class KeyRouter {
     // MARK: What is in front
 
     /// An alert in a window owns the keyboard while it is up: Esc cancels, Return
-    /// confirms, and only chords with ⌘ pass.
+    /// confirms, Tab goes through the buttons, Space presses the one it is on,
+    /// and only chords with ⌘ pass.
     private func question(_ event: NSEvent, _: AppState) -> Answer {
         let isEscape = event.keyCode == 53, isReturn = event.keyCode == 36 || event.keyCode == 76
         if let asking = app.allWindows.first(where: { $0.state.dropAlert != nil })?.state, let alert = asking.dropAlert {
             if isEscape { asking.answerDropAlert(); return .taken }
             if isReturn { if alert.returnAnswers { asking.answerDropAlert(0) }; return .taken }
-            if !event.modifierFlags.contains(.command) { return .taken }
+            if !event.modifierFlags.contains(.command) {
+                switch event.keyCode {
+                case 48: asking.dropAlertFocus = alert.button(after: asking.dropAlertFocus, back: event.modifierFlags.contains(.shift))
+                // Not a held one, which was meant for what the question covered.
+                case 49 where !event.isARepeat: asking.dropAlertFocus.map(asking.answerDropAlert)
+                default: break
+                }
+                return .taken
+            }
         }
         return .next
     }

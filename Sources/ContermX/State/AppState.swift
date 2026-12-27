@@ -500,9 +500,12 @@ final class AppState: ObservableObject {
 
     func ask(_ alert: DropAlert, answer: @escaping (Int) -> Void) {
         dropAlertAnswer = answer
+    /// The button Space presses, once Tab was used.
+    @Published var dropAlertFocus: Int?
         dropAlert = alert
     }
 
+        dropAlertFocus = nil
     /// Its window has gone over to another session, and this fades from sight.
     @Published var isLeaving = false
 
