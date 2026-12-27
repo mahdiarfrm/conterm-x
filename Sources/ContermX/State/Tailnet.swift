@@ -13,6 +13,8 @@ final class TailnetModel: ObservableObject {
         var name: String
         var os: String
         var state: State
+        /// Signed in as the same user as this one.
+        var isOwn = false
         var id: String { name }
         var host: String { Tailscale.scheme + name }
     }
@@ -89,7 +91,7 @@ final class TailnetModel: ObservableObject {
             await MainActor.run { self.take(node) }
             let status = node.signedIn || Tailscale.isInstalled ? try? Tailscale.status() : nil
             let found = status?.computers.filter(\.canServe) ?? []
-            let quick = found.map { Machine(name: $0.name, os: $0.os, state: $0.online ? .closed : .offline) }
+            let quick = found.map { Machine(name: $0.name, os: $0.os, state: $0.online ? .closed : .offline, isOwn: status?.isOwn($0) == true) }
             await MainActor.run { if self.machines.isEmpty { self.machines = quick } }
             let here = Self.ask(.init(op: .server), path)?.server?.tailnet
             // It may have been started for this just now.
@@ -182,6 +184,7 @@ final class TailnetModel: ObservableObject {
             guard let self, !Task.isCancelled else { return }
             self.following = nil
             self.refresh()
+            if opening, self.canOpen { AutoConnect.shared.offer() }
         }
     }
 

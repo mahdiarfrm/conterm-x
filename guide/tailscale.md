@@ -98,6 +98,31 @@ under **Your machines**, with a **New Session** button for each that is ready.
 With `--json` each machine has `host`, `os`, `via` and `state`; there, `closed`
 is the one that isn't open.
 
+## Connect them automatically
+
+**Connect my machines automatically** in Settings › Machines saves you choosing
+each machine. It is off at first; the app offers it once, after you sign in.
+
+While it is on, the app looks every minute, and as the Mac wakes, for machines
+that are signed in to Tailscale as you and open. Their sessions are in the
+overview and stay up to date. A machine that goes to sleep stays in the list, and
+is connected again when it is back.
+
+- Turning it on also opens this Mac, as `cx tailscale on` does. If you have let
+  other people in with `--allow`, it leaves that to you. To connect to others
+  without being reachable, turn **Open to my devices over Tailscale** off again.
+- Each machine is turned on by itself: on a Mac with this switch, on a Linux host
+  with `cx tailscale on`.
+- Machines of other people on your network are never connected automatically, nor
+  are those with a tag, or two that go by the same name.
+- **Hide** beside a machine leaves it out. **Connect** has it back.
+- Turning it off takes away the machines that you haven't used. This Mac stays
+  open until you turn that off too.
+
+With this, whoever gets into one of your machines, or into your Tailscale account,
+has a terminal on all of them. Protect the account with two-factor sign-in, and
+remove devices that you lose.
+
 ## Who may connect
 
 For each caller, the server asks Tailscale who it is. Devices signed in as you

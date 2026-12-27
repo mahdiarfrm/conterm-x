@@ -35,7 +35,9 @@ can't connect. Root can, as it can do everything there.
 The server listens on port 4279 inside your tailnet only. A device that isn't
 let in gets a refusal with the name it was seen under, and the log has a line. A
 device of yours that somebody else holds gets in, so remove lost ones from your
-tailnet. See [who may connect](tailscale.md#who-may-connect).
+tailnet. The app can [connect your machines
+automatically](tailscale.md#connect-them-automatically), which is off until you
+turn it on, and then opens each to your own devices only. See [who may connect](tailscale.md#who-may-connect).
 
 ### Pairing
 

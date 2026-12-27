@@ -81,7 +81,8 @@ final class SessionCoordinator {
     /// `host`: the machine it happened on, when not this one.
     func handle(_ e: Cx.Event, from host: String? = nil) {
         switch e.event {
-        case .opened, .exited, .renamed, .agent, .placed, .arranged: DetachedSessions.shared.refreshSoon()
+        case .opened, .exited, .renamed, .agent, .placed, .arranged:
+            if let host { RemoteHosts.shared.refreshSoon(host) } else { DetachedSessions.shared.refreshSoon() }
         default: break
         }
         let wc = windows.first { $0.state.sessionID.uuidString == e.session && $0.state.host == host }

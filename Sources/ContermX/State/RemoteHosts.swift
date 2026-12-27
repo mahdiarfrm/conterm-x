@@ -17,6 +17,8 @@ final class RemoteHosts: ObservableObject {
     /// Every known machine with what it last said.
     @Published private(set) var hosts: [String: Host]
 
+    /// The machines to follow are others now.
+    var rewatch: (() -> Void)?
     var onEvent: ((String, Cx.Event) -> Void)?
     /// The machine can be reached, for the first time or again.
     var onConnect: ((String) -> Void)?
@@ -28,25 +30,48 @@ final class RemoteHosts: ObservableObject {
     private var queues: [String: DispatchQueue] = [:]
     private var watches: [String: HostWatch] = [:]
     private var refreshing: Set<String> = []
+    private var stale: Set<String> = []
+    private var soon: Set<String> = []
+
+    /// Those that were chosen, which outlast the app.
+    private var known: Set<String>
+    /// Those that were found; see `AutoConnect`.
+    private(set) var automatic: Set<String> = []
 
     private init() {
-        let known = InstanceState.defaults.stringArray(forKey: Self.key) ?? []
-        hosts = Dictionary(uniqueKeysWithValues: Set(known).filter(CxRemote.isValid).map { ($0, Host()) })
+        known = Set(InstanceState.defaults.stringArray(forKey: Self.key) ?? []).filter(CxRemote.isValid)
+        hosts = Dictionary(uniqueKeysWithValues: known.map { ($0, Host()) })
     }
 
     func remember(_ host: String) {
-        guard hosts[host] == nil else { return }
-        hosts[host] = Host()
+        AutoConnect.shared.unhide(host)
+        guard known.insert(host).inserted else { return }
+        if hosts[host] == nil { hosts[host] = Host() }
         saveKnown()
     }
 
     func forget(_ host: String) {
+        if AutoConnect.shared.isOn { AutoConnect.shared.hide(host) }
+        known.remove(host)
+        automatic.remove(host)
         hosts[host] = nil
         saveKnown()
+        rewatch?()
         DetachedSessions.shared.update()
     }
 
-    private func saveKnown() { InstanceState.defaults.set(hosts.keys.sorted(), forKey: Self.key) }
+    func setAutomatic(_ found: Set<String>) {
+        let found = found.filter(CxRemote.isValid), new = found.subtracting(hosts.keys)
+        guard found != automatic else { return }
+        for host in automatic.subtracting(found).subtracting(known) { hosts[host] = nil }
+        automatic = found
+        for host in new { hosts[host] = Host() }
+        rewatch?()
+        new.forEach(refresh)
+        DetachedSessions.shared.update()
+    }
+
+    private func saveKnown() { InstanceState.defaults.set(known.sorted(), forKey: Self.key) }
 
     // MARK: Asking
 
@@ -82,14 +107,26 @@ final class RemoteHosts: ObservableObject {
         DetachedSessions.shared.update()
     }
 
+    /// Something changed there, and more may at once.
+    func refreshSoon(_ host: String) {
+        guard soon.insert(host).inserted else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { [self] in
+            soon.remove(host)
+            refresh(host)
+        }
+    }
+
     func refresh() { hosts.keys.forEach(refresh) }
 
     func refresh(_ host: String) {
-        guard hosts[host] != nil, refreshing.insert(host).inserted else { return }
+        guard hosts[host] != nil else { return }
+        // What it is answering now may be from before the last change.
+        guard refreshing.insert(host).inserted else { stale.insert(host); return }
         ask(host, { fd in
             (try CxSocket.call(fd, .init(op: .sessions)).sessions ?? [], try CxSocket.call(fd, .init(op: .list)).panes ?? [])
         }) { [self] r in
             refreshing.remove(host)
+            if stale.remove(host) != nil { refreshSoon(host) }
             guard case .success(let (sessions, panes)) = r, hosts[host] != nil else { return }
             hosts[host]?.sessions = sessions
             hosts[host]?.panes = panes
@@ -240,17 +277,21 @@ final class RemoteHosts: ObservableObject {
 
     // MARK: Watching
 
-    /// Follows the machines that have a window open, and only those.
+    /// Follows the machines that have a window open, those that were found by
+    /// themselves, and no others.
     func watch(_ wanted: Set<String>) {
         for (host, w) in watches where !wanted.contains(host) {
             w.stop()
             watches[host] = nil
         }
         for host in wanted where watches[host] == nil {
-            remember(host)
+            if hosts[host] == nil { remember(host) }
             let w = HostWatch(host: host, changed: { [weak self] error in
                 self?.note(host, error: error)
-                if error == nil { self?.onConnect?(host) }
+                if error == nil {
+                    self?.onConnect?(host)
+                    self?.refreshSoon(host)
+                }
             }, event: { [weak self] in self?.onEvent?(host, $0) })
             watches[host] = w
             w.start()

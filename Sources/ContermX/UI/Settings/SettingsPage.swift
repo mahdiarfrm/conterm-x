@@ -69,7 +69,7 @@ struct SettingsEntry: Identifiable {
         case claude, codex, opencode, gemini, cxSkill, agentToolBubbles
         case commandAlerts, blinkOnAttention, dockBadge, briefingEnabled, briefingAfterHours
         case paletteOrder, shortcuts
-        case tailscaleAccount, tailscale, addPhone, startAtLogin
+        case tailscaleAccount, connectMachines, tailscale, addPhone, startAtLogin
         case installPlugin
         case config, reloadConfig, useDefaultConfig, backgroundBlur, diagnosticLogging
         case about
@@ -204,6 +204,7 @@ struct SettingsEntry: Identifiable {
         .init(.shortcuts, "Keyboard shortcuts", .shortcuts, "keys bindings hotkeys"),
 
         .init(.tailscaleAccount, "Tailscale", .machines, "sign in out login logout account tailnet network vpn"),
+        .init(.connectMachines, "Connect my machines automatically", .machines, "auto discover find scan tailscale tailnet"),
         .init(.tailscale, "Open to my devices over Tailscale", .machines, "tailnet remote network share server phone iphone"),
         .init(.addPhone, "Add to iPhone or iPad", .machines, "qr code scan pair phone ios camera"),
         .init(.installPlugin, "Install a plugin", .plugins, "extension block lua git repository add-on"),

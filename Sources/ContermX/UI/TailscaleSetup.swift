@@ -36,6 +36,7 @@ struct TailscaleSetup: View {
         Form {
             Section { TailscaleAccountRow() } footer: { TailscaleAccountProblem() }
             if net.canOpen {
+                Section { AutoConnectRow() }
                 Section { TailscaleOpenRow() } footer: { TailscaleOpenProblem() }
             }
         }
@@ -122,6 +123,24 @@ struct TailscaleAccountProblem: View {
 }
 
 /// Whether other devices may come in. Off until it is turned on.
+struct AutoConnectRow: View {
+    @ObservedObject private var net = TailnetModel.shared
+    @ObservedObject private var auto = AutoConnect.shared
+
+    var body: some View {
+        Toggle(isOn: Binding(get: { auto.isOn }, set: { auto.set($0) })) {
+            SettingLabel(.connectMachines, note)
+        }
+        .disabled(!net.canOpen && !auto.isOn || CxServer.toolPath == nil)
+    }
+
+    private var note: String {
+        guard net.canOpen else { return "Your machines find each other once Tailscale is set up." }
+        if auto.isOn, net.here?.on == false { return "Shows the sessions of the machines signed in as you. They can't reach this Mac: it isn't open to them." }
+        return "Finds the machines signed in as you, shows their sessions here, and opens this Mac to them."
+    }
+}
+
 struct TailscaleOpenRow: View {
     @ObservedObject private var net = TailnetModel.shared
 
@@ -203,6 +222,7 @@ extension View {
 
 private struct TailscaleCurrent: ViewModifier {
     @ObservedObject private var net = TailnetModel.shared
+    @ObservedObject private var auto = AutoConnect.shared
 
     func body(content: Content) -> some View {
         content
@@ -215,6 +235,13 @@ private struct TailscaleCurrent: ViewModifier {
                     net.refreshNode()
                 }
             }
+            // Beside the other one: a view shows only one of its own.
+            .background(Color.clear.confirmationDialog("Connect your machines automatically?", isPresented: $auto.asks) {
+                Button("Connect Automatically") { auto.set(true) }
+                Button("Not Now", role: .cancel) {}
+            } message: {
+                Text("This Mac and your other machines with Conterm X then open to each other, with full access to their terminals. Only devices signed in to Tailscale as you get in. You can change this in Settings › Machines.")
+            })
             .confirmationDialog("Sign out of Tailscale?", isPresented: $net.asksSignOut) {
                 Button("Sign Out", role: .destructive) { net.signOut() }
             } message: {

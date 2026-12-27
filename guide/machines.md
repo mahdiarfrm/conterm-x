@@ -56,7 +56,8 @@ cx -S myhost new web --cwd /srv/web -- npm start
   there.
 
 The app remembers each machine you have used, and connects to it in the
-background to list its sessions. While one can't be reached, the command palette
+background to list its sessions. It can also [find your machines by
+itself](tailscale.md#connect-them-automatically). While one can't be reached, the command palette
 says so; right-click that line for **Try Again** and **Forget This Host**.
 
 ## Several machines in one session

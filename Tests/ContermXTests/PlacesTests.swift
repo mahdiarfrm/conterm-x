@@ -64,6 +64,16 @@ struct PlacesTests {
         #expect(try JSONDecoder().decode([MachineKind].self, from: Data(#"["mini","watch"]"#.utf8)) == [.mini, .other])
     }
 
+    @Test func onlyYourOwnMachinesConnectByThemselves() {
+        func m(_ name: String, _ state: TailnetModel.Machine.State, own: Bool = true) -> TailnetModel.Machine {
+            .init(name: name, os: "linux", state: state, isOwn: own)
+        }
+        let all = [m("mini", .ready), m("sams", .ready, own: false), m("closed", .closed), m("asleep", .offline),
+                   m("gone", .offline), m("twin", .ready), m("Twin", .ready, own: false), m("sent-away", .ready)]
+        let found = AutoConnect.wanted(all, now: ["ts://asleep", "ts://sams", "ts://removed"], hidden: ["ts://sent-away"])
+        #expect(found == ["ts://mini", "ts://asleep"])
+    }
+
     @Test func eachWaitingAgentCountsOnce() {
         let hidden = pane(agent: .attention), both = pane(agent: .attention), closed = pane(agent: .attention)
         let all = [hidden, hidden, both, closed, pane(agent: .working), pane()]

@@ -321,6 +321,14 @@ import Testing
         #expect(names([m("here", "9"), m("b", "2")]) == ["b1"])
         #expect(names([m("here", "9")], me: m("here", "1", node: false)) == ["here1"])
         #expect(names([m("a", "2"), m("a-cx-1", "3")]) == ["a2"])
+        // What is connected without being chosen has to be the user's, all of it.
+        func own(_ me: Tailscale.Machine, _ all: Tailscale.Machine...) -> Bool {
+            Tailscale.Status(me: me, peers: all).isOwn(.init(name: "x", nodes: all))
+        }
+        let me = m("here", "1")
+        #expect(own(me, m("a", "2")) && own(me, m("a", "2"), m("a-cx", "3")))
+        #expect(!own(me, m("a", "2", user: 8)) && !own(me, m("a", "2"), m("a-cx", "3", user: 8)))
+        #expect(!own(me, m("a", "2", tags: ["tag:x"])) && !own(m("here", "1", tags: ["tag:x"]), m("a", "2")) && !own(me))
         #expect(Tailscale.plain("-cx") == "-cx" && Tailscale.plain("studio-cx-12") == "studio" && Tailscale.plain("a-cx-b") == "a-cx-b")
         #expect(TailNode.hostname(for: "Ann’s Mac Studio.local") == "ann-s-mac-studio-cx")
         #expect(TailNode.hostname(for: "…") == "computer-cx")

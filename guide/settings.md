@@ -108,6 +108,7 @@ These switches show what is in the agents' own files at the moment. More is in
 | Setting | What it does | Default |
 | --- | --- | --- |
 | Tailscale | signs this Mac in to your Tailscale network, or out | |
+| Connect my machines automatically | finds your machines on Tailscale, shows their sessions, and opens this Mac to them; see [Tailscale](tailscale.md#connect-them-automatically) | off |
 | Open to my devices over Tailscale | lets your other machines reach the sessions here | off |
 | Add to iPhone or iPad | shows a code to scan with the app there | |
 | Start the server at login | your sessions can be reached before Conterm X is opened | off |

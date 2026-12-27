@@ -3,6 +3,7 @@ import SwiftUI
 
 struct MachinesPage: View {
     @ObservedObject private var net = TailnetModel.shared
+    @ObservedObject private var auto = AutoConnect.shared
 
     var body: some View {
         Form {
@@ -10,6 +11,7 @@ struct MachinesPage: View {
                 TailscaleAccountRow().id(SettingsEntry.ID.tailscaleAccount)
             } footer: { TailscaleAccountProblem() }
             Section {
+                AutoConnectRow().id(SettingsEntry.ID.connectMachines)
                 TailscaleOpenRow().id(SettingsEntry.ID.tailscale)
                 AddPhoneRow().id(SettingsEntry.ID.addPhone)
                 Toggle(isOn: Binding(get: { net.startsAtLogin }, set: { net.setStartsAtLogin($0) })) {
@@ -25,6 +27,9 @@ struct MachinesPage: View {
                     }
                     ForEach(net.machines) { m in
                         LabeledContent {
+                            if auto.isOn, m.isOwn, !auto.hidden.contains(m.host) {
+                                Button("Hide") { RemoteHosts.shared.forget(m.host) }
+                            }
                             if m.state == .ready {
                                 Button("Connect") {
                                     SettingsModel.shared.close()
@@ -47,6 +52,7 @@ struct MachinesPage: View {
 
     private func says(_ m: TailnetModel.Machine) -> String {
         let os = m.os == "macOS" ? "Mac" : m.os.capitalized
+        if auto.isOn, auto.hidden.contains(m.host) { return "\(os), hidden. Connect to have it back." }
         return switch m.state {
         case .ready: "\(os), ready"
         case .closed: "\(os), online. Turn on “Open to my devices” there to open sessions on it."

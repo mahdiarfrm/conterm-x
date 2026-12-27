@@ -26,10 +26,12 @@ extension AppDelegate {
             }
             if wc.state.sessionLabel != there.label { wc.state.sessionLabel = there.label }
         }
+        hosts.rewatch = { [weak self] in self?.watchRemoteHosts() }
         watchRemoteHosts()
+        AutoConnect.shared.start()
     }
 
-    func watchRemoteHosts() { RemoteHosts.shared.watch(windows.reduce(into: []) { $0.formUnion($1.state.machines) }) }
+    func watchRemoteHosts() { RemoteHosts.shared.watch(windows.reduce(into: RemoteHosts.shared.automatic) { $0.formUnion($1.state.machines) }) }
 
     /// Shows what is going on over there: a session that is a window on that
     /// machine, else the last one used. A new one only if there is none.

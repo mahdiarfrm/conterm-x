@@ -5,7 +5,7 @@ import CxCore
 /// leaves it open, so its cost at rest can be measured — and the
 /// surface captured — from outside without driving the UI. A value
 /// is a surface name, optionally `name:argument`:
-///   settings[:page]  about  briefing  agents  activity  permissions
+///   settings[:page]  about  briefing  agents  activity  permissions  auto-connect
 ///   history  review  sessions  palette[:<mode>]  search  notifications
 ///   session-panel[:<page>]  plugin:<address>[ <folder>]  plugin:accept
 ///   plugin:remove  rename-tab  rename-session  edit-group  alert  dismiss
@@ -66,6 +66,7 @@ struct InspectionScript {
         case "settings":  SettingsModel.shared.show(arg.flatMap(SettingsPage.init))
         case "about":     AboutPanel.shared.show()
         case "permissions": PermissionsPanel.shared.show()
+        case "auto-connect": AutoConnect.shared.set(arg != "off")
         case "tailscale": arg == "sign-out" ? TailnetModel.shared.asksSignOut = true : TailnetModel.shared.startSignIn()
         case "tabs":
             if let n = arg.flatMap(Int.init), state.tabs.indices.contains(n - 1) {

@@ -66,6 +66,11 @@ public enum Tailscale {
             return all
         }
 
+        /// Signed in as the user of this machine. One with a tag is nobody's.
+        public func isOwn(_ c: Computer) -> Bool {
+            me.tags.isEmpty && !c.nodes.isEmpty && c.nodes.allSatisfy { $0.user == me.user && $0.tags.isEmpty }
+        }
+
         /// By the name it is shown with, or by any that Tailscale has for it.
         public func find(_ name: String) -> Computer? {
             let n = name.lowercased()

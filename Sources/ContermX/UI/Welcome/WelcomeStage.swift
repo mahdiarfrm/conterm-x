@@ -232,7 +232,7 @@ struct WelcomeStage: View {
                     StageCard {
                         TailscaleAccountRow()
                         TailscaleAccountProblem()
-                        if net.canOpen { Divider(); TailscaleOpenRow(); TailscaleOpenProblem() }
+                        if net.canOpen { Divider(); AutoConnectRow(); Divider(); TailscaleOpenRow(); TailscaleOpenProblem() }
                     }
                     .keepsTailscaleCurrent()
                     .modifier(line(2))
