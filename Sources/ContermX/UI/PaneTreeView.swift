@@ -110,6 +110,8 @@ func makePaneSurface(pane: Pane,
                 if isPlausibleAbsolutePath(candidate), pane?.cwd != candidate {
                     pane?.cwd = candidate
                 }
+            } else if let pane, pane.programTitle != newTitle {
+                pane.programTitle = newTitle
             }
             if let pane, pane.agent.phase != .idle, case .some(let topic) = AgentTopic.inTitle(newTitle),
                pane.agentTopic != topic {
@@ -1175,7 +1177,7 @@ struct PaneChrome: View {
                     .transition(chipTransition)
                 }
                 if prefs.showPaneTitleBar {
-                    PanePill(block: pane.type.map { (pane.blockTitle ?? $0, pane.blockSymbol ?? "square.dashed") }, cwd: pane.cwd, remoteHost: pane.remoteHost, wentUp: pane.wentUp, index: index,
+                    PanePill(block: pane.type.map { (pane.blockTitle ?? $0, pane.blockSymbol ?? "square.dashed") }, cwd: pane.cwd, program: pane.programTitle, remoteHost: pane.remoteHost, wentUp: pane.wentUp, index: index,
                              alone: isAlone, zoomed: isZoomed, isActive: isActive, open: !quick && (pillHovered || pane.pillPinned),
                              compact: compact, dragPayload: PaneDrag.payload(for: pane.id),
                              onToggle: { pane.pillPinned.toggle(); if !pane.pillPinned { pillHovered = false } },

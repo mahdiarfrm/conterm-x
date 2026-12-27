@@ -21,6 +21,8 @@ final class Pane: ObservableObject, Identifiable {
     /// What that says it shows, and its symbol.
     @Published var blockTitle: String?
     @Published var blockSymbol: String?
+    /// What its program calls itself, shown when it tells of no folder.
+    @Published var programTitle: String?
 
     init(id: UUID = UUID(), type: String? = nil, host: String? = nil) {
         self.id = id
