@@ -29,12 +29,15 @@ struct AppearancePage: View {
                 .id(SettingsEntry.ID.glassMode)
 
 
-                SettingSlider(id: .glassiness, note: "Hides more of the desktop behind.",
+                SettingSlider(id: .glassiness, note: prefs.glassMode == .solid
+                              ? "A solid window hides all of it."
+                              : "Raise it if what is behind the window distracts you.",
                               value: $prefs.glassiness, range: 0...1) { "\(Int(($0 * 100).rounded()))%" }
+                    .disabled(prefs.glassMode == .solid)
 
                 SettingToggle(.opaquePanes, prefs.glassMode == .solid
-                              ? "The terminal is always solid in a solid window."
-                              : "A plain background, without the blurred desktop behind the text.")
+                              ? "A solid window has one anyway."
+                              : "Turn on if the blurred desktop makes text hard to read.")
                     .disabled(prefs.glassMode == .solid)
             }
             Section("Size and shape") {

@@ -15,7 +15,7 @@ struct WindowBackdrop: View {
         }
     }
 
-    /// The Frost slider is a wash over the material.
+    /// The slider that hides the desktop is a wash over the material.
     private var blur: some View {
         // An opacity of the user's own may cover little, and was chosen over
         // the thinner plate. That one is a mid grey in light mode.

@@ -53,8 +53,8 @@ those you trust.
 | --- | --- | --- |
 | Light or dark | Light, Dark or Match macOS, for windows and panels. Match macOS also uses one theme for light and one for dark; choose the two under Theme | Dark |
 | Window material | what is behind the panes: Glass, Blur or Solid. Glass uses more GPU and battery than Blur | Blur |
-| Frost | hides more of the desktop behind the window, 0 to 100 percent | 0 % |
-| Solid terminal | gives the terminals a solid ground. With the Solid material they have one anyway | off |
+| Hide the desktop behind | covers more of what is behind the window, 0 to 100 percent. Not used with the Solid material, which hides all of it | 0 % |
+| Solid background behind text | gives the terminals a solid ground, for text that is hard to read over the desktop. With the Solid material they have one anyway | off |
 | Interface size | the size of tabs, menus and panels, 85 to 125 percent. The text in terminals has its own size | 100 % |
 | Pane corners | how round the corners of panes are, 0 to 24 points | 12 pt |
 
@@ -88,9 +88,9 @@ window](window.md#themes).
 | Font | the font of the terminals. Written to the configuration file as `font-family` | System default |
 | Font size | 8 to 32 points. Written as `font-size` | 13 pt |
 | Pane title | shows a pill with the folder or machine at the top of each pane | on |
-| Remote arrow keys | sends arrow keys with ⇧, ⌥ or ⌃ to programs, for those on other machines that use them. ⇧ and an arrow then no longer selects text | off |
-| Launch command delay | how long to wait before a command is typed into a new shell, 0 to 3 seconds. Raise it if a slow shell misses the command | 0.6 s |
-| Efficient rendering | draws only when the output changes. Fast scrolling may tear. Relaunch the app to apply it fully | on |
+| Arrow keys for vim and tmux | sends arrow keys with ⇧, ⌥ or ⌃ to programs. Turn it on if they do nothing there, mostly over `ssh`. ⇧ and an arrow then no longer selects text | off |
+| Wait before typing a command | how long after a tab was opened to run something its command is typed, 0 to 3 seconds. Raise it if a slow shell misses the command | 0.6 s |
+| Redraw only on new output | saves battery. Turn it off if fast scrolling tears. Relaunch the app to apply it fully | on |
 
 ## Agents
 
@@ -100,7 +100,7 @@ window](window.md#themes).
 | Codex | the same, in `~/.codex/hooks.json`. Codex asks you to trust them | off |
 | opencode | the same, with a plugin | off |
 | Gemini CLI | the same, in `~/.gemini/settings.json` | off |
-| Tool bubbles | shows the tools an agent uses beside its pill | on |
+| Show what agents run | shows the commands, files and searches of an agent in small bubbles beside its pill | on |
 | Let agents use terminals | tells Claude Code and Codex about `cx`, with a skill and a hook; see [AI agents](agents.md) | off |
 
 These switches show what is in the agents' own files at the moment. More is in
@@ -162,7 +162,7 @@ A list of the app's keys to look things up in. They can't be changed here; see
 | --- | --- | --- |
 | Config file | opens the configuration file. Under More are Show in Finder, Link to Ghostty config and Reset to defaults | |
 | Reload | reads the configuration file again | |
-| Safe mode | leaves the configuration file out and uses the defaults. The file isn't changed | off |
+| Ignore the config file | uses the built-in defaults instead, to see whether the file causes a problem. The file isn't changed | off |
 | Edit config | an editor for the file. Save, then Reload | |
 | Diagnostic logging | writes more to the log, to help find a problem | off |
 | Log file | shows `~/Library/Logs/ContermX/conterm.log` in the Finder | |
@@ -217,7 +217,7 @@ These differ from Ghostty's defaults. Your file can change them:
 | `copy-on-select` | `clipboard`: selecting text copies it |
 | `window-padding-x` | `8` |
 | `window-padding-y` | room for the pill at the top, `6` at the bottom |
-| `background-opacity` | `0.70` with a dark tint and `0.82` with a light one. `1` with Solid terminal, the Solid material, or Reduce Transparency in macOS |
+| `background-opacity` | `0.70` with a dark tint and `0.82` with a light one. `1` with Solid background behind text, the Solid material, or Reduce Transparency in macOS |
 | the colours | those of the theme Conterm X, unless the file has colours of its own |
 
 These decide in which folder a new terminal starts, and are on:
@@ -232,7 +232,7 @@ The app sets these after your file:
 | --- | --- |
 | `shell-integration`, `shell-integration-features` | the app needs to know about prompts, folders and commands |
 | `selection-word-chars` | so that a double-click selects what you expect |
-| `window-vsync` | `false` while Efficient rendering is on |
+| `window-vsync` | `false` while Redraw only on new output is on |
 | `keybind` for Esc, ⌃ with a letter, and a few more | programs get the plain codes they expect; see [Keyboard shortcuts](shortcuts.md#keys-in-the-configuration-file) |
 
 The theme you pick in Settings is written at the end of the file, between two
@@ -260,8 +260,8 @@ date and time, in the same folder.
 
 | What you see | What to do |
 | --- | --- |
-| A change to the file does nothing | press ⇧⌘,. Then see whether Safe mode is on in Settings › Advanced |
+| A change to the file does nothing | press ⇧⌘,. Then see whether Ignore the config file is on in Settings › Advanced |
 | Colours in the file do nothing | a theme from Settings goes before them. Turn on Use colors from the config file |
 | A key in the file does nothing | it is for something the app does itself. Use [init.lua](init.md) |
-| The app looks wrong since a change | turn on Safe mode. If that helps, the cause is in the file |
+| The app looks wrong since a change | turn on Ignore the config file. If that helps, the cause is in the file |
 | One line seems to be ignored | turn on Diagnostic logging, reload, and look for `config diagnostic` in the log file. The lines after it say what is wrong |

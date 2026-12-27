@@ -26,7 +26,13 @@ struct SettingsEntryTests {
         #expect(pages("follow system") == [.appearance])
         #expect(pages("integration").contains(.agents))
         #expect(pages("hotkeys") == [.shortcuts])
-        #expect(SettingsEntry.search("frost", in: SettingsEntry.all).first?.id == .glassiness)
+        // What each was called before 0.24.
+        for (name, id) in [("frost", .glassiness), ("solid terminal", .opaquePanes), ("light tint", .lightGlass),
+                           ("remote arrow keys", .remoteArrowKeys), ("launch command delay", .launchCommandDelay),
+                           ("efficient rendering", .lowPowerRendering), ("tool bubbles", .agentToolBubbles), ("safe mode", .useDefaultConfig),
+                           ("tab layout", .tabLayout), ("set up permissions", .permissions)] as [(String, SettingsEntry.ID)] {
+            #expect(SettingsEntry.search(name, in: SettingsEntry.all).first?.id == id, "\(name)")
+        }
         // The query is lowercased; a keyword that isn't would never match.
         #expect(SettingsEntry.all.allSatisfy { $0.keywords == $0.keywords.lowercased() })
     }

@@ -161,7 +161,7 @@ red dot that the last one failed. Click a bubble for the command and its output.
 
 Tools › Agent Calls lists all of them for the pane you are in, up to 120, with
 how long each took. It is there as long as the agent runs. Settings › Agents ›
-Tool bubbles turns the bubbles off.
+Show what agents run turns the bubbles off.
 
 Tools › Review Changes shows what was changed in the git repository of the pane:
 commits, files, and the difference in each. It is measured from the commit that
