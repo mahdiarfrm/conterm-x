@@ -9,6 +9,8 @@ import Foundation
 ///     `~/.config/conterm-x/`.
 ///   • Conterm X config — `~/.config/conterm-x/config`.
 ///   • Ghostty config — `~/.config/ghostty/config`.
+///   • What the user wrote for it — the Lua files beside the config, and the
+///     folders `themes`, `plugins` and `blocks`.
 ///
 /// The file is an XML property list (human-inspectable, type-exact for
 /// the preference values). Restore writes the files back and reloads
@@ -18,6 +20,7 @@ import Foundation
 enum BackupStore {
     private static let schema = 1
     private static var home: String { InstanceState.userHome }
+    private static var ownRoot: String { (InstanceState.configPath("config") as NSString).deletingLastPathComponent }
 
     /// Backup-relative path → absolute on-disk path. The list is a
     /// whitelist: restore only ever writes to one of these exact
@@ -31,6 +34,52 @@ enum BackupStore {
             ("conterm/tab-groups.json", InstanceState.configPath("tab-groups.json")),
             ("ghostty/config",          "\(home)/.config/ghostty/config"),
         ]
+    }
+
+    // MARK: - The user's own files
+
+    private static let folders = ["themes", "plugins", "blocks"]
+
+    /// Whether a path in a backup is one of the user's own files: a Lua file,
+    /// or something in one of the folders. A backup can come from anywhere, so
+    /// a path that leads out of them, or to a hidden file, is none.
+    static func isOwn(_ path: String) -> Bool {
+        let parts = path.split(separator: "/", omittingEmptySubsequences: false)
+        guard parts.allSatisfy({ !$0.isEmpty && !$0.hasPrefix(".") }) else { return false }
+        return parts.count == 1 ? path.hasSuffix(".lua") : folders.contains(String(parts[0]))
+    }
+
+    /// The user's own files under `root`, by their path in it. Hidden ones,
+    /// such as a `.git`, stay behind.
+    static func ownFiles(in root: String) -> [String: [String: Any]] {
+        let fm = FileManager.default
+        var paths = (try? fm.contentsOfDirectory(atPath: root)) ?? []
+        for f in folders {
+            // The folder may be a link, to a checkout of dotfiles perhaps.
+            let real = URL(fileURLWithPath: root + "/" + f).resolvingSymlinksInPath().path
+            guard let inside = fm.enumerator(atPath: real) else { continue }
+            for case let p as String in inside {
+                if (p as NSString).lastPathComponent.hasPrefix(".") { inside.skipDescendants() } else { paths.append(f + "/" + p) }
+            }
+        }
+        var out: [String: [String: Any]] = [:]
+        for p in paths where isOwn(p) {
+            // A folder has no contents and is made again with what is in it.
+            guard let d = fm.contents(atPath: root + "/" + p) else { continue }
+            out[p] = ["data": d, "runs": fm.isExecutableFile(atPath: root + "/" + p)]
+        }
+        return out
+    }
+
+    static func putBack(_ own: [String: [String: Any]], in root: String) {
+        let fm = FileManager.default
+        for (p, f) in own where isOwn(p) {
+            guard let d = f["data"] as? Data else { continue }
+            let to = URL(fileURLWithPath: root + "/" + p)
+            try? fm.createDirectory(at: to.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try? d.write(to: to, options: .atomic)
+            if f["runs"] as? Bool == true { try? fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: to.path) }
+        }
     }
 
     // MARK: - Serialization
@@ -58,6 +107,7 @@ enum BackupStore {
             "createdAt": Date(),
             "preferences": preferences,
             "files": contents,
+            "own": ownFiles(in: ownRoot),
         ]
         return try? PropertyListSerialization.data(fromPropertyList: root,
                                                    format: .xml, options: 0)
@@ -79,6 +129,7 @@ enum BackupStore {
                 ud.set(v, forKey: k)
             }
         }
+        if let own = root["own"] as? [String: [String: Any]] { putBack(own, in: ownRoot) }
         if let contents = root["files"] as? [String: String] {
             for f in files {
                 guard let body = contents[f.rel] else { continue }
