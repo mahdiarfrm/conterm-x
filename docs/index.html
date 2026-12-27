@@ -13,10 +13,10 @@
 <meta property="og:image" content="https://mahdiarfrm.github.io/conterm-x/assets/banner.png">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="assets/icon.png">
-<link rel="stylesheet" href="site.css?v=0.14.1h">
+<link rel="stylesheet" href="site.css?v=0.18.0">
 <noscript><style>.try { display: none; }</style></noscript>
 <script src="dots.js?v=0.14.1g" defer></script>
-<script src="figures.js?v=0.14.1g" defer></script>
+<script src="figures.js?v=0.18.0" defer></script>
 <script src="site.js?v=0.14.1g" defer></script>
 </head>
 <body>
@@ -29,6 +29,7 @@
     <a href="#phone">iPhone</a>
     <a href="#window">Mac</a>
     <a href="#cx">Command line</a>
+    <a href="#blocks">Blocks</a>
     <a href="guide/index.html">Guide</a>
     <a class="strong" href="#get">Get it</a>
   </nav>
@@ -197,11 +198,28 @@ cx -S myhost open api</code></pre></div><figcaption><strong>Put it on a server.<
     </div>
   </section>
 
+  <section class="blocks room metal" id="blocks" aria-labelledby="blocks-title">
+    <div class="wide">
+      <canvas class="figure" data-figure="blocks" aria-hidden="true"></canvas>
+      <h2 id="blocks-title">A pane can be more than a terminal</h2>
+      <p class="lead">Write a block in one Lua file, and it takes its place between your shells, on the Mac and on the iPhone.</p>
+    </div>
+    <div class="pair">
+      <img class="on-mac" src="assets/screens/x-block.png" width="1440" height="800" loading="lazy" alt="A window split in two: the Lua file of a block in an editor, and the block itself with a chart, a meter, a list and a field">
+      <img class="on-phone" src="assets/devices/iphone-block.jpg" width="484" height="1050" loading="lazy" alt="The same block on an iPhone">
+    </div>
+    <div class="wide three">
+      <p><strong>Say what there is to see.</strong> Lists, text, images, meters, fields and web pages. Each app draws them its own way, and <code>cx</code> draws them as text.</p>
+      <p><strong>Put a program in it.</strong> Give a dev server its own restart button. It keeps the screen, the history and everything else a terminal has.</p>
+      <p><strong>Use it from anywhere.</strong> Its methods can be called from a script, by an agent or from another machine. <a href="guide/blocks.html">How to write one</a></p>
+    </div>
+  </section>
+
   <section class="machines room paper" id="machines" aria-labelledby="machines-title">
     <div class="wide">
       <canvas class="figure" data-figure="threads" aria-hidden="true"></canvas>
       <h2 id="machines-title">The same shells, from your other machines</h2>
-      <p class="lead">Leave the work where it runs, and reach it from whatever is in front of you.</p>
+      <p class="lead">Leave the work where it runs, and reach it from whatever is in front of you. One window can hold panes from several of them.</p>
     </div>
     <div class="devices">
       <img class="pad" src="assets/devices/ipad-home.jpg" width="1500" height="1013" loading="lazy" alt="Conterm X on iPad: sessions in their tab groups, one of them waiting for an answer">

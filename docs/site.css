@@ -196,6 +196,13 @@ h2 { font-size: clamp(2rem, 5vw, 4rem); }
 .code { flex: 1; overflow-x: auto; margin: 0 6px 6px; padding: 18px; border-radius: 14px; background: var(--pane); font-size: .8125rem; line-height: 1.7; }
 .code span { color: #8b8b92; }
 
+/* A block beside its own source, and the same one on a phone in front of it. */
+.pair { position: relative; width: min(1180px, 100% - 2 * var(--gutter)); margin: clamp(40px, 6vw, 80px) auto 0; padding: 0 clamp(0px, 5vw, 70px) clamp(24px, 4vw, 56px) 0; }
+.pair img { display: block; height: auto; }
+.on-mac { width: 100%; border-radius: clamp(8px, 1.1vw, 14px); box-shadow: 0 0 0 1px rgb(0 0 0 / .5), 0 60px 80px -34px rgb(0 0 0 / .55); }
+.on-phone { position: absolute; right: 0; bottom: 0; width: 21.5%; border-radius: clamp(14px, 2.9vw, 36px); background: #000; box-shadow: 0 0 0 clamp(3px, .55vw, 7px) #0b0b0b, 0 0 0 calc(clamp(3px, .55vw, 7px) + 1.5px) #8d8d97, 0 40px 60px -20px rgb(0 0 0 / .6); }
+.three a { color: var(--text); text-underline-offset: .2em; white-space: nowrap; }
+
 .machines h2 { max-width: 13em; }
 .devices { position: relative; width: min(1120px, 100% - 2 * var(--gutter)); margin: clamp(40px, 6vw, 80px) auto 0; }
 .devices img { display: block; height: auto; background: #000; box-shadow: 0 0 0 clamp(5px, .9vw, 11px) #000, 0 0 0 calc(clamp(5px, .9vw, 11px) + 1.5px) #8d8778, 0 60px 80px -34px rgb(70 55 20 / .6); }
@@ -216,7 +223,7 @@ footer p:last-child a + a { margin-left: 20px; }
 /* The large pictures come forward as they are scrolled into view. */
 @supports (animation-timeline: view()) {
   @media (prefers-reduced-motion: no-preference) {
-    .film, .devices { animation: rise linear both; animation-timeline: view(); animation-range: entry 0% entry 90%; transform-origin: 50% 100%; }
+    .film, .devices, .pair { animation: rise linear both; animation-timeline: view(); animation-range: entry 0% entry 90%; transform-origin: 50% 100%; }
     @keyframes rise { from { transform: perspective(1400px) rotateX(14deg) scale(.88); opacity: .3; } }
   }
 }
@@ -233,6 +240,10 @@ footer p:last-child a + a { margin-left: 20px; }
   .ends, .steps, .three, .gets { grid-template-columns: minmax(0, 1fr); }
   .room { padding: 60px 0; }
   .wide > .figure, .ends .figure { position: static; width: 196px; margin: -34px 0 12px -18px; }
+  .pair { padding: 0 0 38vw; }
+  .on-mac { width: 178%; max-width: none; margin-left: -78%; }
+  .blocks { overflow: clip; }
+  .on-phone { right: auto; left: 50%; width: 52%; translate: -50%; border-radius: 30px; }
   .ends .room { padding: 34px var(--gutter) 40px; }
   .story { padding-top: 32px; }
 

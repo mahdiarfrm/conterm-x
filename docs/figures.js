@@ -104,6 +104,23 @@ const Figure = (() => {
       pane(x + gap / 2, R, B, y - gap / 2, 2, clamp(three * 3 - 1));
     },
 
+    /// Blocks in a frame. One after the other comes out and goes back turned
+    /// over, as something else.
+    blocks(g, t) {
+      const see = view(0.4 + 0.28 * sin(t * 0.5), 0.3 + 0.06 * sin(t * 0.37)), step = t * 0.42, turn = floor(step), c = step - turn;
+      solid(g, see, box(0, 0, 1.76, 1.76, 0.26), { ...BODY, thick: 0.1 });
+      [0, 1, 2, 3].forEach(i => {
+        const x = i % 2 ? 0.41 : -0.41, y = i < 2 ? 0.41 : -0.41, mine = turn % 4 === i, q = mine ? ease(clamp(c * 1.25)) : 0;
+        const out = sin(q * PI), wide = Math.max(0.05, Math.abs(cos(q * PI))), form = (i + floor((turn + 4 - i) / 4) + (mine && q > 0.5 ? 1 : 0) + 3) % 4, z = 0.1 + 0.5 * out;
+        solid(g, see, box(x, y, 0.7 * wide, 0.7, Math.min(0.14, 0.34 * wide)), { ...(form === 0 ? METAL : GLASS), thick: form === 0 ? 0.06 : 0.03, shade: 0, z });
+        if (wide < 0.3) return;
+        if (form === 0) { g.strokeStyle = "#2a2a2e"; g.lineWidth = 0.05; g.lineCap = g.lineJoin = "round"; g.beginPath(); [[-0.16, 0.12], [-0.03, 0], [-0.16, -0.12]].forEach(([a, b]) => g.lineTo(...see([x + a * wide, y + b, z]))); g.stroke(); }
+        if (form === 1) [0.16, 0, -0.16].forEach((b, k) => mark(g, see, x - 0.2 * wide, y + b, z, 0.4 * wide * (0.6 + 0.4 * noise(k + 2)), k ? 0.4 : 0.95));
+        if (form === 2) { g.strokeStyle = "rgb(255 255 255 / .9)"; g.lineWidth = 0.035; g.lineCap = g.lineJoin = "round"; g.beginPath(); [-0.13, -0.02, -0.08, 0.1, 0.15].forEach((b, k) => g.lineTo(...see([x + (k - 2) * 0.1 * wide, y + b, z]))); g.stroke(); }
+        if (form === 3) spot(g, see, x, y, z, 0.12 * wide, "rgb(255 255 255 / .85)");
+      });
+    },
+
     /// The prompt, in the X's metal.
     prompt(g, t) {
       const see = view(-0.5 + 0.35 * sin(t * 0.6), 0.22), on = clamp(sin(t * 3.4) * 4 + 0.5);
