@@ -28,7 +28,7 @@ extension Pane: BuiltInBlock {
             "running": .flag(running), "command": activity.command.map { .text($0) },
             "status": activity.exitCode.map { .integer(Int($0)) }, "agent": activity.agent.map(Self.json),
             "size": .object(["cols": .integer(Int(size.cols)), "rows": .integer(Int(size.rows))]),
-            "viewers": .integer(clients.count), "pid": .integer(max(0, Int(pid))),
+            "viewers": .integer(viewers.count), "pid": .integer(max(0, Int(pid))),
         ])
     }
     static func json(_ a: Cx.Agent) -> JSON { .object(["tool": .text(a.tool), "phase": .text(a.phase.rawValue)]) }
@@ -109,14 +109,14 @@ extension Pane: BuiltInBlock {
             return answer(.failure(.init("the pane is busy\(activity.command.map { ": \($0)" } ?? "")")))
         }
         let before = activity.finished
-        captureNext()
+        capture.next()
         typeWhenReady(command)
         client.later({ [self] in
             guard exitStatus == nil else { return .failure(.init("the shell ended")) }
             guard pendingCommand == nil else { return nil }
             guard activity.reports else { return running ? nil : .success(.object([:])) }
             guard activity.finished > before else { return nil }
-            return .success(.object(some: ["text": output.map { .text($0) }, "status": activity.exitCode.map { .integer(Int($0)) }]))
+            return .success(.object(some: ["text": capture.output.map { .text($0) }, "status": activity.exitCode.map { .integer(Int($0)) }]))
         }, answer)
     }
 }

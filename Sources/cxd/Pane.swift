@@ -10,19 +10,9 @@ final class Pane {
     private(set) var pid: pid_t = -1
     private(set) var size: Cx.Size
     let screen: Screen
-    /// Every terminal showing the pane. The last is the one in use: it answers
-    /// the program's questions, which two would answer twice.
-    private(set) var clients: [Client] = []
-    var client: Client? { clients.last }
-    private var sizes: [ObjectIdentifier: Cx.Size] = [:]
-    /// Terminals with fewer rows than the pane. What the program prints would
-    /// be scrambled there, so they are sent pictures of the screen.
-    private var pictured: Set<ObjectIdentifier> = []
-    private var picturing = false
-    /// Terminals that read slower than the program prints. They get pictures
-    /// too, and everything anew once the program is quiet.
-    private var behind: Set<ObjectIdentifier> = []
-    private var catchingUp = false
+    /// The terminals that show it.
+    let viewers: Viewers
+    var isShown: Bool { !viewers.isEmpty }
     /// The name it was given.
     var label: String? { didSet { keep(); onState?() } }
     /// Signs what programs here say about resuming.
@@ -54,7 +44,6 @@ final class Pane {
     private var writer: Writer
     /// How much of the output has been dealt with.
     private var at: UInt64
-    private var readerPaused = false
     private var ending = false
     private var startDir: String?
     /// Runs one program rather than a shell to type commands into.
@@ -78,6 +67,7 @@ final class Pane {
         token = (0..<4).map { _ in String(UInt64.random(in: .min ... .max), radix: 36) }.joined()
         activity = Activity()
         screen = Screen(size: size)
+        viewers = Viewers(of: screen)
         at = 0
 
         isProgram = command != nil
@@ -129,7 +119,7 @@ final class Pane {
         at = 0
         exitStatus = nil
         ending = false
-        readerPaused = false
+        viewers.letGo()
         startDir = cwd ?? startDir
         startedAt = Date()
         scanner = OSCScanner()
@@ -166,6 +156,7 @@ final class Pane {
         func size(_ s: cx_ring_size) -> Cx.Size { .init(cols: s.cols, rows: s.rows, xpix: s.xpix, ypix: s.ypix) }
         self.size = sizes.last.map(size) ?? kept.size
         screen = before ?? Screen(size: sizes.first.map(size) ?? kept.size)
+        viewers = Viewers(of: screen)
         at = from
         label = kept.label
         resume = kept.resume
@@ -226,10 +217,11 @@ final class Pane {
     private var needsSnapshot = false
 
     private func begin() {
+        viewers.size = { [weak self] in self?.size ?? .init(cols: 80, rows: 24, xpix: 0, ypix: 0) }
+        viewers.onSize = { [weak self] in self?.take($0) }
+        viewers.onRoom = { [weak self] in DispatchQueue.main.async { self?.consume() } }
         screen.onReply = { [weak self] data in
-            // One that is behind hasn't seen the question.
-            guard let self, self.client.map({ self.behind.contains(ObjectIdentifier($0)) }) ?? true else { return }
-            self.writer.write(data)
+            if let self, !self.viewers.answers { self.writer.write(data) }
         }
         // Only now, so nothing from before is taken for news.
         screen.listen()
@@ -292,9 +284,9 @@ final class Pane {
         // What a shell printed before it ended goes to everyone, as fast as it
         // may: no program is there to wait.
         let status = hold.exitStatus
-        if status != nil || hold.isLost { readerPaused = false }
+        if status != nil || hold.isLost { viewers.letGo() }
         for _ in 0..<4 {
-            guard !readerPaused, pid > 0 else { return }
+            guard !viewers.areFull, pid > 0 else { return }
             let part = hold.output(from: at, to: .max)
             guard !part.isEmpty else {
                 if let status { return finish(status) }
@@ -319,73 +311,10 @@ final class Pane {
 
     private func printed(_ part: UnsafeRawBufferPointer) {
         feed(part)
-        if !ending, !clients.isEmpty {
-            let d = Data(part)
-            for c in clients where follows(c) { c.send(.output, d) }
-            picture()
-            holdBack()
-        }
+        if !ending { viewers.show(part) }
         for r in scanner.push(part) { reported(r) }
         flushInjected()
         outputs += 1
-    }
-
-    private func follows(_ c: Client) -> Bool {
-        !pictured.contains(ObjectIdentifier(c)) && !behind.contains(ObjectIdentifier(c))
-    }
-
-    /// A program printing faster than the screen can draw waits, exactly as it
-    /// would on a terminal of its own. It doesn't wait long for one terminal
-    /// while another keeps up, nor for one that has stopped reading.
-    private func holdBack() {
-        guard !readerPaused, clients.contains(where: { follows($0) && $0.writer.pending > Self.highWater }) else { return }
-        pause()
-        pauses += 1
-        // Any terminal can be slow for a moment.
-        review(pauses, after: 0.05, [:])
-    }
-    /// Looks at who keeps the program waiting. `before` is what each had yet to
-    /// read the last time.
-    private func review(_ pause: Int, after delay: Double, _ before: [ObjectIdentifier: Int]) {
-        DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
-            guard let self, readerPaused, pauses == pause else { return }
-            let slow = clients.filter { self.follows($0) && $0.writer.pending >= Self.lowWater }
-            let left = Dictionary(uniqueKeysWithValues: slow.map { (ObjectIdentifier($0), $0.writer.pending) })
-            let othersKeepUp = clients.contains { self.follows($0) && $0.writer.pending < Self.lowWater }
-            for c in slow where othersKeepUp || before[ObjectIdentifier(c)] == left[ObjectIdentifier(c)] { leaveBehind(c) }
-            if clients.contains(where: { self.follows($0) && $0.writer.pending >= Self.lowWater }) { review(pause, after: 2, left) } else { unpause() }
-        }
-    }
-    /// Tells one pause from the next.
-    private var pauses = 0
-
-    private func leaveBehind(_ c: Client) {
-        guard behind.insert(ObjectIdentifier(c)).inserted else { return }
-        c.send(.output, Data("\u{1b}c\u{1b}[3J".utf8))
-        catchUp()
-    }
-
-    /// Not while the program still prints a lot: the whole history again and
-    /// again would keep a slow terminal behind for good.
-    private func catchUp() {
-        guard !behind.isEmpty, !catchingUp else { return }
-        catchingUp = true
-        let before = outputs
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { [weak self] in
-            guard let self else { return }
-            catchingUp = false
-            guard outputs == before else { return catchUp() }
-            for c in clients where c.writer.pending == 0 && behind.remove(ObjectIdentifier(c)) != nil {
-                if follows(c) { redraw(c) }
-            }
-        }
-    }
-
-    private func pause() { readerPaused = true }
-    private func unpause() {
-        guard readerPaused else { return }
-        readerPaused = false
-        DispatchQueue.main.async { [weak self] in self?.consume() }
     }
 
     private func finish(_ status: Int32) {
@@ -399,18 +328,11 @@ final class Pane {
         goOn()
         hold.end()
         if stays?() == true { return stay(Int32(code)) }
-        leaveAll()
+        endViewers()
         onExit?(self)
     }
     /// Tells who looks on that there will be no more to see.
-    func leaveAll() {
-        for c in clients {
-            if behind.remove(ObjectIdentifier(c)) != nil, follows(c) { redraw(c) }
-            c.send(.exit, withUnsafeBytes(of: lastStatus.littleEndian) { Data($0) })
-            c.closeAfterFlush()
-        }
-        clients = []
-    }
+    func endViewers() { viewers.end(lastStatus) }
 
     private func stay(_ code: Int32) {
         // What the program had switched on would spoil what comes after it. Only
@@ -428,25 +350,8 @@ final class Pane {
     /// Until the program says what it is.
     func call(it name: String) { inject("\u{1b}]2;\(name)\u{07}") }
 
-    /// Adds a terminal. All show the same, as wide as the narrowest and as high
-    /// as the one in use.
     func attach(_ new: Client, size: Cx.Size) {
-        clients.removeAll { $0 === new }
-        // The last is the one in use, which a guest never is.
-        if new.guest == nil { clients.append(new) } else { clients.insert(new, at: 0) }
-        sizes[ObjectIdentifier(new)] = size
-        fit()
-        new.writer.onDrain = { [weak self, weak new] in
-            guard let self else { return }
-            if let new, new.writer.pending == 0, self.behind.contains(ObjectIdentifier(new)) {
-                self.picture()
-                self.catchUp()
-            }
-            guard !self.clients.contains(where: { self.follows($0) && $0.writer.pending >= Self.lowWater }) else { return }
-            self.unpause()
-        }
-        unpause()
-        new.send(.output, screen.replay(rows: size.rows))
+        viewers.add(new, size: size)
         // The screen says nothing of an agent's state, so an app that just
         // drew the pane is told once it has.
         if activity.agent != nil {
@@ -456,62 +361,12 @@ final class Pane {
         }
     }
 
-    func detach(_ c: Client) {
-        guard clients.contains(where: { $0 === c }) else { return }
-        clients.removeAll { $0 === c }
-        sizes[ObjectIdentifier(c)] = nil
-        pictured.remove(ObjectIdentifier(c))
-        behind.remove(ObjectIdentifier(c))
-        fit()
-        unpause()
-    }
-
-    func resize(_ s: Cx.Size, for c: Client) {
-        sizes[ObjectIdentifier(c)] = s
-        // Someone is at it: its window or its keyboard changed.
-        if !use(c) { fit() }
-    }
-
-    /// Makes it the one in use. False if it was already.
-    private func use(_ c: Client) -> Bool {
-        guard c.guest == nil, clients.last !== c, let i = clients.firstIndex(where: { $0 === c }) else { return false }
-        clients.append(clients.remove(at: i))
-        let before = size, wasPicture = pictured.contains(ObjectIdentifier(c))
-        fit()
-        // It showed the pane at another height, with its lines elsewhere.
-        if size.rows != before.rows, !wasPicture { redraw(c) }
-        return true
-    }
-
-    /// Everything anew, for a terminal that has shown something else.
-    private func redraw(_ c: Client) {
-        // It gets that anyway, once it has caught up.
-        guard !behind.contains(ObjectIdentifier(c)) else { return }
-        c.send(.output, Data("\u{1b}c\u{1b}[3J".utf8) + screen.replay(rows: sizes[ObjectIdentifier(c)]?.rows))
-    }
-
-    /// Shows the end of the screen to those that are too low for all of it or
-    /// too slow. At most so often: nobody types there.
-    private func picture() {
-        guard !(pictured.isEmpty && behind.isEmpty), !picturing else { return }
-        picturing = true
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { [weak self] in
-            guard let self else { return }
-            picturing = false
-            // One that hasn't drawn the last yet gets the next.
-            var waits = false
-            for c in clients where !follows(c) {
-                guard let rows = sizes[ObjectIdentifier(c)]?.rows else { continue }
-                // One that is behind says when it has room: it may never.
-                if c.writer.pending > 0 { waits = waits || !behind.contains(ObjectIdentifier(c)) } else { c.send(.output, screen.picture(rows: Int(rows))) }
-            }
-            if waits { picture() }
-        }
-    }
+    func detach(_ c: Client) { viewers.remove(c) }
+    func resize(_ s: Cx.Size, for c: Client) { viewers.resize(s, for: c) }
 
     /// False while terminals show it, whose size it has.
     func resizeAlone(_ s: Cx.Size) -> Bool {
-        guard clients.isEmpty else { return false }
+        guard viewers.isEmpty else { return false }
         take(s)
         return true
     }
@@ -527,32 +382,9 @@ final class Pane {
         onState?()
     }
 
-    private func fit() {
-        // Guests see it as it is, whatever they look at it with.
-        let own = clients.filter { $0.guest == nil }
-        if var s = own.last.flatMap({ sizes[ObjectIdentifier($0)] }) {
-            for o in own.compactMap({ sizes[ObjectIdentifier($0)] }) where o != s {
-                if o.cols < s.cols { s.cols = o.cols; s.xpix = o.xpix }
-            }
-            take(s)
-        }
-        for c in clients {
-            let id = ObjectIdentifier(c)
-            guard let own = sizes[id] else { continue }
-            if own.rows < size.rows || own.cols < size.cols {
-                // Reset, it reports no mouse and no focus for a program it
-                // doesn't show.
-                // Only a guest can be narrower: what doesn't fit is left out
-                // rather than put on the next line.
-                if pictured.insert(id).inserted { c.send(.output, Data("\u{1b}c\u{1b}[3J\u{1b}[?7l".utf8)) }
-            } else if pictured.remove(id) != nil { redraw(c) }
-        }
-        picture()
-    }
-
     /// Nobody typed just now, and nothing waits to be typed or read, so that a
     /// change of servers loses nothing.
-    var isQuiet: Bool { typedAt.timeIntervalSinceNow < -2 && writer.pending == 0 && pendingCommand == nil && !capturing }
+    var isQuiet: Bool { typedAt.timeIntervalSinceNow < -2 && writer.pending == 0 && pendingCommand == nil && !capture.isOn }
     private var typedAt = Date.distantPast
 
     func input(_ d: Data) {
@@ -579,12 +411,7 @@ final class Pane {
 
     /// Typed at one of the terminals, or its answer to a program's question.
     func input(_ d: Data, from c: Client) {
-        if c.guest == nil, clients.count > 1, clients.last !== c {
-            if Self.isAnswer(d) || Self.isMotion(d) { return }
-            // Whoever types has it from now on.
-            _ = use(c)
-        }
-        input(d)
+        if viewers.takes(d, from: c) { input(d) }
     }
 
     /// Whether the mouse only moved over it: `ESC [ < button ; …`, where 32 is
@@ -661,48 +488,18 @@ final class Pane {
         activity.mark(m)
         switch m {
         case .input: DispatchQueue.main.async { [weak self] in self?.typePending() }
-        case .output: if capturing { captured = Data(); startsHere = true }
-        case .finished: if captured != nil { output = render(captured!); captured = nil; capturing = false }
+        case .output: capture.began()
+        case .finished: capture.ended(render)
         case .prompt: break
         }
     }
 
-    /// The next command's output, kept for `run`. Bounded: past the limit
-    /// only the end is kept, which is where results are.
-    private var capturing = false
-    func captureNext() { capturing = true; output = nil }
-    private(set) var output: String?
-    private var captured: Data?
-    private var startsHere = false
-    private static let captureLimit = 4 << 20
+    let capture = Capture()
 
-    /// Hands output to the screen in pieces that each start at a prompt mark,
-    /// so a mark's callback says exactly where in the output it was.
     private func feed(_ raw: UnsafeRawBufferPointer) {
         printedAt = Date()
         onOutput?()
-        guard capturing else { screen.write(raw); return }
-        var starts = [0]
-        let mark: [UInt8] = [0x1B, 0x5D, 0x31, 0x33, 0x33, 0x3B]  // ESC ] 133 ;
-        var i = 1
-        while i + mark.count <= raw.count {
-            if raw[i] == 0x1B, (1..<mark.count).allSatisfy({ raw[i + $0] == mark[$0] }) { starts.append(i) }
-            i += 1
-        }
-        for (k, s) in starts.enumerated() {
-            let piece = UnsafeRawBufferPointer(rebasing: raw[s..<(k + 1 < starts.count ? starts[k + 1] : raw.count)])
-            startsHere = false
-            screen.write(piece)
-            guard captured != nil else { continue }
-            var d = Data(piece)
-            if startsHere {
-                // Everything up to the end of the mark is not output.
-                if let bel = d.firstIndex(of: 0x07) { d = Data(d[(bel + 1)...]) }
-                else if let st = d.range(of: Data([0x1B, 0x5C])) { d = Data(d[st.upperBound...]) }
-            }
-            captured!.append(d)
-            if captured!.count > Self.captureLimit { captured = Data(captured!.suffix(Self.captureLimit / 2)) }
-        }
+        capture.pass(raw, to: screen.write)
     }
 
     /// Output as it would read on screen: colours and redrawn lines resolved.
@@ -772,9 +569,8 @@ final class Pane {
         injected = []
         for d in all {
             d.withUnsafeBytes { screen.write($0) }
-            for c in clients where follows(c) { c.send(.output, d) }
+            if !viewers.isEmpty { viewers.show(d) }
         }
-        picture()
     }
 
     func kill() {
@@ -783,7 +579,7 @@ final class Pane {
         // A shell cannot finish exiting while its last output sits unread in
         // the pty, so a stalled client must not hold the reader back now.
         ending = true
-        unpause()
+        viewers.letGo()
         hold.signal(SIGHUP)
         DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self] in
             guard let self, self.pid == target else { return }
@@ -815,14 +611,14 @@ final class Pane {
     }
 
     var info: Cx.PaneInfo {
-        var i = Cx.PaneInfo(id: id, pid: pid, size: size, attached: !clients.isEmpty,
+        var i = Cx.PaneInfo(id: id, pid: pid, size: size, attached: isShown,
                             cwd: cwd, title: screen.title, created: created)
         i.running = running
         i.command = activity.command
         i.exitCode = activity.exitCode
         i.agent = activity.agent
         i.label = label
-        i.viewers = clients.count
+        i.viewers = viewers.count
         i.line = line
         i.changed = printedAt?.timeIntervalSince1970
         return i

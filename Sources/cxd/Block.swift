@@ -50,7 +50,7 @@ extension Block {
     var problem: String? { nil }
     var isStarting: Bool { false }
     var agent: Cx.Agent? { terminal?.activity.agent }
-    var isShown: Bool { terminal?.client != nil }
+    var isShown: Bool { terminal?.isShown == true }
     /// What a layout calls it. What can be attached to needs no name there: any
     /// terminal can show it.
     var placedType: String? { contract.isAttachable ? nil : contract.type }

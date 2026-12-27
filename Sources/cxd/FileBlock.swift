@@ -285,7 +285,7 @@ final class FileBlock: Block {
         isClosing = true
         endProgram()
         // It is gone when its shell is, as a terminal would be.
-        if let terminal, terminal.pid > 0 { terminal.kill() } else { terminal?.leaveAll(); onClosed?(nil) }
+        if let terminal, terminal.pid > 0 { terminal.kill() } else { terminal?.endViewers(); onClosed?(nil) }
     }
     private func endProgram() {
         program?.close(asking: isReady)

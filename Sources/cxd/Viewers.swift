@@ -1,0 +1,234 @@
+import CxCore
+import Foundation
+
+/// The terminals that show a pane. All show the same, as wide as the narrowest
+/// and as high as the one in use. Those that can't, for being too low or too
+/// slow, are sent pictures of the screen instead of what the program prints.
+final class Viewers {
+    private struct Viewer {
+        let client: Client
+        var size: Cx.Size
+        /// Has fewer rows than the pane. What the program prints would be
+        /// scrambled there.
+        var isLow = false
+        /// Reads slower than the program prints. It gets everything anew once
+        /// the program is quiet.
+        var isBehind = false
+        var follows: Bool { !isLow && !isBehind }
+        var pending: Int { client.writer.pending }
+    }
+    /// The last is the one in use: it answers the program's questions, which
+    /// two would answer twice.
+    private var all: [Viewer] = []
+    private let screen: Screen
+
+    /// The size of the pane, which they decide together.
+    var size: () -> Cx.Size = { .init(cols: 80, rows: 24, xpix: 0, ypix: 0) }
+    var onSize: (Cx.Size) -> Void = { _ in }
+    /// The program may go on printing.
+    var onRoom: () -> Void = {}
+    /// Whether it has to wait until they have read more.
+    private(set) var areFull = false
+
+    init(of screen: Screen) { self.screen = screen }
+
+    var count: Int { all.count }
+    var isEmpty: Bool { all.isEmpty }
+    /// Whether what the program asks reaches a terminal that will answer. With
+    /// none, or with one that is behind and hasn't seen the question, the
+    /// server answers.
+    var answers: Bool { all.last.map { !$0.isBehind } ?? false }
+
+    private func index(_ c: Client) -> Int? { all.firstIndex { $0.client === c } }
+
+    // MARK: Coming and going
+
+    func add(_ new: Client, size: Cx.Size) {
+        all.removeAll { $0.client === new }
+        // The last is the one in use, which a guest never is.
+        all.insert(Viewer(client: new, size: size), at: new.guest == nil ? all.count : 0)
+        fit()
+        new.writer.onDrain = { [weak self, weak new] in
+            guard let self else { return }
+            if let new, new.writer.pending == 0, let i = index(new), all[i].isBehind {
+                picture()
+                catchUp()
+            }
+            if !all.contains(where: { $0.follows && $0.pending >= Pane.lowWater }) { letGo() }
+        }
+        letGo()
+        new.send(.output, screen.replay(rows: size.rows))
+    }
+
+    func remove(_ c: Client) {
+        guard let i = index(c) else { return }
+        all.remove(at: i)
+        fit()
+        letGo()
+    }
+
+    /// There will be no more to see.
+    func end(_ status: Int32) {
+        for i in all.indices where all[i].isBehind {
+            all[i].isBehind = false
+            if all[i].follows { redraw(all[i]) }
+        }
+        // Each takes itself out as it closes.
+        let gone = all
+        all = []
+        for v in gone {
+            v.client.send(.exit, withUnsafeBytes(of: status.littleEndian) { Data($0) })
+            v.client.closeAfterFlush()
+        }
+    }
+
+    // MARK: The one in use
+
+    /// Its window changed, so someone is at it.
+    func resize(_ s: Cx.Size, for c: Client) {
+        if let i = index(c) { all[i].size = s }
+        if !use(c) { fit() }
+    }
+
+    /// Typed at one, or its answer to a program's question. False when that one
+    /// has nothing to say now.
+    func takes(_ d: Data, from c: Client) -> Bool {
+        guard c.guest == nil, all.count > 1, all.last?.client !== c else { return true }
+        if Pane.isAnswer(d) || Pane.isMotion(d) { return false }
+        // Whoever types has it from now on.
+        use(c)
+        return true
+    }
+
+    /// False if it was already, or can't be.
+    @discardableResult
+    private func use(_ c: Client) -> Bool {
+        guard c.guest == nil, all.last?.client !== c, let i = index(c) else { return false }
+        let v = all.remove(at: i), before = size()
+        all.append(v)
+        fit()
+        // It showed the pane at another height, with its lines elsewhere.
+        if size().rows != before.rows, !v.isLow, let now = all.last { redraw(now) }
+        return true
+    }
+
+    private func fit() {
+        // Guests see it as it is, whatever they look at it with.
+        let own = all.filter { $0.client.guest == nil }.map(\.size)
+        if var s = own.last {
+            for o in own where o.cols < s.cols { s.cols = o.cols; s.xpix = o.xpix }
+            onSize(s)
+        }
+        let size = size()
+        for i in all.indices {
+            // Only a guest can be narrower: what doesn't fit is left out rather
+            // than put on the next line.
+            let isLow = all[i].size.rows < size.rows || all[i].size.cols < size.cols
+            guard isLow != all[i].isLow else { continue }
+            all[i].isLow = isLow
+            // Reset, it reports no mouse and no focus for a program it doesn't
+            // show.
+            if isLow { all[i].client.send(.output, Data("\u{1b}c\u{1b}[3J\u{1b}[?7l".utf8)) } else { redraw(all[i]) }
+        }
+        picture()
+    }
+
+    // MARK: What they are sent
+
+    /// What the program printed, which is on the screen already.
+    func show(_ part: UnsafeRawBufferPointer) {
+        if !all.isEmpty { show(Data(part)) }
+    }
+    func show(_ d: Data) {
+        shown &+= 1
+        for v in all where v.follows { v.client.send(.output, d) }
+        picture()
+        holdBack()
+    }
+    /// Counts what they were sent, to tell when the program is quiet.
+    private var shown = 0
+
+    /// Everything anew, for a terminal that has shown something else. One that
+    /// is behind gets that anyway once it has caught up.
+    private func redraw(_ v: Viewer) {
+        if !v.isBehind { v.client.send(.output, Data("\u{1b}c\u{1b}[3J".utf8) + screen.replay(rows: v.size.rows)) }
+    }
+
+    private var isPicturing = false
+    /// Shows the end of the screen to those that don't follow. At most so often:
+    /// nobody types there.
+    private func picture() {
+        guard !isPicturing, all.contains(where: { !$0.follows }) else { return }
+        isPicturing = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { [weak self] in
+            guard let self else { return }
+            isPicturing = false
+            // One that hasn't drawn the last yet gets the next. One that is
+            // behind says when it has room: it may never.
+            var waits = false
+            for v in all where !v.follows {
+                if v.pending == 0 { v.client.send(.output, screen.picture(rows: Int(v.size.rows))) } else if !v.isBehind { waits = true }
+            }
+            if waits { picture() }
+        }
+    }
+
+    // MARK: Slow ones
+
+    /// A program printing faster than the screen can draw waits, exactly as it
+    /// would on a terminal of its own. It doesn't wait long for one terminal
+    /// while another keeps up, nor for one that has stopped reading.
+    private func holdBack() {
+        guard !areFull, all.contains(where: { $0.follows && $0.pending > Pane.highWater }) else { return }
+        areFull = true
+        pauses += 1
+        // Any terminal can be slow for a moment.
+        review(pauses, after: 0.05, [:])
+    }
+    /// Tells one pause from the next.
+    private var pauses = 0
+
+    /// Looks at who keeps the program waiting. `before` is what each had yet to
+    /// read the last time.
+    private func review(_ pause: Int, after delay: Double, _ before: [ObjectIdentifier: Int]) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
+            guard let self, areFull, pauses == pause else { return }
+            let isSlow = { (v: Viewer) in v.follows && v.pending >= Pane.lowWater }
+            let left = Dictionary(uniqueKeysWithValues: all.filter(isSlow).map { (ObjectIdentifier($0.client), $0.pending) })
+            let othersKeepUp = all.contains { $0.follows && !isSlow($0) }
+            for i in all.indices where isSlow(all[i]) {
+                let c = all[i].client
+                guard othersKeepUp || before[ObjectIdentifier(c)] == left[ObjectIdentifier(c)] else { continue }
+                all[i].isBehind = true
+                c.send(.output, Data("\u{1b}c\u{1b}[3J".utf8))
+                catchUp()
+            }
+            if all.contains(where: isSlow) { review(pause, after: 2, left) } else { letGo() }
+        }
+    }
+
+    private var isCatchingUp = false
+    /// Not while the program still prints a lot: the whole history again and
+    /// again would keep a slow terminal behind for good.
+    private func catchUp() {
+        guard !isCatchingUp, all.contains(where: \.isBehind) else { return }
+        isCatchingUp = true
+        let before = shown
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { [weak self] in
+            guard let self else { return }
+            isCatchingUp = false
+            guard shown == before else { return catchUp() }
+            for i in all.indices where all[i].isBehind && all[i].pending == 0 {
+                all[i].isBehind = false
+                if all[i].follows { redraw(all[i]) }
+            }
+        }
+    }
+
+    /// The program needn't wait any longer.
+    func letGo() {
+        guard areFull else { return }
+        areFull = false
+        onRoom()
+    }
+}
