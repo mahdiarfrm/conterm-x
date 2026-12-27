@@ -1,0 +1,133 @@
+import AppKit
+import CxCore
+import SwiftUI
+
+/// Who has the keyboard, and which terminals are drawn at all.
+extension AppState {
+    func syncSurfaceOcclusion() {
+        let windowVisible = ownWindow?.occlusionState.contains(.visible) ?? true
+        occlusionGeneration &+= 1
+        if windowVisible {
+            applySurfaceVisibility(windowVisible: true)
+            return
+        }
+        // occlusionState briefly drops `.visible` for transient system
+        // overlays — notably the green traffic-light tiling menu's
+        // full-window preview. Pausing the renderer there blanks the
+        // active terminal (translucent panes show the desktop through the
+        // glass). Defer the pause and re-check: only a window that's still
+        // hidden after a short settle is genuinely occluded (covered,
+        // minimized, off-space) and worth pausing for battery.
+        clog("conterm: window occluded — pause deferred 0.35s")
+        let gen = occlusionGeneration
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self, self.occlusionGeneration == gen else { return }
+                let stillHidden = !(self.ownWindow?
+                    .occlusionState.contains(.visible) ?? true)
+                clog("conterm: occlusion re-check stillHidden=\(stillHidden)")
+                self.applySurfaceVisibility(windowVisible: !stillHidden)
+            }
+        }
+    }
+
+    func applySurfaceVisibility(windowVisible: Bool) {
+        logVisibilityInputs(windowVisible: windowVisible)
+        for tab in tabs {
+            let visible = windowVisible && tab.id == selectedID
+            let zoomed = tab.paneTree.zoomed
+            for pane in tab.paneTree.root.leaves() {
+                pane.controller?.setVisible(visible && (zoomed == nil || zoomed == pane.id))
+            }
+        }
+    }
+
+    /// Record what this sync is about to decide from, but only when it
+    /// changes at least one pane. Every pause of a visible pane has a
+    /// reason among these inputs; the log line pairs with the
+    /// `surface PAUSED` line each controller writes.
+    func logVisibilityInputs(windowVisible: Bool) {
+        guard DiagnosticLog.isEnabled else { return }
+        let changes = tabs.contains { tab in
+            let visible = windowVisible && tab.id == selectedID
+            return tab.paneTree.root.leaves().contains { pane in
+                guard let ctrl = pane.controller else { return false }
+                let zoomed = tab.paneTree.zoomed
+                return (visible && (zoomed == nil || zoomed == pane.id)) != ctrl.isVisible
+            }
+        }
+        guard changes else { return }
+        clog("conterm: visibility sync window=\(windowVisible) "
+             + "selected=\(selectedID.map { String($0.uuidString.prefix(8)) } ?? "none") "
+             + "asleep=\(PowerState.shared.isAsleep)")
+    }
+
+    /// Force a fresh frame for every on-screen surface. Used on wake:
+    /// the renderer was paused across sleep, so its last presented frame
+    /// is stale until cell content next changes.
+    func forceRedrawVisibleSurfaces() {
+        guard ownWindow?.occlusionState.contains(.visible) ?? true else { return }
+        for tab in tabs {
+            // The selected tab, plus any pane mounted away in a dock or a
+            // floating window — a terminal docked from another tab is on
+            // screen too, and leaving it out of the post-wake redraw left it
+            // holding a frame from before the machine slept.
+            let onScreen = tab.id == selectedID
+            for pane in tab.paneTree.root.leaves()
+            where onScreen {
+                pane.controller?.draw()
+            }
+        }
+    }
+
+    /// Walks down to the active tab → active pane → SurfaceView and
+    /// pulls AppKit's first-responder there. After a split, the new
+    /// pane's SurfaceView may not be mounted in the window yet by the
+    /// time we first run, so we retry frequently for the first 300ms,
+    /// then sparser checks at
+    /// 500ms / 800ms / 1200ms to re-claim focus if something steals
+    /// it (e.g. a stray becomeFirstResponder during the rebuild).
+    /// Without these guards, typing immediately after ⌘D sometimes
+    /// produces the macOS no-first-responder "blip" sound.
+    func focusActiveSurface() {
+        // Capture the current activePaneID so we can verify it
+        // hasn't changed by the time a delayed verification fires
+        // (otherwise we'd fight focus changes from selectTab,
+        // tap-on-pane, etc.).
+        guard let tab = selectedTab else { return }
+        let targetPaneID = tab.paneTree.activePaneID
+        // Tight burst for the first ~300ms covering SwiftUI rebuild,
+        // then sparser verifications to catch stolen focus.
+        let checkpoints: [TimeInterval] = [
+            0, 0.03, 0.06, 0.10, 0.15, 0.22, 0.30,
+            0.50, 0.80, 1.20,
+        ]
+        for delay in checkpoints {
+            DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
+                self?.tryClaimFocus(targetPaneID: targetPaneID)
+            }
+        }
+    }
+
+    func tryClaimFocus(targetPaneID: UUID) {
+        // Bail if any modal-ish overlay is currently open. Without this
+        // check, a focus retry scheduled by the *previous* close (e.g.
+        // closing search) can fire after the user has *re-opened* the
+        // overlay, pulling focus back to the surface and making typing
+        // land in the terminal instead of the overlay's TextField.
+        // Bail while any focused overlay owns the keyboard, otherwise a
+        // stray focus retry yanks first responder back to the terminal
+        // and typing lands there instead of the overlay's TextField.
+        if paletteOpen || searchOpen || setupWizardVisible
+           || renameTarget != nil || renameGroupID != nil || renameSession != nil {
+            return
+        }
+        guard let tab = selectedTab,
+              // Bail if the active pane changed mid-retry — don't
+              // fight against legitimate focus changes.
+              tab.paneTree.activePaneID == targetPaneID,
+              let pane = tab.paneTree.activePane else { return }
+        guard let content = pane.content, content.paneView.window?.isKeyWindow == true || AppDelegate.inBackground else { return }
+        content.takeFocus()
+    }
+}

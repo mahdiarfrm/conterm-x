@@ -340,75 +340,6 @@ final class AppState: ObservableObject {
         withAnimation(Theme.Spring.bouncy) { agentCenterOpen = true }
     }
 
-    /// ⌘F / toolbar toggle for the find bar.
-    func toggleSearch() {
-        if searchOpen { closeSearch() } else { openSearch(prefill: nil) }
-    }
-
-    /// Open the find bar, optionally seeded with a needle (the core's
-    /// `search_selection` path). Scope defaults to whatever can actually
-    /// see the pane's content: an agent on the alternate screen keeps
-    /// its conversation in the transcript, not scrollback.
-    func openSearch(prefill: String?) {
-        if let prefill, !prefill.isEmpty {
-            searchQuery = prefill
-        } else if !searchOpen {
-            searchQuery = ""
-        }
-        let pane = selectedTab?.paneTree.activePane
-        if pane?.content?.find() == true { return }
-        searchPane = pane
-        if prefill == nil, let pane, pane.agent.phase != .idle,
-           pane.noScrollback, pane.agentTranscriptPath != nil {
-            searchScope = .conversation
-        } else {
-            searchScope = .terminal
-        }
-        guard !searchOpen else { return }
-        withAnimation(Theme.Spring.bouncy) { searchOpen = true }
-    }
-
-    /// Open the find bar pinned to the focused pane's agent
-    /// conversation — the Agent Center's per-agent search.
-    func openConversationSearch() {
-        openSearch(prefill: nil)
-        if selectedTab?.paneTree.activePane?.agentTranscriptPath != nil {
-            searchScope = .conversation
-        }
-    }
-
-    /// Close the bar and end the core session (clears the in-terminal
-    /// highlights).
-    func closeSearch() {
-        guard searchOpen else { return }
-        (searchPane ?? selectedTab?.paneTree.activePane)?.controller?.endSearch()
-        dismissSearchBar()
-    }
-
-    /// Core-initiated end (an `end_search` keybind fired inside the
-    /// terminal): hide the bar without echoing `end_search` back.
-    func searchEndedByCore() {
-        guard searchOpen else { return }
-        dismissSearchBar()
-    }
-
-    private func dismissSearchBar() {
-        withAnimation(Theme.Spring.snappy) { searchOpen = false }
-        searchQuery = ""
-        searchPane = nil
-        focusActiveSurface()
-    }
-
-    /// ⌘G / ⌘⇧G. Consumed (true) only while a search session is live,
-    /// so the key otherwise reaches the terminal untouched.
-    @discardableResult
-    func navigateSearch(next: Bool) -> Bool {
-        guard let pane = searchPane ?? selectedTab?.paneTree.activePane,
-              pane.searchTotal != nil else { return false }
-        pane.controller?.navigateSearch(next: next)
-        return true
-    }
-
     weak var notificationStore: NotificationStore?
 
     /// Files dropped on a pane whose shell is on another machine go there, and
@@ -422,25 +353,6 @@ final class AppState: ObservableObject {
         else if let host = pane.remoteHost { upload.overSCP(to: host) }
         else { return false }
         return true
-    }
-
-    /// Bring an arbitrary pane forward from anywhere in the app: locate the owning window /
-    /// tab, select + focus it, key the window, then claim the surface's first
-    /// responder on the next turn.
-    func jumpToPane(_ paneID: UUID) {
-        guard let wc = (NSApp.delegate as? AppDelegate)?.windows.first(where: { wc in
-            wc.state.tabs.contains { $0.paneTree.root.leaves().contains { $0.id == paneID } }
-        }) else { return }
-        let st = wc.state
-        guard let tab = st.tabs.first(where: {
-            $0.paneTree.root.leaves().contains { $0.id == paneID } }),
-              let pane = tab.paneTree.root.leaves().first(where: { $0.id == paneID })
-        else { return }
-        st.select(tab.id)
-        tab.paneTree.focus(pane)
-        wc.window.makeKeyAndOrderFront(nil)
-        NSApp.activate(ignoringOtherApps: true)
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { st.focusActiveSurface() }
     }
 
     /// Working-tree review overlay, keyed by repository root. Holds the
@@ -497,17 +409,8 @@ final class AppState: ObservableObject {
         focusActiveSurface()
     }
 
-    /// The pane with this id in this window, if it still exists.
-    func pane(id: UUID) -> Pane? {
-        for tab in tabs {
-            if let p = tab.paneTree.root.leaves().first(where: { $0.id == id }) { return p }
-        }
-        return nil
-    }
+    // MARK: The session
 
-    // MARK: Close / quit prompt
-
-    /// The confirmation shown before a window closes or the app quits.
     /// The session this window shows; permanent, and the server's key for it.
     let sessionID: UUID
     /// The machine that keeps this window's session, when not this one. Its
@@ -519,80 +422,13 @@ final class AppState: ObservableObject {
     var machines: Set<String> { Set(tabs.flatMap { $0.paneTree.root.leaves() }.compactMap(\.host) + [host].compactMap { $0 }) }
     /// Changes to the groups that came from another device and are in this
     /// window. The server drops them once a record says so.
-    private(set) var settledRegroups: [String] = []
-
-    func regroup(_ r: Cx.Regroup, in store: TabGroupStore = .shared) {
-        guard !settledRegroups.contains(r.id) else { return }
-        settledRegroups.append(r.id)
-        withAnimation(Theme.Spring.snappy) {
-            let group = store.take(r)
-            for t in tabs where t.paneTree.root.leaves().contains(where: { r.panes?.contains($0.id.uuidString) == true }) {
-                store.assign(t, to: group)
-            }
-        }
-        CxServer.layoutChanged()
-    }
+    var settledRegroups: [String] = []
 
     /// The last of the server's changes to the layout that is in this window.
-    private(set) var layoutRevision: UInt64 = 0
+    var layoutRevision: UInt64 = 0
     /// What the server knows this window by, to tell its changes from those of
     /// others that show the same session.
     let windowID = UUID().uuidString
-
-    /// Takes over a change the server told of. After a gap it asks for what is
-    /// missing: changes only make sense in their order.
-    func take(_ c: LayoutChange) {
-        guard c.revision > layoutRevision else { return }
-        if c.by == windowID, c.revision == layoutRevision + 1 { layoutRevision = c.revision; return }
-        guard c.revision == layoutRevision + 1 else {
-            SessionStore.forgetSent(sessionID.uuidString)
-            return CxServer.layoutChanged()
-        }
-        carryOut(c)
-    }
-    /// All that the server says this window lacks to be at `number`. If it has
-    /// come further since, by the changes themselves, there is nothing to do.
-    func take(_ all: [LayoutChange], upTo number: UInt64? = nil) {
-        let before = layoutRevision
-        for c in all where c.revision > before { carryOut(c) }
-        layoutRevision = max(layoutRevision, number ?? 0)
-    }
-
-    private func carryOut(_ c: LayoutChange) {
-        layoutRevision = c.revision
-        let id = c.pane.flatMap(UUID.init(uuidString:)), other = c.other.flatMap(UUID.init(uuidString:))
-        let tab = id.flatMap { id in tabs.first { $0.paneTree.root.findLeaf(of: id) != nil } }
-        switch c.kind {
-        case .place: if let p = c.placement { adopt(p) }
-        case .move: if let id { movePane(id, beside: other, down: c.axis == .vertical) }
-        case .swap: if let id, let other { tab?.paneTree.swap(id, other) }
-        case .resize:
-            if let id, let d = c.direction.flatMap({ PaneTree.Direction(rawValue: $0.rawValue) }), let step = c.step {
-                tab?.paneTree.resize(id, d, by: step)
-            }
-        case .remove: if let id, let tab { closePane(tab: tab, paneID: id, exited: true) }
-        case .group: if let r = c.regroup { regroup(r) }
-        case .arrange: if let t = c.tree { arrange(t, near: id) }
-        case .divide: if let id, let other, let share = c.share { tab?.paneTree.divide(id, other, at: share) }
-        case .title: if let tab { if let t = c.title { renameTab(tab, to: t) } else { tab.customTitle = false; tab.refreshTitleFromMetadata() } }
-        case .order:
-            if let tab, let to = c.index, let from = tabs.firstIndex(where: { $0 === tab }) {
-                withAnimation(Theme.Spring.snappy) { tabs.insert(tabs.remove(at: from), at: min(max(to, 0), tabs.count)) }
-            }
-        case .name: sessionLabel = c.title
-        case .other: break
-        }
-        CxServer.layoutChanged()
-    }
-
-    private func arrange(_ outline: JSON, near id: UUID?) {
-        let panes = Arrangement.Node.panes(outline: outline).compactMap(UUID.init(uuidString:))
-        guard let tab = ([id].compactMap { $0 } + panes).lazy.compactMap({ id in self.tabs.first { $0.paneTree.root.findLeaf(of: id) != nil } }).first,
-              let there = tab.paneTree.root.leaves().first?.id else { return }
-        for p in panes where tab.paneTree.root.findLeaf(of: p) == nil { movePane(p, beside: there) }
-        tab.paneTree.arrange(outline)
-        refreshAfterRelayout(tab)
-    }
 
     /// A pane the user asked for that is still on its way here.
     var awaited: UUID?
@@ -613,6 +449,9 @@ final class AppState: ObservableObject {
     }
     var closeOutcome = CloseOutcome.detach
 
+    // MARK: Close / quit prompt
+
+    /// The confirmation shown before a window closes or the app quits.
     struct ClosePrompt: Equatable, Identifiable {
         enum Kind { case window, quit }
         let id = UUID()
@@ -689,165 +528,8 @@ final class AppState: ObservableObject {
         focusActiveSurface()
     }
 
-
     var selectedTab: Tab? {
         tabs.first(where: { $0.id == selectedID })
-    }
-
-    @discardableResult
-    func addTab(title: String? = nil) -> Tab {
-        // Assign the next "Terminal N" label, finding the smallest free
-        // integer (so closing tab 2 and opening a new one gets "2" back).
-        let inUse = Set(tabs.compactMap { Int($0.indexLabel.dropFirst("Terminal ".count)) })
-        var n = 1
-        while inUse.contains(n) { n += 1 }
-        // Inherit cwd from the currently-active pane in the currently-
-        // selected tab so the new tab opens "where I am right now".
-        // `tab-inherit-working-directory = false` suppresses it, leaving
-        // the cwd to libghostty's `working-directory`.
-        let inherits = Ghostty.App.shared?.inheritWorkingDirectory
-            .applies(to: .tab) ?? true
-        let inheritedCwd = inherits ? selectedTab?.paneTree.activePane?.cwd : nil
-        clog("conterm: addTab inheritedCwd=\(inheritedCwd ?? "<nil>")")
-        let tab = Tab(indexLabel: "Terminal \(n)", customTitle: title)
-        if let firstPane = tab.paneTree.root.leaves().first {
-            firstPane.surfaceContext = .tab
-            firstPane.startingDir = inheritedCwd
-        }
-        withAnimation(Theme.Spring.crisp) {
-            tabs.append(tab)
-            selectedID = tab.id
-        }
-        Sounds.play(.tabAdd)
-        focusActiveSurface()
-        return tab
-    }
-
-    /// Open a new tab and run `command` in its first pane. The command
-    /// is sent once the pane's surface mounts (retry-poll, same as the
-    /// palette's run-in-new-tab).
-    @discardableResult
-    func openTabRunning(command: String, title: String? = nil,
-                        in dir: String? = nil) -> Tab {
-        let inUse = Set(tabs.compactMap { Int($0.indexLabel.dropFirst("Terminal ".count)) })
-        var n = 1
-        while inUse.contains(n) { n += 1 }
-        let tab = Tab(indexLabel: "Terminal \(n)", customTitle: title)
-        if let firstPane = tab.paneTree.root.leaves().first {
-            firstPane.surfaceContext = .tab
-            firstPane.startingDir = dir
-        }
-        withAnimation(Theme.Spring.crisp) {
-            tabs.append(tab)
-            selectedID = tab.id
-        }
-        Sounds.play(.tabAdd)
-        focusActiveSurface()
-        if let pane = tab.paneTree.activePane {
-            Self.sendWhenMounted(pane, command: command)
-        }
-        return tab
-    }
-
-    /// Type a command into a pane as soon as its surface mounts
-    /// (retry-poll — surfaces attach a few runloop ticks after the
-    /// pane exists).
-    private static func sendWhenMounted(_ pane: Pane, command: String,
-                                        attempts: Int = 0) {
-        if let ctrl = pane.controller {
-            // Surface-mounted ≠ shell-ready: wait out the launch delay so a
-            // slow rc doesn't swallow the command, then paste atomically.
-            let delay = Preferences.resolvedLaunchDelay
-            DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
-                ctrl.sendText(command)
-                ctrl.sendReturn()
-            }
-            return
-        }
-        guard attempts < 40 else { return }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
-            Task { @MainActor in
-                sendWhenMounted(pane, command: command, attempts: attempts + 1)
-            }
-        }
-    }
-
-    /// Open a new tab whose first pane starts in `dir` and immediately runs
-    /// an agent CLI (`claude` / `opencode`). Backs the agents sidebar's
-    /// "add agent" action.
-    @discardableResult
-    func openAgent(command: String, in dir: String) -> Tab {
-        let leaf = (dir as NSString).lastPathComponent
-        let tab = openTabRunning(command: command,
-                                 title: leaf.isEmpty ? nil : leaf, in: dir)
-        // A directory Claude has never seen stops on its trust prompt before
-        // anything runs — no transcript, no phase, and a session that reads as
-        // a dormant shell when it is in fact waiting on a person.
-        if command.hasPrefix("claude"), !ClaudeProjects.isTrusted(dir),
-           let pane = tab.paneTree.activePane {
-            pane.awaitingTrust = true
-            Self.clearTrustFlagWhenAnswered(pane, dir: dir)
-        }
-        return tab
-    }
-
-    /// Drop the trust flag once the session is running. Polled, because the
-    /// signal is a transcript appearing on disk; it gives up after a couple of
-    /// minutes so a prompt you walked away from doesn't want you forever.
-    private static func clearTrustFlagWhenAnswered(_ pane: Pane, dir: String,
-                                                   attemptsLeft: Int = 60) {
-        DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak pane] in
-            guard let pane, pane.awaitingTrust else { return }
-            if pane.agent.phase != .idle || ClaudeProjects.isTrusted(dir) || attemptsLeft <= 0 {
-                pane.awaitingTrust = false
-                return
-            }
-            clearTrustFlagWhenAnswered(pane, dir: dir, attemptsLeft: attemptsLeft - 1)
-        }
-    }
-
-    /// `exited`: the shell in it ended by itself or was taken over by another
-    /// client, so it is not this app's to end.
-    func closeTab(_ tab: Tab, exited: Bool = false) {
-        guard let idx = tabs.firstIndex(where: { $0.id == tab.id }) else { return }
-        // Draining the last tab closes the window. Route through the
-        // window's close path (performClose → windowShouldClose) so its
-        // confirmation runs BEFORE any teardown — a cancelled close must
-        // not leave a half-emptied window. The willClose handler frees
-        // this window's surfaces once the close actually commits.
-        if tabs.count == 1 {
-            if exited {
-                closeOutcome = .exited
-                ownWindow?.close()
-            } else {
-                closeOutcome = .end
-                ownWindow?.performClose(nil)
-            }
-            return
-        }
-        // Free EVERY libghostty surface in this tab's pane tree NOW.
-        // Without this, closing a tab only dropped the Swift objects
-        // and relied on ARC/deinit to call ghostty_surface_free — but a
-        // lingering reference (SwiftUI diff state, the host NSView)
-        // keeps the SurfaceController alive, so the surface, its pty,
-        // and its renderer/io threads leak forever. Over a long session
-        // of opening/closing tabs these zombies pile up (11 live
-        // surfaces for ~6 visible panes) → growing battery/energy cost.
-        // `forceFreeSurface()` is idempotent, so the eventual deinit
-        // calling it again is a safe no-op.
-        for pane in tab.paneTree.root.leaves() { pane.controller?.forceFreeSurface() }
-        if !exited { undoClose.keep(.tab(tab, index: idx)) }
-        CxServer.layoutChanged()
-        Sounds.play(.tabRemove)
-        withAnimation(Theme.Spring.crisp) {
-            tabs.remove(at: idx)
-            if selectedID == tab.id {
-                let next = min(idx, tabs.count - 1)
-                selectedID = tabs[next].id
-            }
-        }
-        // A closed pane sends no agent event, so presence is recounted here.
-        AgentCenter.shared.noteAgentActivity()
     }
 
     /// Push real visibility into every pane's renderer: a surface
@@ -862,110 +544,7 @@ final class AppState: ObservableObject {
     /// Supersedes any pending deferred occlusion pause: a later sync
     /// (re-show, tab switch) bumps this so an earlier scheduled pause
     /// becomes a no-op without tracking DispatchWorkItems.
-    private var occlusionGeneration = 0
-
-    func syncSurfaceOcclusion() {
-        let windowVisible = ownWindow?.occlusionState.contains(.visible) ?? true
-        occlusionGeneration &+= 1
-        if windowVisible {
-            applySurfaceVisibility(windowVisible: true)
-            return
-        }
-        // occlusionState briefly drops `.visible` for transient system
-        // overlays — notably the green traffic-light tiling menu's
-        // full-window preview. Pausing the renderer there blanks the
-        // active terminal (translucent panes show the desktop through the
-        // glass). Defer the pause and re-check: only a window that's still
-        // hidden after a short settle is genuinely occluded (covered,
-        // minimized, off-space) and worth pausing for battery.
-        clog("conterm: window occluded — pause deferred 0.35s")
-        let gen = occlusionGeneration
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { [weak self] in
-            MainActor.assumeIsolated {
-                guard let self, self.occlusionGeneration == gen else { return }
-                let stillHidden = !(self.ownWindow?
-                    .occlusionState.contains(.visible) ?? true)
-                clog("conterm: occlusion re-check stillHidden=\(stillHidden)")
-                self.applySurfaceVisibility(windowVisible: !stillHidden)
-            }
-        }
-    }
-
-    private func applySurfaceVisibility(windowVisible: Bool) {
-        logVisibilityInputs(windowVisible: windowVisible)
-        for tab in tabs {
-            let visible = windowVisible && tab.id == selectedID
-            let zoomed = tab.paneTree.zoomed
-            for pane in tab.paneTree.root.leaves() {
-                pane.controller?.setVisible(visible && (zoomed == nil || zoomed == pane.id))
-            }
-        }
-    }
-
-    /// Record what this sync is about to decide from, but only when it
-    /// changes at least one pane. Every pause of a visible pane has a
-    /// reason among these inputs; the log line pairs with the
-    /// `surface PAUSED` line each controller writes.
-    private func logVisibilityInputs(windowVisible: Bool) {
-        guard DiagnosticLog.isEnabled else { return }
-        let changes = tabs.contains { tab in
-            let visible = windowVisible && tab.id == selectedID
-            return tab.paneTree.root.leaves().contains { pane in
-                guard let ctrl = pane.controller else { return false }
-                let zoomed = tab.paneTree.zoomed
-                return (visible && (zoomed == nil || zoomed == pane.id)) != ctrl.isVisible
-            }
-        }
-        guard changes else { return }
-        clog("conterm: visibility sync window=\(windowVisible) "
-             + "selected=\(selectedID.map { String($0.uuidString.prefix(8)) } ?? "none") "
-             + "asleep=\(PowerState.shared.isAsleep)")
-    }
-
-    /// Force a fresh frame for every on-screen surface. Used on wake:
-    /// the renderer was paused across sleep, so its last presented frame
-    /// is stale until cell content next changes.
-    func forceRedrawVisibleSurfaces() {
-        guard ownWindow?.occlusionState.contains(.visible) ?? true else { return }
-        for tab in tabs {
-            // The selected tab, plus any pane mounted away in a dock or a
-            // floating window — a terminal docked from another tab is on
-            // screen too, and leaving it out of the post-wake redraw left it
-            // holding a frame from before the machine slept.
-            let onScreen = tab.id == selectedID
-            for pane in tab.paneTree.root.leaves()
-            where onScreen {
-                pane.controller?.draw()
-            }
-        }
-    }
-
-    func select(_ id: UUID) {
-        let changed = id != selectedID
-        withAnimation(Theme.Spring.snappy) {
-            selectedID = id
-        }
-        focusActiveSurface()
-        if changed { Sounds.play(.tabSwitch) }
-    }
-
-    /// Jump to a tab by its 1-based index. No-op when out of range. Hooked
-    /// up to ⌘1..⌘9 in the AppDelegate event monitor.
-    func selectTab(index: Int) {
-        guard index >= 1, index <= tabs.count else { return }
-        select(tabs[index - 1].id)
-    }
-
-    /// Focus a pane in the current tab by its 1-based depth-first index.
-    /// Hooked up to ⌥1..⌥9 in the AppDelegate event monitor; the same
-    /// index is shown in each pane's title-bar keybind chip.
-    func selectPaneByIndex(_ n: Int) {
-        guard let tab = selectedTab else { return }
-        let leaves = tab.paneTree.root.leaves()
-        guard n >= 1, n <= leaves.count else { return }
-        tab.paneTree.focus(leaves[n - 1])
-        focusActiveSurface()
-    }
+    var occlusionGeneration = 0
 
     func togglePalette() {
         if paletteOpen {
@@ -1037,12 +616,6 @@ final class AppState: ObservableObject {
         }
     }
 
-    func renameTab(_ tab: Tab, to name: String) {
-        tab.title = name
-        tab.customTitle = true
-        CxServer.layoutChanged()
-    }
-
     /// Tab being renamed via the focused glass overlay (nil = closed).
     /// Rename moved out of an inline tab-bar TextField — that couldn't
     /// hold first responder against the terminal NSView + context-menu
@@ -1054,25 +627,6 @@ final class AppState: ObservableObject {
     /// rename, just for groups (the model lives in TabGroupStore).
     @Published var renameGroupID: UUID?
 
-    func beginRenameGroup(_ groupID: UUID) {
-        renameGroupID = groupID
-        NSApp.keyWindow?.makeFirstResponder(nil)
-    }
-
-    func commitRenameGroup(_ name: String) {
-        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        if let gid = renameGroupID, !trimmed.isEmpty {
-            TabGroupStore.shared.rename(gid, to: trimmed)
-        }
-        withAnimation(Theme.Spring.snappy) { renameGroupID = nil }
-        focusActiveSurface()
-    }
-
-    func cancelRenameGroup() {
-        withAnimation(Theme.Spring.snappy) { renameGroupID = nil }
-        focusActiveSurface()
-    }
-
     struct SessionRename: Equatable, Identifiable {
         let id: String
         let label: String?
@@ -1083,298 +637,4 @@ final class AppState: ObservableObject {
     /// Session rename overlay target: this window's, or a detached one.
     @Published var renameSession: SessionRename?
 
-    func beginRenameSession(_ target: SessionRename? = nil) {
-        renameSession = target ?? SessionRename(id: sessionID.uuidString, label: sessionLabel,
-                                                title: selectedTab?.title ?? "Session")
-        NSApp.keyWindow?.makeFirstResponder(nil)
-    }
-
-    func commitRenameSession(_ name: String) {
-        if let target = renameSession {
-            let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
-            (NSApp.delegate as? AppDelegate)?.sessions.label(target.id, trimmed.isEmpty ? nil : trimmed)
-        }
-        cancelRenameSession()
-    }
-
-    func cancelRenameSession() {
-        withAnimation(Theme.Spring.snappy) { renameSession = nil }
-        focusActiveSurface()
-    }
-
-    func beginRename(_ tab: Tab) {
-        renameTarget = tab
-        // Drop the terminal's first responder so the overlay's
-        // TextField can take keyboard focus — same step ⌘K / ⌘F do.
-        // tryClaimFocus is guarded against re-stealing it while the
-        // rename overlay is open.
-        NSApp.keyWindow?.makeFirstResponder(nil)
-    }
-
-    func commitRename(_ name: String) {
-        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        if let t = renameTarget, !trimmed.isEmpty {
-            renameTab(t, to: trimmed)
-        }
-        withAnimation(Theme.Spring.snappy) { renameTarget = nil }
-        focusActiveSurface()
-    }
-
-    func cancelRename() {
-        withAnimation(Theme.Spring.snappy) { renameTarget = nil }
-        focusActiveSurface()
-    }
-
-    /// Puts a tab where another one is, the rest making room.
-    func moveTab(_ id: UUID, to target: UUID) {
-        guard let from = tabs.firstIndex(where: { $0.id == id }),
-              let to = tabs.firstIndex(where: { $0.id == target }), from != to else { return }
-        tabs.move(fromOffsets: [from], toOffset: to > from ? to + 1 : to)
-        Sounds.play(.toggle)
-        CxServer.layoutChanged()
-    }
-
-    /// Split the active pane in the selected tab.
-    func splitSelected(direction axis: SplitAxis) {
-        guard let tab = selectedTab else { return }
-        settleSplit(tab, tab.paneTree.split(axis: axis))
-    }
-    /// The same with a shell on another machine, or on this one for nil.
-    func splitSelected(direction axis: SplitAxis, on machine: String?) {
-        guard let tab = selectedTab, machine != nil || host == nil else { return Sounds.play(.error) }
-        settleSplit(tab, tab.paneTree.split(axis: axis, on: machine == host ? nil : machine))
-        CxServer.layoutChanged()
-    }
-    private func settleSplit(_ tab: Tab, _ done: Bool) {
-        if done { Sounds.play(.paneAdd) }
-        focusActiveSurface()
-        refreshAfterRelayout(tab)
-    }
-
-    /// Lets a pane fill its tab, or puts it back; nil toggles. False when
-    /// there is nothing to do: no such pane, alone in its tab, or already so.
-    @discardableResult
-    func setZoom(pane id: UUID, on: Bool? = nil) -> Bool {
-        guard let tab = tabs.first(where: { $0.paneTree.root.findLeaf(of: id) != nil }),
-              tab.paneTree.setZoom(id, on: on) else { return false }
-        Sounds.play(.zoom)
-        if tab.id == selectedID { focusActiveSurface() }
-        return true
-    }
-
-    func focusPane(_ d: PaneTree.Direction) {
-        guard let tree = selectedTab?.paneTree, let next = tree.neighbour(of: tree.activePaneID, d) else { return }
-        jumpToPane(next)
-    }
-    func resizePane(_ d: PaneTree.Direction) {
-        guard let tree = selectedTab?.paneTree, tree.resize(tree.activePaneID, d) else { return Sounds.play(.error) }
-        CxServer.layoutChanged()
-        Sounds.play(.move)
-    }
-
-    /// What `cx` asks of the panes on show, by name: `zoom`, `unzoom`,
-    /// `resize left 10`, `swap <pane>`.
-    func arrange(_ id: UUID, _ words: [String]) {
-        guard let tree = tabs.first(where: { $0.paneTree.root.findLeaf(of: id) != nil })?.paneTree else { return }
-        switch words.first {
-        case "zoom": setZoom(pane: id, on: true)
-        case "unzoom": setZoom(pane: id, on: false)
-        case "resize":
-            guard words.count > 2, let d = PaneTree.Direction(rawValue: words[1]), let n = Double(words[2]) else { return }
-            tree.resize(id, d, by: n / 100)
-        case "move": movePane(id, beside: words.count > 1 ? UUID(uuidString: words[1]) : nil, down: words.contains("down"))
-        case "swap": if words.count > 1, let other = UUID(uuidString: words[1]) { tree.swap(id, other) }
-        default: break
-        }
-        CxServer.layoutChanged()
-    }
-
-    /// Takes a pane out of its tab and puts it beside another, or in a tab of
-    /// its own. The shell stays on the server; a new surface attaches to it.
-    func movePane(_ id: UUID, beside other: UUID?, down: Bool = false) {
-        guard id != other, let pane = pane(id: id),
-              let tab = tabs.first(where: { $0.paneTree.root.findLeaf(of: id) != nil }) else { return }
-        let alone = tab.paneTree.root.leaves().count == 1
-        if let other { guard self.pane(id: other) != nil else { return } } else if alone { return }
-        let to = Cx.Placement(pane: id.uuidString, beside: other?.uuidString, axis: down ? .vertical : .horizontal, cwd: pane.cwd,
-                              type: pane.type, host: pane.host)
-        // The other pane is in another tab then, so this isn't the last one.
-        if alone { closeTab(tab, exited: true) } else { _ = tab.paneTree.closePane(id: id) }
-        adopt(to)
-    }
-
-    @discardableResult
-    func toggleZoom() -> Bool {
-        guard let tree = selectedTab?.paneTree else { return false }
-        return setZoom(pane: tree.activePaneID)
-    }
-
-    /// Shows a pane the server started for `cx`: a split beside its
-    /// neighbour, or a tab. Neither selection nor focus moves, since the user
-    /// may be typing.
-    func adopt(_ p: Cx.Placement) {
-        guard let id = UUID(uuidString: p.pane),
-              !tabs.contains(where: { $0.paneTree.root.findLeaf(of: id) != nil }) else { return }
-        let pane = Pane(id: id, type: p.type, host: p.host)
-        pane.startingDir = p.cwd
-        pane.cwd = p.cwd
-        if let beside = p.beside.flatMap(UUID.init(uuidString:)),
-           let tab = tabs.first(where: { $0.paneTree.root.findLeaf(of: beside) != nil }) {
-            tab.paneTree.insert(pane, beside: beside, axis: p.axis == .vertical ? .vertical : .horizontal)
-            Sounds.play(.paneAdd)
-            refreshAfterRelayout(tab)
-        } else {
-            let inUse = Set(tabs.map(\.indexLabel))
-            let n = (1...).first { !inUse.contains("Terminal \($0)") }!
-            let tab = Tab(indexLabel: "Terminal \(n)", customTitle: nil)
-            pane.surfaceContext = .tab
-            let tree = PaneTree()
-            tree.root = PaneNode(kind: .leaf(pane))
-            tree.activePaneID = id
-            tab.paneTree = tree
-            withAnimation(Theme.Spring.crisp) { tabs.append(tab) }
-            Sounds.play(.tabAdd)
-        }
-        if awaited == id { awaited = nil; goTo(id) }
-        CxServer.layoutChanged()
-    }
-
-    private func refreshAfterRelayout(_ tab: Tab) {
-        // After SwiftUI commits the tree restructure (one async hop)
-        // and AppKit finishes the reparent layout pass (second hop),
-        // refresh every surface in the tab. The old pane's
-        // CAMetalLayer can read as blank post-reparent if libghostty's
-        // renderer doesn't know to redraw — `refresh()` marks the
-        // surface dirty so the renderer thread paints on next tick.
-        DispatchQueue.main.async {
-            DispatchQueue.main.async {
-                for p in tab.paneTree.root.leaves() {
-                    p.controller?.refresh()
-                }
-            }
-        }
-    }
-
-    /// ⌘W semantic: close just the active pane if the tab is split;
-    /// otherwise close the whole tab.
-    func closeActivePaneOrTab() {
-        guard let tab = selectedTab else { return }
-        closePane(tab: tab, paneID: tab.paneTree.activePaneID)
-    }
-
-    /// Close a specific pane (by id) in a specific tab. Used by ⌘W and
-    /// by libghostty's close_surface_cb (shell exits via `exit`).
-    /// Cascades to closing the tab if no panes remain; cascades to
-    /// terminating the app if no tabs remain.
-    func closePane(tab: Tab, paneID: UUID, exited: Bool = false) {
-        let place = tab.paneTree.place(of: paneID)
-        let pane = tab.paneTree.root.leaves().first { $0.id == paneID }
-        let stillAlive = tab.paneTree.closePane(id: paneID)
-        if stillAlive {
-            Sounds.play(.paneRemove)
-            if !exited, let pane, let place { undoClose.keep(.pane(pane, place)) }
-            CxServer.layoutChanged()
-            // The tab's dot and app-wide presence drop the closed pane's agent.
-            tab.recomputeAgentPhase()
-        } else {
-            closeTab(tab, exited: exited)
-        }
-        focusActiveSurface()
-    }
-
-    /// Puts back the tab or pane closed last, its shell still running. False
-    /// when there is none left to put back.
-    @discardableResult
-    func reopenClosed() -> Bool {
-        guard let closed = undoClose.takeLast() else { return false }
-        for pane in closed.panes {
-            // Its old terminal is freed. A new one attaches to the same shell.
-            pane.content = nil
-            if host(of: pane) != nil || !pane.cwdIsRemote { pane.startingDir = pane.cwd }
-        }
-        switch closed.what {
-        case .tab(let old, let index):
-            // A new tab around the same panes: the view of the old one may
-            // still be on its way out.
-            show(Tab(reopening: old), at: index)
-        case .pane(let pane, let place):
-            let tab = tabs.first { $0.paneTree.putBack(pane, at: place) }
-                ?? tabs.first { tab in
-                    place.sibling.leaves().contains { tab.paneTree.insert(pane, beside: $0.id, axis: place.axis) }
-                }
-            if let tab {
-                tab.paneTree.activePaneID = pane.id
-                tab.recomputeAgentPhase()
-                select(tab.id)
-                refreshAfterRelayout(tab)
-            } else {
-                let tab = Tab(indexLabel: "Terminal \(tabs.count + 1)", customTitle: nil)
-                tab.paneTree = PaneTree(root: PaneNode(kind: .leaf(pane)), active: pane.id)
-                show(tab, at: tabs.count)
-            }
-        }
-        CxServer.layoutChanged()
-        Sounds.play(.tabAdd)
-        focusActiveSurface()
-        AgentCenter.shared.noteAgentActivity()
-        return true
-    }
-
-    private func show(_ tab: Tab, at index: Int) {
-        withAnimation(Theme.Spring.crisp) {
-            tabs.insert(tab, at: min(index, tabs.count))
-            selectedID = tab.id
-        }
-    }
-
-    /// Walks down to the active tab → active pane → SurfaceView and
-    /// pulls AppKit's first-responder there. After a split, the new
-    /// pane's SurfaceView may not be mounted in the window yet by the
-    /// time we first run, so we retry frequently for the first 300ms,
-    /// then sparser checks at
-    /// 500ms / 800ms / 1200ms to re-claim focus if something steals
-    /// it (e.g. a stray becomeFirstResponder during the rebuild).
-    /// Without these guards, typing immediately after ⌘D sometimes
-    /// produces the macOS no-first-responder "blip" sound.
-    func focusActiveSurface() {
-        // Capture the current activePaneID so we can verify it
-        // hasn't changed by the time a delayed verification fires
-        // (otherwise we'd fight focus changes from selectTab,
-        // tap-on-pane, etc.).
-        guard let tab = selectedTab else { return }
-        let targetPaneID = tab.paneTree.activePaneID
-        // Tight burst for the first ~300ms covering SwiftUI rebuild,
-        // then sparser verifications to catch stolen focus.
-        let checkpoints: [TimeInterval] = [
-            0, 0.03, 0.06, 0.10, 0.15, 0.22, 0.30,
-            0.50, 0.80, 1.20,
-        ]
-        for delay in checkpoints {
-            DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
-                self?.tryClaimFocus(targetPaneID: targetPaneID)
-            }
-        }
-    }
-
-    private func tryClaimFocus(targetPaneID: UUID) {
-        // Bail if any modal-ish overlay is currently open. Without this
-        // check, a focus retry scheduled by the *previous* close (e.g.
-        // closing search) can fire after the user has *re-opened* the
-        // overlay, pulling focus back to the surface and making typing
-        // land in the terminal instead of the overlay's TextField.
-        // Bail while any focused overlay owns the keyboard, otherwise a
-        // stray focus retry yanks first responder back to the terminal
-        // and typing lands there instead of the overlay's TextField.
-        if paletteOpen || searchOpen || setupWizardVisible
-           || renameTarget != nil || renameGroupID != nil || renameSession != nil {
-            return
-        }
-        guard let tab = selectedTab,
-              // Bail if the active pane changed mid-retry — don't
-              // fight against legitimate focus changes.
-              tab.paneTree.activePaneID == targetPaneID,
-              let pane = tab.paneTree.activePane else { return }
-        guard let content = pane.content, content.paneView.window?.isKeyWindow == true || AppDelegate.inBackground else { return }
-        content.takeFocus()
-    }
 }
