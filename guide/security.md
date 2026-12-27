@@ -90,10 +90,10 @@ cx: pairing: turned off on this machine by the IT department
 
 Things to know:
 
-- Only an administrator should be able to write the file. Conterm X doesn't
-  check that. The folders it is in belong to root on both systems; keep it so.
-- A file that is there but can't be read, or isn't valid JSON, turns off all
-  five.
+- The file and the folder it is in must belong to root, and nobody else may be
+  able to write to them, their group included.
+- A file for which that isn't so, that can't be read or that isn't valid JSON
+  turns off all five. The refusal then says what is wrong with it.
 - A word in `off` that isn't in the table has no effect. Check the spelling by
   trying one of the commands.
 - It is read when a program starts. After a change, the running server goes on

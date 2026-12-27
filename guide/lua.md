@@ -70,7 +70,7 @@ local pane, session = cx.new("build", { cwd = "/tmp", command = "make" })
 ```
 
 Give the ID on to the other functions. Its first four characters or more will
-do, but the name from `cx label` isn't understood here. Where a pane is left out
+do, and so will the name from `cx.label`. Where a pane is left out
 or `nil`, the one that the script runs in is meant. Sessions can be given by
 name too.
 

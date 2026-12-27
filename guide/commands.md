@@ -11,7 +11,7 @@ are an ID, the start of one, or a name. Examples keep the ID of a pane in `P`.
 Unless something else is said, a command ends with 0 when it is done, 1 when it
 was refused, 2 when there is no such thing, 3 when a name fits several and 64
 when it was written wrong. "Prints nothing" is meant without `--json`; with it
-such a command prints `{"ok": true, "v": 1}`, except where noted.
+such a command prints `{"ok": true, "v": 1}`.
 
 ## Look
 
@@ -382,8 +382,11 @@ cx block open TYPE [NAME=VALUE]... [--cwd DIR] [--beside PANE [--down] | -s SESS
 Opens a block and prints its ID; with `--json` in `block`. The values are those
 that the type takes; one argument that begins with `{` is read as JSON instead.
 With `--beside` it is shown beside a pane, or below it with `--down`; with `-s`
-in a new tab. Only a type that has a view or runs a program can be shown. `--on` opens it on
-another machine and needs one of those two.
+in a new tab. Only a type that has a view or runs a program can be shown.
+
+`--on` opens it on another machine, a terminal like any other type. With
+`--beside` or `-s` it is shown in a session kept here; without them it is that
+machine's own, as with `-S`.
 
 ```sh
 cx block open files --beside "$CX_PANE"
@@ -417,7 +420,35 @@ cx block call $P keys 'keys=["up","enter"]'
 cx block close BLOCK
 ```
 
-Ends a block for good. Prints nothing, with `--json` too.
+Ends a block for good. Prints nothing.
+
+### cx block check
+
+```
+cx block check TYPE | FILE.lua [NAME=VALUE]...
+```
+
+Tries a block out and says where it doesn't keep to its contract. It is opened
+with the values given on a server of its own, away from your sessions, asked for
+its state, its view and all else that only looks, brought back as after a
+restart of the machine, and closed. Methods that do something are named and not
+called. Ends with 1 if something is wrong; with `--json` it is a list with
+`check`, `ok` and `text`. Not with `-S`.
+
+```
+$ cx block check counter
+ok    contract  version 1
+ok    open
+ok    state
+ok    restart
+ok    again: state
+ok    close
+
+Not called, since they do something or need arguments: add
+```
+
+The block itself is not kept from anything: what its file does when it is
+opened, it does here too.
 
 ### cx block new
 
@@ -452,7 +483,7 @@ Without an app a Mac opens it itself; on Linux it ends with 1 and
 
 A link made by `cx link` shows its session. If that isn't here, the status is 3.
 
-Prints nothing else, with `--json` too.
+Prints nothing else.
 
 ### cx focus
 
@@ -461,7 +492,7 @@ cx focus PANE
 ```
 
 Brings a pane to the front in the app, with its window and tab. Starts the app
-as `open` does. Prints nothing, with `--json` too.
+as `open` does. Prints nothing.
 
 ### cx attach
 
@@ -476,7 +507,7 @@ and the shell goes on. Several terminals can show one pane. When the shell ends,
 
 | Option | |
 | --- | --- |
-| `--existing` | only a pane that is running; it can then be named in any way. Without it, `PANE` is taken as a full ID as it stands, and a shell is started under it if there is none |
+| `--existing` | only a pane that is running; without it, a full ID that isn't there gets a new shell |
 | `--retry` | with `-S`: if the machine can't be reached, wait and try again. Return tries at once |
 | `--cwd DIR` | where such a new shell starts |
 
@@ -533,8 +564,7 @@ cx zoom PANE [--off]
 ```
 
 Lets a pane fill its tab, or gives the others their places back. This is up to
-the window, so it needs an app that shows this machine. Prints nothing, with
-`--json` too.
+the window, so it needs an app that shows this machine. Prints nothing.
 
 ### cx resize
 
@@ -546,7 +576,7 @@ Makes a pane larger in that direction by moving the divider there; where the
 pane is at the edge of the tab, the divider on its other side moves that way.
 `PERCENT` is of the split, more than 0 and less than 100, and 10 unless given.
 No part gets smaller than a tenth. Ends with 1 if
-`there is no divider to move that way`. Prints nothing, with `--json` too.
+`there is no divider to move that way`. Prints nothing.
 
 ### cx swap
 
@@ -554,7 +584,7 @@ No part gets smaller than a tenth. Ends with 1 if
 cx swap PANE PANE
 ```
 
-Lets two panes of one tab trade places. Prints nothing, with `--json` too.
+Lets two panes of one tab trade places. Prints nothing.
 
 ### cx move
 
@@ -564,7 +594,7 @@ cx move PANE [PANE [--down]]
 
 Puts the first pane to the right of the second, or below it, in whichever tab of
 the session that is. With one pane, it gets a tab of its own; if it has one
-already, the status is 1. Prints nothing, with `--json` too.
+already, the status is 1. Prints nothing.
 
 ### cx kill
 
@@ -694,8 +724,8 @@ cx server uninstall
 | --- | --- |
 | `status` | what the server holds, who may connect, and which program it is. With `--json` as an object. Ends with 3 and `not running` when there is none |
 | `start` | starts it if it isn't running |
-| `stop` | stops it, but not while shells run. With `--force` it ends them; they come back as new shells in their folders |
-| `logs` | the end of its log, 50 lines unless `--lines` says otherwise. Not with `-S` |
+| `stop` | stops it, but not while shells run. With `--force` it ends them; they come back as new shells in their folders. It returns once the server has ended |
+| `logs` | the end of its log, 50 lines unless `--lines` says otherwise. The log is cut to its last megabyte whenever it is larger than four. Not with `-S` |
 | `install`, `uninstall` | start it at login, or no longer. Not with `-S` |
 
 ```

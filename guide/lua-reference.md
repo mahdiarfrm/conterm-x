@@ -10,8 +10,8 @@ only](#in-init-lua-only).
 
 What holds for all of them:
 
-- `PANE` is an ID or its first four characters or more. Left out or `nil`, it is
-  the pane the script runs in. The name given with `cx label` isn't accepted.
+- `PANE` is an ID, its first four characters or more, or the name it was given.
+  Left out or `nil`, it is the pane the script runs in.
 - `SESSION` is an ID, the start of one, or a name.
 - `OPTIONS` is a table, and can be left out.
 - One that fails raises an error, which `pcall` catches.
@@ -91,6 +91,8 @@ These return nothing.
 | Function | |
 | --- | --- |
 | `cx.rename(SESSION, NAME)` | names a session |
+| `cx.label(PANE, NAME)` | names a pane, to use instead of its ID. Without a name it has none any more |
+| `cx.zoom(PANE, ON)` | lets a pane fill its tab, or no longer if `ON` is `false` |
 | `cx.resize(PANE, DIRECTION, PERCENT)` | moves a divider `"left"`, `"right"`, `"up"` or `"down"`, by 10 percent unless given |
 | `cx.swap(PANE, PANE)` | lets two panes of one tab trade places |
 | `cx.move(PANE, PANE, OPTIONS)` | puts the first beside the second, or below it with `down = true`. Without the second, in a tab of its own |
@@ -116,14 +118,14 @@ These return nothing.
 
 ## Blocks
 
-For [blocks](blocks.md) of every type, terminals too. `BLOCK` is an ID or its
-first four characters or more.
+For [blocks](blocks.md) of every type, terminals too. `BLOCK` is an ID, its first
+four characters or more, or the name of a terminal.
 
 | Function | Returns |
 | --- | --- |
 | `cx.block.types()` | a list of what can be opened, each with `type`, and `path` if it comes from a file |
 | `cx.block.list()` | a list of the open ones: `id`, `type`, `created`, `session`, `state`, `problem` |
-| `cx.block.open(TYPE, VALUES, OPTIONS)` | the ID of a new block. `VALUES` is a table with what the type takes. Options are `beside`, `down`, `session` and `cwd` |
+| `cx.block.open(TYPE, VALUES, OPTIONS)` | the ID of a new block. `VALUES` is a table with what the type takes. Options are `beside`, `down`, `session`, `cwd`, and `on`, the name of another machine to open it on |
 | `cx.block.inspect(BLOCK)` | what a block that is open takes, its state, methods and events, as a table. What its state is now is in `cx.block.list()` |
 | `cx.block.call(BLOCK, METHOD, VALUES, OPTIONS)` | what the method gives, as a table. The option is `timeout`; without it, it waits as long as it takes |
 | `cx.block.close(BLOCK)` | nothing. Ends the block for good |
@@ -146,6 +148,6 @@ explained under [Actions and keys](init.md).
 
 ## Without a function
 
-`cx label`, `cp`, `forward`, `tailscale`, `server` and `attach` have none. Run
-the command itself: `cx.exec("cx label " .. pane .. " web")`. For that, `cx` has
+`cx cp`, `forward`, `tailscale`, `server`, `attach` and `block check` have none.
+Run the command itself: `cx.exec("cx cp notes.txt myhost:")`. For that, `cx` has
 to be on the `PATH`, as it is in a pane.

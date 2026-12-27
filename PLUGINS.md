@@ -126,6 +126,8 @@ program on its screen](#a-program-on-its-screen). Yours are Lua files in `~/.con
 each, named after the file: lower-case letters, digits, `-` and `_`.
 
 `cx block new NAME` writes a file there that works, to be changed into your own.
+`cx block check NAME` tries it out and says where it doesn't keep to what is
+described here.
 
 ```lua
 -- ~/.config/conterm-x/blocks/counter.lua
@@ -157,6 +159,38 @@ cx block call $B add by=2            # prints 7
 cx events --blocks                   # what happens, as it happens
 cx block close $B
 ```
+
+### Those that come with it
+
+| Type | Opened with | |
+| --- | --- | --- |
+| [`files`](Resources/blocks/files.lua) | `path` | the files of a folder |
+| [`preview`](Resources/blocks/preview.lua) | `address`, or only a port | the page of a server on the machine, loaded again when the server comes back. Without an address it lists the servers to choose from |
+| [`log`](Resources/blocks/log.lua) | `file`, and `mark` if wanted | follows a file that grows. It can be narrowed to lines with a text, and tells the event `marked` for each new line that has `mark` in it |
+| [`agents`](Resources/blocks/agents.lua) | nothing | the coding agents on the machine: which wait for you, which are done and which work. A touch goes to the agent's pane. The events are `waiting` and `done` |
+
+```sh
+cx block open preview address=5173 --beside "$CX_PANE"
+L=$(cx block open log file=server.log mark=ERROR --beside "$CX_PANE" --down)
+cx block call $L lines count=20 with=timeout
+cx block open agents -s work
+```
+
+They use nothing but what is described here, so each is an example too. A file of
+yours with the same name replaces it.
+
+### Versions
+
+`api = 1` in a file says which version of this contract it was written for. A
+version keeps what it has; what is added later makes the next one. Conterm X runs
+files for its own version and all before it. One for a later version is refused
+with a request to update, rather than failing somewhere in between. A file
+without `api` is taken as one for the version that is there. `cx block inspect`
+prints the version.
+
+| Version | Has |
+| --- | --- |
+| 1 | everything on this page |
 
 ### Fields
 
@@ -234,8 +268,9 @@ A view is a table with a `title`, and any of these:
 
 A row has an `id` of its own, which stays the same as long as it stands for the
 same thing, and a `title`; and if wanted `detail`, `icon`, `actions`, and one of
-`call`, for what choosing it does, or `file`, the full path of a file to open. On
-another device the file is copied there first.
+`call`, for what choosing it does, `file`, the full path of a file to open, or
+`pane`, the full ID of a pane on the block's machine to go to. On another device
+the file is copied there first, and the pane is shown on that device.
 
 An action has a `title` and a `call`; and if wanted `icon`, `on` (true or false)
 for something that is switched, and `confirm`, a question to ask before it is
@@ -256,9 +291,6 @@ The icons are `add`, `archive`, `branch`, `calendar`, `check`, `clock`, `code`,
 `star`, `stop`, `terminal`, `up`, `upload`, `warning`.
 Another name shows none.
 
-[files.lua](Resources/blocks/files.lua), which shows the files of a folder, comes
-with Conterm X and uses nothing but what is described here. A file of yours with
-the same name replaces it.
 
 ### Several things in a view
 
@@ -332,8 +364,8 @@ Each part has a `kind`, and a `title` and `detail` if wanted:
 `about` says in words what an image or a page shows. It is read out by VoiceOver,
 and shown by `cx attach`, which draws everything as text. Images and pages take a
 `height` in points, at most that for an image; a page that is the only part and
-has no `height` fills the pane. An image is read again when its `version`, any
-text, is another.
+has no `height` fills the pane. An image is read again, and a page loaded again, when its `version`, any text, is
+another.
 
 A page from an address of `localhost` is one of the block's own machine, also when
 the block is seen from another device: the port is forwarded there. The browser
@@ -433,7 +465,7 @@ since. `"missed":true` means that some of it is no longer known, or that the
 server is another, so read the state anew.
 
 From Lua: `cx.block.types()`, `.list()`, `.inspect(block)`, `.open(type, args,
-{ cwd, beside, down, session })`, `.call(block, method, args, { timeout })`, `.close(block)`, and
+{ cwd, beside, down, session, on })`, `.call(block, method, args, { timeout })`, `.close(block)`, and
 `cx.events { blocks = true }`. A block must not call itself this way.
 
 ## Scripts

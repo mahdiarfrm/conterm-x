@@ -100,8 +100,9 @@ cx new build -- 'make && make install'
 cx new build -- make install
 ```
 
-The same `--` tells `cx` where its own options end. Use it when a text begins
-with two dashes, or contains `--json`:
+An option that a command doesn't have is refused with 64. The same `--` tells
+`cx` where its own options end. Use it when a text begins with two dashes, or
+contains `--json`:
 
 ```sh
 cx send $P -- '--verbose'
@@ -130,9 +131,9 @@ cx split --json
 
 It can stand anywhere after the command's name and before `--`. A field that has
 no value is left out rather than being `null`. Commands with nothing to tell but
-that it is done print `{"ok": true, "v": 1}`, and a few, such as `open` and
-`zoom`, print nothing; [Commands](commands.md) says which. `events`, `layout`
-and `api` always print JSON. An error is text on standard error with `--json`
+that it is done print `{"ok": true, "v": 1}`. `events`, `layout` and `api` always
+print JSON. `attach`, `forward`, `pair`, `mcp` and `help` have none, and refuse
+`--json`. An error is text on standard error with `--json`
 too, so check the exit status before you read the output.
 
 ## Exit status

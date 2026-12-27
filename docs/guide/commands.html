@@ -27,7 +27,7 @@
 <h1>Commands</h1>
 <p>Every command of <code class=whole>cx</code>, with its options, what it prints and how it ends. How panes are named, what <code class=whole>--json</code>, <code class=whole>-S</code> and <code class=whole>--</code> do, and what the common exit statuses mean is under <a href="cx.html">The command line</a>.</p>
 <p>In the syntax, square brackets mean that a part can be left out, <code class=whole>|</code> stands between choices, and <code class=whole>...</code> means that there can be more. <code class=whole>PANE</code> and <code class=whole>SESSION</code> are an ID, the start of one, or a name. Examples keep the ID of a pane in <code class=whole>P</code>.</p>
-<p>Unless something else is said, a command ends with 0 when it is done, 1 when it was refused, 2 when there is no such thing, 3 when a name fits several and 64 when it was written wrong. "Prints nothing" is meant without <code class=whole>--json</code>; with it such a command prints <code>{"ok": true, "v": 1}</code>, except where noted.</p>
+<p>Unless something else is said, a command ends with 0 when it is done, 1 when it was refused, 2 when there is no such thing, 3 when a name fits several and 64 when it was written wrong. "Prints nothing" is meant without <code class=whole>--json</code>; with it such a command prints <code>{"ok": true, "v": 1}</code>.</p>
 <h2 id="look"><a href="#look">Look</a></h2>
 <h3 id="cx-ls"><a href="#cx-ls">cx ls</a></h3>
 <div class="code"><pre tabindex="0"><code>cx ls</code></pre></div>
@@ -144,7 +144,8 @@ cx plugin run NAME | FILE.lua [ARGUMENT]...</code></pre></div>
 <div class="code"><pre tabindex="0"><code>cx block inspect terminal</code></pre></div>
 <h3 id="cx-block-open"><a href="#cx-block-open">cx block open</a></h3>
 <div class="code"><pre tabindex="0"><code>cx block open TYPE [NAME=VALUE]... [--cwd DIR] [--beside PANE [--down] | -s SESSION] [--on HOST]</code></pre></div>
-<p>Opens a block and prints its ID; with <code class=whole>--json</code> in <code class=whole>block</code>. The values are those that the type takes; one argument that begins with <code class=whole>{</code> is read as JSON instead. With <code class=whole>--beside</code> it is shown beside a pane, or below it with <code class=whole>--down</code>; with <code class=whole>-s</code> in a new tab. Only a type that has a view or runs a program can be shown. <code class=whole>--on</code> opens it on another machine and needs one of those two.</p>
+<p>Opens a block and prints its ID; with <code class=whole>--json</code> in <code class=whole>block</code>. The values are those that the type takes; one argument that begins with <code class=whole>{</code> is read as JSON instead. With <code class=whole>--beside</code> it is shown beside a pane, or below it with <code class=whole>--down</code>; with <code class=whole>-s</code> in a new tab. Only a type that has a view or runs a program can be shown.</p>
+<p><code class=whole>--on</code> opens it on another machine, a terminal like any other type. With <code class=whole>--beside</code> or <code class=whole>-s</code> it is shown in a session kept here; without them it is that machine's own, as with <code class=whole>-S</code>.</p>
 <div class="code"><pre tabindex="0"><code>cx block open files --beside "$CX_PANE"
 cx block open terminal name=logs command='tail -f build.log'</code></pre></div>
 <h3 id="cx-block-call"><a href="#cx-block-call">cx block call</a></h3>
@@ -155,7 +156,20 @@ cx block open terminal name=logs command='tail -f build.log'</code></pre></div>
 cx block call $P keys 'keys=["up","enter"]'</code></pre></div>
 <h3 id="cx-block-close"><a href="#cx-block-close">cx block close</a></h3>
 <div class="code"><pre tabindex="0"><code>cx block close BLOCK</code></pre></div>
-<p>Ends a block for good. Prints nothing, with <code class=whole>--json</code> too.</p>
+<p>Ends a block for good. Prints nothing.</p>
+<h3 id="cx-block-check"><a href="#cx-block-check">cx block check</a></h3>
+<div class="code"><pre tabindex="0"><code>cx block check TYPE | FILE.lua [NAME=VALUE]...</code></pre></div>
+<p>Tries a block out and says where it doesn't keep to its contract. It is opened with the values given on a server of its own, away from your sessions, asked for its state, its view and all else that only looks, brought back as after a restart of the machine, and closed. Methods that do something are named and not called. Ends with 1 if something is wrong; with <code class=whole>--json</code> it is a list with <code class=whole>check</code>, <code class=whole>ok</code> and <code class=whole>text</code>. Not with <code class=whole>-S</code>.</p>
+<div class="code"><pre tabindex="0"><code>$ cx block check counter
+ok    contract  version 1
+ok    open
+ok    state
+ok    restart
+ok    again: state
+ok    close
+
+Not called, since they do something or need arguments: add</code></pre></div>
+<p>The block itself is not kept from anything: what its file does when it is opened, it does here too.</p>
 <h3 id="cx-block-new"><a href="#cx-block-new">cx block new</a></h3>
 <div class="code"><pre tabindex="0"><code>cx block new NAME</code></pre></div>
 <p>Writes a file that works to <code>~/.config/conterm-x/blocks/NAME.lua</code>, to be changed into a type of your own, and prints its path. A name has <code class=whole>a</code>-<code class=whole>z</code>, <code class=whole>0</code>-<code class=whole>9</code>, <code class=whole>-</code> and <code class=whole>_</code>, and begins with a letter. A file that is there is left alone, with status 1.</p>
@@ -167,14 +181,14 @@ cx open LINK</code></pre></div>
 <p>Shows a session in the app, which is started on a Mac if it isn't running. With <code class=whole>-S</code>, it shows a session of the other machine in the app here.</p>
 <p>An address with <code class=whole>http://</code> or <code class=whole>https://</code>, a path that begins with <code class=whole>/</code>, <code class=whole>./</code> or <code class=whole>~/</code>, or the name of a file with a dot in it is opened where you are looking: in the app that shows this machine, or offered on the phone you typed on last. It then says <code>offered on the user's phone</code>. A phone takes one file, not a folder. Without an app a Mac opens it itself; on Linux it ends with 1 and <code>no app is showing this machine</code>.</p>
 <p>A link made by <code class=whole>cx link</code> shows its session. If that isn't here, the status is 3.</p>
-<p>Prints nothing else, with <code class=whole>--json</code> too.</p>
+<p>Prints nothing else.</p>
 <h3 id="cx-focus"><a href="#cx-focus">cx focus</a></h3>
 <div class="code"><pre tabindex="0"><code>cx focus PANE</code></pre></div>
-<p>Brings a pane to the front in the app, with its window and tab. Starts the app as <code class=whole>open</code> does. Prints nothing, with <code class=whole>--json</code> too.</p>
+<p>Brings a pane to the front in the app, with its window and tab. Starts the app as <code class=whole>open</code> does. Prints nothing.</p>
 <h3 id="cx-attach"><a href="#cx-attach">cx attach</a></h3>
 <div class="code"><pre tabindex="0"><code>cx attach PANE [--existing] [--retry] [--cwd DIR]</code></pre></div>
 <p>Shows a pane in this terminal, with its screen and history as they are. What you type goes to it, ctrl-c too, so there is no key to leave: close the terminal, and the shell goes on. Several terminals can show one pane. When the shell ends, <code class=whole>cx attach</code> ends with its status.</p>
-<div class="table"><table><thead><tr><th>Option</th><th></th></tr></thead><tbody><tr><td><code class=whole>--existing</code></td><td>only a pane that is running; it can then be named in any way. Without it, <code class=whole>PANE</code> is taken as a full ID as it stands, and a shell is started under it if there is none</td></tr><tr><td><code class=whole>--retry</code></td><td>with <code class=whole>-S</code>: if the machine can't be reached, wait and try again. Return tries at once</td></tr><tr><td><code class=whole>--cwd DIR</code></td><td>where such a new shell starts</td></tr></tbody></table></div>
+<div class="table"><table><thead><tr><th>Option</th><th></th></tr></thead><tbody><tr><td><code class=whole>--existing</code></td><td>only a pane that is running; without it, a full ID that isn't there gets a new shell</td></tr><tr><td><code class=whole>--retry</code></td><td>with <code class=whole>-S</code>: if the machine can't be reached, wait and try again. Return tries at once</td></tr><tr><td><code class=whole>--cwd DIR</code></td><td>where such a new shell starts</td></tr></tbody></table></div>
 <p>With <code class=whole>-S</code>, it connects again by itself when the network was gone, until you press ctrl-c; the status is then 253, as when the machine can't be reached in the first place. It needs a terminal, so it can't be used in a pipe. A block that isn't a terminal is drawn as text.</p>
 <div class="code"><pre tabindex="0"><code>cx -S myhost attach $P --existing</code></pre></div>
 <h3 id="cx-link"><a href="#cx-link">cx link</a></h3>
@@ -191,16 +205,16 @@ cx open LINK</code></pre></div>
 cx read web</code></pre></div>
 <h3 id="cx-zoom"><a href="#cx-zoom">cx zoom</a></h3>
 <div class="code"><pre tabindex="0"><code>cx zoom PANE [--off]</code></pre></div>
-<p>Lets a pane fill its tab, or gives the others their places back. This is up to the window, so it needs an app that shows this machine. Prints nothing, with <code class=whole>--json</code> too.</p>
+<p>Lets a pane fill its tab, or gives the others their places back. This is up to the window, so it needs an app that shows this machine. Prints nothing.</p>
 <h3 id="cx-resize"><a href="#cx-resize">cx resize</a></h3>
 <div class="code"><pre tabindex="0"><code>cx resize PANE left | right | up | down [PERCENT]</code></pre></div>
-<p>Makes a pane larger in that direction by moving the divider there; where the pane is at the edge of the tab, the divider on its other side moves that way. <code class=whole>PERCENT</code> is of the split, more than 0 and less than 100, and 10 unless given. No part gets smaller than a tenth. Ends with 1 if <code>there is no divider to move that way</code>. Prints nothing, with <code class=whole>--json</code> too.</p>
+<p>Makes a pane larger in that direction by moving the divider there; where the pane is at the edge of the tab, the divider on its other side moves that way. <code class=whole>PERCENT</code> is of the split, more than 0 and less than 100, and 10 unless given. No part gets smaller than a tenth. Ends with 1 if <code>there is no divider to move that way</code>. Prints nothing.</p>
 <h3 id="cx-swap"><a href="#cx-swap">cx swap</a></h3>
 <div class="code"><pre tabindex="0"><code>cx swap PANE PANE</code></pre></div>
-<p>Lets two panes of one tab trade places. Prints nothing, with <code class=whole>--json</code> too.</p>
+<p>Lets two panes of one tab trade places. Prints nothing.</p>
 <h3 id="cx-move"><a href="#cx-move">cx move</a></h3>
 <div class="code"><pre tabindex="0"><code>cx move PANE [PANE [--down]]</code></pre></div>
-<p>Puts the first pane to the right of the second, or below it, in whichever tab of the session that is. With one pane, it gets a tab of its own; if it has one already, the status is 1. Prints nothing, with <code class=whole>--json</code> too.</p>
+<p>Puts the first pane to the right of the second, or below it, in whichever tab of the session that is. With one pane, it gets a tab of its own; if it has one already, the status is 1. Prints nothing.</p>
 <h3 id="cx-kill"><a href="#cx-kill">cx kill</a></h3>
 <div class="code"><pre tabindex="0"><code>cx kill PANE</code></pre></div>
 <p>Ends a pane's shell and what runs in it. The shell is told to hang up, and is ended by force if it is still there after three seconds. Prints nothing. For a pane that runs on another machine it is ended there, and its place here is taken away.</p>
@@ -244,7 +258,7 @@ cx server stop [--force]
 cx server logs [--lines N]
 cx server install
 cx server uninstall</code></pre></div>
-<div class="table"><table><tbody><tr><td><code class=whole>status</code></td><td>what the server holds, who may connect, and which program it is. With <code class=whole>--json</code> as an object. Ends with 3 and <code class=whole>not running</code> when there is none</td></tr><tr><td><code class=whole>start</code></td><td>starts it if it isn't running</td></tr><tr><td><code class=whole>stop</code></td><td>stops it, but not while shells run. With <code class=whole>--force</code> it ends them; they come back as new shells in their folders</td></tr><tr><td><code class=whole>logs</code></td><td>the end of its log, 50 lines unless <code class=whole>--lines</code> says otherwise. Not with <code class=whole>-S</code></td></tr><tr><td><code class=whole>install</code>, <code class=whole>uninstall</code></td><td>start it at login, or no longer. Not with <code class=whole>-S</code></td></tr></tbody></table></div>
+<div class="table"><table><tbody><tr><td><code class=whole>status</code></td><td>what the server holds, who may connect, and which program it is. With <code class=whole>--json</code> as an object. Ends with 3 and <code class=whole>not running</code> when there is none</td></tr><tr><td><code class=whole>start</code></td><td>starts it if it isn't running</td></tr><tr><td><code class=whole>stop</code></td><td>stops it, but not while shells run. With <code class=whole>--force</code> it ends them; they come back as new shells in their folders. It returns once the server has ended</td></tr><tr><td><code class=whole>logs</code></td><td>the end of its log, 50 lines unless <code class=whole>--lines</code> says otherwise. The log is cut to its last megabyte whenever it is larger than four. Not with <code class=whole>-S</code></td></tr><tr><td><code class=whole>install</code>, <code class=whole>uninstall</code></td><td>start it at login, or no longer. Not with <code class=whole>-S</code></td></tr></tbody></table></div>
 <div class="code"><pre tabindex="0"><code>$ cx server
 running    pid 6717, for 2 d 4 h 10 min
 holds      3 shells in 2 sessions, 2 connected

@@ -51,7 +51,7 @@ hello Sam	2</code></pre></div>
 <h2 id="panes-in-a-script"><a href="#panes-in-a-script">Panes in a script</a></h2>
 <p>A pane is a string, its ID. What opens one returns it, with the session it is in:</p>
 <div class="code"><pre tabindex="0"><code>local pane, session = cx.new("build", { cwd = "/tmp", command = "make" })</code></pre></div>
-<p>Give the ID on to the other functions. Its first four characters or more will do, but the name from <code class=whole>cx label</code> isn't understood here. Where a pane is left out or <code class=whole>nil</code>, the one that the script runs in is meant. Sessions can be given by name too.</p>
+<p>Give the ID on to the other functions. Its first four characters or more will do, and so will the name from <code class=whole>cx.label</code>. Where a pane is left out or <code class=whole>nil</code>, the one that the script runs in is meant. Sessions can be given by name too.</p>
 <p>Options are always a table at the end:</p>
 <div class="code"><pre tabindex="0"><code>cx.read(pane, { lines = 20 })</code></pre></div>
 <h2 id="errors"><a href="#errors">Errors</a></h2>
