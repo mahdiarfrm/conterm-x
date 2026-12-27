@@ -7,6 +7,16 @@ extension AppState {
     /// Bring an arbitrary pane forward from anywhere in the app: locate the owning window /
     /// tab, select + focus it, key the window, then claim the surface's first
     /// responder on the next turn.
+    /// "site · Tab 2 · studio", as a notification says it.
+    func place(of pane: Pane) -> String {
+        let i = tabs.firstIndex { $0.paneTree.root.findLeaf(of: pane.id) != nil }
+        let folder = pane.cwd.map(Elsewhere.folder)
+        return [i.flatMap { tabs[$0].customTitle ? tabs[$0].title : nil } ?? folder, i.map { "Tab \($0 + 1)" }, MachineName.text(host(of: pane))]
+            .compactMap { $0 }.joined(separator: " · ")
+    }
+    /// The session is kept by the window's machine, wherever the pane runs.
+    func panePlace(_ pane: Pane) -> PanePlace { .init(pane: pane.id, session: sessionID.uuidString, host: host) }
+
     func jumpToPane(_ paneID: UUID) {
         guard let wc = (NSApp.delegate as? AppDelegate)?.windows.first(where: { wc in
             wc.state.tabs.contains { $0.paneTree.root.leaves().contains { $0.id == paneID } }

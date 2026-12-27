@@ -399,6 +399,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         CxServer.layoutChanged()
     }
 
+    /// The pane, in the window that has it or else in this one.
+    func show(_ place: PanePlace, instead old: AppState) {
+        if let wc = windows.first(where: { $0.state.pane(id: place.pane) != nil }) {
+            wc.window.makeKeyAndOrderFront(nil)
+            return wc.state.jumpToPane(place.pane)
+        }
+        guard let session = place.session else { return }
+        if let host = place.host { return openRemoteSession(session, pane: place.pane.uuidString, on: host, instead: old) }
+        guard let info = CxServer.session(session) else { return Sounds.play(.error) }
+        openSession(info, instead: old)
+        windows.first { $0.state.pane(id: place.pane) != nil }?.state.jumpToPane(place.pane)
+    }
+
     /// The tab of another session, which the window goes over to.
     func openTab(_ tab: FarTab, instead old: AppState? = nil) {
         if let host = tab.session.host { return openRemoteSession(tab.session.id, pane: tab.id.uuidString, on: host, instead: old) }

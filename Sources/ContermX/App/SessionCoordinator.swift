@@ -180,13 +180,14 @@ final class SessionCoordinator {
         guard InstanceState.ownsSession, let agent = e.agent, let session = e.session,
               agent.phase != before, let notifications = app.notifications else { return }
         let tool = AgentTool(rawValue: agent.tool) ?? .generic
-        let name = host.map { h in
-            RemoteHosts.shared.hosts[h]?.sessions.first { $0.id == session }.map { "\($0.name) on \(CxRemote.display(h))" } ?? "a session on \(h)"
-        } ?? CxServer.session(session)?.name ?? "a detached session"
+        let record = host.map { h in RemoteHosts.shared.hosts[h]?.sessions.first { $0.id == session } } ?? CxServer.session(session)
+        let info = DetachedSessions.shared.pane(id, on: host)
+        let place = [record?.label, info?.cwd.map(Elsewhere.folder), MachineName.text(host)].compactMap { $0 }.joined(separator: " · ")
+        let topic = info.flatMap { Elsewhere.topic(of: $0) }, pane = UUID(uuidString: id).map { PanePlace(pane: $0, session: session, host: host) }
         if agent.phase == .attention {
-            notifications.post(tool: tool, title: "\(tool.displayName) needs you", message: "Waiting in \(name)", sound: .attention)
+            notifications.post(tool: tool, title: "\(tool.displayName) needs you", message: topic ?? "Waiting for your input", place: place, pane: pane, sound: .attention)
         } else if agent.phase == .ready, before == .working {
-            notifications.post(tool: tool, title: "\(tool.displayName) finished", message: "In \(name)")
+            notifications.post(tool: tool, title: "\(tool.displayName) finished", message: topic ?? "Its answer is there to read", place: place, pane: pane)
         }
     }
 

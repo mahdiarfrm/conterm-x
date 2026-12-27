@@ -174,7 +174,7 @@ func makePaneSurface(pane: Pane,
             }
         }
     }
-    controller.onAgentNotify = { [weak pane, weak owningTab, notifications] title, body in
+    controller.onAgentNotify = { [weak pane, weak owningTab, weak state, notifications] title, body in
         DispatchQueue.main.async {
             guard let pane else { return }
             let msg = body.isEmpty ? title : body
@@ -225,10 +225,12 @@ func makePaneSurface(pane: Pane,
             let name = tool.displayName
             if phase == .attention, prev != .attention {
                 notifications.post(tool: tool, title: "\(name) needs you",
-                                   message: "Waiting for your input", sound: .attention)
+                                   message: pane.agentTopic ?? "Waiting for your input",
+                                   place: state?.place(of: pane), pane: state?.panePlace(pane), sound: .attention)
             } else if phase == .ready, prev == .working {
                 notifications.post(tool: tool, title: "\(name) finished",
-                                   message: "Task complete — back to you")
+                                   message: pane.agentTopic ?? "Its answer is there to read",
+                                   place: state?.place(of: pane), pane: state?.panePlace(pane))
             }
         }
     }
@@ -273,14 +275,13 @@ func makePaneSurface(pane: Pane,
                 && state?.selectedID == owningTab?.id
                 && owningTab?.paneTree.activePaneID == pane.id
             guard !watching else { return }
-            let dir = friendlyDirLabel(for: pane.cwd)
             let dur = formatCommandDuration(durationNs)
-            if result.failed {
-                notifications.post(tool: .generic, briefing: .command, title: "Command failed",
-                                   message: "exit \(exitCode) · \(dur) · \(dir)", sound: .error)
-            } else {
-                notifications.post(tool: .generic, briefing: .command, title: "Command finished",
-                                   message: "\(dur) · \(dir)")
+            // The server knows what it was.
+            DetachedSessions.command(of: pane.id, on: state?.host(of: pane)) { [weak state] name in
+                let what = name.map { "“\($0)”" } ?? "Command"
+                notifications.post(tool: .generic, briefing: .command, title: "\(what) \(result.failed ? "failed" : "finished")",
+                                   message: (result.failed ? "exit \(exitCode) · " : "") + "after \(dur)",
+                                   place: state?.place(of: pane), pane: state?.panePlace(pane), sound: result.failed ? .error : .done)
             }
         }
     }

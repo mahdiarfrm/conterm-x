@@ -43,12 +43,21 @@ struct NotificationsOverlay: View {
         } else {
             DropScroll(maxHeight: 400) {
                 VStack(spacing: 0) {
-                    ForEach(notifications.items) { row($0) }
+                    ForEach(notifications.items) { n in
+                        if let pane = n.pane {
+                            Button { go(to: pane) } label: { row(n) }.buttonStyle(.press).help("Go to it")
+                        } else { row(n) }
+                    }
                 }
                 .padding(.horizontal, 8)
                 .padding(.bottom, 10)
             }
         }
+    }
+
+    private func go(to pane: PanePlace) {
+        state.notificationsOpen = false
+        (NSApp.delegate as? AppDelegate)?.show(pane, instead: state)
     }
 
     private func row(_ n: AppNotification) -> some View {
@@ -73,6 +82,13 @@ struct NotificationsOverlay: View {
                         .foregroundStyle(.secondary)
                         .lineLimit(2)
                 }
+                if let place = n.place {
+                    Text(place)
+                        .font(Drop.display(11, .regular))
+                        .foregroundStyle(.tertiary)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                }
             }
             Spacer(minLength: 6)
             Text(relative(n.date))
@@ -83,6 +99,7 @@ struct NotificationsOverlay: View {
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
+        .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
     }
 

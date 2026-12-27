@@ -2,12 +2,23 @@ import AppKit
 import SwiftUI
 import UserNotifications
 
+/// A pane on some machine, in a window or not.
+struct PanePlace: Equatable {
+    let pane: UUID
+    var session: String?
+    /// Nil is this Mac.
+    var host: String?
+}
+
 /// One entry in the in-app notification center.
 struct AppNotification: Identifiable, Equatable {
     let id = UUID()
     var tool: AgentTool
     var title: String
     var message: String
+    /// Where it happened, in words, and the pane to go to.
+    var place: String?
+    var pane: PanePlace?
     var date: Date = Date()
     var read: Bool = false
 }
@@ -53,8 +64,8 @@ final class NotificationStore: ObservableObject {
     /// what they are reporting say so; the rest are classified by tool,
     /// which is right for the agent transitions that make up most of them.
     func post(tool: AgentTool, briefing kind: Briefing.Kind? = nil,
-              title: String, message: String, sound: Sounds.Effect = .done) {
-        let n = AppNotification(tool: tool, title: title, message: message)
+              title: String, message: String, place: String? = nil, pane: PanePlace? = nil, sound: Sounds.Effect = .done) {
+        let n = AppNotification(tool: tool, title: title, message: message, place: place, pane: pane)
         items.insert(n, at: 0)
         Briefing.shared.record(kind: kind ?? (tool == .generic ? .run : .agent),
                                title: title, message: message)
@@ -70,7 +81,7 @@ final class NotificationStore: ObservableObject {
         let now = Date()
         if let last = lastBannerAt[tool], now.timeIntervalSince(last) < bannerThrottle { return }
         lastBannerAt[tool] = now
-        postBanner(id: n.id.uuidString, title: title, message: message)
+        postBanner(id: n.id.uuidString, title: title, message: [message, place].compactMap { $0 }.joined(separator: "\n"))
     }
 
     /// Routes a banner through UserNotifications when the app holds

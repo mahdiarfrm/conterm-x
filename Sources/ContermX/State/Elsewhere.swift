@@ -97,13 +97,19 @@ final class Elsewhere: ObservableObject {
             ?? panes.first { $0.running == true } ?? panes.first
     }
 
+    /// What the agent in it was asked for.
+    nonisolated static func topic(of p: Cx.PaneInfo) -> String? {
+        guard p.agent != nil, let title = p.title else { return nil }
+        let topic: String? = if case .some(let t) = AgentTopic.inTitle(title) { t } else { title }
+        return topic.flatMap { ["claude", "claude code"].contains($0.lowercased()) ? nil : $0 }
+    }
+
     /// What a shell is about: its agent's chat, the program in it or its folder.
     nonisolated static func about(_ p: Cx.PaneInfo) -> String {
         if let label = p.label, !label.isEmpty { return label }
         let folder = p.cwd.map(folder)
-        if p.agent != nil, let title = p.title {
-            let topic: String? = if case .some(let t) = AgentTopic.inTitle(title) { t } else { title }
-            if let topic, !["claude", "claude code"].contains(topic.lowercased()) { return topic }
+        if p.agent != nil, p.title != nil {
+            if let topic = topic(of: p) { return topic }
         } else if p.agent == nil, p.running == true, let command = p.command, let name = Running.name(of: command) {
             return name
         }
