@@ -831,8 +831,26 @@ final class AppState: ObservableObject {
             }
         case .remove: if let id, let tab { closePane(tab: tab, paneID: id, exited: true) }
         case .group: if let r = c.regroup { regroup(r) }
+        case .arrange: if let t = c.tree { arrange(t, near: id) }
+        case .divide: if let id, let other, let share = c.share { tab?.paneTree.divide(id, other, at: share) }
+        case .title: if let tab { if let t = c.title { renameTab(tab, to: t) } else { tab.customTitle = false; tab.refreshTitleFromMetadata() } }
+        case .order:
+            if let tab, let to = c.index, let from = tabs.firstIndex(where: { $0 === tab }) {
+                withAnimation(Theme.Spring.snappy) { tabs.insert(tabs.remove(at: from), at: min(max(to, 0), tabs.count)) }
+            }
+        case .name: sessionLabel = c.title
+        case .other: break
         }
         CxServer.layoutChanged()
+    }
+
+    private func arrange(_ outline: JSON, near id: UUID?) {
+        let panes = Arrangement.Node.panes(outline: outline).compactMap(UUID.init(uuidString:))
+        guard let tab = ([id].compactMap { $0 } + panes).lazy.compactMap({ id in self.tabs.first { $0.paneTree.root.findLeaf(of: id) != nil } }).first,
+              let there = tab.paneTree.root.leaves().first?.id else { return }
+        for p in panes where tab.paneTree.root.findLeaf(of: p) == nil { movePane(p, beside: there) }
+        tab.paneTree.arrange(outline)
+        refreshAfterRelayout(tab)
     }
 
     /// A pane the user asked for that is still on its way here.
@@ -1281,6 +1299,7 @@ final class AppState: ObservableObject {
     func renameTab(_ tab: Tab, to name: String) {
         tab.title = name
         tab.customTitle = true
+        CxServer.layoutChanged()
     }
 
     /// Tab being renamed via the focused glass overlay (nil = closed).
@@ -1408,6 +1427,7 @@ final class AppState: ObservableObject {
     }
     func resizePane(_ d: PaneTree.Direction) {
         guard let tree = selectedTab?.paneTree, tree.resize(tree.activePaneID, d) else { return Sounds.play(.error) }
+        CxServer.layoutChanged()
         Sounds.play(.move)
     }
 

@@ -584,6 +584,42 @@ final class PaneTree: ObservableObject {
         return true
     }
 
+    /// Splits the panes that are here like `outline`; see `LayoutChange.arrange`.
+    @discardableResult
+    func arrange(_ outline: JSON) -> Bool {
+        let all = root.leaves(), named = Set(Arrangement.Node.panes(outline: outline))
+        func node(_ o: JSON) -> PaneNode? {
+            if let p = o["pane"]?.text { return all.first { $0.id.uuidString == p }.map { PaneNode(kind: .leaf($0)) } }
+            let a = o["first"].flatMap(node), b = o["second"].flatMap(node)
+            guard let a, let b else { return a ?? b }
+            let n = PaneNode(kind: .split(axis: o["split"]?.text == "vertical" ? .vertical : .horizontal, first: a, second: b))
+            n.firstFraction = o["fraction"]?.share ?? 0.5
+            return n
+        }
+        guard var new = node(outline) else { return false }
+        for p in all where !named.contains(p.id.uuidString) { new = PaneNode(kind: .split(axis: .horizontal, first: new, second: PaneNode(kind: .leaf(p)))) }
+        zoomed = nil
+        root = new
+        revision &+= 1
+        return true
+    }
+
+    /// Moves the divider that has `a` before it and `b` after it.
+    @discardableResult
+    func divide(_ a: UUID, _ b: UUID, at share: Double) -> Bool {
+        var node = root
+        while case .split(_, let one, let two) = node.kind {
+            let first = (one.findLeaf(of: a) != nil, one.findLeaf(of: b) != nil)
+            if first == (true, true) { node = one; continue }
+            guard two.findLeaf(of: b) != nil else { return false }
+            guard first.0 else { node = two; continue }
+            node.firstFraction = min(max(share, 0.02), 0.98)
+            revision &+= 1
+            return true
+        }
+        return false
+    }
+
     /// Returns false if all panes are gone (caller should close the tab).
     /// `firstFraction` sets the surviving pane's share — fleet grids
     /// pass 1/remaining so N sequential splits come out even.

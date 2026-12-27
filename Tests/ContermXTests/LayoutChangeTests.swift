@@ -11,7 +11,7 @@ import Testing
 
     private func arrangement(_ state: AppState) throws -> Arrangement {
         let tabs = state.tabs.map {
-            SessionStore.Tab(title: "", customTitle: false, cwd: nil, indexLabel: $0.indexLabel, tree: $0.paneTree.root.toSnapshot(scrollback: false))
+            SessionStore.Tab(title: $0.title, customTitle: $0.customTitle, cwd: nil, indexLabel: $0.indexLabel, tree: $0.paneTree.root.toSnapshot(scrollback: false))
         }
         return try #require(Arrangement(JSONEncoder().encode(SessionStore.Window(frame: "", tabs: tabs, selectedIndex: 0))))
     }
@@ -70,6 +70,42 @@ import Testing
             #expect(try shape(arrangement(state)) == shape(server), "\(c)")
         }
         #expect(number > 20 && state.layoutRevision == number)
+    }
+
+    /// Whatever another window did, told in the kinds a comparison gives.
+    @Test(arguments: 1...12) func aWindowCanBeBroughtToAnyLayout(seed: UInt64) throws {
+        var x = seed &* 0x9E37_79B9_7F4A_7C15
+        func random(_ n: Int) -> Int { x ^= x << 13; x ^= x >> 7; x ^= x << 17; return Int(x % UInt64(n)) }
+        let state = AppState(prefs: Preferences(), ghostty: nil, showLaunchOverlay: false)
+        var number: UInt64 = 0, kinds: Set<String> = []
+        for _ in 0..<12 {
+            let now = try arrangement(state)
+            var wanted = now
+            for _ in 0..<8 {
+                let all = wanted.panes, a = all[random(all.count)], b = all[random(all.count)], axis: Cx.Axis = random(2) == 0 ? .horizontal : .vertical
+                var c: LayoutChange = switch random(8) {
+                case 0: .init(.swap, a, other: b)
+                case 1, 2: .init(.move, a, other: random(3) == 0 ? nil : b, axis: axis)
+                case 3: .init(.resize, a, direction: [.left, .right, .up, .down][random(4)], step: Double(1 + random(30)) / 100)
+                case 4: all.count > 6 ? .init(.remove, a) : .init(.place, UUID().uuidString)
+                case 5: .init(.place, UUID().uuidString, other: b, axis: axis)
+                case 6: .init(.title, a, title: random(3) == 0 ? nil : "named \(random(9))")
+                default: .init(.order, a)
+                }
+                if c.kind == .order { c.index = random(wanted.tabs.count) }
+                wanted.apply(c)
+            }
+            for var c in try #require(now.changes(to: wanted)) {
+                number += 1
+                c.revision = number
+                kinds.insert(c.kind.rawValue)
+                state.take(c)
+            }
+            let new = try arrangement(state)
+            #expect(shape(new) == shape(wanted))
+            #expect(new.tabs.map { $0.isNamed ? $0.title : nil } == wanted.tabs.map { $0.isNamed ? $0.title : nil })
+        }
+        #expect(kinds.isSuperset(of: ["arrange", "divide", "title", "order", "place", "remove"]), "\(kinds)")
     }
 
     @Test func eachChangeIsTakenOnceAndInOrder() {

@@ -760,6 +760,7 @@ final class PaneTreeView: NSView {
         na.kind = .leaf(pb)
         nb.kind = .leaf(pa)
         tree.revision &+= 1
+        CxServer.layoutChanged()
         return true
     }
 
@@ -869,6 +870,7 @@ final class PaneTreeView: NSView {
     }
 
     override func mouseUp(with event: NSEvent) {
+        if drag != nil { CxServer.layoutChanged() }
         drag = nil
         trackDivider(event)
         needsDisplay = true

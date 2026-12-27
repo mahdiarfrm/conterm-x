@@ -112,8 +112,9 @@ extension Arrangement.Node {
     }
 }
 
-/// One change to an arrangement, made by anyone but the window that shows it.
-/// Both the server and the app carry it out, each on what it has.
+/// One change to an arrangement. The server numbers and keeps them, and both it
+/// and each window carry them out on what they have. But for `swap` and
+/// `resize`, which `cx` asks for, making one twice is the same as once.
 public struct LayoutChange: Codable, Equatable, Sendable {
     public enum Kind: String, Codable, Sendable {
         /// `pane` is new: beside `other`, or in a tab of its own.
@@ -127,6 +128,22 @@ public struct LayoutChange: Codable, Equatable, Sendable {
         case remove
         /// See `regroup`.
         case group
+        /// The tab with `pane` in it is split like `tree`. Panes from other tabs
+        /// come along, and none that is there is lost.
+        case arrange
+        /// The divider between `pane` and `other` leaves `share` to the first.
+        case divide
+        /// The tab with `pane` in it is called `title`, or without one by
+        /// itself again.
+        case title
+        /// The tab with `pane` in it is number `index`, from 0.
+        case order
+        /// The session is called `title`, or nothing.
+        case name
+        /// Of a newer version. It does nothing here.
+        case other
+
+        public init(from d: Decoder) throws { self = Kind(rawValue: try d.singleValueContainer().decode(String.self)) ?? .other }
     }
     public enum Direction: String, Codable, Sendable { case left, right, up, down }
 
@@ -149,12 +166,29 @@ public struct LayoutChange: Codable, Equatable, Sendable {
     /// A window has it, so an app that can't say what it has seen isn't told
     /// again.
     public var settled: Bool?
+    public var tree: JSON?
+    public var share: Double?
+    public var index: Int?
+    /// The window that made it, which has it already.
+    public var by: String?
+    /// The login it came with over the tailnet.
+    public var who: String?
+    /// In seconds since 1970.
+    public var at: Double?
+    /// The number of the first of those made together.
+    public var batch: UInt64?
+    /// The `batch` this takes back.
+    public var undoes: UInt64?
 
     public init(_ kind: Kind, _ pane: String? = nil, other: String? = nil, axis: Cx.Axis? = nil, cwd: String? = nil, type: String? = nil, host: String? = nil,
                 title: String? = nil, direction: Direction? = nil, step: Double? = nil, regroup: Cx.Regroup? = nil) {
         revision = 0
         self.kind = kind; self.pane = pane; self.other = other; self.axis = axis; self.cwd = cwd; self.type = type; self.host = host
         self.title = title; self.direction = direction; self.step = step; self.regroup = regroup
+    }
+    init(_ kind: Kind, _ pane: String?, tree: JSON? = nil, share: Double? = nil, index: Int? = nil) {
+        self.init(kind, pane, other: nil)
+        self.tree = tree; self.share = share; self.index = index
     }
 
     /// From the words `cx` sends for a pane: `resize left 10`, `swap <pane>`,
@@ -205,6 +239,23 @@ extension Arrangement {
         case .group:
             guard let r = c.regroup else { return false }
             regroup(r)
+        case .arrange:
+            guard let t = c.tree, let i = ([c.pane].compactMap { $0 } + Node.panes(outline: t)).compactMap({ index(of: $0) }).first else { return false }
+            arrange(i, t)
+        case .divide:
+            guard let a = c.pane, let b = c.other, let f = c.share, let i = index(of: a), let tree = tabs[i].tree?.dividing(a, b, at: min(max(f, 0.02), 0.98)) else { return false }
+            tabs[i].tree = tree
+        case .title:
+            guard let i = c.pane.flatMap(index) else { return false }
+            if let t = c.title { tabs[i].title = t }
+            tabs[i].rest["customTitle"] = .flag(c.title != nil)
+        case .order:
+            guard let i = c.pane.flatMap(index), let to = c.index else { return false }
+            let used = tabs.indices.contains(selected) ? tabs[selected].panes.first : nil
+            let t = tabs.remove(at: i)
+            tabs.insert(t, at: min(max(to, 0), tabs.count))
+            if let used, let s = index(of: used) { selected = s }
+        case .name, .other: return false
         }
         return self != before
     }
@@ -227,6 +278,7 @@ extension Arrangement {
         guard let i = index(of: id) else { return }
         change(i) { $0.mapping { $0 == id ? nil : $1 } }
     }
+    mutating func drop(_ ids: Set<String>, from i: Int) { change(i) { $0.mapping { id, n in id.map(ids.contains) == true ? nil : n } } }
     private mutating func put(_ leaf: Node, _ id: String, _ c: LayoutChange) {
         if let other = c.other, let i = index(of: other) {
             return change(i) { $0.mapping { $0 == other ? .split(c.axis ?? .horizontal, fraction: 0.5, $1, leaf, rest: [:]) : $1 } }
@@ -288,15 +340,8 @@ extension Arrangement {
 
     /// Only what is where, without histories and what belongs to a window.
     public var outline: JSON {
-        func node(_ n: Node) -> JSON {
-            switch n {
-            case .leaf(let id, let its): .object(some: ["pane": id.map { .text($0) }, "type": its["type"], "host": its["host"]])
-            case .split(let axis, let f, let a, let b, _):
-                .object(["split": .text(axis.rawValue), "fraction": .number(f), "first": node(a), "second": node(b)])
-            }
-        }
-        return .list(tabs.map { t in
-            .object(some: ["title": .text(t.title), "tree": t.tree.map(node),
+        .list(tabs.map { t in
+            .object(some: ["title": .text(t.title), "tree": t.tree?.outline,
                            "group": t.group.flatMap { id in groups.first { $0.id == id } }.map { .text($0.name) }])
         })
     }
