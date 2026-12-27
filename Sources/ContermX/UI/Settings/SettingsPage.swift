@@ -1,11 +1,19 @@
 import SwiftUI
 
-/// The pages of Settings, in sidebar order.
+/// The pages of Settings.
 enum SettingsPage: String, CaseIterable, Identifiable {
     case general, appearance, theme, tabs, terminal, agents, machines, plugins, notifications
     case palette, shortcuts, advanced, about
 
     var id: String { rawValue }
+
+    /// In sidebar order: the app and how it looks, what works in it and where,
+    /// and what one looks up.
+    static let groups: [[SettingsPage]] = [
+        [.general, .appearance, .theme, .tabs, .terminal],
+        [.agents, .notifications, .machines, .plugins],
+        [.palette, .shortcuts, .advanced, .about],
+    ]
 
     /// By name, for what leads to a page. Permissions was one of its own.
     init?(named name: String) {

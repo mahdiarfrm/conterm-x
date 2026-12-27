@@ -92,14 +92,18 @@ private struct SettingsSidebar: View {
     private var list: some View {
         List(selection: selection) {
             if model.query.isEmpty {
-                ForEach(SettingsPage.allCases) { page in
-                    Label { Text(page.label).foregroundStyle(.primary) } icon: { Image(systemName: page.symbol) }
-                        .tag(Row.page(page))
-                        // The list's own selection is paler than light glass.
-                        .listRowBackground(
-                            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                                .fill(.primary.opacity(model.page == page ? 0.12 : 0))
-                                .padding(.horizontal, 10))
+                ForEach(SettingsPage.groups, id: \.self) { group in
+                    Section {
+                        ForEach(group) { page in
+                            Label { Text(page.label).foregroundStyle(.primary) } icon: { Image(systemName: page.symbol) }
+                                .tag(Row.page(page))
+                                // The list's own selection is paler than light glass.
+                                .listRowBackground(
+                                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                        .fill(.primary.opacity(model.page == page ? 0.12 : 0))
+                                        .padding(.horizontal, 10))
+                        }
+                    }
                 }
             } else {
                 ForEach(results) { entry in
