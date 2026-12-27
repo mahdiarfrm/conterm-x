@@ -288,12 +288,16 @@ func serverCommand(_ a: Arguments) throws {
         }
         if json { return try printJSON(s) }
         let up = Int(Date().timeIntervalSince(s.started))
+        // One without a kind is of before 0.22, and only those from 0.18 on can
+        // hand their shells over.
+        let update = s.kind != nil ? "an update takes over as soon as nobody is typing"
+            : "an update takes over once nobody is typing, or, before 0.18, once its shells have ended"
         print("""
         running    pid \(s.pid), for \(up >= 86400 ? "\(up / 86400) d " : "")\(up % 86400 / 3600) h \(up % 3600 / 60) min
         holds      \(s.panes) shell\(s.panes == 1 ? "" : "s") in \(s.sessions) session\(s.sessions == 1 ? "" : "s"), \(s.clients) connected
         at login   \(CxService.isInstalled && host == nil ? "yes" : host == nil ? "no; cx server install" : "ask there")
         tailscale  \(describe(s.tailnet))
-        program    \(s.program)\(s.outdated ? " (an update takes over as soon as nobody is typing)" : "")
+        program    \(s.program)\(s.outdated ? " (\(update))" : "")
         """)
     case "start": close(try connectOrStart()); try finished("running")
     case "stop":
