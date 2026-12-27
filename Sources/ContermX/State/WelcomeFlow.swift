@@ -7,7 +7,7 @@ import SwiftUI
 /// so going through it again and touching nothing changes nothing.
 @MainActor
 final class WelcomeFlow: ObservableObject {
-    enum Page: Int, CaseIterable { case welcome, look, devices, agents, ready }
+    enum Page: Int, CaseIterable { case welcome, look, devices, agents, access, ready }
 
     enum Look: Hashable {
         case dark, light, matchMac

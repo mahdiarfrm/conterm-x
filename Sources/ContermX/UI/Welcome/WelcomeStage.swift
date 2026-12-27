@@ -94,6 +94,9 @@ struct WelcomeStage: View {
         .task { if page != .welcome { hasLanded = true } }
     }
 
+    /// The list of System Settings that was opened from here last.
+    @State private var asking: Permissions.Pane?
+
     private var hasAgent: Bool { page == .agents && flow.choices.agents }
 
     private func scene(_ place: StageLayout, _ dress: Dress) -> some View {
@@ -211,6 +214,13 @@ struct WelcomeStage: View {
                 .position(x: place.sphere.midX, y: place.sphere.midY)
                 .transition(.scale(scale: 0.5).combined(with: .opacity))
         }
+        if page == .access, !flow.isLeaving {
+            PermissionIcon(size: min(area.width * 0.5, area.height * 0.5, 220))
+                .shadow(color: .black.opacity(0.35), radius: 30, y: 16)
+                .offset(x: pointer.x * 8, y: pointer.y * 8)
+                .position(x: area.midX, y: area.midY)
+                .transition(.scale(scale: 0.7).combined(with: .opacity))
+        }
     }
 
     // MARK: - A page's own
@@ -239,13 +249,16 @@ struct WelcomeStage: View {
                 }
             case .agents:
                 column(place, "Agents", "Claude Code and Codex can open terminals beside yours.") { agents }
+            case .access:
+                column(place, "Permissions", asking == nil || asking == .notifications
+                       ? "macOS asks what the programs in your terminals may do. All of it can wait."
+                       : "Drag the icon into the list in System Settings and turn it on. It is listed as cxd, the server your shells belong to.") {
+                    StageCard { PermissionRows(asking: $asking) }.modifier(line(2))
+                }
             case .ready:
                 VStack(spacing: 44) {
                     title("Ready").modifier(line(0))
                     StageKeys().modifier(line(1))
-                    Button("Permissions…") { PermissionsPanel.shared.show() }
-                        .buttonStyle(.press).foregroundStyle(.secondary)
-                        .modifier(line(2))
                 }
                 .position(x: place.size.width / 2, y: place.size.height * 0.44)
             }
@@ -424,7 +437,7 @@ struct StageLayout {
         case .look: min(fit, 1.25)
         case .devices: min(fit * 0.42, 0.45)
         case .agents: min(fit * 0.80, 0.9)
-        case .ready: 0.9
+        case .access, .ready: 0.9
         }
     }
     var terminal: CGPoint {
@@ -433,6 +446,7 @@ struct StageLayout {
         case .welcome: CGPoint(x: figure.midX, y: -StageTerminal.size.height * 0.7)
         case .look, .devices: CGPoint(x: figure.midX, y: figure.midY)
         case .agents: CGPoint(x: figure.midX, y: figure.maxY - 20 - StageTerminal.size.height * terminalScale / 2)
+        case .access: CGPoint(x: figure.midX, y: -StageTerminal.size.height * 0.7)
         case .ready: CGPoint(x: size.width / 2, y: -StageTerminal.size.height * 0.7)
         }
     }

@@ -38,13 +38,12 @@ final class PermissionsPanel {
 }
 
 private struct PermissionsView: View {
-    @ObservedObject private var permissions = Permissions.shared
     /// The list that was opened last, which the icon goes into.
     @State private var asking: Permissions.Pane?
 
     var body: some View {
         VStack(spacing: 18) {
-            icon
+            PermissionIcon(size: 88)
             Text("Permissions").font(.system(size: 24, weight: .bold))
             Text(asking == nil || asking == .notifications
                  ? "macOS asks you what the programs in your terminals may do. None of this is needed to use Conterm X."
@@ -54,30 +53,25 @@ private struct PermissionsView: View {
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(minHeight: 50, alignment: .top)
-            VStack(spacing: 0) {
-                row(.files, "externaldrive", "Full Disk Access", "Open files in protected folders, such as Mail, Safari and backups.", permissions.access?.files)
-                Divider().padding(.leading, 56)
-                row(.screen, "rectangle.dashed.badge.record", "Screen Recording", "Lets programs and agents take pictures of the screen.", permissions.access?.screen)
-                Divider().padding(.leading, 56)
-                row(.notifications, "bell.badge", "Notifications", "Tells you when an agent has finished or needs you.", nil)
-            }
-            .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-            if permissions.isUnknown {
-                Text("The server that is running is of an earlier version and can't tell what is allowed.")
-                    .font(.caption).foregroundStyle(.secondary)
-            }
+            PermissionRows(asking: $asking).padding(14)
+                .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
         }
         .padding(.horizontal, 24)
         .padding(.top, 38)
         .padding(.bottom, 24)
         .frame(width: 440)
         .animation(Theme.Spring.snappy, value: asking)
-        .onAppear { permissions.start() }
-        .onDisappear { permissions.stop() }
     }
+}
 
-    @ViewBuilder private var icon: some View {
-        let image = Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 88, height: 88)
+/// The app's icon, to be dragged into a list of System Settings. What lands
+/// there is the server, which macOS holds responsible for the shells.
+struct PermissionIcon: View {
+    let size: CGFloat
+    @ObservedObject private var permissions = Permissions.shared
+
+    var body: some View {
+        let image = Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: size, height: size)
         if let program = permissions.program {
             image
                 .onDrag { NSItemProvider(contentsOf: program) ?? NSItemProvider() } preview: { image }
@@ -86,6 +80,29 @@ private struct PermissionsView: View {
         } else {
             image.accessibilityHidden(true)
         }
+    }
+}
+
+/// What macOS may be asked to let the shells do, and how it stands.
+struct PermissionRows: View {
+    /// The list that was opened last, which the icon goes into.
+    @Binding var asking: Permissions.Pane?
+    @ObservedObject private var permissions = Permissions.shared
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+                row(.files, "externaldrive", "Full Disk Access", "Open files in protected folders, such as Mail, Safari and backups.", permissions.access?.files)
+                Divider().padding(.leading, 42)
+                row(.screen, "rectangle.dashed.badge.record", "Screen Recording", "Lets programs and agents take pictures of the screen.", permissions.access?.screen)
+                Divider().padding(.leading, 42)
+                row(.notifications, "bell.badge", "Notifications", "Tells you when an agent has finished or needs you.", nil)
+            if permissions.isUnknown {
+                Text("The server that is running is of an earlier version and can't tell what is allowed.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+        }
+        .onAppear { permissions.start() }
+        .onDisappear { permissions.stop() }
     }
 
     private func row(_ pane: Permissions.Pane, _ symbol: String, _ title: String, _ note: String, _ allowed: Bool?) -> some View {
@@ -105,7 +122,6 @@ private struct PermissionsView: View {
                 }
             }
         }
-        .padding(14)
         .accessibilityElement(children: .contain)
         .animation(Theme.Spring.snappy, value: allowed)
     }
