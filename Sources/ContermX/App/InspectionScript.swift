@@ -35,8 +35,7 @@ import CxCore
 /// or read[:<action of Ghostty's, done first>], which logs the terminal as
 ///   VoiceOver reads it, a line at a time
 /// or scale:<n>, the interface's size
-/// or contrast[:off] and keyboard-navigation, for this copy alone and whatever
-///   the system is set to
+/// or contrast[:off], for this copy alone and whatever the system is set to
 /// Several, separated by commas, run 1.5 s apart.
 /// CONTERM_OPEN_DELAY overrides the wait (seconds, default 6), and
 /// CONTERM_BACKGROUND keeps the app from taking the keyboard.
@@ -314,6 +313,7 @@ struct InspectionScript {
             next += (read(e, "accessibilityChildren") as? [NSObject] ?? []).reversed().map { ($0, depth + 1) }
         }
     }
+
     private func logText(of v: Ghostty.SurfaceView) {
         let start = CACurrentMediaTime(), text = v.accessibilityValue() as? String ?? "", took = (CACurrentMediaTime() - start) * 1000
         NSLog("inspection: “%@”, %d characters in %.2f ms, cursor on line %d at %@, selected “%@” %@", v.accessibilityLabel() ?? "", text.utf16.count, took,
@@ -328,7 +328,6 @@ struct InspectionScript {
             line += 1
         }
     }
-
 
     private func fillField(with text: String, in window: NSWindow) {
         var next: [NSView] = window.contentView.map { [$0] } ?? []
