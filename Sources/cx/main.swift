@@ -65,6 +65,9 @@ Blocks
                                   use it; the values can also be a JSON object
   block close <block>             end it
   block new <name>                write a file to begin a type of your own with
+  block check <type or file> [name=value]...
+                                  try one out, away from your sessions, and say
+                                  where it doesn't keep to the block contract
 
 Manage
   open <session>                  show a session in the app

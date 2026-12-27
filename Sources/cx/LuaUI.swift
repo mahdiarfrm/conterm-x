@@ -470,8 +470,12 @@ local function serve(d, kind)
     if type(f) ~= "function" then error("on." .. name .. " must be a function", 0) end
     hears[#hears + 1] = name
   end
+  local known, unknown = {}, {}
+  for k in ("api about takes state methods events view open close terminal on"):gmatch("%S+") do known[k] = true end
+  for k in pairs(d) do if not known[k] then unknown[#unknown + 1] = tostring(k) end end
+  table.sort(unknown)
   call("block-contract", {
-    terminal = d.terminal ~= nil, hears = hears,
+    api = d.api, unknown = unknown, terminal = d.terminal ~= nil, hears = hears,
     type = kind, about = d.about, takes = fields(d.takes), state = fields(d.state), events = named(d.events),
     methods = named(d.methods, function(v, m)
       if type(m.run) ~= "function" then error(v.name .. " has no run = function(self, args) … end", 0) end

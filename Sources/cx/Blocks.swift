@@ -320,7 +320,7 @@ func blockCommand(_ a: Arguments, json: Bool) throws {
         guard host == keeper else { host = keeper; return try kill(id) }
         _ = try blockRequest(.init(.close, id: id))
     case "new": try newBlock(a.word(1))
-    default: fail("block types | list | inspect | open | call | close | new", 64)
+    default: fail("block types | list | inspect | open | call | close | new | check", 64)
     }
 }
 

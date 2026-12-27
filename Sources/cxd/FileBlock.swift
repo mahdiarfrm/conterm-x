@@ -54,7 +54,7 @@ private final class BlockProgram {
     init(path: String, folder: String?, id: String) throws {
         let env = ProcessInfo.processInfo.environment
         var its = CxTools.basicEnvironment()
-        for k in ["CONTERM_STATE_HOME", "CX_INIT"] { its[k] = env[k] }
+        for k in ["CONTERM_STATE_HOME", "CX_INIT", "CX_BLOCK_STRICT"] { its[k] = env[k] }
         its["CX_SOCKET"] = CxSocket.path
         its["CX_BLOCK"] = id
         its["PATH"] = (its["PATH"] ?? "/usr/bin:/bin:/usr/sbin:/sbin") + ":" + CxTools.directory

@@ -80,7 +80,14 @@ public struct BlockContract: Codable, Sendable, Equatable {
         public init(_ name: String, _ about: String) { self.name = name; self.about = about }
     }
 
+    /// The version of what a block and those who use it can count on: the fields
+    /// here, the parts of a view, and what a file can say and call. What a
+    /// version has stays as it is; each addition makes the next one.
+    public static let version = 1
+
     public var type: String, about: String
+    /// The version it was made for. Nil from a server of before there were any.
+    public var api: Int?
     /// What opening one takes.
     public var takes: [Field]
     public var state: [Field]
@@ -88,8 +95,8 @@ public struct BlockContract: Codable, Sendable, Equatable {
     public var events: [Event]
     public var streams: [Stream]
     public init(type: String, about: String, takes: [Field] = [], state: [Field] = [], methods: [Method] = [],
-                events: [Event] = [], streams: [Stream] = []) {
-        self.type = type; self.about = about; self.takes = takes; self.state = state
+                events: [Event] = [], streams: [Stream] = [], api: Int? = version) {
+        self.type = type; self.about = about; self.api = api; self.takes = takes; self.state = state
         self.methods = methods; self.events = events; self.streams = streams
     }
 
@@ -116,6 +123,10 @@ public struct BlockContract: Codable, Sendable, Equatable {
 
     /// What is wrong with the contract itself.
     public var problem: String? {
+        if let api, api < 1 { return "api is the version of the contract the file was written for, from 1" }
+        if let api, api > Self.version {
+            return "it needs version \(api) of the block contract, and this Conterm X has \(Self.version); update Conterm X"
+        }
         func fields(_ f: [Field], _ of: String) -> String? {
             for x in f where !Self.isName(x.name) { return "“\(x.name)” in \(of) can't be a name; use a-z, 0-9, - and _" }
             return Set(f.map(\.name)).count < f.count ? "\(of) names something twice" : nil
@@ -220,7 +231,7 @@ extension [BlockContract.Field] {
 extension BlockContract {
     /// The contract to read, as `cx block inspect` prints it.
     public var described: String {
-        var out = ["\(type): \(about)"]
+        var out = ["\(type): \(about)"] + (api.map { ["Version \($0) of the contract"] } ?? [])
         func fields(_ f: [Field], _ indent: String) {
             let width = f.map(\.name.count).max() ?? 0
             for x in f {
@@ -283,6 +294,9 @@ public struct BlockRequest: Codable, Sendable {
     /// `open`: where it is shown. Beside a pane, on the right unless `axis`
     /// says otherwise, or in a new tab of a session.
     public var beside: String?, axis: Cx.Axis?, session: String?
+    /// `open`: its place is in a session on another machine, so it gets none
+    /// here. The asker sees to that place.
+    public var elsewhere: Bool?
     public init(_ verb: Verb, type: String? = nil, id: String? = nil, method: String? = nil, args: JSON? = nil, folder: String? = nil,
                 beside: String? = nil, axis: Cx.Axis? = nil, session: String? = nil) {
         self.verb = verb; self.type = type; self.id = id; self.method = method; self.args = args; self.folder = folder
@@ -294,9 +308,6 @@ public struct BlockRequest: Codable, Sendable {
 /// version: the server and `cx` are updated together.
 public enum BlockHost {
     public struct Ask: Codable, Sendable {
-    /// `open`: its place is in a session on another machine, so it gets none
-    /// here. The asker sees to that place.
-    public var elsewhere: Bool?
         public struct Open: Codable, Sendable {
             public var id: String, args: JSON, state: JSON?
             /// The program it had goes on, so there is none to start.
