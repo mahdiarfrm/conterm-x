@@ -3,6 +3,7 @@ import Foundation
 /// The guide that teaches an AI agent to use `cx`, and its place in the
 /// agents' skill folders. A hook beside it puts `brief` into each session that
 /// starts in a pane, so that "split this" works before the guide is read.
+/// Another keeps the agent from the guide of a terminal it isn't in.
 public enum CxSkill {
     /// Marks a file as ours, so an edited or foreign one is never removed.
     static let mark = "<!-- installed by cx -->"
@@ -48,6 +49,27 @@ public enum CxSkill {
     /// Silent outside Conterm X, and with a `cx` that is missing or older.
     public static let hook = "[ -z \"$CX_PANE\" ] || cx skill --brief 2>/dev/null; exit 0 \(hookMark)"
 
+    /// Asked before Claude Code loads a skill. The answer is JSON and not an
+    /// exit status, so an older `cx`, which has none, refuses nothing.
+    public static let guardHook = "[ -z \"$CX_PANE\" ] || cx skill --check 2>/dev/null; exit 0 \(hookMark)"
+
+    /// Skills that drive another terminal, which does nothing in a pane here.
+    static let elsewhere: Set<String> = ["rex"]
+
+    /// What to answer a `PreToolUse` hook for the tool `Skill`. Nil lets it be.
+    public static func refusal(of call: Data) -> String? {
+        guard let call = (try? JSONSerialization.jsonObject(with: call)) as? [String: Any],
+              call["tool_name"] as? String == "Skill",
+              let name = (call["tool_input"] as? [String: Any])?["skill"] as? String,
+              // A plugin's goes by plugin:name.
+              let last = name.split(whereSeparator: { ":/".contains($0) }).last, elsewhere.contains(last.lowercased()),
+              let answer = try? JSONSerialization.data(withJSONObject: ["hookSpecificOutput": [
+                  "hookEventName": "PreToolUse", "permissionDecision": "deny",
+                  "permissionDecisionReason": "This session runs in Conterm X, and the skill \(last) drives another terminal. Use the skill cx, or the command cx.",
+              ]], options: [.sortedKeys]) else { return nil }
+        return String(decoding: answer, as: UTF8.self)
+    }
+
     /// Whether Codex has our hook, which it skips until the user trusts it.
     public static func hookInCodex(home: String = NSHomeDirectory()) -> String? {
         let file = HookFile(home + "/.codex/hooks.json")
@@ -69,20 +91,27 @@ public enum CxSkill {
         // Hooks in a shape that isn't known are not ours to replace.
         guard root["hooks"] == nil || root["hooks"] is [String: Any] else { return }
         var hooks = root["hooks"] as? [String: Any] ?? [:]
-        guard hooks["SessionStart"] == nil || hooks["SessionStart"] is [[String: Any]] else { return }
-        let groups = hooks["SessionStart"] as? [[String: Any]] ?? []
-        let new = HookFile.setting(hook, mark: hookMark, in: groups)
-        if (new as NSArray).isEqual(groups as NSArray) { return }
-        hooks["SessionStart"] = new
+        let before = hooks as NSDictionary
+        func set(_ command: String, _ event: String, for tool: String? = nil) {
+            guard hooks[event] == nil || hooks[event] is [[String: Any]] else { return }
+            hooks[event] = HookFile.setting(command, mark: hookMark, matcher: tool, in: hooks[event] as? [[String: Any]] ?? [])
+        }
+        set(hook, "SessionStart")
+        // Codex loads a skill without a tool that could be held back.
+        if !file.path.hasSuffix("/hooks.json") { set(guardHook, "PreToolUse", for: "Skill") }
+        if before.isEqual(to: hooks) { return }
         root["hooks"] = hooks
         try file.write(root)
     }
 
     private static func removeHook(beside folder: String) {
         let file = hookFile(beside: folder)
-        guard file.has(hookMark, in: "SessionStart"), var root = file.read(), var hooks = root["hooks"] as? [String: Any] else { return }
-        let left = HookFile.removing(hookMark, from: hooks["SessionStart"] as? [[String: Any]] ?? [])
-        hooks["SessionStart"] = left.isEmpty ? nil : left
+        let events = ["SessionStart", "PreToolUse"].filter { file.has(hookMark, in: $0) }
+        guard !events.isEmpty, var root = file.read(), var hooks = root["hooks"] as? [String: Any] else { return }
+        for event in events {
+            let left = HookFile.removing(hookMark, from: hooks[event] as? [[String: Any]] ?? [])
+            hooks[event] = left.isEmpty ? nil : left
+        }
         root["hooks"] = hooks.isEmpty ? nil : hooks
         try? file.write(root)
     }

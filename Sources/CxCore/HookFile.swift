@@ -26,8 +26,10 @@ public struct HookFile: Sendable {
 
     /// `groups` with `command` as the one hook that carries `mark`. It stays
     /// where it was: Codex records the user's trust by a hook's position.
-    public static func setting(_ command: String, mark: String, in groups: [[String: Any]]) -> [[String: Any]] {
-        let ours: [String: Any] = ["hooks": [["type": "command", "command": command]]]
+    /// `matcher` names the tool it is for; nil is any.
+    public static func setting(_ command: String, mark: String, matcher: String? = nil, in groups: [[String: Any]]) -> [[String: Any]] {
+        var ours: [String: Any] = ["hooks": [["type": "command", "command": command]]]
+        ours["matcher"] = matcher
         guard let i = groups.firstIndex(where: { commands($0).contains { $0.contains(mark) } }) else { return groups + [ours] }
         // One the user put into a group of theirs leaves it.
         guard commands(groups[i]).count == 1 else { return removing(mark, from: groups) + [ours] }

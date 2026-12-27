@@ -799,7 +799,12 @@ do {
     case "kill": try kill(parse().word(0))
     case "end": try end(parse().word(0))
     case "skill":
-        let a = parse(["--install", "--remove", "--brief"])
+        let a = parse(["--install", "--remove", "--brief", "--check"])
+        // For the hook that install adds: reads the call, answers only to refuse.
+        if a.flags.contains("--check") {
+            if let no = CxSkill.refusal(of: FileHandle.standardInput.readDataToEndOfFile()) { print(no) }
+            break
+        }
         if a.flags.contains("--install") || a.flags.contains("--remove") {
             let isNew = a.flags.contains("--install"), all = isNew ? try CxSkill.install() : CxSkill.remove()
             if json { try printJSON(all) } else { for p in all { print("\(isNew ? "installed" : "removed") \(p)") } }

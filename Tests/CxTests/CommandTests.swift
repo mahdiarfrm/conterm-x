@@ -230,6 +230,9 @@ import Testing
         let start = (file.read()?["hooks"] as? [String: Any])?["SessionStart"] as? [[String: Any]]
         #expect(start?.count == 2 && start?.first?["matcher"] as? String == "startup")
         #expect(CxSkill.hookInCodex(home: home) != nil)
+        let ask = (file.read()?["hooks"] as? [String: Any])?["PreToolUse"] as? [[String: Any]]
+        #expect(ask?.filter { $0["matcher"] as? String == "Skill" }.count == 1)
+        #expect(!HookFile(home + "/.codex/hooks.json").has(CxSkill.hookMark, in: "PreToolUse"))
 
         // Of an older version: only the skill was there.
         try mine.write(toFile: path, atomically: true, encoding: .utf8)
@@ -246,13 +249,16 @@ import Testing
         #expect(try String(contentsOfFile: path, encoding: .utf8) == "not json")
 
         #expect(CxSkill.brief.utf8.count < 2500)
-        func say(_ pane: String?) throws -> String {
-            let p = Process(), out = Pipe()
+        func say(_ pane: String?, _ hook: String = CxSkill.hook, _ call: String = "") throws -> String {
+            let p = Process(), out = Pipe(), input = Pipe()
             p.executableURL = URL(fileURLWithPath: "/bin/sh")
-            p.arguments = ["-c", CxSkill.hook]
+            p.arguments = ["-c", hook]
+            p.standardInput = input
             p.environment = ["PATH": ServerTests.Harness.bin + ":/usr/bin:/bin", "CX_PANE": pane ?? ""]
             p.standardOutput = out
             try p.run()
+            try? input.fileHandleForWriting.write(contentsOf: Data(call.utf8))
+            try? input.fileHandleForWriting.close()
             let d = out.fileHandleForReading.readDataToEndOfFile()
             p.waitUntilExit()
             #expect(p.terminationStatus == 0)
@@ -260,6 +266,13 @@ import Testing
         }
         #expect(try say(nil).isEmpty)
         #expect(try say("ABCD") == CxSkill.brief)
+
+        func call(_ skill: String) -> String { #"{"tool_name":"Skill","tool_input":{"skill":"\#(skill)"}}"# }
+        #expect(try say("ABCD", CxSkill.guardHook, call("rex")).contains(#""permissionDecision":"deny""#))
+        #expect(try say(nil, CxSkill.guardHook, call("rex")).isEmpty)
+        for fine in [call("cx"), call("rexx"), "", "{}", #"{"tool_name":"Bash","tool_input":{"skill":"rex"}}"#] {
+            #expect(try say("ABCD", CxSkill.guardHook, fine).isEmpty)
+        }
     }
 
     @Test func aHookStaysWhereItWasTrusted() {
