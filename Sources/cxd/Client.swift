@@ -13,7 +13,7 @@ final class Client {
     private(set) var watching = false
     private(set) var watchesOutput = false
     /// Told of blocks of every type, and not of panes besides.
-    private(set) var watchesBlocks = false
+    private(set) var topics: Set<Topic> = [.pane]
     private(set) var isApp = false
     /// The phone or tablet it is.
     private(set) var device: String?
@@ -242,13 +242,13 @@ final class Client {
         case .watch:
             watching = true
             watchesOutput = r.on == true
-            watchesBlocks = r.blocks == true
+            topics = r.blocks == true ? [.terminal, .other] : r.others == true ? [.pane, .other] : [.pane]
             isApp = r.label == "app"
             server.checkIdle()
             ok.journal = server.journal.name
             ok.number = server.journal.last
             if let after = r.after {
-                let old = server.journal.since(after, in: r.journal, ofBlocks: watchesBlocks)
+                let old = server.journal.since(after, in: r.journal, of: topics)
                 ok.missed = old == nil
                 reply(ok)
                 for d in old ?? [] { send(.event, d) }

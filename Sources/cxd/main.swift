@@ -179,7 +179,7 @@ final class Server {
             self.closed(b, status: nil)
             if session != nil {
                 self.tell(Cx.Event(.exited, pane: b.id, session: session))
-                self.sessions.dropFinished(after: b.id, live: self.blocks)
+                self.sessions.dropFinished(after: b.id, live: self.blocks, isTerminal: false)
             }
             self.checkIdle()
         }
@@ -210,7 +210,7 @@ final class Server {
     private func happened(_ b: any Block, _ name: String, _ data: JSON) {
         var e = Cx.Event(.block, session: sessions.session(of: b.id))
         e.block = b.id; e.name = name; e.data = data
-        tell(e)
+        tell(e, aboutTerminal: b is Pane)
     }
     func info(_ b: any Block) -> BlockInfo {
         .init(id: b.id, type: b.contract.type, created: b.created, session: sessions.session(of: b.id), state: b.state, problem: b.problem)
@@ -244,7 +244,7 @@ final class Server {
     /// Panes with output that hasn't been told yet.
     private var printing: Set<String> = []
     private func printed(_ p: Pane) {
-        guard !printing.contains(p.id), clients.values.contains(where: { $0.watchesOutput || $0.watchesBlocks }) else { return }
+        guard !printing.contains(p.id), clients.values.contains(where: { $0.watchesOutput || $0.topics.contains(.terminal) }) else { return }
         printing.insert(p.id)
         DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self, weak p] in
             guard let self, let p else { return }
@@ -256,17 +256,17 @@ final class Server {
             e.title = p.title
             e.changed = p.printedAt?.timeIntervalSince1970
             guard let d = try? JSONEncoder().encode(e) else { return }
-            for c in self.clients.values where c.watchesOutput && !c.watchesBlocks { c.sendEvent(d) }
+            for c in self.clients.values where c.watchesOutput && c.topics.contains(.pane) { c.sendEvent(d) }
         }
     }
 
-    func tell(_ e: Cx.Event) {
+    func tell(_ e: Cx.Event, aboutTerminal: Bool = false) {
         var e = e
-        let kept = Journal.keeps(e), ofBlock = e.event == .block
-        if kept { e.number = journal.next() }
+        let topic: Topic = e.event != .block ? .pane : aboutTerminal ? .terminal : .other
+        if Journal.keeps(e) { e.number = journal.next() }
         guard let d = try? JSONEncoder().encode(e) else { return }
-        if let n = e.number { journal.add(d, n, ofBlock: ofBlock) }
-        for c in clients.values where c.watching && c.watchesBlocks == ofBlock { c.sendEvent(d) }
+        if let n = e.number { journal.add(d, n, topic) }
+        for c in clients.values where c.watching && c.topics.contains(topic) { c.sendEvent(d) }
     }
     /// The phone or tablet the user typed on last, nil for a computer.
     var typedOn: String?

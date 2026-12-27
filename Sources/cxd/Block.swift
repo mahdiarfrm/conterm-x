@@ -34,12 +34,15 @@ extension Block {
     var isShown: Bool { false }
 }
 
+/// What an event is about. A terminal has events both as a pane and as a block.
+enum Topic { case pane, terminal, other }
+
 /// What has happened, by number, so that one who was away can be told of it.
 /// Only as much is kept as is told at once without filling a connection.
 struct Journal {
     let name = UUID().uuidString
     private(set) var last: UInt64 = 0
-    private var kept: [(number: UInt64, event: Data, ofBlock: Bool)] = []
+    private var kept: [(number: UInt64, event: Data, topic: Topic)] = []
     private var size = 0
     private static let most = 512 << 10
 
@@ -53,8 +56,8 @@ struct Journal {
     }
 
     mutating func next() -> UInt64 { last += 1; return last }
-    mutating func add(_ d: Data, _ number: UInt64, ofBlock: Bool) {
-        kept.append((number, d, ofBlock))
+    mutating func add(_ d: Data, _ number: UInt64, _ topic: Topic) {
+        kept.append((number, d, topic))
         size += d.count
         var gone = 0
         while size > Self.most, gone < kept.count { size -= kept[gone].event.count; gone += 1 }
@@ -62,8 +65,8 @@ struct Journal {
     }
 
     /// Nil when some of it is forgotten, or was another server's.
-    func since(_ number: UInt64, in journal: String?, ofBlocks: Bool) -> [Data]? {
+    func since(_ number: UInt64, in journal: String?, of topics: Set<Topic>) -> [Data]? {
         guard journal == name, number <= last, number == last || kept.first.map({ $0.number <= number + 1 }) == true else { return nil }
-        return kept.filter { $0.number > number && $0.ofBlock == ofBlocks }.map(\.event)
+        return kept.filter { $0.number > number && topics.contains($0.topic) }.map(\.event)
     }
 }

@@ -206,10 +206,10 @@ import Testing
     private final class Watch {
         let a: ServerTests.Attached
         var first: Cx.Reply?
-        init(_ h: Harness, blocks: Bool = true, after: UInt64? = nil, journal: String? = nil) throws {
+        init(_ h: Harness, blocks: Bool = true, others: Bool = false, after: UInt64? = nil, journal: String? = nil) throws {
             a = ServerTests.Attached(fd: try #require(try CxSocket.connect(h.socket)))
             var r = Cx.Request(op: .watch)
-            r.blocks = blocks; r.after = after; r.journal = journal
+            r.blocks = blocks; r.others = others; r.after = after; r.journal = journal
             _ = CxSocket.writeAll(a.fd, try Cx.frame(json: r))
             first = try a.next().map { try JSONDecoder().decode(Cx.Reply.self, from: $0.1) }
         }
@@ -223,7 +223,7 @@ import Testing
 
     @Test func whatHappensIsTold() throws {
         let h = try harness()
-        let w = try Watch(h), plain = try Watch(h, blocks: false)
+        let w = try Watch(h), plain = try Watch(h, blocks: false), both = try Watch(h, blocks: false, others: true)
         let id = try open(h)
         #expect(try w.until("opened").last?.data == .object(["type": .text("counter")]))
         _ = try call(h, id, "add", ["by": .integer(12)])
@@ -238,6 +238,13 @@ import Testing
         _ = try w.until("closed")
         // One that asked for panes hears nothing of all this.
         #expect(try plain.next(200) == nil)
+        // One that shows them all hears of a terminal once, as a pane.
+        let shell = try h.start("").pane
+        _ = try h.call(.init(op: .kill, id: shell))
+        var heard: [String] = []
+        while let e = try both.next(700) { heard.append(e.event == .block ? "\(e.name ?? "") \(e.block == id)" : "\(e.event)") }
+        #expect(heard.first == "opened true" && heard.contains("closed true") && heard.contains("placed") && heard.contains("exited"), "\(heard)")
+        #expect(!heard.contains { $0.hasSuffix("false") }, "\(heard)")
     }
 
     @Test func oneThatWasAwayIsToldWhatItMissed() throws {

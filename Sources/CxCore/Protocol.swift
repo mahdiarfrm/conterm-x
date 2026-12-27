@@ -115,6 +115,8 @@ public enum Cx {
         /// `watch`: tells of blocks of every type, by `block` events, instead of
         /// panes.
         public var blocks: Bool?
+        /// `watch`: tells of blocks that are no terminals too, besides panes.
+        public var others: Bool?
         /// `watch`: first what happened after this number in this journal.
         public var after: UInt64?
         public var journal: String?
