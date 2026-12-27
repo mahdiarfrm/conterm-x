@@ -545,11 +545,12 @@ final class Server {
     private var terminate: DispatchSourceSignal?
     private let saveEvery = Double(ProcessInfo.processInfo.environment["CX_SAVE_EVERY"] ?? "") ?? 30
 
-    /// Now and once a day: a server can stay for months.
+    /// Now and every hour: a server can stay for months, and a closed pane is
+    /// to be gone after a day.
     private func cleanUploads() {
         Uploads.clean()
         store.clean()
-        DispatchQueue.main.asyncAfter(deadline: .now() + 86400) { [weak self] in self?.cleanUploads() }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 3600) { [weak self] in self?.cleanUploads() }
     }
 
     private func startSaving() {

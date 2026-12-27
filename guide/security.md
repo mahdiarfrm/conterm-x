@@ -113,13 +113,19 @@ On the computer, in `~/Library/Application Support/ContermX` on a Mac and
 | --- | --- |
 | The last 2 MB of each pane's output, its folder, and how to resume its program | File 0600 in a folder 0700 |
 | Sessions: names, tabs, splits | File 0600 in a folder 0700 |
+| What happened in each session: changes to its layout, and commands that finished, with up to 1000 characters of the line | File 0600 in a folder 0700 |
+| Panes closed in the last day, with the same as above, for `cx undo` | File 0600 in a folder 0700 |
+| Sessions that other machines [keep a copy of here](machines.md#keep-a-copy-on-another-machine) | File 0600 in a folder 0700 |
 | The state of blocks | File 0600 |
 | The server's log: when panes and connections came and went, no output | 0600 |
 | Tailscale: the setting, the allow list, the node's key | 0600, in a folder 0700 |
 | Pairing: this machine's key, the list of devices | 0600 |
 
 **History is not encrypted.** It holds what was on your screen, also a password
-or token that a program printed. A pane's file is deleted when the pane ends.
+or token that a program printed. When a pane is closed its history stays for a
+day, so that you can undo that; of more than 100 closed panes the oldest go
+first. Ending the session deletes all of it at once, with the list of commands. A
+command typed after a space is never put in that list.
 Use disk encryption against someone who takes the computer.
 
 Agents have files of their own, in folders of their own. Conterm X reads the
@@ -197,4 +203,4 @@ once a second. It can't start programs on the Mac.
 Fetching a session with `cx -S HOST clone` takes more from that machine: the
 layout, the folders, the history and the state of its blocks, which the types of
 block that you have here go on from. A command it names to take a program up
-again is left out. Fetch from machines that you trust.
+again is left out, and so is an agent that is named only in the layout. Fetch from machines that you trust.

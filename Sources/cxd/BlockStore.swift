@@ -86,6 +86,7 @@ final class BlockStore {
         guard e.pane != nil || e.block != nil else { return }
         disk.write(file(endedDir, id), json: e)
         remove(id)
+        clean()
     }
     /// What `setAside` put away is there again. False if there is no such thing.
     func takeBack(_ id: String) -> Bool {

@@ -30,6 +30,9 @@ that is set to a full path.
 | `cx-h/` | A socket for each running shell |
 | `cx-panes/` | A file for each pane: its last output, its folder, what to resume |
 | `cx-sessions/` | A file for each session: names, tabs, splits. One that can't be read is kept with `.unreadable` at the end |
+| `cx-sessions/ID.log` | What happened in a session: changes to its layout and commands that finished |
+| `cx-ended/` | Panes that were closed, for `cx undo` |
+| `cx-mirrored/` | Sessions that other machines keep up to date here |
 | `cx-blocks/` | A file for each block that is no terminal: its state |
 | `tailscale.json` | Whether the machine is open on [Tailscale](tailscale.md), and to whom |
 | `tailnet/` | The key and state of the built-in Tailscale node |
