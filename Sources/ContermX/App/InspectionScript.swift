@@ -5,7 +5,7 @@ import CxCore
 /// leaves it open, so its cost at rest can be measured — and the
 /// surface captured — from outside without driving the UI. A value
 /// is a surface name, optionally `name:argument`:
-///   settings[:page]  about  briefing  agents  activity  permissions  auto-connect
+///   settings[:page]  about  briefing  agents  permissions  auto-connect
 ///   history  review  sessions  palette[:<mode>]  search  notifications
 ///   session-panel[:<page>]  plugin:<address>[ <folder>]  plugin:accept
 ///   plugin:remove  rename-tab  rename-session  edit-group  alert  dismiss
@@ -124,8 +124,7 @@ struct InspectionScript {
         case "palette":
             state.paletteOpen = true
             state.paletteMode = arg.flatMap(Self.paletteMode) ?? .commands
-        case "agents":    state.openAgentCenter(tab: .live)
-        case "activity":  state.openAgentCenter(tab: .activity)
+        case "agents":    state.openAgentCenter()
         case "history":   state.openAgentToolsForActivePane()
         case "plugin":
             // plugin:<address>[ <folder>], plugin:accept, plugin:remove

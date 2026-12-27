@@ -55,11 +55,6 @@ final class AppState: ObservableObject {
     @Published var settingsOpen = false
     @Published var agentCenterOpen: Bool = false { didSet { hear(oldValue, agentCenterOpen) } }
 
-    /// Which section of the agent center is showing: the live roster, or
-    /// the activity log (the old notification center, folded in).
-    enum AgentCenterTab: String { case live, activity }
-    @Published var agentCenterTab: AgentCenterTab = .live
-
     /// Find bar (per-window). Terminal scope drives libghostty's search
     /// engine — the renderer highlights matches and scrolls to the
     /// selection, and the active pane mirrors count/selected. The
@@ -358,10 +353,7 @@ final class AppState: ObservableObject {
         withAnimation(Theme.Spring.bouncy) { agentCenterOpen.toggle() }
     }
 
-    /// Open the agent center to a specific section — the bell targets
-    /// Activity, the palette's Agents command targets Live.
-    func openAgentCenter(tab: AgentCenterTab) {
-        agentCenterTab = tab
+    func openAgentCenter() {
         guard !agentCenterOpen else { return }
         withAnimation(Theme.Spring.bouncy) { agentCenterOpen = true }
     }

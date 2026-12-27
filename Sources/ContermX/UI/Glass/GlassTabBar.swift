@@ -538,7 +538,7 @@ struct BarActions: View {
             if agents.runningCount > 0 {
                 GlassButton(symbol: "sparkles", help: "Agents", count: agents.runningCount) {
                     if state.agentCenterOpen { state.toggleAgentCenter(); return }
-                    state.openAgentCenter(tab: .live)
+                    state.openAgentCenter()
                     NSApp.keyWindow?.makeFirstResponder(nil)
                 }
             }

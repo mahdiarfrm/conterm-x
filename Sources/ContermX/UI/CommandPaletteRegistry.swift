@@ -388,7 +388,7 @@ extension CommandPalette {
                     shortcut: "⇧⌘A",
                     run: {
                         state.togglePalette()
-                        state.openAgentCenter(tab: .live)
+                        state.openAgentCenter()
                     }),
             Command(id: "new_tab", icon: "plus.square.on.square",
                     title: "New Tab", shortcut: "⌘T",

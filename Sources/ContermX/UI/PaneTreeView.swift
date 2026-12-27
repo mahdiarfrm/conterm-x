@@ -1186,7 +1186,7 @@ struct PaneChrome: View {
                         AgentToolBubble(run: item.run, count: item.count) { openTools(item.run) }
                             .transition(chipTransition)
                     }
-                    Button { owner?.state.openAgentCenter(tab: .live) } label: {
+                    Button { owner?.state.openAgentCenter() } label: {
                         AgentPill(status: pane.agent, compact: compact)
                     }
                     .buttonStyle(.press)
