@@ -48,6 +48,7 @@ final class AppState: ObservableObject {
     @Published var layoutsOpen = false
     let tabOverview = TabOverviewModel()
     let switcher = SwitcherModel()
+    let crossing = CrossingModel()
 
     /// Agent command center (this window): a roster of every running agent
     /// across all windows, with jump + inline control. Toggled by ⌘⇧A or
@@ -515,6 +516,18 @@ final class AppState: ObservableObject {
 
     /// Its window has gone over to another session, and this fades from sight.
     @Published var isLeaving = false
+
+    /// The picture of a session on another machine still lies over this.
+    @Published var isArriving = false
+
+    /// The shells of the tab in front that are on another machine answer, or
+    /// one of them can't.
+    var hasJoined: Bool {
+        (selectedTab?.paneTree.root.leaves() ?? []).allSatisfy {
+            // The first of what the shell has comes a moment after the link.
+            host(of: $0) == nil || $0.link == .lost || $0.link == .connected && Date().timeIntervalSince($0.joined) > 0.12
+        }
+    }
 
     /// Every terminal of the tab in front has something on it.
     var hasDrawn: Bool {

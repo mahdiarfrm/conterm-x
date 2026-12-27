@@ -74,7 +74,8 @@ import SwiftUI
             front = id
             focus = id
             withAnimation(still ? .easeOut(duration: 0.15) : .spring(response: 0.36, dampingFraction: 0.92)) { stage = .zoomed }
-            DispatchQueue.main.asyncAfter(deadline: .now() + (still ? 0.16 : 0.34)) {
+            // Another machine takes longer to answer than the way there.
+            DispatchQueue.main.asyncAfter(deadline: .now() + (tab.session.host != nil ? 0 : still ? 0.16 : 0.34)) {
                 guard self.run == mine else { return }
                 (NSApp.delegate as? AppDelegate)?.openTab(tab, instead: state)
             }
@@ -641,7 +642,7 @@ private struct TabCard: View {
             // A tab nobody has looked at yet has drawn nothing here.
             GeometryReader { geo in
                 FarScreen(text: text, cols: DetachedSessions.shared.pane(pane.id.uuidString, on: state.host)?.size.cols,
-                          size: geo.size, theme: elsewhere.theme, inset: 5)
+                          size: geo.size, theme: elsewhere.theme, inset: 5, top: 0)
             }
         } else {
             Rectangle().fill(.background.opacity(0.6))
@@ -665,15 +666,20 @@ struct FarScreens: View {
     let tab: FarTab
     let texts: [String: String]
     let theme: ThemeCatalog.Theme?
+    /// In place of the theme's ground, and of a font as wide as fits.
+    var ground: Color?
+    var font: (family: String?, size: Double)?
     var gap: CGFloat = 3
     var inset: CGFloat = 5
+    /// Left free above the text, as a terminal does for its pill.
+    var top: CGFloat = 0
 
     var body: some View {
         GeometryReader { geo in
             let all = CGRect(origin: .zero, size: geo.size)
             let tiles = tab.tree.map { FarTab.tiles($0, in: all, gap: gap) } ?? tab.panes.first.map { [($0, all)] } ?? []
             ForEach(tiles, id: \.0) { id, rect in
-                FarScreen(text: texts[id] ?? "", cols: DetachedSessions.shared.pane(id, on: tab.session.host)?.size.cols, size: rect.size, theme: theme, inset: inset)
+                FarScreen(text: texts[id] ?? "", cols: DetachedSessions.shared.pane(id, on: tab.session.host)?.size.cols, size: rect.size, theme: theme, inset: inset, top: top, ground: ground, family: font?.family, fixed: font?.size)
                     .offset(x: rect.minX, y: rect.minY)
             }
         }
@@ -688,18 +694,23 @@ private struct FarScreen: View, Equatable {
     let size: CGSize
     let theme: ThemeCatalog.Theme?
     let inset: CGFloat
+    let top: CGFloat
+    var ground: Color?
+    var family: String?
+    var fixed: Double?
 
     var body: some View {
         // A character is about 0.6 as wide as the font is high, a line 1.2.
-        let font = max((size.width - 2 * inset) / (CGFloat(max(cols ?? 80, 20)) * 0.602), 1)
-        let rows = Int((size.height - 2 * inset) / (font * 1.2))
+        let font = fixed.map { CGFloat($0) } ?? max((size.width - 2 * inset) / (CGFloat(max(cols ?? 80, 20)) * 0.602), 1)
+        let rows = Int((size.height - top - 2 * inset) / (font * 1.2))
         let lines = text.split(separator: "\n", omittingEmptySubsequences: false)
         Text(ScreenText.styled(lines.suffix(max(rows, 1)).joined(separator: "\n"), theme: theme))
-            .font(.system(size: font, design: .monospaced))
+            .font(family.map { .custom($0, fixedSize: font) } ?? .system(size: font, design: .monospaced))
             .fixedSize()
             .padding(inset)
+            .padding(.top, top)
             .frame(width: size.width, height: size.height, alignment: .topLeading)
-            .background(theme?.background ?? Color(nsColor: .textBackgroundColor))
+            .background(ground ?? theme?.background ?? Color(nsColor: .textBackgroundColor))
             .clipped()
     }
 }

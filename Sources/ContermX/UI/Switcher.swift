@@ -62,12 +62,20 @@ final class SwitcherModel: ObservableObject {
         return true
     }
 
+    /// Where the picture of the chosen session is in the window.
+    var preview = CGRect.zero
+
     func go(_ id: String, _ state: AppState) {
         guard let app = NSApp.delegate as? AppDelegate else { return }
         close()
         if let s = DetachedSessions.shared.machines.flatMap(\.sessions).first(where: { $0.id == id }) {
-            if s.id != state.sessionID.uuidString { app.openSession(s, instead: state) }
-        } else { app.connect(to: id, instead: state) }
+            guard s.id != state.sessionID.uuidString else { return }
+            if let host = s.host { state.crossing.start(to: host, Elsewhere.shared.tabs(of: s).first, from: preview, in: state) }
+            app.openSession(s, instead: state)
+        } else {
+            state.crossing.start(to: id, in: state)
+            app.connect(to: id, instead: state)
+        }
     }
 }
 
@@ -216,8 +224,9 @@ struct Switcher: View {
     private func preview(_ s: Cx.SessionInfo, _ tabs: [FarTab], _ width: CGFloat) -> some View {
         SwitcherPreview(session: s, tabs: tabs, width: width) { tab in
             model.close()
+            if let host = s.host { state.crossing.start(to: host, tab, from: model.preview, in: state) }
             (NSApp.delegate as? AppDelegate)?.show(PanePlace(pane: tab.id, session: s.id, host: s.host), instead: state)
-        }
+        } placed: { model.preview = $0 }
     }
 
     fileprivate static let shape = RoundedRectangle(cornerRadius: Drop.wellRadius, style: .continuous)
@@ -314,6 +323,8 @@ private struct SwitcherPreview: View {
     let tabs: [FarTab]
     let width: CGFloat
     let open: (FarTab) -> Void
+    /// Where the large picture is, for it to grow from there.
+    let placed: (CGRect) -> Void
     @ObservedObject private var elsewhere = Elsewhere.shared
     @State private var over: UUID?
 
@@ -322,6 +333,10 @@ private struct SwitcherPreview: View {
         VStack(alignment: .leading, spacing: 10) {
             if let big {
                 card(big, CGSize(width: width, height: (width * 0.625).rounded()), corner: 12)
+                    .background(GeometryReader { geo in
+                        let frame = geo.frame(in: .global)
+                        Color.clear.onChange(of: frame, initial: true) { _, f in placed(f) }
+                    })
                 HStack(spacing: 6) {
                     if let agent = big.pane?.agent { AgentMark(tool: AgentTool(rawValue: agent.tool) ?? .generic, size: 13) }
                     Text(big.name).font(Drop.display(12.5)).lineLimit(1)

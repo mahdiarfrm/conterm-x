@@ -73,7 +73,16 @@ final class WindowController {
             backing: .buffered,
             defer: false
         )
-        if let old { Self.fade(to: host, in: old, leaving: leaving) { [weak state] in state?.hasDrawn ?? true } } else { win.contentView = host }
+        if let old { 
+            let picture = leaving?.crossing.way != nil
+            state.isArriving = picture
+            Self.fade(to: host, in: old, leaving: leaving, within: picture ? 6 : 0.8) { [weak state] in
+                guard let state else { return true }
+                guard state.hasDrawn, !picture || state.hasJoined else { return false }
+                state.isArriving = false
+                return true
+            }
+        } else { win.contentView = host }
         FrameHitchMonitor.shared.start(in: host)
         win.title = "Conterm X"
         // This window's lifetime is ARC-owned: WindowController holds the only
@@ -206,13 +215,13 @@ final class WindowController {
 
     /// Shows `new` in place of what the window has, which stays in sight until
     /// the terminals behind it have something to show.
-    private static func fade(to new: NSView, in window: NSWindow, leaving: AppState?, ready: @escaping @MainActor () -> Bool) {
+    private static func fade(to new: NSView, in window: NSWindow, leaving: AppState?, within: TimeInterval, ready: @escaping @MainActor () -> Bool) {
         guard let before = window.contentView, let frame = before.superview else { return window.contentView = new }
         window.contentView = new
         before.frame = new.frame
         before.autoresizingMask = [.width, .height]
         frame.addSubview(before, positioned: .above, relativeTo: new)
-        let latest = Date() + 0.8
+        let latest = Date() + within
         func look() {
             guard ready() || Date() > latest else {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.03) { MainActor.assumeIsolated { look() } }

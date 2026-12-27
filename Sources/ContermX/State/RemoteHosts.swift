@@ -102,8 +102,8 @@ final class RemoteHosts: ObservableObject {
     }
 
     /// The answer is the machine's own, a refusal included.
-    func send(_ r: Cx.Request, to host: String, then: @escaping @MainActor (Result<Cx.Reply, any Error>) -> Void) {
-        ask(host, { try CxSocket.call($0, r, timeoutMS: 15_000) }, then: then)
+    func send(_ r: Cx.Request, to host: String, now: Bool = false, then: @escaping @MainActor (Result<Cx.Reply, any Error>) -> Void) {
+        ask(host, now: now, { try CxSocket.call($0, r, timeoutMS: 15_000) }, then: then)
     }
 
     private func note(_ host: String, error: String?) {

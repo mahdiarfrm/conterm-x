@@ -72,6 +72,8 @@ struct AppView: View {
                 dropAlertOverlay.windowBound().id("overlay.alert").zIndex(26)
                 agentCenterOverlay.windowBound().id("overlay.agentCenter").zIndex(14)
                 switcherOverlay.windowBound().id("overlay.switcher").zIndex(14)
+                CrossingPresenter(model: state.crossing) { state.tabOverview.paneArea }
+                    .windowBound().id("overlay.crossing").zIndex(13)
                 renameOverlay.windowBound().id("overlay.rename").zIndex(12)
                 groupRenameOverlay.windowBound().id("overlay.groupRename").zIndex(13)
                 sessionRenameOverlay.windowBound().id("overlay.sessionRename").zIndex(13)

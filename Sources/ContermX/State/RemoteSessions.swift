@@ -47,6 +47,9 @@ extension AppDelegate {
         return { [weak self, weak old] in old.map { $0.trip == mine && self?.controller(of: $0) != nil } ?? false }
     }
 
+    /// The window stays where it is.
+    private func turnBack(_ old: AppState?) { if let old { old.crossing.stop(old) } }
+
     /// Shows what is going on over there: see `DetachedSessions.first`. A new
     /// session only if there is none. Nil is this Mac.
     func connect(to host: String?, instead old: AppState? = nil) {
@@ -65,10 +68,11 @@ extension AppDelegate {
             return
         }
         guard CxServer.toolPath != nil, CxRemote.isValid(host) else { return Sounds.play(.error) }
-        RemoteHosts.shared.send(.init(op: .sessions), to: host) { [weak self, weak old] r in
+        RemoteHosts.shared.send(.init(op: .sessions), to: host, now: true) { [weak self, weak old] r in
             guard let self, isWanted() else { return }
             switch r {
             case .failure(let e):
+                turnBack(old)
                 DropAlert(topic: "Sessions", title: "Can't reach \(CxRemote.display(host))", message: "\(e)", tone: .bad).ask()
             case .success(let r):
                 // Not before it answers: a name typed wrong would stay listed.
@@ -142,18 +146,23 @@ extension AppDelegate {
             if let pane = pane.flatMap(UUID.init(uuidString:)) { wc.state.jumpToPane(pane) }
             return true
         }
-        if show() { return }
+        if show() { return turnBack(old) }
         let isWanted = trip(of: old)
         RemoteHosts.shared.session(id, pane: pane, on: host) { [weak self, weak old] r in
             // It may have been opened while this was on its way.
-            guard let self, isWanted(), !show() else { return }
+            // A window that is no longer to go there has another way by now, or none.
+            guard let self, isWanted() else { return }
+            // The window that comes takes the picture with it.
+            guard !show() else { return turnBack(old) }
             switch r {
             case .failure(let e):
+                turnBack(old)
                 DropAlert(topic: "Sessions", title: "Can't reach \(CxRemote.display(host))", message: "\(e)", tone: .bad).ask()
             case .success(let s):
                 guard let s, let window = SessionStore.window(from: s)
                         ?? (s.panes == [s.id] ? SessionStore.window(forLooseShell: s) : nil)
                 else {
+                    turnBack(old)
                     DropAlert(topic: "Sessions", title: "Can't open this session",
                               message: "\(CxRemote.display(host)) no longer has it, or its record can't be read.", tone: .bad).ask()
                     return

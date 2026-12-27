@@ -43,6 +43,7 @@ struct DotFieldView: View {
 /// reached, and a moment longer to show that it was.
 struct PaneConnection: View {
     let link: Cx.Link?
+    @EnvironmentObject private var state: AppState
     @State private var form: Swarm.Form?
     @Environment(\.accessibilityReduceMotion) private var still
 
@@ -54,7 +55,9 @@ struct PaneConnection: View {
             }
         }
         .allowsHitTesting(false)
-        .task(id: link) {
+        // Under the picture of a session that is on its way, nobody sees it.
+        .task(id: state.isArriving ? nil : link) {
+            if state.isArriving { return }
             if link == .connecting {
                 // Most answer at once; those shouldn't flash.
                 guard (try? await Task.sleep(for: .milliseconds(300))) != nil else { return }

@@ -1,0 +1,147 @@
+import CxCore
+import IOSurface
+import SwiftUI
+
+/// The way of a window to a session on another machine. What was last seen of it
+/// fills the window at once, and stays until its terminals have something to
+/// show: the answer takes a few trips over the network.
+@MainActor
+final class CrossingModel: ObservableObject {
+    struct Way: Equatable {
+        let id = UUID()
+        let host: String
+        /// Nil when nothing has been seen of it yet.
+        let tab: FarTab?
+        /// Where its picture is now, in the window.
+        let from: CGRect
+        /// The terminal's own, for the picture to pass into it unnoticed.
+        let ground: Color?
+        static func == (a: Self, b: Self) -> Bool { a.id == b.id }
+    }
+
+    @Published private(set) var way: Way?
+
+    func start(to host: String, _ tab: FarTab? = nil, from: CGRect = .zero, in state: AppState) {
+        let shown = state.selectedTab?.paneTree.activePane?.controller?.view?.layer
+        way = Way(host: host, tab: tab, from: from, ground: LiquidDropView.surface(of: shown).flatMap(Self.corner))
+        NSApp.keyWindow?.makeFirstResponder(nil)
+    }
+
+    /// The colour in the corner of a terminal's picture, where no text is.
+    private static func corner(_ s: IOSurfaceRef) -> Color? {
+        guard IOSurfaceGetPixelFormat(s) == 0x4247_5241 /* BGRA */, IOSurfaceGetWidth(s) > 4, IOSurfaceGetHeight(s) > 4,
+              IOSurfaceLock(s, .readOnly, nil) == 0 else { return nil }
+        defer { IOSurfaceUnlock(s, .readOnly, nil) }
+        let p = IOSurfaceGetBaseAddress(s).advanced(by: 2 * IOSurfaceGetBytesPerRow(s) + 8).assumingMemoryBound(to: UInt8.self)
+        // Seen through, it has some of the window's frost in it, whose colour is
+        // the desktop's. This is about what that comes to.
+        let isDark = NSApp.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+        let frost = (1 - Double(p[3]) / 255) * (isDark ? 0.29 : 0.86)
+        // Its own colours are multiplied by its alpha already.
+        return Color(.displayP3, red: Double(p[2]) / 255 + frost, green: Double(p[1]) / 255 + frost, blue: Double(p[0]) / 255 + frost)
+    }
+
+    /// It didn't come, or is no longer wanted: back to what the window shows.
+    func stop(_ state: AppState) {
+        guard way != nil else { return }
+        way = nil
+        state.focusActiveSurface()
+    }
+
+    func cancel(_ state: AppState) {
+        state.trip += 1
+        stop(state)
+    }
+}
+
+struct CrossingPresenter: View {
+    @ObservedObject var model: CrossingModel
+    let area: () -> CGRect
+
+    var body: some View {
+        ZStack {
+            if let way = model.way {
+                Crossing(way: way, area: area()).id(way.id).transition(.opacity)
+            }
+        }
+        .animation(.easeOut(duration: 0.18), value: model.way)
+    }
+}
+
+private struct Crossing: View {
+    let way: CrossingModel.Way
+    let area: CGRect
+    @ObservedObject private var elsewhere = Elsewhere.shared
+    @EnvironmentObject private var fonts: FontCatalog
+    @Environment(\.accessibilityReduceMotion) private var still
+    @State private var isThere = false
+    @State private var takesLong = false
+    @State private var light = false
+
+    private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: Glass.paneCorner, style: .continuous) }
+    private var grows: Bool { !still && way.from.width > 0 && area.width > 0 }
+
+    var body: some View {
+        ZStack(alignment: .topLeading) {
+            Color.black.opacity(isThere ? 0.35 : 0)
+            picture
+                .frame(width: area.width, height: area.height)
+                .overlay { if !still { sweep } }
+                .clipShape(shape)
+                .shadow(color: .black.opacity(isThere ? 0 : 0.35), radius: 24, y: 10)
+                .scaleEffect(isThere || !grows ? 1 : way.from.width / area.width)
+                .offset(x: isThere || !grows ? 0 : way.from.midX - area.midX, y: isThere || !grows ? 0 : way.from.midY - area.midY)
+                .offset(x: area.minX, y: area.minY)
+            if takesLong {
+                label
+                    .frame(width: area.width, height: area.height, alignment: .bottom)
+                    .offset(x: area.minX, y: area.minY - 28)
+                    .transition(still ? .opacity : .offset(y: 14).combined(with: .opacity))
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .contentShape(Rectangle())
+        .onAppear { withAnimation(still ? .easeOut(duration: 0.15) : .spring(response: 0.42, dampingFraction: 0.86)) { isThere = true } }
+        .task {
+            // Said only when there is time to read it.
+            try? await Task.sleep(for: .milliseconds(500))
+            guard !Task.isCancelled else { return }
+            withAnimation(Theme.Spring.snappy) { takesLong = true }
+            light = true
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Connecting to \(CxRemote.display(way.host))")
+    }
+
+    @ViewBuilder private var picture: some View {
+        if let tab = way.tab {
+            FarScreens(tab: tab, texts: elsewhere.texts, theme: elsewhere.theme, ground: way.ground,
+                       font: (fonts.currentFamily, fonts.currentSize), gap: Glass.gap, inset: 8, top: CGFloat(Glass.paneTop) - 8)
+        } else {
+            (way.ground ?? elsewhere.theme?.background ?? Color(nsColor: .textBackgroundColor)).opacity(isThere ? 0.7 : 0)
+        }
+    }
+
+    /// A light that passes over it as long as nothing has come.
+    private var sweep: some View {
+        LinearGradient(colors: [.clear, .white.opacity(0.07), .clear], startPoint: .leading, endPoint: .trailing)
+            .frame(width: area.width * 0.45)
+            .rotationEffect(.degrees(14))
+            .scaleEffect(y: 1.6)
+            .offset(x: light ? area.width : -area.width)
+            .animation(light ? .easeInOut(duration: 1.5).repeatForever(autoreverses: false) : nil, value: light)
+            .allowsHitTesting(false)
+    }
+
+    private var label: some View {
+        HStack(spacing: Theme.ui(8)) {
+            DotSphere(size: Theme.ui(16))
+            Text(CxRemote.display(way.host)).foregroundStyle(.primary)
+            Text("esc").foregroundStyle(.secondary)
+        }
+        .font(.system(size: Theme.ui(12), weight: .medium))
+        .padding(.horizontal, Theme.ui(14))
+        .frame(height: Theme.ui(34))
+        .glassPanel()
+    }
+}

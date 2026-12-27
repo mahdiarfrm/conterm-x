@@ -111,7 +111,8 @@ final class KeyRouter {
     private func escape(_ event: NSEvent, _ state: AppState) -> Answer {
         guard event.keyCode == 53 else { return .next }
         // The palette goes back a level before it closes.
-        if state.paletteOpen { state.palette.escapes &+= 1 }
+        if state.crossing.way != nil { state.crossing.cancel(state) }
+        else if state.paletteOpen { state.palette.escapes &+= 1 }
         else if state.searchOpen { state.toggleSearch() }
         else if state.sessionPanel != nil { state.closeSessionPanel() }
         else if state.agentTools != nil { state.closeAgentTools() }
