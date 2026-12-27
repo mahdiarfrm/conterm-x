@@ -83,7 +83,10 @@ final class ClosedSessions: ObservableObject {
     static func endLeftovers() {
         guard InstanceState.ownsSession, let data = InstanceState.defaults.data(forKey: key) else { return }
         InstanceState.defaults.removeObject(forKey: key)
-        (try? JSONDecoder().decode([Closed].self, from: data))?.forEach(end)
+        (try? JSONDecoder().decode([Closed].self, from: data))?.forEach { s in
+            // Another device may have opened it since.
+            isAttached(s) { if !$0 { end(s) } }
+        }
     }
 
     // MARK: - On the servers

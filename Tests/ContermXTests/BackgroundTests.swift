@@ -18,8 +18,11 @@ struct BackgroundTests {
 
     /// Else nobody could end it from the Dock.
     @Test func theSecondQuitEndsIt() {
-        for asker in [Quitting.Asker.person, .system, .program] { #expect(answer(asker, hasWindows: false) == .quit) }
+        for asker in [Quitting.Asker.person, .program] { #expect(answer(asker, hasWindows: false) == .quit) }
     }
+
+    /// A restart of the Mac ends the shells of the background too.
+    @Test func aRestartAsksWithoutWindowsAsWell() { #expect(answer(.system, hasWindows: false) == .askWhatEnds) }
 
     @Test func nothingHoldsUpAnUpdateOrAnInstaller() {
         #expect(answer(relaunches: true) == .quit)

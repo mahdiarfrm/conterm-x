@@ -25,10 +25,13 @@ enum Quitting: Equatable {
     /// `completely`: chosen by that name, or the app is about to start again.
     static func answer(to asker: Asker, hasWindows: Bool, serverKeepsShells: Bool,
                        staysInBackground: Bool, completely: Bool, relaunches: Bool) -> Quitting {
+        if relaunches { return .quit }
+        // A restart ends the shells, whether or not a window shows them.
+        if asker == .system { return .askWhatEnds }
         // Without windows it is in the background already, or the last one has
         // just closed, which was settled then.
-        if !hasWindows || relaunches { return .quit }
-        if asker == .system || !serverKeepsShells { return .askWhatEnds }
+        if !hasWindows { return .quit }
+        if !serverKeepsShells { return .askWhatEnds }
         if asker == .program { return .quit }
         return staysInBackground && !completely ? .stay : .sayAndQuit
     }

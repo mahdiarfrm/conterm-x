@@ -67,7 +67,7 @@ extension AppDelegate {
             }
             return
         }
-        guard CxServer.toolPath != nil, CxRemote.isValid(host) else { return Sounds.play(.error) }
+        guard CxServer.toolPath != nil, CxRemote.isValid(host) else { turnBack(old); return Sounds.play(.error) }
         RemoteHosts.shared.send(.init(op: .sessions), to: host, now: true) { [weak self, weak old] r in
             guard let self, isWanted() else { return }
             switch r {
@@ -135,7 +135,9 @@ extension AppDelegate {
     /// once that machine has said what is in it.
     func openRemoteSession(_ id: String?, pane: String? = nil, on host: String, activate: Bool = false, instead old: AppState? = nil) {
         comeBack(orNew: false)
-        guard CxRemote.isValid(host) else { return Sounds.play(.error) }
+        guard CxRemote.isValid(host) else { turnBack(old); return Sounds.play(.error) }
+        // Closed a moment ago, it would end while it is on its way back.
+        if let id { ClosedSessions.shared.release(id) }
         let show = { [weak self] () -> Bool in
             guard let self, let wc = windows.first(where: { wc in
                 wc.state.host == host && (wc.state.sessionID.uuidString == id
@@ -157,12 +159,15 @@ extension AppDelegate {
             switch r {
             case .failure(let e):
                 turnBack(old)
+                // The Dock was clicked for it, and there must be something to see.
+                if windows.isEmpty, away == nil { openNewWindow() }
                 DropAlert(topic: "Sessions", title: "Can't reach \(CxRemote.display(host))", message: "\(e)", tone: .bad).ask()
             case .success(let s):
                 guard let s, let window = SessionStore.window(from: s)
                         ?? (s.panes == [s.id] ? SessionStore.window(forLooseShell: s) : nil)
                 else {
                     turnBack(old)
+                    if windows.isEmpty, away == nil { openNewWindow() }
                     DropAlert(topic: "Sessions", title: "Can't open this session",
                               message: "\(CxRemote.display(host)) no longer has it, or its record can't be read.", tone: .bad).ask()
                     return
