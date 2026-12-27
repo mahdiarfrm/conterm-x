@@ -85,6 +85,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         if launched { follow(link) } else { linkAtLaunch = link }
     }
 
+    func applicationWillFinishLaunching(_ notification: Notification) {
+        // AppKit takes a field such as a machine's address for part of a login
+        // form, and covers what is under it with a list of passwords. It has no
+        // public switch.
+        UserDefaults.standard.register(defaults: ["NSAutoFillHeuristicControllerEnabled": false])
+    }
+
     func applicationDidFinishLaunching(_ notification: Notification) {
         defer {
             DispatchQueue.main.async { [self] in
