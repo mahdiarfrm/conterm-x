@@ -113,7 +113,7 @@ final class Sounds {
                 MainActor.assumeIsolated {
                     Self.shared.starting = false
                     if let failure { return clog("conterm: no sound: \(failure)") }
-                    if engine.isRunning { Self.shared.emit(buffer) }
+                    if Self.shared.engine.isRunning { Self.shared.emit(buffer) }
                 }
             }
         }
