@@ -39,6 +39,11 @@ tap **+**.
 3. Pick the computer under **On Your Tailnet**, or scan its code:
    `cx tailscale qr`, or **Show Code** in the Mac's Settings › Machines.
 
+**Add My Machines** in Settings › Machines does the third step by itself, for
+each computer that is signed in to Tailscale as you and open to your devices.
+It is off until you turn it on. A machine that you remove stays away until you
+add it by hand.
+
 If you have the Tailscale app on the phone and it is on, that works too: add the
 computer by its name without signing in.
 
