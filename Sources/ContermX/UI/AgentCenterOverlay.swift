@@ -563,7 +563,7 @@ private struct BackgroundSessionsBand: View {
                     .foregroundStyle(Theme.textPrimary)
                     .lineLimit(1)
                 Text("\(friendlyDirLabel(for: session.cwd)) · \(session.state)")
-                    .font(.system(size: Theme.ui(10.5)))
+                    .font(.system(size: Theme.ui(11)))
                     .foregroundStyle(Theme.textSecondary)
                     .lineLimit(1)
             }
@@ -616,8 +616,8 @@ private struct AgentGroupHeader: View {
             HStack(spacing: 8) {
                 DropEyebrow(key)
                 Text("\(count)")
-                    .font(Drop.mono(9.5, .medium))
-                    .foregroundStyle(Theme.textSecondary.opacity(0.7))
+                    .font(Drop.mono(11, .medium))
+                    .foregroundStyle(Theme.textSecondary)
                 Spacer(minLength: 0)
             }
             .padding(.top, 8)
@@ -636,7 +636,7 @@ private struct AgentGroupHeader: View {
                 .lineLimit(1)
             Spacer(minLength: 4)
             Text("\(count)")
-                .font(.system(size: Theme.ui(10), weight: .semibold, design: .rounded))
+                .font(.system(size: Theme.ui(11), weight: .semibold, design: .rounded))
                 .monospacedDigit()
         }
         .foregroundStyle(Theme.textSecondary)
@@ -776,7 +776,7 @@ private struct AgentRowView: View {
                     .lineLimit(1)
                 if let line = dropContextLine {
                     Text(line)
-                        .font(Drop.mono(10))
+                        .font(Drop.mono(11))
                         .foregroundStyle(Theme.textSecondary)
                         .lineLimit(1)
                         .truncationMode(.middle)
@@ -797,15 +797,15 @@ private struct AgentRowView: View {
         HStack(spacing: 8) {
             DropGem(color: v.color).id(entry.phase)
             Text(v.label.uppercased())
-                .font(Drop.mono(9, .medium))
-                .kerning(1.8)
+                .font(Drop.mono(10.5, .medium))
+                .kerning(1.2)
                 .foregroundStyle(v.color)
                 .contentTransition(.opacity)
             Spacer(minLength: 6)
             if entry.usage?.lastActivity != nil {
                 TimelineView(.periodic(from: Date(), by: 30)) { _ in
                     Text(recencyString)
-                        .font(Drop.mono(9.5))
+                        .font(Drop.mono(11))
                         .foregroundStyle(Theme.textSecondary)
                 }
             }
@@ -833,9 +833,9 @@ private struct AgentRowView: View {
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
             Text(label.uppercased())
-                .font(Drop.mono(8, .medium))
-                .kerning(1.4)
-                .foregroundStyle(Theme.textSecondary.opacity(0.75))
+                .font(Drop.mono(10, .medium))
+                .kerning(0.8)
+                .foregroundStyle(Theme.textSecondary)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
@@ -963,10 +963,10 @@ private struct AgentRowView: View {
     /// the mark's corner as a small app-style badge.
     private var numberBadge: some View {
         Text("\(number)")
-            .font(.system(size: Theme.ui(8.5), weight: .bold, design: .rounded))
+            .font(.system(size: Theme.ui(10), weight: .bold, design: .rounded))
             .monospacedDigit()
             .foregroundStyle(Theme.textPrimary)
-            .frame(width: Theme.ui(14), height: Theme.ui(14))
+            .frame(width: Theme.ui(15), height: Theme.ui(15))
             .background(Circle().fill(Theme.panelBed))
             .overlay(Circle().strokeBorder(Theme.strokeStrong, lineWidth: 1))
     }
@@ -1020,9 +1020,9 @@ private struct AgentRowView: View {
                     .frame(width: Theme.ui(1.5))
                 VStack(alignment: .leading, spacing: Theme.ui(6)) {
                     Text(subs.count == 1 ? "1 SUB-AGENT" : "\(subs.count) SUB-AGENTS")
-                        .font(.system(size: Theme.ui(9), weight: .bold))
+                        .font(.system(size: Theme.ui(10), weight: .bold))
                         .tracking(0.5)
-                        .foregroundStyle(Theme.textSecondary.opacity(0.75))
+                        .foregroundStyle(Theme.textSecondary)
                     ForEach(subs) { sub in subAgentRow(sub) }
                 }
             }
@@ -1054,7 +1054,7 @@ private struct AgentRowView: View {
                         .font(.system(size: Theme.ui(8.5), weight: .bold))
                         .foregroundStyle(Theme.textSecondary.opacity(0.7))
                 }
-                .font(.system(size: Theme.ui(10.5), weight: .semibold, design: .rounded))
+                .font(.system(size: Theme.ui(11), weight: .semibold, design: .rounded))
                 .monospacedDigit()
                 .padding(.horizontal, Theme.ui(9))
                 .padding(.vertical, Theme.ui(6))
@@ -1092,9 +1092,9 @@ private struct AgentRowView: View {
                     .frame(width: Theme.ui(1.5))
                 VStack(alignment: .leading, spacing: Theme.ui(5)) {
                     Text("SHELL")
-                        .font(.system(size: Theme.ui(9), weight: .bold))
+                        .font(.system(size: Theme.ui(10), weight: .bold))
                         .tracking(0.5)
-                        .foregroundStyle(Theme.textSecondary.opacity(0.75))
+                        .foregroundStyle(Theme.textSecondary)
                     ForEach(recent) { c in
                         HStack(spacing: Theme.ui(6)) {
                             Text("$")
@@ -1125,7 +1125,7 @@ private struct AgentRowView: View {
             Spacer(minLength: 6)
             if s.totalTokens > 0 {
                 Text(money(s.estCost) + "  ·  " + compactTokens(s.totalTokens))
-                    .font(.system(size: Theme.ui(10.5)))
+                    .font(.system(size: Theme.ui(11)))
                     .monospacedDigit()
                     .foregroundStyle(Theme.textSecondary)
                     .fixedSize()

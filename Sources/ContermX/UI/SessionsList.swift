@@ -49,7 +49,7 @@ private struct MachineHeader: View {
             MachineName(host: host).lineLimit(1)
                 .foregroundStyle(state.host == host ? .primary : .secondary)
             if error != nil {
-                Text("Can't be reached").foregroundStyle(.tertiary).lineLimit(1)
+                Text("Can't be reached").foregroundStyle(.secondary).lineLimit(1)
             }
             Spacer(minLength: 0)
             if isNew {

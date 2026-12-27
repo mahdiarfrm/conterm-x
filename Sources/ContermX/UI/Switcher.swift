@@ -148,8 +148,8 @@ struct Switcher: View {
         let groups = groups, unused = unused
         HStack(alignment: .top, spacing: Glass.gap) {
             VStack(spacing: 0) {
-                NeonCaretField(text: $model.query, placeholder: "Go to…", lightBackground: scheme == .light)
-                    .frame(height: 22)
+                NeonCaretField(text: $model.query, placeholder: "Go to…", fontSize: Theme.ui(14), lightBackground: scheme == .light)
+                    .frame(height: Theme.ui(22))
                     .padding(.horizontal, Drop.inset)
                     .padding(.vertical, 13)
                 DropScroll(maxHeight: 460) {
@@ -230,7 +230,7 @@ struct Switcher: View {
                 .foregroundStyle(state.host == m.host ? .primary : .secondary)
             Spacer()
             if m.error != nil {
-                Text("Can't be reached").foregroundStyle(.tertiary)
+                Text("Can't be reached").foregroundStyle(.secondary)
                 Button("Try Again") { m.host.map(RemoteHosts.shared.refresh) }.buttonStyle(.press).foregroundStyle(.secondary)
                     .panelStop("again " + m.id, "Try \(MachineName.text(m.host)) again", in: Capsule()) { m.host.map(RemoteHosts.shared.refresh) }
             }
