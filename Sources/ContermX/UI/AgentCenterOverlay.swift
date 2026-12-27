@@ -289,7 +289,7 @@ private struct AddAgentMenu: View {
         .buttonStyle(.press)
         .menuIndicator(.hidden)
         .fixedSize()
-        .help("Open Claude Code, Codex or opencode in a directory")
+        .named("Open Claude Code, Codex or opencode in a directory")
     }
 
     /// Bundled agent mark scaled for a menu row and template-rendered:
@@ -390,7 +390,7 @@ private struct PanesMenu: View {
         .buttonStyle(.press)
         .menuIndicator(.hidden)
         .fixedSize()
-        .help("Jump to a pane")
+        .named("Jump to a pane")
     }
 
     private func label(_ tab: Tab) -> String { TabName(tab).main }
@@ -578,7 +578,7 @@ private struct BackgroundSessionsBand: View {
                     .background(Circle().fill(Theme.selectionFill))
             }
             .buttonStyle(.press)
-            .help("Stop the session (stays resumable via claude --resume)")
+            .named("Stop the session (stays resumable via claude --resume)")
             Button {
                 guard let wc = (NSApp.delegate as? AppDelegate)?.windows
                     .first(where: { $0.window.isKeyWindow })
@@ -593,7 +593,7 @@ private struct BackgroundSessionsBand: View {
                     .background(Circle().fill(Theme.selectionFill))
             }
             .buttonStyle(.press)
-            .help("Resume in a new tab")
+            .named("Resume in a new tab")
         }
     }
 
@@ -756,6 +756,8 @@ private struct AgentRowView: View {
         .offset(y: hovering ? -1 : 0)
         .onHover { hovering = $0 }
         .animation(Theme.Spring.snappy, value: hovering)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("\(entry.name), \(v.label)")
     }
 
     private static let dropCorner: CGFloat = 22
@@ -915,7 +917,7 @@ private struct AgentRowView: View {
                 .background(Capsule().fill(Theme.selectionFill))
         }
         .buttonStyle(.press)
-        .help("Search this agent's conversation")
+        .named("Search this agent's conversation")
     }
 
     /// Metrics + recency on one quiet line: "$0.085 · 12.6k tok · Opus · 2m".
@@ -988,7 +990,7 @@ private struct AgentRowView: View {
                 .background(Circle().fill(Theme.selectionFill))
         }
         .buttonStyle(.press)
-        .help("Jump to this pane")
+        .named("Jump to this pane")
     }
 
     private func metricsLine(_ u: AgentUsage) -> String {
@@ -1181,7 +1183,7 @@ private struct AgentRowView: View {
                 .background(Capsule().fill(tint.opacity(0.15)))
         }
         .buttonStyle(.press)
-        .help(help)
+        .named(help)
     }
 
     private func send() {

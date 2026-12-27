@@ -140,6 +140,11 @@ struct DropEyebrow: View {
 
 /// Status light.
 struct DropGem: View {
+extension View {
+    /// What a button that is only a symbol does, for the pointer and for VoiceOver.
+    func named(_ what: String) -> some View { help(what).accessibilityLabel(what) }
+}
+
     let color: Color
 
     var body: some View {
