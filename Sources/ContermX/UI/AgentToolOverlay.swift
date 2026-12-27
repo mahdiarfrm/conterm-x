@@ -12,7 +12,7 @@ struct AgentToolOverlay: View {
     let target: AppState.AgentToolsTarget
 
     var body: some View {
-        BriefingCard(width: 660) {
+        BriefingCard(width: Theme.ui(660)) {
             if let pane = state.pane(id: target.paneID) {
                 AgentToolPanel(pane: pane, focus: target.runID)
             } else {

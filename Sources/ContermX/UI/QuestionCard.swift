@@ -28,8 +28,8 @@ struct QuestionCard<Content: View, Buttons: View>: View {
                 .rollUp(delay: 0.20, blurs: false)
             HStack(spacing: 10) {
                 Text("esc  ·  ↩")
-                    .font(Drop.mono(10))
-                    .foregroundStyle(.tertiary)
+                    .font(Drop.mono(11))
+                    .foregroundStyle(.secondary)
                     .accessibilityHidden(true)
                 Spacer()
                 buttons
@@ -40,7 +40,7 @@ struct QuestionCard<Content: View, Buttons: View>: View {
         .padding(.horizontal, 32)
         .padding(.top, 34)
         .padding(.bottom, 30)
-        .frame(width: 470)
+        .frame(width: Theme.ui(470))
         .glassPanel(corner: 40)
     }
 }

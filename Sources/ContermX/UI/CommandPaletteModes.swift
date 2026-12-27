@@ -373,6 +373,7 @@ extension CommandPalette {
                 .buttonStyle(.press)
                 .help("Rename, recolor, or delete this group")
                 .accessibilityLabel("Edit group")
+                .panelStop("edit " + gid.uuidString, "Edit group \(group?.name ?? "")", in: Capsule()) { beginGroupEdit(gid) }
             }
         }
         .foregroundStyle(.secondary)
@@ -500,6 +501,9 @@ extension CommandPalette {
                                 .paletteRow(isFocused: false)
                         }
                         .buttonStyle(.press)
+                        .panelStop("clear", "Clear History", in: RoundedRectangle(cornerRadius: PaletteMetrics.rowRadius, style: .continuous)
+                            .inset(by: 6)) { ClipboardHistory.shared.clear() }
+                        .id("clear")
                     }
                 }
                 .paletteList()
@@ -508,6 +512,7 @@ extension CommandPalette {
             .onChange(of: state.palette.focused) { _, i in
                 proxy.scrollTo("clip-\(i)")
             }
+            .onChange(of: state.palette.stops.at) { _, at in if let at { proxy.scrollTo(at) } }
         }
     }
 

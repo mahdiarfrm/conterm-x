@@ -15,6 +15,9 @@ final class SwitcherModel: ObservableObject {
     /// As listed, for the arrow keys.
     var order: [String] = [] { didSet { if order != oldValue { settle() } } }
 
+    /// The tabs beside the list, and a machine to try again.
+    let stops = PanelStops()
+
     /// Where the pointer was at the last key.
     private var rest = NSEvent.mouseLocation
 
@@ -35,6 +38,7 @@ final class SwitcherModel: ObservableObject {
     private func open(_ state: AppState) {
         state.makeWay(for: .switcher)
         query = ""
+        stops.reset()
         rests()
         focus = state.sessionID.uuidString
         Elsewhere.shared.look(for: state, shown: true)
@@ -50,6 +54,7 @@ final class SwitcherModel: ObservableObject {
 
     func key(_ event: NSEvent, _ state: AppState) -> Bool {
         rests()
+        if stops.key(event) { return true }
         switch event.keyCode {
         case 53: query.isEmpty ? close() : (query = "")
         case 125, 126:
@@ -158,8 +163,8 @@ struct Switcher: View {
         let groups = groups, unused = unused
         HStack(alignment: .top, spacing: Glass.gap) {
             VStack(spacing: 0) {
-                NeonCaretField(text: $model.query, placeholder: "Go to…", lightBackground: scheme == .light)
-                    .frame(height: 22)
+                NeonCaretField(text: $model.query, placeholder: "Go to…", fontSize: Theme.ui(14), lightBackground: scheme == .light)
+                    .frame(height: Theme.ui(22))
                     .padding(.horizontal, Drop.inset)
                     .padding(.vertical, 13)
                 DropScroll(maxHeight: 460) {
@@ -177,7 +182,7 @@ struct Switcher: View {
                                     Spacer()
                                     Text("Connect").font(Drop.display(11.5, .regular)).foregroundStyle(.secondary)
                                 }
-                                .padding(.horizontal, 10).frame(height: 32)
+                                .padding(.horizontal, 10).frame(height: Theme.ui(32))
                                 .glassFill(model.focus == host, hovering: false, in: Self.shape)
                                 .contentShape(Rectangle())
                             }
@@ -190,7 +195,7 @@ struct Switcher: View {
                     .padding(.bottom, 12)
                 }
             }
-            .frame(width: 350)
+            .frame(width: Theme.ui(350))
             .glassPanel()
             if let s = groups.flatMap(\.sessions).first(where: { $0.id == model.focus }) {
                 let tabs = elsewhere.tabs(of: s)
@@ -203,6 +208,7 @@ struct Switcher: View {
                 .transition(.opacity)
             }
         }
+        .panelStops(model.stops)
         .animation(Theme.Spring.snappy, value: model.focus)
         .onAppear { model.order = order(groups, unused) }
         .onChange(of: model.focus) { _, id in
@@ -240,13 +246,14 @@ struct Switcher: View {
                 .foregroundStyle(state.host == m.host ? .primary : .secondary)
             Spacer()
             if m.error != nil {
-                Text("Can't be reached").foregroundStyle(.tertiary)
+                Text("Can't be reached").foregroundStyle(.secondary)
                 Button("Try Again") { m.host.map(RemoteHosts.shared.refresh) }.buttonStyle(.press).foregroundStyle(.secondary)
+                    .panelStop("again " + m.id, "Try \(MachineName.text(m.host)) again", in: Capsule()) { m.host.map(RemoteHosts.shared.refresh) }
             }
         }
         .font(Drop.display(11.5, .regular))
         .padding(.horizontal, 10)
-        .frame(height: 26)
+        .frame(height: Theme.ui(26))
         .contextMenu { MachineIconMenu(host: m.host) }
         .accessibilityAddTraits(.isHeader)
     }
@@ -328,6 +335,7 @@ private struct SwitcherPreview: View {
     /// Where the large picture is, for it to grow from there.
     let placed: (CGRect) -> Void
     @ObservedObject private var elsewhere = Elsewhere.shared
+    @Environment(PanelStops.self) private var stops: PanelStops?
     @State private var over: UUID?
 
     var body: some View {
@@ -354,11 +362,12 @@ private struct SwitcherPreview: View {
                             card(t, CGSize(width: 81, height: 51), corner: 7)
                                 .overlay {
                                     RoundedRectangle(cornerRadius: 7, style: .continuous)
-                                        .strokeBorder(Color.primary.opacity(t.id == big?.id ? 0.7 : 0), lineWidth: 1.5)
+                                        .strokeBorder(Color.primary.opacity(t.id == big?.id && stops?.at == nil ? 0.7 : 0), lineWidth: 1.5)
                                 }
                         }
                         .buttonStyle(.press)
                         .onHover { if $0 { over = t.id } }
+                        .panelStop(t.id.uuidString, t.name, in: RoundedRectangle(cornerRadius: 7, style: .continuous)) { open(t) }
                         .help(t.name)
                         .accessibilityLabel(t.name)
                     }
@@ -369,6 +378,7 @@ private struct SwitcherPreview: View {
         .padding(12)
         .glassPanel()
         .onChange(of: session.id) { over = nil }
+        .onChange(of: stops?.at) { _, at in if let t = tabs.first(where: { $0.id.uuidString == at }) { over = t.id } }
     }
 
     private var counts: String {

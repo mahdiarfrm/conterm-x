@@ -31,6 +31,12 @@ import CxCore
 /// or as init.lua writes it: key:ctrl+a  key:n
 /// or press:<title>, the first button of the window that is called that, and
 /// fill:<text>, its first text field
+/// or elements[:<words>], which logs what VoiceOver finds in the window, only
+///   the elements with those words in them if given, and what has the keyboard
+/// or read[:<action of Ghostty's, done first>], which logs the terminal as
+///   VoiceOver reads it, a line at a time
+/// or scale:<n>, the interface's size
+/// or contrast[:off], for this copy alone and whatever the system is set to
 /// Several, separated by commas, run 1.5 s apart.
 /// CONTERM_OPEN_DELAY overrides the wait (seconds, default 6), and
 /// CONTERM_BACKGROUND keeps the app from taking the keyboard.
@@ -193,6 +199,13 @@ struct InspectionScript {
         case "zoom":      state.toggleZoom()
         case "drop":      _ = arg.map { state.selectedTab?.paneTree.activePane?.controller?.onFileDrop?([$0]) }
         case "undo-close": state.reopenClosed()
+        case "elements":  logElements(with: arg, in: wc.window)
+        case "contrast":  Contrast.shared.force(arg != "off")
+        case "scale":     arg.flatMap(Double.init).map { app.prefs.uiScale = $0 }
+        case "read":
+            guard let c = state.selectedTab?.paneTree.activePane?.controller else { return }
+            arg.map { _ = c.performBindingAction($0) }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { c.view.map(logText) }
         case "key":       arg.map { press($0, in: wc.window) }
         case "press":     arg.map { pressButton($0, in: wc.window) }
         case "fill":      arg.map { fillField(with: $0, in: wc.window) }
@@ -282,6 +295,41 @@ struct InspectionScript {
         NSLog("inspection: no button called %@", title)
     }
 
+    /// A line for each element: its role, its words, its state and its actions.
+    private func logElements(with words: String?, in window: NSWindow) {
+        NSApp.accessibilitySetValue(true, forAttribute: .init(rawValue: "AXEnhancedUserInterface"))
+        NSLog("inspection: %@ has the keyboard", window.firstResponder.map { "\(type(of: $0))" } ?? "nothing")
+        func read(_ e: NSObject, _ key: String) -> Any? { e.responds(to: Selector((key))) ? e.value(forKey: key) : nil }
+        var next: [(NSObject, Int)] = window.contentView.map { [($0, 0)] } ?? []
+        while let (e, depth) = next.popLast() {
+            guard e is NSAccessibilityElementProtocol else { continue }
+            let actions = (read(e, "accessibilityCustomActions") as? [NSAccessibilityCustomAction] ?? []).map(\.name)
+            let said = ["accessibilityLabel", "accessibilityTitle", "accessibilityValue", "accessibilityHelp"]
+                .compactMap { read(e, $0) }.map { "\($0)".prefix(200) }.filter { !$0.isEmpty }
+            let isFocused = (e as? NSAccessibilityElementProtocol)?.isAccessibilityFocused?() == true
+            let line = "\(read(e, "accessibilityRole") ?? "-") \(said)\(actions.isEmpty ? "" : " actions \(actions)")\(isFocused ? " FOCUSED" : "")"
+            if !said.isEmpty || isFocused, words.map({ line.localizedCaseInsensitiveContains($0) }) ?? true {
+                NSLog("inspection: %@%@", String(repeating: " ", count: min(depth, 12)), line)
+            }
+            next += (read(e, "accessibilityChildren") as? [NSObject] ?? []).reversed().map { ($0, depth + 1) }
+        }
+    }
+
+    private func logText(of v: Ghostty.SurfaceView) {
+        let start = CACurrentMediaTime(), text = v.accessibilityValue() as? String ?? "", took = (CACurrentMediaTime() - start) * 1000
+        NSLog("inspection: “%@”, %d characters in %.2f ms, cursor on line %d at %@, selected “%@” %@", v.accessibilityLabel() ?? "", text.utf16.count, took,
+              v.accessibilityInsertionPointLineNumber(), NSStringFromRange(v.accessibilitySelectedTextRange()), v.accessibilitySelectedText() ?? "",
+              NSStringFromRect(v.accessibilityFrame(for: v.accessibilitySelectedTextRange())))
+        var line = 0
+        while case let r = v.accessibilityRange(forLine: line), r.location != NSNotFound {
+            let f = v.accessibilityFrame(for: NSRange(location: r.location, length: max(0, r.length - 1)))
+            // The middle of its first character has to lead back to it.
+            let back = v.accessibilityRange(for: NSPoint(x: f.minX + 2, y: f.midY)).location
+            NSLog("inspection: %d %@ %@ %@ %@", line, NSStringFromRange(r), NSStringFromRect(f), back == r.location ? "=" : "≠ \(back)", v.accessibilityString(for: r)?.debugDescription ?? "nil")
+            line += 1
+        }
+    }
+
     private func fillField(with text: String, in window: NSWindow) {
         var next: [NSView] = window.contentView.map { [$0] } ?? []
         while !next.isEmpty {
@@ -303,7 +351,8 @@ struct InspectionScript {
             return clog("conterm: no key window for \(key)")
         }
         let named: [String: (String, UInt16)] = ["esc": ("\u{1b}", 53), "return": ("\r", 36), "left": ("\u{F702}", 123),
-                                                 "right": ("\u{F703}", 124), "down": ("\u{F701}", 125), "up": ("\u{F700}", 126), "delete": ("\u{7f}", 51)]
+                                                 "right": ("\u{F703}", 124), "down": ("\u{F701}", 125), "up": ("\u{F700}", 126), "delete": ("\u{7f}", 51),
+                                                 "tab": (key.contains("⇧") ? "\u{19}" : "\t", 48), "space": (" ", 49)]
         let bare = String(key.drop { "⇧⌘⌥".contains($0) })
         let (character, code) = named[bare] ?? (bare, 0)
         var held: NSEvent.ModifierFlags = key.contains("⌘") ? .command : []

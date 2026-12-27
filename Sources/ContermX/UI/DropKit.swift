@@ -23,16 +23,18 @@ enum Drop {
     /// The ink of a mark or a filled track.
     static let sheen = Color.primary.opacity(0.8)
 
+    // Sizes are at the interface's normal size, and follow its setting.
+
     static func display(_ size: CGFloat, _ weight: Font.Weight = .semibold) -> Font {
-        .system(size: size, weight: weight)
+        .system(size: Theme.ui(size), weight: weight)
     }
 
     static func title(_ size: CGFloat = 17) -> Font {
-        .system(size: size, weight: .semibold)
+        .system(size: Theme.ui(size), weight: .semibold)
     }
 
     static func mono(_ size: CGFloat, _ weight: Font.Weight = .regular) -> Font {
-        .system(size: size, weight: weight, design: .monospaced)
+        .system(size: Theme.ui(size), weight: weight, design: .monospaced)
     }
 }
 
@@ -51,9 +53,9 @@ struct DropLens<S: InsettableShape>: View {
     var body: some View {
         ZStack {
             if bed > 0 { shape.fill(light ? Color.white.opacity(bed) : Color.black.opacity(bed)) }
-            shape.fill(Color.primary.opacity(lit ? 0.12 : 0.06))
+            shape.fill(lit ? Theme.ink(0.12, strong: 0.24) : Theme.ink(0.06, strong: 0.1))
             if let tint { shape.fill(tint.opacity(0.08)) }
-            shape.strokeBorder(Color.primary.opacity(lit ? 0.18 : 0.08))
+            shape.strokeBorder(lit ? Theme.ink(0.18, strong: 0.9) : Theme.ink(0.08, strong: 0.5))
         }
     }
 }
@@ -138,12 +140,26 @@ struct DropEyebrow: View {
     }
 }
 
+extension View {
+    /// What a button that is only a symbol does, for the pointer and for VoiceOver.
+    func named(_ what: String) -> some View { help(what).accessibilityLabel(what) }
+}
+
 /// Status light.
 struct DropGem: View {
     let color: Color
 
     var body: some View {
         Circle().fill(color).frame(width: 7, height: 7)
+    }
+}
+
+extension View {
+    /// Marks what the keyboard is on, a gap out from its edge.
+    func keyboardRing<S: InsettableShape>(_ on: Bool, in shape: S) -> some View {
+        overlay {
+            if on { shape.inset(by: -4).strokeBorder(Color.primary.opacity(0.85), lineWidth: 2).allowsHitTesting(false) }
+        }
     }
 }
 
@@ -223,7 +239,8 @@ extension View {
     /// The bed of a `DropWell`, for content that lays itself out.
     func dropWell(_ radius: CGFloat = Drop.wellRadius) -> some View {
         background(RoundedRectangle(cornerRadius: radius, style: .continuous)
-            .fill(Color.primary.opacity(0.05)))
+            .fill(Theme.ink(0.05, strong: 0.08))
+            .strokeBorder(Theme.ink(0, strong: 0.4)))
     }
 }
 
@@ -263,7 +280,7 @@ struct DropChip: View {
     var body: some View {
         HStack(spacing: 4) {
             if let symbol {
-                Image(systemName: symbol).font(.system(size: 9, weight: .medium))
+                Image(systemName: symbol).font(.system(size: Theme.ui(9.5), weight: .medium))
             }
             Text(text).font(Drop.display(11, .medium)).lineLimit(1)
         }
@@ -312,12 +329,12 @@ struct DropIconButton: View {
                     ProgressView().controlSize(.small)
                 } else {
                     Image(systemName: symbol)
-                        .font(.system(size: 11, weight: .medium))
+                        .font(.system(size: Theme.ui(11), weight: .medium))
                         .foregroundStyle(hovering ? .primary : .secondary)
                 }
             }
-            .frame(width: 24, height: 24)
-            .background(Circle().fill(Color.primary.opacity(hovering ? 0.14 : 0.07)))
+            .frame(width: Theme.ui(24), height: Theme.ui(24))
+            .background(Circle().fill(Color.primary.opacity(hovering ? 0.14 : 0.07)).strokeBorder(Theme.ink(0, strong: 0.6)))
             .opacity(enabled ? 1 : 0.4)
             .contentShape(Circle())
         }
@@ -343,7 +360,7 @@ struct DropButton: View {
         Button(action: action) {
             HStack(spacing: 5) {
                 if let symbol {
-                    Image(systemName: symbol).font(.system(size: 11, weight: .medium))
+                    Image(systemName: symbol).font(.system(size: Theme.ui(11), weight: .medium))
                 }
                 Text(title).lineLimit(1)
             }
@@ -471,14 +488,15 @@ struct DropButtonStyle: ButtonStyle {
             configuration.label
                 .font(Drop.display(12.5, .medium))
                 .foregroundStyle(prominent ? AnyShapeStyle(.white) : AnyShapeStyle(tint ?? .primary))
-                .padding(.horizontal, 14)
-                .frame(height: 28)
+                .padding(.horizontal, Theme.ui(14))
+                .frame(height: Theme.ui(28))
                 .background {
                     if prominent {
                         Capsule().fill(tint ?? .accentColor)
                             .overlay(Capsule().fill(Color.black.opacity(lift)))
                     } else {
                         Capsule().fill(Color.primary.opacity(0.09 + lift))
+                            .strokeBorder(Theme.ink(0, strong: 0.6))
                     }
                 }
                 .opacity(enabled ? 1 : 0.4)

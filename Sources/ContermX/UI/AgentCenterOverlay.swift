@@ -289,7 +289,7 @@ private struct AddAgentMenu: View {
         .buttonStyle(.press)
         .menuIndicator(.hidden)
         .fixedSize()
-        .help("Open Claude Code, Codex or opencode in a directory")
+        .named("Open Claude Code, Codex or opencode in a directory")
     }
 
     /// Bundled agent mark scaled for a menu row and template-rendered:
@@ -390,7 +390,7 @@ private struct PanesMenu: View {
         .buttonStyle(.press)
         .menuIndicator(.hidden)
         .fixedSize()
-        .help("Jump to a pane")
+        .named("Jump to a pane")
     }
 
     private func label(_ tab: Tab) -> String { TabName(tab).main }
@@ -563,7 +563,7 @@ private struct BackgroundSessionsBand: View {
                     .foregroundStyle(Theme.textPrimary)
                     .lineLimit(1)
                 Text("\(friendlyDirLabel(for: session.cwd)) · \(session.state)")
-                    .font(.system(size: Theme.ui(10.5)))
+                    .font(.system(size: Theme.ui(11)))
                     .foregroundStyle(Theme.textSecondary)
                     .lineLimit(1)
             }
@@ -578,7 +578,7 @@ private struct BackgroundSessionsBand: View {
                     .background(Circle().fill(Theme.selectionFill))
             }
             .buttonStyle(.press)
-            .help("Stop the session (stays resumable via claude --resume)")
+            .named("Stop the session (stays resumable via claude --resume)")
             Button {
                 guard let wc = (NSApp.delegate as? AppDelegate)?.windows
                     .first(where: { $0.window.isKeyWindow })
@@ -593,7 +593,7 @@ private struct BackgroundSessionsBand: View {
                     .background(Circle().fill(Theme.selectionFill))
             }
             .buttonStyle(.press)
-            .help("Resume in a new tab")
+            .named("Resume in a new tab")
         }
     }
 
@@ -616,8 +616,8 @@ private struct AgentGroupHeader: View {
             HStack(spacing: 8) {
                 DropEyebrow(key)
                 Text("\(count)")
-                    .font(Drop.mono(9.5, .medium))
-                    .foregroundStyle(Theme.textSecondary.opacity(0.7))
+                    .font(Drop.mono(11, .medium))
+                    .foregroundStyle(Theme.textSecondary)
                 Spacer(minLength: 0)
             }
             .padding(.top, 8)
@@ -636,7 +636,7 @@ private struct AgentGroupHeader: View {
                 .lineLimit(1)
             Spacer(minLength: 4)
             Text("\(count)")
-                .font(.system(size: Theme.ui(10), weight: .semibold, design: .rounded))
+                .font(.system(size: Theme.ui(11), weight: .semibold, design: .rounded))
                 .monospacedDigit()
         }
         .foregroundStyle(Theme.textSecondary)
@@ -756,6 +756,8 @@ private struct AgentRowView: View {
         .offset(y: hovering ? -1 : 0)
         .onHover { hovering = $0 }
         .animation(Theme.Spring.snappy, value: hovering)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("\(entry.name), \(v.label)")
     }
 
     private static let dropCorner: CGFloat = 22
@@ -774,7 +776,7 @@ private struct AgentRowView: View {
                     .lineLimit(1)
                 if let line = dropContextLine {
                     Text(line)
-                        .font(Drop.mono(10))
+                        .font(Drop.mono(11))
                         .foregroundStyle(Theme.textSecondary)
                         .lineLimit(1)
                         .truncationMode(.middle)
@@ -795,15 +797,15 @@ private struct AgentRowView: View {
         HStack(spacing: 8) {
             DropGem(color: v.color).id(entry.phase)
             Text(v.label.uppercased())
-                .font(Drop.mono(9, .medium))
-                .kerning(1.8)
+                .font(Drop.mono(10.5, .medium))
+                .kerning(1.2)
                 .foregroundStyle(v.color)
                 .contentTransition(.opacity)
             Spacer(minLength: 6)
             if entry.usage?.lastActivity != nil {
                 TimelineView(.periodic(from: Date(), by: 30)) { _ in
                     Text(recencyString)
-                        .font(Drop.mono(9.5))
+                        .font(Drop.mono(11))
                         .foregroundStyle(Theme.textSecondary)
                 }
             }
@@ -831,9 +833,9 @@ private struct AgentRowView: View {
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
             Text(label.uppercased())
-                .font(Drop.mono(8, .medium))
-                .kerning(1.4)
-                .foregroundStyle(Theme.textSecondary.opacity(0.75))
+                .font(Drop.mono(10, .medium))
+                .kerning(0.8)
+                .foregroundStyle(Theme.textSecondary)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
@@ -915,7 +917,7 @@ private struct AgentRowView: View {
                 .background(Capsule().fill(Theme.selectionFill))
         }
         .buttonStyle(.press)
-        .help("Search this agent's conversation")
+        .named("Search this agent's conversation")
     }
 
     /// Metrics + recency on one quiet line: "$0.085 · 12.6k tok · Opus · 2m".
@@ -961,10 +963,10 @@ private struct AgentRowView: View {
     /// the mark's corner as a small app-style badge.
     private var numberBadge: some View {
         Text("\(number)")
-            .font(.system(size: Theme.ui(8.5), weight: .bold, design: .rounded))
+            .font(.system(size: Theme.ui(10), weight: .bold, design: .rounded))
             .monospacedDigit()
             .foregroundStyle(Theme.textPrimary)
-            .frame(width: Theme.ui(14), height: Theme.ui(14))
+            .frame(width: Theme.ui(15), height: Theme.ui(15))
             .background(Circle().fill(Theme.panelBed))
             .overlay(Circle().strokeBorder(Theme.strokeStrong, lineWidth: 1))
     }
@@ -988,7 +990,7 @@ private struct AgentRowView: View {
                 .background(Circle().fill(Theme.selectionFill))
         }
         .buttonStyle(.press)
-        .help("Jump to this pane")
+        .named("Jump to this pane")
     }
 
     private func metricsLine(_ u: AgentUsage) -> String {
@@ -1018,9 +1020,9 @@ private struct AgentRowView: View {
                     .frame(width: Theme.ui(1.5))
                 VStack(alignment: .leading, spacing: Theme.ui(6)) {
                     Text(subs.count == 1 ? "1 SUB-AGENT" : "\(subs.count) SUB-AGENTS")
-                        .font(.system(size: Theme.ui(9), weight: .bold))
+                        .font(.system(size: Theme.ui(10), weight: .bold))
                         .tracking(0.5)
-                        .foregroundStyle(Theme.textSecondary.opacity(0.75))
+                        .foregroundStyle(Theme.textSecondary)
                     ForEach(subs) { sub in subAgentRow(sub) }
                 }
             }
@@ -1052,7 +1054,7 @@ private struct AgentRowView: View {
                         .font(.system(size: Theme.ui(8.5), weight: .bold))
                         .foregroundStyle(Theme.textSecondary.opacity(0.7))
                 }
-                .font(.system(size: Theme.ui(10.5), weight: .semibold, design: .rounded))
+                .font(.system(size: Theme.ui(11), weight: .semibold, design: .rounded))
                 .monospacedDigit()
                 .padding(.horizontal, Theme.ui(9))
                 .padding(.vertical, Theme.ui(6))
@@ -1090,9 +1092,9 @@ private struct AgentRowView: View {
                     .frame(width: Theme.ui(1.5))
                 VStack(alignment: .leading, spacing: Theme.ui(5)) {
                     Text("SHELL")
-                        .font(.system(size: Theme.ui(9), weight: .bold))
+                        .font(.system(size: Theme.ui(10), weight: .bold))
                         .tracking(0.5)
-                        .foregroundStyle(Theme.textSecondary.opacity(0.75))
+                        .foregroundStyle(Theme.textSecondary)
                     ForEach(recent) { c in
                         HStack(spacing: Theme.ui(6)) {
                             Text("$")
@@ -1123,7 +1125,7 @@ private struct AgentRowView: View {
             Spacer(minLength: 6)
             if s.totalTokens > 0 {
                 Text(money(s.estCost) + "  ·  " + compactTokens(s.totalTokens))
-                    .font(.system(size: Theme.ui(10.5)))
+                    .font(.system(size: Theme.ui(11)))
                     .monospacedDigit()
                     .foregroundStyle(Theme.textSecondary)
                     .fixedSize()
@@ -1181,7 +1183,7 @@ private struct AgentRowView: View {
                 .background(Capsule().fill(tint.opacity(0.15)))
         }
         .buttonStyle(.press)
-        .help(help)
+        .named(help)
     }
 
     private func send() {

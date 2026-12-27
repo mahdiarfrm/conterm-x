@@ -2,11 +2,14 @@ import SwiftUI
 
 /// A `DropAlert` in the window it was asked in: title, message, an optional
 /// code set large, and the buttons, the first filled.
-/// Esc answers the last button and Return the first (routed by the app
-/// delegate's key monitor, since the terminal holds first responder).
+/// Esc answers the last button, Return the first, and Tab and Space reach each
+/// of them, whatever the system's keyboard navigation is set to: the keys come
+/// from `KeyRouter`, since no view here holds first responder.
 struct DropAlertOverlay: View {
     @EnvironmentObject var state: AppState
     let alert: DropAlert
+    /// VoiceOver goes along with Tab.
+    @AccessibilityFocusState private var spoken: Int?
 
     /// Longer supporting text than this scrolls in a well rather than
     /// growing the card.
@@ -35,8 +38,13 @@ struct DropAlertOverlay: View {
                            tint: i == 0 && alert.tone == .bad ? .red : nil) {
                     state.answerDropAlert(i)
                 }
+                .keyboardRing(state.dropAlertFocus == i, in: Capsule())
+                .accessibilityFocused($spoken, equals: i)
             }
         }
+        .accessibilityElement(children: .contain)
+        .accessibilityAddTraits(.isModal)
+        .onChange(of: state.dropAlertFocus) { _, i in spoken = i }
     }
 
     private var hasDetail: Bool { !(alert.detail ?? "").isEmpty }

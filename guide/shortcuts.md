@@ -88,6 +88,7 @@ In the command palette:
 | ↩ | runs or opens the choice |
 | ⌘1 to ⌘7 | commands, sessions, panes, agents, history, machines, clipboard |
 | ⌘⌫ | removes a favorite |
+| Tab | on to the buttons beside the list, such as Clear History; Space or ↩ presses the marked one. Whatever you type still goes to the field |
 | Esc | back a level, then closes |
 
 In the view of all tabs, the arrows choose, ↩ or Space goes to a tab, ⌘W closes
@@ -96,7 +97,10 @@ it and Esc goes back.
 In a [files block](files.md#the-files-block), ↑ and ↓ choose, ↩ opens, ⌫ goes to
 the folder above and ⌘F narrows the list.
 
-In a question about closing, ↩ confirms and Esc cancels.
+In a session's timeline, ↑ and ↓ choose a moment and ↩ branches from it.
+
+In a question about closing, ↩ confirms and Esc cancels. Tab goes through its
+buttons, and Space presses the marked one.
 
 ## Who gets a key first
 

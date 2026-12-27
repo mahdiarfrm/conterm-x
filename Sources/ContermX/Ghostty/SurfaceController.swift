@@ -618,6 +618,8 @@ extension Ghostty {
 
         /// Latest scrollbar geometry, kept for search recentering.
         private var scrollOffset: UInt64 = 0
+        /// The rows the program writes to are below what shows.
+        private(set) var isScrolledBack = false
         /// Rows in the screen, scrollback included, from the last
         /// scrollbar report. 0 until the first one.
         private var screenRows: UInt64 = 0
@@ -655,7 +657,7 @@ extension Ghostty {
         /// rows, and an upward nudge could push it off-screen), and one
         /// landing on row zero (nothing above to reveal).
         private func recenterIfNeeded(total: UInt64, offset: UInt64, len: UInt64) {
-            defer { scrollOffset = offset; screenRows = total }
+            defer { scrollOffset = offset; screenRows = total; isScrolledBack = offset + len < total }
             if recentering { recentering = false; return }
             guard CACurrentMediaTime() < recenterUntil,
                   offset != scrollOffset else { return }
@@ -741,6 +743,7 @@ extension Ghostty {
             switch decoded {
             case .render:
                 draw()
+                if VoiceOver.shared.isOn { view?.screenReader.screenChanged() }
 
             // Only treat OSC 7 (file://… URI) as a real pwd. zsh / omz
             // and many themes also emit a window-title that LOOKS like

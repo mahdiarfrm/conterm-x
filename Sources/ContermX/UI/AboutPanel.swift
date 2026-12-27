@@ -85,7 +85,7 @@ private struct AboutView: View {
             .rollUp(delay: 0.30, blurs: false)
             VStack(spacing: 7) {
                 ForEach(AppInfo.credits, id: \.self) { Text($0) }
-                Text(AppInfo.copyright).font(Drop.mono(10)).foregroundStyle(.tertiary).padding(.top, 8)
+                Text(AppInfo.copyright).font(Drop.mono(10)).foregroundStyle(.secondary).padding(.top, 8)
             }
             .font(Drop.display(11.5, .regular))
             .foregroundStyle(.secondary)

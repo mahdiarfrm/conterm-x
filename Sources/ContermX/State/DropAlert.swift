@@ -26,6 +26,14 @@ struct DropAlert: Identifiable, Equatable {
 
     var cancelIndex: Int { buttons.count - 1 }
 
+    /// The button Tab goes to from the one at `index`. They stand with the
+    /// first at the right, so the way through them is from the last; the first
+    /// Tab therefore lands on the one that changes nothing.
+    func button(after index: Int?, back: Bool) -> Int {
+        guard let index else { return back ? 0 : cancelIndex }
+        return (index + (back ? 1 : buttons.count - 1)) % buttons.count
+    }
+
     /// Ask, and hand back the index of the button chosen.
     @MainActor
     func ask(_ answer: @escaping (Int) -> Void = { _ in }) {

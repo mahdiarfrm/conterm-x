@@ -58,8 +58,10 @@ struct CommandPalette: View {
                 .frame(width: PaletteMetrics.width)
                 .glassPanel(corner: PaletteMetrics.corner)
         }
+        .panelStops(state.palette.stops, last: "back")
         .onAppear {
             query = ""; state.palette.focused = 0
+            state.palette.stops.reset()
             if state.paletteMode == .sshHosts { refreshSSHRowsIfNeeded() }
             if state.paletteMode == .runAll { refreshRunAllTargets() }
             // These search across hosts + cwd files too.
@@ -270,6 +272,7 @@ struct CommandPalette: View {
             .buttonStyle(.press)
             .help("Back to all commands (esc)")
             .accessibilityLabel("\(mode.title), back to all commands")
+            .panelStop("back", "\(mode.title), back to all commands", in: Capsule()) { state.palette.escapes &+= 1 }
         }
     }
 

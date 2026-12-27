@@ -14,7 +14,7 @@ struct SessionPanel: View {
     }
 
     var body: some View {
-        BriefingCard(width: 560) {
+        BriefingCard(width: Theme.ui(560)) {
             VStack(alignment: .leading, spacing: 0) {
                 DropHeader(title: state.sessionLabel ?? "Session", onClose: { state.closeSessionPanel() }) {
                     DropContext(line)
@@ -85,26 +85,38 @@ private struct SessionTimeline: View {
                 DropStatement(symbol: "calendar.day.timeline.left", title: "Nothing has happened yet",
                               message: "Commands, agents and changes to the layout are listed here.")
             } else {
-                ScrollView {
+                ScrollViewReader { proxy in ScrollView {
                     LazyVStack(alignment: .leading, spacing: 2) {
                         ForEach(days, id: \.day) { day in
                             DropEyebrow(day.day.formatted(.dateTime.weekday(.wide).day().month()))
                                 .padding(.horizontal, 10)
                                 .padding(.top, 10)
                                 .padding(.bottom, 4)
-                            ForEach(day.moments, id: \.id) { MomentRow(moment: $0.moment, isRedo: isRedo($0.moment), name: name, branch: branch) }
+                            ForEach(day.moments, id: \.id) { m in
+                                MomentRow(moment: m.moment, isRedo: isRedo(m.moment), isMarked: state.moments.at == Self.stop(m.id), name: name, branch: branch)
+                                    .id(Self.stop(m.id))
+                            }
                         }
                     }
                     .padding(6)
                 }
+                .onChange(of: state.moments.at) { _, at in if let at { proxy.scrollTo(at) } } }
                 .dropWell()
                 .clipShape(RoundedRectangle(cornerRadius: Drop.wellRadius, style: .continuous))
                 .padding(.horizontal, Drop.inset)
+                // Built as they come into sight, so the rows can't say themselves that they are there.
+                .onChange(of: moments.count, initial: true) { _, n in state.moments.order = (0..<n).reversed().map(Self.stop) }
+                .onChange(of: state.moments.presses) {
+                    if details.doing == nil, let at = moments.indices.first(where: { Self.stop($0) == state.moments.at }) { branch(moments[at]) }
+                }
+                .onDisappear { state.moments.order = [] }
             }
         } else if details.problem == nil {
             ProgressView().controlSize(.small).frame(maxWidth: .infinity, maxHeight: .infinity)
         }
     }
+
+    private static func stop(_ i: Int) -> String { "moment \(i)" }
 
     private func isRedo(_ m: Cx.Moment) -> Bool {
         m.change.map { SessionDetails.isRedo($0, in: details.moments ?? []) } ?? false
@@ -128,6 +140,8 @@ private struct SessionTimeline: View {
 private struct MomentRow: View {
     let moment: Cx.Moment
     let isRedo: Bool
+    /// By the arrow keys, as `hovering` is by the pointer.
+    let isMarked: Bool
     let name: (String) -> String
     let branch: (Cx.Moment) -> Void
     @State private var hovering = false
@@ -145,7 +159,7 @@ private struct MomentRow: View {
                 .truncationMode(.tail)
                 .help(title)
             Spacer(minLength: 8)
-            if hovering {
+            if hovering || isMarked {
                 DropButton(title: "Branch") { branch(moment) }
                     .help("Open another session that begins as this one was then")
             } else if let detail {
@@ -156,10 +170,13 @@ private struct MomentRow: View {
                 .foregroundStyle(.secondary)
         }
         .padding(.horizontal, 10)
-        .frame(height: 30)
-        .glassFill(false, hovering: hovering, in: RoundedRectangle(cornerRadius: Drop.wellRadius - 6, style: .continuous))
+        .frame(height: Theme.ui(30))
+        .glassFill(isMarked, hovering: hovering, in: RoundedRectangle(cornerRadius: Drop.wellRadius - 6, style: .continuous))
         .contentShape(Rectangle())
         .onHover { hovering = $0 }
+        .onChange(of: isMarked) { _, on in
+            if on { AccessibilityNotification.Announcement([title, detail].compactMap { $0 }.joined(separator: ", ")).post() }
+        }
         .contextMenu {
             Button("Branch from Here") { branch(moment) }
             if moment.event == "command", let text = moment.text {
@@ -170,6 +187,7 @@ private struct MomentRow: View {
             }
         }
         .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(isMarked ? .isSelected : [])
         .accessibilityAction(named: "Branch from here") { branch(moment) }
     }
 
@@ -423,7 +441,7 @@ private struct PanelField: View {
             .font(Drop.display(13, .regular))
             .onSubmit(onSubmit)
             .padding(.horizontal, 12)
-            .frame(height: 30)
+            .frame(height: Theme.ui(30))
             .background(Capsule().fill(Color.primary.opacity(0.08)))
     }
 }

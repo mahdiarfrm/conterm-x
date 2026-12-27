@@ -33,7 +33,7 @@ final class KeyRouter {
         if let quick = NSApp.keyWindow as? QuickPanel { return quick.route(event) }
         // There is none while the last window closes.
         guard let state = app.state else { return event }
-        let steps: [Step] = [question, welcome, settings, overview, userKeys, escape, palette, editing, page, prompts, numbers, chords, commands]
+        let steps: [Step] = [question, welcome, settings, overview, userKeys, escape, palette, timeline, editing, page, prompts, numbers, chords, commands]
         for step in steps {
             switch step(event, state) {
             case .taken: return nil
@@ -47,13 +47,22 @@ final class KeyRouter {
     // MARK: What is in front
 
     /// An alert in a window owns the keyboard while it is up: Esc cancels, Return
-    /// confirms, and only chords with ⌘ pass.
+    /// confirms, Tab goes through the buttons, Space presses the one it is on,
+    /// and only chords with ⌘ pass.
     private func question(_ event: NSEvent, _: AppState) -> Answer {
         let isEscape = event.keyCode == 53, isReturn = event.keyCode == 36 || event.keyCode == 76
         if let asking = app.allWindows.first(where: { $0.state.dropAlert != nil })?.state, let alert = asking.dropAlert {
             if isEscape { asking.answerDropAlert(); return .taken }
             if isReturn { if alert.returnAnswers { asking.answerDropAlert(0) }; return .taken }
-            if !event.modifierFlags.contains(.command) { return .taken }
+            if !event.modifierFlags.contains(.command) {
+                switch event.keyCode {
+                case 48: asking.dropAlertFocus = alert.button(after: asking.dropAlertFocus, back: event.modifierFlags.contains(.shift))
+                // Not a held one, which was meant for what the question covered.
+                case 49 where !event.isARepeat: asking.dropAlertFocus.map(asking.answerDropAlert)
+                default: break
+                }
+                return .taken
+            }
         }
         return .next
     }
@@ -127,7 +136,12 @@ final class KeyRouter {
     /// Its text field has the keyboard and would keep the arrows and Return to
     /// itself, so that `.onMoveCommand` around it never fires.
     private func palette(_ event: NSEvent, _ state: AppState) -> Answer {
-        guard state.paletteOpen else { return .next }
+        guard state.paletteOpen else {
+            // The terminal beside the search field can have the keyboard too, and Tab is its own then.
+            return state.searchOpen && state.ownWindow?.firstResponder is NSText && state.searchStops.key(event) ? .taken : .next
+        }
+        // The tab groups have fields of their own, and Tab goes from one to the next.
+        if state.paletteMode != .groups, state.palette.stops.key(event) { return .taken }
         if event.has([.command]) {
             // ⌘⌫ deletes the focused favorite.
             if event.keyCode == 51 { state.palette.deletes &+= 1; return .taken }
@@ -142,6 +156,19 @@ final class KeyRouter {
         case 36:
             state.palette.withOption = event.has([.option])
             state.palette.returns &+= 1
+        default: return .next
+        }
+        return .taken
+    }
+
+    /// ↑ and ↓ go through what happened, and Return branches from there.
+    private func timeline(_ event: NSEvent, _ state: AppState) -> Answer {
+        guard state.sessionPanel != nil, !state.paletteOpen, !state.moments.order.isEmpty,
+              event.modifierFlags.isDisjoint(with: [.command, .option, .control, .shift]) else { return .next }
+        switch event.keyCode {
+        case 125: state.moments.move(back: false)
+        case 126: state.moments.move(back: true)
+        case 36 where !event.isARepeat, 76 where !event.isARepeat: state.moments.press()
         default: return .next
         }
         return .taken

@@ -59,7 +59,7 @@ extension View {
     /// A mark inside a bubble or panel: a row under the pointer, the current
     /// one. A fill, because glass on glass turns to mud.
     func glassFill<S: Shape>(_ on: Bool, hovering: Bool = false, in shape: S = Capsule(style: .continuous)) -> some View {
-        background(shape.fill(Color.primary.opacity(on ? 0.14 : hovering ? 0.08 : 0)))
+        background(shape.fill(on ? Theme.ink(0.14, strong: 0.3) : Theme.ink(hovering ? 0.08 : 0, strong: hovering ? 0.18 : 0)))
     }
 }
 
@@ -79,9 +79,10 @@ private struct GlassBubble<S: Shape>: ViewModifier {
 
     func body(content: Content) -> some View {
         if #available(macOS 26, *), !opaque {
-            content.glassEffect(.regular.tint(tint), in: shape)
+            content.contrasting(in: shape).glassEffect(.regular.tint(tint), in: shape)
         } else {
             content
+                .contrasting(in: shape)
                 .background(tint.map { AnyShapeStyle($0) } ?? AnyShapeStyle(.clear), in: shape)
                 .background(opaque ? AnyShapeStyle(Theme.tabBed) : AnyShapeStyle(.regularMaterial), in: shape)
                 .overlay(shape.stroke(Color.primary.opacity(0.12), lineWidth: 0.5).allowsHitTesting(false))

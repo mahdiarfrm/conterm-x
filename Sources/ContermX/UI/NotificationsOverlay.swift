@@ -11,7 +11,7 @@ struct NotificationsOverlay: View {
             header
             list
         }
-        .frame(width: 380)
+        .frame(width: Theme.ui(380))
         .glassPanel()
         .onAppear {
             // Seeing the panel = read.
@@ -85,7 +85,7 @@ struct NotificationsOverlay: View {
                 if let place = n.place {
                     Text(place)
                         .font(Drop.display(11, .regular))
-                        .foregroundStyle(.tertiary)
+                        .foregroundStyle(.secondary)
                         .lineLimit(1)
                         .truncationMode(.middle)
                 }

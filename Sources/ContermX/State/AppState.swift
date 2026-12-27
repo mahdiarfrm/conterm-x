@@ -49,6 +49,9 @@ final class AppState: ObservableObject {
     let tabOverview = TabOverviewModel()
     let switcher = SwitcherModel()
     let crossing = CrossingModel()
+    let searchStops = PanelStops()
+    /// Those of the session panel's timeline.
+    let moments = PanelStops()
 
     /// Agent command center (this window): a roster of every running agent
     /// across all windows, with jump + inline control. Toggled by ⌘⇧A or
@@ -513,9 +516,12 @@ final class AppState: ObservableObject {
     /// The alert this window is asking; see `DropAlert.ask`.
     @Published var dropAlert: DropAlert? { didSet { hear(nil, oldValue != nil, dropAlert != nil) } }
     private var dropAlertAnswer: ((Int) -> Void)?
+    /// The button Space presses, once Tab was used.
+    @Published var dropAlertFocus: Int?
 
     func ask(_ alert: DropAlert, answer: @escaping (Int) -> Void) {
         dropAlertAnswer = answer
+        dropAlertFocus = nil
         dropAlert = alert
     }
 

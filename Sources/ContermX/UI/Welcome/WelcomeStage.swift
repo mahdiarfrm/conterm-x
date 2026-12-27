@@ -481,6 +481,7 @@ private struct StageStepper: View {
             Image(systemName: symbol).font(.system(size: 13, weight: .semibold)).frame(width: 36, height: 36).contentShape(Circle())
         }
         .buttonStyle(.plain)
+        .named(by > 0 ? "Larger Text" : "Smaller Text")
     }
 }
 
