@@ -33,22 +33,35 @@ extension AppDelegate {
 
     func watchRemoteHosts() { RemoteHosts.shared.watch(windows.reduce(into: RemoteHosts.shared.automatic) { $0.formUnion($1.state.machines) }) }
 
+    /// For a window that asked a machine for a session and waits: whether it
+    /// still wants the answer. Not once it was sent elsewhere or closed, or the
+    /// answer would open in a window of its own.
+    private func trip(of old: AppState?) -> () -> Bool {
+        guard let old, controller(of: old) != nil else { return { true } }
+        old.trip += 1
+        let mine = old.trip
+        return { [weak self, weak old] in old.map { $0.trip == mine && self?.controller(of: $0) != nil } ?? false }
+    }
+
     /// Shows what is going on over there: see `DetachedSessions.first`. A new
     /// session only if there is none. Nil is this Mac.
     func connect(to host: String?, instead old: AppState? = nil) {
+        let isWanted = trip(of: old)
         guard let host else {
             // Asked for now: what was listed last may be from before they were read.
             CxServer.tell(.init(op: .sessions)) { [weak self, weak old] r in
-                let ours = r?.sessions ?? DetachedSessions.shared.machines.first { $0.host == nil }?.sessions ?? []
-                guard let self else { return }
-                if let s = DetachedSessions.first(of: ours, last: DetachedSessions.last(on: nil)) { openSession(s, instead: old) }
+                guard let self, isWanted() else { return }
+                let last = DetachedSessions.last(on: nil)
+                // A shell that no session has is only in the list.
+                let listed = DetachedSessions.shared.machines.first { $0.host == nil }?.sessions ?? []
+                if let s = DetachedSessions.first(of: r?.sessions ?? [], last: last) ?? DetachedSessions.first(of: listed, last: last) { openSession(s, instead: old) }
                 else { openNewWindow(instead: controller(of: old)) }
             }
             return
         }
         guard CxServer.toolPath != nil, CxRemote.isValid(host) else { return Sounds.play(.error) }
         RemoteHosts.shared.send(.init(op: .sessions), to: host) { [weak self, weak old] r in
-            guard let self else { return }
+            guard let self, isWanted() else { return }
             switch r {
             case .failure(let e):
                 DropAlert(topic: "Sessions", title: "Can't reach \(CxRemote.display(host))", message: "\(e)", tone: .bad).ask()
@@ -123,9 +136,10 @@ extension AppDelegate {
             return true
         }
         if show() { return }
+        let isWanted = trip(of: old)
         RemoteHosts.shared.session(id, pane: pane, on: host) { [weak self, weak old] r in
             // It may have been opened while this was on its way.
-            guard let self, !show() else { return }
+            guard let self, isWanted(), !show() else { return }
             switch r {
             case .failure(let e):
                 DropAlert(topic: "Sessions", title: "Can't reach \(CxRemote.display(host))", message: "\(e)", tone: .bad).ask()

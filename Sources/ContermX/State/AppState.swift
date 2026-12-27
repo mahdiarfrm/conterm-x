@@ -23,6 +23,8 @@ final class AppState: ObservableObject {
     let palette = PaletteList()
     /// Began with this window, rather than being gone back to.
     var isFresh = false
+    /// Counts the times this window was sent to another machine.
+    var trip = 0
 
     /// Notification-center glass panel (bell button next to search).
     @Published var notificationsOpen: Bool = false { didSet { hear(oldValue, notificationsOpen) } }
