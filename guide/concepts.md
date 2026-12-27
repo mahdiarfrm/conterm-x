@@ -37,7 +37,8 @@ phone changes it while no window is there, the next window has the change.
 A pane is one part of a tab. What is in it is a block. A terminal is one type of
 block; a list of files is another; and you can [write your own](blocks.md). Every
 block has an ID, a state, and methods that anyone with access can call. One that
-runs a program can also be attached to and typed into, whatever its type:
+runs a program can also be attached to and typed into, whatever its type. Another
+can show text, images, web pages and fields instead:
 
 ```sh
 cx block inspect terminal     # what a terminal can do

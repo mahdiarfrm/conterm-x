@@ -138,7 +138,10 @@ Do this when you lose a phone.
   their path is typed.
 - Leave a transfer running while you do something else in the app. Three run at
   a time, and one that broke off can go on.
-- Use [blocks](blocks.md), such as the list of files.
+- Use [blocks](blocks.md), such as the list of files, with their images, web pages
+  and fields. A page of a server on the block's computer opens here as well.
+- Use panes that run on another computer than the rest of their session. If the
+  phone doesn't know that computer yet, the pane offers to add it.
 - Open links to sessions that you copied on another device.
 - Search all of it in the command palette.
 

@@ -22,11 +22,16 @@ and iPad app is in [conterm-x-ios](https://github.com/mahdiarfrm/conterm-x-ios).
   beside the notifications.
 - **Other machines.** Run a window's shells on another Mac or Linux machine over
   Tailscale, which is built in, or over SSH. Copy files both ways and open the
-  other machine's ports in your browser.
+  other machine's ports in your browser. One window can have panes from several
+  machines.
 - **Agents.** Tabs show when Claude Code, Codex, Gemini CLI or opencode is
   working or needs you, also for sessions without a window.
 - **A command line.** `cx` opens panes, runs commands in them and returns their
   output and status. `cx mcp` offers the same to apps that speak MCP.
+- **Blocks.** A pane needn't be a terminal. A block is one Lua file that says what
+  there is to see, as lists, text, images, web pages, meters and fields, and what
+  can be done; it may also run a program on a screen of its own. The Mac and
+  iPhone apps draw it, `cx` can call it, and a list of files comes with the app.
 - **The window.** Tabs on top or in a sidebar, splits, tab groups, an overview of
   all tabs, find, themes, and a command palette on `⌘K`. Actions have quiet
   sounds, which Settings → General turns down or off.
