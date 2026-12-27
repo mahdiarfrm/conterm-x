@@ -65,7 +65,10 @@ import Testing
             try? p.run(); p.waitUntilExit()
         }
         func call(_ r: Cx.Request) throws -> Cx.Reply {
-            let fd = try #require(try CxSocket.connect(socket))
+            guard let fd = try CxSocket.connect(socket) else {
+                throw CxSocket.Failure("no server: " + (process.isRunning ? "it runs, but its socket is \(access(socket, F_OK) == 0 ? "closed" : "gone")"
+                    : "it ended with \(process.terminationStatus), \(process.terminationReason == .exit ? "by itself" : "by a signal")"))
+            }
             defer { close(fd) }
             return try CxSocket.call(fd, r)
         }
