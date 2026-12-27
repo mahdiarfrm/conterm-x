@@ -327,6 +327,9 @@ extension Arrangement {
 
     public var data: Data? {
         var o = rest
+        // A moment of the history has no window's place, and the app reads no
+        // layout without one.
+        o["frame"] = o["frame"] ?? .text("")
         o["selectedIndex"] = .integer(selected)
         o["groups"] = groups.isEmpty ? nil : .list(groups.map { .object(["id": .text($0.id), "name": .text($0.name)]) })
         o["tabs"] = .list(tabs.map { t in
