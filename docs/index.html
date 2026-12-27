@@ -13,7 +13,7 @@
 <meta property="og:image" content="https://mahdiarfrm.github.io/conterm-x/assets/banner.png">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="assets/icon.png">
-<link rel="stylesheet" href="site.css?v=0.19.0">
+<link rel="stylesheet" href="site.css?v=0.24.0">
 <noscript><style>.try { display: none; }</style></noscript>
 <script src="dots.js?v=0.14.1g" defer></script>
 <script src="figures.js?v=0.19.0" defer></script>
@@ -26,6 +26,7 @@
   <a class="home" href="#top" aria-label="Conterm X, back to the top"><canvas id="corner" width="36" height="36"></canvas><span id="glass"></span></a>
   <nav class="glass" aria-label="Page">
     <a href="#film">Film</a>
+    <a href="#agents">Agents</a>
     <a href="#phone">iPhone</a>
     <a href="#window">Mac</a>
     <a href="#cx">Command line</a>
@@ -136,6 +137,21 @@
     </div>
   </section>
 
+  <section class="asks room paper" id="agents" aria-labelledby="asks-title">
+    <div class="wide">
+      <h2 id="asks-title">Its question comes to you</h2>
+      <p class="lead">An agent that waits stands still until you answer. So you see what it asks wherever you are, and answer it there.</p>
+    </div>
+    <div class="pair alone">
+      <img class="on-mac left" src="assets/screens/needs-you.png" width="1280" height="760" loading="lazy" alt="A Conterm X window. At the top of its sidebar, an agent on another machine asks whether to run npm test, with a button for each of its three answers. Below are the sessions of both machines">
+    </div>
+    <div class="wide three">
+      <p><strong>The whole question.</strong> What it wants to do and the answers it offers, in its own words. From any session, on any machine you are connected to.</p>
+      <p><strong>Only what you meant.</strong> Before it confirms, Conterm X looks again: the same question, and the cursor on your answer. If not, nothing is chosen.</p>
+      <p><strong>For the agents you use.</strong> Claude Code, Codex, opencode and Gemini CLI tell it when they work and when they wait. <a href="guide/agent-status.html">How that works</a></p>
+    </div>
+  </section>
+
   <section class="room paper" id="phone" aria-labelledby="phone-title">
     <div class="wide">
       <canvas class="figure" data-figure="phone" aria-hidden="true"></canvas>
@@ -169,6 +185,14 @@
       </div>
     </div>
     <p class="caption" id="caption" aria-live="polite">Tabs sit along the top or in a sidebar. A window is a session with a name, and reopens with its tabs and splits.</p>
+    <div class="pair alone">
+      <img class="on-mac left" src="assets/screens/switcher.png" width="1280" height="760" loading="lazy" alt="The switcher over a window: sessions by machine with small pictures of their screens, and a large picture of the chosen one with its tabs">
+    </div>
+    <div class="wide three">
+      <p><strong>See it before you go.</strong> The switcher shows every session on every machine with its screen as it is now. <a href="guide/sessions.html">Sessions</a></p>
+      <p><strong>Pull a tab out.</strong> It gets a window of its own, and what runs in it runs on. Close that window and the tab is back in its place.</p>
+      <p><strong>Quit, and still hear from it.</strong> ⌘Q closes the windows. The icon stays in the Dock and counts the agents that wait for you.</p>
+    </div>
   </section>
 
   <section class="cx room night" id="cx" aria-labelledby="cx-title">

@@ -199,6 +199,8 @@ h2 { font-size: clamp(2rem, 5vw, 4rem); }
 /* A block beside its own source, and the same one on a phone in front of it. */
 .pair { position: relative; width: min(1180px, 100% - 2 * var(--gutter)); margin: clamp(40px, 6vw, 80px) auto 0; padding: 0 clamp(0px, 5vw, 70px) clamp(24px, 4vw, 56px) 0; }
 .pair img { display: block; height: auto; }
+.pair.alone { padding: 0; }
+.pair.alone .on-mac { border-radius: clamp(10px, 1.75vw, 22px); }
 .on-mac { width: 100%; border-radius: clamp(8px, 1.1vw, 14px); box-shadow: 0 0 0 1px rgb(0 0 0 / .5), 0 60px 80px -34px rgb(0 0 0 / .55); }
 .on-phone { position: absolute; right: 0; bottom: 0; width: 21.5%; border-radius: clamp(14px, 2.9vw, 36px); background: #000; box-shadow: 0 0 0 clamp(3px, .55vw, 7px) #0b0b0b, 0 0 0 calc(clamp(3px, .55vw, 7px) + 1.5px) #8d8d97, 0 40px 60px -20px rgb(0 0 0 / .6); }
 .three a { color: var(--text); text-underline-offset: .2em; white-space: nowrap; }
@@ -242,6 +244,8 @@ footer p:last-child a + a { margin-left: 20px; }
   .wide > .figure, .ends .figure { position: static; width: 196px; margin: -34px 0 12px -18px; }
   .pair { padding: 0 0 38vw; }
   .on-mac { width: 178%; max-width: none; margin-left: -78%; }
+  .pair.alone { padding: 0; overflow: clip; border-radius: 14px; }
+  .on-mac.left { margin-left: 0; }
   .blocks { overflow: clip; }
   .on-phone { right: auto; left: 50%; width: 52%; translate: -50%; border-radius: 30px; }
   .ends .room { padding: 34px var(--gutter) 40px; }
