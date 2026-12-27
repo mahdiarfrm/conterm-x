@@ -11,6 +11,7 @@ final class Server {
     let waiters = Waiters()
     let store = BlockStore()
     private(set) lazy var mirrors = Mirrors(self)
+    let transfers = Transfers()
     private(set) var journal = Journal()
     private var clients: [ObjectIdentifier: Client] = [:]
     var clientsNow: [Client] { Array(clients.values) }
@@ -332,12 +333,13 @@ final class Server {
     func drop(_ c: Client) {
         clients[ObjectIdentifier(c)] = nil
         waiters.drop(c)
+        transfers.drop(c)
         lent.removeValue(forKey: ObjectIdentifier(c))?.stop()
         checkIdle()
     }
 
     /// Watching is not using: a watcher alone doesn't keep the server up.
-    private var inUse: Bool { !blocks.isEmpty || streams > 0 || clients.values.contains { !$0.watching } }
+    private var inUse: Bool { !blocks.isEmpty || streams > 0 || clients.values.contains { !$0.watching && !$0.followsTransfers } }
 
     /// Panes with output that hasn't been told yet.
     private var printing: Set<String> = []
@@ -515,6 +517,7 @@ final class Server {
         startSaving()
         cleanUploads()
         mirrors.load()
+        transfers.load()
         _ = programWas
         tailnet.onClient = { [weak self] in self?.adopt($0, who: $1, guest: $2) }
         tailnet.guests = { [weak self] in self?.shares.guests ?? [] }
@@ -612,6 +615,7 @@ final class Server {
     /// Before the server goes. The programs of blocks go with it.
     private func saveAll() {
         mirrors.leave()
+        transfers.leave()
         for b in blocks.values {
             (b as? FileBlock)?.leave()
             b.save(to: self)

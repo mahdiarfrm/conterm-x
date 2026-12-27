@@ -263,12 +263,19 @@ cx read web</code></pre></div>
 <p>Ends a session and all its shells, those on other machines too. If one of these can't be reached, the status is 1 and it is named after <code>ended here, but still running:</code>. Prints nothing.</p>
 <h2 id="machines"><a href="#machines">Machines</a></h2>
 <h3 id="cx-cp"><a href="#cx-cp">cx cp</a></h3>
-<div class="code"><pre tabindex="0"><code>cx cp [-r] [--progress] FROM... TO</code></pre></div>
+<div class="code"><pre tabindex="0"><code>cx cp [-r] [--wait] FROM... TO</code></pre></div>
 <p>Copies files. Each side is a path here, or <code class=whole>HOST:PATH</code> on another machine, also from one machine to another. With <code class=whole>-S HOST</code>, <code class=whole>:PATH</code> is on that one. A path there is counted from the home folder unless it is a full one.</p>
-<div class="table"><table><thead><tr><th>Option</th><th></th></tr></thead><tbody><tr><td><code class=whole>-r</code></td><td>copy folders too. Without it a folder is refused</td></tr><tr><td><code class=whole>--progress</code></td><td>count on standard error, if that is a terminal</td></tr></tbody></table></div>
+<div class="table"><table><thead><tr><th>Option</th><th></th></tr></thead><tbody><tr><td><code class=whole>-r</code></td><td>copy folders too. Without it a folder is refused</td></tr><tr><td><code class=whole>--wait</code></td><td>when the connection is lost, wait to be resumed instead of failing</td></tr></tbody></table></div>
 <p>If <code class=whole>TO</code> ends with <code class=whole>/</code>, or there are several files, it is a folder and is made if needed. Prints the full path of each copy; with <code class=whole>--json</code> a list of them. A file takes its place only once it is whole. It replaces one of the same name without asking. A path here with a colon in it needs <code class=whole>./</code> in front.</p>
+<p>Standard error, if it is a terminal, shows how far a longer copy is. If the connection is lost, the status is 1 and <code>cx transfers resume</code> goes on with what has arrived. ⌃C stops it and removes that.</p>
 <div class="code"><pre tabindex="0"><code>cx cp report.pdf ts://studio:Desktop/
 cx cp -r myhost:logs .</code></pre></div>
+<h3 id="cx-transfers"><a href="#cx-transfers">cx transfers</a></h3>
+<div class="code"><pre tabindex="0"><code>cx transfers
+cx transfers pause | resume | stop | remove [ID]
+cx transfers clear</code></pre></div>
+<p>Files on their way between this machine and another, and the last ones that are over: one a line, with ID, state, how far it is, name and the other machine. <code class=whole>--json</code> has all there is to know. Copies that take less than about a second are not listed.</p>
+<p><code class=whole>pause</code> holds one and <code class=whole>resume</code> goes on with it, also after the connection was lost, or begins one anew that failed or was stopped. <code class=whole>stop</code> gives it up and removes what has arrived. <code class=whole>remove</code> takes one that is over off the list, and <code class=whole>clear</code> all of them. The ID can be left out if only one can be meant; if none or several can, the status is 2 or 3. With <code class=whole>-S HOST</code> it is the list of that machine. See <a href="files.html#transfers">Transfers</a>.</p>
 <h3 id="cx-forward"><a href="#cx-forward">cx forward</a></h3>
 <div class="code"><pre tabindex="0"><code>cx -S HOST forward [NAME:]PORT [--to PORT] [--open]
 cx -S HOST forward PORT --share [--to [NAME:]PORT]</code></pre></div>

@@ -30,6 +30,7 @@ extension Client {
             Access.look { [weak self] a in self?.reply(self!.with { $0.access = a }) }
             return nil
         case .pipe, .dial, .lend, .answer: return try stream(r)
+        case .transfers: return try aboutTransfers(r)
         }
     }
 
@@ -345,6 +346,27 @@ extension Client {
             guard let self else { return }
             reply(with { $0.pairing = pairing.info; $0.devices = pairing.devices })
         }
+    }
+
+    /// The text says what is wanted: nothing for the list, `follow`, `tell` from
+    /// the `cx` that copies, `job` from one that is to go on with it, or an order.
+    private func aboutTransfers(_ r: Cx.Request) throws -> Cx.Reply? {
+        let all = server.transfers
+        switch r.text {
+        case nil: break
+        case "follow":
+            followsTransfers = true
+            all.follow(self)
+            server.checkIdle()
+        case "tell":
+            let t = try r.transfer.orThrow("tell needs a transfer"), by = try r.teller.orThrow("tell needs a teller")
+            // Only the first is answered: nobody waits after that.
+            return try all.tell(t, by: by, from: self) ? Cx.Reply(ok: true) : nil
+        case "job": return with { $0.transfers = all.job(r.id ?? "").map { [$0] } ?? [] }
+        case let word?:
+            try all.order(Cx.TransferOrder(rawValue: word).orThrow("no such order: \(word)"), r.id)
+        }
+        return with { $0.transfers = all.list }
     }
 
     // MARK: Connections given away

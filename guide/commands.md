@@ -734,7 +734,7 @@ can't be reached, the status is 1 and it is named after
 ### cx cp
 
 ```
-cx cp [-r] [--progress] FROM... TO
+cx cp [-r] [--wait] FROM... TO
 ```
 
 Copies files. Each side is a path here, or `HOST:PATH` on another machine, also
@@ -744,17 +744,41 @@ there is counted from the home folder unless it is a full one.
 | Option | |
 | --- | --- |
 | `-r` | copy folders too. Without it a folder is refused |
-| `--progress` | count on standard error, if that is a terminal |
+| `--wait` | when the connection is lost, wait to be resumed instead of failing |
 
 If `TO` ends with `/`, or there are several files, it is a folder and is made if
 needed. Prints the full path of each copy; with `--json` a list of them. A file
 takes its place only once it is whole. It replaces one of the same name without
 asking. A path here with a colon in it needs `./` in front.
 
+Standard error, if it is a terminal, shows how far a longer copy is. If the
+connection is lost, the status is 1 and `cx transfers resume` goes on with what
+has arrived. ⌃C stops it and removes that.
+
 ```sh
 cx cp report.pdf ts://studio:Desktop/
 cx cp -r myhost:logs .
 ```
+
+### cx transfers
+
+```
+cx transfers
+cx transfers pause | resume | stop | remove [ID]
+cx transfers clear
+```
+
+Files on their way between this machine and another, and the last ones that are
+over: one a line, with ID, state, how far it is, name and the other machine.
+`--json` has all there is to know. Copies that take less than about a second are
+not listed.
+
+`pause` holds one and `resume` goes on with it, also after the connection was
+lost, or begins one anew that failed or was stopped. `stop` gives it up and
+removes what has arrived. `remove` takes one that is over off the list, and
+`clear` all of them. The ID can be left out if only one can be meant; if none or
+several can, the status is 2 or 3. With `-S HOST` it is the list of that machine.
+See [Transfers](files.md#transfers).
 
 ### cx forward
 

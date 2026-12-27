@@ -100,8 +100,9 @@ copied there first, and the path of the copy is typed:
 | an `ssh` session you started yourself | with `scp` | the folder the remote shell is in if it reports one, else your home folder there |
 
 Folders are copied with all that is in them. While it runs the pane says
-"Uploading", then "Uploaded" or "Upload failed". Click "Uploading" to cancel;
-part of it may be left in the folder there. The server on the other machine
+"Uploading", then "Uploaded" or "Upload failed". Click "Uploading" to cancel.
+With `scp`, part of it may then be left in the folder there. One that takes longer
+than a second is also among the [transfers](#transfers). The server on the other machine
 removes an upload after 30 days in which nothing in it changed. Move what you
 want to keep.
 
@@ -140,16 +141,57 @@ It prints where each file went, as a full path:
 - With `cx -S ts://studio cp`, `:path` is a path on that machine.
 - A file here with a colon in its name needs `./` in front.
 
-A file is written under another name beside its place and moved in when it is
-whole, so a lost connection leaves the old file as it was. **A file of the same
-name is replaced without a question.** A folder is different: its files are
-added to the one that is there, one by one.
+What is copied is written under another name beside its place, `.part-` and the
+ID of the copy, and moved in when it is whole. A lost connection leaves the old
+file as it was. **A file of the same name is replaced without a question.** A
+folder is different: its files are added to the one that is there.
+
+When the connection is lost, or a machine goes to sleep, `cx cp` says so and
+exits with status 1. What has arrived is kept, and the copy waits among the
+[transfers](#transfers) to be resumed.
 
 | Option | What it does |
 | --- | --- |
 | `-r` | copies folders |
-| `--progress` | shows how much is copied, in a terminal |
+| `--wait` | waits to be resumed when the connection is lost, instead of failing |
 | `--json` | prints the paths as JSON |
+
+In a terminal, a copy that takes longer than about a second shows how far it is.
+
+## Transfers
+
+A copy between two machines that takes longer than about a second shows itself
+in Conterm X on both of them, whoever began it: you with a drop, `cx cp`,
+`cx open` with a file on another machine, or an agent. A machine shows it if its
+own Conterm X is new enough. You see its name, the other machine, how much of it
+has arrived, how fast, and about how long is left.
+
+| Button | What it does |
+| --- | --- |
+| Pause, Resume | holds the copy, and goes on from what has arrived |
+| Stop | gives it up. What has arrived of it is removed |
+| Try Again | begins one anew that failed or was stopped, on the machine it was begun on |
+| Show in Finder, Open | for what has come to this Mac. Programs and scripts have no Open |
+
+The minus only hides it. While something is on its way, and for a minute after,
+the bar has a button with a ring that shows how far all of it is. It opens the
+list. An upload with `scp` is there as well, but `scp` doesn't say how far it is.
+
+If the connection is lost, the transfer is paused and says why. Resume it once
+the other machine is back, from either of the two. It also outlives a restart of
+the server on the machine it was begun on. After a week it is given up.
+
+- A file goes on where it was. If it has changed since, it begins anew.
+- Of a folder, files of 32 MB and more go on where they were. Of the smaller
+  ones, those that had arrived are kept, except for the last few.
+
+The same from the command line, for agents too:
+
+```sh
+cx transfers                   # what is on its way, and what is over
+cx transfers pause 3c9ef924    # or resume, stop, remove
+cx transfers resume            # without an ID if only one can be meant
+```
 
 ## Use a port of another machine
 
@@ -251,6 +293,7 @@ already. It works on a device that has used a session on that machine before.
 | `cx: app is a folder; use -r` | `cx cp` copies folders only with `-r` |
 | `cx: nofile: no such file` | the path is wrong. On another machine it starts at the home folder |
 | `cx: name the machine: cx -S HOST forward PORT` | `forward` needs `-S` before it |
+| `cx: the connection was lost; what has arrived is kept. To go on: cx transfers resume …`, or `… no longer answers; …` | the other machine is out of reach or asleep. Resume it once it is back |
 | `cx: the connection was lost; nothing was changed` | the copy stopped half way. Run it again |
 | `cx: no such session: notes.txt` | `cx open` found no file of that name, and took it for a session. Write `./notes.txt` |
 | `cx: ./notes.txt: no such file` | the file isn't in this folder |

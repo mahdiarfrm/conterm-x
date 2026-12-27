@@ -152,6 +152,7 @@ explained under [Actions and keys](init.md).
 
 ## Without a function
 
-`cx cp`, `forward`, `tailscale`, `server`, `attach` and `block check` have none.
+`cx cp`, `transfers`, `forward`, `tailscale`, `server`, `attach` and `block check`
+have none.
 Run the command itself: `cx.exec("cx cp notes.txt myhost:")`. For that, `cx` has
 to be on the `PATH`, as it is in a pane.
