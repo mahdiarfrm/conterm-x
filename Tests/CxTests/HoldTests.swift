@@ -10,8 +10,9 @@ import Testing
     func pid(_ h: Harness, _ id: String) throws -> Int32? { try h.call(.init(op: .list)).panes?.first { $0.id == id }?.pid }
 
     @Test(arguments: [SIGKILL, SIGTERM]) func shellOutlivesItsServer(_ how: Int32) throws {
-        let h = try Harness(), p = try h.start("X=kept; echo BEFORE").pane
+        let h = try Harness(), s = try h.start("X=kept; echo BEFORE"), p = s.pane
         try h.waitText(p, "\nBEFORE")
+        try h.wait("the session on disk") { FileManager.default.fileExists(atPath: h.socket + "-sessions/" + s.session + ".json") }
         let shell = try #require(try pid(h, p))
         try h.replaceServer(how)
         #expect(try pid(h, p) == shell)
