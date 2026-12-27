@@ -13,7 +13,7 @@ final class TailnetModel: ObservableObject {
         var name: String
         var os: String
         var state: State
-        /// Signed in as the same user as this one.
+        /// Signed in as the same user as this one, and the only one of its name.
         var isOwn = false
         var id: String { name }
         var host: String { Tailscale.scheme + name }
@@ -90,8 +90,11 @@ final class TailnetModel: ObservableObject {
                                state: TailNode.settings.signedIn == true ? .starting : .off)
             await MainActor.run { self.take(node) }
             let status = node.signedIn || Tailscale.isInstalled ? try? Tailscale.status() : nil
-            let found = status?.computers.filter(\.canServe) ?? []
-            let quick = found.map { Machine(name: $0.name, os: $0.os, state: $0.online ? .closed : .offline, isOwn: status?.isOwn($0) == true) }
+            let computers = status?.computers ?? [], found = computers.filter(\.canServe)
+            // Counted before those that can't be used are left out: what a
+            // machine runs is what it says of itself.
+            let names = Dictionary(grouping: computers) { $0.name.lowercased() }
+            let quick = found.map { Machine(name: $0.name, os: $0.os, state: $0.online ? .closed : .offline, isOwn: status?.isOwn($0) == true && names[$0.name.lowercased()]?.count == 1) }
             await MainActor.run { if self.machines.isEmpty { self.machines = quick } }
             let here = Self.ask(.init(op: .server), path)?.server?.tailnet
             // It may have been started for this just now.

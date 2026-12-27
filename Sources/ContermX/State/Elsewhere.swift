@@ -25,6 +25,11 @@ final class Elsewhere: ObservableObject {
 
     func look() {
         asked = []
+        // Of what is still there; the rest would add up.
+        let sessions = DetachedSessions.shared.machines.flatMap(\.sessions)
+        let panes = Set(sessions.flatMap(\.panes)), known = Set(sessions.map(\.id))
+        texts = texts.filter { panes.contains($0.key) }
+        tabs = tabs.filter { known.contains($0.key) }
         DetachedSessions.shared.refresh()
         fetch()
     }

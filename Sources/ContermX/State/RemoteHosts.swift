@@ -81,9 +81,11 @@ final class RemoteHosts: ObservableObject {
                                   then: @escaping @MainActor (Result<T, any Error>) -> Void) {
         let queue = queues[host] ?? DispatchQueue(label: "conterm.remote.\(host)", qos: .userInitiated)
         queues[host] = queue
+        // Found by its name, which may be another's by now.
+        let onlyOwn = automatic.contains(host)
         queue.async {
             let result = Result<T, any Error> {
-                let fd = try CxRemote.connect(host, unattended: true)
+                let fd = try CxRemote.connect(host, unattended: true, onlyOwn: onlyOwn)
                 defer { close(fd) }
                 return try work(fd)
             }
@@ -286,7 +288,7 @@ final class RemoteHosts: ObservableObject {
         }
         for host in wanted where watches[host] == nil {
             if hosts[host] == nil { remember(host) }
-            let w = HostWatch(host: host, changed: { [weak self] error in
+            let w = HostWatch(host: host, onlyOwn: automatic.contains(host), changed: { [weak self] error in
                 self?.note(host, error: error)
                 if error == nil {
                     self?.onConnect?(host)
@@ -303,14 +305,16 @@ final class RemoteHosts: ObservableObject {
 /// wanted. A lost connection is tried again.
 private final class HostWatch: @unchecked Sendable {
     private let host: String
+    private let onlyOwn: Bool
     private let changed: @MainActor (String?) -> Void
     private let event: @MainActor (Cx.Event) -> Void
     private let lock = NSLock()
     private var fd: Int32 = -1
     private var stopped = false
 
-    init(host: String, changed: @escaping @MainActor (String?) -> Void, event: @escaping @MainActor (Cx.Event) -> Void) {
+    init(host: String, onlyOwn: Bool, changed: @escaping @MainActor (String?) -> Void, event: @escaping @MainActor (Cx.Event) -> Void) {
         self.host = host
+        self.onlyOwn = onlyOwn
         self.changed = changed
         self.event = event
     }
@@ -335,7 +339,7 @@ private final class HostWatch: @unchecked Sendable {
         var failures = 0
         while !isStopped {
             do {
-                let new = try CxRemote.connect(host, unattended: true)
+                let new = try CxRemote.connect(host, unattended: true, onlyOwn: onlyOwn)
                 failures = 0
                 lock.withLock { fd = new }
                 if !isStopped { listen(new) }

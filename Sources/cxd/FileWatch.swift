@@ -106,11 +106,22 @@ private final class PollLoop: @unchecked Sendable {
             }
             // This thread is past the wait that had them.
             if !gone.isEmpty { DispatchQueue.main.async { gone.forEach { $0() } } }
-            var fds = [pollfd(fd: ends[0], events: Int16(POLLIN), revents: 0)]
-            fds += all.map { pollfd(fd: $0.fd, events: $0.events, revents: 0) }
-            guard poll(&fds, nfds_t(fds.count), -1) > 0 else { continue }
-            if fds[0].revents != 0 { while read(ends[0], &drain, drain.count) == drain.count {} }
-            let found = zip(all, fds.dropFirst()).filter { $1.revents != 0 }.map(\.0.id)
+            // Each once, though it may be read and written: poll takes no more
+            // of them than there may be open files.
+            var wanted = [ends[0]: Int16(POLLIN)]
+            for w in all { wanted[w.fd, default: 0] |= w.events }
+            var fds = wanted.map { pollfd(fd: $0.key, events: $0.value, revents: 0) }
+            guard poll(&fds, nfds_t(fds.count), -1) > 0 else {
+                if errno != EINTR {
+                    log("poll: \(String(cString: strerror(errno)))")
+                    usleep(500_000)
+                }
+                continue
+            }
+            let said = Dictionary(uniqueKeysWithValues: fds.map { ($0.fd, $0.revents) })
+            if said[ends[0]] != 0 { while read(ends[0], &drain, drain.count) == drain.count {} }
+            // An end or an error is for whoever waits, whatever they wait for.
+            let found = all.filter { said[$0.fd, default: 0] & ($0.events | Int16(POLLHUP | POLLERR | POLLNVAL)) != 0 }.map(\.id)
             guard !found.isEmpty else { continue }
             lock.withLock { found.forEach { armed[$0] = nil } }
             DispatchQueue.main.async { found.forEach(self.ready) }

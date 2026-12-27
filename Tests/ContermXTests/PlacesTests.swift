@@ -69,7 +69,7 @@ struct PlacesTests {
             .init(name: name, os: "linux", state: state, isOwn: own)
         }
         let all = [m("mini", .ready), m("sams", .ready, own: false), m("closed", .closed), m("asleep", .offline),
-                   m("gone", .offline), m("twin", .ready), m("Twin", .ready, own: false), m("sent-away", .ready)]
+                   m("gone", .offline), m("sent-away", .ready)]
         let found = AutoConnect.wanted(all, now: ["ts://asleep", "ts://sams", "ts://removed"], hidden: ["ts://sent-away"])
         #expect(found == ["ts://mini", "ts://asleep"])
     }

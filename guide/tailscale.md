@@ -109,7 +109,7 @@ overview and stay up to date. A machine that goes to sleep stays in the list, an
 is connected again when it is back.
 
 - Turning it on also opens this Mac, as `cx tailscale on` does. If you have let
-  other people in with `--allow`, it leaves that to you. To connect to others
+  other people in with `--allow`, or shared a session, it leaves that to you. To connect to others
   without being reachable, turn **Open to my devices over Tailscale** off again.
 - Each machine is turned on by itself: on a Mac with this switch, on a Linux host
   with `cx tailscale on`.

@@ -63,9 +63,9 @@ public enum CxRemote {
     /// A socket that speaks to the server on `host`, started if need be.
     /// Blocks until it is through. Unattended, nothing is asked of the user
     /// and what ssh had to say is in the error.
-    public static func connect(_ host: String, unattended: Bool = false, timeout: Int = 10) throws -> Int32 {
+    public static func connect(_ host: String, unattended: Bool = false, timeout: Int = 10, onlyOwn: Bool = false) throws -> Int32 {
         guard isValid(host) else { throw CxSocket.Failure("not a host: \(host)") }
-        if let name = tailnetName(host) { return try greeted(Tailscale.connect(name, timeout: timeout), by: name) }
+        if let name = tailnetName(host) { return try greeted(Tailscale.connect(name, timeout: timeout, onlyOwn: onlyOwn), by: name) }
         // ssh won't make it, and without it there is no sharing.
         try? FileManager.default.createDirectory(atPath: NSHomeDirectory() + "/.ssh", withIntermediateDirectories: false,
                                                  attributes: [.posixPermissions: 0o700])

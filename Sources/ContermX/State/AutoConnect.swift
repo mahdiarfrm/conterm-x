@@ -62,20 +62,20 @@ final class AutoConnect: ObservableObject {
     /// Those that are ready, and those that were and are still the user's: one
     /// that sleeps stays in the list and says so.
     nonisolated static func wanted(_ machines: [TailnetModel.Machine], now: Set<String>, hidden: Set<String>) -> Set<String> {
-        // A name that two machines have could lead to the other one.
-        let names = Dictionary(grouping: machines) { $0.name.lowercased() }
-        return Set(machines.filter { m in
-            m.isOwn && names[m.name.lowercased()]?.count == 1 && (m.state == .ready || now.contains(m.host))
-        }.map(\.host)).subtracting(hidden)
+        Set(machines.filter { $0.isOwn && ($0.state == .ready || now.contains($0.host)) }.map(\.host)).subtracting(hidden)
     }
 
     /// Opens this machine to the user's others, once, as the switch is turned
-    /// on. With other people on the list it is left to the switch that says so.
+    /// on. With other people let in, or a session shared with someone, it is
+    /// left to the switch that says so.
     private func openHere(_ here: Cx.TailnetInfo?) {
         guard opensHere, let here, TailnetModel.shared.canOpen else { return }
         opensHere = false
-        // The value isn't set yet as this is called.
-        if !here.on, here.allow.isEmpty { DispatchQueue.main.async { TailnetModel.shared.setOpen(true) } }
+        guard !here.on, here.allow.isEmpty else { return }
+        CxServer.tell(.init(op: .share)) { [weak self] r in
+            guard self?.isOn == true, r?.shares?.isEmpty == true else { return }
+            TailnetModel.shared.setOpen(true)
+        }
     }
 
     // MARK: One machine

@@ -77,6 +77,7 @@ final class SessionCoordinator {
 
     /// Agents in sessions no window shows, to tell a change from a repeat.
     private var hiddenAgents: [String: Cx.Agent.Phase] = [:]
+    private static func key(_ pane: String, _ host: String?) -> String { "\(host ?? "")/\(pane)" }
 
     /// `host`: the machine it happened on, when not this one.
     func handle(_ e: Cx.Event, from host: String? = nil) {
@@ -124,7 +125,7 @@ final class SessionCoordinator {
             if let wc, wc.state.sessionLabel != e.label { wc.state.sessionLabel = e.label }
         case .agent: agentReported(e, from: host)
         case .exited:
-            e.pane.map { hiddenAgents[$0] = nil }
+            e.pane.map { hiddenAgents[Self.key($0, host)] = nil }
             // A shell's own surface says when it ends; a block has none.
             if let id = e.pane.flatMap(UUID.init(uuidString:)),
                window(with: id, on: host)?.pane(id: id)?.content?.seesItsEnd != true { closeEnded(id, on: host) }
@@ -135,7 +136,10 @@ final class SessionCoordinator {
                window(with: id, on: host)?.pane(id: id)?.host != nil { closeEnded(id, on: host) }
         case .browse:
             // The window showing it opens it, or whoever is in charge.
-            guard let what = e.text, wc != nil || InstanceState.ownsSession else { return }
+            // Another machine may have something opened here only while a window
+            // has to do with it: it is followed without one, too.
+            guard let what = e.text, wc != nil || InstanceState.ownsSession,
+                  host.map({ h in windows.contains { $0.state.machines.contains(h) } }) ?? true else { return }
             FarFiles.open(what, from: host) { [weak self] in self?.app.notifications?.post(tool: .generic, title: $0, message: $1) }
         case .opened, .command, .connection, .output: break
         }
@@ -152,8 +156,7 @@ final class SessionCoordinator {
 
     private func agentReported(_ e: Cx.Event, from host: String?) {
         guard let id = e.pane else { return }
-        let shown = windows.lazy.flatMap(\.state.tabs).flatMap { $0.paneTree.root.leaves() }
-            .first { $0.id.uuidString == id }
+        let shown = UUID(uuidString: id).flatMap { window(with: $0, on: host)?.pane(id: $0) }
         if let shown {
             // The terminal passes these on too, but only one a second for the
             // whole app; what it drops arrives here.
@@ -165,12 +168,15 @@ final class SessionCoordinator {
             }
             let tool = e.agent?.tool ?? shown.agent.tool.rawValue
             shown.controller?.onAgentNotify?("", "conterm-agent:\(tool):\(word):\(e.agent?.transcript ?? "")")
-            hiddenAgents[id] = nil
+            hiddenAgents[Self.key(id, host)] = nil
             return
         }
         // Closed a moment ago; what it still does is no news.
         guard UUID(uuidString: id).map({ UndoClose.waiting[$0] == nil }) ?? true else { return }
-        let before = hiddenAgents.updateValue(e.agent?.phase ?? .ready, forKey: id)
+        // The IDs are the other machine's to make up. Starting over costs a
+        // second word of an agent at most.
+        if hiddenAgents.count > 2000 { hiddenAgents = [:] }
+        let before = hiddenAgents.updateValue(e.agent?.phase ?? .ready, forKey: Self.key(id, host))
         guard InstanceState.ownsSession, let agent = e.agent, let session = e.session,
               agent.phase != before, let notifications = app.notifications else { return }
         let tool = AgentTool(rawValue: agent.tool) ?? .generic
@@ -213,7 +219,7 @@ final class SessionCoordinator {
         guard !isDecided else { return }
         // Nor is what they were doing in sight news once they are out of it.
         for pane in wc.state.tabs.flatMap({ $0.paneTree.root.leaves() }) {
-            hiddenAgents[pane.id.uuidString] = switch pane.agent.phase {
+            hiddenAgents[Self.key(pane.id.uuidString, wc.state.host(of: pane))] = switch pane.agent.phase {
             case .attention: .attention
             case .working: .working
             case .ready, .interrupted: .ready

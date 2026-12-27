@@ -74,7 +74,10 @@ public enum Tailscale {
         /// By the name it is shown with, or by any that Tailscale has for it.
         public func find(_ name: String) -> Computer? {
             let n = name.lowercased()
-            if let c = computers.first(where: { $0.name.lowercased() == n }) { return c }
+            // Another person's machine can go by the name of one of the user's,
+            // who then means their own.
+            let named = computers.filter { $0.name.lowercased() == n }
+            if let c = named.first(where: isOwn) ?? named.first { return c }
             let m = (peers + [me]).first { $0.name.lowercased() == n || $0.dnsName.lowercased() == n || $0.addresses.contains(name) }
                 ?? (plain(me.name).lowercased() == n ? me : nil)
             return m.map { .init(name: $0.name, nodes: [$0]) }
@@ -197,8 +200,10 @@ public enum Tailscale {
 
     /// A connection to the server on a machine of the tailnet. The address
     /// comes from Tailscale, never from DNS.
-    static func connect(_ name: String, timeout: Int) throws -> Int32 {
-        guard let c = try status().find(name) else { throw CxSocket.Failure("no machine named \(name) on your tailnet") }
+    static func connect(_ name: String, timeout: Int, onlyOwn: Bool = false) throws -> Int32 {
+        let all = try status()
+        guard let c = all.find(name) else { throw CxSocket.Failure("no machine named \(name) on your tailnet") }
+        guard !onlyOwn || all.isOwn(c) else { throw CxSocket.Failure("\(c.name) isn't signed in to Tailscale as you") }
         guard c.online else { throw CxSocket.Failure("\(c.name) is offline") }
         var refused = false, why = ""
         for m in c.nodes where m.online {

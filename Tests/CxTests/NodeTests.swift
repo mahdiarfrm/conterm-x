@@ -327,6 +327,9 @@ import Testing
         }
         let me = m("here", "1")
         #expect(own(me, m("a", "2")) && own(me, m("a", "2"), m("a-cx", "3")))
+        // A stranger's of the same name comes first, and isn't meant.
+        let studio = Tailscale.Status(me: me, peers: [m("studio", "4", user: 8), m("studio-cx", "2"), m("studio-cx-1", "3")]).find("studio")
+        #expect(studio?.nodes.map(\.user) == [7, 7])
         #expect(!own(me, m("a", "2", user: 8)) && !own(me, m("a", "2"), m("a-cx", "3", user: 8)))
         #expect(!own(me, m("a", "2", tags: ["tag:x"])) && !own(m("here", "1", tags: ["tag:x"]), m("a", "2")) && !own(me))
         #expect(Tailscale.plain("-cx") == "-cx" && Tailscale.plain("studio-cx-12") == "studio" && Tailscale.plain("a-cx-b") == "a-cx-b")
