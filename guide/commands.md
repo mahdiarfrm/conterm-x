@@ -328,6 +328,11 @@ nothing. See [Actions and keys](init.md#check-the-file).
 ```
 cx plugin list
 cx plugin run NAME | FILE.lua [ARGUMENT]...
+cx plugin new NAME
+cx plugin install ADDRESS [--ref TAG] [--path FOLDER] [--allow NEEDS]
+cx plugin update [NAME]... [--allow NEEDS]
+cx plugin remove NAME
+cx plugin show [NAME]
 ```
 
 `list` prints the name and the file of each plugin, with `included` for those
@@ -335,6 +340,15 @@ that came with Conterm X; with `--json` it has `name`, `path` and `included`.
 `run` runs one in this terminal and ends with its status, or 2 if there is no
 such plugin. It can't be combined with `-S`: run it in a pane on that machine.
 See [Plugins](plugins.md).
+
+`install` fetches a plugin with git and asks before it may do more than draw.
+`ADDRESS` is `https://…`, `ssh://…`, `git@host:path` or a folder. `--ref` names a
+branch or tag, `--path` the folder of the plugin in the repository. `--allow`
+answers beforehand, with any of `look`, `read`, `web` and `run`, separated by
+commas; what it doesn't cover ends the command with status 1. `update` fetches
+what is new for all plugins or those named, and `show` prints where each is from,
+its commit and what it may do. `new` makes the folder of a plugin of your own.
+All but `run` take `--json`. See [Find and install plugins](find-plugins.md).
 
 ## Blocks
 
@@ -542,6 +556,28 @@ cx rename SESSION NAME
 
 Names a session. `NAME` can be several words; `''` takes the name away. Prints
 nothing.
+
+### cx share
+
+```
+cx share SESSION --with LOGIN [--type] [--for TIME]
+cx share --stop [SESSION] [--with LOGIN] [--all]
+cx share
+```
+
+Lets somebody in your tailnet watch a session, and with `--type` type in it.
+`TIME` is `45m`, `2h` or `3d`. Without arguments it lists what is shared. Only at
+the machine itself, so not with `-S`. See [Share a session](share.md).
+
+### cx clone
+
+```
+cx clone SESSION --to HOST
+cx -S HOST clone SESSION
+```
+
+Puts a copy of a session on another machine, or fetches one from it, and prints
+the ID of the copy. See [Take a session along](machines.md#take-a-session-along).
 
 ### cx label
 

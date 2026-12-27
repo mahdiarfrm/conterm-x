@@ -287,12 +287,15 @@ written is under [Blocks](blocks.md).
 | `server` | | `server`, with the fields of `cx server status --json` |
 | `stop` | `on` | the server stops. With `on` even while shells run, which it ends |
 | `clients` | | `clients`, as [`cx clients --json`](commands.md#cx-clients) |
+| `share` | `on`, `share`, or `sessionID` and `text` | `shares`. With `on` true, lets the person in `share` see a session: `session`, `who`, `typing` and `until`. With `on` false, ends those of the session `sessionID` and the login `text`; one left out stands for all. Without `on`, lists them |
+| `pack` | `id` | `parcel`: what is kept of the session `id`, for `unpack` on another machine. What is in it can differ in each version |
+| `unpack` | `parcel` | `session`, the ID of the copy |
 
 ## Machines and devices
 
 These are behind `cx tailscale`, `cx pair` and `cx devices`;
 [Tailscale](tailscale.md) and [iPhone and iPad](phone.md) say what they mean.
-`pair` and `devices` are answered only on the machine itself, not over the
+`pair`, `devices` and `share` are answered only on the machine itself, not over the
 network.
 
 | `op` | Reads | Reply |

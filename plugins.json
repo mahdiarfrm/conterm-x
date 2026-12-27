@@ -1,0 +1,18 @@
+[
+  {
+    "name": "todo",
+    "about": "A list of things to do, kept with the session",
+    "address": "https://github.com/mahdiarfrm/conterm-x",
+    "path": "examples/todo",
+    "needs": [],
+    "by": "Conterm X"
+  },
+  {
+    "name": "usage",
+    "about": "How busy the machine is and how full its disk. An example of a block in Python",
+    "address": "https://github.com/mahdiarfrm/conterm-x",
+    "path": "examples/usage",
+    "needs": ["run"],
+    "by": "Conterm X"
+  }
+]

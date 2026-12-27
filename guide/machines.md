@@ -87,6 +87,32 @@ ended here, but still running:
 4F1C22A0-6A0B-4B52-9C57-2E8D1B7F3A10 on ts://studio: studio is offline
 ```
 
+## Take a session along
+
+```sh
+cx clone work --to studio     # from here to there
+cx -S studio clone work       # from there to here
+```
+
+The copy has the tabs and splits, the name, the history of each terminal and the
+state of each block. The session it was made from goes on as before; end it with
+`cx end` if you don't need it.
+
+**Running programs don't move.** A process can't leave its machine. When you open
+the copy, each terminal starts a new shell in the same folder, and programs that
+can be [taken up again](resume.md) are started again, as after a restart of the
+machine. An agent goes on with its conversation only if its files are on the
+other machine as well.
+
+Your home folder is translated, so `/Users/ann/shop` becomes `/home/ann/shop`. The
+files in it are not copied: use git or [`cx cp`](commands.md#cx-cp). A folder that
+isn't there is replaced by your home folder. A block needs its type installed on
+the other machine, and shows an error until it is. Panes that ran on a third
+machine stay there, and the copy shows them if it knows that machine by the same
+name.
+
+Both machines need Conterm X 0.20 or later.
+
 ## When the network drops
 
 Nothing happens to the shells. In a terminal, `cx attach` prints this and tries

@@ -8,7 +8,7 @@ public enum PluginNeed: String, Codable, CaseIterable, Sendable {
         switch self {
         case .look: "see your sessions and what is in their terminals"
         case .read: "read your files"
-        case .web: "show pages and images from the web, which can tell others what it knows"
+        case .web: "show web pages, which can tell others what it knows"
         case .run: "run commands: everything that you can do yourself"
         }
     }

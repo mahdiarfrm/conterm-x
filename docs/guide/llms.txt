@@ -11,6 +11,7 @@
 
 - [The window](https://raw.githubusercontent.com/mahdiarfrm/conterm-x/main/guide/window.md)
 - [Sessions](https://raw.githubusercontent.com/mahdiarfrm/conterm-x/main/guide/sessions.md)
+- [Share a session](https://raw.githubusercontent.com/mahdiarfrm/conterm-x/main/guide/share.md)
 - [Restarts and crashes](https://raw.githubusercontent.com/mahdiarfrm/conterm-x/main/guide/restore.md)
 - [Files, ports and links](https://raw.githubusercontent.com/mahdiarfrm/conterm-x/main/guide/files.md)
 - [Agents at work](https://raw.githubusercontent.com/mahdiarfrm/conterm-x/main/guide/agent-status.md)
@@ -37,6 +38,7 @@
 
 ## Extend
 
+- [Find and install plugins](https://raw.githubusercontent.com/mahdiarfrm/conterm-x/main/guide/find-plugins.md)
 - [Blocks](https://raw.githubusercontent.com/mahdiarfrm/conterm-x/main/PLUGINS.md)
 - [Plugins](https://raw.githubusercontent.com/mahdiarfrm/conterm-x/main/PLUGINS.md)
 - [For programs in a terminal](https://raw.githubusercontent.com/mahdiarfrm/conterm-x/main/guide/resume.md)

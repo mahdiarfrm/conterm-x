@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Share a session · Conterm X</title>
+<meta name="description" content="Somebody else in your tailnet can watch a session, or type in it too. They see that session and nothing else on the machine.">
+<meta name="theme-color" content="#000000">
+<meta name="color-scheme" content="dark">
+<link rel="icon" href="../assets/icon.png">
+<link rel="stylesheet" href="guide.css">
+<script>document.documentElement.className = "js"</script>
+<script src="guide.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header>
+<a class="logo" href="../index.html"><img src="../assets/text-logo.png" alt="Conterm X" width="1190" height="380"></a>
+<button id="menu" type="button" aria-expanded="false" aria-controls="pages">Pages</button>
+</header>
+<div class="columns">
+<nav id="pages" aria-label="Guide">
+<div class="search" hidden><input id="find" type="search" placeholder="Search" aria-label="Search the guide" autocomplete="off" spellcheck="false"><ol id="found" hidden></ol></div>
+<div id="all"><h2>Begin</h2><ul><li><a href="index.html">Get started</a></li><li><a href="concepts.html">How it works</a></li></ul><h2>In the app</h2><ul><li><a href="window.html">The window</a></li><li><a href="sessions.html">Sessions</a></li><li><a href="share.html" aria-current="page">Share a session</a></li><li><a href="restore.html">Restarts and crashes</a></li><li><a href="files.html">Files, ports and links</a></li><li><a href="agent-status.html">Agents at work</a></li><li><a href="shortcuts.html">Keyboard shortcuts</a></li></ul><h2>Other machines</h2><ul><li><a href="machines.html">Other machines</a></li><li><a href="tailscale.html">Tailscale</a></li><li><a href="ssh.html">SSH</a></li><li><a href="phone.html">iPhone and iPad</a></li><li><a href="linux.html">Linux hosts</a></li><li><a href="server.html">The server</a></li></ul><h2>Automate</h2><ul><li><a href="cx.html">The command line</a></li><li><a href="recipes.html">Shell recipes</a></li><li><a href="agents.html">AI agents</a></li><li><a href="mcp.html">MCP</a></li><li><a href="init.html">Actions and keys</a></li><li><a href="lua.html">Lua scripts</a></li><li><a href="events.html">Events</a></li></ul><h2>Extend</h2><ul><li><a href="find-plugins.html">Find and install plugins</a></li><li><a href="blocks.html">Blocks</a></li><li><a href="plugins.html">Plugins</a></li><li><a href="resume.html">For programs in a terminal</a></li></ul><h2>Look up</h2><ul><li><a href="commands.html">Commands</a></li><li><a href="settings.html">Settings</a></li><li><a href="actions.html">Actions</a></li><li><a href="lua-reference.html">Lua functions</a></li><li><a href="api.html">Server requests</a></li><li><a href="paths.html">Files and environment</a></li></ul><h2>Trust and trouble</h2><ul><li><a href="security.html">Security and privacy</a></li><li><a href="troubleshooting.html">Troubleshooting</a></li></ul></div>
+</nav>
+<main id="main">
+<h1>Share a session</h1>
+<p>Somebody else in your tailnet can watch a session, or type in it too. They see that session and nothing else on the machine.</p>
+<div class="code"><pre tabindex="0"><code>cx share work --with ann@example.com            <i># Ann may watch</i>
+cx share work --with ann@example.com --type     <i># and type</i>
+cx share work --with ann@example.com --for 2h   <i># until two hours from now</i></code></pre></div>
+<p><code class=whole>--with</code> takes their login in <a href="tailscale.html">Tailscale</a>, which is what says who is calling. The machine has to be open to the tailnet: <code class=whole>cx tailscale on</code>. Their network rules have to let them reach it, as for any machine in it.</p>
+<p>They see it with <code class=whole>cx</code>:</p>
+<div class="code"><pre tabindex="0"><code>cx -S ts://NAME ls
+cx -S ts://NAME attach PANE</code></pre></div>
+<h2 id="see-and-end-it"><a href="#see-and-end-it">See and end it</a></h2>
+<div class="code"><pre tabindex="0"><code>cx share                                 <i># what is shared, and who is here now</i>
+cx share --stop work                     <i># with nobody any more</i>
+cx share --stop --with ann@example.com   <i># nothing with Ann</i>
+cx share --stop --all</code></pre></div>
+<p>Ending it takes effect at once, also for who is looking. So does sharing it again without <code class=whole>--type</code>. A pane that you move to another session is no longer seen.</p>
+<h2 id="what-a-guest-can-do"><a href="#what-a-guest-can-do">What a guest can do</a></h2>
+<div class="table"><table><thead><tr><th></th><th>Watch</th><th>Type</th></tr></thead><tbody><tr><td>See the session, its panes and their history</td><td>Yes</td><td>Yes</td></tr><tr><td>See a block as it is shown</td><td>Yes</td><td>Yes</td></tr><tr><td>Type, run commands, call a block's methods</td><td>No</td><td>Yes</td></tr><tr><td>Open, close, name or move panes</td><td>No</td><td>No</td></tr><tr><td>See other sessions, copy files, use ports</td><td>No</td><td>No</td></tr></tbody></table></div>
+<p>A block that shows a file or a page of a server on your machine shows a guest its title and text, and not that file or page.</p>
+<p><strong>Who may type in a shell can do everything that you can on that machine.</strong> From the shell they reach your files and your other sessions. Share to type only with people whom you would give your account.</p>
+<p>A guest never changes the size of a pane. In a smaller window they see the end of the screen, cut at the edge.</p>
+<p>Panes of a session that <a href="machines.html#several-machines-in-one-session">run on another machine</a> are not shared with it. Sharing is set at the machine itself, not from another one. An administrator can turn it off in the <a href="security.html#the-policy-file">policy file</a>.</p>
+<footer><div class="turn"><a class="before" href="sessions.html"><span>Before</span>Sessions</a><a class="after" href="restore.html"><span>Next</span>Restarts and crashes</a></div><p><a href="https://github.com/mahdiarfrm/conterm-x/blob/main/guide/share.md">Source of this page</a></p></footer>
+</main>
+<aside aria-label="On this page"><h2>On this page</h2><ul><li><a href="#see-and-end-it">See and end it</a></li><li><a href="#what-a-guest-can-do">What a guest can do</a></li></ul></aside>
+</div>
+</body>
+</html>

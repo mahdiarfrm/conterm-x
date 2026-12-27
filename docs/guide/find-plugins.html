@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Find and install plugins · Conterm X</title>
+<meta name="description" content="A plugin is a folder in a git repository, with blocks, screens or both. Conterm X fetches it with git, tells you what it asks for and installs it when you allow that.">
+<meta name="theme-color" content="#000000">
+<meta name="color-scheme" content="dark">
+<link rel="icon" href="../assets/icon.png">
+<link rel="stylesheet" href="guide.css">
+<script>document.documentElement.className = "js"</script>
+<script src="guide.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header>
+<a class="logo" href="../index.html"><img src="../assets/text-logo.png" alt="Conterm X" width="1190" height="380"></a>
+<button id="menu" type="button" aria-expanded="false" aria-controls="pages">Pages</button>
+</header>
+<div class="columns">
+<nav id="pages" aria-label="Guide">
+<div class="search" hidden><input id="find" type="search" placeholder="Search" aria-label="Search the guide" autocomplete="off" spellcheck="false"><ol id="found" hidden></ol></div>
+<div id="all"><h2>Begin</h2><ul><li><a href="index.html">Get started</a></li><li><a href="concepts.html">How it works</a></li></ul><h2>In the app</h2><ul><li><a href="window.html">The window</a></li><li><a href="sessions.html">Sessions</a></li><li><a href="share.html">Share a session</a></li><li><a href="restore.html">Restarts and crashes</a></li><li><a href="files.html">Files, ports and links</a></li><li><a href="agent-status.html">Agents at work</a></li><li><a href="shortcuts.html">Keyboard shortcuts</a></li></ul><h2>Other machines</h2><ul><li><a href="machines.html">Other machines</a></li><li><a href="tailscale.html">Tailscale</a></li><li><a href="ssh.html">SSH</a></li><li><a href="phone.html">iPhone and iPad</a></li><li><a href="linux.html">Linux hosts</a></li><li><a href="server.html">The server</a></li></ul><h2>Automate</h2><ul><li><a href="cx.html">The command line</a></li><li><a href="recipes.html">Shell recipes</a></li><li><a href="agents.html">AI agents</a></li><li><a href="mcp.html">MCP</a></li><li><a href="init.html">Actions and keys</a></li><li><a href="lua.html">Lua scripts</a></li><li><a href="events.html">Events</a></li></ul><h2>Extend</h2><ul><li><a href="find-plugins.html" aria-current="page">Find and install plugins</a></li><li><a href="blocks.html">Blocks</a></li><li><a href="plugins.html">Plugins</a></li><li><a href="resume.html">For programs in a terminal</a></li></ul><h2>Look up</h2><ul><li><a href="commands.html">Commands</a></li><li><a href="settings.html">Settings</a></li><li><a href="actions.html">Actions</a></li><li><a href="lua-reference.html">Lua functions</a></li><li><a href="api.html">Server requests</a></li><li><a href="paths.html">Files and environment</a></li></ul><h2>Trust and trouble</h2><ul><li><a href="security.html">Security and privacy</a></li><li><a href="troubleshooting.html">Troubleshooting</a></li></ul></div>
+</nav>
+<main id="main">
+<h1>Find and install plugins</h1>
+<p>A plugin is a folder in a git repository, with <a href="blocks.html">blocks</a>, <a href="plugins.html">screens</a> or both. Conterm X fetches it with git, tells you what it asks for and installs it when you allow that.</p>
+<div class="code"><pre tabindex="0"><code>cx plugin install https://github.com/mahdiarfrm/conterm-x --path examples/todo
+cx block open todo --beside $CX_PANE</code></pre></div>
+<h2 id="plugins-to-try"><a href="#plugins-to-try">Plugins to try</a></h2>
+<h3 id="todo"><a href="#todo">todo</a></h3>
+<p>A list of things to do, kept with the session. By Conterm X. Asks for nothing.</p>
+<div class="code"><pre tabindex="0"><code>cx plugin install https://github.com/mahdiarfrm/conterm-x --path examples/todo</code></pre></div>
+<h3 id="usage"><a href="#usage">usage</a></h3>
+<p>How busy the machine is and how full its disk. An example of a block in Python. By Conterm X. Asks for <code class=whole>run</code>.</p>
+<div class="code"><pre tabindex="0"><code>cx plugin install https://github.com/mahdiarfrm/conterm-x --path examples/usage</code></pre></div>
+<p>Being on this list says that a plugin installs and passes the check. Nobody has audited it. What limits a plugin is what you allow it.</p>
+<h2 id="what-a-plugin-may-do"><a href="#what-a-plugin-may-do">What a plugin may do</a></h2>
+<p>An installed plugin draws, keeps its state and answers calls. For more it has to ask, and you see this list before it is installed:</p>
+<div class="table"><table><thead><tr><th>It asks for</th><th>And may then</th></tr></thead><tbody><tr><td>nothing</td><td>Draw, and keep up to a megabyte of state</td></tr><tr><td><code class=whole>look</code></td><td>See your sessions and what is in their terminals</td></tr><tr><td><code class=whole>read</code></td><td>Read any file that you can</td></tr><tr><td><code class=whole>web</code></td><td>Show web pages, which can tell others what it knows</td></tr><tr><td><code class=whole>run</code></td><td>Run commands, and so do everything that you can</td></tr></tbody></table></div>
+<p>Typing in a terminal, writing a file, reaching another machine and starting a program each lead to running commands, so all of them take <code class=whole>run</code>. So does every block that isn't in Lua, since what a program does can't be limited from outside of it.</p>
+<p>What wasn't allowed fails with an error that names what is missing. It is refused by the process that runs the plugin, below Lua: <code class=whole>os.execute</code>, <code class=whole>io.open</code>, <code class=whole>debug</code> and compiled code are taken away before the plugin's file is read. Without <code class=whole>run</code>, <code class=whole>require</code> finds only files beside it.</p>
+<p>Files that you put in <code>~/.config/conterm-x/blocks</code> or <code class=whole>plugins</code> yourself have no limits. They count as yours.</p>
+<h2 id="update-and-remove"><a href="#update-and-remove">Update and remove</a></h2>
+<div class="code"><pre tabindex="0"><code>cx plugin show            <i># what is installed, from where and what it may do</i>
+cx plugin update          <i># all of them, or those you name</i>
+cx plugin remove todo</code></pre></div>
+<p>What is installed is one commit. Nothing changes until you update. An update that asks for more than you allowed asks again, and leaves the old one in place if you say no. A block that is open goes on with the old file until its program starts again; close it and open it anew to have the new one at once.</p>
+<p>In a script, where nobody can answer, name what you allow: <code class=whole>--allow look,read</code>. A tag or branch is chosen with <code class=whole>--ref v1.2</code>.</p>
+<h2 id="publish-your-own"><a href="#publish-your-own">Publish your own</a></h2>
+<div class="code"><pre tabindex="0"><code>cx plugin new notes       <i># makes notes/plugin.json and notes/blocks/notes.lua</i>
+cx block check notes/blocks/notes.lua</code></pre></div>
+<p><code class=whole>plugin.json</code> says what it is:</p>
+<div class="table"><table><thead><tr><th>Key</th><th></th></tr></thead><tbody><tr><td><code class=whole>name</code></td><td>Small letters, digits, <code class=whole>-</code> and <code class=whole>_</code></td></tr><tr><td><code class=whole>about</code></td><td>What it is, in a line</td></tr><tr><td><code class=whole>api</code></td><td>The version of the <a href="blocks.html#versions">block contract</a> it is made for</td></tr><tr><td><code class=whole>needs</code></td><td>Any of <code class=whole>look</code>, <code class=whole>read</code>, <code class=whole>web</code> and <code class=whole>run</code>. Leave out what you can do without</td></tr></tbody></table></div>
+<p>Blocks go in <code class=whole>blocks/</code>, screens in <code class=whole>plugins/</code>. Neither can have the name of one that is there already, and the folder can't have symbolic links. Commit it, push it, and anyone can install it by its address.</p>
+<p>A block that you try as a file of your own has no limits. To see it as others will, install it from its folder: <code>cx plugin install ./notes</code>.</p>
+<p>To have it listed here, open a pull request that adds it to <a href="https://github.com/mahdiarfrm/conterm-x/blob/main/plugins.json">plugins.json</a>.</p>
+<footer><div class="turn"><a class="before" href="events.html"><span>Before</span>Events</a><a class="after" href="blocks.html"><span>Next</span>Blocks</a></div><p><a href="https://github.com/mahdiarfrm/conterm-x/blob/main/guide/find-plugins.md">Source of this page</a></p></footer>
+</main>
+<aside aria-label="On this page"><h2>On this page</h2><ul><li><a href="#plugins-to-try">Plugins to try</a></li><li><a href="#what-a-plugin-may-do">What a plugin may do</a></li><li><a href="#update-and-remove">Update and remove</a></li><li><a href="#publish-your-own">Publish your own</a></li></ul></aside>
+</div>
+</body>
+</html>

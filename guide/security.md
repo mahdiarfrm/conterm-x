@@ -16,10 +16,11 @@ page says who that can be, what is stored, and what goes over the network.
 | SSH | Whoever can log in as you | By the host's `sshd` | As the host is set up |
 | Tailscale | Your own devices, and those you name with `--allow` | By Tailscale, asked for each connection | No |
 | Pairing | Devices you said yes to | By their key | No |
+| [Sharing](share.md) | People you name, for one session | By Tailscale, as above | No |
 
-All of them can do the same: list, open, read and end shells, type in them, and
-copy files. There is no access that only looks, except for
-[`cx mcp --read-only`](mcp.md). Two things are left to the machine itself and to
+All but the last can do the same: list, open, read and end shells, type in them, and
+copy files. Access that only looks is there with
+[`cx mcp --read-only`](mcp.md) and with [`cx share`](share.md). Two things are left to the machine itself and to
 `ssh`: pairing a device, and listing or removing paired ones. Over Tailscale or
 from a paired device they are refused.
 
@@ -81,6 +82,8 @@ An administrator can turn parts of Conterm X off for all users of a machine:
 | `files` | Copying files from and to this machine through its server, also by drop and from a phone | `scp` and all else that isn't Conterm X |
 | `ports` | `cx forward` to this machine, and lending it a port | Port forwarding of `ssh` itself |
 | `mcp` | `cx mcp` | `cx` in a terminal |
+| `plugins` | Installing [plugins](find-plugins.md), and using those installed | Files the user puts in the folder |
+| `sharing` | Sharing a session. Guests don't get in | |
 
 A refusal reads:
 
@@ -93,7 +96,7 @@ Things to know:
 - The file and the folder it is in must belong to root, and nobody else may be
   able to write to them, their group included.
 - A file for which that isn't so, that can't be read or that isn't valid JSON
-  turns off all five. The refusal then says what is wrong with it.
+  turns off all seven. The refusal then says what is wrong with it.
 - A word in `off` that isn't in the table has no effect. Check the spelling by
   trying one of the commands.
 - It is read when a program starts. After a change, the running server goes on
@@ -169,16 +172,18 @@ other. The node's own logs are not sent to Tailscale.
 
 ## What plugins, scripts and agents may do
 
-Everything you can. None of these is kept in a box:
+Everything you can, except for plugins that you install with `cx plugin install`:
 
 | | Comes from | Runs |
 | --- | --- | --- |
 | `init.lua` | You | When the app starts and when you change it. Its keys and actions run when used |
-| [Plugins](plugins.md) and [blocks](blocks.md) | `~/.config/conterm-x`, and a few that come with the app | When you open one |
+| [Installed plugins](find-plugins.md) | A git repository you name | When you open one. They may do only what you allowed |
+| Your own [plugins](plugins.md) and [blocks](blocks.md) | `~/.config/conterm-x`, and a few that come with the app | When you open one |
 | [Lua scripts](lua.md) | You | When you start them |
 | [Agents over MCP](mcp.md) | The app you connect | While it is connected. They can type in any shell, so also run any command |
 
-Read a plugin before you put it in the folder, as you would a shell script. If
+Read a plugin before you put it in the folder or allow it `run`, as you would a
+shell script. If
 an agent should only look, connect it with `cx mcp --read-only`.
 
 A program in a pane has `CX_PANE` and `CX_SOCKET` and can therefore use `cx`: it

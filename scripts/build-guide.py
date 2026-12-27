@@ -12,10 +12,10 @@ SOURCE = "https://github.com/mahdiarfrm/conterm-x/blob/main/"
 RAW = "https://raw.githubusercontent.com/mahdiarfrm/conterm-x/main/"
 PAGES = [
     ("Begin", ["index", "concepts"]),
-    ("In the app", ["window", "sessions", "restore", "files", "agent-status", "shortcuts"]),
+    ("In the app", ["window", "sessions", "share", "restore", "files", "agent-status", "shortcuts"]),
     ("Other machines", ["machines", "tailscale", "ssh", "phone", "linux", "server"]),
     ("Automate", ["cx", "recipes", "agents", "mcp", "init", "lua", "events"]),
-    ("Extend", ["blocks", "plugins", "resume"]),
+    ("Extend", ["find-plugins", "blocks", "plugins", "resume"]),
     ("Look up", ["commands", "settings", "actions", "lua-reference", "api", "paths"]),
     ("Trust and trouble", ["security", "troubleshooting"]),
 ]
@@ -36,9 +36,28 @@ def sources():
     for _, names in PAGES:
         for n in names:
             if n not in made:
-                text = read(f"guide/{n}.md").replace("<!-- cx help -->", f"```\n{usage}\n```")
+                text = read(f"guide/{n}.md").replace("<!-- cx help -->", f"```\n{usage}\n```").replace("<!-- plugins -->", plugins())
                 made[n] = (text, f"guide/{n}.md")
     return made
+
+
+def plugins():
+    """What plugins.json lists, each with the line that installs it."""
+    out = []
+    for p in json.loads(read("plugins.json")):
+        if not re.fullmatch(r"[a-z][a-z0-9_-]*", p["name"]) or not p["address"].startswith("https://"):
+            sys.exit(f"plugins.json: {p['name']} needs a proper name and an https address")
+        if set(p["needs"]) - {"look", "read", "web", "run"}:
+            sys.exit(f"plugins.json: {p['name']} asks for what there isn't")
+        if p["address"] == SOURCE.split("/blob/")[0]:
+            own = json.loads(read(p["path"] + "/plugin.json"))
+            if (own["name"], own["needs"]) != (p["name"], p["needs"]):
+                sys.exit(f"plugins.json: {p['name']} isn't what {p['path']}/plugin.json says")
+        needs = ", ".join(f"`{n}`" for n in p["needs"]) or "nothing"
+        where = p["address"] + (f" --path {p['path']}" if p.get("path") else "")
+        words = [re.sub(r"[|`<>\[\]*\n]", " ", p[k]) for k in ("about", "by")]
+        out.append(f"### {p['name']}\n\n{words[0]}. By {words[1]}. Asks for {needs}.\n\n```sh\ncx plugin install {where}\n```")
+    return "\n\n".join(out)
 
 
 def slug(text):

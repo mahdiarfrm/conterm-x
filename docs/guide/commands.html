@@ -21,7 +21,7 @@
 <div class="columns">
 <nav id="pages" aria-label="Guide">
 <div class="search" hidden><input id="find" type="search" placeholder="Search" aria-label="Search the guide" autocomplete="off" spellcheck="false"><ol id="found" hidden></ol></div>
-<div id="all"><h2>Begin</h2><ul><li><a href="index.html">Get started</a></li><li><a href="concepts.html">How it works</a></li></ul><h2>In the app</h2><ul><li><a href="window.html">The window</a></li><li><a href="sessions.html">Sessions</a></li><li><a href="restore.html">Restarts and crashes</a></li><li><a href="files.html">Files, ports and links</a></li><li><a href="agent-status.html">Agents at work</a></li><li><a href="shortcuts.html">Keyboard shortcuts</a></li></ul><h2>Other machines</h2><ul><li><a href="machines.html">Other machines</a></li><li><a href="tailscale.html">Tailscale</a></li><li><a href="ssh.html">SSH</a></li><li><a href="phone.html">iPhone and iPad</a></li><li><a href="linux.html">Linux hosts</a></li><li><a href="server.html">The server</a></li></ul><h2>Automate</h2><ul><li><a href="cx.html">The command line</a></li><li><a href="recipes.html">Shell recipes</a></li><li><a href="agents.html">AI agents</a></li><li><a href="mcp.html">MCP</a></li><li><a href="init.html">Actions and keys</a></li><li><a href="lua.html">Lua scripts</a></li><li><a href="events.html">Events</a></li></ul><h2>Extend</h2><ul><li><a href="blocks.html">Blocks</a></li><li><a href="plugins.html">Plugins</a></li><li><a href="resume.html">For programs in a terminal</a></li></ul><h2>Look up</h2><ul><li><a href="commands.html" aria-current="page">Commands</a></li><li><a href="settings.html">Settings</a></li><li><a href="actions.html">Actions</a></li><li><a href="lua-reference.html">Lua functions</a></li><li><a href="api.html">Server requests</a></li><li><a href="paths.html">Files and environment</a></li></ul><h2>Trust and trouble</h2><ul><li><a href="security.html">Security and privacy</a></li><li><a href="troubleshooting.html">Troubleshooting</a></li></ul></div>
+<div id="all"><h2>Begin</h2><ul><li><a href="index.html">Get started</a></li><li><a href="concepts.html">How it works</a></li></ul><h2>In the app</h2><ul><li><a href="window.html">The window</a></li><li><a href="sessions.html">Sessions</a></li><li><a href="share.html">Share a session</a></li><li><a href="restore.html">Restarts and crashes</a></li><li><a href="files.html">Files, ports and links</a></li><li><a href="agent-status.html">Agents at work</a></li><li><a href="shortcuts.html">Keyboard shortcuts</a></li></ul><h2>Other machines</h2><ul><li><a href="machines.html">Other machines</a></li><li><a href="tailscale.html">Tailscale</a></li><li><a href="ssh.html">SSH</a></li><li><a href="phone.html">iPhone and iPad</a></li><li><a href="linux.html">Linux hosts</a></li><li><a href="server.html">The server</a></li></ul><h2>Automate</h2><ul><li><a href="cx.html">The command line</a></li><li><a href="recipes.html">Shell recipes</a></li><li><a href="agents.html">AI agents</a></li><li><a href="mcp.html">MCP</a></li><li><a href="init.html">Actions and keys</a></li><li><a href="lua.html">Lua scripts</a></li><li><a href="events.html">Events</a></li></ul><h2>Extend</h2><ul><li><a href="find-plugins.html">Find and install plugins</a></li><li><a href="blocks.html">Blocks</a></li><li><a href="plugins.html">Plugins</a></li><li><a href="resume.html">For programs in a terminal</a></li></ul><h2>Look up</h2><ul><li><a href="commands.html" aria-current="page">Commands</a></li><li><a href="settings.html">Settings</a></li><li><a href="actions.html">Actions</a></li><li><a href="lua-reference.html">Lua functions</a></li><li><a href="api.html">Server requests</a></li><li><a href="paths.html">Files and environment</a></li></ul><h2>Trust and trouble</h2><ul><li><a href="security.html">Security and privacy</a></li><li><a href="troubleshooting.html">Troubleshooting</a></li></ul></div>
 </nav>
 <main id="main">
 <h1>Commands</h1>
@@ -128,8 +128,14 @@ cx do --action NAME</code></pre></div>
 <p>Reads <code class=whole>init.lua</code> without running an action and says what is wrong in it, a line each, on standard error. Ends with 1 if there is something. <code class=whole>--json</code> changes nothing. See <a href="init.html#check-the-file">Actions and keys</a>.</p>
 <h3 id="cx-plugin"><a href="#cx-plugin">cx plugin</a></h3>
 <div class="code"><pre tabindex="0"><code>cx plugin list
-cx plugin run NAME | FILE.lua [ARGUMENT]...</code></pre></div>
+cx plugin run NAME | FILE.lua [ARGUMENT]...
+cx plugin new NAME
+cx plugin install ADDRESS [--ref TAG] [--path FOLDER] [--allow NEEDS]
+cx plugin update [NAME]... [--allow NEEDS]
+cx plugin remove NAME
+cx plugin show [NAME]</code></pre></div>
 <p><code class=whole>list</code> prints the name and the file of each plugin, with <code class=whole>included</code> for those that came with Conterm X; with <code class=whole>--json</code> it has <code class=whole>name</code>, <code class=whole>path</code> and <code class=whole>included</code>. <code class=whole>run</code> runs one in this terminal and ends with its status, or 2 if there is no such plugin. It can't be combined with <code class=whole>-S</code>: run it in a pane on that machine. See <a href="plugins.html">Plugins</a>.</p>
+<p><code class=whole>install</code> fetches a plugin with git and asks before it may do more than draw. <code class=whole>ADDRESS</code> is <code class=whole>https://…</code>, <code class=whole>ssh://…</code>, <code class=whole>git@host:path</code> or a folder. <code class=whole>--ref</code> names a branch or tag, <code class=whole>--path</code> the folder of the plugin in the repository. <code class=whole>--allow</code> answers beforehand, with any of <code class=whole>look</code>, <code class=whole>read</code>, <code class=whole>web</code> and <code class=whole>run</code>, separated by commas; what it doesn't cover ends the command with status 1. <code class=whole>update</code> fetches what is new for all plugins or those named, and <code class=whole>show</code> prints where each is from, its commit and what it may do. <code class=whole>new</code> makes the folder of a plugin of your own. All but <code class=whole>run</code> take <code class=whole>--json</code>. See <a href="find-plugins.html">Find and install plugins</a>.</p>
 <h2 id="blocks"><a href="#blocks">Blocks</a></h2>
 <p>What blocks are and how to write one is under <a href="blocks.html">Blocks</a>.</p>
 <h3 id="cx-block-types"><a href="#cx-block-types">cx block types</a></h3>
@@ -198,6 +204,15 @@ cx open LINK</code></pre></div>
 <h3 id="cx-rename"><a href="#cx-rename">cx rename</a></h3>
 <div class="code"><pre tabindex="0"><code>cx rename SESSION NAME</code></pre></div>
 <p>Names a session. <code class=whole>NAME</code> can be several words; <code class=whole>''</code> takes the name away. Prints nothing.</p>
+<h3 id="cx-share"><a href="#cx-share">cx share</a></h3>
+<div class="code"><pre tabindex="0"><code>cx share SESSION --with LOGIN [--type] [--for TIME]
+cx share --stop [SESSION] [--with LOGIN] [--all]
+cx share</code></pre></div>
+<p>Lets somebody in your tailnet watch a session, and with <code class=whole>--type</code> type in it. <code class=whole>TIME</code> is <code class=whole>45m</code>, <code class=whole>2h</code> or <code class=whole>3d</code>. Without arguments it lists what is shared. Only at the machine itself, so not with <code class=whole>-S</code>. See <a href="share.html">Share a session</a>.</p>
+<h3 id="cx-clone"><a href="#cx-clone">cx clone</a></h3>
+<div class="code"><pre tabindex="0"><code>cx clone SESSION --to HOST
+cx -S HOST clone SESSION</code></pre></div>
+<p>Puts a copy of a session on another machine, or fetches one from it, and prints the ID of the copy. See <a href="machines.html#take-a-session-along">Take a session along</a>.</p>
 <h3 id="cx-label"><a href="#cx-label">cx label</a></h3>
 <div class="code"><pre tabindex="0"><code>cx label PANE [NAME]</code></pre></div>
 <p>Names a pane, to use instead of its ID. Without <code class=whole>NAME</code> it has none any more. A name that another pane has is refused with 1. Prints nothing.</p>

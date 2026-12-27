@@ -450,6 +450,50 @@ The program goes on when the server ends or is updated, and when the block's own
 process does. After a restart of the machine the block is there again with its
 history, and `terminal` is asked anew.
 
+### In another language
+
+A block can be a program in any language. Put it in the same folder and make it
+executable; its type is the name of the file without what follows the dot. The
+program reads a line of JSON from its input for each thing it is asked, and writes
+a line of JSON to its output for each answer. What it writes to its error output
+goes to `cx server logs`.
+
+It speaks first, and says what it is:
+
+```json
+{"contract": {"api": 1, "about": "A counter",
+  "state": [{"name": "count", "kind": "integer", "about": "How far it is"}],
+  "methods": [{"name": "add", "about": "Count on"}, {"name": "view", "about": "What is shown"}]}}
+```
+
+The contract has the shape that `cx block inspect --json` prints. `methods` can say
+`effect`, `takes` and `gives`, and `events` has `name`, `about` and `gives`. With
+`"terminal": true` the block has a terminal, and `"hears": ["ended"]` names what it
+wants to hear of it.
+
+| It reads | It answers |
+| --- | --- |
+| `{"open": {"id": "…", "args": {…}, "state": {…}}}` once. `state` is there if the block was open before | `{"opened": true}`, after the `state` it begins with |
+| `{"call": 7, "method": "add", "args": {…}}` | `{"answer": 7, "result": {…}}` or `{"answer": 7, "error": "why"}`, in any order |
+| `{"heard": "ended", "data": {…}}` | |
+| `{"close": true}`, or the end of its input | Nothing. It has two seconds to end |
+| `{"problem": "…"}`: something it wrote was refused | |
+
+Without being asked it can write:
+
+| Line | |
+| --- | --- |
+| `{"state": {"count": 8}}` | Changes some of the state; `null` clears a value. The server keeps it |
+| `{"event": "full", "data": {…}}` | Tells of an event |
+| `{"start": {"command": "htop", "folder": "~", "env": {…}}}` | Starts a program in its terminal |
+| `{"type": "text\r"}`, `{"stop": true}` | Types in its terminal, or ends what runs there |
+| `{"close": true}` | Closes the block |
+
+One line can say several of these. Everything is checked as for a Lua file. Write
+each line at once: many languages hold output back until they are told to flush it.
+[usage.py](examples/usage/blocks/usage.py) is a whole one in Python. `cx block
+check FILE` tries it.
+
 ### Running
 
 Each block runs in a process of its own. One that crashes or hangs affects no

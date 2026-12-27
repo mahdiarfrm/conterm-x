@@ -1,0 +1,6 @@
+{
+  "name": "todo",
+  "about": "A list of things to do, kept with the session",
+  "api": 1,
+  "needs": []
+}

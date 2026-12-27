@@ -230,6 +230,16 @@ import Testing
         try h.wait("its program to end") { !isRunning(dir + "/tally.sh") }
     }
 
+    /// Those of the page of plugins that are kept here.
+    @Test(arguments: ["todo/blocks/todo.lua", "usage/blocks/usage.py"]) func theExamplesPassTheCheck(_ file: String) throws {
+        let examples = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().path + "/examples/"
+        // Not every machine has the language of each.
+        if file.hasSuffix(".py"), access("/usr/bin/python3", X_OK) != 0 { return }
+        _ = try PluginManifest.read(examples + file.prefix { $0 != "/" })
+        let h = try Harness(home: true), r = try h.cx(["block", "check", examples + file])
+        #expect(r.code == 0, "\(r)")
+    }
+
     @Test func aNewOnePassesTheCheck() throws {
         let h = try Harness(home: true)
         #expect(try h.cx(["plugin", "new", "Bad Name"]).code != 0)
