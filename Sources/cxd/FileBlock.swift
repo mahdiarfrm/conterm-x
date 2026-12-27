@@ -10,6 +10,8 @@ enum BlockFiles {
         [(CxConfig.path as NSString).deletingLastPathComponent + "/blocks", (CxTools.directory as NSString).deletingLastPathComponent + "/Resources/blocks"]
     }
 
+    static func own(_ type: String) -> String { folders[0] + "/" + type + ".lua" }
+
     static var all: [BlockTypeInfo] {
         var out: [BlockTypeInfo] = []
         // Those of installed plugins last, so that none takes the place of another.
@@ -401,8 +403,9 @@ final class FileBlock: Block {
         terminal?.save(to: server)
         guard unsaved, isSaved, !isClosing else { return }
         unsaved = false
-        server.savedBlocks.save(.init(id: id, created: created, path: path, args: args, folder: folder, state: kept, contract: own))
+        server.savedBlocks.save(record)
     }
+    var record: Record { .init(id: id, created: created, path: path, args: args, folder: folder, state: kept, contract: own) }
 }
 
 /// One file per block from a file, beside those of the panes.

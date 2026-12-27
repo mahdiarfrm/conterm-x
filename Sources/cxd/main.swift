@@ -256,17 +256,21 @@ final class Server {
             found[p.id] = p
             log("took over \(p.id) pid \(p.pid)")
         }
-        var all: [any Block] = savedBlocks.load().map { r in
-            let b = FileBlock(r, terminal: found.removeValue(forKey: r.id))
-            if b.terminal == nil { b.resume = saved.get(r.id)?.resumeLine }
-            return b
-        }
+        for r in savedBlocks.load() { bring(back: r, terminal: found.removeValue(forKey: r.id)) }
+        var all: [any Block] = []
         // A program whose block is gone is of no use to anyone.
         for p in found.values { if p.isProgram { p.kill() } else { all.append(p) } }
         for b in all {
             take(b)
             told[b.id] = b.state
         }
+    }
+    /// A block from its record.
+    func bring(back r: FileBlock.Record, terminal: Pane? = nil) {
+        let b = FileBlock(r, terminal: terminal)
+        if terminal == nil { b.resume = saved.get(r.id)?.resumeLine }
+        take(b)
+        told[b.id] = b.state
     }
 
     func drop(_ c: Client) {

@@ -70,8 +70,8 @@ public enum Cx {
                                                       place,
                                                       // The connection becomes a CxStream.
                                                       pipe, dial, lend, answer,
-                                                      // A session others may see.
-                                                      share }
+                                                      // A session others may see; one to take to another machine.
+                                                      share, pack, unpack }
         public var v = Cx.protocolVersion
         public var op: Op
         public var id: String?
@@ -119,6 +119,8 @@ public enum Cx {
         /// `share`: with `on`, a new one. Without, `sessionID` and `text`, who it
         /// was, say which to end.
         public var share: Share?
+        /// `unpack`: what `pack` gave on another machine.
+        public var parcel: Data?
         /// `place`: where, beside a pane or else in the session `sessionID`.
         public var placement: Placement?
         /// `new`: its session is kept on another machine, so it gets none here.
@@ -445,6 +447,7 @@ public enum Cx {
         public var server: ServerInfo?
         public var clients: [ClientInfo]?
         public var shares: [Share]?
+        public var parcel: Data?
         public var machines: [MachineInfo]?
         public var node: NodeInfo?
         public var pairing: PairInfo?

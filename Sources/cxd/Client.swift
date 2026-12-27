@@ -193,6 +193,10 @@ final class Client {
                 self.reply(ok)
             }
         case .clients: ok.clients = server.clientList
+        case .pack, .unpack:
+            do {
+                if r.op == .pack { ok.parcel = try server.pack(r.id ?? "") } else { ok.session = try server.unpack(r.parcel ?? Data()) }
+            } catch { return reply(.init(ok: false, error: "\(error)")) }
         case .share:
             if let who { return reply(.init(ok: false, error: "\(who): only at the machine itself")) }
             do { ok.shares = try server.share(r) } catch { return reply(.init(ok: false, error: "\(error)")) }

@@ -82,6 +82,8 @@ Manage
   attach <pane> [--existing]      attach this terminal (--retry keeps trying a
                                   host that can't be reached)
   rename <session> <name>         name a session
+  clone <session> --to HOST       have it on another machine too, as it is now;
+                                  with -S HOST and no --to, here
   share <session> --with LOGIN [--type] [--for 2h]
                                   let somebody in your tailnet watch it, or
                                   type in it too
@@ -776,6 +778,7 @@ do {
         let id = try resolveSession(parse().word(0))
         guard let s = try ask(.init(op: .session, id: id)).sessions?.first, let all = s.layout.flatMap(Arrangement.init) else { fail("cannot read the layout of \(id)") }
         try printJSON(all.outline)
+    case "clone": try cloneCommand(parse(["--to"]))
     case "share": try shareCommand(parse(["--with", "--for", "--type", "--stop", "--all"]))
     case "kill": try kill(parse().word(0))
     case "end": try end(parse().word(0))
