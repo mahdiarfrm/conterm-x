@@ -8,8 +8,15 @@ struct SwitcherTests {
         try JSONDecoder().decode(Cx.PaneInfo.self, from: Data(#"{"id":"a","pid":1,"size":{"cols":80,"rows":24,"xpix":0,"ypix":0},"attached":false,"created":0\#(more)}"#.utf8))
     }
 
-    private func session(_ id: String, open: Bool = false, updated: Int = 0, _ more: String = "") throws -> Cx.SessionInfo {
-        try JSONDecoder().decode(Cx.SessionInfo.self, from: Data(#"{"id":"\#(id)","title":"Terminal 1","tabs":1,"panes":["a"],"open":\#(open),"updated":\#(updated)\#(more)}"#.utf8))
+    private func session(_ id: String, open: Bool = false, updated: Int = 0, live: Int = 1, _ more: String = "") throws -> Cx.SessionInfo {
+        try JSONDecoder().decode(Cx.SessionInfo.self, from: Data(#"{"id":"\#(id)","title":"Terminal 1","tabs":1,"panes":["a"],"live":\#(live),"open":\#(open),"updated":\#(updated)\#(more)}"#.utf8))
+    }
+
+    /// A restart ends the shells and keeps what was there.
+    @Test func whatHasEndedComesLast() throws {
+        let ended = try session("ended", open: true, updated: 9, live: 0), idle = try session("idle", updated: 1)
+        #expect([ended, idle].sorted(by: SessionNews.order).map(\.id) == ["idle", "ended"])
+        #expect(SessionNews(ended, []).line == "Ended, starts again when opened")
     }
 
     @Test func theLineSaysWhatGoesOn() throws {
