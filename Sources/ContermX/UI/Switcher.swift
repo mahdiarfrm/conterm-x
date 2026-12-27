@@ -10,6 +10,9 @@ final class SwitcherModel: ObservableObject {
     @Published var isOpen = false
     @Published var query = "" { didSet { if query != oldValue { settle() } } }
     @Published var focus: String?
+    /// The row the arrow keys went to, for the list to bring into view. The
+    /// pointer's is in view already, and mustn't move under it.
+    @Published private(set) var reached: String?
     /// The button it drops from, in the window.
     var origin = CGRect.zero
     /// As listed, for the arrow keys.
@@ -61,6 +64,7 @@ final class SwitcherModel: ObservableObject {
             guard !order.isEmpty else { return true }
             let at = focus.flatMap(order.firstIndex) ?? 0
             focus = order[(at + (event.keyCode == 125 ? 1 : -1) + order.count) % order.count]
+            reached = focus
         case 36, 76: focus.map { go($0, state) }
         default: return false
         }
@@ -167,32 +171,39 @@ struct Switcher: View {
                     .frame(height: Theme.ui(22))
                     .padding(.horizontal, Drop.inset)
                     .padding(.vertical, 13)
-                DropScroll(maxHeight: 460) {
-                    VStack(alignment: .leading, spacing: 14) {
-                        ForEach(groups) { g in
-                            VStack(alignment: .leading, spacing: 2) {
-                                heading(g.machine)
-                                ForEach(g.sessions) { row($0) }
-                            }
-                        }
-                        ForEach(unused, id: \.self) { host in
-                            Button { model.go(host, state) } label: {
-                                HStack {
-                                    MachineName(host: host).font(Drop.display(12.5))
-                                    Spacer()
-                                    Text("Connect").font(Drop.display(11.5, .regular)).foregroundStyle(.secondary)
+                ScrollViewReader { proxy in
+                    DropScroll(maxHeight: min(460, max(120, state.tabOverview.paneArea.height - Theme.ui(76)))) {
+                        VStack(alignment: .leading, spacing: 14) {
+                            ForEach(groups) { g in
+                                VStack(alignment: .leading, spacing: 2) {
+                                    heading(g.machine)
+                                    ForEach(g.sessions) { row($0).id($0.id) }
                                 }
-                                .padding(.horizontal, 10).frame(height: Theme.ui(32))
-                                .glassFill(model.focus == host, hovering: false, in: Self.shape)
-                                .contentShape(Rectangle())
                             }
-                            .buttonStyle(.press)
-                            .onHover { if $0 { model.hover(host) } }
+                            ForEach(unused, id: \.self) { host in
+                                Button { model.go(host, state) } label: {
+                                    HStack {
+                                        MachineName(host: host).font(Drop.display(12.5))
+                                        Spacer()
+                                        Text("Connect").font(Drop.display(11.5, .regular)).foregroundStyle(.secondary)
+                                    }
+                                    .padding(.horizontal, 10).frame(height: Theme.ui(32))
+                                    .glassFill(model.focus == host, hovering: false, in: Self.shape)
+                                    .contentShape(Rectangle())
+                                }
+                                .buttonStyle(.press)
+                                .id(host)
+                                .onHover { if $0 { model.hover(host) } }
+                            }
+                            if groups.isEmpty && unused.isEmpty { DropStatement(symbol: "magnifyingglass", title: "Nothing matches").frame(maxWidth: .infinity) }
                         }
-                        if groups.isEmpty && unused.isEmpty { DropStatement(symbol: "magnifyingglass", title: "Nothing matches").frame(maxWidth: .infinity) }
+                        .padding(.horizontal, 10)
+                        .padding(.bottom, 12)
                     }
-                    .padding(.horizontal, 10)
-                    .padding(.bottom, 12)
+                    .onChange(of: model.reached) { _, id in
+                        // The first is right under its machine's name.
+                        withAnimation(Theme.Spring.snappy) { id.map { proxy.scrollTo($0, anchor: $0 == model.order.first ? .bottom : nil) } }
+                    }
                 }
             }
             .frame(width: Theme.ui(350))
