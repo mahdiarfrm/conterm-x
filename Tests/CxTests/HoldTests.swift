@@ -93,6 +93,36 @@ import Testing
         #expect(after.agent == before.agent && after.label == "mine" && after.command == before.command && after.running == true)
     }
 
+    /// Another version may have left notes this one can't read. The shell must
+    /// not become one that runs where nobody can get to it.
+    @Test(arguments: [#"{"id":"ID","label":"mine","size":"wide","activity":7}"#, "no notes at all"])
+    func aShellWithUnreadableNotesIsTakenOver(_ notes: String) throws {
+        let h = try Harness(), p = try h.start("echo STILL; sleep 60").pane
+        try h.waitText(p, "\nSTILL")
+        let shell = try #require(try pid(h, p))
+        let holders = (h.socket as NSString).deletingPathExtension + "-h"
+        try h.replaceServer(SIGKILL) {
+            for name in try FileManager.default.contentsOfDirectory(atPath: holders) {
+                let fd = try #require(try CxSocket.connect(holders + "/" + name))
+                defer { close(fd) }
+                var hello = cx_hold_hello(), fds: [Int32] = [-1, -1, -1], count: Int32 = 0
+                try #require(cx_hold_receive(fd, &hello, MemoryLayout<cx_hold_hello>.size, &fds, 3, &count) == 0)
+                fds.prefix(Int(count)).forEach { _ = close($0) }
+                var old = [UInt8](repeating: 0, count: Int(hello.meta_length))
+                try #require(cx_hold_receive(fd, &old, old.count, nil, 0, nil) == 0)
+                let new = Array(notes.replacingOccurrences(of: "ID", with: p).utf8)
+                var m = cx_hold_message()
+                m.kind = UInt8(CX_HOLD_META)
+                m.length = UInt32(new.count)
+                try #require(cx_hold_send(fd, &m, MemoryLayout<cx_hold_message>.size, new, new.count, nil, 0) == 0)
+            }
+        }
+        let after = try #require(try h.call(.init(op: .list)).panes?.first)
+        #expect(after.pid == shell)
+        #expect(try h.text(after.id).contains("STILL"))
+        if notes.hasPrefix("{") { #expect(after.id == p && after.label == "mine") }
+    }
+
     @Test func questionAskedMeanwhileIsAnsweredOnce() throws {
         let h = try Harness(), p = try h.start("sleep 0.7; printf '\\033[6n'; IFS= read -rsd R x; printf \"GOT%q\\n\" \"$x\"; IFS= read -rst 1 -d R y; echo \"MORE[$y]\"").pane
         usleep(300_000)

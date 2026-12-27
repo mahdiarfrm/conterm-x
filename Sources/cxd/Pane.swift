@@ -134,8 +134,8 @@ final class Pane {
 
     /// Takes over a shell that an earlier server started. Its screen comes from
     /// the last snapshot and what was printed since.
-    init?(_ hold: Hold) {
-        guard let kept = try? JSONDecoder().decode(Kept.self, from: hold.meta) else { return nil }
+    init(_ hold: Hold) {
+        let kept = Kept.read(hold.meta)
         self.hold = hold
         id = kept.id
         pid = hold.pid
@@ -181,6 +181,20 @@ final class Pane {
         var id: String, created: Date, startDir: String?, baseEnv: [String: String], token: String, announces: Bool
         var isProgram: Bool?
         var size: Cx.Size, label: String?, resume: ResumeReport?, pendingCommand: String?, activity: Activity.State
+
+        /// As much as can be read of what another version left. Its shell runs
+        /// on either way, and nobody could get to one that wasn't taken over.
+        static func read(_ d: Data) -> Kept {
+            if let all = try? JSONDecoder().decode(Kept.self, from: d) { return all }
+            let parts = (try? JSONDecoder().decode([String: JSON].self, from: d)) ?? [:]
+            func part<T: Decodable>(_ key: String) -> T? {
+                parts[key].flatMap { try? JSONEncoder().encode($0) }.flatMap { try? JSONDecoder().decode(T.self, from: $0) }
+            }
+            return Kept(id: part("id") ?? UUID().uuidString, created: part("created") ?? Date(), startDir: part("startDir"), baseEnv: part("baseEnv") ?? [:],
+                        token: part("token") ?? UUID().uuidString, announces: part("announces") ?? false, isProgram: part("isProgram"),
+                        size: part("size") ?? Cx.Size(cols: 80, rows: 24), label: part("label"), resume: part("resume"),
+                        pendingCommand: nil, activity: part("activity") ?? .init())
+        }
     }
     private var lastKept: Kept?
     private var keeping = false

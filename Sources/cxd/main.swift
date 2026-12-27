@@ -298,7 +298,7 @@ final class Server {
     private func adopt() {
         var found: [String: Pane] = [:]
         for h in Hold.all() {
-            guard let p = Pane(h) else { log("a shell with pid \(h.pid) can't be taken over"); continue }
+            let p = Pane(h)
             found[p.id] = p
             log("took over \(p.id) pid \(p.pid)")
         }
