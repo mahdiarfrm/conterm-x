@@ -206,7 +206,7 @@ final class LuaCommands {
         case "ui-files": return .read
         case "ui-exec", "block-start-program", "block-type": return .run
         case _ where name.hasPrefix("ui-") || name.hasPrefix("block-"), "sleep": return nil
-        case "sessions", "panes", "layout", "read", "wait", "events": return .look
+        case "sessions", "panes", "layout", "read", "wait", "events", "next": return .look
         case "blocks" where ["types", "list", "inspect"].contains(a["verb"]?.string): return .look
         default: return .run
         }

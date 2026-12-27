@@ -58,6 +58,11 @@ enum PluginStore {
             try fm.removeItem(atPath: temporary + "/.git")
             let root = temporary + (folder.map { "/" + $0 } ?? "")
             // A link could lead to a file that the plugin may not read.
+            var step = temporary
+            for s in (folder ?? "").split(separator: "/") {
+                step += "/" + s
+                if (try? fm.attributesOfItem(atPath: step))?[.type] as? FileAttributeType == .typeSymbolicLink { throw BlockFailure("\(s) is a symbolic link, which a plugin may not have") }
+            }
             for case let f as String in fm.enumerator(atPath: root) ?? .init() {
                 if try fm.attributesOfItem(atPath: root + "/" + f)[.type] as? FileAttributeType == .typeSymbolicLink {
                     throw BlockFailure("\(f) is a symbolic link, which a plugin may not have")

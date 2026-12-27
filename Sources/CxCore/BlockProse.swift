@@ -38,9 +38,15 @@ public enum BlockProse: Equatable, Sendable {
 
     #if canImport(Darwin)
     // Foundation reads Markdown only there, and only the apps need it.
-    /// The marks within a line, as a `Text` shows them.
-    public static func inline(_ s: String) -> AttributedString {
-        (try? AttributedString(markdown: s, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace))) ?? AttributedString(s)
+    /// The marks within a line, as a `Text` shows them. A link leads to a page
+    /// or a letter and never to a file, which touching it could start.
+    public static func inline(_ s: String, links: Bool = true) -> AttributedString {
+        guard var a = try? AttributedString(markdown: s, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace)) else { return AttributedString(s) }
+        for r in a.runs {
+            guard let u = r.link, !links || !["http", "https", "mailto"].contains(u.scheme?.lowercased()) else { continue }
+            a[r.range].link = nil
+        }
+        return a
     }
     #endif
 }

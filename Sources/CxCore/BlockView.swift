@@ -71,6 +71,9 @@ public struct BlockView: Codable, Equatable, Sendable {
     public var parts: [Part]?
     /// Why there is nothing to see.
     public var note: String?
+    /// False if links in its prose lead nowhere: an address can carry something
+    /// away. Set by who runs the block, never by the block.
+    public var links: Bool?
 
     /// What the method `view` gives, as every contract says it.
     public static let method = BlockContract.Method("view", "How it looks now, for whoever draws it", .look, gives: [

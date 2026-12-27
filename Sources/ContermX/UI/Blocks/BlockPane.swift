@@ -187,7 +187,7 @@ struct BlockPane: View {
         if model.ended {
             quiet("This block has ended", "xmark.circle")
         } else if let v = model.view {
-            if !v.known.isEmpty { BlockParts(model: model, parts: v.known, press: press) }
+            if !v.known.isEmpty { BlockParts(model: model, parts: v.known, links: v.links != false, press: press) }
             else if v.rows != nil {
                 if model.rows.isEmpty { quiet("Nothing matches", "magnifyingglass") } else { list }
             } else if let text = v.text {

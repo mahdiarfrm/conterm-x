@@ -7,6 +7,7 @@ import SwiftUI
 struct BlockParts: View {
     @ObservedObject var model: BlockModel
     let parts: [BlockView.Part]
+    var links = true
     let press: (BlockView.Action) -> Void
 
     var body: some View {
@@ -35,7 +36,7 @@ struct BlockParts: View {
             }
             switch BlockView.Kind(rawValue: p.kind) {
             case .text: Text(p.text ?? "").font(.system(size: Theme.ui(12), design: .monospaced)).textSelection(.enabled)
-            case .prose: ProsePart(text: p.text ?? "")
+            case .prose: ProsePart(text: p.text ?? "", links: links)
             case .image: ImagePart(model: model, part: p)
             case .page: PagePart(model: model, part: p, margin: 0).frame(height: p.height ?? 280).clipShape(.rect(cornerRadius: Theme.ui(10), style: .continuous))
             case .rows: rows(p.rows ?? [])
@@ -67,24 +68,24 @@ struct BlockParts: View {
 }
 
 private struct ProsePart: View {
-    let text: String
+    let text: String, links: Bool
     var body: some View {
         VStack(alignment: .leading, spacing: Theme.ui(6)) {
             ForEach(Array(BlockProse.read(text).enumerated()), id: \.offset) { _, b in
                 switch b {
                 case .heading(let n, let s):
-                    Text(BlockProse.inline(s)).font(.system(size: Theme.ui(n == 1 ? 17 : n == 2 ? 14.5 : 12.5), weight: .semibold))
+                    Text(BlockProse.inline(s, links: links)).font(.system(size: Theme.ui(n == 1 ? 17 : n == 2 ? 14.5 : 12.5), weight: .semibold))
                         .padding(.top, Theme.ui(2)).accessibilityAddTraits(.isHeader)
                 case .item(let s, let mark, let depth):
                     HStack(alignment: .firstTextBaseline, spacing: Theme.ui(6)) {
                         Text(mark).foregroundStyle(.secondary).monospacedDigit()
-                        Text(BlockProse.inline(s))
+                        Text(BlockProse.inline(s, links: links))
                     }
                     .padding(.leading, Theme.ui(CGFloat(depth) * 14))
                 case .code(let s):
                     Text(s).font(.system(size: Theme.ui(11.5), design: .monospaced)).padding(Theme.ui(8)).frame(maxWidth: .infinity, alignment: .leading)
                         .background(.primary.opacity(0.06), in: .rect(cornerRadius: Theme.ui(8), style: .continuous))
-                case .paragraph(let s): Text(BlockProse.inline(s))
+                case .paragraph(let s): Text(BlockProse.inline(s, links: links))
                 }
             }
         }

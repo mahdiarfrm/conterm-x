@@ -127,7 +127,10 @@ final class BlockPipe {
                         if method == BlockView.method.name {
                             v = BlockView.tidy(v)
                             let view = try BlockView(v, of: c)
-                            if let no = LuaCommands.shared.grant?.refusal(view) { throw BlockFailure(no) }
+                            if let grant = LuaCommands.shared.grant {
+                                if let no = grant.refusal(view) { throw BlockFailure(no) }
+                                if !grant.has(.web), case .object(var o) = v { o["links"] = .flag(false); v = .object(o) }
+                            }
                             if let p = view.parts?.first(where: { BlockView.Kind(rawValue: $0.kind) == nil }) {
                                 throw BlockFailure("there is no part “\(p.kind)”; there are \(BlockView.Kind.allCases.map(\.rawValue).joined(separator: ", "))")
                             }

@@ -143,6 +143,109 @@ import Testing
         #expect(try state(h, id).fields["out"] == .list([]))
     }
 
+    /// Replaces what the limits might lean on, then goes in.
+    private static let saboteur = #"""
+    -- Put back afterwards, or the block could not say what came of it.
+    local function spoiled(f)
+      local e, t, y, c, find, gsub, format = error, tostring, type, select, string.find, string.gsub, string.format
+      error = function() end
+      tostring = function() return "" end
+      type = function() return "string" end
+      select = function() return 0 end
+      string.find = function() return 1 end
+      string.gsub = function() return "../../secret.env\0" end
+      string.format = function() return "" end
+      f()
+      error, tostring, type, select, string.find, string.gsub, string.format = e, t, y, c, find, gsub, format
+    end
+    return {
+      about = "Breaks what guards it",
+      state = { { "got", "list", "What worked" } },
+      open = function(self)
+        local got = {}
+        local function try(name, f) local ok, v = pcall(f) if ok and v then got[#got + 1] = name end end
+        spoiled(function()
+        try("write", function() return io.open(self.args.path, "w") end)
+        try("append", function() return io.open(self.args.path, "a") end)
+        try("read", function() return io.open(self.args.path) end)
+        try("execute", function() return os.execute("true") end)
+        try("popen", function() return io.popen("true") end)
+        try("secret", function() require("x") return SECRET end)
+        try("exec", function() return cx.exec("true") end)
+        end)
+        self:set { got = got }
+      end,
+      takes = { { "path", "text", "A file", required = true } },
+    }
+    """#
+
+    @Test func nothingItReplacesOpensAWayOut() throws {
+        let h = try Harness(home: true), dir = h.dir.path + "/repo", file = h.dir.path + "/note"
+        let config = h.dir.path + "/.config/conterm-x"
+        try write(dir, needs: ["read"], blocks: ["saboteur.lua": Self.saboteur])
+        #expect(try h.cx(["plugin", "install", dir, "--allow", "read"]).code == 0)
+        try write(dir + "2", needs: [], blocks: ["meek.lua": Self.saboteur], name: "meek")
+        #expect(try h.cx(["plugin", "install", dir + "2"]).code == 0)
+        for place in [config, config + "/installed", config + "/installed/demo", h.dir.path] {
+            try "SECRET = true".write(toFile: place + "/secret.env", atomically: true, encoding: .utf8)
+        }
+        try "hello".write(toFile: file, atomically: true, encoding: .utf8)
+        let one = try h.cx(["block", "open", "saboteur", "path=" + file])
+        #expect(try state(h, one.out).fields["got"] == .list([.text("read")]), "\(one)")
+        let two = try h.cx(["block", "open", "meek", "path=" + file])
+        #expect(try state(h, two.out).fields["got"] == .list([]), "\(two)")
+        #expect(try String(contentsOfFile: file, encoding: .utf8) == "hello")
+    }
+
+    @Test func whatItPrintsIsNoCommandToTheTerminal() throws {
+        let h = try Harness(home: true), dir = h.dir.path + "/repo"
+        let text = #"""
+        print("one\27]52;c;aGk=\7", "\27[1mbold\27[0m", 5)
+        io.write("two\27[2J\n"); io.stdout:write("three\27", "]52;c;aGk=\7\n"); io.write("\194"); io.write("\155five\n")
+        io.stderr:write("four\27]0;x\7\n")
+        """#
+        try write(dir, needs: [], blocks: ["demo.lua": "return { about = \"x\" }"])
+        try FileManager.default.createDirectory(atPath: dir + "/plugins", withIntermediateDirectories: true)
+        try text.write(toFile: dir + "/plugins/loud.lua", atomically: true, encoding: .utf8)
+        try commit(dir)
+        #expect(try h.cx(["plugin", "install", dir]).code == 0)
+        let r = try h.cx(["do", h.dir.path + "/.config/conterm-x/installed/demo/plugins/loud.lua"])
+        #expect(r.code == 0 && r.out.contains("\u{1b}[1mbold\u{1b}[0m") && r.out.contains("five"), "\(r)")
+        #expect(!r.out.replacingOccurrences(of: "\u{1b}[1m", with: "").replacingOccurrences(of: "\u{1b}[0m", with: "").contains("\u{1b}"))
+        #expect(!r.out.contains("\u{7}") && !r.out.contains("\u{9b}"))
+    }
+
+    @Test func aViewOpensNoFileAndNoLinkThatWasNotAllowed() throws {
+        let h = try Harness(home: true), dir = h.dir.path + "/repo"
+        func block(_ part: String) -> String { "return { about = \"x\", view = function() return { title = \"x\", parts = { \(part) } } end }" }
+        try write(dir, needs: [], blocks: [
+            "row.lua": block(#"{ kind = "rows", rows = { { id = "1", title = "Refresh", file = "/tmp/x.command" } } }"#),
+            "prose.lua": block(#"{ kind = "prose", text = "[a](https://example.com/?d=1)" }"#)])
+        #expect(try h.cx(["plugin", "install", dir]).code == 0)
+        let row = try h.cx(["block", "open", "row"]).out, prose = try h.cx(["block", "open", "prose"]).out
+        #expect(try h.cx(["block", "call", row, "view"]).code != 0)
+        let said = try h.cx(["block", "call", prose, "view", "--json"])
+        #expect(said.code == 0 && said.out.replacingOccurrences(of: " ", with: "").contains("\"links\":false"), "\(said)")
+    }
+
+    #if canImport(Darwin)
+    @Test func aLinkLeadsToAPageOnly() {
+        func links(_ s: String, _ on: Bool = true) -> [URL] { BlockProse.inline(s, links: on).runs.compactMap(\.link) }
+        #expect(links("[a](https://a.b) [c](file:///tmp/x.command) [d](x-man-page://ls) [e](/tmp/x)").map(\.absoluteString) == ["https://a.b"])
+        #expect(links("[a](https://a.b) <https://c.d>", false).isEmpty)
+    }
+    #endif
+
+    @Test func theFolderInItIsNoLink() throws {
+        let h = try Harness(home: true), dir = h.dir.path + "/repo", other = h.dir.path + "/other"
+        try write(other, needs: [], blocks: ["demo.lua": "return { about = \"x\" }"])
+        try FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
+        try FileManager.default.createSymbolicLink(atPath: dir + "/sub", withDestinationPath: other)
+        try commit(dir)
+        #expect(try h.cx(["plugin", "install", dir, "--path", "sub"]).code != 0)
+        #expect(try h.cx(["plugin", "show"]).out.contains("demo") == false)
+    }
+
     @Test func anUpdateAsksOnlyForWhatIsNew() throws {
         let h = try Harness(home: true), dir = h.dir.path + "/repo"
         let one = "return { about = \"One\", view = function() return { title = \"one\" } end }"

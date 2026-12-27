@@ -126,6 +126,10 @@ public struct PluginGrant: Sendable {
         for p in v.parts ?? [] where p.url != nil || p.kind == BlockView.Kind.page.rawValue {
             if let no = refusal(.web, "a \(p.kind)") { return no }
         }
+        // Opening a file can start it, and the plugin may have brought it along.
+        for r in (v.rows ?? []) + (v.parts ?? []).flatMap({ $0.rows ?? [] }) where r.file != nil {
+            if let no = refusal(.run, "a row with a file") { return no }
+        }
         return nil
     }
 }
