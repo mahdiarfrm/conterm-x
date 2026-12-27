@@ -46,7 +46,10 @@ enum CxLaunchd {
         // One at a time: what follows must not end what another has just started.
         let lock = open(log + ".start", O_RDWR | O_CREAT | O_CLOEXEC, 0o600)
         defer { if lock >= 0 { close(lock) } }
-        guard lock >= 0, flock(lock, LOCK_EX) == 0 else { return false }
+        var tries = 0
+        // Not for ever: the app may wait for this with its window.
+        while lock >= 0, flock(lock, LOCK_EX | LOCK_NB) != 0, tries < 200 { tries += 1; usleep(10_000) }
+        guard lock >= 0, tries < 200 else { return false }
         if run(["print", domain + "/" + label]) == 0 {
             // A signal nobody minds, to learn whether it runs and only doesn't
             // answer yet. To take that out would end its shells.
