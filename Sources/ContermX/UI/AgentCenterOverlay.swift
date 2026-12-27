@@ -770,7 +770,7 @@ private struct AgentRowView: View {
                     if total > 1 { numberBadge.offset(x: 4, y: 3) }
                 }
             VStack(alignment: .leading, spacing: 2) {
-                Text(entry.tool.displayName)
+                Text(entry.name)
                     .font(Drop.title(15))
                     .foregroundStyle(Theme.textPrimary)
                     .lineLimit(1)
@@ -881,7 +881,7 @@ private struct AgentRowView: View {
             VStack(alignment: .leading, spacing: 1) {
                 // lineLimit(1): without it the name wraps one char per line
                 // when a wide status chip squeezes the column.
-                Text(entry.tool.displayName)
+                Text(entry.name)
                     .font(.system(size: Theme.ui(14), weight: .semibold))
                     .foregroundStyle(Theme.textPrimary)
                     .lineLimit(1)

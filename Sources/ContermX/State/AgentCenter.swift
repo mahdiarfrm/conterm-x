@@ -126,6 +126,8 @@ struct AgentCenterEntry: Identifiable {
     weak var owningState: AppState?
     weak var owningTab: Tab?
     weak var pane: Pane?
+    /// What it was asked for, which tells two of the same agent apart.
+    @MainActor var name: String { pane?.agentTopic ?? tool.displayName }
 
     var usage: AgentUsage?
 }
