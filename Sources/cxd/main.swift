@@ -478,6 +478,7 @@ final class Server {
                 DispatchQueue.main.async { [weak self, weak b] in if let self { b?.save(to: self) } }
             }
             self?.makeWay()
+            LogFile.trim()
         }
         t.resume()
         saver = t
@@ -547,9 +548,6 @@ final class Server {
     }
 }
 
-func log(_ s: String) {
-    CxSocket.complain(Data("\(ISO8601DateFormatter().string(from: Date())) \(s)\n".utf8))
-}
 
 cx_unblock_signals()
 signal(SIGPIPE, SIG_IGN)

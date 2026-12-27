@@ -12,10 +12,11 @@ import Testing
             ?? URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
                 .deletingLastPathComponent().appendingPathComponent(".build/debug").path
 
-        private let more: [String: String], tools: String?
+        private let more: [String: String], tools: String?, log: String?
         /// `home`: the server too has its settings in the folder of the test.
-        init(idle: String = "60", finish: String = "0.1", home: Bool = false, env: [String: String] = [:], bin: String? = nil) throws {
+        init(idle: String = "60", finish: String = "0.1", home: Bool = false, env: [String: String] = [:], bin: String? = nil, log: String? = nil) throws {
             tools = bin
+            self.log = log
             dir = URL(fileURLWithPath: "/tmp/cxt-\(UUID().uuidString.prefix(8))")
             more = home ? env.merging(["CONTERM_STATE_HOME": dir.path]) { $1 } : env
             try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
@@ -44,7 +45,7 @@ import Testing
                 process.arguments = ["-c", "\"$0\"; exit", tools + "/cxd"]
             }
             process.environment = ["HOME": dir.path, "CX_SOCKET": socket, "CX_IDLE_EXIT": idle, "CX_FINISH_DELAY": finish, "CX_SAVE_EVERY": "0.3", "PATH": "/usr/bin:/bin"].merging(more) { $1 }
-            process.standardError = FileHandle.nullDevice
+            process.standardError = log.flatMap { FileHandle(forUpdatingAtPath: $0) } ?? FileHandle.nullDevice
             try process.run()
             try wait("server up") { (try? CxSocket.connect(self.socket)).flatMap { $0 }.map { close($0); return true } ?? false }
         }
@@ -511,5 +512,18 @@ import Testing
         let h = try Harness()
         #expect(try !put(h, session([], open: true, id: "../../escape")).ok)
         #expect(try list(h).isEmpty)
+    }
+
+    @Test func theLogDoesNotGrowWithoutEnd() throws {
+        let log = "/tmp/cxt-log-\(UUID().uuidString.prefix(8))"
+        FileManager.default.createFile(atPath: log, contents: Data((0..<4000).map { "line \($0)\n" }.joined().utf8))
+        defer { try? FileManager.default.removeItem(atPath: log) }
+        let h = try Harness(env: ["CX_LOG_SIZE": "8000"], log: log)
+        func size() -> Int { (try? FileManager.default.attributesOfItem(atPath: log)[.size] as? Int) ?? 0 }
+        try h.wait("a shorter log") { size() < 8000 }
+        // Its end is kept, in whole lines, and what comes is added to it.
+        _ = try h.start()
+        let text = try String(contentsOfFile: log, encoding: .utf8)
+        #expect(text.hasPrefix("line ") && text.contains("line 3999\n") && text.contains(" open "), "\(text.suffix(300))")
     }
 }
