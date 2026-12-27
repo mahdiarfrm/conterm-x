@@ -169,8 +169,8 @@ macOS holds the server, `cxd`, responsible for the programs in your terminals, a
 not the app. To let them into protected folders or take pictures of the screen,
 `cxd` is what has to be allowed. Conterm X needs neither for itself.
 
-Settings › General › Permissions shows how things stand, and opens the right list
-in System Settings. Drag the icon from there into the list, and turn on `cxd`.
+The welcome has a page for this. Settings › General › Permissions shows the same
+later: how things stand, with a button that opens the right list in System Settings. Drag the icon from there into the list, and turn on `cxd`.
 Whatever you allow it, every program in every session has, agents and people you
 share a session with for typing included.
 
