@@ -172,10 +172,6 @@ Completely in the menu bar item. Your sessions run on, and are there when you op
 Conterm X again, but until then nothing tells you of your agents. A quit that
 another program asks for, such as an installer, also ends the app.
 
-From macOS 27 on, the Dock may show "Running in Background" for an app after it has
-quit, because something it started still runs. After Quit Completely that can be
-the server. If you stop the server from that menu, your shells end with it.
-
 If the last window closes because its shell ended or you closed its last tab, and
 nothing else is running, the app quits.
 
