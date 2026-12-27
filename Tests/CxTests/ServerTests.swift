@@ -12,14 +12,16 @@ import Testing
             ?? URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
                 .deletingLastPathComponent().appendingPathComponent(".build/debug").path
 
-        private let more: [String: String], tools: String?, log: String?
+        private let more: [String: String], tools: String?, log: String?, says: String
         /// `home`: the server too has its settings in the folder of the test.
         init(idle: String = "60", finish: String = "0.1", home: Bool = false, env: [String: String] = [:], bin: String? = nil, log: String? = nil) throws {
             tools = bin
             self.log = log
+            says = "/tmp/cxt-says-\(UUID().uuidString.prefix(8))"
             dir = URL(fileURLWithPath: "/tmp/cxt-\(UUID().uuidString.prefix(8))")
             more = home ? env.merging(["CONTERM_STATE_HOME": dir.path]) { $1 } : env
             try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+            FileManager.default.createFile(atPath: says, contents: nil)
             socket = dir.path + "/s"
             try start(idle: idle, finish: finish)
         }
@@ -27,6 +29,14 @@ import Testing
         /// brings up another server.
         func restart(_ how: Int32 = SIGTERM) throws {
             try replaceServer(how) { self.endShells() }
+        }
+        /// A server that is killed keeps what it has written, which it does a
+        /// moment after it has answered.
+        func waitForDisk(_ kind: String, _ id: String, has text: String = "") throws {
+            try wait("\(id) in \(kind)") {
+                guard let s = try? String(contentsOfFile: "\(self.socket)-\(kind)/\(id).json", encoding: .utf8) else { return false }
+                return text.isEmpty || s.contains(text)
+            }
         }
         /// Ends only the server and brings up another.
         func replaceServer(_ how: Int32 = SIGKILL, meanwhile: () throws -> Void = {}) throws {
@@ -44,8 +54,8 @@ import Testing
                 process.executableURL = URL(fileURLWithPath: "/bin/sh")
                 process.arguments = ["-c", "\"$0\"; exit", tools + "/cxd"]
             }
-            process.environment = ["HOME": dir.path, "CX_SOCKET": socket, "CX_IDLE_EXIT": idle, "CX_FINISH_DELAY": finish, "CX_SAVE_EVERY": "0.3", "PATH": "/usr/bin:/bin"].merging(more) { $1 }
-            process.standardError = log.flatMap { FileHandle(forUpdatingAtPath: $0) } ?? FileHandle.nullDevice
+            process.environment = ["HOME": dir.path, "SWIFT_BACKTRACE": ProcessInfo.processInfo.environment["SWIFT_BACKTRACE"] ?? "", "CX_SOCKET": socket, "CX_IDLE_EXIT": idle, "CX_FINISH_DELAY": finish, "CX_SAVE_EVERY": "0.3", "PATH": "/usr/bin:/bin"].merging(more) { $1 }
+            process.standardError = FileHandle(forUpdatingAtPath: log ?? says)
             try process.run()
             try wait("server up") { (try? CxSocket.connect(self.socket)).flatMap { $0 }.map { close($0); return true } ?? false }
         }
@@ -54,7 +64,12 @@ import Testing
                 // The shell in between may have been started deaf to it.
                 if tools != nil, let pid = try? call(.init(op: .server)).server?.pid { sysKill(pid, SIGTERM) } else { process.terminate() }
                 process.waitUntilExit()
+            } else if process.terminationReason == .uncaughtSignal {
+                // No test ends the last one like that.
+                let said = (try? String(contentsOfFile: log ?? says, encoding: .utf8)) ?? ""
+                Issue.record("the server ended by signal \(process.terminationStatus): \(said.suffix(6000))")
             }
+            try? FileManager.default.removeItem(atPath: says)
             endShells()
             try? FileManager.default.removeItem(at: dir)
         }

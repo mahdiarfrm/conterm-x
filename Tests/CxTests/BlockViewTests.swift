@@ -90,6 +90,8 @@ import Testing
         try h.wait("gone") { try h.call(.init(op: .sessions)).sessions?.first.map { $0.tabs == 1 && $0.panes.count == 2 } == true }
         // It is there again with a new server.
         let last = try h.cx(["block", "open", "files", "path=sub", "--beside", shell]).out
+        try h.waitForDisk("blocks", last)
+        try h.waitForDisk("sessions", s.id, has: last)
         try h.replaceServer()
         #expect(try view(h, last).title == "sub")
         #expect(try h.call(.init(op: .sessions)).sessions?.first?.panes.contains(last) == true)

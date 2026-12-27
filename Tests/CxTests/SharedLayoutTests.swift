@@ -143,6 +143,7 @@ import Testing
         for damage in ["{\"at\":1,\"cha", "\n{\"at\":1,\"change\":{\"kind\":\"remove\",\"pane\":\"x\",\"revision\":99}}\n"] {
             let h = try Harness(), s = try session(h), log = h.socket + "-sessions/" + s.id + ".log"
             try h.wait("the history") { try String(contentsOfFile: log, encoding: .utf8).contains(s.b) }
+            try h.waitForDisk("sessions", s.id, has: s.b)
             try h.replaceServer {
                 let f = try #require(FileHandle(forWritingAtPath: log))
                 try f.seekToEnd(); try f.write(contentsOf: Data(damage.utf8)); try f.close()
