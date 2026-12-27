@@ -394,7 +394,7 @@ extension Client {
         case .wait: ["until": .text((r.until ?? .idle).rawValue), "text": text]
         case .label: ["name": r.label.map { .text($0) }]
         case .report: ["phase": .text(r.agent?.phase.rawValue ?? "end"), "tool": r.agent.map { .text($0.tool) }]
-        default: ["lines": r.lines.map { .integer($0) }]
+        default: ["lines": r.lines.map { .integer($0) }, "colors": r.on.map { .flag($0) }]
         }
         call(p, name, .object(some: args)) { [weak self] in
             guard let self else { return }

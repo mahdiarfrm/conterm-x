@@ -188,6 +188,17 @@ final class Screen {
         return lines.suffix(max(last, 0)).joined(separator: "\n")
     }
 
+    /// The same with colours. Each line sets its own, so that any part of it
+    /// can be shown.
+    func coloredText(last: Int) -> String {
+        let rows = (Self.part(term, from: 0, rows: nil, as: GHOSTTY_FORMATTER_FORMAT_PLAIN, unwrap: false).map { String(decoding: $0, as: UTF8.self) } ?? "")
+            .split(separator: "\n", omittingEmptySubsequences: false)
+        guard last > 0, let end = rows.lastIndex(where: { !$0.allSatisfy(\.isWhitespace) }) else { return "" }
+        return (max(0, end + 1 - last)...end).map { row in
+            Self.part(term, from: row, rows: 1, as: GHOSTTY_FORMATTER_FORMAT_VT).map { String(decoding: $0, as: UTF8.self) } ?? ""
+        }.joined(separator: "\n")
+    }
+
     /// The last line with text on the active screen, reading only that screen.
     /// `prompt` says that the cursor's row is a prompt, which is left out.
     func lastLine(prompt: Bool) -> String? {

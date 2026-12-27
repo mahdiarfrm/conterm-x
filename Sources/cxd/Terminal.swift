@@ -38,7 +38,9 @@ extension Pane: BuiltInBlock {
         func refuse(_ s: String) { answer(.failure(.init(s))) }
         if pid <= 0, ["send", "keys", "run", "report"].contains(method) { return refuse("its program has ended") }
         switch method {
-        case "read": done(["text": .text(args["lines"]?.integer.map(screen.visibleText) ?? screen.plainText)])
+        case "read":
+            let isColored = args["colors"]?.flag == true
+            done(["text": .text(args["lines"]?.integer.map { isColored ? screen.coloredText(last: $0) : screen.visibleText(last: $0) } ?? screen.plainText)])
         case "wait": wait(args, client, answer)
         case "send":
             input(Data(((args["text"]?.text ?? "") + (args["enter"]?.flag == true ? "\r" : "")).utf8))

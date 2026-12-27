@@ -113,7 +113,8 @@ public enum Cx {
         /// `tailnet`: turn it on or off. `stop`: even with shells running.
         /// `login`: false to give up on one that waits. `undo`: false to do
         /// again what was undone. `watch`: `output`
-        /// events too.
+        /// events too. `read`: with its colours, which an older server leaves
+        /// out.
         public var on: Bool?
         /// `attach`, `send`, `watch`: the phone or tablet that asks, by an ID it
         /// made up. Files for the user go to the one they typed on last.

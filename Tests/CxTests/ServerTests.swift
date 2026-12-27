@@ -280,6 +280,21 @@ import Testing
         #expect(try h.text("P").contains("row30"))
         withExtendedLifetime(a) {}
     }
+    @Test func readsTheScreenWithItsColours() throws {
+        let h = try Harness()
+        let a = try h.attach("P", .init(cols: 40, rows: 10))
+        try h.send("P", "clear; printf 'plain\\n\\033[31mred\\033[0m\\nend\\n'\n")
+        try h.waitText("P", "\nend")
+        var r = Cx.Request(op: .read, id: "P")
+        r.lines = 60
+        #expect(try h.call(r).text?.contains("\u{1b}") == false)
+        r.on = true
+        let lines = try #require(try h.call(r).text).components(separatedBy: "\n")
+        let red = try #require(lines.first { $0.contains("red") && !$0.contains("printf") })
+        #expect(red.contains("\u{1b}["), "\(red.debugDescription)")
+        #expect(lines.contains { $0.contains("plain") && !$0.contains("printf") })
+        withExtendedLifetime(a) {}
+    }
     /// Prints more than fits, then waits with the cursor above its last line,
     /// as an agent does with its prompt over a status line.
     private static let agent = "stty -echo; clear; for i in $(seq 1 30); do echo row$i; done; printf 'box\\nstatus\\033[1A\\r'; read x; printf typed; sleep 30\n"
