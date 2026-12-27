@@ -152,8 +152,13 @@ final class WindowController {
         let nc = NotificationCenter.default
         glassObservers = [
             nc.addObserver(forName: NSWindow.didChangeOcclusionStateNotification,
-                           object: win, queue: .main) { [weak state] _ in
-                MainActor.assumeIsolated { state?.syncSurfaceOcclusion() }
+                           object: win, queue: .main) { [weak state, weak win] _ in
+                MainActor.assumeIsolated {
+                    state?.syncSurfaceOcclusion()
+                    // SwiftUI may leave out what changed while the window was
+                    // covered, such as a panel that was opened then.
+                    if win?.occlusionState.contains(.visible) == true { state?.objectWillChange.send() }
+                }
             },
         ]
         if let showing { follow(showing.tab, in: showing.home) }
