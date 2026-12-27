@@ -130,7 +130,7 @@ private struct AgentToolPanel: View {
             if runs.isEmpty {
                 DropStatement(symbol: "clock.arrow.circlepath",
                               title: "Nothing yet",
-                              message: "Calls appear here as Claude works: shell, files, search, the web, sub-agents, and the tools it reaches for.")
+                              message: "Calls appear here as an agent works: shell, files, search, the web, sub-agents, and the tools it reaches for.")
             } else {
                 DropBody(maxHeight: 540) {
                     DropWell {

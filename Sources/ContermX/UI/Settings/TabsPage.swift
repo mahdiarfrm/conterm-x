@@ -24,8 +24,6 @@ struct TabsPage: View {
                 SettingToggle(.showLayoutSwitcher, "Layout buttons in the toolbar.")
             } header: {
                 Text("Vertical layout")
-            } footer: {
-                Text("These have no effect in the horizontal layout.")
             }
         }
     }

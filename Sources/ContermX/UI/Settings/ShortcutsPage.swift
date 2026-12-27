@@ -34,7 +34,6 @@ struct ShortcutsPage: View {
         ]),
         ("In the command palette", [
             "Move selection": "↑ ↓",
-            "Switch suggestion": "← →",
             "Run selection": "↩",
             "Delete favorite": "⌘⌫",
         ]),

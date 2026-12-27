@@ -99,9 +99,8 @@ enum AgentHooks {
     /// a stock macOS. See `AgentToolEvent` for the tool payload it emits.
     nonisolated static let script = #"""
     #!/bin/sh
-    # Conterm's agent hook. Written by Conterm (Settings → Claude Code /
-    # Codex / Gemini CLI integration) and rewritten at every launch; edits
-    # here do not survive.
+    # Conterm's agent hook. Written by Conterm (Settings ›
+    # Agents) and rewritten at every launch; edits here do not survive.
     #
     # The agent runs this once per hook event with the event's JSON on
     # stdin: `agent-hook.sh <Event> <agent>`, where <agent> is `claude`,

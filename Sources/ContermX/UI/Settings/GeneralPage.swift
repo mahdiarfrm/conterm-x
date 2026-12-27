@@ -7,7 +7,7 @@ struct GeneralPage: View {
     var body: some View {
         Form {
             Section("Opening and quitting") {
-                SettingToggle(.rememberWindowState, "Reopen at the last position and size.")
+                SettingToggle(.rememberWindowState, "Open them again with their tabs and panes, where they were.")
                 SettingToggle(.confirmBeforeQuit, "Ask first, and offer to bring tabs and panes back.")
             }
             Section("Menu bar") {

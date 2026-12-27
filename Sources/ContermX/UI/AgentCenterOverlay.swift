@@ -129,7 +129,7 @@ private struct EmptyAgents: View {
                 .padding(.bottom, 4)
             Text("No agents running")
                 .font(Drop.display(13))
-            Text("Start Claude Code, Codex or opencode in a pane.")
+            Text("Start Claude Code, Codex, Gemini CLI or opencode in a pane.")
                 .font(Drop.display(12, .regular))
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
