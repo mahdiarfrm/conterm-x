@@ -295,7 +295,8 @@ written is under [Blocks](blocks.md).
 | `stop` | `on` | the server stops. With `on` even while shells run, which it ends |
 | `clients` | | `clients`, as [`cx clients --json`](commands.md#cx-clients) |
 | `share` | `on`, `share`, or `sessionID` and `text` | `shares`. With `on` true, lets the person in `share` see a session: `session`, `who`, `typing` and `until`. With `on` false, ends those of the session `sessionID` and the login `text`; one left out stands for all. Without `on`, lists them |
-| `pack` | `id` | `parcel`: what is kept of the session `id`, for `unpack` on another machine. What is in it can differ in each version |
+| `pack` | `id`, `known` | `parcel`: what is kept of the session `id`, for `unpack` on another machine. What is in it can differ in each version. With `known`, from an earlier reply to `mirror`, only what is new since, and nothing if that is nothing |
+| `mirror` | `id`, `text`, `host`, `label`, `parcel` | depends on `text`. Without it: `mirrors`, the copies sent from here and kept here. `start` and `stop`: sends the session `id` to `host`, or no longer. For a copy kept here, with its `id`: `known` and `keep` (with a `parcel`) reply `known`, `open` replies `session`, `remove` deletes it |
 | `unpack` | `parcel`, `elsewhere` | `session`, the ID of the copy. With `elsewhere`, for one fetched from another machine, no command it names is kept |
 
 ## Machines and devices

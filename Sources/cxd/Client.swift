@@ -249,7 +249,22 @@ final class Client {
         case .clients: ok.clients = server.clientList
         case .pack, .unpack:
             do {
-                if r.op == .pack { ok.parcel = try server.pack(r.id ?? "") } else { ok.session = try server.unpack(r.parcel ?? Data(), foreign: r.elsewhere == true) }
+                if r.op == .pack {
+                    if let known = r.known { ok.parcel = try server.pack(r.id ?? "", known: known) } else { ok.parcel = try server.pack(r.id ?? "") }
+                } else { ok.session = try server.unpack(r.parcel ?? Data(), foreign: r.elsewhere == true) }
+            } catch { return reply(.init(ok: false, error: "\(error)")) }
+        case .mirror:
+            let all = server.mirrors, id = r.id ?? ""
+            do {
+                switch r.text {
+                case "start": ok.mirrors = [try all.start(id, to: r.host ?? "")]
+                case "stop": ok.mirrors = try all.stop(id, to: r.host)
+                case "known": ok.known = try all.known(id)
+                case "keep": ok.known = try all.keep(id, r.parcel ?? Data(), from: r.label ?? "another machine")
+                case "open": ok.session = try all.open(id)
+                case "remove": try all.remove(id)
+                default: ok.mirrors = all.all
+                }
             } catch { return reply(.init(ok: false, error: "\(error)")) }
         case .timeline:
             do { ok.timeline = try server.sessions.timeline(r.id ?? "", last: min(max(r.lines ?? 100, 1), History.most)) }

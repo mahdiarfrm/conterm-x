@@ -634,6 +634,23 @@ cx -S HOST clone SESSION
 Puts a copy of a session on another machine, or fetches one from it, and prints
 the ID of the copy. See [Take a session along](machines.md#take-a-session-along).
 
+### cx mirror
+
+```
+cx mirror SESSION --to HOST
+cx mirror --stop SESSION [--to HOST]
+cx mirror
+cx mirror --open COPY
+cx mirror --remove COPY
+```
+
+Keeps a copy of a session up to date on another machine, until `--stop`. Without
+arguments it lists the sessions that are kept elsewhere, with how recent each copy
+is or why it isn't, and those that other machines keep here. `--open` makes such
+a copy, by its name or ID, a session of this machine and prints its ID;
+`--remove` deletes it. See
+[Keep a copy on another machine](machines.md#keep-a-copy-on-another-machine).
+
 ### cx label
 
 ```

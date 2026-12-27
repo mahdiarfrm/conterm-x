@@ -11,6 +11,9 @@ struct Parcel: Codable {
     var session: Cx.SessionInfo
     var panes: [SavedPane]
     var blocks: [FileBlock.Record]
+    /// What tells one state of a pane from another, for each it has, also for
+    /// those left out because they are known; under "" that of the rest.
+    var known: [String: String]?
 
     /// Every ID and the home folder, in the text of what it is encoded as:
     /// both are in places that only the app or a block knows of.
@@ -23,6 +26,24 @@ struct Parcel: Codable {
         var s = String(decoding: d, as: UTF8.self)
         for (a, b) in swaps { s = s.replacingOccurrences(of: a, with: b) }
         return Data(s.utf8)
+    }
+
+    /// See `known`. Not to be relied on against anyone: it only saves sending.
+    func marks() -> [String: String] {
+        func mark(_ v: some Encodable) -> String {
+            let e = JSONEncoder()
+            e.outputFormatting = .sortedKeys
+            var h: UInt64 = 0xcbf2_9ce4_8422_2325
+            for b in (try? e.encode(v)) ?? Data() { h = (h ^ UInt64(b)) &* 0x100_0000_01b3 }
+            return String(h, radix: 36)
+        }
+        var s = session
+        s.updated = .distantPast
+        s.shown = nil
+        s.open = false
+        var all = Dictionary(uniqueKeysWithValues: panes.map { ($0.id, mark($0)) })
+        all[""] = mark(s) + "." + mark(blocks.sorted { $0.id < $1.id })
+        return all
     }
 
     /// For this machine.
@@ -77,6 +98,16 @@ extension Server {
         guard let s = sessions.get(id, live: blocks) else { throw BlockFailure("no such session: \(id)") }
         return try pack(s)
     }
+    /// Only what is new to who has `known`. Nil if that is nothing.
+    func pack(_ id: String, known: [String: String]) throws -> Data? {
+        guard let s = sessions.get(id, live: blocks) else { throw BlockFailure("no such session: \(id)") }
+        var p = parcel(s)
+        let all = p.marks()
+        guard all != known else { return nil }
+        p.panes.removeAll { known[$0.id] == all[$0.id] }
+        p.known = all
+        return try encoded(p)
+    }
     /// A session of its own that begins as this one was. Its panes have what was
     /// last in them; what they had then isn't kept.
     func branch(_ id: String, at n: UInt64?) throws -> String {
@@ -89,7 +120,8 @@ extension Server {
         return try unpack(pack(s), foreign: false, forks: true)
     }
 
-    private func pack(_ record: Cx.SessionInfo) throws -> Data {
+    private func pack(_ s: Cx.SessionInfo) throws -> Data { try encoded(parcel(s)) }
+    private func parcel(_ record: Cx.SessionInfo) -> Parcel {
         var s = record
         s.live = nil; s.attached = nil; s.agent = nil
         var out = Parcel(home: Self.home, session: s, panes: [], blocks: [])
@@ -98,7 +130,10 @@ extension Server {
             if let f = blocks[p] as? FileBlock { out.blocks.append(f.record) } else if let r = store.records[p] ?? store.ended(p)?.block { out.blocks.append(r) }
             if let t = store.pane(p) ?? store.ended(p)?.pane { out.panes.append(t) }
         }
-        let d = try JSONEncoder().encode(out)
+        return out
+    }
+    private func encoded(_ p: Parcel) throws -> Data {
+        let d = try JSONEncoder().encode(p)
         // It goes in one frame, as text.
         guard d.count < Cx.maxFrame / 2 else { throw BlockFailure("what its panes have on record is too much to send, \(d.count >> 20) MB") }
         return d
@@ -109,6 +144,9 @@ extension Server {
     func unpack(_ d: Data, foreign: Bool, forks: Bool = false) throws -> String {
         let sent: Parcel
         do { sent = try JSONDecoder().decode(Parcel.self, from: d) } catch { throw BlockFailure("it can't be read; update Conterm X on both machines") }
+        return try take(sent, foreign: foreign, forks: forks)
+    }
+    func take(_ sent: Parcel, foreign: Bool, forks: Bool = false) throws -> String {
         let p = try sent.unpacked(home: Self.home)
         guard blocks.count + p.blocks.count <= maxBlocks else { throw BlockFailure("\(blocks.count) panes are open here, which is too many to add to") }
         for s in p.panes {

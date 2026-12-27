@@ -114,6 +114,38 @@ name.
 
 Both machines need Conterm X 0.20 or later.
 
+## Keep a copy on another machine
+
+`cx clone` makes one copy, once. To be able to go on elsewhere when this machine
+is off, lost or out of reach, keep a copy up to date there:
+
+```sh
+cx mirror work --to studio     # from now on
+cx mirror                      # how it is going, on either machine
+```
+
+Every 15 seconds the server sends what is new: the layout, and what terminals
+printed since. It goes on after an update or a restart of this machine, and tries
+again when the network is back.
+
+Over there the copy sleeps. Nothing in it runs, and it is in no list of sessions,
+until you open it on that machine:
+
+```sh
+cx mirror --open work          # prints the ID of the session
+```
+
+From then on it is a session of its own, with the same limits as one that was
+[taken along](#take-a-session-along): programs start anew, files are not copied,
+and only agents are taken up again. The first machine is told and sends no more,
+so what you did there is never overwritten.
+
+The copy is removed with `cx mirror --stop work`, and also when the session ends.
+
+The other machine must let this one in without a question, so with SSH use a key.
+What was on your screens is stored there, readable only by you. Both machines
+need Conterm X 0.21 or later.
+
 ## When the network drops
 
 Nothing happens to the shells. In a terminal, `cx attach` prints this and tries

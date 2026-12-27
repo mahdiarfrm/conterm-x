@@ -90,6 +90,9 @@ Manage
                                   was at a number or some time ago
   clone <session> --to HOST       have it on another machine too, as it is now;
                                   with -S HOST and no --to, here
+  mirror <session> --to HOST      keep a copy on another machine up to date;
+                                  --stop ends it, and --open there goes on with it
+  mirror                          what is kept elsewhere, and what others keep here
   share <session> --with LOGIN [--type] [--for 2h]
                                   let somebody in your tailnet watch it, or
                                   type in it too
@@ -785,6 +788,7 @@ do {
         guard let s = try ask(.init(op: .session, id: id)).sessions?.first, let all = s.layout.flatMap(Arrangement.init) else { fail("cannot read the layout of \(id)") }
         try printJSON(all.outline)
     case "clone": try cloneCommand(parse(["--to"]))
+    case "mirror": try mirrorCommand(parse(["--to", "--stop", "--open", "--remove", "--run"]))
     case "timeline": try timelineCommand(parse(["--lines"]))
     case "undo": try undoCommand(parse(), again: false)
     case "redo": try undoCommand(parse(), again: true)

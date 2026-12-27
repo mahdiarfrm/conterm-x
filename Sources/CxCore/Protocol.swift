@@ -73,7 +73,9 @@ public enum Cx {
                                                       // A session others may see; one to take to another machine.
                                                       share, pack, unpack,
                                                       // What happened in a session, and going back in it.
-                                                      timeline, undo, branch }
+                                                      timeline, undo, branch,
+                                                      // A copy kept up to date on another machine.
+                                                      mirror }
         public var v = Cx.protocolVersion
         public var op: Op
         public var id: String?
@@ -130,6 +132,9 @@ public enum Cx {
         /// `unpack`: it was fetched from one, which may not say what to run here.
         /// `put`: the window is on another machine.
         public var elsewhere: Bool?
+        /// `pack`, `mirror`: what the other side has already, by what `known`
+        /// of a reply called it.
+        public var known: [String: String]?
         /// `branch`: the number of the layout to begin with, or nil for now's.
         public var number: UInt64?
         /// `put`: which window sends it, by an ID it made up. The answer then has
@@ -200,6 +205,36 @@ public enum Cx {
         public var name: String?
         public init(panes: [String]? = nil, group: String?, name: String?) {
             id = ""; self.panes = panes; self.group = group; self.name = name
+        }
+    }
+
+    /// A session that is kept up to date on another machine, as either of the
+    /// two knows it.
+    public struct Mirror: Codable, Sendable, Equatable {
+        /// The copy's, the same on both.
+        public var id: String
+        public var name: String
+        /// Where this machine sends it, and which session it is.
+        public var to: String?
+        public var session: String?
+        /// Which machine it came from.
+        public var from: String?
+        /// When it was last as the session is, in seconds since 1970.
+        public var at: Double?
+        public var problem: String?
+        /// Somebody opened it over there, and it goes its own way since.
+        public var taken: Bool?
+        public init(id: String, name: String) { self.id = id; self.name = name }
+    }
+    /// What `cx mirror --run` tells the server that started it.
+    public struct MirrorNews: Codable, Sendable {
+        public var at: Double?
+        public var problem: String?
+        public var taken: Bool?
+        /// The session has ended, and so has the copy.
+        public var over: Bool?
+        public init(at: Double? = nil, problem: String? = nil, taken: Bool? = nil, over: Bool? = nil) {
+            self.at = at; self.problem = problem; self.taken = taken; self.over = over
         }
     }
 
@@ -483,6 +518,9 @@ public enum Cx {
         public var clients: [ClientInfo]?
         public var shares: [Share]?
         public var parcel: Data?
+        /// `mirror`: what is there of each pane, to be sent only what is new.
+        public var known: [String: String]?
+        public var mirrors: [Mirror]?
         public var machines: [MachineInfo]?
         public var node: NodeInfo?
         public var pairing: PairInfo?

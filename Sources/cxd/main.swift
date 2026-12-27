@@ -10,6 +10,7 @@ final class Server {
     let sessions = Sessions()
     let waiters = Waiters()
     let store = BlockStore()
+    private(set) lazy var mirrors = Mirrors(self)
     private(set) var journal = Journal()
     private var clients: [ObjectIdentifier: Client] = [:]
     var clientsNow: [Client] { Array(clients.values) }
@@ -513,6 +514,7 @@ final class Server {
         for id in were where blocks[id] == nil { tell(.init(.exited, pane: id, session: sessions.session(of: id))) }
         startSaving()
         cleanUploads()
+        mirrors.load()
         _ = programWas
         tailnet.onClient = { [weak self] in self?.adopt($0, who: $1, guest: $2) }
         tailnet.guests = { [weak self] in self?.shares.guests ?? [] }
@@ -608,6 +610,7 @@ final class Server {
 
     /// Before the server goes. The programs of blocks go with it.
     private func saveAll() {
+        mirrors.leave()
         for b in blocks.values {
             (b as? FileBlock)?.leave()
             b.save(to: self)

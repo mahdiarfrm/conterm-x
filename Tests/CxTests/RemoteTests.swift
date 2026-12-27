@@ -8,11 +8,13 @@ import Testing
     typealias Harness = ServerTests.Harness
 
     struct Pair {
-        let here = try! Harness(), there: Harness
+        let here: Harness, there: Harness
         let ssh: String
-        init(home: Bool = false) throws {
+        /// `env` is for the server here, which reaches the other by itself.
+        init(home: Bool = false, env: [String: String] = [:]) throws {
             there = try Harness(home: home)
             ssh = there.dir.path + "/ssh"
+            here = try Harness(env: ["CX_SSH": ssh].merging(env) { $1 })
             // The last argument is the command, as sshd would get it. A login
             // that greets, and a network that can be down.
             try """

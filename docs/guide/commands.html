@@ -230,6 +230,13 @@ cx share</code></pre></div>
 <div class="code"><pre tabindex="0"><code>cx clone SESSION --to HOST
 cx -S HOST clone SESSION</code></pre></div>
 <p>Puts a copy of a session on another machine, or fetches one from it, and prints the ID of the copy. See <a href="machines.html#take-a-session-along">Take a session along</a>.</p>
+<h3 id="cx-mirror"><a href="#cx-mirror">cx mirror</a></h3>
+<div class="code"><pre tabindex="0"><code>cx mirror SESSION --to HOST
+cx mirror --stop SESSION [--to HOST]
+cx mirror
+cx mirror --open COPY
+cx mirror --remove COPY</code></pre></div>
+<p>Keeps a copy of a session up to date on another machine, until <code class=whole>--stop</code>. Without arguments it lists the sessions that are kept elsewhere, with how recent each copy is or why it isn't, and those that other machines keep here. <code class=whole>--open</code> makes such a copy, by its name or ID, a session of this machine and prints its ID; <code class=whole>--remove</code> deletes it. See <a href="machines.html#keep-a-copy-on-another-machine">Keep a copy on another machine</a>.</p>
 <h3 id="cx-label"><a href="#cx-label">cx label</a></h3>
 <div class="code"><pre tabindex="0"><code>cx label PANE [NAME]</code></pre></div>
 <p>Names a pane, to use instead of its ID. Without <code class=whole>NAME</code> it has none any more. A name that another pane has is refused with 1. Prints nothing.</p>
