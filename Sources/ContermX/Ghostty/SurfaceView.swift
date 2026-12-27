@@ -151,6 +151,11 @@ extension Ghostty {
         // MARK: - Responder chain
 
         override var acceptsFirstResponder: Bool { true }
+        /// Tab in a panel over the terminal goes through the panel's controls,
+        /// and must not come out here: the next word would be typed into the
+        /// shell. Nothing else needs it, as an uncovered terminal has the
+        /// keyboard already.
+        override var canBecomeKeyView: Bool { false }
         override var isFlipped: Bool { true }
 
         /// Default for NSView is `true`, which means clicks on this view
