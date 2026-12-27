@@ -93,6 +93,12 @@ local function make(host)
   function cx.focus(pane) call("focus", { pane = pane }) end
   function cx.open(what) call("open", { what = what }) end
   function cx.rename(session, name) call("rename", { session = session, name = name }) end
+  function cx.layout(session) return call("layout", { session = session }) end
+  function cx.swap(pane, other) call("swap", { pane = pane, other = other }) end
+  function cx.resize(pane, direction, percent) call("resize", { pane = pane, direction = direction, percent = percent }) end
+  function cx.move(pane, other, o)
+    call("move", { pane = pane, other = other, down = o and o.down })
+  end
   function cx.sleep(seconds) call("sleep", { seconds = seconds }) end
   function cx.app(name) call("app", { name = name }) end
 

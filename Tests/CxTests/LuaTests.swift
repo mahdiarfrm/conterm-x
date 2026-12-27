@@ -64,6 +64,12 @@ import Testing
         cx.rename("build box", "ci")
         cx.report("working", { pane = p, tool = "claude" })
         cx.sleep(0.2)
+        local q = cx.split(p)
+        cx.swap(p, q); cx.resize(q, "right", 25)
+        local tree = cx.layout("ci")[1].tree
+        print(tree.first.pane == q, tree.fraction)
+        cx.move(q); print(#cx.layout("ci")); cx.kill(q)
+        while #cx.layout("ci") > 1 do cx.sleep(0.05) end
         for _, x in ipairs(cx.sessions()) do if x.id == s then print(x.label, #x.panes) end end
         for _, x in ipairs(cx.panes()) do if x.id == p then print(x.agent.phase) end end
         local t = cx.tab("ci", { command = "exit" })
@@ -71,7 +77,7 @@ import Testing
         print(cx.exec("echo out; echo err >&2; exit 4"))
         cx.finish("ci")
         """)
-        #expect(more.out == "true\nci\t1\nworking\ntrue\n4\tout\nerr", "\(more.out)")
+        #expect(more.out == "true\ntrue\t0.75\n2\nci\t1\nworking\ntrue\n4\tout\nerr", "\(more.out)")
         #expect(more.code == 0)
     }
 

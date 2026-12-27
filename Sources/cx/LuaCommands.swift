@@ -79,11 +79,12 @@ final class LuaCommands {
     }
 
     private func pane(_ a: Asked, _ host: String?) throws -> String {
-        guard let s = try a.some("pane") else {
-            guard let here, host == Self.home else { throw a.failure("name a pane") }
-            return here
-        }
-        return UUID(uuidString: s) != nil ? s : try match(s, (ask(.init(op: .list), host).panes ?? []).map(\.id), "pane", a)
+        if let s = try a.some("pane") { return try pane(s, a, host) }
+        guard let here, host == Self.home else { throw a.failure("name a pane") }
+        return here
+    }
+    private func pane(_ s: String, _ a: Asked, _ host: String?) throws -> String {
+        UUID(uuidString: s) != nil ? s : try match(s, (ask(.init(op: .list), host).panes ?? []).map(\.id), "pane", a)
     }
 
     private func session(_ a: Asked, _ host: String?) throws -> String {
@@ -207,6 +208,24 @@ final class LuaCommands {
             var r = Cx.Request(op: .rename, id: try session(a, host))
             r.label = try a.text("name")
             _ = try ask(r, host)
+        case "layout":
+            let s = try ask(.init(op: .session, id: try session(a, host)), host).sessions?.first
+            guard let all = s?.layout.flatMap(Arrangement.init) else { throw a.failure("cannot read that layout") }
+            return LuaValue(all.outline)
+        case "swap", "resize", "move":
+            var r = Cx.Request(op: .act, id: try pane(a, host))
+            let other = try a.some("other").map { try pane($0, a, host) }
+            switch name {
+            case "swap":
+                guard let other else { throw a.failure("name the other pane") }
+                r.text = "swap \(other)"
+            case "move": r.text = (["move", other] + [a.flag("down") ? "down" : nil]).compactMap { $0 }.joined(separator: " ")
+            default:
+                let way = try a.text("direction"), percent = try a.seconds("percent") ?? 10
+                guard LayoutChange.Direction(rawValue: way) != nil, percent > 0, percent < 100 else { throw a.failure("say left, right, up or down, and a percentage") }
+                r.text = "resize \(way) \(percent)"
+            }
+            guard try ask(r, host).text != nil else { throw a.failure("no app is showing that pane") }
         case "report":
             var r = Cx.Request(op: .report, id: try pane(a, host))
             let state = try a.text("state")
