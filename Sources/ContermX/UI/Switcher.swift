@@ -26,9 +26,14 @@ final class SwitcherModel: ObservableObject {
 
     func rests(at pointer: CGPoint = NSEvent.mouseLocation) { rest = pointer }
 
-    func toggle(_ state: AppState) { isOpen ? close() : open(state) }
+    func toggle(_ state: AppState) {
+        // A tab's own window stays with its session.
+        if let home = state.home { home.comeForward(); return home.switcher.toggle(home) }
+        isOpen ? close() : open(state)
+    }
 
     private func open(_ state: AppState) {
+        state.makeWay(for: .switcher)
         query = ""
         rests()
         focus = state.sessionID.uuidString
@@ -266,6 +271,13 @@ struct Switcher: View {
         .onHover { if $0 { model.hover(s.id) } }
         .contextMenu {
             Button("Open in New Window") { model.close(); (NSApp.delegate as? AppDelegate)?.openSession(s) }.disabled(isHere)
+            // A lone shell has no record to hold a name.
+            if s.panes != [s.id] {
+                Button("Rename…") {
+                    model.close()
+                    state.beginRenameSession(.init(id: s.id, label: s.label, title: s.title))
+                }
+            }
             Divider()
             Button("End Session…", role: .destructive) { model.close(); DetachedSessions.confirmEnd(s) }.disabled(isHere)
         }

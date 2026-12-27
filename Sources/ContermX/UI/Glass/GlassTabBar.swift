@@ -462,11 +462,7 @@ extension AppState {
     }
 
     func openSessions() {
-        withAnimation(Theme.Spring.soft) {
-            paletteMode = .sessions
-            paletteOpen = true
-        }
-        NSApp.keyWindow?.makeFirstResponder(nil)
+        if !switcher.isOpen { switcher.toggle(self) }
     }
 
     /// A tab dropped on another takes its place, and joins its group or

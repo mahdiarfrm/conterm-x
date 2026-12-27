@@ -131,7 +131,7 @@ final class KeyRouter {
             // ⌘⌫ deletes the focused favorite.
             if event.keyCode == 51 { state.palette.deletes &+= 1; return .taken }
             if let n = Int(event.charactersIgnoringModifiers ?? ""), AppState.paletteCategories.indices.contains(n - 1) {
-                withAnimation(Theme.Spring.snappy) { state.paletteMode = AppState.paletteCategories[n - 1].mode }
+                state.pickPaletteCategory(n - 1)
                 return .taken
             }
         }

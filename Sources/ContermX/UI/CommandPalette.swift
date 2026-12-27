@@ -110,7 +110,7 @@ struct CommandPalette: View {
         case .groups: groupsHeader
         case .commands: searchBar(placeholder: "Search or Run")
         case .actions: searchBar(placeholder: "Search commands")
-        case .sessions: searchBar(placeholder: "Search by tab, folder or host")
+        case .panes: searchBar(placeholder: "Search by tab, folder or host")
         case .agents: searchBar(placeholder: "Search by agent, tab or folder")
         case .shellHistory: searchBar(placeholder: "Search shell history")
         case .sshHosts: searchBar(placeholder: "Search, or type a host")
@@ -126,7 +126,7 @@ struct CommandPalette: View {
         switch state.paletteMode {
         case .commands: nil
         case .actions: ("Commands", "command")
-        case .sessions: ("Sessions", "macwindow")
+        case .panes: ("Panes", "rectangle.split.2x1")
         case .agents: ("Agents", "sparkles")
         case .shellHistory: ("Shell History", "clock")
         case .sshHosts: ("Machines", "desktopcomputer")
@@ -143,7 +143,7 @@ struct CommandPalette: View {
             switch state.paletteMode {
             case .commands, .actions:
                 commandsView
-            case .sessions:
+            case .panes:
                 sessionsView
             case .agents:
                 agentsView
@@ -169,7 +169,7 @@ struct CommandPalette: View {
         switch state.paletteMode {
         case .commands:
             state.togglePalette()
-        case .actions, .sessions:
+        case .actions, .panes:
             withAnimation(Theme.Spring.snappy) { state.paletteMode = .commands }
         case .agents:
             withAnimation(Theme.Spring.snappy) { state.paletteMode = .commands }
@@ -187,7 +187,7 @@ struct CommandPalette: View {
     func handleEnter() {
         switch state.paletteMode {
         case .commands, .actions: runFocusedCommand()
-        case .sessions:        jumpToFocusedSession()
+        case .panes:           jumpToFocusedSession()
         case .agents:          jumpToFocusedAgent()
         case .shellHistory:    runFocusedHistoryEntry()
         case .sshHosts:        connectFocusedSSHHost()
@@ -202,7 +202,7 @@ struct CommandPalette: View {
         let count: Int
         switch state.paletteMode {
         case .commands, .actions: count = filteredCommands.count
-        case .sessions:  count = filteredSessions.count + filteredDetached.count
+        case .panes:     count = filteredSessions.count
         case .agents:    count = filteredAgents.count
         case .shellHistory: count = filteredShellHistory.count
         case .sshHosts:     count = filteredSSHRows.count

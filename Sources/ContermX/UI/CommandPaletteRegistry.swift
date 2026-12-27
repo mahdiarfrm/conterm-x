@@ -56,7 +56,7 @@ extension CommandPalette {
     private var categories: [Command] {
         AppState.paletteCategories.enumerated().map { i, c in
             Command(id: "category.\(c.title)", icon: c.symbol, title: c.title, shortcut: "⌘\(i + 1)") {
-                withAnimation(Theme.Spring.snappy) { state.paletteMode = c.mode }
+                state.pickPaletteCategory(i)
             }
         }
     }
@@ -298,14 +298,14 @@ extension CommandPalette {
                     title: "Go to Session…",
                     subtitle: "Every session by its machine, and what goes on in it",
                     shortcut: "⇧⌘O",
-                    run: { state.togglePalette(); state.switcher.toggle(state) }),
+                    run: { state.openSessions() }),
             Command(id: "sessions", icon: "rectangle.3.group",
-                    title: "Sessions",
-                    subtitle: "Jump to an open pane, or to a session in the background",
+                    title: "Panes",
+                    subtitle: "Jump to a pane that is open in any window",
                     shortcut: "",
                     run: {
                         withAnimation(Theme.Spring.soft) {
-                            state.paletteMode = .sessions
+                            state.paletteMode = .panes
                         }
                     }),
             Command(id: "ssh_hosts", icon: "desktopcomputer",

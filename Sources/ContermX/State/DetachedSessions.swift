@@ -273,7 +273,9 @@ final class DetachedSessions: ObservableObject {
         shared.refreshSoon()
     }
 
+    /// Asked only when something is still running in it.
     static func confirmEnd(_ s: Cx.SessionInfo) {
+        guard (s.live ?? 0) > 0 else { return end(s) }
         DropAlert(topic: "Sessions", title: "End “\(s.name)”?",
                   message: "\(summary(s)). Anything running in it stops.",
                   tone: .bad, buttons: ["End Session", "Cancel"]).ask { if $0 == 0 { end(s) } }

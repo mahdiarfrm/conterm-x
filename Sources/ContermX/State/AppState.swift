@@ -31,7 +31,7 @@ final class AppState: ObservableObject {
     @Published var paletteOpen: Bool = false {
         didSet {
             palette.isOpen = paletteOpen
-            hear(oldValue, paletteOpen)
+            hear(.palette, oldValue, paletteOpen)
         }
     }
     @Published var launchOverlayVisible: Bool = false
@@ -43,7 +43,7 @@ final class AppState: ObservableObject {
     var trip = 0
 
     /// Notification-center glass panel (bell button next to search).
-    @Published var notificationsOpen: Bool = false { didSet { hear(oldValue, notificationsOpen) } }
+    @Published var notificationsOpen: Bool = false { didSet { hear(.notifications, oldValue, notificationsOpen) } }
     /// The layout button is showing all three.
     @Published var layoutsOpen = false
     let tabOverview = TabOverviewModel()
@@ -53,7 +53,7 @@ final class AppState: ObservableObject {
     /// across all windows, with jump + inline control. Toggled by ⌘⇧A or
     /// the toolbar button; presented as a docked right rail.
     @Published var settingsOpen = false
-    @Published var agentCenterOpen: Bool = false { didSet { hear(oldValue, agentCenterOpen) } }
+    @Published var agentCenterOpen: Bool = false { didSet { hear(.agentCenter, oldValue, agentCenterOpen) } }
 
     /// Which section of the agent center is showing: the live roster, or
     /// the activity log (the old notification center, folded in).
@@ -68,7 +68,7 @@ final class AppState: ObservableObject {
     /// so its conversation never enters scrollback and the transcript
     /// is the only searchable record of it.
     enum SearchScope: String { case terminal, conversation }
-    @Published var searchOpen: Bool = false { didSet { hear(oldValue, searchOpen) } }
+    @Published var searchOpen: Bool = false { didSet { hear(.search, oldValue, searchOpen) } }
     @Published var searchQuery: String = ""
     @Published var searchScope: SearchScope = .terminal
     /// The pane the current find session targets, captured at open —
@@ -93,16 +93,23 @@ final class AppState: ObservableObject {
 
     /// Current palette mode. Controls what the palette renders and how
     /// arrow/enter/esc are interpreted.
-    /// The lists the palette opens on, each under ⌘ and its place here.
-    static let paletteCategories: [(mode: PaletteMode, title: String, symbol: String)] = [
-        (.actions, "Commands", "command"), (.sessions, "Sessions", "macwindow"), (.agents, "Agents", "sparkles"),
-        (.shellHistory, "Shell History", "clock"), (.sshHosts, "Machines", "desktopcomputer"), (.clipboard, "Clipboard", "doc.on.doc"),
+    /// What the palette opens on, each under ⌘ and its place here: a list of its
+    /// own, or without a mode the switcher.
+    static let paletteCategories: [(mode: PaletteMode?, title: String, symbol: String)] = [
+        (.actions, "Commands", "command"), (nil, "Sessions", "macwindow"), (.panes, "Panes", "rectangle.split.2x1"),
+        (.agents, "Agents", "sparkles"), (.shellHistory, "Shell History", "clock"), (.sshHosts, "Machines", "desktopcomputer"),
+        (.clipboard, "Clipboard", "doc.on.doc"),
     ]
+
+    func pickPaletteCategory(_ i: Int) {
+        guard let mode = Self.paletteCategories[i].mode else { return openSessions() }
+        withAnimation(Theme.Spring.snappy) { paletteMode = mode }
+    }
 
     enum PaletteMode: Equatable {
         case commands              // default: the lists to pick from, or what a search finds
         case actions               // every command, the most used first
-        case sessions              // browse all open panes across windows
+        case panes                 // browse all open panes across windows
         case agents                // panes with a live agent, needs-you first
         case shellHistory          // fuzzy-search the user's zsh/bash history
         case sshHosts              // go to another machine, or ssh to one
@@ -392,6 +399,7 @@ final class AppState: ObservableObject {
     func openSessionPanel(_ page: SessionPage) {
         if let home { home.comeForward(); return home.openSessionPanel(page) }
         guard !isQuick, CxServer.toolPath != nil else { return Sounds.play(.error) }
+        makeWay(for: .sessionPanel)
         withAnimation(Theme.Spring.snappy) { sessionPanel = page }
         // Or what is typed goes on into the terminal under it.
         ownWindow?.makeFirstResponder(nil)
@@ -405,6 +413,7 @@ final class AppState: ObservableObject {
 
     func openWorktreeReview(root: String) {
         WorktreeWatch.shared.pin(root: root)
+        makeWay(for: .review)
         withAnimation(Theme.Spring.bouncy) { worktreeReview = root }
     }
 
@@ -434,6 +443,7 @@ final class AppState: ObservableObject {
     @Published var agentTools: AgentToolsTarget?
 
     func openAgentTools(paneID: UUID, runID: String? = nil) {
+        makeWay(for: .tools)
         withAnimation(Theme.Spring.bouncy) {
             agentTools = AgentToolsTarget(paneID: paneID, runID: runID)
         }
@@ -495,7 +505,7 @@ final class AppState: ObservableObject {
     // MARK: In-window alerts
 
     /// The alert this window is asking; see `DropAlert.ask`.
-    @Published var dropAlert: DropAlert? { didSet { hear(oldValue != nil, dropAlert != nil) } }
+    @Published var dropAlert: DropAlert? { didSet { hear(nil, oldValue != nil, dropAlert != nil) } }
     private var dropAlertAnswer: ((Int) -> Void)?
 
     func ask(_ alert: DropAlert, answer: @escaping (Int) -> Void) {
@@ -528,11 +538,33 @@ final class AppState: ObservableObject {
     /// "While you were away" card. One window shows it — the app delegate
     /// picks the key one — so a return doesn't stack the same summary on
     /// every open window.
-    @Published var briefingOpen = false { didSet { hear(oldValue, briefingOpen) } }
+    @Published var briefingOpen = false { didSet { hear(.briefing, oldValue, briefingOpen) } }
+
+    /// The panels that take a window for themselves. Two at once would share the
+    /// keyboard, and Esc would close whichever comes first.
+    enum Panel { case palette, search, notifications, agentCenter, briefing, switcher, overview, sessionPanel, review, tools }
+
+    /// Closes what is open before `panel` opens. The review and an agent's tools
+    /// are opened from the agent center and the briefing, and lead back to them.
+    func makeWay(for panel: Panel) {
+        let isDetail = panel == .review || panel == .tools
+        if panel != .palette, paletteOpen { paletteOpen = false }
+        if panel != .search, searchOpen { dismissSearchBar() }
+        if panel != .notifications, notificationsOpen { notificationsOpen = false }
+        if panel != .switcher, switcher.isOpen { switcher.close() }
+        if panel != .overview, tabOverview.isOpen { tabOverview.dismiss(self) }
+        if panel != .sessionPanel, sessionPanel != nil { sessionPanel = nil }
+        if panel != .review, worktreeReview != nil, panel != .tools { worktreeReview = nil }
+        if panel != .tools, agentTools != nil, panel != .review { agentTools = nil }
+        if panel != .agentCenter, !isDetail, agentCenterOpen { agentCenterOpen = false }
+        if panel != .briefing, !isDetail, briefingOpen { briefingOpen = false }
+    }
 
     /// A panel that opens or goes away.
-    private func hear(_ was: Bool, _ now: Bool) {
-        if was != now { Sounds.play(now ? .open : .close) }
+    private func hear(_ panel: Panel?, _ was: Bool, _ now: Bool) {
+        guard was != now else { return }
+        Sounds.play(now ? .open : .close)
+        if now, let panel { makeWay(for: panel) }
     }
 
     func openBriefing() {

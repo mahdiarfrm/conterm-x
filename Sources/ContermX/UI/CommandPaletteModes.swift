@@ -139,8 +139,7 @@ extension CommandPalette {
                         }
                         .contextMenu { sessionGroupMenu(for: row) }
                     }
-                    detachedSection(offset: rows.count)
-                    if rows.isEmpty && filteredDetached.isEmpty {
+                    if rows.isEmpty {
                         emptyNote("No open panes")
                     }
                 }
@@ -150,7 +149,6 @@ extension CommandPalette {
             .onChange(of: state.palette.focused) { _, i in
                 proxy.scrollTo("ses-\(i)")
             }
-            .onAppear { detached.refresh() }
         }
     }
 
@@ -391,12 +389,11 @@ extension CommandPalette {
 
     func jumpToFocusedSession() {
         let rows = filteredSessions
-        let away = filteredDetached
-        let count = rows.count + away.count
+        let count = rows.count
         guard count > 0 else { return }
         var i = state.palette.focused % count
         if i < 0 { i += count }
-        if i < rows.count { jump(to: rows[i]) } else { open(away[i - rows.count]) }
+        jump(to: rows[i])
     }
 
     func jump(to row: SessionRow) {

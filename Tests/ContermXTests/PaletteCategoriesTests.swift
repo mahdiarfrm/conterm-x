@@ -8,7 +8,8 @@ import Testing
         let all = AppState.paletteCategories
         #expect(all.count <= 9)
         for (i, c) in all.enumerated() {
-            #expect(c.mode != .commands)
+            // Without a list of its own it leads to the switcher.
+            #expect(c.mode != .commands && (c.mode != nil || c.title == "Sessions"))
             #expect(!all[..<i].contains { $0.mode == c.mode })
             #expect(NSImage(systemSymbolName: c.symbol, accessibilityDescription: nil) != nil, "\(c.symbol)")
         }

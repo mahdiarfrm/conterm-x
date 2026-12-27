@@ -56,7 +56,7 @@ struct InspectionScript {
         switch name {
         case "agents":    .agents
         case "commands":  .actions
-        case "sessions":  .sessions
+        case "sessions":  .panes
         case "history":   .shellHistory
         case "ssh":       .sshHosts
         case "clipboard": .clipboard
@@ -141,7 +141,7 @@ struct InspectionScript {
         case "review":    state.openWorktreeReviewForActivePane()
         case "sessions":
             state.paletteOpen = true
-            state.paletteMode = .sessions
+            state.paletteMode = .panes
         case "rename-session": state.beginRenameSession()
         case "rename-tab": state.selectedTab.map(state.beginRename)
         case "edit-group": state.beginRenameGroup(app.tabGroups.create().id)

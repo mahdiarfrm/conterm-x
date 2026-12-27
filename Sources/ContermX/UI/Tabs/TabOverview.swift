@@ -33,6 +33,7 @@ import SwiftUI
     func open(_ state: AppState) {
         if let home = state.home { home.comeForward(); return home.tabOverview.open(home) }
         guard stage == .closed, let id = state.selectedID else { return }
+        state.makeWay(for: .overview)
         run += 1
         front = id
         focus = id
@@ -450,7 +451,7 @@ struct TabOverview: View {
             Spacer()
             if detached.machines.count > 1 { PlacePicker(model: model).glassBubble() }
             GlassButton(symbol: "plus", help: "New Tab (⌘T)") { state.addTab() }.glassBubble()
-            GlassButton(symbol: "clock.arrow.circlepath", help: "All Sessions") {
+            GlassButton(symbol: "macwindow", help: "Go to Session (⇧⌘O)") {
                 model.dismiss(state)
                 state.openSessions()
             }
