@@ -5,18 +5,18 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
         <title>ContermX</title>
         <sparkle:bundleIdentifier>app.conterm.ContermX</sparkle:bundleIdentifier>
         <item>
-            <title>0.22.0</title>
-            <pubDate>Sun, 27 Dec 2026 22:17:11 +0330</pubDate>
-            <link>https://github.com/mahdiarfrm/conterm-x/releases/tag/v0.22.0</link>
-            <sparkle:version>13</sparkle:version>
-            <sparkle:shortVersionString>0.22.0</sparkle:shortVersionString>
+            <title>0.23.0</title>
+            <pubDate>Sun, 27 Dec 2026 23:39:14 +0330</pubDate>
+            <link>https://github.com/mahdiarfrm/conterm-x/releases/tag/v0.23.0</link>
+            <sparkle:version>14</sparkle:version>
+            <sparkle:shortVersionString>0.23.0</sparkle:shortVersionString>
             <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
             <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
-            <description sparkle:format="markdown"><![CDATA[Conterm X 0.22.0, a macOS terminal whose shells outlive its windows. Requires a Mac with Apple silicon and macOS 14 or later; Liquid Glass needs macOS 26. The version number matches the iPhone and iPad app's.
+            <description sparkle:format="markdown"><![CDATA[Conterm X 0.23.0, a macOS terminal whose shells outlive its windows. Requires a Mac with Apple silicon and macOS 14 or later; Liquid Glass needs macOS 26. The version number matches the iPhone and iPad app's.
 
 ### Install
 
-1. Open `ContermX-0.22.0.dmg` and drag ContermX onto Applications.
+1. Open `ContermX-0.23.0.dmg` and drag ContermX onto Applications.
 2. Open it. The app isn't notarized by Apple, so macOS stops it the first time: click **Done**, then choose **Open Anyway** in System Settings → Privacy & Security.
 
 Versions 0.9.0 and later offer this update by themselves. From an older one, quit Conterm X and drag the new app onto Applications. Your shells keep running.
@@ -27,29 +27,29 @@ On Debian and Ubuntu, add the apt repository as described in the [README](https:
 
 ### New
 
-- **Every machine in the overview.** ⇧⌘\, or the button at the left of the tabs, shows the tabs of this window, your other sessions, and those of each machine you use. Choose one machine at the top right. A tab of another session takes the window there.
-- **The machine you are on** has its name and an icon at the left of the tabs, and a menu to go to another. The icon shows whether it is a laptop, Mac mini, Mac Studio, desktop, server or cloud machine; you can choose another.
-- **Connect my machines automatically**, in Settings ▸ Machines, finds your machines on Tailscale and keeps their sessions listed. It is off until you turn it on. It then also opens this Mac to your own devices. [How it works, and what to protect](https://mahdiarfrm.github.io/conterm-x/guide/tailscale.html#connect-them-automatically)
-- **A badge on the Dock icon** counts the agents that wait for you, in every session. Turn it off in Settings ▸ Notifications.
-- **Permissions**, in Settings ▸ General and `⌘K`, shows whether programs in your terminals have Full Disk Access and Screen Recording, and helps to allow it.
+- **Back to where you were on a machine.** Choosing a machine at the left of the tabs takes the window to the session you last left there, with its tabs, splits and proportions. Before, it could lead to a shell that was opened for a moment, or start another session.
+- **The tabs of other sessions as they are.** The overview (⇧⌘\) shows their panes arranged and coloured as there, and follows them while it is open. Colours from another machine need 0.23.0 there too.
+- **Notifications that say what and where.** They name the agent's task or the program, the folder, the tab and the machine. Click one in the list to go to its pane.
+- **Cancelling an upload.** Click "Uploading" in the pane.
+- **Permissions in Settings.** What macOS allows the app to do, and where to change it.
 
 ### Changed
 
-- Going to another session or machine fades over in the same window. Agents that were already waiting there no longer each make a sound.
-- A tab says what it is about, and names a machine only if that isn't the window's. A session without a name goes by its agent's conversation, its program or its folder.
-- The server is recognized by its name, so what you allow it in System Settings stays allowed after an update.
+- A window that is opened and left without a key typed in it no longer leaves a session behind.
+- The sessions of a machine that no window shows are listed as **In the Background**.
+- All ways to a machine are in one list, **Machines**. A machine you type is remembered once it has answered.
+- The histories are called by what they hold: **Shell History**, **Agent Calls** and **Session Timeline**.
+- The layout button is no longer in the toolbar unless you add it.
 
 ### Fixed
 
-- On Linux, the server could end by itself when a connection closed. From 0.18.0 on, the shells went on.
-- `ts://NAME` could reach another person's machine of the same name on your tailnet. Your own now comes first.
-- Changes on another machine didn't show in the list of its sessions until it was opened again.
-- `cx server status` promised that an update would take over a server too old for it.
+- The machines in the menu at the left of the tabs have their icons.
+- In a pane of Conterm X, Claude Code no longer loads the skill that controls another terminal.
 ]]></description>
-            <enclosure url="https://github.com/mahdiarfrm/conterm-x/releases/download/v0.22.0/ContermX-0.22.0.dmg" length="132869156" type="application/octet-stream" sparkle:edSignature="WNWD5VfZ9sg8479oAU3IW05LN79asKMucdEEVdcJaUOMrYFQ9fHbWMUqMToAgFoinDam+002MuJ63Xcf7vO0CA=="></enclosure>
+            <enclosure url="https://github.com/mahdiarfrm/conterm-x/releases/download/v0.23.0/ContermX-0.23.0.dmg" length="132954955" type="application/octet-stream" sparkle:edSignature="NVXscIUIyyxNkY7zBleN+tgWVo92UTlmeN/9gNY/hIIpcGa2hP15ELaBNM6XJfjPVOrcYEBRSQdi5AqqEshVCg=="></enclosure>
         </item>
     </channel>
 </rss><!-- sparkle-signatures:
-edSignature: AAlhtP7PgZKLs+wfSYoV1SfuSvGMfjRtnK8qoBcwh46zZbLvLK997ww7DsLEe+pjrv7lmOakYa/u5cnTXISTBQ==
-length: 4364
+edSignature: 7hCkZGwFam5CQabKcToQq9BAsyoJPMZmpH7enXXK0Gk19crqXWn/khoQkexAXXiRX7QNy0vgLMAB7pAw5yYWAg==
+length: 3850
 -->
