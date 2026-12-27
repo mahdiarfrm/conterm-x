@@ -317,6 +317,12 @@ final class Server {
         }
     }
 
+    func tell(_ c: LayoutChange, in session: String) {
+        var e = Cx.Event(c.kind == .name ? .renamed : .arranged, pane: c.pane, session: session)
+        e.change = c
+        if c.kind == .name { e.label = c.title }
+        tell(e)
+    }
     func tell(_ e: Cx.Event, aboutTerminal: Bool = false) {
         var e = e
         let topic: Topic = e.event != .block ? .pane : aboutTerminal ? .terminal : .other
@@ -458,11 +464,7 @@ final class Server {
             // Whoever changes them isn't done yet.
             DispatchQueue.main.async { [weak self] in self?.checkGuests() }
         }
-        sessions.onRemoved = { [weak self] id, c in
-            var e = Cx.Event(.arranged, pane: c.pane, session: id)
-            e.change = c
-            self?.tell(e)
-        }
+        sessions.onRemoved = { [weak self] id, c in self?.tell(c, in: id) }
         store.load(sessions: sessions.isWhole ? Set(sessions.list(live: [:]).flatMap(\.panes)) : nil)
         adopt()
         startSaving()

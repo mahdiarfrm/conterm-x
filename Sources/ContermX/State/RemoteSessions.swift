@@ -18,7 +18,8 @@ extension AppDelegate {
             guard let wc = self?.windows.first(where: { $0.state.host == host && $0.state.sessionID.uuidString == there.id })
             else { return }
             if there.revision != nil {
-                wc.state.take(there.changes ?? [])
+                if let lacks = there.changes { wc.state.take(lacks, upTo: there.revision) }
+                else { SessionStore.nothingLacks(wc.state, upTo: there.revision) }
             } else {
                 there.added?.forEach(wc.state.adopt)
                 there.regroups?.forEach { wc.state.regroup($0) }

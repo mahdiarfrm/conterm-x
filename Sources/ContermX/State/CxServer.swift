@@ -66,8 +66,9 @@ enum CxServer {
     }
 
     /// nil when it wasn't taken. The reply has what the layout lacks.
-    static func put(_ s: Cx.SessionInfo) -> Cx.Reply? {
+    static func put(_ s: Cx.SessionInfo, from window: String? = nil) -> Cx.Reply? {
         var r = Cx.Request(op: .put)
+        r.window = window
         r.session = s
         return call(r, timeoutMS: 2000).flatMap { $0.ok ? $0 : nil }
     }

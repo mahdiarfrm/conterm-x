@@ -215,7 +215,7 @@ enum SessionStore {
         let sent = info
         info.updated = Date()
         if let host = state.host {
-            RemoteHosts.shared.put(info, on: host)
+            RemoteHosts.shared.put(info, from: state.windowID, on: host)
             // The session is kept over there. A note of it here only serves to
             // bring its window back.
             if !open {
@@ -224,17 +224,23 @@ enum SessionStore {
                 return true
             }
         }
-        guard let reply = CxServer.put(info) else { lastPut[info.id] = nil; return false }
+        guard let reply = CxServer.put(info, from: state.windowID) else { lastPut[info.id] = nil; return false }
         lastPut[info.id] = sent
         if let lacks = reply.changes {
             // Later, as this may be a window's last record: then the server has
             // them, and the next window gets them from there.
             DispatchQueue.main.async { [weak wc] in
                 guard let wc, (NSApp?.delegate as? AppDelegate)?.windows.contains(where: { $0 === wc }) == true else { return }
-                wc.state.take(lacks)
+                wc.state.take(lacks, upTo: reply.revision)
             }
-        }
+        } else if state.host == nil { nothingLacks(state, upTo: reply.revision) }
         return true
+    }
+    /// The server has numbered what was new in the record. It is the same record
+    /// for it, and need not be sent again.
+    static func nothingLacks(_ state: AppState, upTo number: UInt64?) {
+        state.take([], upTo: number)
+        lastPut[state.sessionID.uuidString]?.revision = state.layoutRevision
     }
 
     /// A record changed or removed by other means must be sent again.

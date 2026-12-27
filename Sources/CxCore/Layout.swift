@@ -186,6 +186,8 @@ public struct LayoutChange: Codable, Equatable, Sendable {
         self.kind = kind; self.pane = pane; self.other = other; self.axis = axis; self.cwd = cwd; self.type = type; self.host = host
         self.title = title; self.direction = direction; self.step = step; self.regroup = regroup
     }
+    /// Of a kind that apps before 0.21 can't read.
+    public var isNew: Bool { [.arrange, .divide, .title, .order, .name, .other].contains(kind) }
     init(_ kind: Kind, _ pane: String?, tree: JSON? = nil, share: Double? = nil, index: Int? = nil) {
         self.init(kind, pane, other: nil)
         self.tree = tree; self.share = share; self.index = index

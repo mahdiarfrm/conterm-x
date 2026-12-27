@@ -328,9 +328,10 @@ final class Client {
         case .put:
             guard let s = r.session else { return reply(.init(ok: false, error: "put needs a session")) }
             do {
-                let r = try server.sessions.put(s) { server.blocks[$0] != nil }
-                ok.revision = r.revision
-                ok.changes = r.changes.isEmpty ? nil : r.changes
+                let t = try server.sessions.put(s, window: r.window, elsewhere: r.elsewhere == true, who: who) { server.blocks[$0] != nil }
+                ok.revision = t.revision
+                ok.changes = t.lacks.isEmpty ? nil : t.lacks
+                for c in t.made { server.tell(c, in: s.id) }
             } catch { return reply(.init(ok: false, error: "\(error)")) }
         case .end:
             guard let id = r.id else { return reply(.init(ok: false, error: "end needs a session id")) }
@@ -435,8 +436,8 @@ final class Client {
             }
             let name = r.label?.trimmingCharacters(in: .whitespacesAndNewlines)
             let label = name?.isEmpty == false ? name : nil
-            do { try server.sessions.rename(id, label) } catch { return reply(.init(ok: false, error: "\(error)")) }
             var e = Cx.Event(.renamed, session: id)
+            do { e.change = try server.sessions.rename(id, label) } catch { return reply(.init(ok: false, error: "\(error)")) }
             e.label = label
             server.tell(e)
         case .kill:

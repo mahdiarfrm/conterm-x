@@ -95,7 +95,8 @@ extension ServerTests {
         #expect(moved)
         window.layout = mine.data
         let lacks = try put(h, window)
-        #expect(lacks.revision == 3 && lacks.changes?.map(\.pane) == [c])
+        // What the window did has a number too.
+        #expect(lacks.revision == 4 && lacks.changes?.map(\.pane) == [c])
         let both = try stored(h, id)
         #expect(both.panes == [a, b, c])
         for change in lacks.changes ?? [] { mine.apply(change) }
@@ -113,7 +114,7 @@ extension ServerTests {
         try h.replaceServer()
         _ = try put(h, window)
         #expect(try h.cx(["swap", a, b]).code == 0)
-        #expect(try stored(h, id).revision == 5)
+        #expect(try stored(h, id).revision == 7)
     }
 
     @Test func recordsOfOlderServersAreTakenOver() throws {

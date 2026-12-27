@@ -125,7 +125,11 @@ public enum Cx {
         public var placement: Placement?
         /// `new`: its session is kept on another machine, so it gets none here.
         /// `unpack`: it was fetched from one, which may not say what to run here.
+        /// `put`: the window is on another machine.
         public var elsewhere: Bool?
+        /// `put`: which window sends it, by an ID it made up. The answer then has
+        /// what makes the layout that was sent into the server's.
+        public var window: String?
         /// `watch`: tells of blocks of every type, by `block` events, instead of
         /// panes.
         public var blocks: Bool?
@@ -301,8 +305,10 @@ public enum Cx {
         /// the server answers; with `put`, it has those up to this one. A
         /// server or app from before there was a number leaves it out.
         public var revision: UInt64?
-        /// The last of them, for the server's own record.
+        /// The last of them. Servers now keep them beside the record.
         public var changes: [LayoutChange]?
+        /// The last of them that a window has, for the server's own record.
+        public var shown: UInt64?
         /// Panes started from the command line that the layout doesn't have
         /// yet. Only from a server that gives no `revision`.
         public var added: [Placement]?

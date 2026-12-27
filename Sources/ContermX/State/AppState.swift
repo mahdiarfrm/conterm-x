@@ -801,20 +801,27 @@ final class AppState: ObservableObject {
 
     /// The last of the server's changes to the layout that is in this window.
     private(set) var layoutRevision: UInt64 = 0
+    /// What the server knows this window by, to tell its changes from those of
+    /// others that show the same session.
+    let windowID = UUID().uuidString
 
     /// Takes over a change the server told of. After a gap it asks for what is
     /// missing: changes only make sense in their order.
     func take(_ c: LayoutChange) {
         guard c.revision > layoutRevision else { return }
+        if c.by == windowID, c.revision == layoutRevision + 1 { layoutRevision = c.revision; return }
         guard c.revision == layoutRevision + 1 else {
             SessionStore.forgetSent(sessionID.uuidString)
             return CxServer.layoutChanged()
         }
         carryOut(c)
     }
-    /// All that the server says this window lacks.
-    func take(_ all: [LayoutChange]) {
-        for c in all where c.revision > layoutRevision { carryOut(c) }
+    /// All that the server says this window lacks to be at `number`. If it has
+    /// come further since, by the changes themselves, there is nothing to do.
+    func take(_ all: [LayoutChange], upTo number: UInt64? = nil) {
+        let before = layoutRevision
+        for c in all where c.revision > before { carryOut(c) }
+        layoutRevision = max(layoutRevision, number ?? 0)
     }
 
     private func carryOut(_ c: LayoutChange) {

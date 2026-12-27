@@ -122,15 +122,15 @@ final class RemoteHosts: ObservableObject {
     private var agreed: [String: String?] = [:]
     private var sending: Set<String> = []
     /// The newest record of a session whose last one is still on its way.
-    private var waiting: [String: Cx.SessionInfo] = [:]
+    private var waiting: [String: (record: Cx.SessionInfo, window: String)] = [:]
 
     nonisolated static func label(ours: String?, theirs: String?, agreed: String?) -> String? {
         theirs == agreed ? ours : theirs
     }
 
-    func put(_ s: Cx.SessionInfo, on host: String) {
+    func put(_ s: Cx.SessionInfo, from window: String, on host: String) {
         remember(host)
-        guard sending.insert(s.id).inserted else { waiting[s.id] = s; return }
+        guard sending.insert(s.id).inserted else { waiting[s.id] = (s, window); return }
         if !s.open { showAsLeft(s, on: host) }
         let known = agreed[s.id] ?? s.label
         ask(host, { fd in
@@ -141,8 +141,11 @@ final class RemoteHosts: ObservableObject {
             if let theirs = there { mine.label = Self.label(ours: s.label, theirs: theirs.label, agreed: known) }
             var r = Cx.Request(op: .put)
             r.session = mine
+            r.window = window
+            r.elsewhere = true
             let reply = try CxSocket.call(fd, r), ok = reply.ok
             there?.changes = reply.changes
+            there?.revision = reply.revision
             there?.label = mine.label
             there?.layout = nil
             return (ok: ok, label: mine.label, there: there)
@@ -155,7 +158,7 @@ final class RemoteHosts: ObservableObject {
             } else {
                 SessionStore.forgetSent(s.id)
             }
-            if let next = waiting.removeValue(forKey: s.id) { put(next, on: host) }
+            if let next = waiting.removeValue(forKey: s.id) { put(next.record, from: next.window, on: host) }
         }
     }
 
