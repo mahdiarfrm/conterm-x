@@ -229,7 +229,7 @@ private struct SessionSharing: View {
                     }
                     HStack(alignment: .firstTextBaseline, spacing: 12) {
                         Text(typing ? "Whoever types in a shell can do all that you can on this Mac."
-                                    : "They see what is on screen in every pane of this session, and can't type.")
+                                    : "They see every pane of this session with its whole history, also those opened later, and can't type.")
                             .font(Drop.display(12, .regular))
                             .foregroundStyle(typing ? AnyShapeStyle(Drop.warn) : AnyShapeStyle(.secondary))
                             .fixedSize(horizontal: false, vertical: true)
@@ -335,7 +335,7 @@ private struct SessionCopies: View {
                     }
                     .padding(.top, 4)
                 }
-                Text("Copy takes the session as it is now: tabs, folders and what is on screen. Keep also goes on "
+                Text("Copy takes the session as it is now: tabs, folders and the history of each terminal. Keep also goes on "
                     + "sending what changes, so that it can go on there when this machine is lost. Running programs stay here.")
                     .font(Drop.display(12, .regular)).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
