@@ -177,7 +177,8 @@ final class Viewers {
 
     /// A program printing faster than the screen can draw waits, exactly as it
     /// would on a terminal of its own. It doesn't wait long for one terminal
-    /// while another keeps up, nor for one that has stopped reading.
+    /// while another keeps up, nor for one that has stopped reading, nor for
+    /// somebody who only looks on.
     private func holdBack() {
         guard !areFull, all.contains(where: { $0.follows && $0.pending > Pane.highWater }) else { return }
         areFull = true
@@ -198,7 +199,7 @@ final class Viewers {
             let othersKeepUp = all.contains { $0.follows && !isSlow($0) }
             for i in all.indices where isSlow(all[i]) {
                 let c = all[i].client
-                guard othersKeepUp || before[ObjectIdentifier(c)] == left[ObjectIdentifier(c)] else { continue }
+                guard othersKeepUp || c.guest != nil || before[ObjectIdentifier(c)] == left[ObjectIdentifier(c)] else { continue }
                 all[i].isBehind = true
                 c.send(.output, Data("\u{1b}c\u{1b}[3J".utf8))
                 catchUp()
