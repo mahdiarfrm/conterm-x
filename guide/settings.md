@@ -51,8 +51,8 @@ those you trust.
 
 | Setting | What it does | Default |
 | --- | --- | --- |
+| Light or dark | Light, Dark or Match macOS, for windows and panels. Match macOS also uses one theme for light and one for dark; choose the two under Theme | Dark |
 | Window material | what is behind the panes: Glass, Blur or Solid. Glass uses more GPU and battery than Blur | Blur |
-| Tint | Dark or Light. It follows the Mac, and can't be chosen, while the theme does | Dark |
 | Frost | hides more of the desktop behind the window, 0 to 100 percent | 0 % |
 | Solid terminal | gives the terminals a solid ground. With the Solid material they have one anyway | off |
 | Interface size | the size of tabs, menus and panels, 85 to 125 percent. The text in terminals has its own size | 100 % |
@@ -64,7 +64,8 @@ those you trust.
 | --- | --- | --- |
 | Use colors from the config file | leaves the colours to the configuration file, and removes the theme the app wrote there | off |
 | Apply to | All windows, or the Front window only | All windows |
-| Match macOS light and dark | uses one theme for light and one for dark | off |
+| Match macOS light and dark | for the front window only: gives it one theme for light and one for dark | off |
+| Choose the theme for | Light or Dark, while the theme goes with macOS: which of the two the next pick is for | |
 | The themes | sets the colours. The filter finds one by name | Conterm X |
 
 How to use them, and how to add your own, is in [The

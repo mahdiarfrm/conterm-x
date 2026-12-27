@@ -20,6 +20,8 @@ import Foundation
         "conterm.enabledWidgets",
         "conterm.showSystemStats",
         "conterm.sidebarWidth",
+        "conterm.lightGlass", "conterm.followSystemAppearance", "conterm.themeFromConfig",
+        "conterm.manualLightGlass", "conterm.manualThemeFromConfig", "conterm.manualThemeID",
     ]
 
     /// Run `body` against defaults where the touched keys hold exactly
@@ -31,6 +33,28 @@ import Foundation
         for (k, v) in values { ud.set(v, forKey: k) }
         defer { for k in Self.touchedKeys { ud.removeObject(forKey: k) } }
         try body(ud)
+    }
+
+    // MARK: - Light or dark
+
+    @Test func whatWasStoredIsShownAsOneChoice() {
+        withDefaults([:]) { _ in #expect(Preferences().brightness == .dark) }
+        withDefaults(["conterm.lightGlass": true]) { _ in #expect(Preferences().brightness == .light) }
+        withDefaults(["conterm.lightGlass": true, "conterm.followSystemAppearance": true]) { _ in
+            #expect(Preferences().brightness == .matchMac)
+        }
+    }
+
+    @Test(arguments: [true, false]) func leavingTheMacTakesWhatWasPicked(wasLight: Bool) {
+        withDefaults(["conterm.lightGlass": wasLight]) { ud in
+            let p = Preferences()
+            p.brightness = .matchMac
+            #expect(p.followSystemAppearance && p.lightGlass == !ThemeCatalog.systemIsDark)
+            // Not the one from before.
+            p.brightness = wasLight ? .dark : .light
+            #expect(!p.followSystemAppearance && p.lightGlass == !wasLight)
+            #expect(ud.bool(forKey: "conterm.lightGlass") == !wasLight)
+        }
     }
 
     // MARK: - solidGlass → glassMode

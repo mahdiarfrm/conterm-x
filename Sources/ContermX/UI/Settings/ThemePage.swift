@@ -34,7 +34,15 @@ private struct ThemeForm: View {
                         if frontOnly, let title = front.chosenTab?.title { Text("The window showing “\(title)”.") }
                     }
                     .pickerStyle(.segmented)
-                    if frontOnly { frontRows } else { sharedRows }
+                    if frontOnly {
+                        frontRows
+                    } else if prefs.followSystemAppearance {
+                        SlotPicker(editingLight: $editingLight, light: prefs.lightThemeID, dark: prefs.darkThemeID)
+                    }
+                } footer: {
+                    if !frontOnly, !prefs.followSystemAppearance {
+                        Text("For one theme in light mode and another in dark, choose Match macOS under Appearance.")
+                    }
                 }
                 Section {
                     LabeledContent {
@@ -62,13 +70,6 @@ private struct ThemeForm: View {
         }
     }
 
-    @ViewBuilder
-    private var sharedRows: some View {
-        SettingToggle(.followSystemAppearance, "Use one theme in light mode and another in dark.")
-        if prefs.followSystemAppearance {
-            SlotPicker(editingLight: $editingLight, light: prefs.lightThemeID, dark: prefs.darkThemeID)
-        }
-    }
 
     @ViewBuilder
     private var frontRows: some View {

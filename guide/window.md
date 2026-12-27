@@ -365,8 +365,8 @@ for you.
 Settings › Theme sets the colours. Pick a theme and every terminal changes at
 once. The filter finds one by name.
 
-- **Match macOS light and dark** uses one theme for light and one for dark, and
-  changes with the Mac.
+- **Match macOS**, under Settings › Appearance › Light or dark, uses one theme for
+  light and one for dark, and changes with the Mac. Choose the two under Theme.
 - **Apply to: Front window** gives only that window a theme. Use the shared
   theme takes it back.
 - **Use colors from the config file** leaves the colours to your

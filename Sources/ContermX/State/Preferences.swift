@@ -79,7 +79,7 @@ final class Preferences: ObservableObject {
     /// Light vs dark glass tint. OFF (default) = dark glass, which the
     /// chrome's text colors are tuned for. ON = a light tint.
     /// While following macOS this tracks the system; a write from any
-    /// other control (Tint, the palette toggle) snaps back to it.
+    /// other control snaps back to it.
     @Published var lightGlass: Bool {
         didSet {
             if followSystemAppearance, lightGlass == ThemeCatalog.systemIsDark {
@@ -87,6 +87,16 @@ final class Preferences: ObservableObject {
                 return
             }
             ud.set(lightGlass, forKey: K.lightGlass)
+        }
+    }
+    /// The two settings under this as the one choice they are.
+    enum Brightness: String, CaseIterable { case light, dark, matchMac }
+    var brightness: Brightness {
+        get { followSystemAppearance ? .matchMac : lightGlass ? .light : .dark }
+        set {
+            followSystemAppearance = newValue == .matchMac
+            // After it: turning that off brings back the tint from before.
+            if newValue != .matchMac { lightGlass = newValue == .light }
         }
     }
     /// Follow macOS light/dark: drives `lightGlass` from the system, and

@@ -23,7 +23,7 @@ struct SettingsEntryTests {
             Set(SettingsEntry.all.filter { $0.matches(q) }.map(\.page))
         }
         #expect(pages("Low power") == [.terminal])
-        #expect(pages("follow system") == [.theme])
+        #expect(pages("follow system") == [.appearance])
         #expect(pages("integration").contains(.agents))
         #expect(pages("hotkeys") == [.shortcuts])
         #expect(SettingsEntry.search("frost", in: SettingsEntry.all).first?.id == .glassiness)

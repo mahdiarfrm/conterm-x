@@ -153,8 +153,9 @@ struct SettingsEntry: Identifiable {
         .init(.restore, "Restore a backup", .general, "import load sessions settings file"),
 
         .init(.glassMode, "Window material", .appearance, "glass blur solid opaque window mode frost flat"),
-        .init(.lightGlass, "Light tint", .appearance, "appearance white dark light glass mode bright",
-              toggle: \.lightGlass),
+        .init(.lightGlass, "Light or dark", .appearance, "light tint appearance white glass mode bright"),
+        .init(.followSystemAppearance, "Match macOS light and dark", .appearance,
+              "follow system appearance auto theme", toggle: \.followSystemAppearance),
         .init(.glassiness, "Frost", .appearance, "glass blur transparency clear"),
         .init(.opaquePanes, "Solid terminal", .appearance, "opaque backing translucent tile glass blur panes background",
               toggle: \.opaquePanes),
@@ -164,8 +165,6 @@ struct SettingsEntry: Identifiable {
         .init(.theme, "Theme", .theme, "colors palette swatch dark light scheme"),
         .init(.themeFromConfig, "Use colors from the config file", .theme,
               "theme palette ghostty source terminal config", toggle: \.themeFromConfig),
-        .init(.followSystemAppearance, "Match macOS light and dark", .theme,
-              "follow system appearance auto theme", toggle: \.followSystemAppearance),
 
         .init(.tabLayout, "Layout", .tabs, "tab layout tabs on top in sidebar horizontal vertical agents orientation"),
         .init(.tabNumbersOnly, "Show tabs as numbers", .tabs, "horizontal compact title",

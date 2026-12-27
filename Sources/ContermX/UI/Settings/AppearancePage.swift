@@ -6,6 +6,17 @@ struct AppearancePage: View {
     var body: some View {
         Form {
             Section {
+                SettingPicker(selection: $prefs.brightness) {
+                    Text("Light").tag(Preferences.Brightness.light)
+                    Text("Dark").tag(Preferences.Brightness.dark)
+                    Text("Match macOS").tag(Preferences.Brightness.matchMac)
+                } label: {
+                    SettingLabel(.lightGlass, brightnessNote)
+                }
+                .pickerStyle(.segmented)
+                .id(SettingsEntry.ID.lightGlass)
+                .id(SettingsEntry.ID.followSystemAppearance)
+
                 SettingPicker(selection: $prefs.glassMode) {
                     Text("Glass").tag(Preferences.GlassMode.glass)
                     Text("Blur").tag(Preferences.GlassMode.blur)
@@ -17,16 +28,6 @@ struct AppearancePage: View {
                 .pickerStyle(.segmented)
                 .id(SettingsEntry.ID.glassMode)
 
-                SettingPicker(selection: $prefs.lightGlass) {
-                    Text("Dark").tag(false)
-                    Text("Light").tag(true)
-                } label: {
-                    Text("Tint")
-                    if prefs.followSystemAppearance { Text("Follows macOS. Change this under Theme.") }
-                }
-                .pickerStyle(.segmented)
-                .disabled(prefs.followSystemAppearance)
-                .id(SettingsEntry.ID.lightGlass)
 
                 SettingSlider(id: .glassiness, note: "Hides more of the desktop behind.",
                               value: $prefs.glassiness, range: 0...1) { "\(Int(($0 * 100).rounded()))%" }
@@ -44,6 +45,14 @@ struct AppearancePage: View {
                 SettingSlider(id: .paneCornerRadius, value: $prefs.paneCornerRadius,
                               range: 0...24, step: 1) { "\(Int($0)) pt" }
             }
+        }
+    }
+
+    private var brightnessNote: String {
+        switch prefs.brightness {
+        case .matchMac: "Choose its two themes under Theme."
+        case _ where prefs.themeFromConfig: "Match macOS uses two themes, not the colors in the config file."
+        default: "Match macOS changes the theme too."
         }
     }
 }
