@@ -233,6 +233,8 @@ struct TabEnd: View {
 struct TabActions: ViewModifier {
     @ObservedObject var tab: Tab
     let selected: Bool
+    /// What a press does, where that is more than going to the tab.
+    var press: (() -> Void)?
     @EnvironmentObject var state: AppState
 
     func body(content: Content) -> some View {
@@ -255,7 +257,7 @@ struct TabActions: ViewModifier {
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(name + (tab.agentPhase == .attention ? ", an agent needs you" : "") + (state.isAway(tab) ? ", in its own window" : ""))
             .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
-            .accessibilityAction { state.select(tab.id) }
+            .accessibilityAction { press.map { $0() } ?? state.select(tab.id) }
             .accessibilityAction(named: "Close") { state.closeTab(tab) }
     }
 }

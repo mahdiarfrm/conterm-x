@@ -16,6 +16,25 @@ struct FarTab: Identifiable {
 }
 
 extension FarTab {
+    /// All its card shows, for VoiceOver.
+    @MainActor
+    var spoken: String {
+        var said = [name]
+        if let label = session.label, label != name { said.append(label) }
+        if panes.count > 1 { said.append("\(panes.count) panes") }
+        if let agent = pane?.agent {
+            let who = (AgentTool(rawValue: agent.tool) ?? .generic).displayName
+            let doing = switch agent.phase {
+            case .attention: "needs you"
+            case .working: "is working"
+            case .ready: "is ready"
+            }
+            said.append("\(who) \(doing)")
+        }
+        if let host = session.host { said.append("on " + MachineName.text(host)) }
+        return said.joined(separator: ", ")
+    }
+
     /// Where each pane is, as `PaneMapThumb` has it for the tabs of a window.
     static func tiles(_ node: SessionStore.PaneTreeSnapshot, in rect: CGRect, gap: CGFloat) -> [(String, CGRect)] {
         switch node {

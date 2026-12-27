@@ -553,8 +553,12 @@ private struct FarCard: View {
             Divider()
             Button("End Session…", role: .destructive) { DetachedSessions.confirmEnd(tab.session) }
         }
-        .accessibilityElement(children: .combine)
-        .accessibilityAddTraits(.isButton)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(tab.spoken)
+        .accessibilityAddTraits(focused ? [.isButton, .isSelected] : .isButton)
+        .accessibilityAction { model.pick(tab.id, state) }
+        .accessibilityAction(named: "Open in New Window") { (NSApp.delegate as? AppDelegate)?.openTab(tab) }
+        .accessibilityAction(named: "End Session…") { DetachedSessions.confirmEnd(tab.session) }
         .transition(.scale(scale: 0.8).combined(with: .opacity))
     }
 }
@@ -593,7 +597,7 @@ private struct TabCard: View {
         .contentShape(Rectangle())
         .onHover { hovering = $0; if $0 { model.focus = tab.id } }
         .onTapGesture { model.pick(tab.id, state) }
-        .modifier(TabActions(tab: tab, selected: state.selectedID == tab.id))
+        .modifier(TabActions(tab: tab, selected: state.selectedID == tab.id) { model.pick(tab.id, state) })
         .transition(.scale(scale: 0.8).combined(with: .opacity))
     }
 
