@@ -397,6 +397,7 @@ final class Server {
         saved.load(keeping: Set(sessions.list(live: [:]).flatMap(\.panes)))
         adopt()
         startSaving()
+        cleanUploads()
         _ = programWas
         tailnet.onClient = { [weak self] in self?.adopt($0, who: $1) }
         tailnet.load()
@@ -423,6 +424,12 @@ final class Server {
     private var saver: DispatchSourceTimer?
     private var terminate: DispatchSourceSignal?
     private let saveEvery = Double(ProcessInfo.processInfo.environment["CX_SAVE_EVERY"] ?? "") ?? 30
+
+    /// Now and once a day: a server can stay for months.
+    private func cleanUploads() {
+        Uploads.clean()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 86400) { [weak self] in self?.cleanUploads() }
+    }
 
     private func startSaving() {
         let t = DispatchSource.makeTimerSource(queue: .main)
