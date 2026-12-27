@@ -282,9 +282,10 @@ enum MainMenu {
         menu.addItem(item("Tab Groups…",
                           action: #selector(AppDelegate.showTabGroups(_:)), target: delegate))
         menu.addItem(.separator())
-        menu.addItem(item("Sessions…",
-                          action: #selector(AppDelegate.jumpToPane(_:)), target: delegate))
-        menu.addItem(item("Next Blocked Agent",
+        menu.addItem(item("Go to Session…",
+                          action: #selector(AppDelegate.goToSession(_:)),
+                          key: "o", modifiers: [.command, .shift], target: delegate))
+        menu.addItem(item("Next Agent That Needs You",
                           action: #selector(AppDelegate.nextBlockedAgent(_:)), target: delegate))
         menu.addItem(.separator())
         menu.addItem(item("Bring All to Front",

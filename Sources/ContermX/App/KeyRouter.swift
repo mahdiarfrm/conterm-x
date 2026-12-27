@@ -200,6 +200,7 @@ final class KeyRouter {
             case "t": state.reopenClosed(); return .taken
             case "k": state.togglePalette(mode: .favorites); return dropKeyboard()
             case "i": state.togglePalette(mode: .runAll); return dropKeyboard()
+            case "o": state.switcher.toggle(state); return .taken
             default: break
             }
             if event.keyCode == 36 || event.keyCode == 76, state.toggleZoom() { return .taken }

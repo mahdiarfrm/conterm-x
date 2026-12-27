@@ -74,7 +74,7 @@ cx ls
 - **An iPhone or iPad** with the app shows them as well; see
   [iPhone and iPad](phone.md).
 
-Window › Next Blocked Agent goes to the next one that needs you, and on to the
+Window › Next Agent That Needs You goes to the next one, and on to the
 one after when you choose it again. It has no key; to give it one, put this in
 [init.lua](init.md):
 

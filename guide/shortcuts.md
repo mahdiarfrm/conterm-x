@@ -18,6 +18,7 @@ also in Settings › Shortcuts, or Help › Keyboard Shortcuts.
 | ⌘1 to ⌘9 | goes to tab 1 to 9 |
 | ⇧⌘] and ⇧⌘[ | next and previous tab |
 | ⇧⌘\ | shows all tabs, and goes back |
+| ⇧⌘O | goes to another session or machine |
 | ⌃⌘F | full screen |
 | ⌘M | minimizes the window |
 

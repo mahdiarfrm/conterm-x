@@ -9,7 +9,7 @@ extension AppDelegate {
         "new-window": #selector(newWindow), "new-tab": #selector(newTab), "close": #selector(closeActive),
         "close-window": #selector(closeWindow), "split-right": #selector(splitRight), "split-down": #selector(splitDown), "files": #selector(openFiles),
         "next-tab": #selector(selectNextTab), "previous-tab": #selector(selectPreviousTab), "all-tabs": #selector(showAllTabs),
-        "palette": #selector(togglePalette), "find": #selector(showSearch), "sessions": #selector(jumpToPane),
+        "palette": #selector(togglePalette), "find": #selector(showSearch), "sessions": #selector(goToSession),
         "history": #selector(showShellHistory), "clipboard": #selector(showClipboardHistory), "hosts": #selector(connectToHost),
         "settings": #selector(openSettings), "agents": #selector(toggleAgents), "next-agent": #selector(nextBlockedAgent),
         "notifications": #selector(toggleNotifications), "rename-tab": #selector(renameTab), "rename-session": #selector(renameSession),
@@ -47,8 +47,8 @@ extension AppDelegate {
         let waiting = AgentCenter.shared.entries.filter { $0.phase == .attention }
         if !waiting.isEmpty {
             menu.addItem(.separator())
-            let header = NSMenuItem(title: waiting.count == 1 ? "Waiting on You"
-                                                              : "\(waiting.count) Waiting on You",
+            let header = NSMenuItem(title: waiting.count == 1 ? "Needs You"
+                                                              : "\(waiting.count) Need You",
                                     action: nil, keyEquivalent: "")
             header.isEnabled = false
             menu.addItem(header)
@@ -260,7 +260,7 @@ extension AppDelegate {
         guard let index = sender.representedObject as? Int else { return }
         state.selectPaneByIndex(index)
     }
-    @objc func jumpToPane(_ sender: Any?)       { openPalette(.sessions) }
+    @objc func goToSession(_ sender: Any?)      { state.switcher.toggle(state) }
     @objc func nextBlockedAgent(_ sender: Any?) { AgentCenter.shared.jumpToNextAttention() }
     @objc func showTabGroups(_ sender: Any?)    { openPalette(.groups) }
     @objc func connectToHost(_ sender: Any?)    { openPalette(.sshHosts) }

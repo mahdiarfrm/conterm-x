@@ -159,8 +159,8 @@ one machine to see alone. Sessions that have ended and can start again are under
 ## The machine you are on
 
 Once there is another session or machine to go to, the name of the machine you
-are on stands at the left of the tabs. Click it to see every session under its
-machine, with a small picture of its screens and what goes on in it: which agent
+are on stands at the left of the tabs. Click it, or press ⇧⌘O in any layout, to
+see every session under its machine, with a small picture of its screens and what goes on in it: which agent
 waits or works and on what, which program runs, or since when it is idle. Those
 that wait for you come first under their machine, with an orange dot. The one in
 this window has a check mark.

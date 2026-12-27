@@ -26,6 +26,8 @@ struct ShortcutsPage: View {
         ]),
         ("Panels", [
             "Command palette": "⌘K",
+            "Go to a session or machine": "⌘⇧O",
+            "Show all tabs": "⌘⇧\\",
             "Agents": "⌘⇧A",
             "Favorites": "⌘⇧K",
             "Run in all terminals": "⌘⇧I",

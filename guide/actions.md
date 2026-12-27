@@ -50,7 +50,7 @@ command runs in. **It does nothing if no window is open**, not even
 | `all-tabs` | shows all tabs, or goes back | ⇧⌘\ |
 | `rename-tab` | asks for a name for the tab | |
 | `rename-session` | asks for a name for the session | |
-| `sessions` | lists open sessions, and those without a window | |
+| `sessions` | shows every session by its machine, to go to one | ⇧⌘O |
 
 ## Panes
 
