@@ -21,7 +21,9 @@ is still there when the command ends, with its output above the prompt.
 glance](window.md#all-tabs-at-a-glance). With the tabs at the side, they are
 listed under the tabs too. Click one, and the window goes over to it. What the
 window showed before runs on. To have both, right-click and choose **Open in New
-Window**. They are in `⌘K` under **Sessions** as well.
+Window**. They are in `⌘K` under **Sessions** as well, and so are those in which
+nothing runs any more, after a restart for example. Those start again when you
+open them.
 
 A session without a name goes by what is in it: an agent's conversation, the
 program that runs, or the folder.

@@ -13,7 +13,7 @@ struct SessionsSection: View {
 
 extension DetachedSessions {
     /// More than the one session that a window shows anyway.
-    var hasElsewhereToGo: Bool { machines.count > 1 || !rows.isEmpty || (machines.first?.sessions.count ?? 0) > 1 }
+    var hasElsewhereToGo: Bool { machines.count > 1 || !running.isEmpty || (machines.first?.sessions.filter(\.isRunning).count ?? 0) > 1 }
 }
 
 private struct MachineSections: View {
@@ -31,7 +31,7 @@ private struct MachineSections: View {
         ForEach(detached.machines) { m in
             MachineHeader(host: m.host, error: m.error, done: done)
             // What an unreachable one last had can't be opened now.
-            if m.error == nil { ForEach(m.sessions) { SessionListRow(session: $0, done: done).transition(.opacity) } }
+            if m.error == nil { ForEach(DetachedSessions.listed(m.sessions, showing: state.sessionID.uuidString)) { SessionListRow(session: $0, done: done).transition(.opacity) } }
         }
         ForEach(unused, id: \.self) { MachineHeader(host: $0, error: nil, isNew: true, done: done) }
     }
