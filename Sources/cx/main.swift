@@ -53,6 +53,13 @@ Script
                                   a plugin, which draws its own screen here;
                                   experimental
   plugin list                     yours and those that came with Conterm X
+  plugin new <name>               start one of your own, in a folder here
+  plugin install <address> [--ref TAG] [--path FOLDER] [--allow NEEDS]
+                                  fetch one with git; asks before it may do
+                                  more than draw
+  plugin update [name]...         fetch what is new; asks if it needs more
+  plugin remove <name>
+  plugin show [name]              where it is from and what it may do
 
 Blocks
   block types                     what can be opened: terminal, and your files

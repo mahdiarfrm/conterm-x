@@ -195,7 +195,25 @@ final class LuaCommands {
         return .table(["pane": .string(reply.pane ?? ""), "session": .string(reply.session ?? "")])
     }
 
+    /// What the file that runs was allowed, when it is of an installed plugin.
+    /// Asked here, below Lua, where nothing a plugin does to Lua gets around it.
+    var grant: PluginGrant?
+
+    private static func need(_ name: String, _ a: LuaValue, _ host: String?) -> PluginNeed? {
+        // Another machine is reached as the user, by ssh.
+        guard host == nil else { return .run }
+        switch name {
+        case "ui-files": return .read
+        case "ui-exec", "block-start-program", "block-type": return .run
+        case _ where name.hasPrefix("ui-") || name.hasPrefix("block-"), "sleep": return nil
+        case "sessions", "panes", "layout", "read", "wait", "events": return .look
+        case "blocks" where ["types", "list", "inspect"].contains(a["verb"]?.string): return .look
+        default: return .run
+        }
+    }
+
     private func perform(_ name: String, _ a: Asked, _ host: String?) throws -> LuaValue {
+        if let grant, let n = Self.need(name, a.all, host), let no = grant.refusal(n, "cx." + name) { throw LuaFailure(text: no) }
         if name.hasPrefix("block-"), name != "block-start" { return try BlockPipe.shared.perform(name, a.all) }
         if name.hasPrefix("ui-") || name == "block-start" { return try PluginScreen.shared.perform(name, a.all) }
         switch name {

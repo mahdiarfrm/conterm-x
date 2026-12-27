@@ -7,19 +7,24 @@ struct Plugin: Encodable {
     var name: String, path: String
     /// It came with Conterm X.
     var included: Bool
+    /// The installed plugin it belongs to.
+    var from: String?
 
     static var folder: String { (CxConfig.path as NSString).deletingLastPathComponent + "/plugins" }
     private static var includedFolder: String { (CxTools.directory as NSString).deletingLastPathComponent + "/Resources/plugins" }
 
-    /// The user's first; one of theirs replaces one of the same name.
+    /// The user's first; one of theirs replaces one of the same name. Those
+    /// that were installed replace none.
     static func all() -> [Plugin] {
         var out: [Plugin] = []
-        for (dir, included) in [(folder, false), (includedFolder, true)] {
-            for f in ((try? FileManager.default.contentsOfDirectory(atPath: dir)) ?? []).sorted() where f.hasSuffix(".lua") {
-                let name = String(f.dropLast(4))
-                if !out.contains(where: { $0.name == name }) { out.append(.init(name: name, path: dir + "/" + f, included: included)) }
+        func add(_ files: [(name: String, path: String)], included: Bool = false, from: String? = nil) {
+            for f in files where !out.contains(where: { $0.name == f.name }) {
+                out.append(.init(name: f.name, path: f.path, included: included, from: from))
             }
         }
+        add(PluginFiles.list(folder, programs: false))
+        add(PluginFiles.list(includedFolder, programs: false), included: true)
+        for p in InstalledPlugin.all { add(p.files("plugins"), from: p.name) }
         return out
     }
 
@@ -40,6 +45,7 @@ struct Plugin: Encodable {
 
 /// `cx plugin`.
 func plugin(_ words: [String]) throws {
+    if try pluginStore(words) { return }
     switch words.first {
     case "list":
         let all = Plugin.all()
@@ -60,6 +66,6 @@ func plugin(_ words: [String]) throws {
             fflush(stdout)
             fail(e.text.split(separator: "\n").map { TextCells.cells(of: $0, limit: 2000).map(\.text).joined() }.joined(separator: "\n"))
         }
-    default: fail("plugin run <name or file.lua> [argument]... | list", 64)
+    default: fail("plugin run <name or file.lua> [argument]... | list | new | install | update | remove | show", 64)
     }
 }

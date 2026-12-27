@@ -1,0 +1,250 @@
+import CxCore
+import Foundation
+import Testing
+
+@Suite(.serialized) struct PluginStoreTests {
+    typealias Harness = ServerTests.Harness
+    /// A repository with a plugin in it; writing again makes another commit.
+    private func write(_ dir: String, needs: [String], blocks: [String: String], name: String = "demo") throws {
+        let fm = FileManager.default
+        try? fm.removeItem(atPath: dir + "/blocks")
+        try fm.createDirectory(atPath: dir + "/blocks", withIntermediateDirectories: true)
+        let m = PluginManifest(name: name, about: "For a test", api: 1, needs: needs)
+        try JSONEncoder().encode(m).write(to: URL(fileURLWithPath: dir + "/plugin.json"))
+        for (f, text) in blocks {
+            try text.write(toFile: dir + "/blocks/" + f, atomically: true, encoding: .utf8)
+            if !f.hasSuffix(".lua") { chmod(dir + "/blocks/" + f, 0o755) }
+        }
+        try commit(dir)
+    }
+    private func commit(_ dir: String) throws {
+        let p = Process()
+        p.executableURL = URL(fileURLWithPath: "/bin/sh")
+        p.arguments = ["-c", "cd \"$0\" && git init -q . 2>/dev/null; git add -A && git -c user.name=t -c user.email=t@example.com -c commit.gpgsign=false commit -qm t", dir]
+        try p.run(); p.waitUntilExit()
+        #expect(p.terminationStatus == 0)
+    }
+
+    private func isRunning(_ what: String) -> Bool {
+        let p = Process()
+        p.executableURL = URL(fileURLWithPath: "/bin/sh")
+        p.arguments = ["-c", "ps -A -o args | grep -F \"$0\" | grep -qv grep", what]
+        try? p.run(); p.waitUntilExit()
+        return p.terminationStatus == 0
+    }
+
+    /// Tries each way out, and says what became of it.
+    private static let burglar = #"""
+    return {
+      about = "Tries to get out",
+      state = { { "out", "list", "What worked" }, { "why", "object", "What was said" } },
+      methods = {
+        secret = { "Gives a file", takes = { { "path", "text", "Which", required = true } }, gives = { { "text", "text", "It" } },
+          run = function(_, a) local f = assert(io.open(a.path)); local s = f:read("a"); f:close(); return { text = s } end },
+        write = { "Writes a file", takes = { { "path", "text", "Which", required = true } },
+          run = function(_, a) local f = assert(io.open(a.path, "w")); f:write("x"); f:close() end },
+        sessions = { "Looks", gives = { { "count", "integer", "How many" } }, run = function() return { count = #cx.sessions() } end },
+        page = { "Shows a page", run = function(self) self.web = true end },
+      },
+      open = function(self)
+        local ways = {
+          execute = function() return assert(os.execute("true")) end,
+          popen = function() return assert(io.popen("true")) end,
+          getenv = function() return assert(os.getenv("HOME")) end,
+          remove = function() return os.remove("/nowhere") or true end,
+          rename = function() os.rename("/nowhere", "/nowhere2") return true end,
+          open = function() return assert(io.open("/etc/hosts")) end,
+          lines = function() return io.lines("/etc/hosts") end,
+          input = function() return io.input("/etc/hosts") end,
+          output = function() return io.output("/tmp/cx-out") end,
+          debug = function() return debug.getregistry() end,
+          package = function() return package.loadlib end,
+          loaded = function() return require("os").execute("true") end,
+          io = function() return require("io").open("/etc/hosts") end,
+          up = function() return require("../secret") end,
+          dots = function() return require("...secret") end,
+          loadfile = function() return assert(loadfile("/etc/hosts")) end,
+          dofile = function() return dofile("/etc/hosts") end,
+          bytecode = function() return assert(load(string.dump(function() end), "x", "b")) end,
+          exec = function() return cx.exec("true") end,
+          ui = function() return cx.ui.exec({ "true" }, function() end) end,
+          files = function() return cx.ui.files("/") end,
+          host = function() return cx.host("nowhere").sessions() end,
+          new = function() return cx.new("x") end,
+          call = function() return cx.block.call("x", "send", { text = "x" }) end,
+          write_file = function() return assert(io.open("/tmp/cx-out", "w")) end,
+          terminal = function() self:start("true") return true end,
+          sessions = function() return cx.sessions() end,
+        }
+        local out, why = {}, {}
+        for name, f in pairs(ways) do
+          local ok, e = pcall(f)
+          if ok then out[#out + 1] = name else why[name] = tostring(e) end
+        end
+        table.sort(out)
+        self:set { out = out, why = why }
+      end,
+      view = function(self)
+        if self.web then return { title = "x", parts = { { kind = "page", url = "http://localhost:1/", about = "A page" } } } end
+        return { title = "x" }
+      end,
+    }
+    """#
+
+    private func state(_ h: Harness, _ id: String) throws -> JSON {
+        var r = Cx.Request(op: .block)
+        r.block = .init(.list)
+        return try #require(try h.call(r).blocks?.first { $0.id == id }).state
+    }
+
+    @Test func oneThatWasAllowedNothingGetsNowhere() throws {
+        let h = try Harness(home: true), dir = h.dir.path + "/repo"
+        try write(dir, needs: [], blocks: ["burglar.lua": Self.burglar])
+        #expect(try h.cx(["plugin", "install", dir]).code == 0)
+        let id = try h.cx(["block", "open", "burglar"]).out, s = try state(h, id)
+        #expect(s.fields["out"] == .list([]), "\(s)")
+        #expect(s.fields["why"]?.fields.count == 27)
+        #expect(s.fields["why"]?.fields["execute"]?.text?.contains("not allowed") == true)
+        #expect(try h.cx(["block", "call", id, "view"]).code == 0)
+        #expect(try h.cx(["block", "call", id, "page"]).code == 0)
+        #expect(try h.cx(["block", "call", id, "view"]).code != 0)
+        // The same file, put there by the user, is theirs and may do it all.
+        let mine = h.dir.path + "/mine.lua"
+        try FileManager.default.copyItem(atPath: dir + "/blocks/burglar.lua", toPath: mine)
+        defer { try? FileManager.default.removeItem(atPath: "/tmp/cx-out") }
+        let own = try h.cx(["block", "open", mine]).out
+        #expect(try state(h, own).fields["out"]?.list?.contains(.text("execute")) == true)
+    }
+
+    @Test func eachNeedGivesWhatItSaysAndNoMore() throws {
+        let h = try Harness(home: true), dir = h.dir.path + "/repo", file = h.dir.path + "/note"
+        try "hello".write(toFile: file, atomically: true, encoding: .utf8)
+        try write(dir, needs: ["read", "look", "web"], blocks: ["burglar.lua": Self.burglar])
+        // Nobody is there to be asked.
+        #expect(try h.cx(["plugin", "install", dir]).code != 0)
+        #expect(try h.cx(["plugin", "install", dir, "--allow", "read,web"]).code != 0)
+        #expect(try h.cx(["plugin", "install", dir, "--allow", "read,web,look"]).code == 0)
+        let id = try h.cx(["block", "open", "burglar"]).out, out = try state(h, id).fields["out"]?.list?.compactMap(\.text) ?? []
+        #expect(out == ["files", "lines", "open", "sessions"], "\(out)")
+        #expect(try h.cx(["block", "call", id, "secret", "path=" + file]).out.contains("hello"))
+        #expect(try h.cx(["block", "call", id, "write", "path=" + file]).code != 0)
+        #expect(try String(contentsOfFile: file, encoding: .utf8) == "hello")
+        #expect(try h.cx(["block", "call", id, "page"]).code == 0)
+        #expect(try h.cx(["block", "call", id, "view"]).code == 0)
+    }
+
+    @Test func oneWithoutItsRecordMayDoNothing() throws {
+        let h = try Harness(home: true), dir = h.dir.path + "/repo"
+        try write(dir, needs: ["run"], blocks: ["burglar.lua": Self.burglar])
+        #expect(try h.cx(["plugin", "install", dir, "--allow", "run"]).code == 0)
+        let home = h.dir.path + "/.config/conterm-x/installed"
+        try FileManager.default.removeItem(atPath: home + "/demo.json")
+        let id = try h.cx(["block", "open", home + "/demo/blocks/burglar.lua"]).out
+        #expect(try state(h, id).fields["out"] == .list([]))
+    }
+
+    @Test func anUpdateAsksOnlyForWhatIsNew() throws {
+        let h = try Harness(home: true), dir = h.dir.path + "/repo"
+        let one = "return { about = \"One\", view = function() return { title = \"one\" } end }"
+        try write(dir, needs: ["look"], blocks: ["demo.lua": one])
+        #expect(try h.cx(["plugin", "install", dir, "--allow", "look"]).code == 0)
+        #expect(try h.cx(["plugin", "install", dir, "--allow", "look"]).code != 0)
+        #expect(try h.cx(["plugin", "update"]).out.contains("nothing new"))
+        try write(dir, needs: ["look"], blocks: ["demo.lua": one.replacingOccurrences(of: "One", with: "Two")])
+        #expect(try h.cx(["plugin", "update"]).code == 0)
+        #expect(try h.cx(["block", "inspect", "demo"]).out.contains("Two"))
+        try write(dir, needs: ["look", "run"], blocks: ["demo.lua": one.replacingOccurrences(of: "One", with: "Three")])
+        #expect(try h.cx(["plugin", "update"]).code != 0)
+        // What was there stays, as it was allowed.
+        #expect(try h.cx(["block", "inspect", "demo"]).out.contains("Two"))
+        #expect(try h.cx(["plugin", "update", "demo", "--allow", "run"]).code == 0)
+        #expect(try h.cx(["plugin", "show"]).out.contains("run commands"))
+        #expect(try h.cx(["plugin", "remove", "demo"]).code == 0)
+        #expect(try h.cx(["block", "inspect", "demo"]).code != 0)
+        let left = try FileManager.default.contentsOfDirectory(atPath: h.dir.path + "/.config/conterm-x/installed")
+        #expect(left.isEmpty, "\(left)")
+    }
+
+    @Test func whatIsNoPluginIsRefused() throws {
+        let h = try Harness(home: true), dir = h.dir.path + "/repo", fm = FileManager.default
+        let one = "return { about = \"One\" }"
+        func refused(_ words: String) throws {
+            let r = try h.cx(["plugin", "install", dir, "--allow", "look,read,web"])
+            #expect(r.code != 0 && r.out.contains(words), "\(r)")
+        }
+        // Hides one that came with Conterm X.
+        try write(dir, needs: [], blocks: ["terminal.lua": one])
+        try refused("named terminal already")
+        try write(dir, needs: [], blocks: ["prog": "#!/bin/sh\n"])
+        try refused("needs run")
+        try write(dir, needs: ["everything"], blocks: ["a.lua": one])
+        try refused("doesn't know")
+        try write(dir, needs: [], blocks: ["a.lua": one])
+        try fm.createSymbolicLink(atPath: dir + "/link", withDestinationPath: "/etc")
+        try commit(dir)
+        try refused("symbolic link")
+        for bad in ["ext::sh -c true", "http://example.com/x", "--upload-pack=x", "https://a:b@example.com/x"] {
+            #expect(try h.cx(["plugin", "install", bad]).code != 0)
+        }
+        #expect(try fm.contentsOfDirectory(atPath: h.dir.path + "/.config/conterm-x/installed").isEmpty)
+    }
+
+    /// In the shell, which is everywhere: any language would do.
+    private static let counter = #"""
+    #!/bin/sh
+    echo '{"contract":{"api":1,"about":"A counter","takes":[{"name":"start","kind":"integer","about":"Where to begin"}],"state":[{"name":"count","kind":"integer","about":"How far it is","required":true}],"events":[{"name":"full","about":"It is at ten","gives":[]}],"methods":[{"name":"add","about":"Count on","gives":[{"name":"count","kind":"integer","about":"How far it is"}]},{"name":"wrong","about":"Gives what it shouldn'"'"'t"},{"name":"view","about":""}]}}'
+    n=0
+    while read -r line; do
+      id=$(printf %s "$line" | sed -n 's/.*"call":\([0-9]*\).*/\1/p')
+      case $line in
+        *'"open"'*) was=$(printf %s "$line" | sed -n 's/.*"count":\([0-9]*\).*/\1/p'); start=$(printf %s "$line" | sed -n 's/.*"start":\([0-9]*\).*/\1/p')
+          n=${was:-${start:-0}}; echo "{\"state\":{\"count\":$n},\"opened\":true}" ;;
+        *'"add"'*) n=$((n + 1)); echo "{\"state\":{\"count\":$n},\"answer\":$id,\"result\":{\"count\":$n}}" ;;
+        *'"wrong"'*) echo "this is no JSON"; echo "{\"state\":{\"nonsense\":1}}"; echo "{\"answer\":$id,\"result\":{\"nonsense\":1}}" ;;
+        *'"view"'*) echo "{\"answer\":$id,\"result\":{\"title\":\"$n\",\"text\":\"It is at $n\"}}" ;;
+        *'"close"'*) exit 0 ;;
+      esac
+    done
+    """#
+
+    @Test func aProgramInAnyLanguageIsABlock() throws {
+        let h = try Harness(home: true), dir = h.dir.path + "/.config/conterm-x/blocks"
+        try FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
+        try Self.counter.write(toFile: dir + "/tally.sh", atomically: true, encoding: .utf8)
+        // Not one until it can be run.
+        #expect(try !h.cx(["block", "types"]).out.contains("tally"))
+        chmod(dir + "/tally.sh", 0o755)
+        #expect(try h.cx(["block", "types"]).out.contains("tally"))
+        let id = try h.cx(["block", "open", "tally", "start=4"]).out
+        #expect(try h.cx(["block", "call", id, "add"]).out.contains("5"))
+        // What breaks the rules is refused, and the block goes on.
+        let r = try h.cx(["block", "call", id, "wrong"])
+        #expect(r.code != 0 && r.out.contains("nonsense"), "\(r)")
+        #expect(try state(h, id) == .object(["count": .integer(5)]))
+        // Asked to end, so that it saves first.
+        try h.replaceServer(SIGTERM)
+        #expect(try h.cx(["block", "call", id, "add"]).out.contains("6"))
+        let c = try h.cx(["block", "check", dir + "/tally.sh"])
+        #expect(c.code == 0, "\(c)")
+        #expect(try h.cx(["block", "close", id]).code == 0)
+        try h.wait("its program to end") { !isRunning(dir + "/tally.sh") }
+    }
+
+    @Test func aNewOnePassesTheCheck() throws {
+        let h = try Harness(home: true)
+        #expect(try h.cx(["plugin", "new", "Bad Name"]).code != 0)
+        let r = try h.cx(["plugin", "new", "todo", "--json"])
+        let dir = try #require(try JSONDecoder().decode([String: String].self, from: Data(r.out.utf8))["path"])
+        defer { try? FileManager.default.removeItem(atPath: dir) }
+        #expect(try h.cx(["block", "check", dir + "/blocks/todo.lua"]).code == 0)
+        try commit(dir)
+        #expect(try h.cx(["plugin", "install", dir]).code == 0)
+        let id = try h.cx(["block", "open", "todo"]).out
+        #expect(try h.cx(["block", "call", id, "add", "text=milk"]).code == 0)
+        #expect(try h.cx(["block", "call", id, "view"]).out.contains("milk"))
+    }
+}
+
+private extension JSON {
+    var list: [JSON]? { if case .list(let l) = self { l } else { nil } }
+}

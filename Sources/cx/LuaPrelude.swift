@@ -3,6 +3,8 @@
 /// function in LuaCommands.swift.
 let luaPrelude = #"""
 local primitive, default = ...
+-- Kept from the file of a plugin, which may lose the global.
+local debug = debug
 local loading = false
 local actions, order, keys, modes, problems = {}, {}, {}, {}, {}
 

@@ -50,18 +50,20 @@ final class BlockPipe {
 
     /// What the server asks next, or nil when it is gone.
     func read() -> [LuaValue]? {
+        frames()?.compactMap { d in
+            guard case .table(var t)? = try? JSONDecoder().decode(LuaValue.self, from: d) else { return nil }
+            t["type"] = .string("ask")
+            return .table(t)
+        }
+    }
+    func frames() -> [Data]? {
         var buf = [UInt8](repeating: 0, count: 65536)
         let n = Foundation.read(fd, &buf, buf.count)
         if n < 0, errno == EINTR || errno == EAGAIN { return [] }
         guard n > 0 else { return nil }
         parser.push(Data(buf[0..<n]))
-        var out: [LuaValue] = []
-        while let (_, d) = try? parser.next() {
-            guard var v = try? JSONDecoder().decode(LuaValue.self, from: d), case .table(var t) = v else { continue }
-            t["type"] = .string("ask")
-            v = .table(t)
-            out.append(v)
-        }
+        var out: [Data] = []
+        while let (_, d) = try? parser.next() { out.append(d) }
         return out
     }
 
@@ -121,9 +123,11 @@ final class BlockPipe {
                 let method = a["method"]?.string ?? ""
                 do {
                     s.result = try checked("what \(method) gives") { c in
-                        let v = try c.method(method).gives.check(a["result"]?.json ?? .null, of: "what \(method) gives")
+                        var v = try c.method(method).gives.check(a["result"]?.json ?? .null, of: "what \(method) gives")
                         if method == BlockView.method.name {
+                            v = BlockView.tidy(v)
                             let view = try BlockView(v, of: c)
+                            if let no = LuaCommands.shared.grant?.refusal(view) { throw BlockFailure(no) }
                             if let p = view.parts?.first(where: { BlockView.Kind(rawValue: $0.kind) == nil }) {
                                 throw BlockFailure("there is no part “\(p.kind)”; there are \(BlockView.Kind.allCases.map(\.rawValue).joined(separator: ", "))")
                             }
@@ -190,7 +194,10 @@ final class BlockPipe {
         shared.start()
         // Or wherever the server is, if that is gone.
         _ = chdir(folder)
-        do { try LuaEngine().serve(file: path, type: ((path as NSString).lastPathComponent as NSString).deletingPathExtension) }
+        do {
+            let type = PluginFiles.name(path)
+            if path.hasSuffix(".lua") { try LuaEngine().serve(file: path, type: type) } else { try ProgramHost(path, type: type).run() }
+        }
         catch let e as LuaFailure { log(path, e.text); shared.fail(e.text) } catch { shared.fail("\(error)") }
         // Its commands go with it.
         _ = try? PluginScreen.shared.perform("ui-stop", .null)

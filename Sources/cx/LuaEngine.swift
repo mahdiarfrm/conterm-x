@@ -132,8 +132,22 @@ final class LuaEngine {
         serve = luaL_ref(L, cxlua_registry())
     }
 
+    /// Takes from Lua what `grant` doesn't give. Before the file is read, and
+    /// for good.
+    private func limit(to file: String) throws {
+        guard let grant = PluginGrant.of(file) else { return }
+        LuaCommands.shared.grant = grant
+        guard !grant.has(.run) else { return }
+        guard luaL_loadstring(L, luaLimits) == LUA_OK else { throw LuaFailure(text: LuaValue.text(L, -1)) }
+        LuaValue.string((file as NSString).deletingLastPathComponent).push(L)
+        LuaValue.bool(grant.has(.read)).push(L)
+        LuaValue.string(grant.name).push(L)
+        try call(args: 3, results: 0)
+    }
+
     /// Runs a file that says what a block is, for as long as the block is there.
     func serve(file: String, type: String) throws {
+        try limit(to: file)
         lua_rawgeti(L, cxlua_registry(), lua_Integer(serve))
         guard cxlua_loadfile(L, file) == LUA_OK else { throw LuaFailure(text: LuaValue.text(L, -1)) }
         try call(args: 0, results: 1)
@@ -174,6 +188,7 @@ final class LuaEngine {
     /// Runs a file or a line of code. What it returns, if a number, is the
     /// exit status.
     func run(file: String? = nil, code: String? = nil, arguments: [String]) throws -> Int32 {
+        if let file { try limit(to: file) }
         LuaValue.list(arguments.map { .string($0) }).push(L)
         LuaValue.string(file ?? "-e").push(L)
         lua_rawseti(L, -2, 0)

@@ -2,7 +2,7 @@ import CxCore
 import CxSys
 import Foundation
 
-/// The types that come from Lua files. None is run before it is asked for.
+/// The types that come from files. None is run before it is asked for.
 enum BlockFiles {
     /// The user's first; one of theirs replaces one of the same name that came
     /// with Conterm X.
@@ -12,12 +12,10 @@ enum BlockFiles {
 
     static var all: [BlockTypeInfo] {
         var out: [BlockTypeInfo] = []
-        for dir in folders {
-            for f in ((try? FileManager.default.contentsOfDirectory(atPath: dir)) ?? []).sorted() where f.hasSuffix(".lua") {
-                let name = String(f.dropLast(4))
-                guard BlockContract.isName(name), builtInBlock(name) == nil, !out.contains(where: { $0.type == name }) else { continue }
-                out.append(.init(type: name, path: dir + "/" + f))
-            }
+        // Those of installed plugins last, so that none takes the place of another.
+        for (name, path) in folders.flatMap({ PluginFiles.list($0, programs: true) }) + InstalledPlugin.all.flatMap({ $0.files("blocks") }) {
+            guard BlockContract.isName(name), builtInBlock(name) == nil, !out.contains(where: { $0.type == name }) else { continue }
+            out.append(.init(type: name, path: path))
         }
         return out
     }
@@ -25,7 +23,7 @@ enum BlockFiles {
     /// A type by its name, or the full path of a file.
     static func path(_ type: String) throws -> String {
         if type.hasPrefix("/") {
-            guard type.hasSuffix(".lua"), access(type, R_OK) == 0 else { throw BlockFailure("cannot read \(type)") }
+            guard type.hasSuffix(".lua") ? access(type, R_OK) == 0 : PluginFiles.isProgram(type) else { throw BlockFailure("cannot read \(type)") }
             return type
         }
         guard let t = all.first(where: { $0.type == type }), let p = t.path else {
