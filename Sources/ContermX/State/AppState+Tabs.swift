@@ -177,8 +177,8 @@ extension AppState {
     }
 
     func renameTab(_ tab: Tab, to name: String) {
-        tab.title = name
-        tab.customTitle = true
+        tab.title = name.isEmpty ? tab.indexLabel : name
+        tab.customTitle = !name.isEmpty
         CxServer.layoutChanged()
     }
 
@@ -203,7 +203,7 @@ extension AppState {
 
     func beginRenameSession(_ target: SessionRename? = nil) {
         renameSession = target ?? SessionRename(id: sessionID.uuidString, label: sessionLabel,
-                                                title: selectedTab?.title ?? "Session")
+                                                title: selectedTab.map { TabName($0).main } ?? "Session")
         NSApp.keyWindow?.makeFirstResponder(nil)
     }
 
@@ -231,7 +231,7 @@ extension AppState {
 
     func commitRename(_ name: String) {
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        if let t = renameTarget, !trimmed.isEmpty {
+        if let t = renameTarget {
             renameTab(t, to: trimmed)
         }
         withAnimation(Theme.Spring.snappy) { renameTarget = nil }

@@ -261,13 +261,14 @@ struct TabName {
     let detail: String
     let full: String
 
-    /// `pane`: one of its panes, when not the active one.
-    init(_ tab: Tab, pane: Pane? = nil) {
+    /// `pane`: one of its panes, when not the active one. `own`: by the name it
+    /// was given, if any.
+    init(_ tab: Tab, pane: Pane? = nil, own: Bool = true) {
         let pane = pane ?? tab.paneTree.activePane, n = tab.paneTree.root.leaves().count
         let host = pane?.awayHost
         let path = pane?.cwd.map { ($0 as NSString).abbreviatingWithTildeInPath }
         let place = host ?? path.map { $0 == "~" ? $0 : ($0 as NSString).lastPathComponent }
-        let named = tab.customTitle && !tab.title.isEmpty
+        let named = own && tab.customTitle && !tab.title.isEmpty
         // An open agent's chat says more than the folder it is in.
         let topic = pane?.agent.phase == .idle ? nil : pane?.agentTopic
         let called = named ? tab.title : topic
