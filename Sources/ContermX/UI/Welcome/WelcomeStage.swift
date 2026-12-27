@@ -248,7 +248,7 @@ struct WelcomeStage: View {
                     .modifier(line(2))
                 }
             case .agents:
-                column(place, "Agents", "Claude Code and Codex can open terminals beside yours.") { agents }
+                column(place, "Agents", "See which one needs you, and answer it from anywhere. Claude Code and Codex can open terminals beside yours too.") { agents }
             case .access:
                 column(place, "Permissions", asking == nil || asking == .notifications
                        ? "macOS asks what the programs in your terminals may do. All of it can wait."
