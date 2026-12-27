@@ -81,6 +81,30 @@ import Testing
         #expect(more.code == 0)
     }
 
+    @Test func panesHaveNamesInLuaToo() throws {
+        let h = try Harness()
+        let p = try h.cx(["new", "work"]).out
+        #expect(try h.cx(["do", "-e", "cx.label(..., 'web')", p]).code == 0)
+        #expect(try h.cx(["do", "-e", "cx.send('web', 'echo a-$((40+2))', { enter = true }) print(cx.wait('web', { text = 'a-42', timeout = 10 }))"]).out == "true")
+        #expect(try h.cx(["do", "-e", "print(cx.block.inspect('web').type, cx.block.call('web', 'read').text:find('a-42') ~= nil)"]).out == "terminal\ttrue")
+        // With no app to do it, it is refused and not unheard of.
+        let zoom = try h.cx(["do", "-e", "cx.zoom('web')"])
+        #expect(zoom.code != 0 && zoom.out.contains("no app is showing"), "\(zoom.out)")
+        #expect(try h.cx(["do", "-e", "cx.label('web')"]).code == 0 && h.call(.init(op: .list)).panes?.first?.label == nil)
+    }
+
+    @Test func aMachineThatCannotBeReachedIsAnError() throws {
+        let h = try Harness()
+        let ssh = h.dir.path + "/ssh"
+        // As ssh does it; `up` can be reached, whatever its command says.
+        try "#!/bin/sh\ncase \"$*\" in *up*) for a; do :; done; exec sh -c \"$a\";; esac\necho 'ssh: no route' >&2; exit 255\n".write(toFile: ssh, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: ssh)
+        let no = try h.cx(["do", "-e", "cx.host('down').exec('true')"], env: ["CX_SSH": ssh])
+        #expect(no.code != 0 && no.out.contains("no route"), "\(no.out)")
+        let yes = try h.cx(["do", "-e", "print((cx.host('up').exec('exit 255')))"], env: ["CX_SSH": ssh])
+        #expect(yes.code == 0 && yes.out == "255", "\(yes.out)")
+    }
+
     @Test func eventsEndWithTheTime() throws {
         let h = try Harness()
         #expect(try lua(h, "for e in cx.events { timeout = 0.2 } do print(e.event) end print 'end'").out == "end")

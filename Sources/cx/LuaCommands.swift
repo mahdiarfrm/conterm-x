@@ -86,7 +86,15 @@ final class LuaCommands {
         return here
     }
     private func pane(_ s: String, _ a: Asked, _ host: String?) throws -> String {
-        UUID(uuidString: s) != nil ? s : try match(s, (ask(.init(op: .list), host).panes ?? []).map(\.id) + elsewhere(host).keys, "pane", a)
+        if UUID(uuidString: s) != nil { return s }
+        let all = try ask(.init(op: .list), host).panes ?? []
+        if let p = all.first(where: { $0.label == s }) { return p.id }
+        var ids = all.map(\.id)
+        // As for the commands: a block of another type can be moved like a pane.
+        if !ids.contains(where: { $0.lowercased().hasPrefix(s.lowercased()) }) {
+            ids += try elsewhere(host).keys + ((try? blocks(.init(.list), host).blocks)?.map(\.id) ?? [])
+        }
+        return try match(s, ids, "pane", a)
     }
 
     /// The machines of the panes that run on another than their session is kept on.
@@ -243,7 +251,13 @@ final class LuaCommands {
             q.beside = try a.some("beside").map { try pane($0, a, host) }
             q.axis = a.flag("down") ? .vertical : nil
             if try a.some("session") != nil { q.session = try session(a, host) }
-            if let id = q.id { q.id = try match(id, (blocks(.init(.list), host).blocks ?? []).map(\.id), "block", a) }
+            if let id = q.id {
+                let all = try blocks(.init(.list), host).blocks ?? []
+                q.id = try all.first { $0.state["name"]?.text == id }?.id ?? match(id, all.map(\.id), "block", a)
+            }
+            if q.verb == .open, let there = try a.some("on") ?? q.beside.flatMap({ try elsewhere(host)[$0] }), there != host {
+                return .string(try openElsewhere(q, a, host, there))
+            }
             let r = try blocks(q, host, timeout: q.verb == .call ? a.seconds("timeout") : 15)
             switch q.verb {
             case .types: return try .init(encoding: r.types ?? [])
@@ -261,7 +275,11 @@ final class LuaCommands {
             let s = try ask(.init(op: .session, id: try session(a, host)), host).sessions?.first
             guard let all = s?.layout.flatMap(Arrangement.init) else { throw a.failure("cannot read that layout") }
             return LuaValue(all.outline)
-        case "swap", "resize", "move":
+        case "label":
+            var r = Cx.Request(op: .label, id: try pane(a, host))
+            r.label = try a.some("name") ?? ""
+            _ = try reach(r, host)
+        case "zoom", "swap", "resize", "move":
             var r = Cx.Request(op: .act, id: try pane(a, host))
             let other = try a.some("other").map { try pane($0, a, host) }
             switch name {
@@ -288,6 +306,7 @@ final class LuaCommands {
             let what = try name == "focus" ? pane(a, host) : a.text("what")
             let (status, said) = try execute([CxTools.directory + "/cx"] + (host.map { ["-S", $0] } ?? []) + [name, what], cwd: nil)
             guard status == 0 else {
+            case "zoom": r.text = a.flag("off") ? "unzoom" : "zoom"
                 throw LuaFailure(text: said.hasPrefix("cx: ") ? "cx.\(name): " + said.dropFirst(4) : "cx.\(name): \(said)")
             }
         case "app":
@@ -337,6 +356,11 @@ final class LuaCommands {
                     let has = e[k]?.string ?? ""
                     return has == want || k != "event" && k != "name" && want.count >= 4 && has.lowercased().hasPrefix(want.lowercased())
                 }
+            // So ends ssh when it can't get there, and so may the command. Only
+            // where nothing else gets through either was it ssh.
+            if status == 255, let host, try execute(CxRemote.commandLine(host, "exit 0"), cwd: nil).0 == 255 {
+                throw a.failure(output.isEmpty ? "\(host) can't be reached" : output)
+            }
                 if fits { return e }
             }
             return .bool(false)
