@@ -267,11 +267,13 @@ func browse(_ s: String) throws {
     if let answer = try? request(r), let shown = answer.text {
         if !answer.ok { fail(answer.error ?? "refused") }
         // Worth telling: an agent can say where to look for it.
-        if shown == "phone" { print(what.hasPrefix("/") ? "offered on the user's phone, to download there" : "offered on the user's phone") }
+        if json { try printJSON(answer) }
+        else if shown == "phone" { print(what.hasPrefix("/") ? "offered on the user's phone, to download there" : "offered on the user's phone") }
         return
     }
     guard CxTools.isMac else { fail("no app is showing this machine") }
     openHere(what)
+    try finished()
 }
 
 // MARK: The server
@@ -293,27 +295,42 @@ func serverCommand(_ a: Arguments) throws {
         tailscale  \(describe(s.tailnet))
         program    \(s.program)\(s.outdated ? " (an update takes over as soon as nobody is typing)" : "")
         """)
-    case "start": close(try connectOrStart()); print("running")
+    case "start": close(try connectOrStart()); try finished("running")
     case "stop":
-        if let fd = try connect() { close(fd) } else { print("not running"); return }
+        guard let fd = try connect() else { return try finished("not running") }
+        defer { close(fd) }
         var r = Cx.Request(op: .stop)
         r.on = a.flags.contains("--force")
-        let said = try request(r)
+        let said = try CxSocket.call(fd, r, timeoutMS: 5000)
         if !said.ok { fail("\(said.error ?? "refused"); they come back as new shells in their folders. To stop it anyway: cx server stop --force") }
-        print("stopped")
+        guard isOver(fd, within: 15) else { fail("the server was told to stop, and hasn't yet") }
+        try finished("stopped")
     case "logs":
         guard host == nil else { fail("run it there: cx server logs", 64) }
         let f = (CxSocket.path as NSString).deletingLastPathComponent + "/cxd.log"
         let lines = (try? String(contentsOfFile: f, encoding: .utf8))?.split(separator: "\n") ?? []
-        for l in lines.suffix(Int(min(a.number("--lines") ?? 50, 1e6))) { print(l) }
+        let last = lines.suffix(Int(min(a.number("--lines") ?? 50, 1e6))).map(String.init)
+        if json { try printJSON(last) } else { for l in last { print(l) } }
     case "install":
         guard host == nil else { fail("run it there: cx server install", 64) }
         try CxService.install(server: serverPath())
-        print("The server starts when you log in, and stays.")
-        if !CxTools.isMac { print("To have it without a login: loginctl enable-linger") }
-    case "uninstall": try CxService.uninstall(); print("The server no longer starts at login.")
+        try finished("The server starts when you log in, and stays." + (CxTools.isMac ? "" : "\nTo have it without a login: loginctl enable-linger"))
+    case "uninstall": try CxService.uninstall(); try finished("The server no longer starts at login.")
     default: fail("usage: cx server [status | start | stop [--force] | logs | install | uninstall]", 64)
     }
+}
+
+/// Waits for the other end to go: a server holds its connections until it ends.
+func isOver(_ fd: Int32, within seconds: Double) -> Bool {
+    let end = Date(timeIntervalSinceNow: seconds)
+    var buf = [UInt8](repeating: 0, count: 4096)
+    while case let left = end.timeIntervalSinceNow, left > 0 {
+        var p = pollfd(fd: fd, events: Int16(POLLIN), revents: 0)
+        guard poll(&p, 1, Int32(left * 1000)) > 0 else { continue }
+        let n = read(fd, &buf, buf.count)
+        if n == 0 || n < 0 && errno != EINTR && errno != EAGAIN { return true }
+    }
+    return false
 }
 
 private func describe(_ t: Cx.TailnetInfo) -> String {
@@ -374,7 +391,7 @@ func tailscaleCommand(_ a: Arguments) throws {
         print("\(code.terminal)\n\nScan it in Conterm X on your phone, under Add a Machine, or with its camera.")
     case "login": try login(open: !a.flags.contains("--no-open"))
     case "logout":
-        guard try connect().map({ close($0) }) != nil || TailNode.settings.signedIn == true else { return print("Not signed in.") }
+        guard try connect().map({ close($0) }) != nil || TailNode.settings.signedIn == true else { return try finished("Not signed in.") }
         close(try connectOrStart())
         let was = try ask(.init(op: .node)).node
         let r = try ask(.init(op: .logout), timeout: 30)

@@ -49,6 +49,33 @@ import Testing
         #expect(try h.cx(["wait", p, "--exit", "--timeout", "10"]).code == 0)
     }
 
+    @Test func everyAnswerIsJSONWhenAsked() throws {
+        let h = try Harness()
+        let p = try h.cx(["new", "work"]).out, session = try #require(h.call(.init(op: .sessions)).sessions?.first?.id)
+        for words in [["label", p, "web"], ["send", "web", "true"], ["split", p], ["rename", session, "play"], ["config", "check"], ["server", "start"],
+                      ["server", "logs"], ["skill", "--brief"], ["block", "close", "web"]] {
+            let r = try h.cx(words + ["--json"])
+            #expect(r.code == 0 && (try? JSONDecoder().decode(JSON.self, from: Data(r.out.utf8))) != nil, "\(words): \(r.out)")
+        }
+        #expect(try h.cx(["mcp", "--json"]).code == 64)
+        // It is over when it says so.
+        let r = try h.cx(["server", "stop", "--force", "--json"])
+        #expect(try r.code == 0 && r.out.contains("true") && CxSocket.connect(h.socket) == nil)
+    }
+
+    @Test func optionsNobodyKnowsAreRefused() throws {
+        let h = try Harness()
+        let p = try h.start().pane
+        for words in [["ls", "-l"], ["split", p, "-d"], ["wait", p, "-t"], ["ls", "-S", "box"]] {
+            let r = try h.cx(words)
+            #expect(r.code == 64 && r.out.contains("unknown option"), "\(words): \(r.out)")
+        }
+        #expect(try h.cx(["ls", "-S", "box"]).out.contains("before the command"))
+        // What is text is not looked at, but for what looks like a typing error.
+        #expect(try h.cx(["run", p, "echo", "x", "-n"]).out == "x -n" && h.cx(["send", p, "-n text"]).code == 0)
+        #expect(try h.cx(["run", p, "true", "--timout", "3"]).code == 64)
+    }
+
     @Test func linksNameSessionsAndPanes() throws {
         let h = try Harness()
         let p = try h.cx(["new", "build box"]).out

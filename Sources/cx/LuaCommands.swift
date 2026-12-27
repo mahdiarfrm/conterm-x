@@ -306,6 +306,7 @@ final class LuaCommands {
             var r = Cx.Request(op: .act, id: try pane(a, host))
             let other = try a.some("other").map { try pane($0, a, host) }
             switch name {
+            case "zoom": r.text = a.flag("off") ? "unzoom" : "zoom"
             case "swap":
                 guard let other else { throw a.failure("name the other pane") }
                 r.text = "swap \(other)"
@@ -329,7 +330,6 @@ final class LuaCommands {
             let what = try name == "focus" ? pane(a, host) : a.text("what")
             let (status, said) = try execute([CxTools.directory + "/cx"] + (host.map { ["-S", $0] } ?? []) + [name, what], cwd: nil)
             guard status == 0 else {
-            case "zoom": r.text = a.flag("off") ? "unzoom" : "zoom"
                 throw LuaFailure(text: said.hasPrefix("cx: ") ? "cx.\(name): " + said.dropFirst(4) : "cx.\(name): \(said)")
             }
         case "app":
@@ -356,6 +356,11 @@ final class LuaCommands {
                 CxRemote.commandLine(h, cwd.map { "cd \(Arguments.quoted($0)) && \(line)" } ?? line)
             } ?? ["/bin/sh", "-c", line]
             let (status, output) = try execute(argv, cwd: host == nil ? cwd : nil)
+            // So ends ssh when it can't get there, and so may the command. Only
+            // where nothing else gets through either was it ssh.
+            if status == 255, let host, try execute(CxRemote.commandLine(host, "exit 0"), cwd: nil).0 == 255 {
+                throw a.failure(output.isEmpty ? "\(host) can't be reached" : output)
+            }
             return .table(["status": .int(Int(status)), "output": .string(output)])
         case "events":
             let fd = try host.map { try CxRemote.connect($0) } ?? CxSocket.connectOrStart(server: serverPath())
@@ -379,11 +384,6 @@ final class LuaCommands {
                     let has = e[k]?.string ?? ""
                     return has == want || k != "event" && k != "name" && want.count >= 4 && has.lowercased().hasPrefix(want.lowercased())
                 }
-            // So ends ssh when it can't get there, and so may the command. Only
-            // where nothing else gets through either was it ssh.
-            if status == 255, let host, try execute(CxRemote.commandLine(host, "exit 0"), cwd: nil).0 == 255 {
-                throw a.failure(output.isEmpty ? "\(host) can't be reached" : output)
-            }
                 if fits { return e }
             }
             return .bool(false)
@@ -474,7 +474,7 @@ func luaConfig(_ what: String) throws {
     let path = CxConfig.path
     var c = CxConfig()
     guard access(path, R_OK) == 0 else {
-        if what == "dump" { try printJSON(c) } else { print("there is no \(path)") }
+        if what == "dump" { try printJSON(c) } else { try finished("there is no \(path)") }
         return
     }
     // What the file prints must not end up in the answer.
@@ -491,8 +491,12 @@ func luaConfig(_ what: String) throws {
     dup2(answer, STDOUT_FILENO)
     _ = c.machine()
     if what == "dump" { try printJSON(c); return }
+    if json, !c.problems.isEmpty {
+        try printJSON(JSON.object(["ok": .flag(false), "problems": .init(encoding: c.problems)]))
+        exit(1)
+    }
     for p in c.problems { CxSocket.complain(Data("init.lua:\(p.line.map { "\($0):" } ?? "") \(p.text)\n".utf8)) }
     guard c.problems.isEmpty else { exit(1) }
     let named = c.actions.filter { $0.hidden != true }.count
-    print("\(path): \(named) action\(named == 1 ? "" : "s"), \(c.keys.count) key\(c.keys.count == 1 ? "" : "s"), no problems")
+    try finished("\(path): \(named) action\(named == 1 ? "" : "s"), \(c.keys.count) key\(c.keys.count == 1 ? "" : "s"), no problems")
 }

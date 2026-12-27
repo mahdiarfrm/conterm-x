@@ -319,6 +319,7 @@ func blockCommand(_ a: Arguments, json: Bool) throws {
         let keeper = host, id = try resolveBlock(a.word(1)).id
         guard host == keeper else { host = keeper; return try kill(id) }
         _ = try blockRequest(.init(.close, id: id))
+        try finished()
     case "new": try newBlock(a.word(1))
     default: fail("block types | list | inspect | open | call | close | new | check", 64)
     }

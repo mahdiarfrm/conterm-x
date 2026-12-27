@@ -119,7 +119,8 @@ A pane or session is its full ID or the start of it, four characters at
 least; a session is also its name. A pane left out is the one cx runs in.
 -S HOST does it on another machine that has Conterm X: a name your own ssh
 knows, or ts://NAME for one on your tailnet.
---json prints any answer as JSON. A wait that times out exits with 124.
+--json prints any answer as JSON; { "ok": true } from what only does something.
+A wait that times out exits with 124.
 """
 
 func serverPath() -> String {
@@ -174,6 +175,16 @@ func resolve(_ arg: String) throws -> String {
     let (id, there) = try find(arg)
     if let there { host = there }
     return id
+}
+
+/// What to attach to. One that isn't there is opened under the ID given, which
+/// is how the app starts its panes, so only a whole ID or no match stays as it is.
+func paneToAttach(_ arg: String) throws -> String {
+    guard UUID(uuidString: arg) == nil else { return arg }
+    // A machine that can't be reached is told of, or waited for, by attaching.
+    guard let all = (try? request(.init(op: .list)))?.panes else { return arg }
+    let fits = arg.count >= 4 && all.contains { $0.id.lowercased().hasPrefix(arg.lowercased()) }
+    return try fits || all.contains { $0.label == arg } ? resolve(arg) : arg
 }
 
 /// The ID of a pane to be arranged, which is up to the machine that keeps its
@@ -255,8 +266,10 @@ struct Arguments {
     var values: [String: [String]] = [:]
     var command: String?
 
+    /// With `text`, the words from that one on are text: one that begins with a
+    /// dash is taken as it is and not for an option nobody knows.
     static let valued: Set = ["--lines", "--cwd", "-e", "-s", "--timeout", "--text", "--tool", "--to", "--allow", "--label", "--host", "--after", "--beside", "--on"]
-    init(_ a: [String], flags allowed: Set<String>) {
+    init(_ a: [String], flags allowed: Set<String>, text: Int? = nil) {
         var i = 0
         while i < a.count {
             let x = a[i]
@@ -273,7 +286,9 @@ struct Arguments {
                     values[x, default: []].append(a[i])
                     i += 1
                 } else { flags.insert(x) }
-            } else if x.hasPrefix("--") { fail("unknown option \(x)", 64) } else { words.append(x) }
+            } else if x.hasPrefix("--") || x.hasPrefix("-") && x.count > 1 && words.count < text ?? .max {
+                fail("unknown option \(x)" + (x == "-S" ? "; it comes before the command: cx -S HOST …" : ""), 64)
+            } else { words.append(x) }
         }
     }
     func word(_ i: Int) -> String {
@@ -585,15 +600,18 @@ let verb = args.isEmpty ? "help" : args.removeFirst()
 let ownEnd = args.firstIndex(of: "--") ?? args.count
 let json = args[..<ownEnd].contains("--json")
 if json { args = args[..<ownEnd].filter { $0 != "--json" } + args[ownEnd...] }
-func parse(_ flags: Set<String> = []) -> Arguments { Arguments(args, flags: flags) }
+func parse(_ flags: Set<String> = [], text: Int? = nil) -> Arguments { Arguments(args, flags: flags, text: text) }
 func done(_ r: Cx.Reply) throws { if json { try printJSON(r) } }
+/// For a command that only does something: a line for who reads it, or none.
+func finished(_ line: String? = nil) throws { if json { try printJSON(Cx.Reply(ok: true)) } else if let line { print(line) } }
+if json, ["attach", "proxy", "mcp", "forward", "pair", "help"].contains(verb) { fail("\(verb) has no --json", 64) }
 
 do {
     switch verb {
     case "attach":
         let a = parse(["--existing", "--retry", "--cwd"])
         let existing = a.flags.contains("--existing")
-        try attach(existing ? resolve(a.word(0)) : a.word(0), existingOnly: existing, retry: a.flags.contains("--retry"), cwd: a.values["--cwd"]?.last)
+        try attach(existing ? resolve(a.word(0)) : paneToAttach(a.word(0)), existingOnly: existing, retry: a.flags.contains("--retry"), cwd: a.values["--cwd"]?.last)
     case "proxy": try CxRemote.proxy(server: serverPath())
     case "ls":
         _ = parse()
@@ -646,7 +664,7 @@ do {
             $0.axis = a.flags.contains("--down") ? .vertical : .horizontal
         }
     case "run":
-        let a = parse(["--timeout"])
+        let a = parse(["--timeout"], text: 1)
         var r = Cx.Request(op: .run, id: try resolve(a.word(0)))
         guard let c = a.command ?? (a.words.count > 1 ? a.words.dropFirst().joined(separator: " ") : nil) else { fail("run needs a command", 64) }
         r.text = c
@@ -658,7 +676,7 @@ do {
         }
         exit(code)
     case "send":
-        let a = parse(["--enter"])
+        let a = parse(["--enter"], text: 1)
         var r = Cx.Request(op: .send, id: try resolve(a.word(0)))
         r.text = (a.command ?? a.word(1)) + (a.flags.contains("--enter") ? "\r" : "")
         try done(ask(r))
@@ -694,13 +712,15 @@ do {
         try done(ask(r))
     case "open":
         let what = parse().word(0)
-        if let l = SessionLink(what) { try follow(l) } else if host == nil, isPageOrFile(what) { try browse(what) } else { try show(.show, resolveSession(what)) }
+        if let l = SessionLink(what) { try follow(l); try finished() }
+        else if host == nil, isPageOrFile(what) { try browse(what) }
+        else { try show(.show, resolveSession(what)); try finished() }
     case "link":
         let a = parse()
         let link = try link(to: a.words.first)
         if json { try printJSON(["link": link]) } else { print(link) }
     case "label":
-        let a = parse()
+        let a = parse(text: 1)
         var r = Cx.Request(op: .label, id: try resolve(a.word(0)))
         r.label = a.words.dropFirst().joined(separator: " ")
         try done(ask(r))
@@ -717,6 +737,7 @@ do {
             r.text = "resize \(a.word(1)) \(n)"
         }
         guard try ask(r).text != nil else { fail("no app is showing this machine") }
+        try finished()
     case "cp": try copy(parse(["-r", "--progress"]))
     case "forward": try forward(parse(["--to", "--share", "--open"]))
     case "server": try serverCommand(parse(["--force", "--lines"]))
@@ -730,9 +751,11 @@ do {
         guard host == nil else { fail("each tool names its machine; start cx mcp without -S", 64) }
         if let no = Policy.current.refusal(.mcp) { fail(no) }
         MCP(readOnly: a.flags.contains("--read-only")).serve()
-    case "focus": try show(.focus, resolvePlace(parse().word(0)))
+    case "focus":
+        try show(.focus, resolvePlace(parse().word(0)))
+        try finished()
     case "rename":
-        let a = parse()
+        let a = parse(text: 1)
         _ = a.word(1)
         var r = Cx.Request(op: .rename, id: try resolveSession(a.word(0)))
         r.label = a.words.dropFirst().joined(separator: " ")
@@ -745,13 +768,18 @@ do {
     case "end": try end(parse().word(0))
     case "skill":
         let a = parse(["--install", "--remove", "--brief"])
-        if a.flags.contains("--install") { for p in try CxSkill.install() { print("installed \(p)") } }
-        else if a.flags.contains("--remove") { for p in CxSkill.remove() { print("removed \(p)") } }
-        else { print(a.flags.contains("--brief") ? CxSkill.brief : CxSkill.text, terminator: "") }
+        if a.flags.contains("--install") || a.flags.contains("--remove") {
+            let isNew = a.flags.contains("--install"), all = isNew ? try CxSkill.install() : CxSkill.remove()
+            if json { try printJSON(all) } else { for p in all { print("\(isNew ? "installed" : "removed") \(p)") } }
+        } else {
+            let text = a.flags.contains("--brief") ? CxSkill.brief : CxSkill.text
+            if json { try printJSON(["text": text]) } else { print(text, terminator: "") }
+        }
     case "install":
         let a = parse()
         guard let there = host else { fail("install needs a machine: cx -S HOST install", 64) }
-        print(try CxInstall.install(on: there, archive: a.words.first))
+        let said = try CxInstall.install(on: there, archive: a.words.first)
+        if json { try printJSON(["text": said]) } else { print(said) }
     // Not `args`: options of a script are the script's.
     case "do": luaDo(Array(CommandLine.arguments.drop { $0 != "do" }.dropFirst()))
     case "config": try luaConfig(parse().word(0))
