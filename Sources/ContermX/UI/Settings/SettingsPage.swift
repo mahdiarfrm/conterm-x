@@ -2,7 +2,7 @@ import SwiftUI
 
 /// The pages of Settings, in sidebar order.
 enum SettingsPage: String, CaseIterable, Identifiable {
-    case general, appearance, theme, tabs, terminal, agents, machines, notifications
+    case general, appearance, theme, tabs, terminal, agents, machines, plugins, notifications
     case palette, shortcuts, advanced, about
 
     var id: String { rawValue }
@@ -23,6 +23,7 @@ enum SettingsPage: String, CaseIterable, Identifiable {
         case .terminal:      "terminal"
         case .agents:        "sparkles"
         case .machines:      "macbook.and.iphone"
+        case .plugins:       "puzzlepiece.extension"
         case .notifications: "bell.badge"
         case .palette:       "command"
         case .shortcuts:     "keyboard"
@@ -41,6 +42,7 @@ enum SettingsPage: String, CaseIterable, Identifiable {
         case .terminal:      TerminalPage()
         case .agents:        AgentsPage()
         case .machines:      MachinesPage()
+        case .plugins:       PluginsPage()
         case .notifications: NotificationsPage()
         case .palette:       PalettePage()
         case .shortcuts:     ShortcutsPage()
@@ -68,6 +70,7 @@ struct SettingsEntry: Identifiable {
         case commandAlerts, blinkOnAttention, briefingEnabled, briefingAfterHours
         case paletteOrder, shortcuts
         case tailscaleAccount, tailscale, addPhone, startAtLogin
+        case installPlugin
         case config, reloadConfig, useDefaultConfig, backgroundBlur, diagnosticLogging
         case about
     }
@@ -202,6 +205,7 @@ struct SettingsEntry: Identifiable {
         .init(.tailscaleAccount, "Tailscale", .machines, "sign in out login logout account tailnet network vpn"),
         .init(.tailscale, "Open to my devices over Tailscale", .machines, "tailnet remote network share server phone iphone"),
         .init(.addPhone, "Add to iPhone or iPad", .machines, "qr code scan pair phone ios camera"),
+        .init(.installPlugin, "Install a plugin", .plugins, "extension block lua git repository add-on"),
         .init(.startAtLogin, "Start the server at login", .machines, "boot launch background daemon"),
         .init(.config, "Config file", .advanced, "ghostty conterm edit reference link reset"),
         .init(.reloadConfig, "Reload the config", .advanced, "refresh apply"),

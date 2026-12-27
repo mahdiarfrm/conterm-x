@@ -7,7 +7,8 @@ import CxCore
 /// is a surface name, optionally `name:argument`:
 ///   settings[:page]  about  briefing  agents  activity  other-sessions
 ///   history  review  sessions  palette[:<mode>]  search  notifications
-///   rename-tab  rename-session  edit-group  alert  dismiss
+///   session-panel[:<page>]  plugin:<address>[ <folder>]  plugin:accept
+///   plugin:remove  rename-tab  rename-session  edit-group  alert  dismiss
 ///   welcome, and on it a choice: welcome:light  match  ghostty  solid  15
 ///   agents, or connecting and connected for that page's scene
 ///   pill  copied  pasted, of the active pane
@@ -78,6 +79,17 @@ struct InspectionScript {
         case "agents":    state.openAgentCenter(tab: .live)
         case "activity":  state.openAgentCenter(tab: .activity)
         case "history":   state.openAgentToolsForActivePane()
+        case "plugin":
+            // plugin:<address>[ <folder>], plugin:accept, plugin:remove
+            SettingsModel.shared.show(.plugins)
+            let words = (arg ?? "").split(separator: " ").map(String.init), plugins = PluginsModel.shared
+            switch words.first {
+            case "accept": plugins.accept()
+            case "remove": plugins.installed.first.map(plugins.remove)
+            case let address?: plugins.look(at: address, path: words.dropFirst().first)
+            case nil: break
+            }
+        case "session-panel": state.openSessionPanel(arg.flatMap(SessionPage.init) ?? .history)
         case "review":    state.openWorktreeReviewForActivePane()
         case "sessions":
             state.paletteOpen = true
@@ -100,6 +112,7 @@ struct InspectionScript {
             state.agentCenterOpen = false
             state.agentTools = nil
             state.worktreeReview = nil
+            state.sessionPanel = nil
             state.renameTarget = nil
             state.renameSession = nil
             state.renameGroupID = nil
