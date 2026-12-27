@@ -546,6 +546,7 @@ extension Ghostty {
         /// text exactly as the keyboard would, with no bracketing.
         func typeText(_ s: String) {
             guard let h = handle, !s.isEmpty else { return }
+            wasUsed = true
             for ch in s {
                 // One key event per character, carrying just the text
                 // payload; keycode 0 (unidentified) matches no keybind, so
@@ -587,6 +588,7 @@ extension Ghostty {
         /// line break — TUIs like Claude Code only SUBMIT on a real Enter
         /// key event, which this produces.
         func sendReturn() {
+            wasUsed = true
             sendKey(ghostty_input_key_s(
                 action: GHOSTTY_ACTION_PRESS,
                 mods: GHOSTTY_MODS_NONE,

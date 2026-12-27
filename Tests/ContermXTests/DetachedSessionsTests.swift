@@ -46,6 +46,11 @@ import Testing
         var there = window
         there.host = "box"
         #expect(DetachedSessions.first(of: [newer, there], on: "box")?.id == "window")
+        // Shells that run come before a record of some that ended.
+        var alive = newer, dead = window
+        alive.live = 1; dead.live = 0
+        #expect(DetachedSessions.first(of: [alive, dead], last: "window")?.id == "newer")
+        #expect(DetachedSessions.first(of: [dead])?.id == "window")
         // The one gone away from before all, and one opened for a moment last.
         #expect(DetachedSessions.first(of: [newer, note, window], last: "newer")?.id == "newer")
         #expect(DetachedSessions.first(of: [newer, window], last: "gone")?.id == "window")

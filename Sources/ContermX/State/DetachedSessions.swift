@@ -62,6 +62,13 @@ final class DetachedSessions: ObservableObject {
         RemoteHosts.shared.refresh()
     }
 
+    /// Without the machines that couldn't be reached: for asking again and
+    /// again, which one that refuses may take for an attack.
+    func refreshReachable() {
+        read()
+        for (name, host) in RemoteHosts.shared.hosts where host.error == nil { RemoteHosts.shared.refresh(name) }
+    }
+
     /// Lists again from what is already known.
     func update() {
         let states = (NSApp.delegate as? AppDelegate)?.windows.map(\.state) ?? []
@@ -163,7 +170,8 @@ final class DetachedSessions: ObservableObject {
     /// meant. `host`: as whoever lists them calls the machine, nil if it is
     /// their own.
     nonisolated static func first(of all: [Cx.SessionInfo], on host: String? = nil, last: String? = nil) -> Cx.SessionInfo? {
-        func rank(_ s: Cx.SessionInfo) -> (Int, Int, Int, Date) { (s.id == last ? 1 : 0, s.open ? 1 : 0, s.panes.count, s.updated) }
+        // One whose shells have ended is only gone back to if there is no other.
+        func rank(_ s: Cx.SessionInfo) -> (Int, Int, Int, Int, Date) { ((s.live ?? 0) > 0 ? 1 : 0, s.id == last ? 1 : 0, s.open ? 1 : 0, s.panes.count, s.updated) }
         return all.filter { $0.host == host }.max { rank($0) < rank($1) }
     }
 
@@ -204,7 +212,9 @@ final class DetachedSessions: ObservableObject {
     /// after it closed.
     static func endIfUnused(_ id: String, pane: UUID, on host: String?, tries: Int = 4) {
         let answered: @MainActor (Cx.Reply?) -> Void = { r in
-            guard let p = r?.panes?.first(where: { $0.id == pane.uuidString }), isUnused(p) else { return }
+            // Ending a session ends all in it, also what was added meanwhile.
+            guard let all = r?.panes, let p = all.first(where: { $0.id == pane.uuidString }), isUnused(p),
+                  p.session == id, all.count(where: { $0.session == id }) == 1 else { return }
             guard p.viewers ?? 0 == 0 else {
                 if tries > 1 { endIfUnused(id, pane: pane, on: host, tries: tries - 1) }
                 return
