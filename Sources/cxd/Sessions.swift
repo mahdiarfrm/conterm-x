@@ -12,6 +12,8 @@ import Foundation
 /// the other did.
 final class Sessions {
     private var records: [String: Cx.SessionInfo] = [:]
+    private let disk = Disk.shared
+    func has(_ id: String) -> Bool { records[id] != nil }
     /// Whether every record could be read.
     private(set) var isWhole = true
     private let dir = (CxSocket.path as NSString).deletingPathExtension + "-sessions"
@@ -19,9 +21,8 @@ final class Sessions {
     /// Called once the server holds its lock: before that another server may
     /// still be writing these files.
     func load() {
-        let fm = FileManager.default
-        for name in (try? fm.contentsOfDirectory(atPath: dir)) ?? [] where name.hasSuffix(".json") {
-            guard let data = fm.contents(atPath: dir + "/" + name), let s = try? JSONDecoder().decode(Cx.SessionInfo.self, from: data) else {
+        for name in disk.names(in: dir) where name.hasSuffix(".json") {
+            guard let data = disk.contents(dir + "/" + name), let s = try? JSONDecoder().decode(Cx.SessionInfo.self, from: data) else {
                 log("unreadable session \(name), left in place")
                 isWhole = false
                 continue
@@ -220,12 +221,7 @@ final class Sessions {
     }
     private func store(_ s: Cx.SessionInfo) throws {
         let id = s.id
-        try FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true,
-                                                attributes: [.posixPermissions: 0o700])
-        // Scrollback is in here, so only the user may read it; the folder's
-        // mode covers the moment before the file's is set.
-        try JSONEncoder().encode(s).write(to: URL(fileURLWithPath: file(id)), options: .atomic)
-        chmod(file(id), 0o600)
+        disk.write(file(id), json: s)
         records[id] = s
         onStored?()
     }
@@ -234,7 +230,7 @@ final class Sessions {
 
     func remove(_ id: String) {
         guard records.removeValue(forKey: id) != nil else { return }
-        try? FileManager.default.removeItem(atPath: file(id))
+        disk.remove(file(id))
         onStored?()
     }
 

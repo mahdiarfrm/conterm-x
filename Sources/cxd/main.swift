@@ -9,8 +9,7 @@ final class Server {
     func pane(_ id: String?) -> Pane? { id.flatMap { blocks[$0]?.terminal } }
     let sessions = Sessions()
     let waiters = Waiters()
-    let saved = SavedPanes()
-    let savedBlocks = SavedBlocks()
+    let store = BlockStore()
     private(set) var journal = Journal()
     private var clients: [ObjectIdentifier: Client] = [:]
     var clientsNow: [Client] { Array(clients.values) }
@@ -67,7 +66,7 @@ final class Server {
         // A pane that was running when the Mac went down comes back where it
         // was, with its history and its conversation.
         try checkRoom()
-        let before = saved.get(id)
+        let before = store.pane(id)
         // Asked for from another machine: the user's basics are to be had here.
         let env = env["HOME"] == nil ? CxTools.basicEnvironment().merging(env) { $1 } : env
         let cwd = Self.folder(cwd, env)
@@ -109,7 +108,6 @@ final class Server {
     private func ended(_ b: any Block, _ status: Int32?) {
         let session = sessions.session(of: b.id), isAttachable = b.contract.isAttachable
         blocks[b.id] = nil
-        savedBlocks.remove(b.id)
         if isAttachable || session != nil {
             var e = Cx.Event(.exited, pane: b.id, session: session)
             e.exitCode = status
@@ -117,18 +115,25 @@ final class Server {
         }
         closed(b, status: status)
         guard isAttachable else {
-            if session != nil { sessions.dropFinished(after: b.id, live: blocks, isAttachable: false) }
+            if let session {
+                sessions.dropFinished(after: b.id, live: blocks, isAttachable: false)
+                forget(b.id, from: session)
+            } else { store.remove(b.id) }
             return checkIdle()
         }
         ended = ended.suffix(199) + [(b.id, status ?? -1)]
-        if let s = b.terminal?.changesToSave() { saved.save(s) }
+        if let s = b.terminal?.changesToSave() { store.save(s) }
         checkIdle()
         // At a restart every shell ends moments before the server does.
         // The wait keeps that from looking like the user finishing.
         DispatchQueue.main.asyncAfter(deadline: .now() + finishDelay) {
             self.sessions.dropFinished(after: b.id, live: self.blocks)
-            if self.blocks[b.id] == nil { self.saved.remove(b.id) }
+            if self.blocks[b.id] == nil { self.forget(b.id, from: session) }
         }
+    }
+    /// While its session is there the layout can be taken back to when it was.
+    private func forget(_ id: String, from session: String?) {
+        if let session, sessions.has(session) { store.setAside(id) } else { store.remove(id) }
     }
 
     /// Tells what happens in a block's terminal, as a pane and as the block.
@@ -155,7 +160,7 @@ final class Server {
     /// The first program of a block's terminal, with what was on its screen
     /// before the machine went down.
     private func terminal(for f: FileBlock, _ program: BlockHost.Program) throws -> Pane {
-        let before = saved.get(f.id), size = opening[f.id]
+        let before = store.pane(f.id), size = opening[f.id]
         let env = shellEnvironment(like: nil, in: sessions.session(of: f.id), or: nil)
         let p = try Pane(id: f.id, size: size ?? .init(cols: 100, rows: 30), cwd: Self.folder(program.folder ?? f.folder, env),
                          env: env.merging(program.env ?? [:]) { $1 }, history: before?.history, command: program.command ?? "")
@@ -256,19 +261,29 @@ final class Server {
             found[p.id] = p
             log("took over \(p.id) pid \(p.pid)")
         }
-        for r in savedBlocks.load() { bring(back: r, terminal: found.removeValue(forKey: r.id)) }
+        for r in store.records.values { bring(back: r, terminal: found.removeValue(forKey: r.id)) }
         var all: [any Block] = []
-        // A program whose block is gone is of no use to anyone.
-        for p in found.values { if p.isProgram { p.kill() } else { all.append(p) } }
+        for p in found.values {
+            // A program whose block is gone is of no use to anyone. One whose
+            // block can't be read may be, and goes on as a terminal.
+            if p.isProgram, !store.unreadable.contains(p.id) { end(p) } else { all.append(p) }
+        }
         for b in all {
             take(b)
             told[b.id] = b.state
         }
     }
+    /// Held until it is gone, or nobody would see to it that it is.
+    private var ending: [String: Pane] = [:]
+    private func end(_ p: Pane) {
+        ending[p.id] = p
+        p.onExit = { [weak self] in self?.ending[$0.id] = nil }
+        p.kill()
+    }
     /// A block from its record.
     func bring(back r: FileBlock.Record, terminal: Pane? = nil) {
         let b = FileBlock(r, terminal: terminal)
-        if terminal == nil { b.resume = saved.get(r.id)?.resumeLine }
+        if terminal == nil { b.resume = store.pane(r.id)?.resumeLine }
         take(b)
         told[b.id] = b.state
     }
@@ -413,6 +428,7 @@ final class Server {
         guard !inUse else { return }
         let w = DispatchWorkItem { [weak self] in
             guard let self, !self.inUse else { return }
+            Disk.shared.flush()
             if self.stays {
                 // Nothing would be lost, so make way for an updated one.
                 guard self.outdated, !self.tailnet.node.signingIn else { return self.checkIdle() }
@@ -447,8 +463,7 @@ final class Server {
             e.change = c
             self?.tell(e)
         }
-        let known = Set(sessions.list(live: [:]).flatMap(\.panes) + savedBlocks.load().map(\.id))
-        saved.load(keeping: sessions.isWhole && savedBlocks.isWhole ? known : nil)
+        store.load(sessions: sessions.isWhole ? Set(sessions.list(live: [:]).flatMap(\.panes)) : nil)
         adopt()
         startSaving()
         cleanUploads()
@@ -485,6 +500,7 @@ final class Server {
     /// Now and once a day: a server can stay for months.
     private func cleanUploads() {
         Uploads.clean()
+        store.clean()
         DispatchQueue.main.asyncAfter(deadline: .now() + 86400) { [weak self] in self?.cleanUploads() }
     }
 
@@ -547,6 +563,7 @@ final class Server {
             (b as? FileBlock)?.leave()
             b.save(to: self)
         }
+        Disk.shared.flush()
     }
 
     private func accept(_ listener: Int32) {
@@ -577,6 +594,7 @@ cx_unblock_signals()
 signal(SIGPIPE, SIG_IGN)
 signal(SIGHUP, SIG_IGN)
 _ = chdir("/")
+Files.raise()
 // Found now: on Linux an update moves the running program's file away.
 _ = CxTools.directory
 let server = Server()

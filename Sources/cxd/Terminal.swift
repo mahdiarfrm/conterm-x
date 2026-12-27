@@ -20,7 +20,7 @@ extension Pane: BuiltInBlock {
         return try server.start(r, in: spot.map(\.session) ?? UUID().uuidString, beside: spot?.beside)
     }
     func close() { kill() }
-    func save(to server: Server) { if let s = changesToSave() { server.saved.save(s) } }
+    func save(to server: Server) { if let s = changesToSave() { server.store.save(s) } }
 
     var state: JSON {
         .object(some: [

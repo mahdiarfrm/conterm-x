@@ -93,6 +93,53 @@ import Testing
         _ = a
     }
 
+    /// A disk that is full for a while.
+    @Test func whatCouldNotBeSavedIsTriedAgain() throws {
+        let h = try Harness(), s = try h.start(), dir = h.socket + "-sessions", file = dir + "/" + s.session + ".json"
+        try h.wait("the record") { FileManager.default.fileExists(atPath: file) }
+        chmod(dir, 0o500)
+        defer { chmod(dir, 0o700) }
+        var r = Cx.Request(op: .rename, id: s.session)
+        r.label = "kept after all"
+        #expect(try h.call(r).ok)
+        #expect(try h.call(.init(op: .session, id: s.session)).sessions?.first?.label == "kept after all")
+        usleep(500_000)
+        #expect(try !String(contentsOfFile: file, encoding: .utf8).contains("kept after all"))
+        chmod(dir, 0o700)
+        try h.wait("the second try") { try String(contentsOfFile: file, encoding: .utf8).contains("kept after all") }
+    }
+
+    /// As a Mac goes down: the programs first, then the server.
+    @Test func aBlockWhoseProgramDiesFirstIsStillOne() throws {
+        let h = try Harness(finish: "30", home: true), file = h.dir.path + "/runs.lua"
+        try "return { about = \"Runs\", terminal = function() return \"echo up-$$; cat\" end }".write(toFile: file, atomically: true, encoding: .utf8)
+        let s = try h.start(), id = try h.cx(["block", "open", file, "--beside", s.pane]).out
+        try h.waitText(id, "up-")
+        let pid = try #require(try h.call(.init(op: .list)).panes?.first { $0.id == id }?.pid)
+        kill(pid, SIGKILL)
+        try h.wait("its end") { try h.call(.init(op: .list)).panes?.contains { $0.id == id } == false }
+        try h.restart(SIGKILL)
+        var r = Cx.Request(op: .block)
+        r.block = .init(.list)
+        #expect(try h.call(r).blocks?.first { $0.id == id }?.type == "runs")
+    }
+
+    /// The program of a block whose record is damaged goes on.
+    @Test func anUnreadableBlockCostsNoProgram() throws {
+        let h = try Harness(home: true), file = h.dir.path + "/runs.lua"
+        try "return { about = \"Runs\", terminal = function() return \"echo up; cat\" end }".write(toFile: file, atomically: true, encoding: .utf8)
+        let id = try h.cx(["block", "open", file]).out, record = h.socket + "-blocks/" + id + ".json"
+        try h.waitText(id, "up")
+        try h.wait("its record") { FileManager.default.fileExists(atPath: record) }
+        let pid = try #require(try h.call(.init(op: .list)).panes?.first { $0.id == id }?.pid)
+        try h.replaceServer { try? Data("{".utf8).write(to: URL(fileURLWithPath: record)) }
+        usleep(500_000)
+        #expect(kill(pid, 0) == 0)
+        #expect(try h.call(.init(op: .list)).panes?.contains { $0.id == id } == true)
+        #expect(FileManager.default.fileExists(atPath: record))
+        kill(pid, SIGKILL)
+    }
+
     /// What it had can't be told, so nothing is thrown away for it.
     @Test func anUnreadableSessionCostsNoHistory() throws {
         let h = try Harness(), s = try h.start()

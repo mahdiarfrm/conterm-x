@@ -157,6 +157,61 @@ import Testing
         }
     }
 
+    /// Each terminal takes files of the server's; its shell isn't to notice.
+    @Test func theServerMayOpenMoreFilesThanItsShells() throws {
+        let h = try Harness()
+        _ = try h.attach("P")
+        try h.send("P", "echo limit=$(ulimit -n)=\r")
+        try h.waitText("P", "limit=")
+        var l = rlimit()
+        #if canImport(Darwin)
+        getrlimit(RLIMIT_NOFILE, &l)
+        #else
+        getrlimit(__rlimit_resource_t(RLIMIT_NOFILE.rawValue), &l)
+        #endif
+        try h.wait("the limit") { try h.text("P").contains("limit=\(l.rlim_cur)=") }
+        #expect(try !h.text("P").contains("CX_FILES"))
+        try h.send("P", "echo files=${CX_FILES:-none}\r")
+        try h.waitText("P", "files=none")
+    }
+
+    /// More than its program reads for now. Nobody else waits for it, and all
+    /// of it arrives.
+    @Test func aLargePasteHoldsUpOnlyWhoMadeIt() throws {
+        let h = try Harness()
+        let a = try h.attach("P"), b = try h.attach("Q")
+        _ = b
+        try h.send("P", "stty raw -echo; echo READ''Y; sleep 2; head -c 12000000 | wc -c; stty sane\r")
+        try h.waitText("P", "READY")
+        let piece = Data(repeating: 0x78, count: 60_000)
+        let done = DispatchSemaphore(value: 0)
+        Thread.detachNewThread { for _ in 0..<200 { _ = CxSocket.writeAll(a.fd, Cx.frame(.input, piece)) }; done.signal() }
+        var slowest = 0.0
+        for _ in 0..<40 {
+            let t = Date()
+            #expect(try h.call(.init(op: .ping)).ok)
+            slowest = max(slowest, -t.timeIntervalSinceNow)
+            usleep(50_000)
+        }
+        #expect(slowest < 0.5, "\(slowest) s")
+        #expect(done.wait(timeout: .now() + 30) == .success)
+        try h.wait("all of it") { try h.text("P").contains("12000000") }
+    }
+
+    /// The terminal of one who left while their paste was waited for.
+    @Test func whoLeavesWhileHeldIsMissed() throws {
+        let h = try Harness()
+        var a: Attached? = try h.attach("P")
+        try h.send("P", "stty raw -echo; echo READ''Y; sleep 60\r")
+        try h.waitText("P", "READY")
+        let fd = a!.fd
+        _ = fcntl(fd, F_SETFL, O_NONBLOCK)
+        let f = Cx.frame(.input, Data(repeating: 0x78, count: 60_000))
+        for _ in 0..<60 { _ = f.withUnsafeBytes { write(fd, $0.baseAddress!, $0.count) }; usleep(5000) }
+        a = nil
+        try h.wait("the terminal to be gone") { try h.call(.init(op: .list)).panes?.first { $0.id == "P" }?.attached == false }
+    }
+
     @Test func readsOnlyTheScreen() throws {
         let h = try Harness()
         let a = try h.attach("P", .init(cols: 40, rows: 10))
@@ -474,6 +529,8 @@ import Testing
         let s = session(["p"], open: true)
         #expect(try put(h, s).ok)
         let file = h.dir.path + "/s-sessions/\(s.id).json"
+        // Written on a queue of its own.
+        try h.wait("the file") { FileManager.default.fileExists(atPath: file) }
         let mode = try FileManager.default.attributesOfItem(atPath: file)[.posixPermissions] as? Int
         #expect(mode == 0o600)
         try h.restart()

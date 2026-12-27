@@ -403,32 +403,7 @@ final class FileBlock: Block {
         terminal?.save(to: server)
         guard unsaved, isSaved, !isClosing else { return }
         unsaved = false
-        server.savedBlocks.save(record)
+        server.store.save(record)
     }
     var record: Record { .init(id: id, created: created, path: path, args: args, folder: folder, state: kept, contract: own) }
-}
-
-/// One file per block from a file, beside those of the panes.
-final class SavedBlocks {
-    private let dir = (CxSocket.path as NSString).deletingPathExtension + "-blocks"
-    /// Whether every record could be read.
-    private(set) var isWhole = true
-
-    func load() -> [FileBlock.Record] {
-        let fm = FileManager.default
-        return ((try? fm.contentsOfDirectory(atPath: dir)) ?? []).filter { $0.hasSuffix(".json") }.compactMap { name in
-            let r = fm.contents(atPath: dir + "/" + name).flatMap { try? JSONDecoder().decode(FileBlock.Record.self, from: $0) }
-            if r == nil { log("unreadable block \(name), left in place"); isWhole = false }
-            return r
-        }
-    }
-    func save(_ r: FileBlock.Record) {
-        do {
-            try FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
-            try JSONEncoder().encode(r).write(to: URL(fileURLWithPath: file(r.id)), options: .atomic)
-            chmod(file(r.id), 0o600)
-        } catch { log("cannot save \(r.id): \(error)") }
-    }
-    func remove(_ id: String) { try? FileManager.default.removeItem(atPath: file(id)) }
-    private func file(_ id: String) -> String { dir + "/" + id + ".json" }
 }

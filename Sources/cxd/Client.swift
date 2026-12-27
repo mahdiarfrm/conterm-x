@@ -66,15 +66,36 @@ final class Client {
     private var most: Int { guest == nil ? 64 << 20 : 4 << 20 }
     private var isHeld = false
     private func hold() {
-        guard !isHeld, !closing, writer.pending > most else { return }
-        isHeld = true
-        reader?.suspend()
+        guard !isHeld, !closing else { return }
+        if let full, full.isFull({ [weak self] in self?.release(); self?.goOnSoon() }) {
+            stopReading()
+            return
+        }
+        full = nil
+        guard writer.pending > most else { return }
+        stopReading()
         writer.onRoom = { [weak self] in
             guard let self else { return }
             if writer.failed { return close() }
             guard writer.pending <= most / 2 else { return }
             release()
-            DispatchQueue.main.async { [weak self] in self?.goOn() }
+            goOnSoon()
+        }
+    }
+    private func goOnSoon() { DispatchQueue.main.async { [weak self] in self?.goOn() } }
+    /// The terminal it typed in last.
+    private weak var full: Pane?
+    private func stopReading() {
+        isHeld = true
+        reader?.suspend()
+        lookWhetherGone()
+    }
+    /// Not being read from, it would not be missed either.
+    private func lookWhetherGone() {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in
+            guard let self, isHeld, !closing else { return }
+            var p = pollfd(fd: fd, events: 0, revents: 0)
+            if poll(&p, 1, 0) > 0, p.revents & Int16(POLLHUP | POLLERR) != 0 { close() } else { lookWhetherGone() }
         }
     }
     private func release() {
@@ -111,9 +132,11 @@ final class Client {
             if let guest {
                 // What their terminal says by itself would answer for the user's.
                 guard let pane, server.share(guest, of: pane.id)?.typing == true, !Pane.isAnswer(payload) else { return }
+                full = pane
                 return pane.input(payload, from: self)
             }
             if !Pane.isAnswer(payload), !Pane.isMotion(payload) { server.typedOn = device }
+            full = pane
             pane?.input(payload, from: self)
         case .resize: if let s = Cx.Size(data: payload) { pane?.resize(s, for: self) }
         case .json:
@@ -146,7 +169,7 @@ final class Client {
                 i.session = server.sessions.session(of: i.id)
                 return i
             }.sorted { $0.created < $1.created }
-            ok.saved = Array(server.saved.ids)
+            ok.saved = Array(server.store.panes)
         case .attach:
             guard let id = r.id, !id.isEmpty else { return reply(.init(ok: false, error: "attach needs a pane id")) }
             let size = r.size ?? Cx.Size(cols: 80, rows: 24)
@@ -314,7 +337,7 @@ final class Client {
             let s = server.sessions.get(id, live: server.blocks)
             if r.onlyIfDead == true, (s?.live ?? 0) > 0 { break }
             for p in Set((s?.panes ?? []) + (r.panes ?? [])) {
-                if let live = server.blocks[p] { live.close() } else { server.saved.remove(p) }
+                if let live = server.blocks[p] { live.close() } else { server.store.remove(p) }
             }
             server.sessions.remove(id)
         case .watch:
@@ -485,6 +508,7 @@ final class Client {
             let m = try b.contract.method(method)
             let args = try m.takes.check(args, of: method)
             if m.effect == .act, device != nil { server.typedOn = device }
+            full = b.terminal
             b.call(method, args, for: self, answer)
         } catch { answer(.failure(error as? BlockFailure ?? .init("\(error)"))) }
     }

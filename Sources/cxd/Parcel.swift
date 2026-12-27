@@ -77,11 +77,10 @@ extension Server {
         guard var s = sessions.get(id, live: blocks) else { throw BlockFailure("no such session: \(id)") }
         s.live = nil; s.attached = nil; s.agent = nil
         var out = Parcel(home: Self.home, session: s, panes: [], blocks: [])
-        let records = Dictionary(savedBlocks.load().map { ($0.id, $0) }) { a, _ in a }
         for p in s.panes where s.hosts?[p] == nil {
             blocks[p]?.save(to: self)
-            if let f = blocks[p] as? FileBlock { out.blocks.append(f.record) } else if let r = records[p] { out.blocks.append(r) }
-            if let t = saved.get(p) { out.panes.append(t) }
+            if let f = blocks[p] as? FileBlock { out.blocks.append(f.record) } else if let r = store.records[p] { out.blocks.append(r) }
+            if let t = store.pane(p) { out.panes.append(t) }
         }
         let d = try JSONEncoder().encode(out)
         // It goes in one frame, as text.
@@ -99,11 +98,11 @@ extension Server {
         for s in p.panes {
             var s = s
             if foreign { s.resume = nil }
-            saved.save(s)
+            store.save(s)
         }
         _ = try sessions.put(p.session) { _ in false }
         for r in p.blocks {
-            savedBlocks.save(r)
+            store.save(r)
             bring(back: r)
         }
         log("took in session \(p.session.id) with \(p.session.panes.count) panes")
