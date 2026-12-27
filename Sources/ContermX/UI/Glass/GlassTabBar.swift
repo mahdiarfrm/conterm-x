@@ -364,9 +364,9 @@ private struct GroupBubble: View {
         }
         .buttonStyle(.press)
         .glassBubble(.tinted(TabGroup.color(forKey: group.colorKey)))
-        .help("Rename or recolour the group")
+        .help("Edit Group")
         .contextMenu {
-            Button("Rename / Color…") { state.beginRenameGroup(group.id) }
+            Button("Edit Group…") { state.beginRenameGroup(group.id) }
             Button("Ungroup Tabs") { for t in tabs { tabGroups.assign(t, to: nil) } }
         }
         .modifier(TabDropTarget(accent: .primary.opacity(0.5), corner: Glass.bar / 2, onTab: onDrop))

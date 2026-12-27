@@ -189,7 +189,7 @@ private struct GroupHeader: View {
         .contextMenu {
             Button("Add Current Tab") { state.chosenTab.map { tabGroups.assign($0, to: group.id) } }
                 .disabled(state.chosenTab?.groupID == group.id)
-            Button("Rename / Color…") { state.beginRenameGroup(group.id) }
+            Button("Edit Group…") { state.beginRenameGroup(group.id) }
             Button("Ungroup Tabs") {
                 withAnimation(Theme.Spring.soft) { for t in tabs { tabGroups.assign(t, to: nil) } }
             }

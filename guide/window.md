@@ -55,8 +55,7 @@ shared by all windows, and are there again after a restart.
 2. Drag other tabs onto the name of the group, or onto a tab in it. In the
    context menu, Group › Move to does the same.
 3. Click the group's name to give it another name or one of eight colours. In
-   the sidebar, a click folds the group, and Rename / Color… is in its context
-   menu.
+   the sidebar, a click folds the group, and Edit Group… is in its context menu.
 
 To take a tab out, choose Group › Remove from Group, or drag it onto a tab that
 is in no group. Ungroup Tabs, in the context menu of the group's name, removes

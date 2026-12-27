@@ -27,13 +27,9 @@ struct TabGroupMenu: View {
                 let g = tabGroups.create()
                 tabGroups.assign(tab, to: g.id)
             }
-            // Manage / edit this tab's own group: rename + change
-            // color + delete (deleting also un-assigns every tab
-            // that was in it).
-            if let gid = tab.groupID,
-               let g = tabGroups.group(id: gid) {
+            if let gid = tab.groupID, tabGroups.group(id: gid) != nil {
                 Divider()
-                Button("Edit “\(g.name)” (Rename / Color / Delete)…") {
+                Button("Edit Group…") {
                     state.beginRenameGroup(gid)
                 }
                 Button("Remove from Group") {
