@@ -223,6 +223,19 @@ func resolveSession(_ arg: String) throws -> String {
     return named.first?.id ?? pick(arg, from: all.map(\.id), "session")
 }
 
+/// A session, or the one that the given pane is in.
+private func sessionToOpenIn(_ arg: String) throws -> String {
+    let all = try ask(.init(op: .sessions)).sessions ?? []
+    let fits = { (id: String) in arg.count >= 4 && id.lowercased().hasPrefix(arg.lowercased()) }
+    if !all.contains(where: { $0.label == arg || fits($0.id) }) {
+        let panes = try ask(.init(op: .list)).panes ?? []
+        let inside = Set(panes.filter { $0.label == arg || fits($0.id) }.compactMap(\.session)
+            + all.filter { $0.hosts?.keys.contains(where: fits) == true }.map(\.id))
+        if inside.count == 1 { return inside.first! }
+    }
+    return try resolveSession(arg)
+}
+
 /// The pane this runs in.
 func here() -> String {
     if let host { fail("name a pane on \(host)", 64) }
@@ -614,7 +627,7 @@ do {
         try start(.new, a, json: json) { $0.label = a.words.isEmpty ? nil : a.words.joined(separator: " ") }
     case "tab":
         let a = parse(["--cwd", "-e", "-s", "--on"])
-        let session = try a.values["-s"]?.last.map(resolveSession) ?? {
+        let session = try a.values["-s"]?.last.map(sessionToOpenIn) ?? {
             let me = here()
             guard let s = try ask(.init(op: .list)).panes?.first(where: { $0.id == me })?.session else {
                 fail("this pane is in no session; use -s")

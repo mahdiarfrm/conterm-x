@@ -40,6 +40,10 @@ import Testing
         let q = try s.cx("split", p).out
         #expect(try Set(s.far()) == [p, q] && s.kept?.hosts == [p: "box", q: "box"])
         #expect(try s.cx("tab", "-s", s.session, "--on", "box").code == 0 && s.layout().tabs.count == 2)
+        // The session can be told by a pane of it, wherever that runs.
+        #expect(try s.cx("tab", "-s", q).code == 0 && s.layout().tabs.count == 3)
+        // Still running, so there is something to wait for.
+        #expect(try s.cx("wait", q, "--exit", "--timeout", "1").code == 124)
     }
 
     @Test func endingReachesEveryMachine() throws {

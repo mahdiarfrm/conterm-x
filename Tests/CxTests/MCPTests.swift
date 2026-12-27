@@ -108,7 +108,11 @@ import Testing
         #expect(try c.tool("run", ["pane": p, "command": "echo quick"]).text == "quick\n[exit status 0]")
         try c.send(["jsonrpc": "2.0", "method": "notifications/cancelled", "params": ["requestId": long]])
         #expect(try !c.tool("press_keys", ["pane": q, "keys": ["ctrl-c"]]).failed)
-        for x in [p, q] { #expect(try !c.tool("close_pane", ["pane": x]).failed) }
+        // In a tab of the session that a pane is in.
+        let t = try c.tool("open_pane", ["where": "tab", "pane": q])
+        let all = try h.call(.init(op: .list)).panes ?? []
+        #expect(!t.failed && all.first { $0.id == t.text }?.session == all.first { $0.id == q }?.session, "\(t)")
+        for x in [p, q, t.text] { #expect(try !c.tool("close_pane", ["pane": x]).failed) }
         try h.wait("the end") { try h.call(.init(op: .list)).panes?.isEmpty == true }
     }
 
