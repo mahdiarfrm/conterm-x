@@ -237,7 +237,7 @@ struct BlockPane: View {
         .font(.system(size: Theme.ui(12.5)))
         .accessibilityElement(children: .combine)
         // Onto a terminal, for its path; elsewhere, the file itself.
-        if model.host == nil, let file = r.file { line.draggable(URL(fileURLWithPath: file)) } else { line }
+        if model.host == nil, let file = r.file { line.onDrag { NSItemProvider(object: URL(fileURLWithPath: file) as NSURL) } } else { line }
     }
 
     @ViewBuilder private func menu(_ r: BlockView.Row) -> some View {
