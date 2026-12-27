@@ -33,11 +33,15 @@ What survives a restart is described in [Restarts and crashes](restore.md).
 ### What a backup holds
 
 The file is named `ContermX-` and the date, with `.contermbackup` at the end. It
-has your settings, open windows and tab groups, and these two files:
-`~/.config/conterm-x/config` and `~/.config/ghostty/config`.
+has:
 
-Not in it are `init.lua`, and what you put in the folders `themes`, `blocks` and
-`plugins`. Copy those yourself. Restoring replaces what is there now.
+- your settings, open windows and tab groups;
+- `~/.config/conterm-x/config` and `~/.config/ghostty/config`;
+- `init.lua` and other Lua files beside it;
+- what is in the folders `themes`, `plugins` and `blocks`, without hidden files.
+
+Restoring replaces files of the same name and leaves others where they are. A
+backup holds code that Conterm X will run, so restore only those you trust.
 
 ## Appearance
 

@@ -271,8 +271,8 @@ state in `text` for `--agent`.
 
 When the shell ends while you wait for something else, it says `the pane ended`
 with status 1. `--exit` can be asked for afterwards too, with the full ID: the
-server remembers how the last 200 panes ended. For an ID it doesn't know it ends
-with 0.
+server remembers how the last 200 panes ended. For an ID that nobody knows it
+ends with 2.
 
 ```sh
 P=$(cx new nightly -- './backup.sh')
@@ -304,8 +304,8 @@ cx do -e CODE [ARGUMENT]...
 cx do --action NAME
 ```
 
-Runs a Lua script, a line of Lua, or an action of your `init.lua`. Everything
-after the file belongs to the script, options too. It ends with the number that
+Runs a Lua script, a line of Lua, or an action, of your `init.lua` or [of the
+app](actions.md). Everything after the file belongs to the script, options too. It ends with the number that
 the script returns, or 0; 1 after an error, and 2 if the file can't be read. See
 [Lua scripts](lua.md) and [Actions and keys](init.md).
 
@@ -734,9 +734,9 @@ there go on. `ARCHIVE` is used instead of the build that came with the app. See
 cx api JSON
 ```
 
-Sends a request to the server as it is and prints the answer. It ends with 0
-also when the answer is a refusal, with `"ok" : false`; look at that. JSON that
-is no request ends with 64. See [Server requests](api.md).
+Sends a request to the server as it is and prints the answer. It ends with 1
+when the answer is a refusal, with `"ok" : false`, and with 64 when the JSON is
+no request. See [Server requests](api.md).
 
 ```sh
 cx api '{"v":1,"op":"list"}'

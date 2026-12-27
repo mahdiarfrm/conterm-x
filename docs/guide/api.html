@@ -44,7 +44,7 @@ cx api '{"v":1,"op":"run","id":"'$P'","text":"echo hi; false"}'</code></pre></di
   "ok" : false,
   "v" : 1
 }</code></pre></div>
-<p>The exit status is 0 then too, so look at <code class=whole>ok</code>. It is 64 when the text isn't a request: no JSON, no <code class=whole>v</code>, or an <code class=whole>op</code> that doesn't exist.</p>
+<p>The exit status is 1 then. It is 64 when the text isn't a request: no JSON, no <code class=whole>v</code>, or an <code class=whole>op</code> that doesn't exist.</p>
 <p>IDs have to be complete here. That names and the first characters of an ID work is the doing of <code class=whole>cx</code>.</p>
 <h2 id="the-connection"><a href="#the-connection">The connection</a></h2>
 <p>The server listens on a Unix socket, a file that programs on the same machine connect to:</p>

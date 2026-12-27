@@ -44,8 +44,8 @@ What was refused has `ok` false and the reason in `error`:
 }
 ```
 
-The exit status is 0 then too, so look at `ok`. It is 64 when the text isn't a
-request: no JSON, no `v`, or an `op` that doesn't exist.
+The exit status is 1 then. It is 64 when the text isn't a request: no JSON, no
+`v`, or an `op` that doesn't exist.
 
 IDs have to be complete here. That names and the first characters of an ID work
 is the doing of `cx`.

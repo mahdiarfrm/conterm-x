@@ -83,7 +83,7 @@ On Linux, starting at login uses `~/.config/systemd/user/conterm-x.service`, or
 | `~/.config/opencode/plugin/` | The same | A plugin for opencode |
 | `~/.claude/skills/cx/`, `~/.codex/skills/cx/` | `cx skill --install` | The guide to `cx` for [agents](agents.md), with a hook in the files above |
 | `~/.ssh/cx-…` | `cx` and the app | Sockets of shared [SSH](ssh.md#what-ssh-is-told) connections. They go by themselves |
-| `~/.cache/conterm-x/uploads/` | Dropping and pasting into a session on this machine from another | A folder for each drop. Nothing deletes them |
+| `~/.cache/conterm-x/uploads/` | Dropping and pasting into a session on this machine from another | A folder for each drop, removed after 30 days without a change |
 
 ## The policy file
 
@@ -145,6 +145,7 @@ Finder or the Dock doesn't see what your shell sets.
 | `CX_SERVER` | `cx` | The `cxd` to start when none runs | The one beside `cx` |
 | `CX_MAX_PANES` | Server | How many panes and blocks may be open | 512 |
 | `CX_IDLE_EXIT` | Server | Seconds without anything to do until it leaves | 60 |
+| `CX_KEEP_UPLOADS` | Server | Seconds until an upload that nothing changed is removed | 2592000 |
 | `CX_SAVE_EVERY` | Server | Seconds between two saves of history | 30 |
 | `CX_PAIR_PORT` | Server | The port for paired devices. Pair them again after a change | 4280 |
 | `XDG_STATE_HOME` | `cx`, server on Linux | Where the server's folder is | `~/.local/state` |

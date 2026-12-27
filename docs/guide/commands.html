@@ -109,7 +109,7 @@ cx key $P up enter          <i># the last command again</i></code></pre></div>
 <p>Waits for something in a pane.</p>
 <div class="table"><table><thead><tr><th>Option</th><th>Waits until</th></tr></thead><tbody><tr><td><code class=whole>--idle</code></td><td>the prompt is back. This is what it does without an option</td></tr><tr><td><code class=whole>--agent</code></td><td>the agent in it stops working. Prints <code class=whole>ready</code>, <code class=whole>attention</code>, or <code class=whole>ended</code> when there is no agent any more</td></tr><tr><td><code class=whole>--exit</code></td><td>the shell has ended. Ends with the shell's status</td></tr><tr><td><code class=whole>--text TEXT</code></td><td>the text is on the screen or in the history, exactly as given. It may be there already</td></tr><tr><td><code class=whole>--status</code></td><td>with <code class=whole>--idle</code>: ends with the status of the last command instead of 0</td></tr><tr><td><code class=whole>--timeout SECONDS</code></td><td>the time is up, with status 124. Without it, it waits without end</td></tr></tbody></table></div>
 <p>If several are given, <code class=whole>--text</code> goes before <code class=whole>--agent</code>, and that before <code class=whole>--exit</code>. With <code class=whole>--json</code> it prints <code class=whole>exitCode</code> for <code class=whole>--idle</code> and <code class=whole>--exit</code>, and the agent's state in <code class=whole>text</code> for <code class=whole>--agent</code>.</p>
-<p>When the shell ends while you wait for something else, it says <code class=whole>the pane ended</code> with status 1. <code class=whole>--exit</code> can be asked for afterwards too, with the full ID: the server remembers how the last 200 panes ended. For an ID it doesn't know it ends with 0.</p>
+<p>When the shell ends while you wait for something else, it says <code class=whole>the pane ended</code> with status 1. <code class=whole>--exit</code> can be asked for afterwards too, with the full ID: the server remembers how the last 200 panes ended. For an ID that nobody knows it ends with 2.</p>
 <div class="code"><pre tabindex="0"><code>P=$(cx new nightly -- './backup.sh')
 cx wait $P --status || echo "the backup failed"</code></pre></div>
 <h3 id="cx-report"><a href="#cx-report">cx report</a></h3>
@@ -121,7 +121,7 @@ cx wait $P --status || echo "the backup failed"</code></pre></div>
 <div class="code"><pre tabindex="0"><code>cx do FILE.lua [ARGUMENT]...
 cx do -e CODE [ARGUMENT]...
 cx do --action NAME</code></pre></div>
-<p>Runs a Lua script, a line of Lua, or an action of your <code class=whole>init.lua</code>. Everything after the file belongs to the script, options too. It ends with the number that the script returns, or 0; 1 after an error, and 2 if the file can't be read. See <a href="lua.html">Lua scripts</a> and <a href="init.html">Actions and keys</a>.</p>
+<p>Runs a Lua script, a line of Lua, or an action, of your <code class=whole>init.lua</code> or <a href="actions.html">of the app</a>. Everything after the file belongs to the script, options too. It ends with the number that the script returns, or 0; 1 after an error, and 2 if the file can't be read. See <a href="lua.html">Lua scripts</a> and <a href="init.html">Actions and keys</a>.</p>
 <div class="code"><pre tabindex="0"><code>cx do -e 'for _, p in ipairs(cx.panes()) do print(p.id, p.cwd) end'</code></pre></div>
 <h3 id="cx-config-check"><a href="#cx-config-check">cx config check</a></h3>
 <div class="code"><pre tabindex="0"><code>cx config check</code></pre></div>
@@ -260,7 +260,7 @@ program    /Applications/ContermX.app/Contents/Helpers/cxd</code></pre></div>
 <p>Puts Conterm X on a Linux machine over ssh, or a newer version. Shells that run there go on. <code class=whole>ARCHIVE</code> is used instead of the build that came with the app. See <a href="linux.html">Linux hosts</a>.</p>
 <h3 id="cx-api"><a href="#cx-api">cx api</a></h3>
 <div class="code"><pre tabindex="0"><code>cx api JSON</code></pre></div>
-<p>Sends a request to the server as it is and prints the answer. It ends with 0 also when the answer is a refusal, with <code class=whole>"ok" : false</code>; look at that. JSON that is no request ends with 64. See <a href="api.html">Server requests</a>.</p>
+<p>Sends a request to the server as it is and prints the answer. It ends with 1 when the answer is a refusal, with <code class=whole>"ok" : false</code>, and with 64 when the JSON is no request. See <a href="api.html">Server requests</a>.</p>
 <div class="code"><pre tabindex="0"><code>cx api '{"v":1,"op":"list"}'</code></pre></div>
 <h3 id="cx-mcp"><a href="#cx-mcp">cx mcp</a></h3>
 <div class="code"><pre tabindex="0"><code>cx mcp [--read-only]</code></pre></div>

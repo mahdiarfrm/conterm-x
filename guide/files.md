@@ -100,8 +100,9 @@ copied there first, and the path of the copy is typed:
 | an `ssh` session you started yourself | with `scp` | the folder the remote shell is in if it reports one, else your home folder there |
 
 Folders are copied with all that is in them. While it runs the pane says
-"Uploading", then "Uploaded" or "Upload failed". Nothing removes old uploads,
-so empty that folder on the other machine from time to time.
+"Uploading", then "Uploaded" or "Upload failed". The server on the other machine
+removes an upload after 30 days in which nothing in it changed. Move what you
+want to keep.
 
 With `scp` nobody can be asked for a password: you need a key that works without
 one, or that `ssh-add` has loaded.

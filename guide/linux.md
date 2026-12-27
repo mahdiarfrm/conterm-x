@@ -145,7 +145,7 @@ shows which program runs.
 | `/usr/lib/conterm-x`, `/usr/bin/cx` | The programs, from the package |
 | `~/.local/state/conterm-x` | The socket, the log, sessions and history. Under `XDG_STATE_HOME` if that is set |
 | `~/.config/conterm-x` | Your scripts, plugins and blocks |
-| `~/.cache/conterm-x/uploads` | Files you dropped into a session |
+| `~/.cache/conterm-x/uploads` | Files you dropped into a session, for 30 days |
 
 [Files and environment](paths.md) names each file.
 

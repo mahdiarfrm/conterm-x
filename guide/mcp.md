@@ -112,7 +112,7 @@ is a pane to show the block beside, `session` one to show it in, in a new tab;
 | Argument | |
 | --- | --- |
 | `where` | `session` for a session of its own, which is what it does unless told; `right` or `below` for a split; `tab` for a new tab |
-| `pane` | for `right` and `below`, the pane to split. For `tab`, the ID or name of the session, as `list_sessions` gives it |
+| `pane` | for `right` and `below`, the pane to split. For `tab`, a pane of the session that gets it, or the session itself |
 | `name` | a name for a new session |
 | `folder` | where the shell starts. Without it, a session or tab starts in your home folder and a split in the folder of the pane beside it |
 | `command` | typed once the shell is ready |
@@ -170,6 +170,5 @@ file](security.md#the-policy-file).
 | `cx: the pane is busy: …` | `run` needs a prompt. Let the app open a pane of its own |
 | `cx: timed out` | For something long, use `send_text` with `enter`, then `wait` |
 | `[the shell doesn't report the output or status; read the pane]` | The shell [can't report](cx.md#shells-that-can-t-report); `read_pane` has the output |
-| `cx: no such session: …` from `open_pane` | With `where: "tab"`, `pane` has to name a session |
 | `cx: the app is not running` from `show_pane` | Open Conterm X |
 | `cx: cannot reach Conterm X on …` | Try `cx -S HOST ls` in a terminal, and answer there what ssh asks |

@@ -26,11 +26,10 @@ end)
 **From a shell or script:**
 
 ```sh
-cx do -e 'cx.app("all-tabs")'
+cx do --action all-tabs
 ```
 
-`cx do --action NAME` is for the actions in your `init.lua` only, and doesn't
-know the names on this page.
+An action of your own in `init.lua` with the same name goes before it.
 
 An action works on the window in front and its active pane, not on the pane the
 command runs in. **It does nothing if no window is open**, not even
@@ -148,7 +147,7 @@ The menus and the app's own keys go on doing what they did.
 | Message | What it means |
 | --- | --- |
 | `init.lua:4: there is no action “nope”` | from `cx config check`: a key names something that is neither here nor in the file |
-| `cx: there is no action “zoom” in init.lua` | `cx do --action` knows your own actions only. Use `cx do -e 'cx.app("zoom")'` |
+| `cx: there is no action “nope” in init.lua` | from `cx do --action`: the name is neither on this page nor in your file |
 | `cx.app: “nope” is not one of …` | the name is wrong. All names follow |
 | `cx.app: the app is not running` | the app has to be open on this machine. It isn't started for an action |
 

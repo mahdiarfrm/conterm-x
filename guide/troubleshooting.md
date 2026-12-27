@@ -22,7 +22,7 @@ cx ls                         # the panes, and whether something runs in them
 | `Conterm X is not installed on …` | Run the command that the message gives, `cx -S HOST install` |
 | `cannot reach Conterm X on …` | The connection failed without a reason given. See [SSH](ssh.md) or [Tailscale](tailscale.md) |
 | `that machine has an older Conterm X` | Update it there |
-| `the server is older than this cx; …` | An update hasn't taken over yet. It does within a minute or so once the shells are quiet; `cx server` shows it |
+| `the server is older than this cx; …` | The server that runs is from a version that can't hand its shells over. End the shells, or restart the machine |
 | `the command has ended, but this shell doesn't report output or status; …` | `cx run` needs a shell that marks its prompt: zsh, fish, or bash 4 or later |
 
 [The command line](cx.md) lists the exit codes.
