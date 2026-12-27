@@ -224,6 +224,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
                         instead old: WindowController? = nil) -> WindowController {
         var restore = restore
         if let old { restore?.frame = NSStringFromRect(old.window.frame) }
+        // Nothing of the old one closes the window any more.
+        old?.state.ownWindow = nil
         let wc = WindowController(
             prefs: prefs,
             ghostty: ghostty,
@@ -232,48 +234,58 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
             notifications: notifications,
             tabGroups: tabGroups,
             showLaunchOverlay: showLaunchOverlay,
-            restore: restore
+            restore: restore,
+            in: old?.window
         )
         windows.append(wc)
-        Sounds.play(.open)
+        Sounds.play(old == nil ? .open : .tabSwitch)
         DetachedSessions.shared.refreshSoon()
         watchRemoteHosts()
         // Per-window close confirmation routes through windowShouldClose
         // (red button, ⌘⇧W, and the performClose that drains the last pane).
         wc.window.delegate = self
-        if let old { take(the: wc, placeOf: old) }
+        if let old { leave(old) }
         clog("conterm: openNewWindow #\(wc.window.windowNumber) → windows=\(windows.count) nsappWindows=\(NSApp.windows.count)")
         return wc
     }
 
-    /// A window goes over to another session. What it showed runs on.
-    private func take(the new: WindowController, placeOf old: WindowController) {
-        if old.window.styleMask.contains(.fullScreen) { new.window.toggleFullScreen(nil) }
+    /// The window has gone over to another session. What it showed runs on, and
+    /// is still in sight while it fades.
+    private func leave(_ old: WindowController) {
         old.state.closeOutcome = .detach
-        old.window.close()
+        settle(old, after: WindowController.faded)
     }
 
-    /// At once and not in a task: AppKit asks right after this whether the last
-    /// window is gone.
-    func windowWillClose(_ note: Notification) {
-        guard let closing = note.object as? NSWindow, let wc = windows.first(where: { $0.window === closing }) else { return }
+    /// Every way of closing ends here. `closeTab` leaves the last tab as it is,
+    /// so that a close that is called off leaves a window that works.
+    private func settle(_ wc: WindowController, after delay: TimeInterval = 0) {
         wc.state.undoClose.flush()
         // Before its surfaces go: the record holds their history.
         sessions.settle(wc)
         // An alert asked here is answered as cancelled, or what awaits it would
         // wait for good.
         wc.state.answerDropAlert()
-        // Every way of closing ends here. `closeTab` leaves the last tab as it
-        // is, so that a close that is called off leaves a window that works.
-        for pane in wc.state.tabs.flatMap({ $0.paneTree.root.leaves() }) { pane.content?.close() }
+        let panes = wc.state.tabs.flatMap { $0.paneTree.root.leaves() }
+        if delay > 0 {
+            DispatchQueue.main.asyncAfter(deadline: .now() + delay) { panes.forEach { $0.content?.close() } }
+        } else {
+            panes.forEach { $0.content?.close() }
+        }
         windows.removeAll { $0 === wc }
-        Sounds.play(.close)
         DetachedSessions.shared.refreshSoon()
         watchRemoteHosts()
-        // Settings or About left open would keep an app without terminals running.
-        if windows.isEmpty { UtilityWindow.closeAll() }
         // It counts the agents of `windows`.
         AgentCenter.shared.noteAgentActivity()
+    }
+
+    /// At once and not in a task: AppKit asks right after this whether the last
+    /// window is gone.
+    func windowWillClose(_ note: Notification) {
+        guard let closing = note.object as? NSWindow, let wc = windows.first(where: { $0.window === closing }) else { return }
+        settle(wc)
+        Sounds.play(.close)
+        // Settings or About left open would keep an app without terminals running.
+        if windows.isEmpty { UtilityWindow.closeAll() }
         clog("conterm: window#\(closing.windowNumber) closed, \(windows.count) left")
     }
 
@@ -382,6 +394,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         }
         openNewWindow(restore: window, instead: controller(of: old))
         CxServer.layoutChanged()
+    }
+
+    /// The tab of another session, which the window goes over to.
+    func openTab(_ tab: FarTab, instead old: AppState? = nil) {
+        if let host = tab.session.host { return openRemoteSession(tab.session.id, pane: tab.id.uuidString, on: host, instead: old) }
+        openSession(tab.session, instead: old)
+        windows.first { $0.state.pane(id: tab.id) != nil }?.state.jumpToPane(tab.id)
     }
 
     /// Nil for the quick terminal, which stays what it is.

@@ -212,8 +212,12 @@ struct Running: Equatable {
 
     private static func name(_ p: Cx.PaneInfo) -> String? {
         if let agent = p.agent { return (AgentTool(rawValue: agent.tool) ?? .generic).displayName }
-        // The rest of the line, and variables set before the program, may hold
-        // what shouldn't be on screen.
-        return p.command?.split(separator: " ").first { !$0.contains("=") }.map(String.init)
+        return p.command.flatMap(name(of:))
+    }
+
+    /// The program alone: the rest of the line, and variables set before it, may
+    /// hold what shouldn't be on screen.
+    static func name(of command: String) -> String? {
+        command.split(separator: " ").first { !$0.contains("=") }.map { ($0 as NSString).lastPathComponent }
     }
 }

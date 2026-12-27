@@ -207,8 +207,8 @@ private struct SessionRow: View {
     var body: some View {
         Button { state.tabOverview.open(state) } label: {
             HStack(spacing: Theme.ui(9)) {
-                Image(systemName: state.host == nil ? "square.on.square" : "network")
-                Text(state.sessionBarName ?? "All Tabs").lineLimit(1)
+                Image(systemName: "square.on.square")
+                Text("All Tabs").lineLimit(1)
                 Spacer(minLength: 0)
             }
             .font(.system(size: Theme.ui(12.5), weight: .medium))

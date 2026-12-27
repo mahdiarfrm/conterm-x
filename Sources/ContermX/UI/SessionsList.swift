@@ -1,32 +1,8 @@
 import CxCore
 import SwiftUI
 
-/// Every session by the machine that keeps it, behind a button of the tab bar.
-/// Choosing one turns this window to it.
-struct SessionsButton: View {
-    /// How many run that no window here shows.
-    let others: Int
-    @EnvironmentObject private var state: AppState
-    @ObservedObject private var detached = DetachedSessions.shared
-
-    var body: some View {
-        GlassButton(symbol: "macwindow.on.rectangle", help: "Sessions and Machines", count: others,
-                    tint: detached.running.contains { $0.agent?.phase == .attention } ? .orange : nil) { state.otherSessionsOpen.toggle() }
-            .popover(isPresented: $state.otherSessionsOpen, arrowEdge: .bottom) {
-                ScrollView {
-                    VStack(spacing: Theme.ui(2)) { MachineSections(done: { state.otherSessionsOpen = false }) }
-                        .padding(Theme.ui(8))
-                }
-                .scrollBounceBehavior(.basedOnSize)
-                .frame(width: Theme.ui(300))
-                .frame(maxHeight: 440)
-                .onAppear { DetachedSessions.shared.refresh() }
-                .keepsTailscaleCurrent()
-            }
-    }
-}
-
-/// The same under the tabs of the vertical layout.
+/// Every session by the machine that keeps it, under the tabs of the vertical
+/// layout. Choosing one turns this window to it.
 struct SessionsSection: View {
     @ObservedObject private var detached = DetachedSessions.shared
 
@@ -70,7 +46,7 @@ private struct MachineHeader: View {
 
     var body: some View {
         HStack(spacing: Theme.ui(6)) {
-            Text(host.map(CxRemote.display) ?? "This Mac").lineLimit(1)
+            MachineName(host: host).lineLimit(1)
                 .foregroundStyle(state.host == host ? .primary : .secondary)
             if error != nil {
                 Text("Can't be reached").foregroundStyle(.tertiary).lineLimit(1)
@@ -95,6 +71,7 @@ private struct MachineHeader: View {
         .help(error ?? "")
         .accessibilityAddTraits(.isHeader)
         .contextMenu {
+            MachineIconMenu(host: host)
             if let host, !isNew {
                 Button("Try Again") { RemoteHosts.shared.refresh(host) }
                 Button("Forget This Machine") { RemoteHosts.shared.forget(host) }

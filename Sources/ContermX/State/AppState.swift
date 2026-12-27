@@ -25,7 +25,6 @@ final class AppState: ObservableObject {
 
     /// Notification-center glass panel (bell button next to search).
     @Published var notificationsOpen: Bool = false { didSet { hear(oldValue, notificationsOpen) } }
-    @Published var otherSessionsOpen = false { didSet { hear(oldValue, otherSessionsOpen) } }
     /// The layout button is showing all three.
     @Published var layoutsOpen = false
     let tabOverview = TabOverviewModel()
@@ -474,6 +473,16 @@ final class AppState: ObservableObject {
     func ask(_ alert: DropAlert, answer: @escaping (Int) -> Void) {
         dropAlertAnswer = answer
         dropAlert = alert
+    }
+
+    /// Every terminal of the tab in front has something on it.
+    var hasDrawn: Bool {
+        guard let tree = selectedTab?.paneTree else { return true }
+        return tree.root.leaves().allSatisfy { pane in
+            // A block draws itself, and has no surface to look at.
+            guard pane.type == nil else { return true }
+            return LiquidDropView.surface(of: pane.controller?.view?.layer).map { !TabOverviewModel.isBlank($0) } ?? false
+        }
     }
 
     /// Answer with the button at `index`; nil answers as the alert's cancel.

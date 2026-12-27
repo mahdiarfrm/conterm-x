@@ -30,11 +30,13 @@ func makePaneSurface(pane: Pane,
     if let host = machine {
         controller.host = host
         pane.remoteHost = CxRemote.display(host)
+        pane.windowHost = pane.host == nil ? CxRemote.display(host) : nil
         pane.remoteDial = SSHDial(host: host)
         // Until it reports one, a new pane has this Mac's home folder.
         pane.cwd = pane.startingDir
         pane.cwdIsRemote = pane.cwd != nil
     }
+    pane.joined = Date()
     CxServer.layoutChanged()
 
     let owningTab = state.tabs.first { tab in
@@ -74,7 +76,14 @@ func makePaneSurface(pane: Pane,
                     pane?.remoteDial = nil
                     pane?.cwdIsRemote = false
                 } else {
-                    if pane?.remoteHost != host { pane?.remoteHost = host }
+                    // The first prompt after joining is the machine's own; one
+                    // behind an `ssh` that ran there has set a title before.
+                    if let pane, pane.windowHost != nil, pane.ownHostname == nil, pane.remoteHost == pane.windowHost {
+                        pane.ownHostname = host
+                    }
+                    let name = host == pane?.ownHostname ? pane?.windowHost : host
+                    if pane?.remoteHost != name { pane?.remoteHost = name }
+                    if let machine, host == pane?.ownHostname { pane?.remoteDial = SSHDial(host: machine) }
                     // This path *is* the far end reporting where it is.
                     pane?.cwdIsRemote = true
                 }
@@ -203,11 +212,16 @@ func makePaneSurface(pane: Pane,
             }
             if phase == .idle { pane.agentTranscriptPath = nil; pane.agentTopic = nil }
             let prev = pane.agent.phase
+            // The title can come before the agent does.
+            if phase != .idle, pane.agentTopic == nil, let title = pane.programTitle,
+               case .some(let topic) = AgentTopic.inTitle(title) { pane.agentTopic = topic }
             AgentTopic.fill(pane)
             let next = AgentStatus(phase: phase, tool: tool, progress: nil)
             guard pane.agent != next else { return }
             pane.agent = next
             owningTab?.recomputeAgentPhase()
+            // Joining a shell tells what its agent has been doing all along.
+            if prev == .idle, Date().timeIntervalSince(pane.joined) < 4 { return }
             let name = tool.displayName
             if phase == .attention, prev != .attention {
                 notifications.post(tool: tool, title: "\(name) needs you",
@@ -1174,7 +1188,7 @@ struct PaneChrome: View {
                     .transition(chipTransition)
                 }
                 if prefs.showPaneTitleBar {
-                    PanePill(block: pane.type.map { (pane.blockTitle ?? $0, pane.blockSymbol ?? "square.dashed") }, cwd: pane.cwd, program: pane.programTitle, remoteHost: pane.remoteHost, wentUp: pane.wentUp, index: index,
+                    PanePill(block: pane.type.map { (pane.blockTitle ?? $0, pane.blockSymbol ?? "square.dashed") }, cwd: pane.cwd, program: pane.programTitle, remoteHost: pane.awayHost, wentUp: pane.wentUp, index: index,
                              alone: isAlone, zoomed: isZoomed, isActive: isActive, open: !quick && (pillHovered || pane.pillPinned),
                              compact: compact, dragPayload: PaneDrag.payload(for: pane.id),
                              onToggle: { pane.pillPinned.toggle(); if !pane.pillPinned { pillHovered = false } },
@@ -1247,7 +1261,7 @@ struct PaneChrome: View {
             // A new shell says where it is, which is no move.
             if Date().timeIntervalSince(born) > 3, isActive, activeState == .key { Sounds.play(.folder) }
         }
-        .onChange(of: pane.remoteHost) { _, host in
+        .onChange(of: pane.awayHost) { _, host in
             if isActive, activeState == .key { Sounds.play(host == nil ? .disconnect : .connect) }
         }
         .onChange(of: pane.clip) { _, new in

@@ -56,7 +56,7 @@ struct PaneMapThumb: View {
         case .working:
             return Color.primary.opacity(active ? 0.95 : 0.70)
         default:
-            if pane.remoteHost != nil {
+            if pane.awayHost != nil {
                 return Theme.sshAccent.opacity(active ? 0.85 : 0.45)
             }
             // Text colors double as tile fills so the map stays legible
@@ -159,7 +159,7 @@ struct SidebarTabMeta: View {
 
         static func label(pane: Pane, count: Int) -> String {
             var parts: [String] = []
-            if let host = pane.remoteHost, !host.isEmpty {
+            if let host = pane.awayHost {
                 parts.append(host)
             } else if let cwd = pane.cwd, !cwd.isEmpty {
                 parts.append(tildePath(cwd))

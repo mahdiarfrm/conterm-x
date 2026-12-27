@@ -33,7 +33,14 @@ extension AppDelegate {
 
     /// Shows what is going on over there: a session that is a window on that
     /// machine, else the last one used. A new one only if there is none.
-    func connect(to host: String, instead old: AppState? = nil) {
+    /// Nil is this Mac.
+    func connect(to host: String?, instead old: AppState? = nil) {
+        guard let host else {
+            let ours = DetachedSessions.shared.machines.first { $0.host == nil }?.sessions ?? []
+            if let s = DetachedSessions.first(of: ours) { openSession(s, instead: old) }
+            else { openNewWindow(instead: controller(of: old)) }
+            return
+        }
         guard CxServer.toolPath != nil, CxRemote.isValid(host) else { return Sounds.play(.error) }
         RemoteHosts.shared.remember(host)
         RemoteHosts.shared.send(.init(op: .sessions), to: host) { [weak self, weak old] r in

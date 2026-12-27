@@ -89,9 +89,24 @@ final class DetachedSessions: ObservableObject {
             machines[i].error = machines[i].host.flatMap { known[$0] ?? nil }
             for j in machines[i].sessions.indices where released[machines[i].sessions[j].id] != nil { machines[i].sessions[j].attached = 0 }
         }
+        // Named only now, so that they stay in place as that changes.
+        for i in rows.indices { rows[i].title = title(of: rows[i]) }
+        for i in machines.indices {
+            for j in machines[i].sessions.indices { machines[i].sessions[j].title = title(of: machines[i].sessions[j]) }
+        }
+        MachineIcons.shared.learn(nil)
+        for m in machines where m.error == nil { m.host.map(MachineIcons.shared.learn) }
         if machines != self.machines { withAnimation(Theme.Spring.snappy) { self.machines = machines } }
         // Asked for after every event, and most change nothing.
         if rows != self.rows { withAnimation(Theme.Spring.snappy) { self.rows = rows } }
+    }
+
+    func pane(_ id: String, on host: String?) -> Cx.PaneInfo? {
+        (host.map { RemoteHosts.shared.hosts[$0]?.panes ?? [] } ?? panes).first { $0.id == id }
+    }
+
+    private func title(of s: Cx.SessionInfo) -> String {
+        Elsewhere.title(of: s, s.panes.compactMap { pane($0, on: s.host) })
     }
 
     static func rows(sessions: [Cx.SessionInfo], panes: [Cx.PaneInfo],

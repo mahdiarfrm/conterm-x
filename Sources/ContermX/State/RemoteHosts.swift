@@ -52,7 +52,7 @@ final class RemoteHosts: ObservableObject {
 
     /// Runs `work` on a connection to `host`. It throws only when the machine
     /// can't be reached; a refusal is an answer.
-    private func ask<T: Sendable>(_ host: String, _ work: @escaping @Sendable (Int32) throws -> T,
+    func ask<T: Sendable>(_ host: String, _ work: @escaping @Sendable (Int32) throws -> T,
                                   then: @escaping @MainActor (Result<T, any Error>) -> Void) {
         let queue = queues[host] ?? DispatchQueue(label: "conterm.remote.\(host)", qos: .userInitiated)
         queues[host] = queue

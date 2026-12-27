@@ -36,6 +36,8 @@ struct GlassTabBar: View {
         .padding(.trailing, Glass.gap)
         .frame(height: Glass.bar)
         .padding(.top, Self.topInset)
+        // The window may have been there before what it shows now.
+        .onAppear { fullScreen = state.ownWindow?.styleMask.contains(.fullScreen) == true }
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.didEnterFullScreenNotification)) { if isOurs($0) { fullScreen = true } }
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.willExitFullScreenNotification)) { if isOurs($0) { fullScreen = false } }
     }
@@ -261,7 +263,7 @@ struct TabName {
 
     init(_ tab: Tab) {
         let pane = tab.paneTree.activePane, n = tab.paneTree.root.leaves().count
-        let host = pane?.remoteHost.flatMap { $0.isEmpty ? nil : $0 }
+        let host = pane?.awayHost
         let path = pane?.cwd.map { ($0 as NSString).abbreviatingWithTildeInPath }
         let place = host ?? path.map { $0 == "~" ? $0 : ($0 as NSString).lastPathComponent }
         let named = tab.customTitle && !tab.title.isEmpty
@@ -363,32 +365,85 @@ private struct GroupBubble: View {
     }
 }
 
-/// The session this window shows, and the way to the others.
+/// All tabs, and beside it where the window is. The place is a title and not a
+/// bubble: it is what the tabs are in, and not one of them.
 private struct SessionBubble: View {
     @EnvironmentObject var state: AppState
-    @State private var hovering = false
+    @ObservedObject private var detached = DetachedSessions.shared
 
-    private var name: String? { state.sessionBarName }
+    /// An agent waits in a session no window here shows.
+    private var isWanted: Bool { detached.running.contains { $0.agent?.phase == .attention } }
 
     var body: some View {
-        Button { state.tabOverview.open(state) } label: {
-            HStack(spacing: Theme.ui(6)) {
-                Image(systemName: state.host == nil ? "square.on.square" : "network").font(.system(size: Theme.ui(12.5), weight: .medium))
-                if let name {
-                    Text(name).font(.system(size: Theme.ui(12.5), weight: .semibold)).lineLimit(1)
-                        .frame(maxWidth: Theme.ui(140)).fixedSize()
-                }
-            }
-            .padding(.horizontal, name == nil ? 0 : Theme.ui(12))
-            .frame(minWidth: Glass.bar)
-            .frame(height: Glass.bar)
-            .glassFill(false, hovering: hovering)
-            .contentShape(Capsule())
+        GlassButton(symbol: "square.on.square", help: "Show All Tabs (⇧⌘\\)", tint: isWanted ? .orange : nil) {
+            state.tabOverview.open(state)
         }
-        .buttonStyle(.press)
         .glassBubble()
-        .onHover { hovering = $0 }
         .modifier(SessionMenu())
+        if state.host != nil || detached.machines.count > 1 || state.sessionLabel != nil { PlaceTitle() }
+    }
+}
+
+/// The machine the window is on, and the way to another.
+struct PlaceTitle: View {
+    @EnvironmentObject var state: AppState
+    @ObservedObject private var detached = DetachedSessions.shared
+    @ObservedObject private var net = TailnetModel.shared
+    @ObservedObject private var icons = MachineIcons.shared
+    @State private var hovering = false
+
+    private var name: String { state.host.map(CxRemote.display) ?? "This Mac" }
+    /// On the network and open to this one, and not used yet.
+    private var unused: [String] {
+        net.machines.filter { $0.state == .ready }.map(\.host).filter { h in !detached.machines.contains { $0.host == h } }
+    }
+
+    var body: some View {
+        Menu {
+            Section("Go to") {
+                ForEach(detached.machines) { m in
+                    Toggle(isOn: .init(get: { state.host == m.host }, set: { _ in go(to: m.host) })) { MachineName(host: m.host) }
+                }
+                ForEach(unused, id: \.self) { host in Button { go(to: host) } label: { MachineName(host: host) } }
+            }
+            Divider()
+            Button("All Tabs and Sessions") { state.tabOverview.open(state) }
+            Button("Rename Session…") { state.beginRenameSession() }
+            MachineIconMenu(host: state.host)
+        } label: {
+            HStack(spacing: Theme.ui(6)) {
+                Image(systemName: icons.symbol(state.host)).font(.system(size: Theme.ui(14), weight: .medium))
+                    .contentTransition(.symbolEffect(.replace))
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(name).font(.system(size: Theme.ui(state.sessionLabel == nil ? 13 : 12), weight: .bold))
+                    if let label = state.sessionLabel {
+                        Text(label).font(.system(size: Theme.ui(10), weight: .medium)).foregroundStyle(.secondary)
+                    }
+                }
+                .lineLimit(1)
+                .contentTransition(.interpolate)
+                Image(systemName: "chevron.down").font(.system(size: Theme.ui(8.5), weight: .bold))
+                    .foregroundStyle(.secondary).opacity(hovering ? 1 : 0.6)
+            }
+            .frame(maxWidth: Theme.ui(190))
+            .padding(.horizontal, Theme.ui(4))
+            .padding(.trailing, Theme.ui(8))
+            .frame(height: Glass.bar)
+            .contentShape(Rectangle())
+        }
+        .menuStyle(.button)
+        .buttonStyle(.plain)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .onHover { hovering = $0 }
+        .help("On \(name). Choose another machine")
+        .accessibilityLabel("Machine: \(name)")
+        .keepsTailscaleCurrent()
+    }
+
+    private func go(to host: String?) {
+        guard host != state.host else { return }
+        (NSApp.delegate as? AppDelegate)?.connect(to: host, instead: state)
     }
 }
 
@@ -488,16 +543,10 @@ struct LayoutSwitcher: View {
 struct BarActions: View {
     @EnvironmentObject var state: AppState
     @EnvironmentObject var notifications: NotificationStore
-    @EnvironmentObject var prefs: Preferences
     @ObservedObject private var agents = AgentCenter.shared
-    @ObservedObject private var detached = DetachedSessions.shared
 
     var body: some View {
         HStack(spacing: 0) {
-            // The vertical layout lists them under its tabs.
-            if prefs.tabOrientation != .vertical, detached.hasElsewhereToGo {
-                SessionsButton(others: detached.running.count).transition(.scale(scale: 0.6).combined(with: .opacity))
-            }
             if agents.runningCount > 0 {
                 GlassButton(symbol: "sparkles", help: "Agents", count: agents.runningCount) {
                     if state.agentCenterOpen { state.toggleAgentCenter(); return }

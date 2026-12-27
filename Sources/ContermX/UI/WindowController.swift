@@ -37,7 +37,8 @@ final class WindowController {
          notifications: NotificationStore,
          tabGroups: TabGroupStore,
          showLaunchOverlay: Bool,
-         restore: SessionStore.Window? = nil) {
+         restore: SessionStore.Window? = nil,
+         in old: NSWindow? = nil) {
         self.state = AppState(
             prefs: prefs,
             ghostty: ghostty,
@@ -57,13 +58,13 @@ final class WindowController {
             .frame(minWidth: 700, minHeight: 460)
 
         let host = NSHostingView(rootView: root)
-        let win = NSWindow(
+        let win = old ?? NSWindow(
             contentRect: NSRect(origin: .zero, size: Self.recordingSize ?? NSSize(width: 1100, height: 700)),
             styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
             backing: .buffered,
             defer: false
         )
-        win.contentView = host
+        if let old { Self.fade(to: host, in: old) { [weak state] in state?.hasDrawn ?? true } } else { win.contentView = host }
         FrameHitchMonitor.shared.start(in: host)
         win.title = "Conterm X"
         // This window's lifetime is ARC-owned: WindowController holds the only
@@ -85,7 +86,9 @@ final class WindowController {
         // only apply for the FIRST window with each name; secondary
         // windows we open via ⌘N cascade from there as macOS does
         // out-of-the-box.
-        if let r = restore {
+        if old != nil {
+            // It is where the user has it.
+        } else if let r = restore {
             let frame = NSRectFromString(r.frame)
             if frame.width > 100 && frame.height > 100 {
                 win.setFrame(frame, display: true)
@@ -158,6 +161,32 @@ final class WindowController {
             }
         }
     }
+
+    /// Shows `new` in place of what the window has, which stays in sight until
+    /// the terminals behind it have something to show.
+    private static func fade(to new: NSView, in window: NSWindow, ready: @escaping @MainActor () -> Bool) {
+        guard let before = window.contentView, let frame = before.superview else { return window.contentView = new }
+        window.contentView = new
+        before.frame = new.frame
+        before.autoresizingMask = [.width, .height]
+        frame.addSubview(before, positioned: .above, relativeTo: new)
+        let latest = Date() + 0.8
+        func look() {
+            guard ready() || Date() > latest else {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.03) { MainActor.assumeIsolated { look() } }
+                return
+            }
+            NSAnimationContext.runAnimationGroup { c in
+                c.duration = fadeTime
+                c.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+                before.animator().alphaValue = 0
+            } completionHandler: { MainActor.assumeIsolated { before.removeFromSuperview() } }
+        }
+        look()
+    }
+    private static let fadeTime = 0.22
+    /// What a window showed is out of sight after this long.
+    static let faded = 0.8 + fadeTime + 0.1
 
     isolated deinit {
         let nc = NotificationCenter.default

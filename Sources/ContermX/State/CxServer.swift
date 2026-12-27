@@ -140,6 +140,20 @@ enum CxServer {
         }
     }
 
+    /// Runs `work` on a connection of its own, or answers nil.
+    static func ask<T: Sendable>(_ work: @escaping @Sendable (Int32) throws -> T, then: @escaping @MainActor (T?) -> Void) {
+        let path = socketPath
+        Task.detached(priority: .userInitiated) {
+            var r: T?
+            if let fd = try? CxSocket.connect(path) {
+                r = try? work(fd)
+                close(fd)
+            }
+            let answer = r
+            await MainActor.run { then(answer) }
+        }
+    }
+
     /// One after the other, in the order they were asked for: a list read after
     /// an end is without what ended.
     private static let line = DispatchQueue(label: "app.conterm-x.server", qos: .userInitiated)

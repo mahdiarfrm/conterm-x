@@ -96,7 +96,6 @@ struct InspectionScript {
         case "sessions":
             state.paletteOpen = true
             state.paletteMode = .sessions
-        case "other-sessions": state.otherSessionsOpen = true
         case "rename-session": state.beginRenameSession()
         case "rename-tab": state.selectedTab.map(state.beginRename)
         case "edit-group": state.beginRenameGroup(app.tabGroups.create().id)
@@ -110,7 +109,6 @@ struct InspectionScript {
             state.paletteOpen = false
             state.searchOpen = false
             state.notificationsOpen = false
-            state.otherSessionsOpen = false
             state.agentCenterOpen = false
             state.agentTools = nil
             state.worktreeReview = nil

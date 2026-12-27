@@ -322,7 +322,7 @@ extension Client {
             }
             net.settled { [weak self] in
                 guard let self else { return }
-                reply(with { $0.server = self.server.info() })
+                reply(with { $0.server = self.server.info(); $0.server?.kind = ThisMachine.kind })
             }
         }
         return nil

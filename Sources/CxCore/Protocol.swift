@@ -450,6 +450,8 @@ public enum Cx {
         public var sessions: Int
         public var clients: Int
         public var tailnet: TailnetInfo
+        /// What it runs on. Servers before 0.22 leave it out.
+        public var kind: MachineKind?
         public init(pid: Int32, started: Date, program: String, outdated: Bool, stays: Bool, panes: Int, sessions: Int, clients: Int, tailnet: TailnetInfo) {
             self.pid = pid; self.started = started; self.program = program; self.outdated = outdated; self.stays = stays
             self.panes = panes; self.sessions = sessions; self.clients = clients; self.tailnet = tailnet

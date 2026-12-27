@@ -210,6 +210,15 @@ final class SessionCoordinator {
     func settle(_ wc: WindowController) {
         // A quit has decided already, for every window.
         guard !isDecided else { return }
+        // Nor is what they were doing in sight news once they are out of it.
+        for pane in wc.state.tabs.flatMap({ $0.paneTree.root.leaves() }) {
+            hiddenAgents[pane.id.uuidString] = switch pane.agent.phase {
+            case .attention: .attention
+            case .working: .working
+            case .ready, .interrupted: .ready
+            case .idle: nil
+            }
+        }
         let others = windows.filter { $0 !== wc }
         let remember = app.prefs?.rememberWindowState == true
         guard CxServer.toolPath != nil else {

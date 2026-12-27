@@ -59,6 +59,20 @@ final class Pane: ObservableObject, Identifiable {
     /// when an OSC 7 comes back with the local hostname (i.e. you
     /// `exit` the ssh session).
     @Published var remoteHost: String?
+    /// What its window's machine calls itself at the prompt, when that is
+    /// another than this Mac.
+    var ownHostname: String?
+    /// The machine, where it is another than the window's. What all panes have
+    /// in common tells none of them apart.
+    var awayHost: String? {
+        guard let remoteHost, !remoteHost.isEmpty else { return nil }
+        return host == nil && remoteHost == windowHost ? nil : remoteHost
+    }
+    /// Its window's machine by the name it is shown with.
+    var windowHost: String?
+    /// When its shell last came within reach. What an agent is found doing
+    /// then is no news.
+    var joined = Date()
 
     /// How that session was dialled, when the pane saw the `ssh` command
     /// line go by. `remoteHost` follows the far end's self-reported
@@ -76,7 +90,7 @@ final class Pane: ObservableObject, Identifiable {
 
     /// How it stands with the machine its shell is on, if that is another.
     @Published var link: Cx.Link? {
-        didSet { if link == .lost, oldValue != .lost { Sounds.play(.disconnect) } else if link == .connected, oldValue == .connecting || oldValue == .lost { Sounds.play(.connect) } }
+        didSet { if link == .lost, oldValue != .lost { Sounds.play(.disconnect) } else if link == .connected, oldValue != .connected { joined = Date(); if oldValue == .lost { Sounds.play(.connect) } } }
     }
 
     /// Live scp state for a file dropped on this (SSH) pane, rendered
