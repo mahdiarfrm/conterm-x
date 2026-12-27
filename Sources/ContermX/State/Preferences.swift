@@ -609,21 +609,6 @@ final class Preferences: ObservableObject {
         return false
     }
 
-    /// The config file the Desktop blur slider should edit — i.e. the
-    /// one the user actually uses, so the change takes effect and lands
-    /// where they'd expect:
-    ///   1. whichever file already defines `background-blur` (conterm
-    ///      wins since it's loaded last / highest priority);
-    ///   2. else the file the user otherwise configures with;
-    ///   3. else the conterm overrides file.
-    var backgroundBlurConfigTarget: String {
-        if backgroundBlur(in: contermConfigPath) != nil { return contermConfigPath }
-        if backgroundBlur(in: ghosttyConfigPath) != nil { return ghosttyConfigPath }
-        if hasActiveSettings(in: contermConfigPath) { return contermConfigPath }
-        if FileManager.default.fileExists(atPath: ghosttyConfigPath) { return ghosttyConfigPath }
-        return contermConfigPath
-    }
-
     /// Sync `paneBlurRadius` to the EFFECTIVE `background-blur` libghostty
     /// will use: the conterm config's value if set, else the Ghostty
     /// config's, else 0. Drives the Desktop blur slider's position.
@@ -633,32 +618,4 @@ final class Preferences: ObservableObject {
             ?? 0
     }
 
-    /// Write the `background-blur` value into the config the user uses
-    /// (see `backgroundBlurConfigTarget`) and return the path written,
-    /// so the caller can reload libghostty. Replaces the first
-    /// uncommented assignment if present, otherwise appends one.
-    @discardableResult
-    func writeBackgroundBlurToConfig(_ value: Int) -> String {
-        let path = backgroundBlurConfigTarget
-        var lines = (try? String(contentsOfFile: path, encoding: .utf8))?
-            .components(separatedBy: "\n") ?? []
-        // Remove EVERY existing uncommented background-blur assignment
-        // first. Leaving duplicates was the bug: libghostty uses the
-        // LAST one, so editing the first line silently did nothing when
-        // a stale later line (e.g. a leftover "background-blur = 0")
-        // overrode it. Collapse to a single authoritative line.
-        lines.removeAll { line in
-            let t = line.trimmingCharacters(in: .whitespaces)
-            return !t.hasPrefix("#")
-                && t.lowercased().hasPrefix("background-blur")
-                && t.contains("=")
-        }
-        lines.append("background-blur = \(value)")
-        let dir = (path as NSString).deletingLastPathComponent
-        try? FileManager.default.createDirectory(atPath: dir,
-                                                 withIntermediateDirectories: true)
-        try? lines.joined(separator: "\n")
-            .write(toFile: path, atomically: true, encoding: .utf8)
-        return path
-    }
 }

@@ -252,9 +252,6 @@ extension Ghostty {
             }
         }
         func setFocus(_ focused: Bool) { ghostty_app_set_focus(handle, focused) }
-        func setColorScheme(_ s: ghostty_color_scheme_e) {
-            ghostty_app_set_color_scheme(handle, s)
-        }
 
         /// Re-read the user's `~/.config/conterm-x/config` (and the rest
         /// of the load chain), then push the freshly-built config to

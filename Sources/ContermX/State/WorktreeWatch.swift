@@ -74,7 +74,6 @@ final class WorktreeWatch: ObservableObject {
         /// runaway, not a review, and the card says so rather than
         /// rendering for a minute.
         var truncated = false
-        var computedAt = Date()
 
         var added: Int { files.reduce(0) { $0 + ($1.added ?? 0) }
                         + commits.reduce(0) { $0 + $1.added } }

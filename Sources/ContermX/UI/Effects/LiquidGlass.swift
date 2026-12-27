@@ -167,24 +167,6 @@ private struct RealLiquidGlass: View {
     }
 }
 
-/// Shown under the window-material picker while Glass is chosen: Glass
-/// samples and refracts the live desktop, which asks more of the GPU and
-/// the battery than Blur's frosted material. One colour, glyph included —
-/// a caution to read, not an alarm.
-struct GlassCostNote: View {
-    var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 6) {
-            Image(systemName: "exclamationmark.triangle")
-                .font(.system(size: 10, weight: .semibold))
-            Text("Glass uses more GPU and battery than Blur.")
-                .font(.system(size: 10.5, design: .rounded))
-                .fixedSize(horizontal: false, vertical: true)
-        }
-        .foregroundStyle(Theme.textSecondary)
-        .transition(.opacity)
-    }
-}
-
 /// Tracks `accessibilityDisplayShouldReduceTransparency` and republishes
 /// when the user toggles it (or Low Power Mode flips it) so the
 /// backdrop swaps live without a relaunch.

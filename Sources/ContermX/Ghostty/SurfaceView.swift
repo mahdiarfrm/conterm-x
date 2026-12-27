@@ -348,14 +348,6 @@ extension Ghostty {
             self.trackingArea = area
         }
 
-        private func installDisplayLinkIfNeeded() {
-            // No permanent draw loop: libghostty drives
-            // redraws via its wakeup callback whenever cell content or
-            // the cursor state actually changes (see GhosttyApp's
-            // wakeup_cb → app.tick → action: RENDER →
-            // SurfaceController.draw()), so an idle terminal uses ~0% CPU.
-        }
-
         /// Start (or refresh) a short-lived display link that forces a
         /// per-vsync ghostty_surface_draw while the user is scrolling.
         /// libghostty otherwise only redraws when cell content changes,

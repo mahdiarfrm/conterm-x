@@ -360,23 +360,6 @@ final class PaneNode: ObservableObject, Identifiable {
     @Published var kind: Kind
     @Published var firstFraction: Double = 0.5
 
-    /// Transient anchor for a live divider drag. Captured on the first
-    /// drag event and held until the drag ends. NOT @Published — it's
-    /// pure interaction bookkeeping and must never trigger a re-render
-    /// (a re-render mid-drag would cancel the divider's gesture). Stored
-    /// on the node (not SwiftUI @State) for the same reason.
-    var dividerDrag: DividerDrag?
-
-    struct DividerDrag {
-        /// SwiftUI gesture start location — only used to detect when a
-        /// NEW drag begins (its value is constant within one drag).
-        let startLocation: CGPoint
-        /// Global cursor position (screen coords) at drag start.
-        let anchorMouse: CGPoint
-        /// Divider fraction at drag start.
-        let anchorFraction: Double
-    }
-
     init(kind: Kind) {
         self.kind = kind
     }

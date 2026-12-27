@@ -128,12 +128,6 @@ struct AgentCenterEntry: Identifiable {
     weak var pane: Pane?
 
     var usage: AgentUsage?
-
-    var locationLabel: String {
-        var s = "Win \(windowIndex) · Tab \(tabIndex)"
-        if paneIndex > 0 { s += " · ⌥\(paneIndex)" }
-        return s
-    }
 }
 
 /// Value-equality on the displayed fields only (the weak handles are
