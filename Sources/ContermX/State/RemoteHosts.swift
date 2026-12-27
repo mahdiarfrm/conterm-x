@@ -77,10 +77,13 @@ final class RemoteHosts: ObservableObject {
 
     /// Runs `work` on a connection to `host`. It throws only when the machine
     /// can't be reached; a refusal is an answer.
-    func ask<T: Sendable>(_ host: String, _ work: @escaping @Sendable (Int32) throws -> T,
+    /// `now`: somebody waits for it, so it doesn't stand in line behind what is
+    /// fetched to be at hand.
+    func ask<T: Sendable>(_ host: String, now: Bool = false, _ work: @escaping @Sendable (Int32) throws -> T,
                                   then: @escaping @MainActor (Result<T, any Error>) -> Void) {
-        let queue = queues[host] ?? DispatchQueue(label: "conterm.remote.\(host)", qos: .userInitiated)
-        queues[host] = queue
+        let lane = now ? host + " now" : host
+        let queue = queues[lane] ?? DispatchQueue(label: "conterm.remote.\(lane)", qos: .userInitiated)
+        queues[lane] = queue
         // Found by its name, which may be another's by now.
         let onlyOwn = automatic.contains(host)
         queue.async {
@@ -141,7 +144,7 @@ final class RemoteHosts: ObservableObject {
     func session(_ id: String?, pane: String? = nil, on host: String,
                  then: @escaping @MainActor (Result<Cx.SessionInfo?, any Error>) -> Void) {
         remember(host)
-        ask(host, { fd in
+        ask(host, now: true, { fd in
             if let id, let s = try CxSocket.call(fd, .init(op: .session, id: id)).sessions?.first { return s }
             return try CxSocket.call(fd, .init(op: .list)).panes?.first { $0.id == pane ?? id }.map(DetachedSessions.loose)
         }) { [self] (r: Result<Cx.SessionInfo?, any Error>) in

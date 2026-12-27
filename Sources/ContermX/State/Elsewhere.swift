@@ -65,11 +65,16 @@ final class Elsewhere: ObservableObject {
             guard !sessions.isEmpty else { continue }
             let several = sessions.filter { $0.panes.count > 1 }.map(\.id)
             let panes = sessions.flatMap(\.panes)
+            // A terminal answers at once, so its answers come in order. Another block
+            // may take its time, and is asked by itself.
+            let slow = Set(panes.filter { DetachedSessions.shared.pane($0, on: m.host)?.type != nil })
+            let quick = panes.filter { !slow.contains($0) }
             let work: @Sendable (Int32) throws -> (records: [Cx.SessionInfo], texts: [String: String]) = { fd in
-                var records: [Cx.SessionInfo] = [], texts: [String: String] = [:]
-                for id in several { records += try CxSocket.call(fd, .init(op: .session, id: id)).sessions ?? [] }
-                for id in panes { texts[id] = try CxSocket.call(fd, Self.screen(of: id)).text.map(Self.end) }
-                return (records, texts)
+                let r = try CxSocket.calls(fd, several.map { .init(op: .session, id: $0) } + quick.map(Self.screen))
+                var texts: [String: String] = [:]
+                for (id, reply) in zip(quick, r.dropFirst(several.count)) { texts[id] = reply.text.map(Self.end) }
+                for id in slow { texts[id] = try CxSocket.call(fd, Self.screen(of: id)).text.map(Self.end) }
+                return (r.prefix(several.count).flatMap { $0.sessions ?? [] }, texts)
             }
             let take: @MainActor ((records: [Cx.SessionInfo], texts: [String: String])?) -> Void = { [self] r in
                 guard let r else { return sessions.forEach { asked[$0.id] = nil } }

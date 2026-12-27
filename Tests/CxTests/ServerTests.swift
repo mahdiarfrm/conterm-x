@@ -227,6 +227,23 @@ import Testing
         try h.waitText("P", "files=none")
     }
 
+    /// What is asked in one go is answered in that order, the wrong ones too.
+    @Test func manyQuestionsTakeOneTrip() throws {
+        let h = try Harness()
+        _ = try h.attach("P")
+        _ = try h.attach("Q")
+        try h.send("P", "echo in''P\r")
+        try h.send("Q", "echo in''Q\r")
+        try h.waitText("P", "inP")
+        try h.waitText("Q", "inQ")
+        let fd = try #require(try CxSocket.connect(h.socket))
+        defer { close(fd) }
+        let r = try CxSocket.calls(fd, ["P", "nobody", "Q", "P"].map { .init(op: .read, id: $0) })
+        #expect(r.map(\.ok) == [true, false, true, true])
+        #expect(r[0].text?.contains("inP") == true && r[2].text?.contains("inQ") == true && r[3].text == r[0].text)
+        #expect(try CxSocket.calls(fd, []).isEmpty)
+    }
+
     /// More than its program reads for now. Nobody else waits for it, and all
     /// of it arrives.
     @Test func aLargePasteHoldsUpOnlyWhoMadeIt() throws {

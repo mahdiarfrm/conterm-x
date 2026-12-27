@@ -97,13 +97,24 @@ public enum CxSocket {
 
     /// One request, one reply.
     public static func call(_ fd: Int32, _ request: Cx.Request, timeoutMS: Int32 = 5000) throws -> Cx.Reply {
-        guard writeAll(fd, try Cx.frame(json: request)) else { throw Failure("server closed the connection") }
-        var parser = Cx.Parser()
+        try calls(fd, [request], timeoutMS: timeoutMS)[0]
+    }
+
+    /// Sends all of `requests` and then reads the answers. Over a network each
+    /// question asked by itself costs the way there and back. Only for what the
+    /// server answers at once: a block that takes its time is overtaken.
+    public static func calls(_ fd: Int32, _ requests: [Cx.Request], timeoutMS: Int32 = 5000) throws -> [Cx.Reply] {
+        guard !requests.isEmpty else { return [] }
+        guard writeAll(fd, try requests.reduce(into: Data()) { $0 += try Cx.frame(json: $1) }) else {
+            throw Failure("server closed the connection")
+        }
+        var parser = Cx.Parser(), replies: [Cx.Reply] = []
         var buf = [UInt8](repeating: 0, count: 65536)
         while true {
-            if let (kind, payload) = try parser.next() {
+            while let (kind, payload) = try parser.next() {
                 guard kind == .json else { continue }
-                return try JSONDecoder().decode(Cx.Reply.self, from: payload)
+                replies.append(try JSONDecoder().decode(Cx.Reply.self, from: payload))
+                if replies.count == requests.count { return replies }
             }
             var p = pollfd(fd: fd, events: Int16(POLLIN), revents: 0)
             let r = poll(&p, 1, timeoutMS)
