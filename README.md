@@ -18,8 +18,7 @@ and iPad app is in [conterm-x-ios](https://github.com/mahdiarfrm/conterm-x-ios).
   also outlive the server, `cxd`, when it crashes or is replaced by an update.
 - **Sessions.** A window is a session with a name. Close it and reopen it later,
   tabs and splits included. What runs without a window, such as a session started
-  from a phone or with `cx new`, is listed in the sidebar, or behind a button
-  beside the notifications.
+  from a phone or with `cx new`, is in the overview of all tabs.
 - **Other machines.** Run a window's shells on another Mac or Linux machine over
   Tailscale, which is built in, or over SSH. Copy files both ways and open the
   other machine's ports in your browser. One window can have panes from several
