@@ -140,6 +140,13 @@ extension AppDelegate {
             item.state = check(tree?.zoomed != nil)
             return tree?.root.isLeaf == false
         }
+        let onAFolder: Set<Selector> = [
+            #selector(openInFinder(_:)), #selector(openInCursor(_:)), #selector(openInVSCode(_:)), #selector(showWorktreeReview(_:)),
+        ]
+        if let action = item.action, onAFolder.contains(action) {
+            item.toolTip = state.folderProblem
+            return item.toolTip == nil
+        }
         if item.action == #selector(moveTabToWindow(_:)) {
             item.title = state.isOut ? "Bring Tab Back" : "Move Tab to New Window"
             return state.isOut || state.chosenTab.map(state.canMoveOut) == true

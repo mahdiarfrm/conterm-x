@@ -166,7 +166,8 @@ Tool bubbles turns the bubbles off.
 Tools › Review Changes shows what was changed in the git repository of the pane:
 commits, files, and the difference in each. It is measured from the commit that
 was current when an agent was first seen there. **Mark Reviewed** starts again
-from now. It only looks, and changes nothing in the repository.
+from now. It only looks, and changes nothing in the repository. In a pane on
+another machine it is dimmed.
 
 ## Report from a script of your own
 

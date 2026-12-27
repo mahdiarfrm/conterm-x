@@ -271,6 +271,7 @@ extension CommandPalette {
     }
 
     var commands: [Command] {
+        let folderProblem = state.folderProblem
         let list: [Command] = scripted + [
             // Pinned-at-top quick actions for the current pane's cwd.
             // These are the two most frequent "I want to look at this
@@ -279,19 +280,19 @@ extension CommandPalette {
             Command(id: "reveal_finder", icon: "folder",
                     assetName: "finder",
                     title: "Open in Finder",
-                    subtitle: "Open this pane's directory in Finder",
+                    subtitle: "Open this pane's directory in Finder", unavailable: folderProblem,
                     shortcut: "",
                     run: { state.openCurrentDir(in: .finder) }),
             Command(id: "open_cursor", icon: "cursorarrow",
                     assetName: "cursor-mark",
                     title: "Open in Cursor",
-                    subtitle: "Open this pane's directory in Cursor",
+                    subtitle: "Open this pane's directory in Cursor", unavailable: folderProblem,
                     shortcut: "",
                     run: { state.openCurrentDir(in: .cursor) }),
             Command(id: "open_vscode", icon: "chevron.left.forwardslash.chevron.right",
                     assetName: "vscode-mark",
                     title: "Open in VS Code",
-                    subtitle: "Open this pane's directory in VS Code",
+                    subtitle: "Open this pane's directory in VS Code", unavailable: folderProblem,
                     shortcut: "",
                     run: { state.openCurrentDir(in: .vscode) }),
             Command(id: "go_to_session", icon: "arrow.left.arrow.right",
@@ -351,7 +352,7 @@ extension CommandPalette {
                     run: { AgentCenter.shared.jumpToNextAttention() }),
             Command(id: "agent_changes", icon: "arrow.triangle.pull",
                     title: "Review Changes",
-                    subtitle: "Review what an agent changed in this repo",
+                    subtitle: "Review what an agent changed in this repo", unavailable: folderProblem,
                     shortcut: "",
                     run: { state.openWorktreeReviewForActivePane() }),
             Command(id: "agent_tools", icon: "list.bullet.rectangle",
@@ -581,6 +582,7 @@ extension CommandPalette {
     func runCommand(_ command: Command) {
         // A way in, not a pick to learn from.
         if command.id.hasPrefix("category.") { command.run(); return }
+        guard command.unavailable == nil else { return Sounds.play(.error) }
         // Commands that switch palette mode shouldn't close the
         // palette; omni rows whose run manages palette state itself
         // (ssh/history close it via runInNewTab/runHistory) must not be double-toggled.
