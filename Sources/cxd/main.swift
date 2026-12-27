@@ -548,7 +548,7 @@ final class Server {
 }
 
 func log(_ s: String) {
-    FileHandle.standardError.write(Data("\(ISO8601DateFormatter().string(from: Date())) \(s)\n".utf8))
+    CxSocket.complain(Data("\(ISO8601DateFormatter().string(from: Date())) \(s)\n".utf8))
 }
 
 cx_unblock_signals()

@@ -73,6 +73,10 @@ public enum CxSocket {
         throw Failure("cxd did not start; see \(dir)/cxd.log")
     }
 
+    /// Writes to standard error. A `FileHandle` ends the program when nobody
+    /// reads there any more, as in `cx … 2>&1 | head`.
+    public static func complain(_ d: Data) { _ = writeAll(2, d) }
+
     public static func writeAll(_ fd: Int32, _ data: Data) -> Bool {
         data.withUnsafeBytes { raw in
             var off = 0

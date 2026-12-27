@@ -91,10 +91,10 @@ func copy(_ a: Arguments) throws {
             sent += n
             guard counts, told.timeIntervalSinceNow < -0.2 else { return }
             told = Date()
-            FileHandle.standardError.write(Data("\r\(from.name)  \(readable(sent))\u{1b}[K".utf8))
+            CxSocket.complain(Data("\r\(from.name)  \(readable(sent))\u{1b}[K".utf8))
         }
         landed.append(try copyOne(from, to, recursive: recursive, many: a.words.count > 2, each))
-        if counts { FileHandle.standardError.write(Data("\r\(from.name)  \(readable(sent))\u{1b}[K\n".utf8)) }
+        if counts { CxSocket.complain(Data("\r\(from.name)  \(readable(sent))\u{1b}[K\n".utf8)) }
     }
     if json { try printJSON(landed) } else { for l in landed { print(l) } }
 }
@@ -233,7 +233,7 @@ func forward(_ a: Arguments) throws -> Never {
             var r = Cx.Request(op: .dial)
             r.text = h; r.port = port
             do { try CxStream.open(CxRemote.connect(there, unattended: true), r).join(c) } catch {
-                FileHandle.standardError.write(Data("cx: \(error)\n".utf8))
+                CxSocket.complain(Data("cx: \(error)\n".utf8))
                 close(c)
             }
         }

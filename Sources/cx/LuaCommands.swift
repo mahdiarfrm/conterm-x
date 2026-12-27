@@ -444,7 +444,7 @@ func luaConfig(_ what: String) throws {
     dup2(answer, STDOUT_FILENO)
     _ = c.machine()
     if what == "dump" { try printJSON(c); return }
-    for p in c.problems { FileHandle.standardError.write(Data("init.lua:\(p.line.map { "\($0):" } ?? "") \(p.text)\n".utf8)) }
+    for p in c.problems { CxSocket.complain(Data("init.lua:\(p.line.map { "\($0):" } ?? "") \(p.text)\n".utf8)) }
     guard c.problems.isEmpty else { exit(1) }
     let named = c.actions.filter { $0.hidden != true }.count
     print("\(path): \(named) action\(named == 1 ? "" : "s"), \(c.keys.count) key\(c.keys.count == 1 ? "" : "s"), no problems")

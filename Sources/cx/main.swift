@@ -3,7 +3,7 @@ import CxSys
 import Foundation
 
 func fail(_ s: String, _ code: Int32 = 1) -> Never {
-    FileHandle.standardError.write(Data("cx: \(s)\n".utf8))
+    CxSocket.complain(Data("cx: \(s)\n".utf8))
     exit(code)
 }
 
@@ -311,7 +311,7 @@ func connectToAttach(retry: Bool) -> Int32 {
     defer { report(.connected) }
     do { return try connectOrStart() } catch {
         guard let host, retry else { report(.lost); fail("\(error)", host == nil ? 1 : Cx.unreachableExit) }
-        FileHandle.standardError.write(Data("cx: \(error)\n[waiting for \(host); return to try now, ctrl-c to close]\n".utf8))
+        CxSocket.complain(Data("cx: \(error)\n[waiting for \(host); return to try now, ctrl-c to close]\n".utf8))
         var failures = 1
         while true {
             var p = pollfd(fd: STDIN_FILENO, events: Int16(POLLIN), revents: 0)

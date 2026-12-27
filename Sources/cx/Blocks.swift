@@ -186,7 +186,7 @@ final class BlockPipe {
         _ = try? PluginScreen.shared.perform("ui-stop", .null)
         exit(1)
     }
-    private static func log(_ path: String, _ s: String) { FileHandle.standardError.write(Data("\(path): \(s)\n".utf8)) }
+    private static func log(_ path: String, _ s: String) { CxSocket.complain(Data("\(path): \(s)\n".utf8)) }
 }
 
 // MARK: `cx block`
