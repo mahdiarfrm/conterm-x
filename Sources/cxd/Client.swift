@@ -84,7 +84,7 @@ final class Client {
         case .ping: ok.serverPID = getpid()
         case .list: ok.panes = server.panes.map { id, p in
                 var i = p.info
-                if let b = server.blocks[id], !(b is Pane) { i.type = b.contract.type }
+                i.type = server.blocks[id]?.listedType
                 i.session = server.sessions.session(of: i.id)
                 return i
             }.sorted { $0.created < $1.created }

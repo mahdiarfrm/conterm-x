@@ -82,8 +82,7 @@ final class Server {
         b.onState = { [weak self, weak b] in
             guard let self, let b else { return }
             self.stateChanged(b)
-            // The whole screen of a terminal is too much to write each time.
-            guard !(b is Pane), self.saving.insert(b.id).inserted else { return }
+            guard b.savesChanges, self.saving.insert(b.id).inserted else { return }
             // Several changes make one write.
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self, weak b] in
                 guard let self, let b else { return }
@@ -327,7 +326,7 @@ final class Server {
         // One on its own becomes a session to be split.
         let session = UUID().uuidString
         _ = try sessions.add(.init(pane: b.id, cwd: b.state["folder"]?.text, type: b.placedType), to: session, label: nil,
-                             title: b.state["title"]?.text ?? (b is Pane ? "Shell" : b.contract.type))
+                             title: b.state["title"]?.text ?? b.untitled)
         return session
     }
 

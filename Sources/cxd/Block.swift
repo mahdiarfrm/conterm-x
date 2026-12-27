@@ -29,6 +29,13 @@ protocol Block: AnyObject {
     func close()
     /// Writes down what has changed.
     func save(to server: Server)
+    /// Whether that is little enough to be done after each change of its state,
+    /// and not only now and then.
+    var savesChanges: Bool { get }
+    /// What a session begun with it is called when it has no title.
+    var untitled: String { get }
+    /// What a list of screens says that this one is, when it is more than one.
+    var listedType: String? { get }
 
     // Set by the server, which tells the world.
     var onState: (() -> Void)? { get set }
@@ -44,6 +51,9 @@ extension Block {
     /// What a layout calls it. What can be attached to needs no name there: any
     /// terminal can show it.
     var placedType: String? { contract.isAttachable ? nil : contract.type }
+    var savesChanges: Bool { true }
+    var untitled: String { contract.type }
+    var listedType: String? { contract.type }
 }
 
 /// A type that is compiled in. All others are Lua files.

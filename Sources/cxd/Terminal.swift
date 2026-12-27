@@ -8,6 +8,10 @@ extension Pane: BuiltInBlock {
 
     var contract: BlockContract { Self.contract }
     var terminal: Pane? { self }
+    /// All that is on its screen, and before it.
+    var savesChanges: Bool { false }
+    var untitled: String { "Shell" }
+    var listedType: String? { nil }
     static func open(_ args: JSON, folder: String?, in spot: Server.Spot?, on server: Server) throws -> any Block {
         var r = Cx.Request(op: .new)
         r.cwd = folder; r.text = args["command"]?.text; r.label = args["name"]?.text
