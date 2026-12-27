@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>The server · Conterm X</title>
+<meta name="description" content="cxd is the program that runs your shells. There is one on every machine that has Conterm X, and it runs as you, not as root. The app, cx and your phone only show what it holds, so closing any of them ends nothing.">
+<meta name="theme-color" content="#000000">
+<meta name="color-scheme" content="dark">
+<link rel="icon" href="../assets/icon.png">
+<link rel="stylesheet" href="guide.css">
+<script>document.documentElement.className = "js"</script>
+<script src="guide.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header>
+<a class="logo" href="../index.html"><img src="../assets/text-logo.png" alt="Conterm X" width="1190" height="380"></a>
+<button id="menu" type="button" aria-expanded="false" aria-controls="pages">Pages</button>
+</header>
+<div class="columns">
+<nav id="pages" aria-label="Guide">
+<div class="search" hidden><input id="find" type="search" placeholder="Search" aria-label="Search the guide" autocomplete="off" spellcheck="false"><ol id="found" hidden></ol></div>
+<div id="all"><h2>Begin</h2><ul><li><a href="index.html">Get started</a></li><li><a href="concepts.html">How it works</a></li></ul><h2>In the app</h2><ul><li><a href="window.html">The window</a></li><li><a href="sessions.html">Sessions</a></li><li><a href="restore.html">Restarts and crashes</a></li><li><a href="files.html">Files, ports and links</a></li><li><a href="agent-status.html">Agents at work</a></li><li><a href="shortcuts.html">Keyboard shortcuts</a></li></ul><h2>Other machines</h2><ul><li><a href="machines.html">Other machines</a></li><li><a href="tailscale.html">Tailscale</a></li><li><a href="ssh.html">SSH</a></li><li><a href="phone.html">iPhone and iPad</a></li><li><a href="linux.html">Linux hosts</a></li><li><a href="server.html" aria-current="page">The server</a></li></ul><h2>Automate</h2><ul><li><a href="cx.html">The command line</a></li><li><a href="recipes.html">Shell recipes</a></li><li><a href="agents.html">AI agents</a></li><li><a href="mcp.html">MCP</a></li><li><a href="init.html">Actions and keys</a></li><li><a href="lua.html">Lua scripts</a></li><li><a href="events.html">Events</a></li></ul><h2>Extend</h2><ul><li><a href="blocks.html">Blocks</a></li><li><a href="plugins.html">Plugins</a></li><li><a href="resume.html">For programs in a terminal</a></li></ul><h2>Look up</h2><ul><li><a href="commands.html">Commands</a></li><li><a href="settings.html">Settings</a></li><li><a href="actions.html">Actions</a></li><li><a href="lua-reference.html">Lua functions</a></li><li><a href="api.html">Server requests</a></li><li><a href="paths.html">Files and environment</a></li></ul><h2>Trust and trouble</h2><ul><li><a href="security.html">Security and privacy</a></li><li><a href="troubleshooting.html">Troubleshooting</a></li></ul></div>
+</nav>
+<main id="main">
+<h1>The server</h1>
+<p><code class=whole>cxd</code> is the program that runs your shells. There is one on every machine that has Conterm X, and it runs as you, not as root. The app, <code class=whole>cx</code> and your phone only show what it holds, so closing any of them ends nothing.</p>
+<p>You rarely have to think about it: it starts when something needs it and leaves when there is nothing left to do.</p>
+<h2 id="the-programs"><a href="#the-programs">The programs</a></h2>
+<div class="table"><table><thead><tr><th>Program</th><th>What it does</th></tr></thead><tbody><tr><td><code class=whole>cxd</code></td><td>The server. It keeps sessions, panes and their history, and answers the app, <code class=whole>cx</code> and phones. One runs for each user</td></tr><tr><td><code class=whole>cx-hold</code></td><td>Holds one shell and its terminal. One runs for each pane, so that a shell outlives the server</td></tr><tr><td><code class=whole>cx-tailnet</code></td><td>Joins your <a href="tailscale.html">Tailscale</a> network, and listens for <a href="phone.html">paired devices</a>. It runs only when one of these is used</td></tr><tr><td><code class=whole>cx</code></td><td>The <a href="cx.html">command line</a></td></tr></tbody></table></div>
+<p>All four are in one folder: <code class=whole>Contents/Helpers</code> in the app, <code>~/.local/share/conterm-x/Helpers</code> or <code>/usr/lib/conterm-x/Helpers</code> on Linux.</p>
+<h2 id="see-what-it-does"><a href="#see-what-it-does">See what it does</a></h2>
+<div class="code"><pre tabindex="0"><code>cx server</code></pre></div>
+<div class="code"><pre tabindex="0"><code>running    pid 4182, for 2 d 5 h 12 min
+holds      9 shells in 4 sessions, 3 connected
+at login   no; cx server install
+tailscale  open to your own machines, as ts://mini
+program    /Applications/ContermX.app/Contents/Helpers/cxd</code></pre></div>
+<div class="table"><table><thead><tr><th>Line</th><th>Says</th></tr></thead><tbody><tr><td><code class=whole>running</code></td><td>Its process, and since when. <code class=whole>not running</code> with status 3 if there is none</td></tr><tr><td><code class=whole>holds</code></td><td>Shells, sessions, and connections: apps, phones and <code class=whole>cx</code> itself</td></tr><tr><td><code class=whole>at login</code></td><td>Whether it starts at login. Over <code class=whole>-S</code> it says <code class=whole>ask there</code></td></tr><tr><td><code class=whole>tailscale</code></td><td>Whether other machines can reach it, and who</td></tr><tr><td><code class=whole>program</code></td><td>Which file runs. After an update it adds that the new one takes over soon</td></tr></tbody></table></div>
+<p><code class=whole>cx server --json</code> gives the same for scripts.</p>
+<h3 id="who-is-connected"><a href="#who-is-connected">Who is connected</a></h3>
+<div class="code"><pre tabindex="0"><code>cx clients</code></pre></div>
+<div class="code"><pre tabindex="0"><code>app  this machine  -
+cx   studio        12127B8C-8561-41E7-B536-7C6EA8621C95</code></pre></div>
+<p>Each line has the kind of program, where it is, and the pane it shows, or <code class=whole>-</code>.</p>
+<h2 id="when-it-starts-and-leaves"><a href="#when-it-starts-and-leaves">When it starts and leaves</a></h2>
+<p>The app and <code class=whole>cx</code> start the server when there is none. Over SSH, <code class=whole>cx</code> on the other side does it.</p>
+<p>It leaves after a minute in which it held no pane and nobody was connected. It stays, though, when it has to be reachable:</p>
+<ul><li>it is <a href="tailscale.html#open-a-machine">open on Tailscale</a>, or signed in there,</li><li>a <a href="phone.html#pair-without-either">device is paired</a>, or a code is out,</li><li>it is set to start at login.</li></ul>
+<p>You can also start and stop it yourself:</p>
+<div class="code"><pre tabindex="0"><code>cx server start
+cx server stop</code></pre></div>
+<div class="code"><pre tabindex="0"><code>cx: 9 shells would end; they come back as new shells in their folders. To stop it anyway: cx server stop --force</code></pre></div>
+<p>With <code class=whole>--force</code> every shell ends. The next server brings the panes back as after a <a href="restore.html#when-the-machine-restarts">restart of the machine</a>.</p>
+<h2 id="start-at-login"><a href="#start-at-login">Start at login</a></h2>
+<div class="code"><pre tabindex="0"><code>cx server install      <i># start at login, and now</i>
+cx server uninstall    <i># no longer</i></code></pre></div>
+<p>In the app: Settings › Machines, <strong>Start the server at login</strong>. You need this to reach a machine that nobody has opened Conterm X on since it started.</p>
+<p>On a Mac this makes a launch agent, on Linux a user service of systemd. Both start the server again if it crashes. <code class=whole>uninstall</code> removes the entry and leaves the running server alone. On Linux, "at login" can also mean at startup; see <a href="linux.html#at-login-and-after-logout">at login and after logout</a>.</p>
+<h2 id="updates"><a href="#updates">Updates</a></h2>
+<p>A new version of the app or package replaces the files on disk. The running server notices within about half a minute, waits until nobody is typing, no <code class=whole>cx run</code> or <code class=whole>cx wait</code> is going on and nothing is being copied, saves its state and becomes the new version. Shells stay where they are, and what shows them connects again. There is nothing to restart.</p>
+<p><code class=whole>cx server</code> shows whether that is still to come:</p>
+<div class="code"><pre tabindex="0"><code>program    /Applications/ContermX.app/Contents/Helpers/cxd (an update takes over as soon as nobody is typing)</code></pre></div>
+<p>The message <code>the server is older than this cx; it is replaced once its shells have ended</code> means a server from before this was possible. End its shells, or stop it with <code class=whole>--force</code>.</p>
+<h2 id="when-it-crashes"><a href="#when-it-crashes">When it crashes</a></h2>
+<p><code class=whole>cx-hold</code> keeps the shell and the last 4 MB of its output. The next server finds the holders, reads what it missed and goes on. Your programs notice nothing, unless one writes more than 4 MB meanwhile: it then waits.</p>
+<p>A server that starts at login is started again at once. Any other is started by the app or the next <code class=whole>cx</code>.</p>
+<p>If you end a <code class=whole>cx-hold</code> yourself, its shell ends.</p>
+<p><a href="restore.html">Restarts and crashes</a> lists what comes back after what.</p>
+<h2 id="one-pane-in-several-places"><a href="#one-pane-in-several-places">One pane in several places</a></h2>
+<p>The app, a phone and <code class=whole>cx attach</code> can show the same pane at once. All see the same screen, and all can type. A terminal has only one size, though:</p>
+<ul><li>It is as wide as the narrowest of them.</li><li>It is as high as the one used last. The others see the end of the screen.</li><li>Typing and changing the size count as use; moving the mouse doesn't.</li></ul>
+<p>So a pane gets narrower while a phone shows it, and wide again when the phone goes. A phone that puts the app in the background doesn't count. <code class=whole>cx clients</code> tells who shows what.</p>
+<p>A viewer on a slow connection doesn't hold up the others for long. If it falls too far behind, it skips output and gets the present screen.</p>
+<h2 id="logs"><a href="#logs">Logs</a></h2>
+<div class="code"><pre tabindex="0"><code>cx server logs --lines 100</code></pre></div>
+<div class="code"><pre tabindex="0"><code>2026-05-04T09:12:31Z listening on /Users/sam/Library/Application Support/ContermX/cx.sock as pid 4182
+2026-05-04T09:12:31Z open 12127B8C-8561-41E7-B536-7C6EA8621C95 pid 4185</code></pre></div>
+<div class="table"><table><thead><tr><th>Line</th><th>Means</th></tr></thead><tbody><tr><td><code>listening on … as pid …</code></td><td>It started</td></tr><tr><td><code class=whole>open … pid …</code></td><td>A pane was opened, with its shell</td></tr><tr><td><code class=whole>took over … pid …</code></td><td>It found a running shell of the server before it</td></tr><tr><td><code>session … finished</code></td><td>The last pane of a session ended</td></tr><tr><td><code>replaced by a newer version, with … shells</code></td><td>An update took over</td></tr><tr><td><code class=whole>idle, leaving</code></td><td>Nothing was left to do</td></tr><tr><td><code>told to stop; saved … panes</code></td><td><code>cx server stop --force</code>, or the system shut down</td></tr><tr><td><code>tailnet: refused, …</code></td><td>Someone on your tailnet wasn't let in</td></tr><tr><td><code>pairing: … was paired</code></td><td>A device was added</td></tr></tbody></table></div>
+<p>Without <code class=whole>--lines</code> you see the last 50. The file is <code class=whole>cxd.log</code> beside the socket. It holds no output of your shells. Nothing shortens it; you may delete it while the server isn't running. Where systemd starts the server on Linux, the lines are in the journal instead:</p>
+<div class="code"><pre tabindex="0"><code>journalctl --user -u conterm-x -n 100</code></pre></div>
+<h2 id="limits"><a href="#limits">Limits</a></h2>
+<div class="table"><table><thead><tr><th>What</th><th>Limit</th></tr></thead><tbody><tr><td>Panes and blocks together</td><td>512; more with <code class=whole>CX_MAX_PANES</code></td></tr><tr><td>History of a pane while the server runs</td><td>10 MB</td></tr><tr><td>History that outlives a restart of the machine</td><td>The last 2 MB of each pane, saved every 30 seconds</td></tr><tr><td>Output kept while no server runs</td><td>4 MB for each pane; then the program waits</td></tr><tr><td>Output that <code class=whole>cx run</code> returns</td><td>4 MB; of more, the end</td></tr><tr><td>Size of a pane that nothing shows yet</td><td>100 columns, 30 rows</td></tr><tr><td>Exit statuses that <code class=whole>cx wait</code> can still ask for</td><td>Those of the last 200 panes</td></tr><tr><td>Name of a tab group</td><td>80 characters</td></tr><tr><td>Time for a <a href="blocks.html">block</a> to get ready</td><td>10 seconds</td></tr><tr><td>Time between hangup and kill when you close a pane</td><td>3 seconds</td></tr><tr><td>Path of the socket</td><td>About 100 characters</td></tr></tbody></table></div>
+<p>Past the limit of panes, a new one is refused: <code>512 panes are open, which is the limit</code>.</p>
+<h2 id="a-second-server"><a href="#a-second-server">A second server</a></h2>
+<p>For tests you can run a server apart from your real one. <code class=whole>CX_SOCKET</code> gives it another socket, and everything it stores goes beside that:</p>
+<div class="code"><pre tabindex="0"><code>mkdir -p /tmp/try &amp;&amp; export CX_SOCKET=/tmp/try/s
+P=$(cx new test)
+cx run $P 'echo hello'
+cx server stop --force
+rm -r /tmp/try</code></pre></div>
+<ul><li>Keep the path short. A long one fails with <code>socket path is too long</code>.</li><li>Every command needs the same <code class=whole>CX_SOCKET</code>. In a pane of that server it is set.</li><li><code class=whole>CX_IDLE_EXIT=5</code> makes it leave after five idle seconds instead of 60.</li><li>It can't start at login: <code>CX_SOCKET is set: only the usual server starts at login</code>.</li><li><code class=whole>init.lua</code> and plugins are still yours, unless you set <code class=whole>CX_INIT</code> too.</li></ul>
+<h2 id="when-it-doesn-t-work"><a href="#when-it-doesn-t-work">When it doesn't work</a></h2>
+<div class="table"><table><thead><tr><th>Message</th><th>What to do</th></tr></thead><tbody><tr><td><code>cxd did not start; see …/cxd.log</code></td><td>Read the end of that file</td></tr><tr><td><code class=whole>cannot start …</code></td><td>The program is missing or can't be run. Install Conterm X again</td></tr><tr><td><code>no server is running</code></td><td>The command needs one. <code class=whole>cx server start</code>, then try again</td></tr><tr><td><code>launchd did not take it</code></td><td>macOS refused the launch agent <code>app.conterm-x.server</code>. <code class=whole>cx server start</code> starts it once, without that</td></tr><tr><td><code>systemd did not take it</code></td><td>The host has no user services. See <a href="linux.html#at-login-and-after-logout">Linux hosts</a></td></tr><tr><td><code class=whole>cx: timed out</code></td><td>It didn't answer in time. Try again; if it stays so, replace it as below</td></tr></tbody></table></div>
+<p>To replace a server that hangs without ending any shell, end its process. The next <code class=whole>cx</code> starts another, which takes the shells over:</p>
+<div class="code"><pre tabindex="0"><code>kill PID          <i># the number that the log shows; kill -9 if it stays</i>
+cx ls</code></pre></div>
+<footer><div class="turn"><a class="before" href="linux.html"><span>Before</span>Linux hosts</a><a class="after" href="cx.html"><span>Next</span>The command line</a></div><p><a href="https://github.com/mahdiarfrm/conterm-x/blob/main/guide/server.md">Source of this page</a></p></footer>
+</main>
+<aside aria-label="On this page"><h2>On this page</h2><ul><li><a href="#the-programs">The programs</a></li><li><a href="#see-what-it-does">See what it does</a></li><li><a href="#when-it-starts-and-leaves">When it starts and leaves</a></li><li><a href="#start-at-login">Start at login</a></li><li><a href="#updates">Updates</a></li><li><a href="#when-it-crashes">When it crashes</a></li><li><a href="#one-pane-in-several-places">One pane in several places</a></li><li><a href="#logs">Logs</a></li><li><a href="#limits">Limits</a></li><li><a href="#a-second-server">A second server</a></li><li><a href="#when-it-doesn-t-work">When it doesn&#x27;t work</a></li></ul></aside>
+</div>
+</body>
+</html>

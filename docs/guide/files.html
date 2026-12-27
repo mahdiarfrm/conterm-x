@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Files, ports and links · Conterm X</title>
+<meta name="description" content="A terminal is often on one machine while the files, the browser and you are on another. This page is about bringing them together: a list of files beside a terminal, files dropped into it, copies between machines, a port of another machine in your browser, and links to a session.">
+<meta name="theme-color" content="#000000">
+<meta name="color-scheme" content="dark">
+<link rel="icon" href="../assets/icon.png">
+<link rel="stylesheet" href="guide.css">
+<script>document.documentElement.className = "js"</script>
+<script src="guide.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header>
+<a class="logo" href="../index.html"><img src="../assets/text-logo.png" alt="Conterm X" width="1190" height="380"></a>
+<button id="menu" type="button" aria-expanded="false" aria-controls="pages">Pages</button>
+</header>
+<div class="columns">
+<nav id="pages" aria-label="Guide">
+<div class="search" hidden><input id="find" type="search" placeholder="Search" aria-label="Search the guide" autocomplete="off" spellcheck="false"><ol id="found" hidden></ol></div>
+<div id="all"><h2>Begin</h2><ul><li><a href="index.html">Get started</a></li><li><a href="concepts.html">How it works</a></li></ul><h2>In the app</h2><ul><li><a href="window.html">The window</a></li><li><a href="sessions.html">Sessions</a></li><li><a href="restore.html">Restarts and crashes</a></li><li><a href="files.html" aria-current="page">Files, ports and links</a></li><li><a href="agent-status.html">Agents at work</a></li><li><a href="shortcuts.html">Keyboard shortcuts</a></li></ul><h2>Other machines</h2><ul><li><a href="machines.html">Other machines</a></li><li><a href="tailscale.html">Tailscale</a></li><li><a href="ssh.html">SSH</a></li><li><a href="phone.html">iPhone and iPad</a></li><li><a href="linux.html">Linux hosts</a></li><li><a href="server.html">The server</a></li></ul><h2>Automate</h2><ul><li><a href="cx.html">The command line</a></li><li><a href="recipes.html">Shell recipes</a></li><li><a href="agents.html">AI agents</a></li><li><a href="mcp.html">MCP</a></li><li><a href="init.html">Actions and keys</a></li><li><a href="lua.html">Lua scripts</a></li><li><a href="events.html">Events</a></li></ul><h2>Extend</h2><ul><li><a href="blocks.html">Blocks</a></li><li><a href="plugins.html">Plugins</a></li><li><a href="resume.html">For programs in a terminal</a></li></ul><h2>Look up</h2><ul><li><a href="commands.html">Commands</a></li><li><a href="settings.html">Settings</a></li><li><a href="actions.html">Actions</a></li><li><a href="lua-reference.html">Lua functions</a></li><li><a href="api.html">Server requests</a></li><li><a href="paths.html">Files and environment</a></li></ul><h2>Trust and trouble</h2><ul><li><a href="security.html">Security and privacy</a></li><li><a href="troubleshooting.html">Troubleshooting</a></li></ul></div>
+</nav>
+<main id="main">
+<h1>Files, ports and links</h1>
+<p>A terminal is often on one machine while the files, the browser and you are on another. This page is about bringing them together: a list of files beside a terminal, files dropped into it, copies between machines, a port of another machine in your browser, and links to a session.</p>
+<p>The examples use a machine named <code class=whole>studio</code>, reached over Tailscale as <code class=whole>ts://studio</code>. A name from your own ssh configuration works the same way; see <a href="machines.html">Working across machines</a>.</p>
+<h2 id="the-files-block"><a href="#the-files-block">The files block</a></h2>
+<p>A block is a pane that isn't a terminal. The files block shows the files of a folder, with their sizes, and follows what happens in it.</p>
+<p>File › Show Files Beside opens one next to the pane you are in, for its folder. If that pane is on another machine, so is the block, and it shows the files there. From a terminal:</p>
+<div class="code"><pre tabindex="0"><code>cx block open files --beside $CX_PANE
+cx block open files path=~/app</code></pre></div>
+<div class="table"><table><thead><tr><th>To</th><th>Do</th></tr></thead><tbody><tr><td>Open a folder</td><td>double-click it, or press ↩</td></tr><tr><td>Go to the folder above</td><td>the arrow at the top, or ⌫</td></tr><tr><td>Find a name in the list</td><td>⌘F, then type</td></tr><tr><td>Open a file</td><td>double-click it, or press ↩. It opens in its usual app</td></tr><tr><td>Use its path in a terminal</td><td>drag it there</td></tr><tr><td>Show it in the Finder, or copy its path</td><td>right-click it</td></tr><tr><td>Go to your home folder</td><td>the house</td></tr><tr><td>Open a terminal in this folder</td><td>Terminal Here</td></tr><tr><td>See files whose name starts with a dot</td><td>Hidden Files</td></tr></tbody></table></div>
+<p>The list is looked at again every two seconds. It shows up to 2000 entries, and says "the first 2000 of" how many when there are more. An empty folder says "Empty folder", or "Only hidden files" if that is all there is.</p>
+<h3 id="files-of-another-machine"><a href="#files-of-another-machine">Files of another machine</a></h3>
+<p>In a block that is on another machine, a file doesn't open. <strong>Download</strong>, a double-click or ↩ copies it to the Downloads folder of this Mac and shows it in the Finder. What a file is, only the other machine has said, so opening it is left to you. A file that is there already isn't replaced: the new one is named <code class=whole>report 2.pdf</code>.</p>
+<p>Such a file can't be dragged, and has no Show in Finder.</p>
+<h3 id="from-a-script"><a href="#from-a-script">From a script</a></h3>
+<p>The block answers questions and takes orders like any other; see <a href="blocks.html">Blocks</a>.</p>
+<div class="code"><pre tabindex="0"><code>B=$(cx block open files path=~/app)
+cx block call $B list
+cx block call $B go path=src
+cx block call $B hidden on=true</code></pre></div>
+<p><code class=whole>list</code> prints what is in the folder, with sizes in bytes:</p>
+<div class="code"><pre tabindex="0"><code>[{"kind":"folder","name":"src","size":64},{"kind":"file","name":"main.go","size":3}]</code></pre></div>
+<p><code class=whole>go</code> prints the folder it went to. For one that isn't there:</p>
+<div class="code"><pre tabindex="0"><code>cx: No such file or directory</code></pre></div>
+<p>To change the block, put a <code class=whole>files.lua</code> of your own in <code>~/.config/conterm-x/blocks</code>. It takes the place of the one in the app.</p>
+<h2 id="drop-and-paste"><a href="#drop-and-paste">Drop and paste</a></h2>
+<p>Drop a file from the Finder on a terminal, and its path is typed at the cursor, with quotes if it needs them. Several files give several paths. An agent such as Claude Code reads the path as if you had attached the file.</p>
+<p>A picture without a file, dragged from a web page or copied from a screenshot tool, is saved as a PNG file first, and the path of that is typed. This works with ⌘V too, when what you copied is a picture and has no text with it. These pictures are kept in <code>~/Library/Caches/conterm/dnd</code>.</p>
+<p>⌘V takes text and pictures. To type the path of a file, drop it.</p>
+<h3 id="on-another-machine"><a href="#on-another-machine">On another machine</a></h3>
+<p>A program on another machine can't read a path of this Mac. So the file is copied there first, and the path of the copy is typed:</p>
+<div class="table"><table><thead><tr><th>The pane is</th><th>How it is copied</th><th>Where it goes</th></tr></thead><tbody><tr><td>on a machine with Conterm X</td><td>over the connection there is</td><td><code>~/.cache/conterm-x/uploads/</code>, in a folder for each drop</td></tr><tr><td>an <code class=whole>ssh</code> session you started yourself</td><td>with <code class=whole>scp</code></td><td>the folder the remote shell is in if it reports one, else your home folder there</td></tr></tbody></table></div>
+<p>Folders are copied with all that is in them. While it runs the pane says "Uploading", then "Uploaded" or "Upload failed". Nothing removes old uploads, so empty that folder on the other machine from time to time.</p>
+<p>With <code class=whole>scp</code> nobody can be asked for a password: you need a key that works without one, or that <code class=whole>ssh-add</code> has loaded.</p>
+<h3 id="pasting-several-lines"><a href="#pasting-several-lines">Pasting several lines</a></h3>
+<p>If text would run as commands the moment it is pasted, a question comes first: "This paste can run commands as it lands." It shows the first six lines. This is <code>clipboard-paste-protection</code> in the <a href="settings.html#the-configuration-file">configuration file</a>.</p>
+<h2 id="copy-files-with-cx-cp"><a href="#copy-files-with-cx-cp">Copy files with cx cp</a></h2>
+<p><code class=whole>cx cp</code> copies files and folders. Either side can be on another machine, written as the machine, a colon and the path:</p>
+<div class="code"><pre tabindex="0"><code>cx cp shot.png ts://studio:Desktop/     <i># from here to studio</i>
+cx cp ts://studio:app/build.log .       <i># from studio to this folder</i>
+cx cp -r app ts://studio:               <i># a folder, into the home folder there</i>
+cx cp ts://studio:notes.md myhost:      <i># from one to the other, through this Mac</i></code></pre></div>
+<p>It prints where each file went, as a full path:</p>
+<div class="code"><pre tabindex="0"><code>/Users/you/app/build.log</code></pre></div>
+<ul><li>A path on a machine starts at the home folder there, unless it starts with <code class=whole>/</code>.</li><li>If the target ends in <code class=whole>/</code>, or there are several files, it is a folder, and is made if it isn't there.</li><li>With <code>cx -S ts://studio cp</code>, <code class=whole>:path</code> is a path on that machine.</li><li>A file here with a colon in its name needs <code class=whole>./</code> in front.</li></ul>
+<p>A file is written under another name beside its place and moved in when it is whole, so a lost connection leaves the old file as it was. <strong>A file of the same name is replaced without a question.</strong> A folder is different: its files are added to the one that is there, one by one.</p>
+<div class="table"><table><thead><tr><th>Option</th><th>What it does</th></tr></thead><tbody><tr><td><code class=whole>-r</code></td><td>copies folders</td></tr><tr><td><code class=whole>--progress</code></td><td>shows how much is copied, in a terminal</td></tr><tr><td><code class=whole>--json</code></td><td>prints the paths as JSON</td></tr></tbody></table></div>
+<h2 id="use-a-port-of-another-machine"><a href="#use-a-port-of-another-machine">Use a port of another machine</a></h2>
+<p>A development server on another machine often listens on <code class=whole>localhost</code> there, where your browser can't reach it. This gives it a port here:</p>
+<div class="code"><pre tabindex="0"><code>cx -S ts://studio forward 3000 --open</code></pre></div>
+<div class="code"><pre tabindex="0"><code>http://localhost:3000 is localhost:3000 on studio</code></pre></div>
+<p><code class=whole>--open</code> opens the page. The port stays until you press ⌃C. If the connection is lost, the next request makes a new one.</p>
+<p>If port 3000 is in use on this Mac, another free one is taken, and the line says which. With <code class=whole>--to</code> you choose it, and a port that is in use is then an error:</p>
+<div class="code"><pre tabindex="0"><code>cx: port 8080 here: Address already in use</code></pre></div>
+<div class="table"><table><thead><tr><th>Command</th><th>What it does</th></tr></thead><tbody><tr><td><code>cx -S ts://studio forward 3000</code></td><td>port 3000 of studio, here</td></tr><tr><td><code>cx -S ts://studio forward 3000 --to 8080</code></td><td>the same, as port 8080 here</td></tr><tr><td><code>cx -S ts://studio forward db:5432</code></td><td>port 5432 of <code class=whole>db</code>, a machine that studio can reach</td></tr><tr><td><code>cx -S ts://studio forward 3000 --share</code></td><td>the other way: programs on studio can use port 3000 of this Mac</td></tr><tr><td><code>cx -S ts://studio forward 9000 --share --to 3000</code></td><td>port 9000 there is port 3000 here</td></tr></tbody></table></div>
+<p>Without <code class=whole>--share</code> the port is open to programs on this Mac only.</p>
+<h2 id="open-a-page-or-file-where-you-are"><a href="#open-a-page-or-file-where-you-are">Open a page or file where you are</a></h2>
+<p>A program on another machine can't open a browser in front of you. <code class=whole>cx open</code> can:</p>
+<div class="code"><pre tabindex="0"><code>cx open http://localhost:3000
+cx open report.pdf</code></pre></div>
+<p>Run in a pane, it reaches the device where you are looking:</p>
+<div class="table"><table><thead><tr><th>You are at</th><th>A page</th><th>A file</th></tr></thead><tbody><tr><td>the Mac the pane runs on</td><td>opens in the browser</td><td>is shown in the Finder</td></tr><tr><td>a Mac that shows a session of another machine</td><td>opens in the browser here. For a <code class=whole>localhost</code> page, the port is forwarded first</td><td>is copied to Downloads and shown in the Finder</td></tr><tr><td>an iPhone or iPad</td><td>is offered there</td><td>is offered there for download</td></tr></tbody></table></div>
+<p>A phone counts if you typed on it last, or if no app on a Mac shows the machine. <code class=whole>cx open</code> then says so:</p>
+<div class="code"><pre tabindex="0"><code>offered on the user's phone, to download there</code></pre></div>
+<p>Some limits apply, since the request may come from another machine:</p>
+<ul><li>Only pages with <code class=whole>http</code> and <code class=whole>https</code> are opened, and at most one a second.</li><li>A file is shown and never run.</li><li>To a phone, only a file can be sent. Pack a folder first.</li></ul>
+<p>A port that was forwarded for a page stays until you quit the app.</p>
+<p>⌘-click a web address in a terminal and it opens in the browser too. It is opened as it stands, so <code class=whole>localhost</code> then means this Mac, whichever machine printed the address. Use <code class=whole>cx open</code> for those.</p>
+<h2 id="session-links"><a href="#session-links">Session links</a></h2>
+<p>A link brings you, or one of your other devices, to a session:</p>
+<div class="code"><pre tabindex="0"><code>conterm-x://session/5F348B12-D424-49A0-93B0-031219D12390?on=studio&amp;pane=1EA313AF-4DF6-4A16-8B47-B9D5A622C535</code></pre></div>
+<div class="table"><table><thead><tr><th>To copy a link to</th><th>Do</th></tr></thead><tbody><tr><td>the session</td><td>File › Copy Session Link</td></tr><tr><td>the tab</td><td>File › Copy Tab Link, or the tab's context menu</td></tr><tr><td>the pane you are in</td><td><code class=whole>cx link</code></td></tr><tr><td>any pane or session</td><td><code class=whole>cx link build</code>, with its ID or name</td></tr></tbody></table></div>
+<p>Open it by clicking it, or with <code class=whole>cx open</code> and the link. If its session is open in a window, that window comes to the front; if not, one opens. If its pane has ended, the session is shown.</p>
+<p>A link holds the name of a machine and two IDs. <strong>It has no password or key in it and runs nothing.</strong> Whoever opens it must be able to reach that machine already. It works on a device that has used a session on that machine before.</p>
+<h2 id="when-it-doesn-t-work"><a href="#when-it-doesn-t-work">When it doesn't work</a></h2>
+<div class="table"><table><thead><tr><th>What you see</th><th>What it means</th></tr></thead><tbody><tr><td><code>cx: app is a folder; use -r</code></td><td><code class=whole>cx cp</code> copies folders only with <code class=whole>-r</code></td></tr><tr><td><code>cx: nofile: no such file</code></td><td>the path is wrong. On another machine it starts at the home folder</td></tr><tr><td><code>cx: name the machine: cx -S HOST forward PORT</code></td><td><code class=whole>forward</code> needs <code class=whole>-S</code> before it</td></tr><tr><td><code>cx: the connection was lost; nothing was changed</code></td><td>the copy stopped half way. Run it again</td></tr><tr><td><code>cx: no such session: notes.txt</code></td><td><code class=whole>cx open</code> found no file of that name, and took it for a session. Write <code class=whole>./notes.txt</code></td></tr><tr><td><code>cx: ./notes.txt: no such file</code></td><td>the file isn't in this folder</td></tr><tr><td><code>cx: no app is showing this machine</code></td><td>nothing is there to open it. Show the machine's session in Conterm X first</td></tr><tr><td>"refused the key. Uploads can't type a password"</td><td>load your key with <code class=whole>ssh-add</code>, then drop the file again</td></tr><tr><td>"isn't a name this Mac can reach"</td><td>connect by the name the machine has in <code class=whole>~/.ssh/config</code></td></tr><tr><td>"host key isn't trusted for this login yet"</td><td>connect once with <code class=whole>ssh</code> in a terminal and accept the key</td></tr><tr><td>"Can't open this session … It has ended."</td><td>the link's session is gone</td></tr><tr><td>"Can't open this session … Open a session there once, then the link works."</td><td>this Mac hasn't used that machine yet. Connect to it, then follow the link</td></tr><tr><td><code>files: turned off on this machine by …</code>, or <code class=whole>ports:</code></td><td>whoever manages the machine has forbidden it; see <a href="security.html">Security</a></td></tr></tbody></table></div>
+<footer><div class="turn"><a class="before" href="restore.html"><span>Before</span>Restarts and crashes</a><a class="after" href="agent-status.html"><span>Next</span>Agents at work</a></div><p><a href="https://github.com/mahdiarfrm/conterm-x/blob/main/guide/files.md">Source of this page</a></p></footer>
+</main>
+<aside aria-label="On this page"><h2>On this page</h2><ul><li><a href="#the-files-block">The files block</a></li><li><a href="#drop-and-paste">Drop and paste</a></li><li><a href="#copy-files-with-cx-cp">Copy files with cx cp</a></li><li><a href="#use-a-port-of-another-machine">Use a port of another machine</a></li><li><a href="#open-a-page-or-file-where-you-are">Open a page or file where you are</a></li><li><a href="#session-links">Session links</a></li><li><a href="#when-it-doesn-t-work">When it doesn&#x27;t work</a></li></ul></aside>
+</div>
+</body>
+</html>

@@ -1,0 +1,246 @@
+# Agents at work
+
+An agent is a program such as Claude Code that works in a terminal by itself for
+a while, and then needs you. Conterm X shows for each one whether it is working,
+waiting for you or done, also when its pane is in another tab, another window or
+no window at all.
+
+This page is about seeing what agents do. To let them open panes and run
+commands themselves, see [AI agents](agents.md).
+
+## Turn it on
+
+An agent has to say what it does, so Conterm X adds a small hook or plugin to
+its settings. Each has a switch under Settings › Agents, and all are off until
+you turn them on:
+
+| Agent | What is written |
+| --- | --- |
+| Claude Code | hooks in `~/.claude/settings.json` |
+| Codex | hooks in `~/.codex/hooks.json` |
+| Gemini CLI | hooks in `~/.gemini/settings.json` |
+| opencode | the plugin `~/.config/opencode/plugin/conterm-agent.js` |
+
+1. Open Settings › Agents and turn on the agents you use.
+2. For Codex, type `/hooks` in Codex and trust the entries of Conterm X. Until
+   then Codex ignores them.
+3. Start the agent again if it is running. A pill at the top of its pane then
+   says "Claude is ready".
+
+Your own hooks and plugins are kept. Before the first change to a settings file,
+a copy is put beside it, with `.conterm-backup` at the end of its name. If the
+file can't be read as JSON, it is left alone and the switch stays off.
+
+The three agents with hooks share one script, `~/.conterm/agent-hook.sh`. The
+app brings the script, the hooks and the plugin up to its own version at each
+launch, so changes you make to them don't last.
+
+Other agents and programs can report too: with
+[`cx report`](#report-from-a-script-of-your-own), or with the escape code in
+[For programs in a terminal](resume.md).
+
+## What the states mean
+
+| State | In the pane | When |
+| --- | --- | --- |
+| Ready | "Claude is ready" | it has started, or has finished its turn |
+| Working | "Claude is thinking…" with a moving mark | from your message until the turn ends. If the agent reports progress, a percentage is shown |
+| Needs you | "Claude needs you", filled with colour | it asks for permission or has a question |
+| Interrupted | "Claude interrupted" | you pressed Esc while it worked. After two seconds it is shown as ready |
+
+When the agent ends, the pill goes. That is so too when it is killed, once the
+shell is back at its prompt.
+
+`cx` knows the first three, as `ready`, `working` and `attention`:
+
+```sh
+cx ls
+```
+
+```
+8821C56A-C064-4FA5-8F96-E450F1F1B957  attached  100x30  pid 22332  [claude working]  /Users/you/app
+```
+
+## Where you see it
+
+- **The pane** has the pill. While the agent waits for you, the pane's border is
+  amber.
+- **The tab** shows a mark while an agent works and when one needs you. If a tab
+  has several agents, the one that needs you counts first, then one that works.
+- **The toolbar** has a button with the number of agents, as long as there are
+  any.
+- **The menu bar item** counts those that wait for you.
+- **The Dock icon's menu** lists up to eight that wait.
+- **An iPhone or iPad** with the app shows them as well; see
+  [iPhone and iPad](phone.md).
+
+Window › Next Blocked Agent goes to the next one that needs you, and on to the
+one after when you choose it again. It has no key; to give it one, put this in
+[init.lua](init.md):
+
+```lua
+cx.bind("cmd+shift+n", "next-agent")
+```
+
+## Notifications and sounds
+
+| When | You get |
+| --- | --- |
+| An agent begins to wait for you | "Claude needs you" |
+| It goes from working to ready | "Claude finished" |
+| The same in a session without a window | the same, with the name of the session |
+
+View › Notifications shows the last 60 inside the app. A macOS notification
+comes only while another app is in front, and at most one in eight seconds for
+each kind of agent. macOS asks once whether Conterm X may show them; change that
+later in System Settings › Notifications.
+
+Settings that belong to this:
+
+| Setting | Where |
+| --- | --- |
+| Highlight a pane that needs you | Settings › Notifications |
+| Summary when you return, Away for at least | Settings › Notifications |
+| Sound effects, Volume | Settings › General |
+
+### While you were away
+
+If you were in another app for three hours or more, a card sums up what happened
+in that time: agents that finished or waited, commands that failed, and
+repositories with changes an agent made. Tools › While You Were Away shows it at
+any time. Change the hours in Settings › Notifications.
+
+## The agents panel
+
+⇧⌘A opens a list of all agents in all windows. Those that need you are on top.
+Each has a card:
+
+| On the card | What it is |
+| --- | --- |
+| The place | its machine, git branch or folder |
+| The task | the last thing you asked it |
+| Cost, tokens, per hour | an estimate from the conversation and fixed prices for each kind of model. Your bill can differ |
+| Changes | files and commits since the agent began there. Click it to see them |
+| Sub-agents | those it has started that were busy in the last minute |
+| Shell | the last five commands it ran, for five minutes |
+| Reply… | type an answer and press ↩. It is typed into the agent and sent |
+| ✓ and ✕ | when it needs you: accepts the choice that is selected in the agent, or declines |
+| ■ | while it works: interrupts it |
+| ↗ | goes to its pane |
+
+**The check mark presses Return and the cross presses Esc in the agent.** Look
+at the question in the pane before you accept one.
+
+The task, the cost, the tokens, sub-agents and shell commands come from the
+conversation Claude Code keeps on this Mac, so they are shown for Claude Code
+only, and not for one on another machine.
+
+Below the agents are Claude Code sessions that run in the background, without a
+pane. One button stops such a session, the other opens it in a new tab.
+
+### The agents layout
+
+View › Layout › Agents Sidebar puts these cards at the side of the window in
+place of the tabs. Its + starts Claude Code, opencode or Codex in a folder you
+choose, or Claude Code in one of the last eight projects you used it in. The
+button beside it lists the tabs and panes.
+
+## What an agent did
+
+While Claude Code or Codex works, small bubbles beside the pill show the tools
+it uses: a shell command, a file, a search, or a program such as `git`,
+`docker`, `kubectl`, `terraform` or `ssh`. A number means several at once, and a
+red dot that the last one failed. Click a bubble for the command and its output.
+
+Tools › Agent History lists all of them for the pane you are in, up to 120, with
+how long each took. It is there as long as the agent runs. Settings › Agents ›
+Tool bubbles turns the bubbles off.
+
+Tools › Review Changes shows what was changed in the git repository of the pane:
+commits, files, and the difference in each. It is measured from the commit that
+was current when an agent was first seen there. **Mark Reviewed** starts again
+from now. It only looks, and changes nothing in the repository.
+
+## Report from a script of your own
+
+`cx report` puts a state on a pane, as an agent's hook does:
+
+```sh
+cx report working|attention|ready|end [pane] [--tool NAME]
+```
+
+Without a pane it is the one the command runs in. The name is `claude`, `codex`,
+`gemini`, `opencode` or `pi`; with any other, or none, the pill says "Agent".
+
+A release script that waits for you at the end:
+
+```sh
+#!/bin/sh
+cx report working
+make release || { cx report end; exit 1; }
+cx report attention
+printf 'Publish it? [y/N] '
+read -r answer
+cx report end
+[ "$answer" = y ] && make publish
+```
+
+While it builds, its tab shows that it works. When it asks, you get "Agent needs
+you", wherever you are.
+
+The state belongs to the command that is running. When that ends and the shell
+is back at its prompt, the state goes too. So `cx report working` typed at a
+prompt is gone at once; use it inside a script, or from another pane with the
+ID of this one.
+
+Another script can wait for it. This prints `ready`, `attention` or `ended`:
+
+```sh
+cx wait build --agent --timeout 600
+```
+
+Here `build` is a name given to the pane with `cx label`. If the time runs out,
+`cx` says `timed out` and exits with 124.
+
+## On another machine
+
+The switches in Settings are for agents that run on this Mac.
+
+- **Another Mac with Conterm X:** turn them on in Settings there. The states
+  then arrive with its sessions.
+- **A Linux machine:** nothing there installs the hooks. Programs can report
+  with `cx report` or the [escape code](resume.md).
+
+## Remove an integration
+
+Turn off its switch in Settings › Agents. This takes out the entries of Conterm
+X and leaves everything else in the file. The shared script goes when the last
+of the three agents is off. For opencode the plugin is deleted.
+
+To check by hand, the entries in the JSON files are the ones with `# conterm` at
+the end of their command. **Let agents use terminals** is a separate switch with
+entries of its own, marked `# cx skill`.
+
+The copy with `.conterm-backup` stays. It is the file from before the first
+time, so changes you made since aren't in it.
+
+## When nothing is shown
+
+| What you see | What to do |
+| --- | --- |
+| No pill for Codex, though the switch is on | type `/hooks` in Codex and trust the entries |
+| No pill for an agent that was already running | quit it and start it again |
+| The switch goes back to off | the settings file isn't valid JSON. Correct it, then turn the switch on again |
+| It worked and has stopped | see whether another tool has rewritten the file. The switch shows what is in it; turn it on again |
+| "needs you" stays after you answered | it goes with the agent's next step. Until then the agent has reported nothing new |
+| The state is right but no macOS notification comes | they come only while another app is in front. Then look in System Settings › Notifications |
+| No cost and no task on a card | it isn't Claude Code, it is on another machine, or you haven't asked it anything yet |
+
+To see what the server knows, whatever the window shows:
+
+```sh
+cx ls
+```
+
+If the agent's pane says `[claude ready]` or another state there, the hook
+works. If it says `[running claude]`, the hook hasn't reported.

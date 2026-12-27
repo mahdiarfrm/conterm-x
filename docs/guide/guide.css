@@ -50,6 +50,7 @@ code { padding: .12em .38em; border-radius: 6px; background: rgb(255 255 255 / .
 
 .code { position: relative; margin: 0 0 22px; }
 pre { overflow-x: auto; font-size: .8125rem; line-height: 1.6; padding: 18px 20px; border-radius: 16px; background: var(--pane); box-shadow: inset 0 0 0 1px var(--edge); }
+code.whole { white-space: nowrap; }
 pre code { padding: 0; background: none; color: #e6e6ea; font-size: 1em; line-height: inherit; overflow-wrap: normal; }
 pre i { color: #85858c; font-style: normal; }
 .code button { position: absolute; top: 8px; right: 8px; min-height: 32px; padding: 0 13px; border: 0; border-radius: 10px; background: #2a2a2e; color: var(--silver); font: 500 .8125rem/1 var(--sans); cursor: pointer; opacity: 0; transition: opacity .15s; }
@@ -60,7 +61,8 @@ table { width: 100%; border-collapse: collapse; font-size: .9688rem; line-height
 th { color: var(--silver); font-weight: 600; text-align: left; }
 th, td { padding: 11px 20px 11px 0; border-top: 1px solid var(--edge); vertical-align: top; }
 tr:last-child td { border-bottom: 1px solid var(--edge); }
-td:first-child { width: 38%; color: var(--silver); }
+td:first-child { color: var(--silver); }
+td:first-child:nth-last-child(2) { width: 38%; }
 
 footer { margin-top: 72px; color: var(--ash); font-size: .9375rem; }
 .turn { display: flex; justify-content: space-between; gap: 12px; margin-bottom: 26px; }
@@ -79,7 +81,8 @@ footer { margin-top: 72px; color: var(--ash); font-size: .9375rem; }
   nav li a { padding-block: 10px; }
   .code button { opacity: 1; }
   .code { margin-inline: calc(-1 * var(--gutter) + 8px); }
-  td:first-child { width: 42%; }
+  td:first-child:nth-last-child(2) { width: 42%; }
+  table:has(td:nth-child(3)) { min-width: 34rem; }
 }
 @media (hover: none) { .code button { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }

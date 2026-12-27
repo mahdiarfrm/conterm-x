@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Keyboard shortcuts · Conterm X</title>
+<meta name="description" content="These are the keys the app comes with. You can add keys of your own, and give a key listed here another meaning, in init.lua. Most of the list is also in Settings › Shortcuts, or Help › Keyboard Shortcuts.">
+<meta name="theme-color" content="#000000">
+<meta name="color-scheme" content="dark">
+<link rel="icon" href="../assets/icon.png">
+<link rel="stylesheet" href="guide.css">
+<script>document.documentElement.className = "js"</script>
+<script src="guide.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header>
+<a class="logo" href="../index.html"><img src="../assets/text-logo.png" alt="Conterm X" width="1190" height="380"></a>
+<button id="menu" type="button" aria-expanded="false" aria-controls="pages">Pages</button>
+</header>
+<div class="columns">
+<nav id="pages" aria-label="Guide">
+<div class="search" hidden><input id="find" type="search" placeholder="Search" aria-label="Search the guide" autocomplete="off" spellcheck="false"><ol id="found" hidden></ol></div>
+<div id="all"><h2>Begin</h2><ul><li><a href="index.html">Get started</a></li><li><a href="concepts.html">How it works</a></li></ul><h2>In the app</h2><ul><li><a href="window.html">The window</a></li><li><a href="sessions.html">Sessions</a></li><li><a href="restore.html">Restarts and crashes</a></li><li><a href="files.html">Files, ports and links</a></li><li><a href="agent-status.html">Agents at work</a></li><li><a href="shortcuts.html" aria-current="page">Keyboard shortcuts</a></li></ul><h2>Other machines</h2><ul><li><a href="machines.html">Other machines</a></li><li><a href="tailscale.html">Tailscale</a></li><li><a href="ssh.html">SSH</a></li><li><a href="phone.html">iPhone and iPad</a></li><li><a href="linux.html">Linux hosts</a></li><li><a href="server.html">The server</a></li></ul><h2>Automate</h2><ul><li><a href="cx.html">The command line</a></li><li><a href="recipes.html">Shell recipes</a></li><li><a href="agents.html">AI agents</a></li><li><a href="mcp.html">MCP</a></li><li><a href="init.html">Actions and keys</a></li><li><a href="lua.html">Lua scripts</a></li><li><a href="events.html">Events</a></li></ul><h2>Extend</h2><ul><li><a href="blocks.html">Blocks</a></li><li><a href="plugins.html">Plugins</a></li><li><a href="resume.html">For programs in a terminal</a></li></ul><h2>Look up</h2><ul><li><a href="commands.html">Commands</a></li><li><a href="settings.html">Settings</a></li><li><a href="actions.html">Actions</a></li><li><a href="lua-reference.html">Lua functions</a></li><li><a href="api.html">Server requests</a></li><li><a href="paths.html">Files and environment</a></li></ul><h2>Trust and trouble</h2><ul><li><a href="security.html">Security and privacy</a></li><li><a href="troubleshooting.html">Troubleshooting</a></li></ul></div>
+</nav>
+<main id="main">
+<h1>Keyboard shortcuts</h1>
+<p>These are the keys the app comes with. You can add keys of your own, and give a key listed here another meaning, in <a href="init.html">init.lua</a>. Most of the list is also in Settings › Shortcuts, or Help › Keyboard Shortcuts.</p>
+<p>⌘ is Command, ⇧ Shift, ⌥ Option, ⌃ Control, ↩ Return and ⌫ Delete.</p>
+<h2 id="windows-and-tabs"><a href="#windows-and-tabs">Windows and tabs</a></h2>
+<div class="table"><table><thead><tr><th>Key</th><th>What it does</th></tr></thead><tbody><tr><td>⌘N</td><td>new window</td></tr><tr><td>⌘T</td><td>new tab</td></tr><tr><td>⌘W</td><td>closes the pane; with one pane left, the tab</td></tr><tr><td>⇧⌘W</td><td>closes the window</td></tr><tr><td>⇧⌘T</td><td>brings back the tab or pane closed last, for ten seconds</td></tr><tr><td>⌘1 to ⌘9</td><td>goes to tab 1 to 9</td></tr><tr><td>⇧⌘] and ⇧⌘[</td><td>next and previous tab</td></tr><tr><td>⇧⌘\</td><td>shows all tabs, and goes back</td></tr><tr><td>⌃⌘F</td><td>full screen</td></tr><tr><td>⌘M</td><td>minimizes the window</td></tr></tbody></table></div>
+<h2 id="panes"><a href="#panes">Panes</a></h2>
+<div class="table"><table><thead><tr><th>Key</th><th>What it does</th></tr></thead><tbody><tr><td>⌘D</td><td>splits to the right</td></tr><tr><td>⇧⌘D</td><td>splits downwards</td></tr><tr><td>⌥1 to ⌥9</td><td>goes to pane 1 to 9 of the tab</td></tr><tr><td>⌥⌘ and an arrow</td><td>goes to the pane on that side</td></tr><tr><td>⌃⌘ and an arrow</td><td>moves the divider that way</td></tr><tr><td>⇧⌘↩</td><td>lets the pane fill the tab, and goes back</td></tr></tbody></table></div>
+<h2 id="text-and-search"><a href="#text-and-search">Text and search</a></h2>
+<div class="table"><table><thead><tr><th>Key</th><th>What it does</th></tr></thead><tbody><tr><td>⌘C, ⌘V</td><td>copy and paste</td></tr><tr><td>⌘A</td><td>selects all text of the pane</td></tr><tr><td>⇧ and an arrow</td><td>makes the selection longer or shorter</td></tr><tr><td>⌘F</td><td>finds in the pane</td></tr><tr><td>⌘G and ⇧⌘G</td><td>next and previous match, while find is open</td></tr><tr><td>⌘E</td><td>finds the selected text</td></tr><tr><td>⌘↑ and ⌘↓</td><td>previous and next prompt; needs shell integration</td></tr><tr><td>⌘Home and ⌘End</td><td>top and bottom of the pane</td></tr><tr><td>⌘Page Up and ⌘Page Down</td><td>a page up and down</td></tr><tr><td>⌘J</td><td>scrolls to the selection</td></tr><tr><td>⌘=, ⌘- and ⌘0</td><td>bigger text, smaller text, and the size from your settings</td></tr><tr><td>⇧⌘J</td><td>writes the pane's text to a file and pastes its path</td></tr><tr><td>⌃⇧⌘J</td><td>writes the pane's text to a file and copies its path</td></tr></tbody></table></div>
+<h2 id="at-the-prompt"><a href="#at-the-prompt">At the prompt</a></h2>
+<div class="table"><table><thead><tr><th>Key</th><th>What it does</th></tr></thead><tbody><tr><td>⌘← and ⌘→</td><td>start and end of the line</td></tr><tr><td>⌥← and ⌥→</td><td>a word back and forward</td></tr><tr><td>⌘⌫</td><td>deletes to the start of the line</td></tr></tbody></table></div>
+<p>These send the shell what it expects for the same thing (⌃A, ⌃E, Esc B, Esc F and ⌃U), so a program that gives those another meaning does that instead.</p>
+<h2 id="the-app"><a href="#the-app">The app</a></h2>
+<div class="table"><table><thead><tr><th>Key</th><th>What it does</th></tr></thead><tbody><tr><td>⌘K</td><td>command palette</td></tr><tr><td>⇧⌘K</td><td>favorites</td></tr><tr><td>⇧⌘I</td><td>runs a command in all terminals</td></tr><tr><td>⇧⌘A</td><td>agents</td></tr><tr><td>⌘,</td><td>settings</td></tr><tr><td>⇧⌘,</td><td>reads the configuration file again</td></tr><tr><td>⌘H and ⌥⌘H</td><td>hides the app, or the others</td></tr><tr><td>⌘Q</td><td>closes the window while there are several; with the last, quits</td></tr><tr><td>Esc</td><td>closes the palette, find, or an open panel; otherwise it goes to the program</td></tr><tr><td>⌃ and backtick</td><td>the quick terminal, from any app</td></tr></tbody></table></div>
+<h2 id="inside-a-part-of-the-window"><a href="#inside-a-part-of-the-window">Inside a part of the window</a></h2>
+<p>In the command palette:</p>
+<div class="table"><table><thead><tr><th>Key</th><th>What it does</th></tr></thead><tbody><tr><td>↑ and ↓</td><td>choose</td></tr><tr><td>↩</td><td>runs or opens the choice</td></tr><tr><td>⌘1 to ⌘6</td><td>commands, sessions, agents, history, hosts, clipboard</td></tr><tr><td>⌘⌫</td><td>removes a favorite</td></tr><tr><td>Esc</td><td>back a level, then closes</td></tr></tbody></table></div>
+<p>In the view of all tabs, the arrows choose, ↩ or Space goes to a tab, ⌘W closes it and Esc goes back.</p>
+<p>In a <a href="files.html#the-files-block">files block</a>, ↑ and ↓ choose, ↩ opens, ⌫ goes to the folder above and ⌘F narrows the list.</p>
+<p>In a question about closing, ↩ confirms and Esc cancels.</p>
+<h2 id="who-gets-a-key-first"><a href="#who-gets-a-key-first">Who gets a key first</a></h2>
+<p>When you press a key with a terminal in front, it is offered in this order, and the first that has a use for it takes it:</p>
+<ol><li>The palette, find, a question or a panel, if one is open.</li><li>Your keys in <code class=whole>init.lua</code>.</li><li>The app's own shortcuts, listed above.</li><li><code class=whole>keybind</code> lines in the <a href="settings.html#the-configuration-file">configuration file</a>, and the defaults of the terminal engine, Ghostty's.</li><li>The program in the pane.</li></ol>
+<p>So a key in <code class=whole>init.lua</code> goes before a shortcut of the app:</p>
+<div class="code"><pre tabindex="0"><code>cx.bind("cmd+d", "split-down")
+cx.bind("cmd+shift+d", "split-right")</code></pre></div>
+<p>The names are in <a href="actions.html">Actions</a>, and how to write your own is in <a href="init.html">Actions and keys</a>. The menus go on showing the old key.</p>
+<p>A key in <code class=whole>init.lua</code> rests while the palette or a panel is open, and while you type in a text field of the app.</p>
+<h3 id="keys-in-the-configuration-file"><a href="#keys-in-the-configuration-file">Keys in the configuration file</a></h3>
+<p>A <code class=whole>keybind</code> line is for what the terminal itself does, such as sending text:</p>
+<div class="code"><pre tabindex="0"><code>keybind = ctrl+shift+u=text:\x15
+keybind = super+shift+home=scroll_to_top</code></pre></div>
+<p>There are two limits:</p>
+<ul><li><strong>Actions about windows, tabs and splits do nothing there.</strong> The keys Ghostty has for them by default do nothing either, such as ⌃Tab for the next tab or ⌘] for the next split. Use <code class=whole>init.lua</code>:</li></ul>
+<div class="code"><pre tabindex="0"><code>cx.bind("ctrl+tab", "next-tab")
+cx.bind("ctrl+shift+tab", "previous-tab")</code></pre></div>
+<ul><li><strong>Esc, ⌃Space, ⌘⌫, ⌃[, ⌃\, ⌃] and ⌃ with a letter can't be changed there.</strong> The app sets them after your file, so that programs get the plain codes they expect. <code class=whole>init.lua</code> can take these too, which keeps them from the program.</li></ul>
+<h2 id="what-can-t-be-changed"><a href="#what-can-t-be-changed">What can't be changed</a></h2>
+<ul><li>Keys inside the palette, find, the view of all tabs and questions.</li><li>⌘↩ in a terminal does nothing, unless <code class=whole>init.lua</code> gives it a meaning.</li><li>The quick terminal's key isn't set in <code class=whole>init.lua</code> but in Settings › Terminal. It needs ⌘, ⌃ or ⌥, or has to be a function key.</li></ul>
+<h2 id="when-a-key-does-nothing"><a href="#when-a-key-does-nothing">When a key does nothing</a></h2>
+<p>First see whether <code class=whole>init.lua</code> has a mistake in it:</p>
+<div class="code"><pre tabindex="0"><code>cx config check</code></pre></div>
+<div class="code"><pre tabindex="0"><code>init.lua:4: there is no action “nope”</code></pre></div>
+<p>Then check these:</p>
+<ul><li>A menu item that is dimmed has nothing to act on at the moment.</li><li><code class=whole>init.lua</code> may give the key another meaning, which goes before the app's.</li><li>A <code class=whole>keybind</code> line gets a key only if the app has no use for it.</li><li>Another app may have taken the key for the whole Mac. It then does nothing in any window.</li></ul>
+<footer><div class="turn"><a class="before" href="agent-status.html"><span>Before</span>Agents at work</a><a class="after" href="machines.html"><span>Next</span>Other machines</a></div><p><a href="https://github.com/mahdiarfrm/conterm-x/blob/main/guide/shortcuts.md">Source of this page</a></p></footer>
+</main>
+<aside aria-label="On this page"><h2>On this page</h2><ul><li><a href="#windows-and-tabs">Windows and tabs</a></li><li><a href="#panes">Panes</a></li><li><a href="#text-and-search">Text and search</a></li><li><a href="#at-the-prompt">At the prompt</a></li><li><a href="#the-app">The app</a></li><li><a href="#inside-a-part-of-the-window">Inside a part of the window</a></li><li><a href="#who-gets-a-key-first">Who gets a key first</a></li><li><a href="#what-can-t-be-changed">What can&#x27;t be changed</a></li><li><a href="#when-a-key-does-nothing">When a key does nothing</a></li></ul></aside>
+</div>
+</body>
+</html>

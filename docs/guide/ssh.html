@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>SSH · Conterm X</title>
+<meta name="description" content="Any host you can log in to with ssh can run your shells. Conterm X uses your own ssh, so your configuration, keys, agent and jump hosts apply. Nothing new listens on the host.">
+<meta name="theme-color" content="#000000">
+<meta name="color-scheme" content="dark">
+<link rel="icon" href="../assets/icon.png">
+<link rel="stylesheet" href="guide.css">
+<script>document.documentElement.className = "js"</script>
+<script src="guide.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header>
+<a class="logo" href="../index.html"><img src="../assets/text-logo.png" alt="Conterm X" width="1190" height="380"></a>
+<button id="menu" type="button" aria-expanded="false" aria-controls="pages">Pages</button>
+</header>
+<div class="columns">
+<nav id="pages" aria-label="Guide">
+<div class="search" hidden><input id="find" type="search" placeholder="Search" aria-label="Search the guide" autocomplete="off" spellcheck="false"><ol id="found" hidden></ol></div>
+<div id="all"><h2>Begin</h2><ul><li><a href="index.html">Get started</a></li><li><a href="concepts.html">How it works</a></li></ul><h2>In the app</h2><ul><li><a href="window.html">The window</a></li><li><a href="sessions.html">Sessions</a></li><li><a href="restore.html">Restarts and crashes</a></li><li><a href="files.html">Files, ports and links</a></li><li><a href="agent-status.html">Agents at work</a></li><li><a href="shortcuts.html">Keyboard shortcuts</a></li></ul><h2>Other machines</h2><ul><li><a href="machines.html">Other machines</a></li><li><a href="tailscale.html">Tailscale</a></li><li><a href="ssh.html" aria-current="page">SSH</a></li><li><a href="phone.html">iPhone and iPad</a></li><li><a href="linux.html">Linux hosts</a></li><li><a href="server.html">The server</a></li></ul><h2>Automate</h2><ul><li><a href="cx.html">The command line</a></li><li><a href="recipes.html">Shell recipes</a></li><li><a href="agents.html">AI agents</a></li><li><a href="mcp.html">MCP</a></li><li><a href="init.html">Actions and keys</a></li><li><a href="lua.html">Lua scripts</a></li><li><a href="events.html">Events</a></li></ul><h2>Extend</h2><ul><li><a href="blocks.html">Blocks</a></li><li><a href="plugins.html">Plugins</a></li><li><a href="resume.html">For programs in a terminal</a></li></ul><h2>Look up</h2><ul><li><a href="commands.html">Commands</a></li><li><a href="settings.html">Settings</a></li><li><a href="actions.html">Actions</a></li><li><a href="lua-reference.html">Lua functions</a></li><li><a href="api.html">Server requests</a></li><li><a href="paths.html">Files and environment</a></li></ul><h2>Trust and trouble</h2><ul><li><a href="security.html">Security and privacy</a></li><li><a href="troubleshooting.html">Troubleshooting</a></li></ul></div>
+</nav>
+<main id="main">
+<h1>SSH</h1>
+<p>Any host you can log in to with <code class=whole>ssh</code> can run your shells. Conterm X uses your own <code class=whole>ssh</code>, so your configuration, keys, agent and jump hosts apply. Nothing new listens on the host.</p>
+<div class="code"><pre tabindex="0"><code>cx -S myhost install                 <i># once, on a Linux host</i>
+cx -S myhost new build               <i># a session there</i></code></pre></div>
+<p><code class=whole>myhost</code> is anything you could write after <code class=whole>ssh</code>: a name from <code class=whole>~/.ssh/config</code>, or <code class=whole>user@address</code>. For another port, give the host a name in your configuration:</p>
+<div class="code"><pre tabindex="0"><code>Host myhost
+    HostName build.example.org
+    User sam
+    Port 2222</code></pre></div>
+<h2 id="how-a-connection-is-made"><a href="#how-a-connection-is-made">How a connection is made</a></h2>
+<ol><li><code class=whole>cx</code>, or the app, starts <code class=whole>/usr/bin/ssh</code> with the host you named.</li><li>On the host it runs <code class=whole>cx proxy</code>, which connects to the <a href="server.html">server</a> there and starts it if there is none.</li><li>Both sides talk through that <code class=whole>ssh</code> connection. When it ends, the shells don't.</li></ol>
+<p>No terminal is made on the host for it, and nothing stays installed in your login files. What those files print before <code class=whole>cx</code> answers is skipped.</p>
+<h3 id="where-cx-is-looked-for"><a href="#where-cx-is-looked-for">Where cx is looked for</a></h3>
+<p><code class=whole>cx</code> need not be on the <code class=whole>PATH</code> of the host. The first of these that exists is used:</p>
+<ol><li><code>~/.local/share/conterm-x/Helpers/cx</code>, where <code>cx -S myhost install</code> puts it.</li><li><code>/Applications/ContermX.app/Contents/Helpers/cx</code>, the app on a Mac.</li><li><code>~/Applications/ContermX.app/Contents/Helpers/cx</code>.</li><li><code class=whole>cx</code> on the <code class=whole>PATH</code>, which is where the <a href="linux.html#the-package">Linux package</a> puts it.</li></ol>
+<p>So a copy in your home folder on the host goes before the package.</p>
+<h3 id="what-ssh-is-told"><a href="#what-ssh-is-told">What ssh is told</a></h3>
+<div class="table"><table><thead><tr><th>Option</th><th>Why</th></tr></thead><tbody><tr><td><code class=whole>ConnectTimeout=10</code></td><td>A host that doesn't answer is given up after 10 seconds</td></tr><tr><td><code>ServerAliveInterval=5</code>, <code>ServerAliveCountMax=3</code></td><td>A dead connection is noticed after about 15 seconds</td></tr><tr><td><code>ControlMaster=auto</code>, <code class=whole>ControlPersist=60</code></td><td>Later commands use the connection that is already there. It stays a minute after the last one</td></tr><tr><td><code>ControlPath=~/.ssh/cx-%C</code></td><td>The socket of that connection</td></tr><tr><td><code class=whole>BatchMode=yes</code></td><td>Only for connections made without you; see below</td></tr></tbody></table></div>
+<p>Everything else comes from your configuration. To use another <code class=whole>ssh</code>, set <code class=whole>CX_SSH</code> to its path.</p>
+<h2 id="passwords-and-keys"><a href="#passwords-and-keys">Passwords and keys</a></h2>
+<p>Use a key if you can. <code class=whole>ssh</code> asks for a password or a passphrase only where there is a terminal to ask in:</p>
+<div class="table"><table><thead><tr><th></th><th>May ask</th></tr></thead><tbody><tr><td><code class=whole>cx -S myhost …</code> in a terminal</td><td>Yes</td></tr><tr><td>The first connection of <code class=whole>cx attach</code>, also with <code class=whole>--retry</code> after you press return</td><td>Yes</td></tr><tr><td>Connecting again after the network dropped</td><td>No</td></tr><tr><td>The app, when it looks for sessions in the background</td><td>No</td></tr></tbody></table></div>
+<p>Those that may not ask fail instead. With a password alone, a session doesn't come back by itself after the network dropped. To set up a key:</p>
+<div class="code"><pre tabindex="0"><code>ssh-keygen -t ed25519                <i># unless you have one</i>
+ssh-copy-id myhost
+ssh -o BatchMode=yes myhost true &amp;&amp; echo ready</code></pre></div>
+<p>If the key has a passphrase, load it into your agent with <code class=whole>ssh-add</code>. On a Mac, <code>ssh-add --apple-use-keychain</code> keeps the passphrase in your keychain.</p>
+<p>The first time you connect to a host, <code class=whole>ssh</code> asks whether its key is right. Do that once in a terminal; the app can't answer it for you.</p>
+<h2 id="put-conterm-x-on-a-host"><a href="#put-conterm-x-on-a-host">Put Conterm X on a host</a></h2>
+<p>On Linux, run <code>cx -S myhost install</code>. It needs no root there. The page <a href="linux.html">Linux hosts</a> describes this and the package for Debian and Ubuntu. On a Mac, install the app; <code class=whole>cx</code> can't do it for you:</p>
+<div class="code"><pre tabindex="0"><code>cx: myhost is a Mac; install the Conterm X app there</code></pre></div>
+<h2 id="when-the-network-drops"><a href="#when-the-network-drops">When the network drops</a></h2>
+<p>See <a href="machines.html#when-the-network-drops">When the network drops</a>. Over <code class=whole>ssh</code>, connecting again works only without a question, so with a key.</p>
+<h2 id="when-it-doesn-t-work"><a href="#when-it-doesn-t-work">When it doesn't work</a></h2>
+<p>What <code class=whole>ssh</code> itself reports is passed on, so most messages are the ones you know. Try the same without Conterm X first:</p>
+<div class="code"><pre tabindex="0"><code>ssh -o BatchMode=yes myhost true</code></pre></div>
+<div class="table"><table><thead><tr><th>Message</th><th>What to do</th></tr></thead><tbody><tr><td><code>Permission denied (publickey…)</code></td><td>The host doesn't take your key, or it needs a passphrase. See above</td></tr><tr><td><code>Host key verification failed.</code></td><td>Connect once with <code class=whole>ssh myhost</code> and read what it says about the key</td></tr><tr><td><code>Conterm X is not installed on myhost; to install it: cx -S myhost install</code></td><td>Run that. If it is installed, compare with <a href="#where-cx-is-looked-for">where cx is looked for</a></td></tr><tr><td><code>cannot reach Conterm X on myhost</code></td><td>The connection ended without a reason. Try <code class=whole>ssh myhost</code>, and see whether a login file there ends the shell</td></tr><tr><td><code>myhost does not answer as Conterm X</code></td><td>Something else answered. Look for a forced command for your key in <code class=whole>authorized_keys</code> on the host</td></tr><tr><td><code class=whole>not a host: …</code></td><td>The name starts with <code class=whole>-</code> or has a space in it</td></tr><tr><td><code class=whole>cannot run SSH: …</code></td><td><code class=whole>CX_SSH</code> points to something that can't be run</td></tr></tbody></table></div>
+<p><strong>Every command asks for the password.</strong> The shared connection isn't kept. See whether <code class=whole>~/.ssh</code> is writable, and whether files named <code class=whole>cx-…</code> appear in it.</p>
+<p><strong>It hangs after the host changed its address or the laptop slept.</strong> The shared connection is dead but not noticed yet. Wait 15 seconds, or delete the <code class=whole>cx-…</code> socket in <code class=whole>~/.ssh</code>.</p>
+<p><strong>Shells end when you log out of the host.</strong> That is the host's setting; see <a href="linux.html#at-login-and-after-logout">at login and after logout</a>.</p>
+<footer><div class="turn"><a class="before" href="tailscale.html"><span>Before</span>Tailscale</a><a class="after" href="phone.html"><span>Next</span>iPhone and iPad</a></div><p><a href="https://github.com/mahdiarfrm/conterm-x/blob/main/guide/ssh.md">Source of this page</a></p></footer>
+</main>
+<aside aria-label="On this page"><h2>On this page</h2><ul><li><a href="#how-a-connection-is-made">How a connection is made</a></li><li><a href="#passwords-and-keys">Passwords and keys</a></li><li><a href="#put-conterm-x-on-a-host">Put Conterm X on a host</a></li><li><a href="#when-the-network-drops">When the network drops</a></li><li><a href="#when-it-doesn-t-work">When it doesn&#x27;t work</a></li></ul></aside>
+</div>
+</body>
+</html>

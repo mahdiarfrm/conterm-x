@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Linux hosts · Conterm X</title>
-<meta name="description" content="Shells on a Linux machine can outlive the connection too. The server and cx run there; the app stays on your Mac.">
+<meta name="description" content="On Linux, Conterm X is the server and cx, without a window. Your shells run on the host, and you see them from your Mac, a phone, or any terminal with cx attach.">
 <meta name="theme-color" content="#000000">
 <meta name="color-scheme" content="dark">
 <link rel="icon" href="../assets/icon.png">
@@ -21,34 +21,86 @@
 <div class="columns">
 <nav id="pages" aria-label="Guide">
 <div class="search" hidden><input id="find" type="search" placeholder="Search" aria-label="Search the guide" autocomplete="off" spellcheck="false"><ol id="found" hidden></ol></div>
-<div id="all"><h2>Use it</h2><ul><li><a href="index.html">Get started</a></li><li><a href="sessions.html">Sessions and shells</a></li><li><a href="machines.html">Other machines</a></li><li><a href="linux.html" aria-current="page">Linux hosts</a></li></ul><h2>Automate it</h2><ul><li><a href="cx.html">The command line</a></li><li><a href="agents.html">AI agents</a></li><li><a href="lua.html">Scripts and keys</a></li></ul><h2>Extend it</h2><ul><li><a href="plugins.html">Plugins</a></li><li><a href="blocks.html">Blocks</a></li></ul></div>
+<div id="all"><h2>Begin</h2><ul><li><a href="index.html">Get started</a></li><li><a href="concepts.html">How it works</a></li></ul><h2>In the app</h2><ul><li><a href="window.html">The window</a></li><li><a href="sessions.html">Sessions</a></li><li><a href="restore.html">Restarts and crashes</a></li><li><a href="files.html">Files, ports and links</a></li><li><a href="agent-status.html">Agents at work</a></li><li><a href="shortcuts.html">Keyboard shortcuts</a></li></ul><h2>Other machines</h2><ul><li><a href="machines.html">Other machines</a></li><li><a href="tailscale.html">Tailscale</a></li><li><a href="ssh.html">SSH</a></li><li><a href="phone.html">iPhone and iPad</a></li><li><a href="linux.html" aria-current="page">Linux hosts</a></li><li><a href="server.html">The server</a></li></ul><h2>Automate</h2><ul><li><a href="cx.html">The command line</a></li><li><a href="recipes.html">Shell recipes</a></li><li><a href="agents.html">AI agents</a></li><li><a href="mcp.html">MCP</a></li><li><a href="init.html">Actions and keys</a></li><li><a href="lua.html">Lua scripts</a></li><li><a href="events.html">Events</a></li></ul><h2>Extend</h2><ul><li><a href="blocks.html">Blocks</a></li><li><a href="plugins.html">Plugins</a></li><li><a href="resume.html">For programs in a terminal</a></li></ul><h2>Look up</h2><ul><li><a href="commands.html">Commands</a></li><li><a href="settings.html">Settings</a></li><li><a href="actions.html">Actions</a></li><li><a href="lua-reference.html">Lua functions</a></li><li><a href="api.html">Server requests</a></li><li><a href="paths.html">Files and environment</a></li></ul><h2>Trust and trouble</h2><ul><li><a href="security.html">Security and privacy</a></li><li><a href="troubleshooting.html">Troubleshooting</a></li></ul></div>
 </nav>
 <main id="main">
 <h1>Linux hosts</h1>
-<p>Shells on a Linux machine can outlive the connection too. The server and <code>cx</code> run there; the app stays on your Mac.</p>
-<div class="code"><pre tabindex="0"><code>cx -S myhost install                 <i># put them on the host, or update them</i>
-P=$(cx -S myhost new build)          <i># a session on the host</i>
+<p>On Linux, Conterm X is the <a href="server.html">server</a> and <code class=whole>cx</code>, without a window. Your shells run on the host, and you see them from your Mac, a phone, or any terminal with <code class=whole>cx attach</code>.</p>
+<div class="code"><pre tabindex="0"><code>cx -S myhost install                 <i># put it on the host, or update it</i>
+P=$(cx -S myhost new build)          <i># a session there</i>
 cx -S myhost run $P 'uname -a'
-cx -S myhost attach $P               <i># reconnects by itself when the network drops</i></code></pre></div>
-<p><code>myhost</code> is anything <code>ssh</code> accepts, with your own config and keys. Nothing listens on the network and nothing needs root. The files go to <code>~/.local/share/conterm-x</code>, state to <code>~/.local/state/conterm-x</code>. They run on any distribution, on x86_64 and aarch64.</p>
-<h2 id="updating"><a href="#updating">Updating</a></h2>
-<p>Updating is safe while shells run: they stay on the old server, which is replaced once they have all ended. Some hosts end all your programs when you log out; <code>loginctl enable-linger</code> stops that.</p>
-<h2 id="debian-and-ubuntu"><a href="#debian-and-ubuntu">Debian and Ubuntu</a></h2>
-<p>On Ubuntu, and anything else with <code>apt</code>, there is a package instead:</p>
+cx -S myhost attach $P               <i># connects again by itself</i></code></pre></div>
+<p><code class=whole>myhost</code> is anything your <code class=whole>ssh</code> accepts; see <a href="ssh.html">SSH</a>.</p>
+<h2 id="what-the-host-needs"><a href="#what-the-host-needs">What the host needs</a></h2>
+<ul><li>An x86_64 or aarch64 processor. The programs bring all their libraries, so the distribution doesn't matter.</li><li>For <code>cx -S myhost install</code>: <code class=whole>sh</code>, <code class=whole>tar</code> and <code class=whole>gzip</code>.</li><li>For the package: <code class=whole>apt</code>, so Debian, Ubuntu and what is made from them.</li></ul>
+<p>Root is needed for the package only.</p>
+<h2 id="two-ways-to-install"><a href="#two-ways-to-install">Two ways to install</a></h2>
+<div class="table"><table><thead><tr><th></th><th><code>cx -S myhost install</code></th><th>The package</th></tr></thead><tbody><tr><td>Run it</td><td>On your own machine</td><td>On the host</td></tr><tr><td>Root</td><td>No</td><td>Yes</td></tr><tr><td>For</td><td>You</td><td>Every user of the host</td></tr><tr><td>Files</td><td><code>~/.local/share/conterm-x</code></td><td><code>/usr/lib/conterm-x</code></td></tr><tr><td><code class=whole>cx</code> in any shell there</td><td>Only in Conterm X's own panes</td><td>Yes, <code class=whole>/usr/bin/cx</code></td></tr><tr><td>Updates</td><td>When you run it again</td><td>With <code class=whole>apt upgrade</code></td></tr></tbody></table></div>
+<h3 id="from-your-own-machine"><a href="#from-your-own-machine">From your own machine</a></h3>
+<div class="code"><pre tabindex="0"><code>cx -S myhost install</code></pre></div>
+<div class="code"><pre tabindex="0"><code>installed on myhost (x86_64 Linux)</code></pre></div>
+<p>It copies an archive that came with your copy of Conterm X, unpacks it beside the old version and tries it out: a server of its own, one shell. Only if that works does it take the old one's place. Otherwise it says <code>the new version does not run there; nothing was changed</code>.</p>
+<p>To use <code class=whole>cx</code> in other shells on the host too, link it:</p>
+<div class="code"><pre tabindex="0"><code>mkdir -p ~/.local/bin
+ln -s ~/.local/share/conterm-x/Helpers/cx ~/.local/bin/cx</code></pre></div>
+<h3 id="the-package"><a href="#the-package">The package</a></h3>
+<p>On the host:</p>
 <div class="code"><pre tabindex="0"><code>sudo mkdir -p /etc/apt/keyrings
 curl -fsSL https://github.com/mahdiarfrm/conterm-x/releases/latest/download/conterm-x.asc |
     sudo tee /etc/apt/keyrings/conterm-x.asc &gt; /dev/null
 echo "deb [signed-by=/etc/apt/keyrings/conterm-x.asc] https://github.com/mahdiarfrm/conterm-x/releases/latest/download ./" |
     sudo tee /etc/apt/sources.list.d/conterm-x.list
 sudo apt update &amp;&amp; sudo apt install conterm-x</code></pre></div>
-<p><code>apt upgrade</code> then updates it, with running shells kept in the same way. The server starts when <code>cx</code> first needs it; <code>cx server install</code> starts it at login. Removing the package ends no shells and leaves <code>~/.local/state/conterm-x</code>. A copy in <code>~/.local/share/conterm-x</code> is used before the package over <code>ssh</code>, so <code>cx -S myhost install</code> leaves a host with the package alone unless you name an archive.</p>
+<p><code class=whole>apt</code> checks the signature of the list and the hash of the package. The package runs no scripts when it is installed or removed, and starts nothing. The server starts when <code class=whole>cx</code> first needs it.</p>
+<p>If a host has the package, <code>cx -S myhost install</code> leaves it alone and tells you how to update it. If you name an archive, it installs a copy in your home folder, and that copy then goes first over <code class=whole>ssh</code>.</p>
+<h2 id="at-login-and-after-logout"><a href="#at-login-and-after-logout">At login and after logout</a></h2>
+<p>Many hosts keep what you started when you log out. Some end it, because systemd is set to. There, your shells end with your last login. This stops it, for your user:</p>
+<div class="code"><pre tabindex="0"><code>loginctl enable-linger</code></pre></div>
+<p>It also starts your user services at boot. So with both of these, sessions can be reached as soon as the host is up:</p>
+<div class="code"><pre tabindex="0"><code>cx server install
+loginctl enable-linger</code></pre></div>
+<p><code class=whole>cx server install</code> sets up the user service <code class=whole>conterm-x</code>. With the package it is the package's own; otherwise the file is <code>~/.config/systemd/user/conterm-x.service</code>. Look at it with:</p>
+<div class="code"><pre tabindex="0"><code>systemctl --user status conterm-x
+journalctl --user -u conterm-x -n 50</code></pre></div>
+<p><code>cx server uninstall</code> turns it off, and ends nothing.</p>
+<p>You need this only if the host has to be reachable by <a href="tailscale.html">Tailscale</a> or by a <a href="phone.html">paired phone</a>. Over <code class=whole>ssh</code>, <code class=whole>cx</code> starts the server when it isn't there.</p>
+<h2 id="without-ssh"><a href="#without-ssh">Without ssh</a></h2>
+<p>A host can be reached over Tailscale alone:</p>
+<div class="code"><pre tabindex="0"><code>cx tailscale login                   <i># prints an address to open on any device</i>
+cx tailscale on
+cx server install</code></pre></div>
+<p>From then on it is <code class=whole>ts://myhost</code>. See <a href="tailscale.html">Tailscale</a>.</p>
+<h2 id="updating"><a href="#updating">Updating</a></h2>
+<p>Run <code>cx -S myhost install</code> again, or <code class=whole>sudo apt upgrade</code>. Shells keep running: the server on the host replaces itself when nobody is typing. See <a href="server.html#updates">Updates</a>.</p>
+<p>If shells run at the time, <code class=whole>install</code> adds:</p>
+<div class="code"><pre tabindex="0"><code>installed on myhost (x86_64 Linux); 3 shells keep running
+on the server already there, which is replaced once they have all ended</code></pre></div>
+<p>A server that can replace itself doesn't wait for that. <code>cx -S myhost server</code> shows which program runs.</p>
+<h2 id="what-is-where"><a href="#what-is-where">What is where</a></h2>
+<div class="table"><table><thead><tr><th>Folder</th><th>Holds</th></tr></thead><tbody><tr><td><code>~/.local/share/conterm-x</code></td><td>The programs, from <code>cx -S myhost install</code></td></tr><tr><td><code>/usr/lib/conterm-x</code>, <code class=whole>/usr/bin/cx</code></td><td>The programs, from the package</td></tr><tr><td><code>~/.local/state/conterm-x</code></td><td>The socket, the log, sessions and history. Under <code class=whole>XDG_STATE_HOME</code> if that is set</td></tr><tr><td><code>~/.config/conterm-x</code></td><td>Your scripts, plugins and blocks</td></tr><tr><td><code>~/.cache/conterm-x/uploads</code></td><td>Files you dropped into a session</td></tr></tbody></table></div>
+<p><a href="paths.html">Files and environment</a> names each file.</p>
+<h2 id="remove-it"><a href="#remove-it">Remove it</a></h2>
+<p>On the host, end the server first; its shells end with it:</p>
+<div class="code"><pre tabindex="0"><code>cx server uninstall
+cx server stop --force</code></pre></div>
+<p>Then remove the programs, in the way you installed them:</p>
+<div class="code"><pre tabindex="0"><code>rm -r ~/.local/share/conterm-x       <i># from cx -S myhost install</i>
+sudo apt remove conterm-x            <i># the package</i></code></pre></div>
+<p><code>~/.local/state/conterm-x</code> is left, with the history of your panes. Delete it if you don't need it. To remove the package source, delete <code>/etc/apt/sources.list.d/conterm-x.list</code> and <code>/etc/apt/keyrings/conterm-x.asc</code>.</p>
+<p>If the machine was signed in to Tailscale, run <code>cx tailscale logout</code> before all this, so that it leaves your network.</p>
 <h2 id="your-own-build"><a href="#your-own-build">Your own build</a></h2>
-<p><code>install</code> uses the archive that came with the app. Without one, build it (this needs Docker), then build the app again or name the file:</p>
-<div class="code"><pre tabindex="0"><code>bash scripts/build-linux.sh          <i># makes dist/conterm-x-linux-&lt;arch&gt;.tar.gz</i>
+<p>You need a checkout of the repository, and Docker.</p>
+<div class="code"><pre tabindex="0"><code>bash scripts/setup.sh                <i># once</i>
+bash scripts/build-linux.sh          <i># both processors, or name one: x86_64</i>
 cx -S myhost install dist/conterm-x-linux-x86_64.tar.gz</code></pre></div>
-<footer><div class="turn"><a class="before" href="machines.html"><span>Before</span>Other machines</a><a class="after" href="cx.html"><span>Next</span>The command line</a></div><p><a href="https://github.com/mahdiarfrm/conterm-x/blob/main/guide/linux.md">Source of this page</a></p></footer>
+<p>The archive has the four programs, shell integration, terminal descriptions, and the plugins and blocks that come with Conterm X. <code>scripts/build-deb.sh</code> makes <code>dist/conterm-x_VERSION_ARCH.deb</code> from it. An app you build after <code class=whole>build-linux.sh</code> contains the archives, so <code class=whole>install</code> needs no file name.</p>
+<h2 id="when-it-doesn-t-work"><a href="#when-it-doesn-t-work">When it doesn't work</a></h2>
+<div class="table"><table><thead><tr><th>Message</th><th>What to do</th></tr></thead><tbody><tr><td><code>myhost runs …, which Conterm X does not support</code></td><td>Only Linux and macOS are</td></tr><tr><td><code>myhost is …; Conterm X runs on x86_64 and aarch64</code></td><td>There is no version for this processor</td></tr><tr><td><code>myhost is a Mac; install the Conterm X app there</code></td><td>Do that</td></tr><tr><td><code>myhost has the conterm-x package, which apt updates: …</code></td><td>Run the command it gives, on the host</td></tr><tr><td><code>this copy of Conterm X has no build for … Linux; name an archive: …</code></td><td><a href="#your-own-build">Build one</a>, and give its path</td></tr><tr><td><code>the new version does not run there; nothing was changed</code></td><td>The lines above it say why. A home folder where programs may not run is one reason</td></tr><tr><td><code>this needs ssh, which can't use the Tailscale built in here; …</code></td><td>Give the name your <code class=whole>ssh</code> knows instead of <code class=whole>ts://…</code></td></tr><tr><td><code>cannot tell what kind of machine … is</code></td><td>A login file on the host prints something or ends the shell. Try <code>ssh myhost uname -sm</code></td></tr><tr><td><code>systemd did not take it</code></td><td>There is no user session of systemd, as in many containers. Start the server with <code class=whole>cx server start</code> from what starts the container</td></tr></tbody></table></div>
+<p><strong>Shells are gone after a while.</strong> You logged out, and the host ended them. See <a href="#at-login-and-after-logout">at login and after logout</a>.</p>
+<p><strong>Programs complain about the terminal.</strong> Panes have their own terminal description. If you go on by <code class=whole>ssh</code> or <code class=whole>sudo</code> from there, the other side may not know it. Put <code>TERM=xterm-256color</code> in front of that command.</p>
+<footer><div class="turn"><a class="before" href="phone.html"><span>Before</span>iPhone and iPad</a><a class="after" href="server.html"><span>Next</span>The server</a></div><p><a href="https://github.com/mahdiarfrm/conterm-x/blob/main/guide/linux.md">Source of this page</a></p></footer>
 </main>
-<aside aria-label="On this page"><h2>On this page</h2><ul><li><a href="#updating">Updating</a></li><li><a href="#debian-and-ubuntu">Debian and Ubuntu</a></li><li><a href="#your-own-build">Your own build</a></li></ul></aside>
+<aside aria-label="On this page"><h2>On this page</h2><ul><li><a href="#what-the-host-needs">What the host needs</a></li><li><a href="#two-ways-to-install">Two ways to install</a></li><li><a href="#at-login-and-after-logout">At login and after logout</a></li><li><a href="#without-ssh">Without ssh</a></li><li><a href="#updating">Updating</a></li><li><a href="#what-is-where">What is where</a></li><li><a href="#remove-it">Remove it</a></li><li><a href="#your-own-build">Your own build</a></li><li><a href="#when-it-doesn-t-work">When it doesn&#x27;t work</a></li></ul></aside>
 </div>
 </body>
 </html>

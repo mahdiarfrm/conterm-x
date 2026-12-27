@@ -1,0 +1,261 @@
+# Files, ports and links
+
+A terminal is often on one machine while the files, the browser and you are on
+another. This page is about bringing them together: a list of files beside a
+terminal, files dropped into it, copies between machines, a port of another
+machine in your browser, and links to a session.
+
+The examples use a machine named `studio`, reached over Tailscale as
+`ts://studio`. A name from your own ssh configuration works the same way; see
+[Working across machines](machines.md).
+
+## The files block
+
+A block is a pane that isn't a terminal. The files block shows the files of a
+folder, with their sizes, and follows what happens in it.
+
+File › Show Files Beside opens one next to the pane you are in, for its folder.
+If that pane is on another machine, so is the block, and it shows the files
+there. From a terminal:
+
+```sh
+cx block open files --beside $CX_PANE
+cx block open files path=~/app
+```
+
+| To | Do |
+| --- | --- |
+| Open a folder | double-click it, or press ↩ |
+| Go to the folder above | the arrow at the top, or ⌫ |
+| Find a name in the list | ⌘F, then type |
+| Open a file | double-click it, or press ↩. It opens in its usual app |
+| Use its path in a terminal | drag it there |
+| Show it in the Finder, or copy its path | right-click it |
+| Go to your home folder | the house |
+| Open a terminal in this folder | Terminal Here |
+| See files whose name starts with a dot | Hidden Files |
+
+The list is looked at again every two seconds. It shows up to 2000 entries, and
+says "the first 2000 of" how many when there are more. An empty folder says
+"Empty folder", or "Only hidden files" if that is all there is.
+
+### Files of another machine
+
+In a block that is on another machine, a file doesn't open. **Download**, a
+double-click or ↩ copies it to the Downloads folder of this Mac and shows it in
+the Finder. What a file is, only the other machine has said, so opening it is
+left to you. A file that is there already isn't replaced: the new one is named
+`report 2.pdf`.
+
+Such a file can't be dragged, and has no Show in Finder.
+
+### From a script
+
+The block answers questions and takes orders like any other; see
+[Blocks](blocks.md).
+
+```sh
+B=$(cx block open files path=~/app)
+cx block call $B list
+cx block call $B go path=src
+cx block call $B hidden on=true
+```
+
+`list` prints what is in the folder, with sizes in bytes:
+
+```json
+[{"kind":"folder","name":"src","size":64},{"kind":"file","name":"main.go","size":3}]
+```
+
+`go` prints the folder it went to. For one that isn't there:
+
+```
+cx: No such file or directory
+```
+
+To change the block, put a `files.lua` of your own in
+`~/.config/conterm-x/blocks`. It takes the place of the one in the app.
+
+## Drop and paste
+
+Drop a file from the Finder on a terminal, and its path is typed at the cursor,
+with quotes if it needs them. Several files give several paths. An agent such
+as Claude Code reads the path as if you had attached the file.
+
+A picture without a file, dragged from a web page or copied from a screenshot
+tool, is saved as a PNG file first, and the path of that is typed. This works
+with ⌘V too, when what you copied is a picture and has no text with it. These
+pictures are kept in `~/Library/Caches/conterm/dnd`.
+
+⌘V takes text and pictures. To type the path of a file, drop it.
+
+### On another machine
+
+A program on another machine can't read a path of this Mac. So the file is
+copied there first, and the path of the copy is typed:
+
+| The pane is | How it is copied | Where it goes |
+| --- | --- | --- |
+| on a machine with Conterm X | over the connection there is | `~/.cache/conterm-x/uploads/`, in a folder for each drop |
+| an `ssh` session you started yourself | with `scp` | the folder the remote shell is in if it reports one, else your home folder there |
+
+Folders are copied with all that is in them. While it runs the pane says
+"Uploading", then "Uploaded" or "Upload failed". Nothing removes old uploads,
+so empty that folder on the other machine from time to time.
+
+With `scp` nobody can be asked for a password: you need a key that works without
+one, or that `ssh-add` has loaded.
+
+### Pasting several lines
+
+If text would run as commands the moment it is pasted, a question comes first:
+"This paste can run commands as it lands." It shows the first six lines. This is
+`clipboard-paste-protection` in the
+[configuration file](settings.md#the-configuration-file).
+
+## Copy files with cx cp
+
+`cx cp` copies files and folders. Either side can be on another machine, written
+as the machine, a colon and the path:
+
+```sh
+cx cp shot.png ts://studio:Desktop/     # from here to studio
+cx cp ts://studio:app/build.log .       # from studio to this folder
+cx cp -r app ts://studio:               # a folder, into the home folder there
+cx cp ts://studio:notes.md myhost:      # from one to the other, through this Mac
+```
+
+It prints where each file went, as a full path:
+
+```
+/Users/you/app/build.log
+```
+
+- A path on a machine starts at the home folder there, unless it starts with
+  `/`.
+- If the target ends in `/`, or there are several files, it is a folder, and is
+  made if it isn't there.
+- With `cx -S ts://studio cp`, `:path` is a path on that machine.
+- A file here with a colon in its name needs `./` in front.
+
+A file is written under another name beside its place and moved in when it is
+whole, so a lost connection leaves the old file as it was. **A file of the same
+name is replaced without a question.** A folder is different: its files are
+added to the one that is there, one by one.
+
+| Option | What it does |
+| --- | --- |
+| `-r` | copies folders |
+| `--progress` | shows how much is copied, in a terminal |
+| `--json` | prints the paths as JSON |
+
+## Use a port of another machine
+
+A development server on another machine often listens on `localhost` there,
+where your browser can't reach it. This gives it a port here:
+
+```sh
+cx -S ts://studio forward 3000 --open
+```
+
+```
+http://localhost:3000 is localhost:3000 on studio
+```
+
+`--open` opens the page. The port stays until you press ⌃C. If the connection
+is lost, the next request makes a new one.
+
+If port 3000 is in use on this Mac, another free one is taken, and the line says
+which. With `--to` you choose it, and a port that is in use is then an error:
+
+```
+cx: port 8080 here: Address already in use
+```
+
+| Command | What it does |
+| --- | --- |
+| `cx -S ts://studio forward 3000` | port 3000 of studio, here |
+| `cx -S ts://studio forward 3000 --to 8080` | the same, as port 8080 here |
+| `cx -S ts://studio forward db:5432` | port 5432 of `db`, a machine that studio can reach |
+| `cx -S ts://studio forward 3000 --share` | the other way: programs on studio can use port 3000 of this Mac |
+| `cx -S ts://studio forward 9000 --share --to 3000` | port 9000 there is port 3000 here |
+
+Without `--share` the port is open to programs on this Mac only.
+
+## Open a page or file where you are
+
+A program on another machine can't open a browser in front of you. `cx open`
+can:
+
+```sh
+cx open http://localhost:3000
+cx open report.pdf
+```
+
+Run in a pane, it reaches the device where you are looking:
+
+| You are at | A page | A file |
+| --- | --- | --- |
+| the Mac the pane runs on | opens in the browser | is shown in the Finder |
+| a Mac that shows a session of another machine | opens in the browser here. For a `localhost` page, the port is forwarded first | is copied to Downloads and shown in the Finder |
+| an iPhone or iPad | is offered there | is offered there for download |
+
+A phone counts if you typed on it last, or if no app on a Mac shows the machine.
+`cx open` then says so:
+
+```
+offered on the user's phone, to download there
+```
+
+Some limits apply, since the request may come from another machine:
+
+- Only pages with `http` and `https` are opened, and at most one a second.
+- A file is shown and never run.
+- To a phone, only a file can be sent. Pack a folder first.
+
+A port that was forwarded for a page stays until you quit the app.
+
+⌘-click a web address in a terminal and it opens in the browser too. It is
+opened as it stands, so `localhost` then means this Mac, whichever machine
+printed the address. Use `cx open` for those.
+
+## Session links
+
+A link brings you, or one of your other devices, to a session:
+
+```
+conterm-x://session/5F348B12-D424-49A0-93B0-031219D12390?on=studio&pane=1EA313AF-4DF6-4A16-8B47-B9D5A622C535
+```
+
+| To copy a link to | Do |
+| --- | --- |
+| the session | File › Copy Session Link |
+| the tab | File › Copy Tab Link, or the tab's context menu |
+| the pane you are in | `cx link` |
+| any pane or session | `cx link build`, with its ID or name |
+
+Open it by clicking it, or with `cx open` and the link. If its session is open
+in a window, that window comes to the front; if not, one opens. If its pane has
+ended, the session is shown.
+
+A link holds the name of a machine and two IDs. **It has no password or key in
+it and runs nothing.** Whoever opens it must be able to reach that machine
+already. It works on a device that has used a session on that machine before.
+
+## When it doesn't work
+
+| What you see | What it means |
+| --- | --- |
+| `cx: app is a folder; use -r` | `cx cp` copies folders only with `-r` |
+| `cx: nofile: no such file` | the path is wrong. On another machine it starts at the home folder |
+| `cx: name the machine: cx -S HOST forward PORT` | `forward` needs `-S` before it |
+| `cx: the connection was lost; nothing was changed` | the copy stopped half way. Run it again |
+| `cx: no such session: notes.txt` | `cx open` found no file of that name, and took it for a session. Write `./notes.txt` |
+| `cx: ./notes.txt: no such file` | the file isn't in this folder |
+| `cx: no app is showing this machine` | nothing is there to open it. Show the machine's session in Conterm X first |
+| "refused the key. Uploads can't type a password" | load your key with `ssh-add`, then drop the file again |
+| "isn't a name this Mac can reach" | connect by the name the machine has in `~/.ssh/config` |
+| "host key isn't trusted for this login yet" | connect once with `ssh` in a terminal and accept the key |
+| "Can't open this session … It has ended." | the link's session is gone |
+| "Can't open this session … Open a session there once, then the link works." | this Mac hasn't used that machine yet. Connect to it, then follow the link |
+| `files: turned off on this machine by …`, or `ports:` | whoever manages the machine has forbidden it; see [Security](security.md) |

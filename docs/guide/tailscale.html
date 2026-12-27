@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Tailscale · Conterm X</title>
+<meta name="description" content="Tailscale connects your devices in a private network, a tailnet, whether they are at home or away. Conterm X has it built in. You sign in once on each machine, open the ones you want to reach, and use them by name.">
+<meta name="theme-color" content="#000000">
+<meta name="color-scheme" content="dark">
+<link rel="icon" href="../assets/icon.png">
+<link rel="stylesheet" href="guide.css">
+<script>document.documentElement.className = "js"</script>
+<script src="guide.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header>
+<a class="logo" href="../index.html"><img src="../assets/text-logo.png" alt="Conterm X" width="1190" height="380"></a>
+<button id="menu" type="button" aria-expanded="false" aria-controls="pages">Pages</button>
+</header>
+<div class="columns">
+<nav id="pages" aria-label="Guide">
+<div class="search" hidden><input id="find" type="search" placeholder="Search" aria-label="Search the guide" autocomplete="off" spellcheck="false"><ol id="found" hidden></ol></div>
+<div id="all"><h2>Begin</h2><ul><li><a href="index.html">Get started</a></li><li><a href="concepts.html">How it works</a></li></ul><h2>In the app</h2><ul><li><a href="window.html">The window</a></li><li><a href="sessions.html">Sessions</a></li><li><a href="restore.html">Restarts and crashes</a></li><li><a href="files.html">Files, ports and links</a></li><li><a href="agent-status.html">Agents at work</a></li><li><a href="shortcuts.html">Keyboard shortcuts</a></li></ul><h2>Other machines</h2><ul><li><a href="machines.html">Other machines</a></li><li><a href="tailscale.html" aria-current="page">Tailscale</a></li><li><a href="ssh.html">SSH</a></li><li><a href="phone.html">iPhone and iPad</a></li><li><a href="linux.html">Linux hosts</a></li><li><a href="server.html">The server</a></li></ul><h2>Automate</h2><ul><li><a href="cx.html">The command line</a></li><li><a href="recipes.html">Shell recipes</a></li><li><a href="agents.html">AI agents</a></li><li><a href="mcp.html">MCP</a></li><li><a href="init.html">Actions and keys</a></li><li><a href="lua.html">Lua scripts</a></li><li><a href="events.html">Events</a></li></ul><h2>Extend</h2><ul><li><a href="blocks.html">Blocks</a></li><li><a href="plugins.html">Plugins</a></li><li><a href="resume.html">For programs in a terminal</a></li></ul><h2>Look up</h2><ul><li><a href="commands.html">Commands</a></li><li><a href="settings.html">Settings</a></li><li><a href="actions.html">Actions</a></li><li><a href="lua-reference.html">Lua functions</a></li><li><a href="api.html">Server requests</a></li><li><a href="paths.html">Files and environment</a></li></ul><h2>Trust and trouble</h2><ul><li><a href="security.html">Security and privacy</a></li><li><a href="troubleshooting.html">Troubleshooting</a></li></ul></div>
+</nav>
+<main id="main">
+<h1>Tailscale</h1>
+<p><a href="https://tailscale.com">Tailscale</a> connects your devices in a private network, a <em>tailnet</em>, whether they are at home or away. Conterm X has it built in. You sign in once on each machine, open the ones you want to reach, and use them by name.</p>
+<div class="code"><pre tabindex="0"><code>cx tailscale login                   <i># on both machines</i>
+cx tailscale on                      <i># on the one to be reached</i>
+cx -S ts://studio ls                 <i># from the other</i></code></pre></div>
+<h2 id="the-built-in-node"><a href="#the-built-in-node">The built-in node</a></h2>
+<p>Conterm X joins your tailnet as a device of its own. It needs no Tailscale app, no administrator rights and no VPN setting, and it doesn't touch the traffic of other programs. Only Conterm X uses it.</p>
+<p>The device is named after the machine with <code class=whole>-cx</code> at the end, so the Mac <code class=whole>studio</code> is <code class=whole>studio-cx</code> in Tailscale's list. Conterm X leaves the ending out: you write <code class=whole>ts://studio</code>. If the name is taken, Tailscale adds a number.</p>
+<p>The program is <code class=whole>cx-tailnet</code>, which the <a href="server.html">server</a> starts and watches. If it stops, the server starts it again.</p>
+<h2 id="sign-in"><a href="#sign-in">Sign in</a></h2>
+<p>In the app: Settings › Machines, <strong>Sign in with Tailscale</strong>. Finish on the page that opens in your browser. <strong>Open Page Again</strong> brings it back.</p>
+<p>In a terminal:</p>
+<div class="code"><pre tabindex="0"><code>cx tailscale login</code></pre></div>
+<div class="code"><pre tabindex="0"><code>To sign in, open
+
+  https://login.tailscale.com/a/…
+
+Signed in as you@example.com. This machine is studio.</code></pre></div>
+<p>You have 15 minutes. <code class=whole>ctrl-c</code> cancels. If your network requires that new devices are approved, the last line says that an admin has to do it; after that it works by itself.</p>
+<h3 id="on-a-machine-without-a-browser"><a href="#on-a-machine-without-a-browser">On a machine without a browser</a></h3>
+<p>Open the address on any other device. When you are connected by <code class=whole>ssh</code>, <code class=whole>cx</code> doesn't try to open a browser on the far side. On a Linux host it never does. To keep it from doing so on a Mac, add <code class=whole>--no-open</code>.</p>
+<h2 id="open-a-machine"><a href="#open-a-machine">Open a machine</a></h2>
+<p>Signing in lets a machine reach others. Being reached is separate, and off until you turn it on, on that machine:</p>
+<div class="code"><pre tabindex="0"><code>cx tailscale on</code></pre></div>
+<div class="code"><pre tabindex="0"><code>Open to your own machines, as ts://studio.
+From another of your machines: cx -S ts://studio ls
+It is there while the server runs; to have it from login on: cx server install</code></pre></div>
+<p>In the app it is <strong>Open to my devices over Tailscale</strong> in Settings › Machines. <strong>Start the server at login</strong>, below it, is <code class=whole>cx server install</code>.</p>
+<p><code class=whole>cx tailscale off</code> closes it again. While it is on, the server stays, also with no shell to keep.</p>
+<h2 id="see-your-machines"><a href="#see-your-machines">See your machines</a></h2>
+<div class="code"><pre tabindex="0"><code>cx tailscale</code></pre></div>
+<div class="code"><pre tabindex="0"><code>tailscale     built in, signed in as you@example.com
+this machine  open to your own machines, as ts://mini
+
+ts://studio   macOS  ready
+ts://myhost   linux  online; there, run: cx tailscale on</code></pre></div>
+<div class="table"><table><thead><tr><th>State</th><th>Means</th></tr></thead><tbody><tr><td><code class=whole>ready</code></td><td>You can use it now</td></tr><tr><td><code>online; there, run: cx tailscale on</code></td><td>It is on the network, but not open</td></tr><tr><td><code class=whole>offline</code></td><td>Tailscale can't reach it: it is off, asleep or without a network</td></tr></tbody></table></div>
+<p>Only Mac and Linux machines are listed. The same list is in Settings › Machines under <strong>Your machines</strong>, with a <strong>New Session</strong> button for each that is ready. With <code class=whole>--json</code> each machine has <code class=whole>host</code>, <code class=whole>os</code>, <code class=whole>via</code> and <code class=whole>state</code>; there, <code class=whole>closed</code> is the one that isn't open.</p>
+<h2 id="who-may-connect"><a href="#who-may-connect">Who may connect</a></h2>
+<p>For each caller, the server asks Tailscale who it is. Devices signed in as you get in. Nobody else does, unless you name them:</p>
+<div class="code"><pre tabindex="0"><code>cx tailscale on --allow sam@example.com --allow tag:build</code></pre></div>
+<div class="table"><table><thead><tr><th>Value</th><th>Lets in</th></tr></thead><tbody><tr><td><em>none</em></td><td>Your own devices</td></tr><tr><td><code class=whole>sam@example.com</code></td><td>The devices of this user as well</td></tr><tr><td><code class=whole>tag:build</code></td><td>Devices with this tag</td></tr><tr><td><code class=whole>*</code></td><td>Everyone and everything on your tailnet</td></tr></tbody></table></div>
+<ul><li>Someone you let in can do all that you can do in a terminal there, as you. There is no way to let a person only look.</li><li>Each <code class=whole>cx tailscale on</code> sets the list anew. Without <code class=whole>--allow</code> it is empty again. The switch in the app leaves the list as it is.</li><li>A device with a tag belongs to no user. It gets in by its tag or <code class=whole>*</code> only. If this machine itself has a tag, your own devices need to be named too.</li><li>The rules in Tailscale's own admin console come first. What they block never gets here.</li></ul>
+<p>Someone who isn't let in reads <code>studio doesn't let sam@example.com in</code>, and the log of <code class=whole>studio</code> has a line for it.</p>
+<h2 id="add-a-phone"><a href="#add-a-phone">Add a phone</a></h2>
+<div class="code"><pre tabindex="0"><code>cx tailscale qr</code></pre></div>
+<p>This prints a code that holds the machine's name. Scan it in Conterm X on the phone, or with its camera. The phone has to be on the same tailnet. In the app it is <strong>Show Code</strong> beside <strong>Add to iPhone or iPad</strong>. The code is no secret and lets nobody in. See <a href="phone.html">iPhone and iPad</a>.</p>
+<h2 id="with-the-tailscale-app-instead"><a href="#with-the-tailscale-app-instead">With the Tailscale app instead</a></h2>
+<p>If you don't sign in here and the Tailscale app is installed and running, Conterm X uses that. The first line of <code class=whole>cx tailscale</code> then says <code>the installed Tailscale</code>. Nothing else changes for you. If you sign in here as well, the built-in node is used.</p>
+<p><code class=whole>cx</code> looks for the program <code class=whole>tailscale</code> in the app in <code class=whole>/Applications</code>, then in <code class=whole>/usr/local/bin</code>, <code class=whole>/opt/homebrew/bin</code>, <code class=whole>/usr/bin</code>, <code class=whole>/usr/sbin</code> and <code>/run/current-system/sw/bin</code>. For another place, set <code class=whole>CX_TAILSCALE</code>.</p>
+<p>In the app, <strong>Sign In Here Instead</strong> changes to the built-in node.</p>
+<h2 id="sign-out"><a href="#sign-out">Sign out</a></h2>
+<div class="code"><pre tabindex="0"><code>cx tailscale logout</code></pre></div>
+<p>This takes the machine off your tailnet and deletes its key. Shells go on. If Tailscale can't be told, the key is deleted all the same, and the message has the address of the page where you can remove the machine from the list.</p>
+<h2 id="ports-and-files"><a href="#ports-and-files">Ports and files</a></h2>
+<div class="table"><table><tbody><tr><td>Port</td><td>4279, TCP. With the built-in node it exists only inside the tailnet. With the Tailscale app the server listens on this machine's Tailscale addresses and on no other</td></tr><tr><td>Setting, allow list</td><td><code class=whole>tailscale.json</code>, beside the server's socket</td></tr><tr><td>Key and state of the node</td><td>The folder <code class=whole>tailnet</code>, in the same place, readable only by you</td></tr><tr><td>Tailscale's own log collection</td><td>Turned off in the built-in node</td></tr></tbody></table></div>
+<p><a href="paths.html">Files and environment</a> has the folders for Mac and Linux. Behind a proxy, the node uses the usual <code class=whole>HTTPS_PROXY</code> variables of the server's environment. It ignores <code class=whole>TS_AUTHKEY</code>; signing in always takes the page.</p>
+<h2 id="when-it-doesn-t-work"><a href="#when-it-doesn-t-work">When it doesn't work</a></h2>
+<p>Look at both sides with <code class=whole>cx tailscale</code>, then at <code class=whole>cx server logs</code> on the machine that should answer.</p>
+<div class="table"><table><thead><tr><th>Message</th><th>What to do</th></tr></thead><tbody><tr><td><code>not signed in to Tailscale; do it in Settings &gt; Machines, or with: cx tailscale login</code></td><td>Sign in on this machine</td></tr><tr><td><code>no machine named studio on your tailnet</code></td><td>Compare with the list of <code class=whole>cx tailscale</code>. Both have to be signed in to the same tailnet</td></tr><tr><td><code class=whole>studio is offline</code></td><td>Wake it. Check that it has a network and that its server runs: with the built-in node, the machine is online only while the server is</td></tr><tr><td><code>Conterm X on studio isn't open to Tailscale; there, run: cx tailscale on</code></td><td>Do that. If it is on, the server there isn't running: <code class=whole>cx server install</code> starts it at login</td></tr><tr><td><code>studio does not answer: …</code></td><td>Rules in Tailscale's admin console may block port 4279</td></tr><tr><td><code>studio doesn't let … in</code></td><td>You are signed in as someone else there. See <a href="#who-may-connect">who may connect</a></td></tr><tr><td><code>this is the same machine</code></td><td>Leave out <code class=whole>-S</code></td></tr><tr><td><code>your Tailscale sign-in has ended; …</code></td><td>The key has expired. Sign in again</td></tr><tr><td><code>an admin of your Tailscale network has yet to approve this machine</code></td><td>Ask for it. Nothing has to be repeated here</td></tr><tr><td><code>Tailscale is still connecting</code></td><td>Wait a few seconds</td></tr><tr><td><code class=whole>Tailscale is off</code>, <code>Tailscale is signed out</code></td><td>This is about the Tailscale app. Turn it on, or sign in here</td></tr><tr><td><code>port 4279 is taken</code></td><td>Another program has the port, or a second server of yours</td></tr><tr><td><code>nobody signed in in time; try again</code></td><td>The 15 minutes are over</td></tr><tr><td><code>this copy of Conterm X came without its own Tailscale</code></td><td>It was built without <code class=whole>cx-tailnet</code>. Use the Tailscale app, or a release</td></tr><tr><td><code>tailscale: turned off on this machine by …</code></td><td>An administrator did. See <a href="security.html#the-policy-file">the policy file</a></td></tr></tbody></table></div>
+<p><strong>It worked until you logged out.</strong> The server ended with your login. On a Mac, turn on <strong>Start the server at login</strong>. On Linux, see <a href="linux.html#at-login-and-after-logout">at login and after logout</a>.</p>
+<footer><div class="turn"><a class="before" href="machines.html"><span>Before</span>Other machines</a><a class="after" href="ssh.html"><span>Next</span>SSH</a></div><p><a href="https://github.com/mahdiarfrm/conterm-x/blob/main/guide/tailscale.md">Source of this page</a></p></footer>
+</main>
+<aside aria-label="On this page"><h2>On this page</h2><ul><li><a href="#the-built-in-node">The built-in node</a></li><li><a href="#sign-in">Sign in</a></li><li><a href="#open-a-machine">Open a machine</a></li><li><a href="#see-your-machines">See your machines</a></li><li><a href="#who-may-connect">Who may connect</a></li><li><a href="#add-a-phone">Add a phone</a></li><li><a href="#with-the-tailscale-app-instead">With the Tailscale app instead</a></li><li><a href="#sign-out">Sign out</a></li><li><a href="#ports-and-files">Ports and files</a></li><li><a href="#when-it-doesn-t-work">When it doesn&#x27;t work</a></li></ul></aside>
+</div>
+</body>
+</html>

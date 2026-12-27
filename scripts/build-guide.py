@@ -9,10 +9,15 @@ import html, json, os, re, sys
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = os.path.join(ROOT, "docs", "guide")
 SOURCE = "https://github.com/mahdiarfrm/conterm-x/blob/main/"
+RAW = "https://raw.githubusercontent.com/mahdiarfrm/conterm-x/main/"
 PAGES = [
-    ("Use it", ["index", "sessions", "machines", "linux"]),
-    ("Automate it", ["cx", "agents", "lua"]),
-    ("Extend it", ["plugins", "blocks"]),
+    ("Begin", ["index", "concepts"]),
+    ("In the app", ["window", "sessions", "restore", "files", "agent-status", "shortcuts"]),
+    ("Other machines", ["machines", "tailscale", "ssh", "phone", "linux", "server"]),
+    ("Automate", ["cx", "recipes", "agents", "mcp", "init", "lua", "events"]),
+    ("Extend", ["blocks", "plugins", "resume"]),
+    ("Look up", ["commands", "settings", "actions", "lua-reference", "api", "paths"]),
+    ("Trust and trouble", ["security", "troubleshooting"]),
 ]
 
 
@@ -45,7 +50,7 @@ def link(to, page):
         if page == "plugins" and to == "#blocks":
             return "blocks.html"
         return to
-    m = re.fullmatch(r"(\w+)\.md(#.*)?", to)
+    m = re.fullmatch(r"([\w-]+)\.md(#.*)?", to)
     if m and os.path.exists(os.path.join(ROOT, "guide", m[1] + ".md")) or m and m[1] in ("plugins", "blocks"):
         return m[1] + ".html" + (m[2] or "")
     if not os.path.exists(os.path.join(ROOT, to)):
@@ -60,7 +65,7 @@ def inline(text, page):
         kept.append(s)
         return f"\0{len(kept) - 1}\0"
 
-    text = re.sub(r"`([^`]+)`", lambda m: keep(f"<code>{html.escape(m[1], quote=False)}</code>"), text)
+    text = re.sub(r"`([^`]+)`", lambda m: keep(f"<code{' class=whole' if len(m[1]) < 18 else ''}>{html.escape(m[1], quote=False)}</code>"), text)
     text = html.escape(text, quote=False)
     text = re.sub(r"\[([^\]]+)\]\(([^)]+)\)", lambda m: keep(f'<a href="{html.escape(link(m[2], page))}">') + m[1] + "</a>", text)
     text = re.sub(r"\*\*([^*]+)\*\*", r"<strong>\1</strong>", text)
@@ -175,6 +180,8 @@ def build():
     index = [{"page": n + ".html", "of": re.sub("`", "", made[n][0][1]), "id": h["id"], "title": h["title"], "text": h["text"].strip()}
              for n in order for h in made[n][0][2]]
     files["search.json"] = json.dumps(index, ensure_ascii=False, separators=(",", ":")) + "\n"
+    files["llms.txt"] = "# Conterm X\n\n> A terminal whose shells run in a server and outlive its windows. These are the pages of its guide.\n" + "".join(
+        f"\n## {group}\n\n" + "".join(f"- [{re.sub('`', '', made[n][0][1])}]({RAW}{made[n][1]})\n" for n in names) for group, names in PAGES)
     links(files)
     return files
 
@@ -246,7 +253,7 @@ def main():
     if not check:
         for name in old:
             os.remove(os.path.join(OUT, name))
-        print(f"{len(files) - 1} pages in docs/guide")
+        print(f"{sum(n.endswith('.html') for n in files)} pages in docs/guide")
 
 
 main()

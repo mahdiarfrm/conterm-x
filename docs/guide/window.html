@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>The window · Conterm X</title>
+<meta name="description" content="A window shows one session. A session has tabs, and a tab has one or more panes. A pane is a terminal, or a block such as the files block. The shells run in a server and not in the window, so closing a window doesn't have to end them; see Sessions.">
+<meta name="theme-color" content="#000000">
+<meta name="color-scheme" content="dark">
+<link rel="icon" href="../assets/icon.png">
+<link rel="stylesheet" href="guide.css">
+<script>document.documentElement.className = "js"</script>
+<script src="guide.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header>
+<a class="logo" href="../index.html"><img src="../assets/text-logo.png" alt="Conterm X" width="1190" height="380"></a>
+<button id="menu" type="button" aria-expanded="false" aria-controls="pages">Pages</button>
+</header>
+<div class="columns">
+<nav id="pages" aria-label="Guide">
+<div class="search" hidden><input id="find" type="search" placeholder="Search" aria-label="Search the guide" autocomplete="off" spellcheck="false"><ol id="found" hidden></ol></div>
+<div id="all"><h2>Begin</h2><ul><li><a href="index.html">Get started</a></li><li><a href="concepts.html">How it works</a></li></ul><h2>In the app</h2><ul><li><a href="window.html" aria-current="page">The window</a></li><li><a href="sessions.html">Sessions</a></li><li><a href="restore.html">Restarts and crashes</a></li><li><a href="files.html">Files, ports and links</a></li><li><a href="agent-status.html">Agents at work</a></li><li><a href="shortcuts.html">Keyboard shortcuts</a></li></ul><h2>Other machines</h2><ul><li><a href="machines.html">Other machines</a></li><li><a href="tailscale.html">Tailscale</a></li><li><a href="ssh.html">SSH</a></li><li><a href="phone.html">iPhone and iPad</a></li><li><a href="linux.html">Linux hosts</a></li><li><a href="server.html">The server</a></li></ul><h2>Automate</h2><ul><li><a href="cx.html">The command line</a></li><li><a href="recipes.html">Shell recipes</a></li><li><a href="agents.html">AI agents</a></li><li><a href="mcp.html">MCP</a></li><li><a href="init.html">Actions and keys</a></li><li><a href="lua.html">Lua scripts</a></li><li><a href="events.html">Events</a></li></ul><h2>Extend</h2><ul><li><a href="blocks.html">Blocks</a></li><li><a href="plugins.html">Plugins</a></li><li><a href="resume.html">For programs in a terminal</a></li></ul><h2>Look up</h2><ul><li><a href="commands.html">Commands</a></li><li><a href="settings.html">Settings</a></li><li><a href="actions.html">Actions</a></li><li><a href="lua-reference.html">Lua functions</a></li><li><a href="api.html">Server requests</a></li><li><a href="paths.html">Files and environment</a></li></ul><h2>Trust and trouble</h2><ul><li><a href="security.html">Security and privacy</a></li><li><a href="troubleshooting.html">Troubleshooting</a></li></ul></div>
+</nav>
+<main id="main">
+<h1>The window</h1>
+<p>A window shows one session. A session has tabs, and a tab has one or more panes. A pane is a terminal, or a block such as the <a href="files.html">files block</a>. The shells run in a server and not in the window, so closing a window doesn't have to end them; see <a href="sessions.html">Sessions</a>.</p>
+<p>This page goes through the parts of the window and how to use each. All keys are listed in <a href="shortcuts.html">Keyboard shortcuts</a>.</p>
+<h2 id="tabs"><a href="#tabs">Tabs</a></h2>
+<div class="table"><table><thead><tr><th>To</th><th>Do</th></tr></thead><tbody><tr><td>Open a tab</td><td>⌘T, or the + button</td></tr><tr><td>Go to a tab</td><td>click it, or press ⌘1 to ⌘9 for the first nine</td></tr><tr><td>Go to the next or previous one</td><td>⇧⌘] and ⇧⌘[</td></tr><tr><td>Close one</td><td>point at it and click the x, or press ⌘W with one pane left in it</td></tr><tr><td>Move one</td><td>drag it onto another tab, whose place it takes</td></tr><tr><td>Name one</td><td>File › Rename Tab…, or Rename… in the tab's context menu</td></tr><tr><td>Get a link to one</td><td>File › Copy Tab Link; see <a href="files.html#session-links">Files, ports and links</a></td></tr></tbody></table></div>
+<p>A new tab starts in the folder of the pane you were in. To start elsewhere, set <code>tab-inherit-working-directory = false</code> in the <a href="settings.html#the-configuration-file">configuration file</a>; there is such a key for splits and for windows too.</p>
+<p>A tab without a name of its own shows what the agent in it is working on, or else the machine or folder it is in. Renaming a tab to nothing changes nothing.</p>
+<p>When there are more tabs than fit, the row scrolls.</p>
+<h3 id="where-tabs-are-shown"><a href="#where-tabs-are-shown">Where tabs are shown</a></h3>
+<p>View › Layout chooses one of three layouts, and so does Settings › Tabs:</p>
+<div class="table"><table><thead><tr><th>Layout</th><th>What it shows</th></tr></thead><tbody><tr><td>Tabs on Top</td><td>a row of tabs above the panes. This is the default</td></tr><tr><td>Tabs in Sidebar</td><td>tabs in a column on the left, each with a small map of its panes</td></tr><tr><td>Agents Sidebar</td><td>the agents that are running in place of tabs; see <a href="agent-status.html#the-agents-layout">Agents at work</a></td></tr></tbody></table></div>
+<p>Drag the edge of the sidebar to make it 260 to 360 points wide. With View › Layout › Auto-hide Sidebar the column of tabs goes away, and comes back when you move the pointer to the left edge of the window.</p>
+<h3 id="tab-groups"><a href="#tab-groups">Tab groups</a></h3>
+<p>A group keeps tabs that belong together under one name and colour. Groups are shared by all windows, and are there again after a restart.</p>
+<ol><li>Open the context menu of a tab and choose Group › New Group from This Tab. The group is named "Group 1", or the next free number.</li><li>Drag other tabs onto the name of the group, or onto a tab in it. In the context menu, Group › Move to does the same.</li><li>Click the group's name to give it another name or one of eight colours. In the sidebar, a click folds the group, and Rename / Color… is in its context menu.</li></ol>
+<p>To take a tab out, choose Group › Remove from Group, or drag it onto a tab that is in no group. Ungroup Tabs, in the context menu of the group's name, removes the group and leaves its tabs open.</p>
+<h2 id="panes"><a href="#panes">Panes</a></h2>
+<div class="table"><table><thead><tr><th>To</th><th>Do</th></tr></thead><tbody><tr><td>Split to the right</td><td>⌘D</td></tr><tr><td>Split downwards</td><td>⇧⌘D</td></tr><tr><td>Go to the pane beside</td><td>⌥⌘ and an arrow key</td></tr><tr><td>Go to pane 1 to 9 of the tab</td><td>⌥1 to ⌥9</td></tr><tr><td>Move the divider</td><td>⌃⌘ and an arrow key, or drag it</td></tr><tr><td>Let a pane fill the tab, and go back</td><td>⇧⌘↩</td></tr><tr><td>Close a pane</td><td>⌘W</td></tr></tbody></table></div>
+<p>A new pane starts in the folder of the pane it was split from. Each press of ⌃⌘ and an arrow moves the divider by 5 percent of the space it divides. Zooming does nothing in a tab with one pane.</p>
+<p>At the top of each pane is a pill with the name of its folder or machine and, in a split tab, the number that goes with ⌥. Point at it and it opens, with buttons to split, to find, to copy the folder's path, to fill the tab and to close the pane. A click on it keeps it open. <strong>Drag the pill onto another pane to let the two trade places.</strong> Settings › Terminal › Pane title turns the pills off.</p>
+<p>If you have used other machines with Conterm X, the palette also has Split Right on each of them: the new pane runs there, beside the ones that run here.</p>
+<p>From a script, <code class=whole>cx split</code>, <code class=whole>cx resize</code>, <code class=whole>cx zoom</code>, <code class=whole>cx swap</code> and <code class=whole>cx move</code> do the same; see <a href="commands.html">Commands</a>.</p>
+<h3 id="what-a-pane-tells-you"><a href="#what-a-pane-tells-you">What a pane tells you</a></h3>
+<p>After a command that failed or took long, a badge in the corner shows its exit status and how long it ran. If a command ran for ten seconds or longer and you were in another pane or another app when it ended, you also get a notification, "Command finished" or "Command failed". Both need shell integration, which Conterm X sets up by itself for the shells it knows. Settings › Notifications › Command alerts turns both off.</p>
+<h2 id="undo-close"><a href="#undo-close">Undo close</a></h2>
+<p>⇧⌘T brings back the tab or pane you closed last, with its shell still running. You have ten seconds; until then the shell runs on, and after that it ends. If you closed several, press it again for the one before. File › Undo Close is dimmed when there is nothing to bring back.</p>
+<p>It is for tabs and panes and not for windows. When you close a window, Conterm X asks what to do with its shells.</p>
+<h2 id="closing-a-window"><a href="#closing-a-window">Closing a window</a></h2>
+<p>⇧⌘W closes the window. The question it asks names what is running, and has the option <strong>Keep its shells running</strong>:</p>
+<ul><li>With it on, the session goes on without a window. Find it again under Window › Sessions….</li><li>With it off, the shells end.</li></ul>
+<p>The option starts out on, except when you close the last pane of a window with ⌘W. File › Detach Session keeps the shells without asking. If you turn off Settings › General › Confirm before quitting, the question isn't asked.</p>
+<p>⌘Q closes the window you are in while more than one is open, and quits with the last one. To quit at once with several open, choose Quit Conterm X in the menu bar item or in the command palette.</p>
+<h2 id="all-tabs-at-a-glance"><a href="#all-tabs-at-a-glance">All tabs at a glance</a></h2>
+<p>⇧⌘\ shows a picture of every tab in the window, by group. So does a click on the session's name at the left of the tabs.</p>
+<div class="table"><table><thead><tr><th>Key</th><th>What it does</th></tr></thead><tbody><tr><td>Arrows</td><td>move between tabs</td></tr><tr><td>↩ or Space</td><td>goes to the chosen one</td></tr><tr><td>⌘W</td><td>closes the chosen one</td></tr><tr><td>Esc</td><td>goes back</td></tr></tbody></table></div>
+<p>Sessions without a window are not here: click <strong>All Sessions</strong>, or choose Window › Sessions….</p>
+<h2 id="the-command-palette"><a href="#the-command-palette">The command palette</a></h2>
+<p>⌘K opens one field that finds commands, sessions, hosts, files and settings. Type a few letters, choose with ↑ and ↓, and press ↩.</p>
+<p>Without a mode, what you type is looked for in:</p>
+<ul><li>the commands of the app, and your own from <a href="init.html">init.lua</a>, which come first</li><li>the hosts in <code class=whole>~/.ssh/config</code></li><li>files in the folder of the pane: up to 8, from the 200 that changed last. Choosing one types its path. Hidden files are left out</li><li>your shell history: up to 8 lines. <strong>Choosing one runs it in this pane</strong></li><li>settings, up to 8. A setting that is on or off changes there and then; others open their page</li></ul>
+<p>The commands you use most are on top, under Recently used.</p>
+<h3 id="its-lists"><a href="#its-lists">Its lists</a></h3>
+<p>With the palette open, ⌘1 to ⌘6 choose a list:</p>
+<div class="table"><table><thead><tr><th>Key</th><th>List</th><th>What it holds, and what ↩ does</th></tr></thead><tbody><tr><td>⌘1</td><td>Commands</td><td>everything the app can do</td></tr><tr><td>⌘2</td><td>Sessions</td><td>each pane of each window, and sessions without a window. Goes to it</td></tr><tr><td>⌘3</td><td>Agents</td><td>agents that need you, then those that work, then the rest. Goes to it</td></tr><tr><td>⌘4</td><td>History</td><td>the last 500 lines of <code class=whole>~/.zsh_history</code> and <code class=whole>~/.bash_history</code>. Runs the line in this pane</td></tr><tr><td>⌘5</td><td>Hosts</td><td>machines on Tailscale, recent hosts, and those in <code class=whole>~/.ssh/config</code>. Opens a tab with <code class=whole>ssh</code>, or a session on a machine that has Conterm X</td></tr><tr><td>⌘6</td><td>Clipboard</td><td>what you copied in Conterm X. Pastes it</td></tr></tbody></table></div>
+<p>Three more lists open with a command or a key of their own: Tab Groups, Favorites (⇧⌘K) and Run in All Terminals (⇧⌘I). Esc goes back a level, then closes the palette.</p>
+<p>The history and the list of hosts are read once each time the app runs. A line or a host added since is there after the next launch.</p>
+<p>Settings › Command palette puts the commands in another order and hides those you don't need. A hidden command keeps its shortcut.</p>
+<h3 id="favorites"><a href="#favorites">Favorites</a></h3>
+<p>⇧⌘K shows commands you saved. Type a command and press ↩ to save it; choose one and press ↩ to run it in the pane. ⌘⌫ removes one. There is room for 20.</p>
+<h3 id="clipboard-history"><a href="#clipboard-history">Clipboard history</a></h3>
+<p>Tools › Clipboard History has the last 40 things you copied from a pane. ↩ puts one back on the clipboard and pastes it, without pressing Return for you. It is kept in memory only, so it is empty after you quit. Clear History empties it at once. What you copy in other apps isn't in it.</p>
+<h2 id="run-in-all-terminals"><a href="#run-in-all-terminals">Run in all terminals</a></h2>
+<p>⇧⌘I runs one command in every pane of every window that is at its prompt.</p>
+<ol><li>Press ⇧⌘I and type the command.</li><li>Look at the line that says where it goes, such as "5 terminals in 3 tabs, 2 windows."</li><li>Press ↩. The panes are looked at once more at that moment.</li></ol>
+<p>A pane is taken if its shell is waiting at the prompt, or if it holds a connection by <code class=whole>ssh</code>, <code class=whole>mosh</code> or <code class=whole>et</code>. <strong>The far end of a connection is assumed to be at a prompt</strong>, since this Mac can't see it. Panes with an agent, an editor or any other program are left alone and listed under Skipped, with what is running in them. "No terminal is at a prompt." means that none was left.</p>
+<h2 id="find"><a href="#find">Find</a></h2>
+<p>⌘F searches the pane, with all it has scrolled. The field shows which match you are at, as "3 of 12".</p>
+<div class="table"><table><thead><tr><th>Key</th><th>What it does</th></tr></thead><tbody><tr><td>↩, ↓ or ⌘G</td><td>next match</td></tr><tr><td>↑ or ⇧⌘G</td><td>previous match</td></tr><tr><td>⌘E, in the pane</td><td>searches for the selected text</td></tr><tr><td>Esc</td><td>closes the field</td></tr></tbody></table></div>
+<p>In a pane with an agent whose conversation Conterm X can read, a switch in the field searches the conversation instead of the screen. In a files block, ⌘F narrows the list to the names that match. Going to another pane closes the field.</p>
+<p>⌘↑ and ⌘↓ go from prompt to prompt instead, which is a quick way back to the start of a long output. They need shell integration.</p>
+<h2 id="the-quick-terminal"><a href="#the-quick-terminal">The quick terminal</a></h2>
+<p>⌃ and the backtick key together open a terminal from any app. It slides down under the menu bar of the screen the pointer is on. Press the same keys again, press ⌘W, or click elsewhere to put it away. Its shell runs on, and you find it as you left it, also after a relaunch. If its shell ends, the next press starts a new one.</p>
+<p>It is one terminal, so it has no tabs, splits, find or palette, and their keys do nothing in it.</p>
+<p>Settings › Terminal changes the key or turns it off. If macOS or another app has the key you choose, Settings says "Another app or macOS has this key. Pick a different one."</p>
+<h2 id="the-menu-bar-item"><a href="#the-menu-bar-item">The menu bar item</a></h2>
+<p>The X in the menu bar shows the number of agents that are waiting for you. Its menu lists the agents, those that need you first, then the windows. Choose one to go to it. Settings › General › Show in the menu bar turns it off.</p>
+<p>The Dock icon's menu has New Window, New Tab, and up to eight agents that wait for you.</p>
+<h2 id="themes"><a href="#themes">Themes</a></h2>
+<p>Settings › Theme sets the colours. Pick a theme and every terminal changes at once. The filter finds one by name.</p>
+<ul><li><strong>Match macOS light and dark</strong> uses one theme for light and one for dark, and changes with the Mac.</li><li><strong>Apply to: Front window</strong> gives only that window a theme. Use the shared theme takes it back.</li><li><strong>Use colors from the config file</strong> leaves the colours to your <a href="settings.html#the-configuration-file">configuration file</a>.</li></ul>
+<p>To add a theme of your own, put a file in <code>~/.config/conterm-x/themes</code>. The file's name is the theme's name, and one with the name of a theme that came with the app takes its place:</p>
+<div class="code"><pre tabindex="0"><code>background = #101418
+foreground = #d8dee4
+cursor-color = #d8dee4
+selection-background = #2a3440
+palette = 0=#1b2026
+palette = 1=#e06c75
+palette = 2=#98c379</code></pre></div>
+<p><code class=whole>background</code> and <code class=whole>foreground</code> are needed, as <code class=whole>#RRGGBB</code>. Only keys for colours are read. The folder is read each time you open Settings › Theme.</p>
+<h2 id="when-something-isn-t-as-it-should-be"><a href="#when-something-isn-t-as-it-should-be">When something isn't as it should be</a></h2>
+<div class="table"><table><thead><tr><th>What you see</th><th>What to check</th></tr></thead><tbody><tr><td>⌘↑ goes to the program instead of the last prompt</td><td>the shell doesn't report its prompts. A shell inside <code class=whole>ssh</code> often doesn't</td></tr><tr><td>No badge and no notification after a long command</td><td>the same, or Command alerts is off in Settings › Notifications</td></tr><tr><td>⇧⌘T does nothing</td><td>ten seconds have passed, or it was a window</td></tr><tr><td>Zoom Pane is dimmed</td><td>the tab has one pane</td></tr><tr><td>The quick terminal's key does nothing</td><td>the quick terminal is off, or its key is taken: see Settings › Terminal</td></tr><tr><td>A theme of yours isn't listed</td><td>it lacks <code class=whole>background</code> or <code class=whole>foreground</code>, or they aren't <code class=whole>#RRGGBB</code></td></tr><tr><td>A new command isn't in the palette's history</td><td>the history was read before it. Relaunch the app, or use the shell's own search</td></tr></tbody></table></div>
+<footer><div class="turn"><a class="before" href="concepts.html"><span>Before</span>How it works</a><a class="after" href="sessions.html"><span>Next</span>Sessions</a></div><p><a href="https://github.com/mahdiarfrm/conterm-x/blob/main/guide/window.md">Source of this page</a></p></footer>
+</main>
+<aside aria-label="On this page"><h2>On this page</h2><ul><li><a href="#tabs">Tabs</a></li><li><a href="#panes">Panes</a></li><li><a href="#undo-close">Undo close</a></li><li><a href="#closing-a-window">Closing a window</a></li><li><a href="#all-tabs-at-a-glance">All tabs at a glance</a></li><li><a href="#the-command-palette">The command palette</a></li><li><a href="#run-in-all-terminals">Run in all terminals</a></li><li><a href="#find">Find</a></li><li><a href="#the-quick-terminal">The quick terminal</a></li><li><a href="#the-menu-bar-item">The menu bar item</a></li><li><a href="#themes">Themes</a></li><li><a href="#when-something-isn-t-as-it-should-be">When something isn&#x27;t as it should be</a></li></ul></aside>
+</div>
+</body>
+</html>

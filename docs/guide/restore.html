@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Restarts and crashes · Conterm X</title>
+<meta name="description" content="What you get back depends on what went away.">
+<meta name="theme-color" content="#000000">
+<meta name="color-scheme" content="dark">
+<link rel="icon" href="../assets/icon.png">
+<link rel="stylesheet" href="guide.css">
+<script>document.documentElement.className = "js"</script>
+<script src="guide.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header>
+<a class="logo" href="../index.html"><img src="../assets/text-logo.png" alt="Conterm X" width="1190" height="380"></a>
+<button id="menu" type="button" aria-expanded="false" aria-controls="pages">Pages</button>
+</header>
+<div class="columns">
+<nav id="pages" aria-label="Guide">
+<div class="search" hidden><input id="find" type="search" placeholder="Search" aria-label="Search the guide" autocomplete="off" spellcheck="false"><ol id="found" hidden></ol></div>
+<div id="all"><h2>Begin</h2><ul><li><a href="index.html">Get started</a></li><li><a href="concepts.html">How it works</a></li></ul><h2>In the app</h2><ul><li><a href="window.html">The window</a></li><li><a href="sessions.html">Sessions</a></li><li><a href="restore.html" aria-current="page">Restarts and crashes</a></li><li><a href="files.html">Files, ports and links</a></li><li><a href="agent-status.html">Agents at work</a></li><li><a href="shortcuts.html">Keyboard shortcuts</a></li></ul><h2>Other machines</h2><ul><li><a href="machines.html">Other machines</a></li><li><a href="tailscale.html">Tailscale</a></li><li><a href="ssh.html">SSH</a></li><li><a href="phone.html">iPhone and iPad</a></li><li><a href="linux.html">Linux hosts</a></li><li><a href="server.html">The server</a></li></ul><h2>Automate</h2><ul><li><a href="cx.html">The command line</a></li><li><a href="recipes.html">Shell recipes</a></li><li><a href="agents.html">AI agents</a></li><li><a href="mcp.html">MCP</a></li><li><a href="init.html">Actions and keys</a></li><li><a href="lua.html">Lua scripts</a></li><li><a href="events.html">Events</a></li></ul><h2>Extend</h2><ul><li><a href="blocks.html">Blocks</a></li><li><a href="plugins.html">Plugins</a></li><li><a href="resume.html">For programs in a terminal</a></li></ul><h2>Look up</h2><ul><li><a href="commands.html">Commands</a></li><li><a href="settings.html">Settings</a></li><li><a href="actions.html">Actions</a></li><li><a href="lua-reference.html">Lua functions</a></li><li><a href="api.html">Server requests</a></li><li><a href="paths.html">Files and environment</a></li></ul><h2>Trust and trouble</h2><ul><li><a href="security.html">Security and privacy</a></li><li><a href="troubleshooting.html">Troubleshooting</a></li></ul></div>
+</nav>
+<main id="main">
+<h1>Restarts and crashes</h1>
+<p>What you get back depends on what went away.</p>
+<div class="table"><table><thead><tr><th>What happens</th><th>Shells and programs</th><th>Windows, tabs, splits</th><th>History</th></tr></thead><tbody><tr><td>The app quits or crashes</td><td>Keep running</td><td>Come back</td><td>Complete</td></tr><tr><td>The server crashes or is updated</td><td>Keep running</td><td>Stay</td><td>Complete</td></tr><tr><td>The network drops</td><td>Keep running over there</td><td>Stay, and connect again</td><td>Complete</td></tr><tr><td>The machine restarts</td><td>End</td><td>Come back with new shells</td><td>The last 2 MB of each pane</td></tr><tr><td><code>cx server stop --force</code></td><td>End</td><td></td><td></td></tr></tbody></table></div>
+<h2 id="when-the-machine-restarts"><a href="#when-the-machine-restarts">When the machine restarts</a></h2>
+<p>A restart ends every program. For each pane the server has written down its folder, its history and what was in it, and does this when the pane is next shown:</p>
+<ol><li>It starts a new shell in the same folder.</li><li>It puts the old history above the prompt. A full-screen program's screen isn't history, so an editor leaves nothing behind.</li><li>If a program can be resumed, it types the command that does it. You see the command at the prompt, like one of your own.</li></ol>
+<p>The server writes every 30 seconds, and once more when the machine says that it is shutting down. After a power cut the last half minute can be missing.</p>
+<h2 id="programs-that-come-back"><a href="#programs-that-come-back">Programs that come back</a></h2>
+<div class="table"><table><thead><tr><th>Program</th><th>Command that is typed</th><th>Needs</th></tr></thead><tbody><tr><td>Claude Code</td><td><code>claude --resume ID</code>, in the conversation's folder</td><td>Its integration</td></tr><tr><td>Gemini CLI</td><td><code>gemini --resume ID</code></td><td>Its integration</td></tr><tr><td>opencode</td><td><code>opencode --session ID</code></td><td>Its integration</td></tr><tr><td>Codex</td><td><code class=whole>codex resume ID</code>, in the conversation's folder</td><td>Its integration</td></tr><tr><td><a href="plugins.html">Plugins</a></td><td>The same plugin</td><td>Nothing</td></tr><tr><td>Any program that <a href="resume.html#coming-back-after-a-restart">reports how</a></td><td>What it reports, before any of the above</td><td>Nothing</td></tr></tbody></table></div>
+<p>An integration is turned on under Settings › Agents; see <a href="agent-status.html">Agents at work</a>. <a href="blocks.html">Blocks</a> don't end up in a shell at all: they start again with the state they had.</p>
+<p>A program that isn't in the table is not started again. Its pane is a shell in the right folder with the old output above, and the command is in your shell's own history.</p>
+<h2 id="when-one-doesn-t-come-back"><a href="#when-one-doesn-t-come-back">When one doesn't come back</a></h2>
+<ul><li><strong>It had ended.</strong> Only what was running at the time is resumed. Back at the prompt, a program is forgotten.</li><li><strong>There was nothing to return to.</strong> Gemini CLI has no conversation to resume until you have written something.</li><li><strong>The integration is off</strong>, or was turned on after the program had started. Start the program again once.</li><li><strong>It ran on another machine by <code class=whole>ssh</code>.</strong> The pane belongs to this machine, and a conversation there means nothing here. Run it in a <a href="machines.html">session on that machine</a> instead.</li><li><strong>The conversation's file is gone.</strong> The command is made from it.</li></ul>
+<p>See what the server knows of a pane while the program runs:</p>
+<div class="code"><pre tabindex="0"><code>cx ls --json</code></pre></div>
+<p>The field <code class=whole>agent</code> names the tool, and its <code class=whole>transcript</code> the conversation. Without a <code class=whole>transcript</code> none of the four agents can be resumed, unless it reports how itself.</p>
+<h2 id="windows"><a href="#windows">Windows</a></h2>
+<p>The app opens the windows again that were there when it quit. With <strong>Restore windows</strong> off in Settings › General it starts with a new one, and the sessions wait under <a href="sessions.html#find-and-open-one">Sessions</a>, as those of windows you closed do.</p>
+<p>If a pane was on another machine that can't be reached, the window comes back with it and connects when it can.</p>
+<h2 id="where-it-is-kept"><a href="#where-it-is-kept">Where it is kept</a></h2>
+<p>In a folder beside the server's socket, readable only by you. It holds what was on your screens, passwords printed there included. <a href="paths.html">Files and environment</a> says where, and <a href="security.html">Security and privacy</a> what else is stored. A pane's file is deleted when the pane ends.</p>
+<footer><div class="turn"><a class="before" href="sessions.html"><span>Before</span>Sessions</a><a class="after" href="files.html"><span>Next</span>Files, ports and links</a></div><p><a href="https://github.com/mahdiarfrm/conterm-x/blob/main/guide/restore.md">Source of this page</a></p></footer>
+</main>
+<aside aria-label="On this page"><h2>On this page</h2><ul><li><a href="#when-the-machine-restarts">When the machine restarts</a></li><li><a href="#programs-that-come-back">Programs that come back</a></li><li><a href="#when-one-doesn-t-come-back">When one doesn&#x27;t come back</a></li><li><a href="#windows">Windows</a></li><li><a href="#where-it-is-kept">Where it is kept</a></li></ul></aside>
+</div>
+</body>
+</html>

@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Actions · Conterm X</title>
+<meta name="description" content="An action is something the app can do, under a name you can use in a key, a script or an action of your own. This page lists those that come with the app. To write your own, see Actions and keys.">
+<meta name="theme-color" content="#000000">
+<meta name="color-scheme" content="dark">
+<link rel="icon" href="../assets/icon.png">
+<link rel="stylesheet" href="guide.css">
+<script>document.documentElement.className = "js"</script>
+<script src="guide.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header>
+<a class="logo" href="../index.html"><img src="../assets/text-logo.png" alt="Conterm X" width="1190" height="380"></a>
+<button id="menu" type="button" aria-expanded="false" aria-controls="pages">Pages</button>
+</header>
+<div class="columns">
+<nav id="pages" aria-label="Guide">
+<div class="search" hidden><input id="find" type="search" placeholder="Search" aria-label="Search the guide" autocomplete="off" spellcheck="false"><ol id="found" hidden></ol></div>
+<div id="all"><h2>Begin</h2><ul><li><a href="index.html">Get started</a></li><li><a href="concepts.html">How it works</a></li></ul><h2>In the app</h2><ul><li><a href="window.html">The window</a></li><li><a href="sessions.html">Sessions</a></li><li><a href="restore.html">Restarts and crashes</a></li><li><a href="files.html">Files, ports and links</a></li><li><a href="agent-status.html">Agents at work</a></li><li><a href="shortcuts.html">Keyboard shortcuts</a></li></ul><h2>Other machines</h2><ul><li><a href="machines.html">Other machines</a></li><li><a href="tailscale.html">Tailscale</a></li><li><a href="ssh.html">SSH</a></li><li><a href="phone.html">iPhone and iPad</a></li><li><a href="linux.html">Linux hosts</a></li><li><a href="server.html">The server</a></li></ul><h2>Automate</h2><ul><li><a href="cx.html">The command line</a></li><li><a href="recipes.html">Shell recipes</a></li><li><a href="agents.html">AI agents</a></li><li><a href="mcp.html">MCP</a></li><li><a href="init.html">Actions and keys</a></li><li><a href="lua.html">Lua scripts</a></li><li><a href="events.html">Events</a></li></ul><h2>Extend</h2><ul><li><a href="blocks.html">Blocks</a></li><li><a href="plugins.html">Plugins</a></li><li><a href="resume.html">For programs in a terminal</a></li></ul><h2>Look up</h2><ul><li><a href="commands.html">Commands</a></li><li><a href="settings.html">Settings</a></li><li><a href="actions.html" aria-current="page">Actions</a></li><li><a href="lua-reference.html">Lua functions</a></li><li><a href="api.html">Server requests</a></li><li><a href="paths.html">Files and environment</a></li></ul><h2>Trust and trouble</h2><ul><li><a href="security.html">Security and privacy</a></li><li><a href="troubleshooting.html">Troubleshooting</a></li></ul></div>
+</nav>
+<main id="main">
+<h1>Actions</h1>
+<p>An action is something the app can do, under a name you can use in a key, a script or an action of your own. This page lists those that come with the app. To write your own, see <a href="init.html">Actions and keys</a>.</p>
+<h2 id="run-one"><a href="#run-one">Run one</a></h2>
+<p><strong>With a key.</strong> In <code>~/.config/conterm-x/init.lua</code>:</p>
+<div class="code"><pre tabindex="0"><code>cx.bind("cmd+shift+n", "next-agent")
+cx.bind("ctrl+a &gt; z", "zoom")          <i>-- ctrl+a, then z</i></code></pre></div>
+<p>The file is read again when you save it. Such a key goes before the app's own.</p>
+<p><strong>In an action of your own.</strong> <code class=whole>cx.app</code> runs one from Lua:</p>
+<div class="code"><pre tabindex="0"><code>cx.action("Tests beside", function()
+  cx.app("split-right")
+end)</code></pre></div>
+<p><strong>From a shell or script:</strong></p>
+<div class="code"><pre tabindex="0"><code>cx do -e 'cx.app("all-tabs")'</code></pre></div>
+<p><code>cx do --action NAME</code> is for the actions in your <code class=whole>init.lua</code> only, and doesn't know the names on this page.</p>
+<p>An action works on the window in front and its active pane, not on the pane the command runs in. <strong>It does nothing if no window is open</strong>, not even <code class=whole>new-window</code>. To act on one particular pane, use the commands of <code class=whole>cx</code>, such as <code class=whole>cx split</code> and <code class=whole>cx zoom</code>; see <a href="commands.html">Commands</a>.</p>
+<h2 id="windows-tabs-and-sessions"><a href="#windows-tabs-and-sessions">Windows, tabs and sessions</a></h2>
+<div class="table"><table><thead><tr><th>Name</th><th>What it does</th><th>Key</th></tr></thead><tbody><tr><td><code class=whole>new-window</code></td><td>opens a window with a new session</td><td>⌘N</td></tr><tr><td><code class=whole>new-tab</code></td><td>opens a tab</td><td>⌘T</td></tr><tr><td><code class=whole>close</code></td><td>closes the pane; with one pane left, the tab</td><td>⌘W</td></tr><tr><td><code class=whole>close-window</code></td><td>closes the window</td><td>⇧⌘W</td></tr><tr><td><code class=whole>undo-close</code></td><td>brings back the tab or pane closed last, for ten seconds</td><td>⇧⌘T</td></tr><tr><td><code class=whole>next-tab</code></td><td>goes to the next tab</td><td>⇧⌘]</td></tr><tr><td><code class=whole>previous-tab</code></td><td>goes to the previous tab</td><td>⇧⌘[</td></tr><tr><td><code class=whole>all-tabs</code></td><td>shows all tabs, or goes back</td><td>⇧⌘\</td></tr><tr><td><code class=whole>rename-tab</code></td><td>asks for a name for the tab</td><td></td></tr><tr><td><code class=whole>rename-session</code></td><td>asks for a name for the session</td><td></td></tr><tr><td><code class=whole>sessions</code></td><td>lists open sessions, and those without a window</td><td></td></tr></tbody></table></div>
+<h2 id="panes"><a href="#panes">Panes</a></h2>
+<div class="table"><table><thead><tr><th>Name</th><th>What it does</th><th>Key</th></tr></thead><tbody><tr><td><code class=whole>split-right</code></td><td>opens a pane to the right</td><td>⌘D</td></tr><tr><td><code class=whole>split-down</code></td><td>opens a pane below</td><td>⇧⌘D</td></tr><tr><td><code class=whole>files</code></td><td>opens the <a href="files.html#the-files-block">files block</a> beside the pane</td><td></td></tr><tr><td><code class=whole>pane-left</code></td><td>goes to the pane on the left</td><td>⌥⌘←</td></tr><tr><td><code class=whole>pane-right</code></td><td>goes to the pane on the right</td><td>⌥⌘→</td></tr><tr><td><code class=whole>pane-up</code></td><td>goes to the pane above</td><td>⌥⌘↑</td></tr><tr><td><code class=whole>pane-down</code></td><td>goes to the pane below</td><td>⌥⌘↓</td></tr><tr><td><code class=whole>resize-left</code></td><td>moves the divider to the left</td><td>⌃⌘←</td></tr><tr><td><code class=whole>resize-right</code></td><td>moves the divider to the right</td><td>⌃⌘→</td></tr><tr><td><code class=whole>resize-up</code></td><td>moves the divider up</td><td>⌃⌘↑</td></tr><tr><td><code class=whole>resize-down</code></td><td>moves the divider down</td><td>⌃⌘↓</td></tr><tr><td><code class=whole>zoom</code></td><td>lets the pane fill the tab, or goes back</td><td>⇧⌘↩</td></tr></tbody></table></div>
+<h2 id="in-the-terminal"><a href="#in-the-terminal">In the terminal</a></h2>
+<div class="table"><table><thead><tr><th>Name</th><th>What it does</th><th>Key</th></tr></thead><tbody><tr><td><code class=whole>find</code></td><td>opens find</td><td>⌘F</td></tr><tr><td><code class=whole>clear</code></td><td>clears the screen and what has scrolled</td><td></td></tr><tr><td><code class=whole>previous-prompt</code></td><td>scrolls to the prompt before; needs shell integration</td><td>⌘↑</td></tr><tr><td><code class=whole>next-prompt</code></td><td>scrolls to the prompt after; needs shell integration</td><td>⌘↓</td></tr><tr><td><code class=whole>bigger-text</code></td><td>makes the text bigger</td><td>⌘=</td></tr><tr><td><code class=whole>smaller-text</code></td><td>makes the text smaller</td><td>⌘-</td></tr><tr><td><code class=whole>actual-size</code></td><td>goes back to the size in your settings</td><td>⌘0</td></tr></tbody></table></div>
+<h2 id="lists-and-panels"><a href="#lists-and-panels">Lists and panels</a></h2>
+<div class="table"><table><thead><tr><th>Name</th><th>What it does</th><th>Key</th></tr></thead><tbody><tr><td><code class=whole>palette</code></td><td>opens or closes the command palette</td><td>⌘K</td></tr><tr><td><code class=whole>history</code></td><td>shows your shell history</td><td></td></tr><tr><td><code class=whole>clipboard</code></td><td>shows what you copied from terminals</td><td></td></tr><tr><td><code class=whole>hosts</code></td><td>lists machines to connect to</td><td></td></tr><tr><td><code class=whole>agents</code></td><td>opens or closes the <a href="agent-status.html#the-agents-panel">agents panel</a></td><td>⇧⌘A</td></tr><tr><td><code class=whole>next-agent</code></td><td>goes to the next agent that needs you</td><td></td></tr><tr><td><code class=whole>notifications</code></td><td>shows the notifications</td><td></td></tr></tbody></table></div>
+<h2 id="the-app"><a href="#the-app">The app</a></h2>
+<div class="table"><table><thead><tr><th>Name</th><th>What it does</th><th>Key</th></tr></thead><tbody><tr><td><code class=whole>quick-terminal</code></td><td>opens or hides the <a href="window.html#the-quick-terminal">quick terminal</a></td><td>⌃ and backtick, from any app</td></tr><tr><td><code class=whole>settings</code></td><td>opens Settings</td><td>⌘,</td></tr><tr><td><code class=whole>reload</code></td><td>reads the <a href="settings.html#the-configuration-file">configuration file</a> again</td><td>⇧⌘,</td></tr></tbody></table></div>
+<h2 id="an-example"><a href="#an-example">An example</a></h2>
+<p>Keys that work like those of a program with a prefix: press ⌃A, let go, then press the second key.</p>
+<div class="code"><pre tabindex="0"><code>cx.bind("ctrl+a &gt; c", "new-tab")
+cx.bind("ctrl+a &gt; n", "next-tab")
+cx.bind("ctrl+a &gt; p", "previous-tab")
+cx.bind("ctrl+a &gt; z", "zoom")
+cx.bind("ctrl+a &gt; w", "all-tabs")</code></pre></div>
+<p>And a tab for working on a project, opened by one key:</p>
+<div class="code"><pre tabindex="0"><code>cx.action("Project", function()
+  cx.app("new-tab")
+  cx.sleep(0.5)
+  cx.app("files")
+end)
+cx.bind("cmd+shift+o", "Project")</code></pre></div>
+<p><code class=whole>cx.app</code> doesn't wait until the app is done, hence the pause.</p>
+<h2 id="an-action-with-a-name-that-is-taken"><a href="#an-action-with-a-name-that-is-taken">An action with a name that is taken</a></h2>
+<p>If an action in your <code class=whole>init.lua</code> has the name of one of these, a key bound to that name runs yours. <code class=whole>cx.app</code> always means the app's own. That way you can add to one:</p>
+<div class="code"><pre tabindex="0"><code>cx.action("new-tab", function()
+  cx.app("new-tab")
+  cx.app("rename-tab")
+end)</code></pre></div>
+<p>The menus and the app's own keys go on doing what they did.</p>
+<h2 id="when-it-doesn-t-work"><a href="#when-it-doesn-t-work">When it doesn't work</a></h2>
+<div class="table"><table><thead><tr><th>Message</th><th>What it means</th></tr></thead><tbody><tr><td><code>init.lua:4: there is no action “nope”</code></td><td>from <code class=whole>cx config check</code>: a key names something that is neither here nor in the file</td></tr><tr><td><code>cx: there is no action “zoom” in init.lua</code></td><td><code class=whole>cx do --action</code> knows your own actions only. Use <code>cx do -e 'cx.app("zoom")'</code></td></tr><tr><td><code>cx.app: “nope” is not one of …</code></td><td>the name is wrong. All names follow</td></tr><tr><td><code>cx.app: the app is not running</code></td><td>the app has to be open on this machine. It isn't started for an action</td></tr></tbody></table></div>
+<p>An action that can't do anything at the moment is silent, such as <code class=whole>zoom</code> in a tab with one pane, or <code class=whole>next-agent</code> when none waits.</p>
+<footer><div class="turn"><a class="before" href="settings.html"><span>Before</span>Settings</a><a class="after" href="lua-reference.html"><span>Next</span>Lua functions</a></div><p><a href="https://github.com/mahdiarfrm/conterm-x/blob/main/guide/actions.md">Source of this page</a></p></footer>
+</main>
+<aside aria-label="On this page"><h2>On this page</h2><ul><li><a href="#run-one">Run one</a></li><li><a href="#windows-tabs-and-sessions">Windows, tabs and sessions</a></li><li><a href="#panes">Panes</a></li><li><a href="#in-the-terminal">In the terminal</a></li><li><a href="#lists-and-panels">Lists and panels</a></li><li><a href="#the-app">The app</a></li><li><a href="#an-example">An example</a></li><li><a href="#an-action-with-a-name-that-is-taken">An action with a name that is taken</a></li><li><a href="#when-it-doesn-t-work">When it doesn&#x27;t work</a></li></ul></aside>
+</div>
+</body>
+</html>

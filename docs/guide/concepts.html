@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>How it works · Conterm X</title>
+<meta name="description" content="Four things are worth telling apart: the server that runs shells, the sessions it keeps, the panes in them, and the apps that show them.">
+<meta name="theme-color" content="#000000">
+<meta name="color-scheme" content="dark">
+<link rel="icon" href="../assets/icon.png">
+<link rel="stylesheet" href="guide.css">
+<script>document.documentElement.className = "js"</script>
+<script src="guide.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header>
+<a class="logo" href="../index.html"><img src="../assets/text-logo.png" alt="Conterm X" width="1190" height="380"></a>
+<button id="menu" type="button" aria-expanded="false" aria-controls="pages">Pages</button>
+</header>
+<div class="columns">
+<nav id="pages" aria-label="Guide">
+<div class="search" hidden><input id="find" type="search" placeholder="Search" aria-label="Search the guide" autocomplete="off" spellcheck="false"><ol id="found" hidden></ol></div>
+<div id="all"><h2>Begin</h2><ul><li><a href="index.html">Get started</a></li><li><a href="concepts.html" aria-current="page">How it works</a></li></ul><h2>In the app</h2><ul><li><a href="window.html">The window</a></li><li><a href="sessions.html">Sessions</a></li><li><a href="restore.html">Restarts and crashes</a></li><li><a href="files.html">Files, ports and links</a></li><li><a href="agent-status.html">Agents at work</a></li><li><a href="shortcuts.html">Keyboard shortcuts</a></li></ul><h2>Other machines</h2><ul><li><a href="machines.html">Other machines</a></li><li><a href="tailscale.html">Tailscale</a></li><li><a href="ssh.html">SSH</a></li><li><a href="phone.html">iPhone and iPad</a></li><li><a href="linux.html">Linux hosts</a></li><li><a href="server.html">The server</a></li></ul><h2>Automate</h2><ul><li><a href="cx.html">The command line</a></li><li><a href="recipes.html">Shell recipes</a></li><li><a href="agents.html">AI agents</a></li><li><a href="mcp.html">MCP</a></li><li><a href="init.html">Actions and keys</a></li><li><a href="lua.html">Lua scripts</a></li><li><a href="events.html">Events</a></li></ul><h2>Extend</h2><ul><li><a href="blocks.html">Blocks</a></li><li><a href="plugins.html">Plugins</a></li><li><a href="resume.html">For programs in a terminal</a></li></ul><h2>Look up</h2><ul><li><a href="commands.html">Commands</a></li><li><a href="settings.html">Settings</a></li><li><a href="actions.html">Actions</a></li><li><a href="lua-reference.html">Lua functions</a></li><li><a href="api.html">Server requests</a></li><li><a href="paths.html">Files and environment</a></li></ul><h2>Trust and trouble</h2><ul><li><a href="security.html">Security and privacy</a></li><li><a href="troubleshooting.html">Troubleshooting</a></li></ul></div>
+</nav>
+<main id="main">
+<h1>How it works</h1>
+<p>Four things are worth telling apart: the server that runs shells, the sessions it keeps, the panes in them, and the apps that show them.</p>
+<h2 id="the-server"><a href="#the-server">The server</a></h2>
+<p>Every machine has a server of its own, <code class=whole>cxd</code>, which runs as you. It starts when something first needs it and leaves when nothing is left to keep. The app on that machine, <code class=whole>cx</code> in a terminal and your phone are all its clients. They ask it for the same things in the same way, so none can do what another can't.</p>
+<p>Each shell is held by a small process of its own, <code class=whole>cx-hold</code>. The server can crash or be replaced by an update and the shell doesn't notice. <a href="server.html">The server</a> has the details.</p>
+<div class="code"><pre tabindex="0"><code>Mac app ──────┐             ┌── cx-hold ── zsh
+cx ───────────┼──── cxd ────┼── cx-hold ── zsh ── claude
+iPhone app ───┘             └── files (a block)</code></pre></div>
+<h2 id="sessions"><a href="#sessions">Sessions</a></h2>
+<p>A session is a named set of tabs and splits. A window shows one session, and a session needs no window: it can be started with <code class=whole>cx new</code>, or left behind by a window that was closed.</p>
+<p>A session is <strong>open</strong> while a window shows it, and <strong>detached</strong> otherwise. Open ones come back with the app. Detached ones wait until you open or end them.</p>
+<p>The server keeps the arrangement as well as the shells. When <code class=whole>cx split</code> or a phone changes it while no window is there, the next window has the change.</p>
+<h2 id="panes-and-blocks"><a href="#panes-and-blocks">Panes and blocks</a></h2>
+<p>A pane is one part of a tab. What is in it is a block. A terminal is one type of block; a list of files is another; and you can <a href="blocks.html">write your own</a>. Every block has an ID, a state, and methods that anyone with access can call:</p>
+<div class="code"><pre tabindex="0"><code>cx block inspect terminal     <i># what a terminal can do</i>
+cx block list                 <i># all that are open here</i></code></pre></div>
+<p>An ID is a UUID that stays the same for as long as the pane exists, over restarts too. The first four characters or more will do wherever one is asked for.</p>
+<h2 id="machines"><a href="#machines">Machines</a></h2>
+<p>A machine is a computer that runs a server. You reach another one by its name in front of any command, or with <strong>New Session on Host…</strong> in the app:</p>
+<div class="code"><pre tabindex="0"><code>cx -S ts://studio ls          <i># over Tailscale</i>
+cx -S myhost ls               <i># over SSH</i></code></pre></div>
+<p>Its server does the work there. No server ever talks to another: your app or your <code class=whole>cx</code> does, as you.</p>
+<p>A session is kept on one machine. Its panes can run on <a href="machines.html#several-machines-in-one-session">several</a>.</p>
+<h2 id="what-belongs-to-what"><a href="#what-belongs-to-what">What belongs to what</a></h2>
+<div class="table"><table><thead><tr><th></th><th>Is kept by</th><th>Ends when</th></tr></thead><tbody><tr><td>A window</td><td>The app</td><td>You close it</td></tr><tr><td>A session</td><td>The server of one machine</td><td>Its last pane ends, or you end it</td></tr><tr><td>A pane</td><td>The server of the machine it runs on</td><td>Its shell exits, or you close it</td></tr><tr><td>Settings and themes</td><td>The app</td><td></td></tr><tr><td>Your scripts, plugins and blocks</td><td>Files in <code>~/.config/conterm-x</code></td><td></td></tr></tbody></table></div>
+<h2 id="the-words-in-commands"><a href="#the-words-in-commands">The words in commands</a></h2>
+<div class="table"><table><thead><tr><th>Word</th><th>Means</th></tr></thead><tbody><tr><td>attach</td><td>To show a pane in a terminal. Several can show one at once</td></tr><tr><td>detach</td><td>To stop showing it. It goes on running</td></tr><tr><td>kill</td><td>To end a pane</td></tr><tr><td>end</td><td>To end a session with all its panes</td></tr><tr><td>host</td><td>Another machine, as <code class=whole>ts://name</code> or a name your own <code class=whole>ssh</code> knows</td></tr></tbody></table></div>
+<footer><div class="turn"><a class="before" href="index.html"><span>Before</span>Get started</a><a class="after" href="window.html"><span>Next</span>The window</a></div><p><a href="https://github.com/mahdiarfrm/conterm-x/blob/main/guide/concepts.md">Source of this page</a></p></footer>
+</main>
+<aside aria-label="On this page"><h2>On this page</h2><ul><li><a href="#the-server">The server</a></li><li><a href="#sessions">Sessions</a></li><li><a href="#panes-and-blocks">Panes and blocks</a></li><li><a href="#machines">Machines</a></li><li><a href="#what-belongs-to-what">What belongs to what</a></li><li><a href="#the-words-in-commands">The words in commands</a></li></ul></aside>
+</div>
+</body>
+</html>

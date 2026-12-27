@@ -1,0 +1,772 @@
+# Commands
+
+Every command of `cx`, with its options, what it prints and how it ends. How
+panes are named, what `--json`, `-S` and `--` do, and what the common exit
+statuses mean is under [The command line](cx.md).
+
+In the syntax, square brackets mean that a part can be left out, `|` stands
+between choices, and `...` means that there can be more. `PANE` and `SESSION`
+are an ID, the start of one, or a name. Examples keep the ID of a pane in `P`.
+
+Unless something else is said, a command ends with 0 when it is done, 1 when it
+was refused, 2 when there is no such thing, 3 when a name fits several and 64
+when it was written wrong. "Prints nothing" is meant without `--json`; with it
+such a command prints `{"ok": true, "v": 1}`, except where noted.
+
+## Look
+
+### cx ls
+
+```
+cx ls
+```
+
+One line for each running pane, the oldest first: its ID, its name if it has
+one, whether a terminal shows it, its size, the shell's process, what it does,
+and its title or folder.
+
+```
+3F2A9C10-6B1E-4D27-9A55-0C7E81D4B2F6  attached  120x40  pid 6719  [idle]  /Users/you/app
+7C1D52E8-04AB-4B0E-8F33-D2A96E17C5B4  web  detached  100x30  pid 6731  [running npm run dev]  /Users/you/app
+A94E0B67-5D3C-4F81-B2C8-613FD7E09A25  attached  120x40  pid 6750  [claude working]  /Users/you/site
+```
+
+The part in brackets is `idle`, `idle, last exit 1`, `running` with the command,
+or an agent and its state. With `--json` it is a list with these fields; those
+without a value are left out:
+
+| Field | |
+| --- | --- |
+| `id`, `label`, `session` | the pane's ID, its name, and the ID of its session |
+| `cwd`, `title` | the shell's folder, and the title the program set |
+| `running` | whether a command runs rather than the prompt waiting |
+| `command`, `exitCode` | the last command the shell reported, and how it ended |
+| `agent` | `tool` and `phase`, which is `working`, `attention` or `ready` |
+| `line` | the last line of output on its screen, at most 120 characters |
+| `changed` | when it last printed something, in seconds since 1970 |
+| `created` | when it was opened |
+| `size` | `cols`, `rows`, and `xpix`, `ypix` in pixels |
+| `attached`, `viewers` | whether a terminal shows it, and how many do |
+| `pid` | the shell's process |
+
+When no server runs, there are no panes: it prints nothing and ends with 0.
+Panes of a session here that run on another machine aren't in the list.
+
+### cx sessions
+
+```
+cx sessions
+```
+
+One line for each session, the last changed first: its ID, whether it is open in
+a window, how many tabs it has, how many of its panes are running, and its name.
+
+```
+B81D07E4-2C3F-4A90-8E16-5F9A3D60C7B2  open  tabs 2  running 3/3  build
+```
+
+With `--json`: `id`, `label` (the name it was given), `title` (what it is called
+otherwise), `cwd`, `tabs`, `panes` (IDs), `hosts` (the machine of each pane that
+runs elsewhere), `open`, `live` and `attached` (how many panes run, and how many
+are shown), `agent` (the one that most wants you), `updated`, and `revision`,
+which goes up with each change to the layout. A session that is on another
+machine and that a window here has shown has its `host`.
+
+### cx read
+
+```
+cx read [PANE] [--lines N]
+```
+
+Prints the screen of a pane with its history, as plain text. `--lines` keeps the
+last `N` lines, not counting empty ones at the end. With `--json` the text is in
+`text`. In a pane where a full-screen program runs, you get what that shows.
+
+```sh
+cx read web --lines 20
+cx read $P | grep -i error
+```
+
+### cx events
+
+```
+cx events [--blocks] [--after JOURNAL:NUMBER]
+```
+
+Prints a JSON object a line for what happens, as it happens, until it is stopped
+or the server leaves. It opens nothing itself: with no server it ends with 1 and
+`no server is running`. The options and every event are under
+[Events](events.md).
+
+### cx layout
+
+```
+cx layout SESSION
+```
+
+Prints the tabs of a session and how each is split, always as JSON. A pane is
+`{"pane": ID}`, with `type` if it is no terminal and `host` if it runs on
+another machine. A split has its direction, `horizontal` for side by side and
+`vertical` for one below the other, the share of the first part, and the two
+parts. A tab in a group has the group's name in `group`.
+
+```json
+[
+  {
+    "title" : "app",
+    "tree" : {
+      "first" : { "pane" : "3F2A9C10-6B1E-4D27-9A55-0C7E81D4B2F6" },
+      "fraction" : 0.5,
+      "second" : { "pane" : "7C1D52E8-04AB-4B0E-8F33-D2A96E17C5B4" },
+      "split" : "horizontal"
+    }
+  }
+]
+```
+
+## Start
+
+`new`, `tab` and `split` print the ID of the new pane. With `--json` they print
+`pane` and `session`. They have these options in common:
+
+| Option | |
+| --- | --- |
+| `-- COMMAND` | typed at the prompt once the shell is ready. The shell stays when it ends |
+| `--cwd DIR` | the folder it starts in. Status 2 if there is none |
+| `-e NAME=VALUE` | a variable for the new shell. Can be given more than once |
+
+The shell gets the settings of your terminal, not every variable of the shell
+that ran `cx`; pass what it needs with `-e`.
+
+### cx new
+
+```
+cx new [NAME] [--cwd DIR] [-e NAME=VALUE]... [-- COMMAND]
+```
+
+Starts a session with one pane, without a window. `NAME` can be several words.
+Without `--cwd` it starts where `cx` was run, or in the home folder with `-S`.
+
+```sh
+P=$(cx new build --cwd ~/app -- make)
+cx open build
+```
+
+A session that no window has open ends when its last shell does.
+
+### cx tab
+
+```
+cx tab [-s SESSION] [--on HOST] [--cwd DIR] [-e NAME=VALUE]... [-- COMMAND]
+```
+
+Opens a tab in a session, or in the one this pane is in. It starts where `cx`
+was run. `--on` runs it on another machine, and keeps its place in the session
+here.
+
+```sh
+cx tab -s build -- 'tail -f build.log'
+```
+
+### cx split
+
+```
+cx split [PANE] [--down | --right] [--on HOST] [--cwd DIR] [-e NAME=VALUE]... [-- COMMAND]
+```
+
+Splits a pane, or this one: the new pane goes to the right, or below with
+`--down`. Without `--cwd` it starts in the folder that the other pane is in.
+`--on` runs it on another machine. Beside a pane that runs on another machine,
+the new one runs there too.
+
+```sh
+P=$(cx split --down -- npm run dev)
+```
+
+If the server that keeps the session refuses the place, the shell that was
+opened with `--on` is ended again.
+
+## Drive
+
+### cx run
+
+```
+cx run PANE COMMAND [--timeout SECONDS]
+cx run PANE [--timeout SECONDS] -- COMMAND
+```
+
+Types a command at the prompt of a pane, waits until it has ended, prints its
+output and ends with its status. Colours are left out, and of more than 4 MB of
+output only the end is kept. Standard output and standard error of the command
+come together, as they do on the screen.
+
+With `--json` it prints `text` and `exitCode`, and still ends with that status.
+
+A pane where something runs is refused:
+
+```
+cx: the pane is busy: npm run dev
+```
+
+With `--timeout`, `cx` gives up after that time with status 124. The command
+isn't stopped; do that with `cx key PANE ctrl-c`. Without it, `cx run` waits for
+as long as it takes. Status 125 means that the command has ended but that the
+shell [can't say how](cx.md#shells-that-can-t-report).
+
+```sh
+if cx run $P 'npm test' --timeout 600; then echo passed; fi
+```
+
+### cx send
+
+```
+cx send PANE TEXT [--enter]
+cx send PANE [--enter] -- TEXT
+```
+
+Types text into a pane, whatever runs there. `--enter` presses return after it.
+`TEXT` has to be one argument, so quote it; after `--` several are joined.
+Prints nothing, and doesn't wait for an effect.
+
+```sh
+cx send $P 'npm run dev' --enter
+```
+
+### cx key
+
+```
+cx key PANE KEY...
+```
+
+Presses keys, in order. Prints nothing. The names are `enter`, `tab`,
+`shift-tab`, `esc`, `space`, `backspace`, `delete`, `up`, `down`, `left`,
+`right`, `home`, `end`, `pageup`, `pagedown`, and `ctrl-a` to `ctrl-z`. For
+letters use `cx send`. Another name is refused with 64, and nothing is pressed.
+
+```sh
+cx key $P ctrl-c
+cx key $P up enter          # the last command again
+```
+
+### cx wait
+
+```
+cx wait PANE [--idle | --agent | --exit | --text TEXT] [--status] [--timeout SECONDS]
+```
+
+Waits for something in a pane.
+
+| Option | Waits until |
+| --- | --- |
+| `--idle` | the prompt is back. This is what it does without an option |
+| `--agent` | the agent in it stops working. Prints `ready`, `attention`, or `ended` when there is no agent any more |
+| `--exit` | the shell has ended. Ends with the shell's status |
+| `--text TEXT` | the text is on the screen or in the history, exactly as given. It may be there already |
+| `--status` | with `--idle`: ends with the status of the last command instead of 0 |
+| `--timeout SECONDS` | the time is up, with status 124. Without it, it waits without end |
+
+If several are given, `--text` goes before `--agent`, and that before `--exit`.
+With `--json` it prints `exitCode` for `--idle` and `--exit`, and the agent's
+state in `text` for `--agent`.
+
+When the shell ends while you wait for something else, it says `the pane ended`
+with status 1. `--exit` can be asked for afterwards too, with the full ID: the
+server remembers how the last 200 panes ended. For an ID it doesn't know it ends
+with 0.
+
+```sh
+P=$(cx new nightly -- './backup.sh')
+cx wait $P --status || echo "the backup failed"
+```
+
+### cx report
+
+```
+cx report working | attention | ready | end [PANE] [--tool NAME]
+```
+
+Shows a state on a pane, this one unless another is named, as an
+[agent](agent-status.md) does. `end` takes it away. `--tool` says who reports;
+letters, digits and `-` are kept of it, and without it the name is `generic`.
+Prints nothing. The state goes when a new command starts in the pane.
+
+```sh
+cx report working --tool deploy; ./deploy.sh; cx report ready --tool deploy
+```
+
+## Script
+
+### cx do
+
+```
+cx do FILE.lua [ARGUMENT]...
+cx do -e CODE [ARGUMENT]...
+cx do --action NAME
+```
+
+Runs a Lua script, a line of Lua, or an action of your `init.lua`. Everything
+after the file belongs to the script, options too. It ends with the number that
+the script returns, or 0; 1 after an error, and 2 if the file can't be read. See
+[Lua scripts](lua.md) and [Actions and keys](init.md).
+
+```sh
+cx do -e 'for _, p in ipairs(cx.panes()) do print(p.id, p.cwd) end'
+```
+
+### cx config check
+
+```
+cx config check
+```
+
+Reads `init.lua` without running an action and says what is wrong in it, a line
+each, on standard error. Ends with 1 if there is something. `--json` changes
+nothing. See [Actions and keys](init.md#check-the-file).
+
+### cx plugin
+
+```
+cx plugin list
+cx plugin run NAME | FILE.lua [ARGUMENT]...
+```
+
+`list` prints the name and the file of each plugin, with `included` for those
+that came with Conterm X; with `--json` it has `name`, `path` and `included`.
+`run` runs one in this terminal and ends with its status, or 2 if there is no
+such plugin. It can't be combined with `-S`: run it in a pane on that machine.
+See [Plugins](plugins.md).
+
+## Blocks
+
+What blocks are and how to write one is under [Blocks](blocks.md).
+
+### cx block types
+
+```
+cx block types
+```
+
+The types that can be opened, with the file of each, or `built in`. With
+`--json`: `type` and `path`.
+
+### cx block list
+
+```
+cx block list
+```
+
+All blocks that are there, terminals too: ID, type, and its name, title or
+state. One that can't be used says `not working:` and why. With `--json`: `id`,
+`type`, `created`, `session`, `state` and `problem`.
+
+### cx block inspect
+
+```
+cx block inspect TYPE | BLOCK
+```
+
+Prints what a type takes, its state, methods and events; for a block also its
+state now. With `--json` it is the contract as an object. `TYPE` can be the path
+of a file. To look at a type means to run its file, so read it first.
+
+```sh
+cx block inspect terminal
+```
+
+### cx block open
+
+```
+cx block open TYPE [NAME=VALUE]... [--cwd DIR] [--beside PANE [--down] | -s SESSION] [--on HOST]
+```
+
+Opens a block and prints its ID; with `--json` in `block`. The values are those
+that the type takes; one argument that begins with `{` is read as JSON instead.
+With `--beside` it is shown beside a pane, or below it with `--down`; with `-s`
+in a new tab. Only a type that has a view can be shown. `--on` opens it on
+another machine and needs one of those two.
+
+```sh
+cx block open files --beside "$CX_PANE"
+cx block open terminal name=logs command='tail -f build.log'
+```
+
+### cx block call
+
+```
+cx block call BLOCK METHOD [NAME=VALUE]... [--timeout SECONDS]
+```
+
+Calls a method and prints what it gives: one value by itself, several a line
+each as `name: value`, and with `--json` an object. Values are read as the
+method declares them; text needs no quotes of its own, and a list or an object
+is written as JSON. Without `--timeout` it waits until there is an answer. A
+wrong name is answered with the right ones:
+
+```
+cx: send has no txt; it has text, enter
+```
+
+```sh
+cx block call $P read lines=1
+cx block call $P keys 'keys=["up","enter"]'
+```
+
+### cx block close
+
+```
+cx block close BLOCK
+```
+
+Ends a block for good. Prints nothing, with `--json` too.
+
+### cx block new
+
+```
+cx block new NAME
+```
+
+Writes a file that works to `~/.config/conterm-x/blocks/NAME.lua`, to be changed
+into a type of your own, and prints its path. A name has `a`-`z`, `0`-`9`, `-`
+and `_`, and begins with a letter. A file that is there is left alone, with
+status 1.
+
+## Manage
+
+### cx open
+
+```
+cx open SESSION
+cx open PAGE | FILE
+cx open LINK
+```
+
+Shows a session in the app, which is started on a Mac if it isn't running. With
+`-S`, it shows a session of the other machine in the app here.
+
+An address with `http://` or `https://`, a path that begins with `/`, `./` or
+`~/`, or the name of a file with a dot in it is opened where you are looking: in
+the app that shows this machine, or offered on the phone you typed on last. It
+then says `offered on the user's phone`. A phone takes one file, not a folder.
+Without an app a Mac opens it itself; on Linux it ends with 1 and
+`no app is showing this machine`.
+
+A link made by `cx link` shows its session. If that isn't here, the status is 3.
+
+Prints nothing else, with `--json` too.
+
+### cx focus
+
+```
+cx focus PANE
+```
+
+Brings a pane to the front in the app, with its window and tab. Starts the app
+as `open` does. Prints nothing, with `--json` too.
+
+### cx attach
+
+```
+cx attach PANE [--existing] [--retry] [--cwd DIR]
+```
+
+Shows a pane in this terminal, with its screen and history as they are. What you
+type goes to it, ctrl-c too, so there is no key to leave: close the terminal,
+and the shell goes on. Several terminals can show one pane. When the shell ends,
+`cx attach` ends with its status.
+
+| Option | |
+| --- | --- |
+| `--existing` | only a pane that is running; it can then be named in any way. Without it, `PANE` is taken as a full ID as it stands, and a shell is started under it if there is none |
+| `--retry` | with `-S`: if the machine can't be reached, wait and try again. Return tries at once |
+| `--cwd DIR` | where such a new shell starts |
+
+With `-S`, it connects again by itself when the network was gone, until you
+press ctrl-c; the status is then 253, as when the machine can't be reached in
+the first place. It needs a terminal, so it can't be used in a pipe. A block
+that isn't a terminal is drawn as text.
+
+```sh
+cx -S myhost attach $P --existing
+```
+
+### cx link
+
+```
+cx link [PANE | SESSION]
+```
+
+Prints a link to a pane or a session, or to this pane, that opens it on your
+other devices. With `--json` in `link`. It holds no secret; see [Other
+machines](machines.md).
+
+```
+conterm-x://session/B81D07E4-2C3F-4A90-8E16-5F9A3D60C7B2?on=studio
+```
+
+### cx rename
+
+```
+cx rename SESSION NAME
+```
+
+Names a session. `NAME` can be several words; `''` takes the name away. Prints
+nothing.
+
+### cx label
+
+```
+cx label PANE [NAME]
+```
+
+Names a pane, to use instead of its ID. Without `NAME` it has none any more. A
+name that another pane has is refused with 1. Prints nothing.
+
+```sh
+cx label $P web
+cx read web
+```
+
+### cx zoom
+
+```
+cx zoom PANE [--off]
+```
+
+Lets a pane fill its tab, or gives the others their places back. This is up to
+the window, so it needs an app that shows this machine. Prints nothing, with
+`--json` too.
+
+### cx resize
+
+```
+cx resize PANE left | right | up | down [PERCENT]
+```
+
+Makes a pane larger in that direction by moving the divider there; where the
+pane is at the edge of the tab, the divider on its other side moves that way.
+`PERCENT` is of the split, more than 0 and less than 100, and 10 unless given.
+No part gets smaller than a tenth. Ends with 1 if
+`there is no divider to move that way`. Prints nothing, with `--json` too.
+
+### cx swap
+
+```
+cx swap PANE PANE
+```
+
+Lets two panes of one tab trade places. Prints nothing, with `--json` too.
+
+### cx move
+
+```
+cx move PANE [PANE [--down]]
+```
+
+Puts the first pane to the right of the second, or below it, in whichever tab of
+the session that is. With one pane, it gets a tab of its own; if it has one
+already, the status is 1. Prints nothing, with `--json` too.
+
+### cx kill
+
+```
+cx kill PANE
+```
+
+Ends a pane's shell and what runs in it. The shell is told to hang up, and is
+ended by force if it is still there after three seconds. Prints nothing. For a
+pane that runs on another machine it is ended there, and its place here is taken
+away.
+
+### cx end
+
+```
+cx end SESSION
+```
+
+Ends a session and all its shells, those on other machines too. If one of these
+can't be reached, the status is 1 and it is named after
+`ended here, but still running:`. Prints nothing.
+
+## Machines
+
+### cx cp
+
+```
+cx cp [-r] [--progress] FROM... TO
+```
+
+Copies files. Each side is a path here, or `HOST:PATH` on another machine, also
+from one machine to another. With `-S HOST`, `:PATH` is on that one. A path
+there is counted from the home folder unless it is a full one.
+
+| Option | |
+| --- | --- |
+| `-r` | copy folders too. Without it a folder is refused |
+| `--progress` | count on standard error, if that is a terminal |
+
+If `TO` ends with `/`, or there are several files, it is a folder and is made if
+needed. Prints the full path of each copy; with `--json` a list of them. A file
+takes its place only once it is whole. It replaces one of the same name without
+asking. A path here with a colon in it needs `./` in front.
+
+```sh
+cx cp report.pdf ts://studio:Desktop/
+cx cp -r myhost:logs .
+```
+
+### cx forward
+
+```
+cx -S HOST forward [NAME:]PORT [--to PORT] [--open]
+cx -S HOST forward PORT --share [--to [NAME:]PORT]
+```
+
+Makes a port of the other machine usable here, until you stop it with ctrl-c.
+`NAME` is a machine as that one sees it, itself unless given. It listens on this
+machine only.
+
+| Option | |
+| --- | --- |
+| `--to PORT` | the port here. Without it the same number is used, or any free one if that is taken |
+| `--open` | open `http://localhost:PORT` in the browser |
+| `--share` | the other way round: `PORT` on that machine leads to the same port here, or to the one given with `--to` |
+
+```
+$ cx -S ts://studio forward 3000
+http://localhost:3000 is localhost:3000 on studio
+```
+
+### cx tailscale
+
+```
+cx tailscale [status]
+cx tailscale on [--allow WHO]...
+cx tailscale off
+cx tailscale qr
+cx tailscale login [--no-open]
+cx tailscale logout
+```
+
+| | |
+| --- | --- |
+| `status` | how this machine is on your tailnet, and your other computers, each `ready`, `offline`, or `online` without a server that lets you in. With `--json` only the others: `host`, `os`, `via` and `state`, which is `ready`, `closed` or `offline` |
+| `on` | lets your own machines in over Tailscale. `--allow` lets someone else in too, and can be given more than once; `'*'` is everyone on the tailnet. Each `on` replaces who was allowed before |
+| `off` | nothing listens any more |
+| `qr` | a code that adds this machine to a phone; with `--json` its `link` |
+| `login` | signs in to the Tailscale built in, and waits until you have. `--no-open` only prints the page's address. ctrl-c gives up, with status 130 |
+| `logout` | leaves the network |
+
+See [Tailscale](tailscale.md).
+
+### cx pair
+
+```
+cx pair [--host ADDRESS]...
+```
+
+Shows a code that lets a phone in without Tailscale, and asks whether the number
+on the phone is the one here. The code works once, for five minutes. `--host`
+gives the address the phone is to use, instead of those of this machine. It asks
+a question, so it needs a terminal. Ends with 1 if nothing was paired. See
+[iPhone and iPad](phone.md).
+
+### cx devices
+
+```
+cx devices [remove NAME]
+```
+
+The paired devices: name, when last seen, ID. With `--json`: `id`, `name`,
+`added` and `seen`. `remove` cuts one off at once.
+
+### cx server
+
+```
+cx server [status]
+cx server start
+cx server stop [--force]
+cx server logs [--lines N]
+cx server install
+cx server uninstall
+```
+
+| | |
+| --- | --- |
+| `status` | what the server holds, who may connect, and which program it is. With `--json` as an object. Ends with 3 and `not running` when there is none |
+| `start` | starts it if it isn't running |
+| `stop` | stops it, but not while shells run. With `--force` it ends them; they come back as new shells in their folders |
+| `logs` | the end of its log, 50 lines unless `--lines` says otherwise. Not with `-S` |
+| `install`, `uninstall` | start it at login, or no longer. Not with `-S` |
+
+```
+$ cx server
+running    pid 6717, for 2 d 4 h 10 min
+holds      3 shells in 2 sessions, 2 connected
+at login   no; cx server install
+tailscale  off; cx tailscale on
+program    /Applications/ContermX.app/Contents/Helpers/cxd
+```
+
+See [The server](server.md).
+
+### cx clients
+
+```
+cx clients
+```
+
+Who is connected: `app` or `cx`, who it is or `this machine`, and the pane it
+shows or `-`. With `--json`: `app`, `who`, `pane` and `since`.
+
+### cx install
+
+```
+cx -S HOST install [ARCHIVE]
+```
+
+Puts Conterm X on a Linux machine over ssh, or a newer version. Shells that run
+there go on. `ARCHIVE` is used instead of the build that came with the app. See
+[Linux hosts](linux.md).
+
+### cx api
+
+```
+cx api JSON
+```
+
+Sends a request to the server as it is and prints the answer. It ends with 0
+also when the answer is a refusal, with `"ok" : false`; look at that. JSON that
+is no request ends with 64. See [Server requests](api.md).
+
+```sh
+cx api '{"v":1,"op":"list"}'
+```
+
+### cx mcp
+
+```
+cx mcp [--read-only]
+```
+
+Offers these commands as tools to an app that speaks the Model Context Protocol.
+The app starts it. See [MCP](mcp.md).
+
+### cx skill
+
+```
+cx skill [--brief]
+cx skill --install | --remove
+```
+
+Prints the guide for AI agents, or its short form. `--install` adds it to Claude
+Code and Codex and prints each file it wrote; `--remove` takes it away. See [AI
+agents](agents.md).
+
+### cx help
+
+```
+cx help
+```
+
+Prints the list of commands. So do `cx`, `cx -h` and `cx --help`. An unknown
+command prints it on standard error and ends with 64.

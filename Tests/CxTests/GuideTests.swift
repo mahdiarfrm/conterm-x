@@ -1,4 +1,5 @@
 #if os(macOS)
+import CxCore
 import Foundation
 import Testing
 
@@ -18,11 +19,35 @@ import Testing
         #expect(p.terminationStatus == 0, "\(why)")
     }
 
+    @Test func itNamesEveryCommand() throws {
+        let page = try text("guide/commands.md"), code = try text("Sources/cx/main.swift")
+        let usage = try #require(code.components(separatedBy: "let usage = \"\"\"\n").last?.components(separatedBy: "\n\"\"\"").first)
+        // Two spaces, then the command, after the machine for those that need one.
+        let names = Set(usage.matches(of: /(?m)^  (?:-S HOST )?([a-z]+)\b/).map { String($0.1) })
+        #expect(names.count >= 40)
+        let heads = page.split(separator: "\n").filter { $0.hasPrefix("##") }.joined(separator: " ")
+        for n in names { #expect(heads.contains(try Regex("\\b\(n)\\b")), "\(n) is not in guide/commands.md") }
+    }
+
+    @Test func itNamesEveryAction() throws {
+        let page = try text("guide/actions.md")
+        for n in CxActions.builtin { #expect(page.contains("`\(n)`"), "\(n) is not in guide/actions.md") }
+    }
+
+    @Test func itNamesEveryToolAndRequest() throws {
+        let tools = try text("Sources/cx/MCP.swift").matches(of: /Tool\(name: "(\w+)"/).map { String($0.1) }, mcp = try text("guide/mcp.md")
+        for n in tools { #expect(mcp.contains("`\(n)`"), "\(n) is not in guide/mcp.md") }
+        let ops = try #require(text("Sources/CxCore/Protocol.swift").firstMatch(of: /enum Op: [^{]*\{ case ([^}]*)\}/)).1
+        let names = ops.replacing(/\/\/.*/, with: "").split { !$0.isLetter }, api = try text("guide/api.md")
+        #expect(tools.count > 10 && names.count > 30)
+        for n in names { #expect(api.contains("`\(n)`"), "\(n) is not in guide/api.md") }
+    }
+
     @Test func itNamesEveryFunctionOfLua() throws {
-        let guide = try text("guide/lua.md"), code = try text("Sources/cx/LuaPrelude.swift")
+        let guide = try text("guide/lua-reference.md"), code = try text("Sources/cx/LuaPrelude.swift")
         let names = code.matches(of: /function (cx\.\w+)\(/).map { String($0.1) }
         #expect(names.count > 20)
-        for n in Set(names) where n != "cx.block" { #expect(guide.contains("`\(n)("), "\(n) is not in guide/lua.md") }
+        for n in Set(names) where n != "cx.block" { #expect(guide.contains("`\(n)("), "\(n) is not in guide/lua-reference.md") }
     }
 }
 #endif

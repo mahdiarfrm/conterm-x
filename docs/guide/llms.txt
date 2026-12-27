@@ -1,0 +1,56 @@
+# Conterm X
+
+> A terminal whose shells run in a server and outlive its windows. These are the pages of its guide.
+
+## Begin
+
+- [Get started](https://raw.githubusercontent.com/mahdiarfrm/conterm-x/main/guide/index.md)
+- [How it works](https://raw.githubusercontent.com/mahdiarfrm/conterm-x/main/guide/concepts.md)
+
+## In the app
+
+- [The window](https://raw.githubusercontent.com/mahdiarfrm/conterm-x/main/guide/window.md)
+- [Sessions](https://raw.githubusercontent.com/mahdiarfrm/conterm-x/main/guide/sessions.md)
+- [Restarts and crashes](https://raw.githubusercontent.com/mahdiarfrm/conterm-x/main/guide/restore.md)
+- [Files, ports and links](https://raw.githubusercontent.com/mahdiarfrm/conterm-x/main/guide/files.md)
+- [Agents at work](https://raw.githubusercontent.com/mahdiarfrm/conterm-x/main/guide/agent-status.md)
+- [Keyboard shortcuts](https://raw.githubusercontent.com/mahdiarfrm/conterm-x/main/guide/shortcuts.md)
+
+## Other machines
+
+- [Other machines](https://raw.githubusercontent.com/mahdiarfrm/conterm-x/main/guide/machines.md)
+- [Tailscale](https://raw.githubusercontent.com/mahdiarfrm/conterm-x/main/guide/tailscale.md)
+- [SSH](https://raw.githubusercontent.com/mahdiarfrm/conterm-x/main/guide/ssh.md)
+- [iPhone and iPad](https://raw.githubusercontent.com/mahdiarfrm/conterm-x/main/guide/phone.md)
+- [Linux hosts](https://raw.githubusercontent.com/mahdiarfrm/conterm-x/main/guide/linux.md)
+- [The server](https://raw.githubusercontent.com/mahdiarfrm/conterm-x/main/guide/server.md)
+
+## Automate
+
+- [The command line](https://raw.githubusercontent.com/mahdiarfrm/conterm-x/main/guide/cx.md)
+- [Shell recipes](https://raw.githubusercontent.com/mahdiarfrm/conterm-x/main/guide/recipes.md)
+- [AI agents](https://raw.githubusercontent.com/mahdiarfrm/conterm-x/main/guide/agents.md)
+- [MCP](https://raw.githubusercontent.com/mahdiarfrm/conterm-x/main/guide/mcp.md)
+- [Actions and keys](https://raw.githubusercontent.com/mahdiarfrm/conterm-x/main/guide/init.md)
+- [Lua scripts](https://raw.githubusercontent.com/mahdiarfrm/conterm-x/main/guide/lua.md)
+- [Events](https://raw.githubusercontent.com/mahdiarfrm/conterm-x/main/guide/events.md)
+
+## Extend
+
+- [Blocks](https://raw.githubusercontent.com/mahdiarfrm/conterm-x/main/PLUGINS.md)
+- [Plugins](https://raw.githubusercontent.com/mahdiarfrm/conterm-x/main/PLUGINS.md)
+- [For programs in a terminal](https://raw.githubusercontent.com/mahdiarfrm/conterm-x/main/guide/resume.md)
+
+## Look up
+
+- [Commands](https://raw.githubusercontent.com/mahdiarfrm/conterm-x/main/guide/commands.md)
+- [Settings](https://raw.githubusercontent.com/mahdiarfrm/conterm-x/main/guide/settings.md)
+- [Actions](https://raw.githubusercontent.com/mahdiarfrm/conterm-x/main/guide/actions.md)
+- [Lua functions](https://raw.githubusercontent.com/mahdiarfrm/conterm-x/main/guide/lua-reference.md)
+- [Server requests](https://raw.githubusercontent.com/mahdiarfrm/conterm-x/main/guide/api.md)
+- [Files and environment](https://raw.githubusercontent.com/mahdiarfrm/conterm-x/main/guide/paths.md)
+
+## Trust and trouble
+
+- [Security and privacy](https://raw.githubusercontent.com/mahdiarfrm/conterm-x/main/guide/security.md)
+- [Troubleshooting](https://raw.githubusercontent.com/mahdiarfrm/conterm-x/main/guide/troubleshooting.md)

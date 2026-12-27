@@ -79,14 +79,15 @@ the keyboard from where you are typing.
 
 | | |
 |---|---|
-| [Get started](guide/index.md) | Install, first steps |
-| [Sessions and shells](guide/sessions.md) | What ends a shell, tabs and splits, keys |
-| [Other machines](guide/machines.md) | Tailscale, SSH, pairing a phone, several machines in one session |
-| [Linux hosts](guide/linux.md) | The server on Linux, and its package |
-| [The command line](guide/cx.md) | Every `cx` command |
-| [AI agents](guide/agents.md) | The skill for agents in a terminal, and MCP |
-| [Scripts and keys](guide/lua.md) | Lua scripts, actions and key bindings |
+| [Get started](guide/index.md), [How it works](guide/concepts.md) | Install, first steps, and what the parts are |
+| [The window](guide/window.md), [Sessions](guide/sessions.md), [Restarts and crashes](guide/restore.md) | The app, and what survives what |
+| [Other machines](guide/machines.md) | Tailscale, SSH, iPhone and iPad, Linux hosts, several machines in one session |
+| [The command line](guide/cx.md), [Shell recipes](guide/recipes.md), [Lua scripts](guide/lua.md) | Doing it from a script |
+| [AI agents](guide/agents.md), [MCP](guide/mcp.md) | Letting agents use terminals |
+| [Actions and keys](guide/init.md) | Commands and shortcuts of your own |
 | [Plugins](PLUGINS.md), [Blocks](PLUGINS.md#blocks) | Writing your own; experimental |
+| [Commands](guide/commands.md), [Settings](guide/settings.md), [Files and environment](guide/paths.md) | To look things up |
+| [Security and privacy](guide/security.md), [Troubleshooting](guide/troubleshooting.md) | Who gets in, what is stored, and what to check |
 
 ## Build
 

@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>For programs in a terminal · Conterm X</title>
+<meta name="description" content="A program can tell the terminal two things by printing an escape code: what it is doing, and how to bring it back after a restart. Both are open protocols, so what a program does for Conterm X works in any terminal that knows them.">
+<meta name="theme-color" content="#000000">
+<meta name="color-scheme" content="dark">
+<link rel="icon" href="../assets/icon.png">
+<link rel="stylesheet" href="guide.css">
+<script>document.documentElement.className = "js"</script>
+<script src="guide.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header>
+<a class="logo" href="../index.html"><img src="../assets/text-logo.png" alt="Conterm X" width="1190" height="380"></a>
+<button id="menu" type="button" aria-expanded="false" aria-controls="pages">Pages</button>
+</header>
+<div class="columns">
+<nav id="pages" aria-label="Guide">
+<div class="search" hidden><input id="find" type="search" placeholder="Search" aria-label="Search the guide" autocomplete="off" spellcheck="false"><ol id="found" hidden></ol></div>
+<div id="all"><h2>Begin</h2><ul><li><a href="index.html">Get started</a></li><li><a href="concepts.html">How it works</a></li></ul><h2>In the app</h2><ul><li><a href="window.html">The window</a></li><li><a href="sessions.html">Sessions</a></li><li><a href="restore.html">Restarts and crashes</a></li><li><a href="files.html">Files, ports and links</a></li><li><a href="agent-status.html">Agents at work</a></li><li><a href="shortcuts.html">Keyboard shortcuts</a></li></ul><h2>Other machines</h2><ul><li><a href="machines.html">Other machines</a></li><li><a href="tailscale.html">Tailscale</a></li><li><a href="ssh.html">SSH</a></li><li><a href="phone.html">iPhone and iPad</a></li><li><a href="linux.html">Linux hosts</a></li><li><a href="server.html">The server</a></li></ul><h2>Automate</h2><ul><li><a href="cx.html">The command line</a></li><li><a href="recipes.html">Shell recipes</a></li><li><a href="agents.html">AI agents</a></li><li><a href="mcp.html">MCP</a></li><li><a href="init.html">Actions and keys</a></li><li><a href="lua.html">Lua scripts</a></li><li><a href="events.html">Events</a></li></ul><h2>Extend</h2><ul><li><a href="blocks.html">Blocks</a></li><li><a href="plugins.html">Plugins</a></li><li><a href="resume.html" aria-current="page">For programs in a terminal</a></li></ul><h2>Look up</h2><ul><li><a href="commands.html">Commands</a></li><li><a href="settings.html">Settings</a></li><li><a href="actions.html">Actions</a></li><li><a href="lua-reference.html">Lua functions</a></li><li><a href="api.html">Server requests</a></li><li><a href="paths.html">Files and environment</a></li></ul><h2>Trust and trouble</h2><ul><li><a href="security.html">Security and privacy</a></li><li><a href="troubleshooting.html">Troubleshooting</a></li></ul></div>
+</nav>
+<main id="main">
+<h1>For programs in a terminal</h1>
+<p>A program can tell the terminal two things by printing an escape code: what it is doing, and how to bring it back after a restart. Both are open protocols, so what a program does for Conterm X works in any terminal that knows them.</p>
+<div class="table"><table><thead><tr><th>Protocol</th><th>Code</th><th>For</th></tr></thead><tbody><tr><td>Program status</td><td>OSC 7501</td><td>A mark on the tab: working, needs you, done</td></tr><tr><td><a href="https://www.superlogical.com/rex/docs/build/program-resume">Program resume</a></td><td>OSC 7577</td><td>The command that brings the program back</td></tr></tbody></table></div>
+<p>They work locally, on other machines and over plain <code class=whole>ssh</code>, but a command to come back is only taken from a program on the machine that runs the pane.</p>
+<h2 id="say-what-it-is-doing"><a href="#say-what-it-is-doing">Say what it is doing</a></h2>
+<p>Print <code>ESC ] 7501 ; key=value:key=value ESC \</code>:</p>
+<div class="code"><pre tabindex="0"><code>status() { printf '\033]7501;%s\033\\' "$1"; }
+
+status "state=working:app=deploy"
+sleep 5
+status "state=done:app=deploy"</code></pre></div>
+<div class="table"><table><thead><tr><th>Key</th><th>Value</th></tr></thead><tbody><tr><td><code class=whole>state</code></td><td><code class=whole>idle</code>, <code class=whole>working</code>, <code class=whole>done</code>, <code class=whole>blocked</code>, <code class=whole>error</code>, or <code class=whole>clear</code> to take it back</td></tr><tr><td><code class=whole>app</code></td><td>The program's name, up to 32 bytes</td></tr><tr><td><code class=whole>id</code></td><td>Tells several things in one terminal apart, such as <code class=whole>build/web</code>. Up to 256 bytes in all, 32 for each part</td></tr><tr><td><code class=whole>title</code></td><td>A few words, as Base64 of up to 256 characters</td></tr><tr><td><code class=whole>msg</code></td><td>A sentence, as Base64 of up to 2732 characters</td></tr><tr><td><code class=whole>kind</code></td><td>With <code class=whole>blocked</code>: <code class=whole>permission</code>, <code class=whole>question</code> or <code class=whole>auth</code></td></tr><tr><td><code class=whole>progress</code></td><td>With <code class=whole>working</code> or <code class=whole>blocked</code>: 0 to 100</td></tr></tbody></table></div>
+<p>A tab shows one state for its terminal: the first there is of <code class=whole>blocked</code>, <code class=whole>error</code>, <code class=whole>working</code>, <code class=whole>done</code>, <code class=whole>idle</code>. <code class=whole>blocked</code> and <code class=whole>error</code> show as needing you, <code class=whole>done</code> and <code class=whole>idle</code> as ready. When the prompt is back, <code class=whole>working</code>, <code class=whole>blocked</code> and <code class=whole>idle</code> are dropped; <code class=whole>done</code> and <code class=whole>error</code> stay to be looked at.</p>
+<p>A report is at most 4096 bytes, and a terminal keeps 64 of them. A value may have letters, digits and <code class=whole>_ . , + / = -</code>. A pair that breaks the rules is skipped; a report without a valid <code class=whole>state</code> is ignored.</p>
+<p>To ask whether the terminal knows it, print <code>ESC ] 7501 ; ? ESC \</code>. Conterm X answers with the states and kinds it takes:</p>
+<div class="code"><pre tabindex="0"><code>ESC ] 7501;?:states=idle,working,done,blocked,error:kinds=permission,question,auth ESC \</code></pre></div>
+<p>For a script it is shorter to run <code class=whole>cx report</code>:</p>
+<div class="code"><pre tabindex="0"><code>cx report working --tool deploy
+make deploy &amp;&amp; cx report ready --tool deploy || cx report attention --tool deploy</code></pre></div>
+<h2 id="coming-back-after-a-restart"><a href="#coming-back-after-a-restart">Coming back after a restart</a></h2>
+<p>A report says which command brings the program back, and is signed with a secret that each terminal gives its programs in <code class=whole>OSC7577_TOKEN</code>. Text that is only printed, such as a file shown with <code class=whole>cat</code>, can't leave a command behind.</p>
+<p>This makes any command come back:</p>
+<div class="code"><pre tabindex="0"><code>#!/bin/sh
+<i># keep: runs a command that is started again after a restart</i>
+b64() { printf %s "$1" | base64 | tr -d '\n'; }
+argv=
+for a in "$0" "$@"; do argv="$argv${argv:+,}$(b64 "$a")"; done
+if [ -n "$OSC7577_TOKEN" ]; then
+  body="pid=$$:time=$(date +%s):argv=$argv:cwd=$(b64 "$PWD")"
+  mac=$(printf %s "$body:$OSC7577_TOKEN" | shasum -a 256 | cut -d' ' -f1)
+  printf '\033]7577;%s:mac=%s\033\\' "$body" "$mac"
+fi
+unset OSC7577_TOKEN
+exec "$@"</code></pre></div>
+<p>Save it as <code class=whole>keep</code>, make it executable, and run it by its full path:</p>
+<div class="code"><pre tabindex="0"><code>~/bin/keep npm run dev</code></pre></div>
+<div class="table"><table><thead><tr><th>Key</th><th>Value</th></tr></thead><tbody><tr><td><code class=whole>pid</code></td><td>The process that comes back. When it has ended and the prompt is back, the report is dropped</td></tr><tr><td><code class=whole>time</code></td><td>Now, in seconds since 1970. More than 60 seconds off, the report is ignored</td></tr><tr><td><code class=whole>argv</code></td><td>The command and its arguments, each as Base64, with commas between</td></tr><tr><td><code class=whole>cwd</code></td><td>The folder, as Base64 of a full path</td></tr><tr><td><code class=whole>clear</code></td><td><code class=whole>1</code> instead of <code class=whole>argv</code>: there is nothing to come back to</td></tr><tr><td><code class=whole>need</code></td><td>Keys the terminal has to know; otherwise it ignores the report</td></tr><tr><td><code class=whole>mac</code></td><td>Always last: SHA-256, in hex, of all before <code class=whole>:mac=</code>, a <code class=whole>:</code> and the token</td></tr></tbody></table></div>
+<ul><li>The first word of <code class=whole>argv</code> is a full path, or a name to be found on the <code class=whole>PATH</code>.</li><li>Nothing in it may hold a control character, a line break included.</li><li>One report counts for a terminal: the last. Send it again when it changes, as when a conversation gets an ID.</li><li>Keep the token to yourself. Take it out of the environment before starting other programs, as the script does, or they could sign a report too.</li><li>What is typed after a restart is <code class=whole>cd</code> to the folder and the command, each word quoted, into a new shell.</li></ul>
+<h2 id="when-nothing-happens"><a href="#when-nothing-happens">When nothing happens</a></h2>
+<ul><li>No mark on the tab: check that the code is printed to the terminal and not into a file or pipe. <code class=whole>cx ls --json</code> shows what arrived under <code class=whole>agent</code>.</li><li>It works in a pane and not inside <code class=whole>tmux</code> or <code class=whole>screen</code>: they keep escape codes they don't know to themselves.</li><li>A program isn't brought back: check that <code class=whole>OSC7577_TOKEN</code> is set where it runs. <code class=whole>sudo</code> and <code class=whole>ssh</code> don't pass it on.</li></ul>
+<footer><div class="turn"><a class="before" href="plugins.html"><span>Before</span>Plugins</a><a class="after" href="commands.html"><span>Next</span>Commands</a></div><p><a href="https://github.com/mahdiarfrm/conterm-x/blob/main/guide/resume.md">Source of this page</a></p></footer>
+</main>
+<aside aria-label="On this page"><h2>On this page</h2><ul><li><a href="#say-what-it-is-doing">Say what it is doing</a></li><li><a href="#coming-back-after-a-restart">Coming back after a restart</a></li><li><a href="#when-nothing-happens">When nothing happens</a></li></ul></aside>
+</div>
+</body>
+</html>

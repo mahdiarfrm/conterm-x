@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Other machines · Conterm X</title>
-<meta name="description" content="cx -S host does on another machine that has Conterm X whatever cx does here, and the app shows its sessions beside your own. There are two ways to reach one from a computer, Tailscale and SSH; a phone can also be paired.">
+<meta name="description" content="You can work on another computer the way you work on this one: its shells in your windows, its panes beside yours, its files a command away. The other computer needs Conterm X too, because its own server runs the shells there. They go on when you close the lid.">
 <meta name="theme-color" content="#000000">
 <meta name="color-scheme" content="dark">
 <link rel="icon" href="../assets/icon.png">
@@ -21,47 +21,60 @@
 <div class="columns">
 <nav id="pages" aria-label="Guide">
 <div class="search" hidden><input id="find" type="search" placeholder="Search" aria-label="Search the guide" autocomplete="off" spellcheck="false"><ol id="found" hidden></ol></div>
-<div id="all"><h2>Use it</h2><ul><li><a href="index.html">Get started</a></li><li><a href="sessions.html">Sessions and shells</a></li><li><a href="machines.html" aria-current="page">Other machines</a></li><li><a href="linux.html">Linux hosts</a></li></ul><h2>Automate it</h2><ul><li><a href="cx.html">The command line</a></li><li><a href="agents.html">AI agents</a></li><li><a href="lua.html">Scripts and keys</a></li></ul><h2>Extend it</h2><ul><li><a href="plugins.html">Plugins</a></li><li><a href="blocks.html">Blocks</a></li></ul></div>
+<div id="all"><h2>Begin</h2><ul><li><a href="index.html">Get started</a></li><li><a href="concepts.html">How it works</a></li></ul><h2>In the app</h2><ul><li><a href="window.html">The window</a></li><li><a href="sessions.html">Sessions</a></li><li><a href="restore.html">Restarts and crashes</a></li><li><a href="files.html">Files, ports and links</a></li><li><a href="agent-status.html">Agents at work</a></li><li><a href="shortcuts.html">Keyboard shortcuts</a></li></ul><h2>Other machines</h2><ul><li><a href="machines.html" aria-current="page">Other machines</a></li><li><a href="tailscale.html">Tailscale</a></li><li><a href="ssh.html">SSH</a></li><li><a href="phone.html">iPhone and iPad</a></li><li><a href="linux.html">Linux hosts</a></li><li><a href="server.html">The server</a></li></ul><h2>Automate</h2><ul><li><a href="cx.html">The command line</a></li><li><a href="recipes.html">Shell recipes</a></li><li><a href="agents.html">AI agents</a></li><li><a href="mcp.html">MCP</a></li><li><a href="init.html">Actions and keys</a></li><li><a href="lua.html">Lua scripts</a></li><li><a href="events.html">Events</a></li></ul><h2>Extend</h2><ul><li><a href="blocks.html">Blocks</a></li><li><a href="plugins.html">Plugins</a></li><li><a href="resume.html">For programs in a terminal</a></li></ul><h2>Look up</h2><ul><li><a href="commands.html">Commands</a></li><li><a href="settings.html">Settings</a></li><li><a href="actions.html">Actions</a></li><li><a href="lua-reference.html">Lua functions</a></li><li><a href="api.html">Server requests</a></li><li><a href="paths.html">Files and environment</a></li></ul><h2>Trust and trouble</h2><ul><li><a href="security.html">Security and privacy</a></li><li><a href="troubleshooting.html">Troubleshooting</a></li></ul></div>
 </nav>
 <main id="main">
 <h1>Other machines</h1>
-<p><code>cx -S host</code> does on another machine that has Conterm X whatever <code>cx</code> does here, and the app shows its sessions beside your own. There are two ways to reach one from a computer, Tailscale and SSH; a phone can also be paired.</p>
-<div class="code"><pre tabindex="0"><code>cx -S ts://studio new build -- make  <i># a session on the machine `studio`</i>
+<p>You can work on another computer the way you work on this one: its shells in your windows, its panes beside yours, its files a command away. The other computer needs Conterm X too, because its own <a href="server.html">server</a> runs the shells there. They go on when you close the lid.</p>
+<div class="code"><pre tabindex="0"><code>P=$(cx -S ts://studio new build)     <i># a session on the machine studio</i>
+cx -S ts://studio run $P 'make'      <i># run something in it, and see the output</i>
 cx -S ts://studio open build         <i># show it in a window here</i></code></pre></div>
-<p>In the app, choose <strong>New Session on Host…</strong> in <code>⌘K</code>. Every tab and split of that window runs on the host. Closed ones are listed under <strong>Sessions</strong> with the host's name.</p>
-<h2 id="tailscale"><a href="#tailscale">Tailscale</a></h2>
-<p>It is built in: choose <strong>Sign in with Tailscale</strong> in Settings → Machines, or run <code>cx tailscale login</code>, and sign in on the page that opens. The Tailscale app isn't needed, nothing is installed on the system and no VPN is set up. This machine joins your network as a device of its own, named after it with <code>-cx</code> at the end; Conterm X leaves the <code>-cx</code> out. If you have the Tailscale app and don't sign in here, Conterm X uses the app.</p>
-<p>To open a machine to your other devices, run <code>cx tailscale on</code> there, or turn on <strong>Open to my devices over Tailscale</strong>. They then reach it as <code>ts://name</code>, with no ssh and no keys to set up. <code>cxd</code> listens on the machine's Tailscale addresses and nowhere else, and asks Tailscale who each caller is: only devices signed in as you get in, unless you name others with <code>--allow</code>. It is off until you turn it on.</p>
-<div class="code"><pre tabindex="0"><code>cx tailscale login                   <i># sign in; on a machine without a browser, open the page on another</i>
-cx tailscale                         <i># your machines, and which are open</i>
-cx tailscale qr                      <i># a code that adds this machine to a phone</i>
-cx tailscale logout                  <i># leave the network, and forget the key</i></code></pre></div>
-<h2 id="ssh"><a href="#ssh">SSH</a></h2>
-<p><code>host</code> is anything <code>ssh</code> accepts, with your own config and keys. Nothing listens on the network. <a href="linux.html">Linux hosts</a> says how to put Conterm X on one.</p>
-<h2 id="pairing-a-phone"><a href="#pairing-a-phone">Pairing a phone</a></h2>
-<p>For a phone without Tailscale, run <code>cx pair</code> in a terminal on the machine and scan the code in the app. Both show a six-digit number; say yes at the machine if they match. The code works once, for five minutes. From then on the phone connects by itself, over TLS 1.3, with each side checking the other's key. A paired device can do all you can do in a terminal there.</p>
-<div class="code"><pre tabindex="0"><code>cx pair                              <i># for a phone on the same network</i>
-cx pair --host home.example.org      <i># or for an address it can reach from outside</i>
-cx devices                           <i># the paired ones, and when they were last seen</i>
-cx devices remove "My Phone"         <i># cuts it off at once</i></code></pre></div>
-<p><code>cxd</code> listens on port 4280 of every network while a device is paired or a code is out, and not otherwise. Pairing doesn't get through a home router by itself; Tailscale does. macOS may ask whether <code>cx-tailnet</code> may accept connections.</p>
+<h2 id="choose-a-way"><a href="#choose-a-way">Choose a way</a></h2>
+<div class="table"><table><thead><tr><th></th><th>Tailscale</th><th>SSH</th><th>Pairing</th></tr></thead><tbody><tr><td>For</td><td>Your own computers, phones and tablets, wherever they are</td><td>Any host you can log in to</td><td>A phone or tablet without the other two</td></tr><tr><td>Needs</td><td>A Tailscale account. The app isn't needed</td><td>A login on the host</td><td>One look at both screens</td></tr><tr><td>Written as</td><td><code class=whole>ts://studio</code></td><td><code class=whole>myhost</code>, as <code class=whole>ssh</code> knows it</td><td>Only the phone uses it</td></tr><tr><td>Who gets in</td><td>Your own devices, and whom you name</td><td>Whoever can log in as you</td><td>Each device you said yes to</td></tr><tr><td>What listens</td><td>Port 4279, inside the Tailscale network only</td><td>Nothing of Conterm X's; the host's <code class=whole>sshd</code></td><td>Port 4280 on every network, while a device is paired or a code is out</td></tr><tr><td>Turn it on</td><td><code class=whole>cx tailscale on</code></td><td><code>cx -S myhost install</code></td><td><code class=whole>cx pair</code></td></tr><tr><td>More</td><td><a href="tailscale.html">Tailscale</a></td><td><a href="ssh.html">SSH</a>, <a href="linux.html">Linux hosts</a></td><td><a href="phone.html">iPhone and iPad</a></td></tr></tbody></table></div>
+<p>You can use all three at once. Whichever you use, the one who gets in can do there what you can do in a terminal; <a href="security.html">Security and privacy</a> says more.</p>
+<h2 id="a-session-on-another-machine"><a href="#a-session-on-another-machine">A session on another machine</a></h2>
+<p>In the app, press <code class=whole>⌘K</code> and choose <strong>New Session on Host…</strong>. Every tab and split of that window then runs on the host. When you close the window, the session is listed under <strong>Sessions</strong> with the host's name.</p>
+<p>In a terminal, put <code class=whole>-S</code> and the machine in front of a command:</p>
+<div class="code"><pre tabindex="0"><code>cx -S myhost sessions                <i># what runs there</i>
+cx -S myhost attach $P               <i># show a pane in this terminal</i>
+cx -S myhost new web --cwd /srv/web -- npm start</code></pre></div>
+<ul><li><code class=whole>-S</code> comes first, before the command. <code class=whole>cx ls -S myhost</code> doesn't work.</li><li><code class=whole>--cwd</code> takes a full path there, starting with <code class=whole>/</code> or <code class=whole>~</code>. A relative one is refused with <code>--cwd needs a full path on myhost</code>.</li><li>With <code class=whole>-S</code>, name the pane. The one you are in belongs to this machine.</li><li>Of your own environment only <code class=whole>LANG</code> and the <code class=whole>LC_</code> variables go along.</li><li>A few commands work on the machine itself and refuse <code class=whole>-S</code>: <code class=whole>cx mcp</code>, <code class=whole>cx server logs</code>, <code class=whole>cx server install</code> and <code>cx server uninstall</code>. Run them there.</li></ul>
+<p>The app remembers each machine you have used, and connects to it in the background to list its sessions. While one can't be reached, the command palette says so; right-click that line for <strong>Try Again</strong> and <strong>Forget This Host</strong>.</p>
 <h2 id="several-machines-in-one-session"><a href="#several-machines-in-one-session">Several machines in one session</a></h2>
-<div class="code"><pre tabindex="0"><code>P=$(cx split --on ts://studio)       <i># beside this pane, a shell on `studio`</i>
-cx run $P 'uname -n'                 <i># by its ID it is used like any other</i>
-cx block open files --beside $P      <i># the files over there: beside it, also there</i>
-cx tab -s work --on ts://studio</code></pre></div>
-<p>In the app, <strong>Split Right on</strong> a machine is in the command palette for each one used before, and ⌘D beside such a pane stays on its machine.</p>
-<p>The session is kept on one machine, which knows the places of its panes; each shell runs on its own and goes on when the others are out of reach. Closing a pane or ending the session ends its shells everywhere, and says which it could not reach. A shell that ends over there while no window shows the session keeps its place, and is started anew when the session is opened.</p>
+<p>One tab can hold panes of several machines. <code class=whole>--on</code> says where a new one runs:</p>
+<div class="code"><pre tabindex="0"><code>P=$(cx split --on ts://studio)       <i># beside this pane, a shell on studio</i>
+cx run $P 'uname -n'                 <i># use it by its ID, like any other</i>
+cx block open files --beside $P      <i># the files of studio, beside it</i>
+cx tab -s work --on myhost           <i># a new tab of the session work</i></code></pre></div>
+<p><code class=whole>cx tab</code>, <code class=whole>cx split</code> and <code class=whole>cx block open</code> take it. A pane beside one on another machine also runs there, unless <code class=whole>--on</code> says otherwise. In the app, the command palette has <strong>Split Right on</strong> for each machine that can be reached.</p>
+<p>The session itself is kept on one machine. That machine only knows where its panes are; it never connects to the others. Your <code class=whole>cx</code> or your app does, with your own access. From this follows:</p>
+<ul><li>Shells on other machines go on when the one that keeps the session is off.</li><li><code class=whole>cx kill</code> ends a shell where it runs and removes its place in the session.</li><li><code class=whole>cx end</code> ends all of them, and names those it couldn't reach.</li><li>A shell that ends over there while no window shows the session keeps its place. A new one is started when the session is opened.</li></ul>
+<p>If a machine is out of reach when you end the session, <code class=whole>cx</code> tells you what is left there:</p>
+<div class="code"><pre tabindex="0"><code>ended here, but still running:
+4F1C22A0-6A0B-4B52-9C57-2E8D1B7F3A10 on ts://studio: studio is offline</code></pre></div>
+<h2 id="when-the-network-drops"><a href="#when-the-network-drops">When the network drops</a></h2>
+<p>Nothing happens to the shells. In a terminal, <code class=whole>cx attach</code> prints this and tries again by itself:</p>
+<div class="code"><pre tabindex="0"><code>[lost myhost, reconnecting; ctrl-c to stop]</code></pre></div>
+<p>It tries every 2 seconds at first, then less often, up to 2 minutes apart. Any key makes it try at once. <code class=whole>ctrl-c</code> gives up, with status 253; the shell keeps running. The app does the same in its windows.</p>
+<p>To wait for a machine that isn't there yet, add <code class=whole>--retry</code>:</p>
+<div class="code"><pre tabindex="0"><code>cx -S myhost attach $P --retry</code></pre></div>
+<p>A command that waits for an answer, such as <code class=whole>cx run</code>, ends with an error when the connection is lost. What it started keeps running; look with <code class=whole>cx read</code>.</p>
 <h2 id="files-ports-and-links"><a href="#files-ports-and-links">Files, ports and links</a></h2>
-<div class="code"><pre tabindex="0"><code>cx cp shot.png ts://studio:Desktop/  <i># copy files, either way</i>
-cx -S ts://studio forward 3000 --open   <i># its localhost:3000, in your browser</i>
-cx open http://localhost:3000        <i># run there: opens in the browser here</i>
-cx open report.pdf                   <i># shows a file; on a phone, offers it for download</i></code></pre></div>
-<p>Files dropped or screenshots pasted into a session on another machine are copied there, and their path is typed.</p>
-<p><em>Copy Session Link</em> and <em>Copy Tab Link</em>, in a tab's menu and in <code>⌘K</code>, or <code>cx link</code>, give a link that opens the session on your other devices. It holds the machine's name and the session's ID, no secret; following one runs nothing, and works on a device that has used that machine before.</p>
-<footer><div class="turn"><a class="before" href="sessions.html"><span>Before</span>Sessions and shells</a><a class="after" href="linux.html"><span>Next</span>Linux hosts</a></div><p><a href="https://github.com/mahdiarfrm/conterm-x/blob/main/guide/machines.md">Source of this page</a></p></footer>
+<div class="code"><pre tabindex="0"><code>cx cp shot.png ts://studio:Desktop/       <i># copy there</i>
+cx -S ts://studio forward 3000 --open     <i># its localhost:3000, in your browser</i>
+cx link                                   <i># a link to this session, for another device</i></code></pre></div>
+<p><a href="files.html">Files, ports and links</a> has the details, dropped files and pasted pictures included.</p>
+<h2 id="versions-that-differ"><a href="#versions-that-differ">Versions that differ</a></h2>
+<p>The two sides need not have the same version. What both know works. Where one is too old for something, it says so:</p>
+<div class="table"><table><thead><tr><th>Message</th><th>Update</th></tr></thead><tbody><tr><td><code>that machine has an older Conterm X</code></td><td>The other machine</td></tr><tr><td><code>the server that keeps this session is too old for --on; update it</code></td><td>The machine that keeps the session</td></tr><tr><td><code>the server is older than this cx; it is replaced once its shells have ended</code></td><td>Already done on disk; the old server still runs. See <a href="server.html#updates">updates</a></td></tr></tbody></table></div>
+<p>On a Mac, update the app. On Linux, see <a href="linux.html#updating">Linux hosts</a>.</p>
+<h2 id="when-it-doesn-t-work"><a href="#when-it-doesn-t-work">When it doesn't work</a></h2>
+<p>Start with the shortest command that uses the connection:</p>
+<div class="code"><pre tabindex="0"><code>cx -S myhost server</code></pre></div>
+<div class="table"><table><thead><tr><th>What you see</th><th>What to do</th></tr></thead><tbody><tr><td><code class=whole>running</code>, and more</td><td>The connection is fine. Look at the command you ran. Asking over SSH starts the server there if it wasn't running</td></tr><tr><td><code>Conterm X is not installed on …</code></td><td>Install it: <code>cx -S myhost install</code>, or the app on a Mac</td></tr><tr><td>A line from <code class=whole>ssh</code></td><td>See <a href="ssh.html#when-it-doesn-t-work">SSH</a></td></tr><tr><td><code>… isn't open to Tailscale</code>, <code class=whole>… is offline</code></td><td>See <a href="tailscale.html#when-it-doesn-t-work">Tailscale</a></td></tr><tr><td><code>ports: turned off on this machine by …</code></td><td>An administrator did. See <a href="security.html#the-policy-file">the policy file</a></td></tr><tr><td><code class=whole>cx: timed out</code></td><td>The machine answers too slowly or not at all. Try again</td></tr></tbody></table></div>
+<footer><div class="turn"><a class="before" href="shortcuts.html"><span>Before</span>Keyboard shortcuts</a><a class="after" href="tailscale.html"><span>Next</span>Tailscale</a></div><p><a href="https://github.com/mahdiarfrm/conterm-x/blob/main/guide/machines.md">Source of this page</a></p></footer>
 </main>
-<aside aria-label="On this page"><h2>On this page</h2><ul><li><a href="#tailscale">Tailscale</a></li><li><a href="#ssh">SSH</a></li><li><a href="#pairing-a-phone">Pairing a phone</a></li><li><a href="#several-machines-in-one-session">Several machines in one session</a></li><li><a href="#files-ports-and-links">Files, ports and links</a></li></ul></aside>
+<aside aria-label="On this page"><h2>On this page</h2><ul><li><a href="#choose-a-way">Choose a way</a></li><li><a href="#a-session-on-another-machine">A session on another machine</a></li><li><a href="#several-machines-in-one-session">Several machines in one session</a></li><li><a href="#when-the-network-drops">When the network drops</a></li><li><a href="#files-ports-and-links">Files, ports and links</a></li><li><a href="#versions-that-differ">Versions that differ</a></li><li><a href="#when-it-doesn-t-work">When it doesn&#x27;t work</a></li></ul></aside>
 </div>
 </body>
 </html>

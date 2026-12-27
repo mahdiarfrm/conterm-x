@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Agents at work · Conterm X</title>
+<meta name="description" content="An agent is a program such as Claude Code that works in a terminal by itself for a while, and then needs you. Conterm X shows for each one whether it is working, waiting for you or done, also when its pane is in another tab, another window or no window at all.">
+<meta name="theme-color" content="#000000">
+<meta name="color-scheme" content="dark">
+<link rel="icon" href="../assets/icon.png">
+<link rel="stylesheet" href="guide.css">
+<script>document.documentElement.className = "js"</script>
+<script src="guide.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header>
+<a class="logo" href="../index.html"><img src="../assets/text-logo.png" alt="Conterm X" width="1190" height="380"></a>
+<button id="menu" type="button" aria-expanded="false" aria-controls="pages">Pages</button>
+</header>
+<div class="columns">
+<nav id="pages" aria-label="Guide">
+<div class="search" hidden><input id="find" type="search" placeholder="Search" aria-label="Search the guide" autocomplete="off" spellcheck="false"><ol id="found" hidden></ol></div>
+<div id="all"><h2>Begin</h2><ul><li><a href="index.html">Get started</a></li><li><a href="concepts.html">How it works</a></li></ul><h2>In the app</h2><ul><li><a href="window.html">The window</a></li><li><a href="sessions.html">Sessions</a></li><li><a href="restore.html">Restarts and crashes</a></li><li><a href="files.html">Files, ports and links</a></li><li><a href="agent-status.html" aria-current="page">Agents at work</a></li><li><a href="shortcuts.html">Keyboard shortcuts</a></li></ul><h2>Other machines</h2><ul><li><a href="machines.html">Other machines</a></li><li><a href="tailscale.html">Tailscale</a></li><li><a href="ssh.html">SSH</a></li><li><a href="phone.html">iPhone and iPad</a></li><li><a href="linux.html">Linux hosts</a></li><li><a href="server.html">The server</a></li></ul><h2>Automate</h2><ul><li><a href="cx.html">The command line</a></li><li><a href="recipes.html">Shell recipes</a></li><li><a href="agents.html">AI agents</a></li><li><a href="mcp.html">MCP</a></li><li><a href="init.html">Actions and keys</a></li><li><a href="lua.html">Lua scripts</a></li><li><a href="events.html">Events</a></li></ul><h2>Extend</h2><ul><li><a href="blocks.html">Blocks</a></li><li><a href="plugins.html">Plugins</a></li><li><a href="resume.html">For programs in a terminal</a></li></ul><h2>Look up</h2><ul><li><a href="commands.html">Commands</a></li><li><a href="settings.html">Settings</a></li><li><a href="actions.html">Actions</a></li><li><a href="lua-reference.html">Lua functions</a></li><li><a href="api.html">Server requests</a></li><li><a href="paths.html">Files and environment</a></li></ul><h2>Trust and trouble</h2><ul><li><a href="security.html">Security and privacy</a></li><li><a href="troubleshooting.html">Troubleshooting</a></li></ul></div>
+</nav>
+<main id="main">
+<h1>Agents at work</h1>
+<p>An agent is a program such as Claude Code that works in a terminal by itself for a while, and then needs you. Conterm X shows for each one whether it is working, waiting for you or done, also when its pane is in another tab, another window or no window at all.</p>
+<p>This page is about seeing what agents do. To let them open panes and run commands themselves, see <a href="agents.html">AI agents</a>.</p>
+<h2 id="turn-it-on"><a href="#turn-it-on">Turn it on</a></h2>
+<p>An agent has to say what it does, so Conterm X adds a small hook or plugin to its settings. Each has a switch under Settings › Agents, and all are off until you turn them on:</p>
+<div class="table"><table><thead><tr><th>Agent</th><th>What is written</th></tr></thead><tbody><tr><td>Claude Code</td><td>hooks in <code>~/.claude/settings.json</code></td></tr><tr><td>Codex</td><td>hooks in <code>~/.codex/hooks.json</code></td></tr><tr><td>Gemini CLI</td><td>hooks in <code>~/.gemini/settings.json</code></td></tr><tr><td>opencode</td><td>the plugin <code>~/.config/opencode/plugin/conterm-agent.js</code></td></tr></tbody></table></div>
+<ol><li>Open Settings › Agents and turn on the agents you use.</li><li>For Codex, type <code class=whole>/hooks</code> in Codex and trust the entries of Conterm X. Until then Codex ignores them.</li><li>Start the agent again if it is running. A pill at the top of its pane then says "Claude is ready".</li></ol>
+<p>Your own hooks and plugins are kept. Before the first change to a settings file, a copy is put beside it, with <code class=whole>.conterm-backup</code> at the end of its name. If the file can't be read as JSON, it is left alone and the switch stays off.</p>
+<p>The three agents with hooks share one script, <code>~/.conterm/agent-hook.sh</code>. The app brings the script, the hooks and the plugin up to its own version at each launch, so changes you make to them don't last.</p>
+<p>Other agents and programs can report too: with <a href="#report-from-a-script-of-your-own"><code class=whole>cx report</code></a>, or with the escape code in <a href="resume.html">For programs in a terminal</a>.</p>
+<h2 id="what-the-states-mean"><a href="#what-the-states-mean">What the states mean</a></h2>
+<div class="table"><table><thead><tr><th>State</th><th>In the pane</th><th>When</th></tr></thead><tbody><tr><td>Ready</td><td>"Claude is ready"</td><td>it has started, or has finished its turn</td></tr><tr><td>Working</td><td>"Claude is thinking…" with a moving mark</td><td>from your message until the turn ends. If the agent reports progress, a percentage is shown</td></tr><tr><td>Needs you</td><td>"Claude needs you", filled with colour</td><td>it asks for permission or has a question</td></tr><tr><td>Interrupted</td><td>"Claude interrupted"</td><td>you pressed Esc while it worked. After two seconds it is shown as ready</td></tr></tbody></table></div>
+<p>When the agent ends, the pill goes. That is so too when it is killed, once the shell is back at its prompt.</p>
+<p><code class=whole>cx</code> knows the first three, as <code class=whole>ready</code>, <code class=whole>working</code> and <code class=whole>attention</code>:</p>
+<div class="code"><pre tabindex="0"><code>cx ls</code></pre></div>
+<div class="code"><pre tabindex="0"><code>8821C56A-C064-4FA5-8F96-E450F1F1B957  attached  100x30  pid 22332  [claude working]  /Users/you/app</code></pre></div>
+<h2 id="where-you-see-it"><a href="#where-you-see-it">Where you see it</a></h2>
+<ul><li><strong>The pane</strong> has the pill. While the agent waits for you, the pane's border is amber.</li><li><strong>The tab</strong> shows a mark while an agent works and when one needs you. If a tab has several agents, the one that needs you counts first, then one that works.</li><li><strong>The toolbar</strong> has a button with the number of agents, as long as there are any.</li><li><strong>The menu bar item</strong> counts those that wait for you.</li><li><strong>The Dock icon's menu</strong> lists up to eight that wait.</li><li><strong>An iPhone or iPad</strong> with the app shows them as well; see <a href="phone.html">iPhone and iPad</a>.</li></ul>
+<p>Window › Next Blocked Agent goes to the next one that needs you, and on to the one after when you choose it again. It has no key; to give it one, put this in <a href="init.html">init.lua</a>:</p>
+<div class="code"><pre tabindex="0"><code>cx.bind("cmd+shift+n", "next-agent")</code></pre></div>
+<h2 id="notifications-and-sounds"><a href="#notifications-and-sounds">Notifications and sounds</a></h2>
+<div class="table"><table><thead><tr><th>When</th><th>You get</th></tr></thead><tbody><tr><td>An agent begins to wait for you</td><td>"Claude needs you"</td></tr><tr><td>It goes from working to ready</td><td>"Claude finished"</td></tr><tr><td>The same in a session without a window</td><td>the same, with the name of the session</td></tr></tbody></table></div>
+<p>View › Notifications shows the last 60 inside the app. A macOS notification comes only while another app is in front, and at most one in eight seconds for each kind of agent. macOS asks once whether Conterm X may show them; change that later in System Settings › Notifications.</p>
+<p>Settings that belong to this:</p>
+<div class="table"><table><thead><tr><th>Setting</th><th>Where</th></tr></thead><tbody><tr><td>Highlight a pane that needs you</td><td>Settings › Notifications</td></tr><tr><td>Summary when you return, Away for at least</td><td>Settings › Notifications</td></tr><tr><td>Sound effects, Volume</td><td>Settings › General</td></tr></tbody></table></div>
+<h3 id="while-you-were-away"><a href="#while-you-were-away">While you were away</a></h3>
+<p>If you were in another app for three hours or more, a card sums up what happened in that time: agents that finished or waited, commands that failed, and repositories with changes an agent made. Tools › While You Were Away shows it at any time. Change the hours in Settings › Notifications.</p>
+<h2 id="the-agents-panel"><a href="#the-agents-panel">The agents panel</a></h2>
+<p>⇧⌘A opens a list of all agents in all windows. Those that need you are on top. Each has a card:</p>
+<div class="table"><table><thead><tr><th>On the card</th><th>What it is</th></tr></thead><tbody><tr><td>The place</td><td>its machine, git branch or folder</td></tr><tr><td>The task</td><td>the last thing you asked it</td></tr><tr><td>Cost, tokens, per hour</td><td>an estimate from the conversation and fixed prices for each kind of model. Your bill can differ</td></tr><tr><td>Changes</td><td>files and commits since the agent began there. Click it to see them</td></tr><tr><td>Sub-agents</td><td>those it has started that were busy in the last minute</td></tr><tr><td>Shell</td><td>the last five commands it ran, for five minutes</td></tr><tr><td>Reply…</td><td>type an answer and press ↩. It is typed into the agent and sent</td></tr><tr><td>✓ and ✕</td><td>when it needs you: accepts the choice that is selected in the agent, or declines</td></tr><tr><td>■</td><td>while it works: interrupts it</td></tr><tr><td>↗</td><td>goes to its pane</td></tr></tbody></table></div>
+<p><strong>The check mark presses Return and the cross presses Esc in the agent.</strong> Look at the question in the pane before you accept one.</p>
+<p>The task, the cost, the tokens, sub-agents and shell commands come from the conversation Claude Code keeps on this Mac, so they are shown for Claude Code only, and not for one on another machine.</p>
+<p>Below the agents are Claude Code sessions that run in the background, without a pane. One button stops such a session, the other opens it in a new tab.</p>
+<h3 id="the-agents-layout"><a href="#the-agents-layout">The agents layout</a></h3>
+<p>View › Layout › Agents Sidebar puts these cards at the side of the window in place of the tabs. Its + starts Claude Code, opencode or Codex in a folder you choose, or Claude Code in one of the last eight projects you used it in. The button beside it lists the tabs and panes.</p>
+<h2 id="what-an-agent-did"><a href="#what-an-agent-did">What an agent did</a></h2>
+<p>While Claude Code or Codex works, small bubbles beside the pill show the tools it uses: a shell command, a file, a search, or a program such as <code class=whole>git</code>, <code class=whole>docker</code>, <code class=whole>kubectl</code>, <code class=whole>terraform</code> or <code class=whole>ssh</code>. A number means several at once, and a red dot that the last one failed. Click a bubble for the command and its output.</p>
+<p>Tools › Agent History lists all of them for the pane you are in, up to 120, with how long each took. It is there as long as the agent runs. Settings › Agents › Tool bubbles turns the bubbles off.</p>
+<p>Tools › Review Changes shows what was changed in the git repository of the pane: commits, files, and the difference in each. It is measured from the commit that was current when an agent was first seen there. <strong>Mark Reviewed</strong> starts again from now. It only looks, and changes nothing in the repository.</p>
+<h2 id="report-from-a-script-of-your-own"><a href="#report-from-a-script-of-your-own">Report from a script of your own</a></h2>
+<p><code class=whole>cx report</code> puts a state on a pane, as an agent's hook does:</p>
+<div class="code"><pre tabindex="0"><code>cx report working|attention|ready|end [pane] [--tool NAME]</code></pre></div>
+<p>Without a pane it is the one the command runs in. The name is <code class=whole>claude</code>, <code class=whole>codex</code>, <code class=whole>gemini</code>, <code class=whole>opencode</code> or <code class=whole>pi</code>; with any other, or none, the pill says "Agent".</p>
+<p>A release script that waits for you at the end:</p>
+<div class="code"><pre tabindex="0"><code>#!/bin/sh
+cx report working
+make release || { cx report end; exit 1; }
+cx report attention
+printf 'Publish it? [y/N] '
+read -r answer
+cx report end
+[ "$answer" = y ] &amp;&amp; make publish</code></pre></div>
+<p>While it builds, its tab shows that it works. When it asks, you get "Agent needs you", wherever you are.</p>
+<p>The state belongs to the command that is running. When that ends and the shell is back at its prompt, the state goes too. So <code class=whole>cx report working</code> typed at a prompt is gone at once; use it inside a script, or from another pane with the ID of this one.</p>
+<p>Another script can wait for it. This prints <code class=whole>ready</code>, <code class=whole>attention</code> or <code class=whole>ended</code>:</p>
+<div class="code"><pre tabindex="0"><code>cx wait build --agent --timeout 600</code></pre></div>
+<p>Here <code class=whole>build</code> is a name given to the pane with <code class=whole>cx label</code>. If the time runs out, <code class=whole>cx</code> says <code class=whole>timed out</code> and exits with 124.</p>
+<h2 id="on-another-machine"><a href="#on-another-machine">On another machine</a></h2>
+<p>The switches in Settings are for agents that run on this Mac.</p>
+<ul><li><strong>Another Mac with Conterm X:</strong> turn them on in Settings there. The states then arrive with its sessions.</li><li><strong>A Linux machine:</strong> nothing there installs the hooks. Programs can report with <code class=whole>cx report</code> or the <a href="resume.html">escape code</a>.</li></ul>
+<h2 id="remove-an-integration"><a href="#remove-an-integration">Remove an integration</a></h2>
+<p>Turn off its switch in Settings › Agents. This takes out the entries of Conterm X and leaves everything else in the file. The shared script goes when the last of the three agents is off. For opencode the plugin is deleted.</p>
+<p>To check by hand, the entries in the JSON files are the ones with <code class=whole># conterm</code> at the end of their command. <strong>Let agents use terminals</strong> is a separate switch with entries of its own, marked <code class=whole># cx skill</code>.</p>
+<p>The copy with <code class=whole>.conterm-backup</code> stays. It is the file from before the first time, so changes you made since aren't in it.</p>
+<h2 id="when-nothing-is-shown"><a href="#when-nothing-is-shown">When nothing is shown</a></h2>
+<div class="table"><table><thead><tr><th>What you see</th><th>What to do</th></tr></thead><tbody><tr><td>No pill for Codex, though the switch is on</td><td>type <code class=whole>/hooks</code> in Codex and trust the entries</td></tr><tr><td>No pill for an agent that was already running</td><td>quit it and start it again</td></tr><tr><td>The switch goes back to off</td><td>the settings file isn't valid JSON. Correct it, then turn the switch on again</td></tr><tr><td>It worked and has stopped</td><td>see whether another tool has rewritten the file. The switch shows what is in it; turn it on again</td></tr><tr><td>"needs you" stays after you answered</td><td>it goes with the agent's next step. Until then the agent has reported nothing new</td></tr><tr><td>The state is right but no macOS notification comes</td><td>they come only while another app is in front. Then look in System Settings › Notifications</td></tr><tr><td>No cost and no task on a card</td><td>it isn't Claude Code, it is on another machine, or you haven't asked it anything yet</td></tr></tbody></table></div>
+<p>To see what the server knows, whatever the window shows:</p>
+<div class="code"><pre tabindex="0"><code>cx ls</code></pre></div>
+<p>If the agent's pane says <code class=whole>[claude ready]</code> or another state there, the hook works. If it says <code class=whole>[running claude]</code>, the hook hasn't reported.</p>
+<footer><div class="turn"><a class="before" href="files.html"><span>Before</span>Files, ports and links</a><a class="after" href="shortcuts.html"><span>Next</span>Keyboard shortcuts</a></div><p><a href="https://github.com/mahdiarfrm/conterm-x/blob/main/guide/agent-status.md">Source of this page</a></p></footer>
+</main>
+<aside aria-label="On this page"><h2>On this page</h2><ul><li><a href="#turn-it-on">Turn it on</a></li><li><a href="#what-the-states-mean">What the states mean</a></li><li><a href="#where-you-see-it">Where you see it</a></li><li><a href="#notifications-and-sounds">Notifications and sounds</a></li><li><a href="#the-agents-panel">The agents panel</a></li><li><a href="#what-an-agent-did">What an agent did</a></li><li><a href="#report-from-a-script-of-your-own">Report from a script of your own</a></li><li><a href="#on-another-machine">On another machine</a></li><li><a href="#remove-an-integration">Remove an integration</a></li><li><a href="#when-nothing-is-shown">When nothing is shown</a></li></ul></aside>
+</div>
+</body>
+</html>

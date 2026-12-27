@@ -1,96 +1,151 @@
 # Other machines
 
-`cx -S host` does on another machine that has Conterm X whatever `cx` does here,
-and the app shows its sessions beside your own. There are two ways to reach one
-from a computer, Tailscale and SSH; a phone can also be paired.
+You can work on another computer the way you work on this one: its shells in
+your windows, its panes beside yours, its files a command away. The other
+computer needs Conterm X too, because its own [server](server.md) runs the
+shells there. They go on when you close the lid.
 
 ```sh
-cx -S ts://studio new build -- make  # a session on the machine `studio`
+P=$(cx -S ts://studio new build)     # a session on the machine studio
+cx -S ts://studio run $P 'make'      # run something in it, and see the output
 cx -S ts://studio open build         # show it in a window here
 ```
 
-In the app, choose **New Session on Host…** in `⌘K`. Every tab and split of that
-window runs on the host. Closed ones are listed under **Sessions** with the
-host's name.
+## Choose a way
 
-## Tailscale
+| | Tailscale | SSH | Pairing |
+| --- | --- | --- | --- |
+| For | Your own computers, phones and tablets, wherever they are | Any host you can log in to | A phone or tablet without the other two |
+| Needs | A Tailscale account. The app isn't needed | A login on the host | One look at both screens |
+| Written as | `ts://studio` | `myhost`, as `ssh` knows it | Only the phone uses it |
+| Who gets in | Your own devices, and whom you name | Whoever can log in as you | Each device you said yes to |
+| What listens | Port 4279, inside the Tailscale network only | Nothing of Conterm X's; the host's `sshd` | Port 4280 on every network, while a device is paired or a code is out |
+| Turn it on | `cx tailscale on` | `cx -S myhost install` | `cx pair` |
+| More | [Tailscale](tailscale.md) | [SSH](ssh.md), [Linux hosts](linux.md) | [iPhone and iPad](phone.md) |
 
-It is built in: choose **Sign in with Tailscale** in Settings →
-Machines, or run `cx tailscale login`, and sign in on the page that opens. The
-Tailscale app isn't needed, nothing is installed on the system and no VPN is
-set up. This machine joins your network as a device of its own, named after it
-with `-cx` at the end; Conterm X leaves the `-cx` out. If you have the Tailscale
-app and don't sign in here, Conterm X uses the app.
+You can use all three at once. Whichever you use, the one who gets in can do
+there what you can do in a terminal; [Security and privacy](security.md) says
+more.
 
-To open a machine to your other devices, run `cx tailscale on` there, or turn on
-**Open to my devices over Tailscale**. They then reach it as `ts://name`, with
-no ssh and no keys to set up. `cxd` listens on the machine's Tailscale addresses
-and nowhere else, and asks Tailscale who each caller is: only devices signed in
-as you get in, unless you name others with `--allow`. It is off until you turn
-it on.
+## A session on another machine
 
-```sh
-cx tailscale login                   # sign in; on a machine without a browser, open the page on another
-cx tailscale                         # your machines, and which are open
-cx tailscale qr                      # a code that adds this machine to a phone
-cx tailscale logout                  # leave the network, and forget the key
-```
+In the app, press `⌘K` and choose **New Session on Host…**. Every tab and split
+of that window then runs on the host. When you close the window, the session is
+listed under **Sessions** with the host's name.
 
-## SSH
-
-`host` is anything `ssh` accepts, with your own config and keys.
-Nothing listens on the network. [Linux hosts](linux.md) says how to put Conterm X on one.
-
-## Pairing a phone
-
-For a phone without Tailscale, run `cx pair` in a terminal on the
-machine and scan the code in the app. Both show a six-digit number; say yes at
-the machine if they match. The code works once, for five minutes. From then on
-the phone connects by itself, over TLS 1.3, with each side checking the other's
-key. A paired device can do all you can do in a terminal there.
+In a terminal, put `-S` and the machine in front of a command:
 
 ```sh
-cx pair                              # for a phone on the same network
-cx pair --host home.example.org      # or for an address it can reach from outside
-cx devices                           # the paired ones, and when they were last seen
-cx devices remove "My Phone"         # cuts it off at once
+cx -S myhost sessions                # what runs there
+cx -S myhost attach $P               # show a pane in this terminal
+cx -S myhost new web --cwd /srv/web -- npm start
 ```
 
-`cxd` listens on port 4280 of every network while a device is paired or a code
-is out, and not otherwise. Pairing doesn't get through a home router by itself;
-Tailscale does. macOS may ask whether `cx-tailnet` may accept connections.
+- `-S` comes first, before the command. `cx ls -S myhost` doesn't work.
+- `--cwd` takes a full path there, starting with `/` or `~`. A relative one is
+  refused with `--cwd needs a full path on myhost`.
+- With `-S`, name the pane. The one you are in belongs to this machine.
+- Of your own environment only `LANG` and the `LC_` variables go along.
+- A few commands work on the machine itself and refuse `-S`: `cx mcp`,
+  `cx server logs`, `cx server install` and `cx server uninstall`. Run them
+  there.
+
+The app remembers each machine you have used, and connects to it in the
+background to list its sessions. While one can't be reached, the command palette
+says so; right-click that line for **Try Again** and **Forget This Host**.
 
 ## Several machines in one session
 
+One tab can hold panes of several machines. `--on` says where a new one runs:
+
 ```sh
-P=$(cx split --on ts://studio)       # beside this pane, a shell on `studio`
-cx run $P 'uname -n'                 # by its ID it is used like any other
-cx block open files --beside $P      # the files over there: beside it, also there
-cx tab -s work --on ts://studio
+P=$(cx split --on ts://studio)       # beside this pane, a shell on studio
+cx run $P 'uname -n'                 # use it by its ID, like any other
+cx block open files --beside $P      # the files of studio, beside it
+cx tab -s work --on myhost           # a new tab of the session work
 ```
 
-In the app, **Split Right on** a machine is in the command palette for each one
-used before, and ⌘D beside such a pane stays on its machine.
+`cx tab`, `cx split` and `cx block open` take it. A pane beside one on another
+machine also runs there, unless `--on` says otherwise. In the app, the command
+palette has **Split Right on** for each machine that can be reached.
 
-The session is kept on one machine, which knows the places of its panes; each
-shell runs on its own and goes on when the others are out of reach. Closing a
-pane or ending the session ends its shells everywhere, and says which it could
-not reach. A shell that ends over there while no window shows the session keeps
-its place, and is started anew when the session is opened.
+The session itself is kept on one machine. That machine only knows where its
+panes are; it never connects to the others. Your `cx` or your app does, with
+your own access. From this follows:
+
+- Shells on other machines go on when the one that keeps the session is off.
+- `cx kill` ends a shell where it runs and removes its place in the session.
+- `cx end` ends all of them, and names those it couldn't reach.
+- A shell that ends over there while no window shows the session keeps its
+  place. A new one is started when the session is opened.
+
+If a machine is out of reach when you end the session, `cx` tells you what is
+left there:
+
+```
+ended here, but still running:
+4F1C22A0-6A0B-4B52-9C57-2E8D1B7F3A10 on ts://studio: studio is offline
+```
+
+## When the network drops
+
+Nothing happens to the shells. In a terminal, `cx attach` prints this and tries
+again by itself:
+
+```
+[lost myhost, reconnecting; ctrl-c to stop]
+```
+
+It tries every 2 seconds at first, then less often, up to 2 minutes apart. Any
+key makes it try at once. `ctrl-c` gives up, with status 253; the shell keeps
+running. The app does the same in its windows.
+
+To wait for a machine that isn't there yet, add `--retry`:
+
+```sh
+cx -S myhost attach $P --retry
+```
+
+A command that waits for an answer, such as `cx run`, ends with an error when
+the connection is lost. What it started keeps running; look with `cx read`.
 
 ## Files, ports and links
 
 ```sh
-cx cp shot.png ts://studio:Desktop/  # copy files, either way
-cx -S ts://studio forward 3000 --open   # its localhost:3000, in your browser
-cx open http://localhost:3000        # run there: opens in the browser here
-cx open report.pdf                   # shows a file; on a phone, offers it for download
+cx cp shot.png ts://studio:Desktop/       # copy there
+cx -S ts://studio forward 3000 --open     # its localhost:3000, in your browser
+cx link                                   # a link to this session, for another device
 ```
 
-Files dropped or screenshots pasted into a session on another machine are copied
-there, and their path is typed.
+[Files, ports and links](files.md) has the details, dropped files and pasted
+pictures included.
 
-*Copy Session Link* and *Copy Tab Link*, in a tab's menu and in `⌘K`,
-or `cx link`, give a link that opens the session on your other devices. It holds
-the machine's name and the session's ID, no secret; following one runs nothing,
-and works on a device that has used that machine before.
+## Versions that differ
+
+The two sides need not have the same version. What both know works. Where one is
+too old for something, it says so:
+
+| Message | Update |
+| --- | --- |
+| `that machine has an older Conterm X` | The other machine |
+| `the server that keeps this session is too old for --on; update it` | The machine that keeps the session |
+| `the server is older than this cx; it is replaced once its shells have ended` | Already done on disk; the old server still runs. See [updates](server.md#updates) |
+
+On a Mac, update the app. On Linux, see [Linux hosts](linux.md#updating).
+
+## When it doesn't work
+
+Start with the shortest command that uses the connection:
+
+```sh
+cx -S myhost server
+```
+
+| What you see | What to do |
+| --- | --- |
+| `running`, and more | The connection is fine. Look at the command you ran. Asking over SSH starts the server there if it wasn't running |
+| `Conterm X is not installed on …` | Install it: `cx -S myhost install`, or the app on a Mac |
+| A line from `ssh` | See [SSH](ssh.md#when-it-doesn-t-work) |
+| `… isn't open to Tailscale`, `… is offline` | See [Tailscale](tailscale.md#when-it-doesn-t-work) |
+| `ports: turned off on this machine by …` | An administrator did. See [the policy file](security.md#the-policy-file) |
+| `cx: timed out` | The machine answers too slowly or not at all. Try again |

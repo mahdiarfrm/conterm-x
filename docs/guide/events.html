@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Events · Conterm X</title>
+<meta name="description" content="The server tells of what happens to its panes and sessions as it happens: a command began, an agent needs you, a pane was opened. With cx events a script can follow that instead of asking again and again.">
+<meta name="theme-color" content="#000000">
+<meta name="color-scheme" content="dark">
+<link rel="icon" href="../assets/icon.png">
+<link rel="stylesheet" href="guide.css">
+<script>document.documentElement.className = "js"</script>
+<script src="guide.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header>
+<a class="logo" href="../index.html"><img src="../assets/text-logo.png" alt="Conterm X" width="1190" height="380"></a>
+<button id="menu" type="button" aria-expanded="false" aria-controls="pages">Pages</button>
+</header>
+<div class="columns">
+<nav id="pages" aria-label="Guide">
+<div class="search" hidden><input id="find" type="search" placeholder="Search" aria-label="Search the guide" autocomplete="off" spellcheck="false"><ol id="found" hidden></ol></div>
+<div id="all"><h2>Begin</h2><ul><li><a href="index.html">Get started</a></li><li><a href="concepts.html">How it works</a></li></ul><h2>In the app</h2><ul><li><a href="window.html">The window</a></li><li><a href="sessions.html">Sessions</a></li><li><a href="restore.html">Restarts and crashes</a></li><li><a href="files.html">Files, ports and links</a></li><li><a href="agent-status.html">Agents at work</a></li><li><a href="shortcuts.html">Keyboard shortcuts</a></li></ul><h2>Other machines</h2><ul><li><a href="machines.html">Other machines</a></li><li><a href="tailscale.html">Tailscale</a></li><li><a href="ssh.html">SSH</a></li><li><a href="phone.html">iPhone and iPad</a></li><li><a href="linux.html">Linux hosts</a></li><li><a href="server.html">The server</a></li></ul><h2>Automate</h2><ul><li><a href="cx.html">The command line</a></li><li><a href="recipes.html">Shell recipes</a></li><li><a href="agents.html">AI agents</a></li><li><a href="mcp.html">MCP</a></li><li><a href="init.html">Actions and keys</a></li><li><a href="lua.html">Lua scripts</a></li><li><a href="events.html" aria-current="page">Events</a></li></ul><h2>Extend</h2><ul><li><a href="blocks.html">Blocks</a></li><li><a href="plugins.html">Plugins</a></li><li><a href="resume.html">For programs in a terminal</a></li></ul><h2>Look up</h2><ul><li><a href="commands.html">Commands</a></li><li><a href="settings.html">Settings</a></li><li><a href="actions.html">Actions</a></li><li><a href="lua-reference.html">Lua functions</a></li><li><a href="api.html">Server requests</a></li><li><a href="paths.html">Files and environment</a></li></ul><h2>Trust and trouble</h2><ul><li><a href="security.html">Security and privacy</a></li><li><a href="troubleshooting.html">Troubleshooting</a></li></ul></div>
+</nav>
+<main id="main">
+<h1>Events</h1>
+<p>The server tells of what happens to its panes and sessions as it happens: a command began, an agent needs you, a pane was opened. With <code class=whole>cx events</code> a script can follow that instead of asking again and again.</p>
+<div class="code"><pre tabindex="0"><code>cx events</code></pre></div>
+<div class="code"><pre tabindex="0"><code>{"event":"command","command":"make test","number":197,"session":"B81D07E4-2C3F-4A90-8E16-5F9A3D60C7B2","pane":"3F2A9C10-6B1E-4D27-9A55-0C7E81D4B2F6"}
+{"event":"command","command":"make test","number":200,"exitCode":1,"session":"B81D07E4-2C3F-4A90-8E16-5F9A3D60C7B2","pane":"3F2A9C10-6B1E-4D27-9A55-0C7E81D4B2F6"}</code></pre></div>
+<p>Each line is a JSON object. The order of the keys isn't fixed, and new events and fields may be added, so ignore what you don't know. It goes on until you stop it or the server leaves; then it ends with 0. With no server running it says <code>no server is running</code> and ends with 1. To follow events doesn't keep the server running.</p>
+<p>With <code class=whole>-S HOST</code> you get those of another machine. Panes that run there but are shown in a session here send their events there.</p>
+<p>To wait for one thing in one pane, <a href="commands.html#cx-wait"><code class=whole>cx wait</code></a> is shorter and misses nothing.</p>
+<h2 id="the-two-kinds"><a href="#the-two-kinds">The two kinds</a></h2>
+<ul><li><code class=whole>cx events</code> tells of terminals and of what changes in sessions. Its events have names such as <code class=whole>command</code> and <code class=whole>exited</code>.</li><li><code>cx events --blocks</code> tells of <a href="blocks.html">blocks</a> of every type, terminals too, all in one form: <code class=whole>block</code>, with the name of what happened in <code class=whole>name</code>. Use it to follow the state of a block.</li></ul>
+<h2 id="events-of-panes-and-sessions"><a href="#events-of-panes-and-sessions">Events of panes and sessions</a></h2>
+<p>IDs are shortened in the examples below; in real lines they are complete. These fields are common to most:</p>
+<div class="table"><table><thead><tr><th>Field</th><th></th></tr></thead><tbody><tr><td><code class=whole>event</code></td><td>which event it is</td></tr><tr><td><code class=whole>number</code></td><td>its place in the order of events; see <a href="#numbers">Numbers</a></td></tr><tr><td><code class=whole>pane</code></td><td>the pane it is about</td></tr><tr><td><code class=whole>session</code></td><td>the session of that pane. Missing if it is in none yet, or no longer</td></tr></tbody></table></div>
+<h3 id="opened"><a href="#opened">opened</a></h3>
+<p>A shell was started. It has no place in a session yet; <code class=whole>placed</code> follows if it gets one.</p>
+<div class="code"><pre tabindex="0"><code>{"event":"opened","pane":"3F2A9C10","number":188}</code></pre></div>
+<h3 id="placed"><a href="#placed">placed</a></h3>
+<p><code class=whole>cx new</code>, <code class=whole>tab</code>, <code class=whole>split</code> or a phone put a pane into a session. <code class=whole>placement</code> says what was asked for: <code class=whole>pane</code>, and where they apply <code class=whole>beside</code>, <code class=whole>axis</code>, <code class=whole>cwd</code>, <code class=whole>type</code> for a block that is no terminal, and <code class=whole>host</code> for a pane that runs on another machine. <code class=whole>change</code> is what that did to the layout, with the layout's new <code class=whole>revision</code>.</p>
+<div class="code"><pre tabindex="0"><code>{"event":"placed","number":205,"pane":"7C1D52E8","session":"B81D07E4","placement":{"pane":"7C1D52E8","beside":"3F2A9C10","axis":"vertical","cwd":"/Users/you/app"},"change":{"kind":"place","pane":"7C1D52E8","other":"3F2A9C10","axis":"vertical","cwd":"/Users/you/app","title":"app","revision":2}}</code></pre></div>
+<p>A split made in the app's window isn't told of this way. The new shell gives <code class=whole>opened</code>.</p>
+<h3 id="command"><a href="#command">command</a></h3>
+<p>A command began, or ended if there is an <code class=whole>exitCode</code>. It comes from shells that <a href="cx.html#shells-that-can-t-report">can report</a>. <code class=whole>command</code> is missing if the shell didn't say which it was.</p>
+<div class="code"><pre tabindex="0"><code>{"event":"command","command":"false","number":200,"exitCode":1,"session":"B81D07E4","pane":"3F2A9C10"}</code></pre></div>
+<h3 id="agent"><a href="#agent">agent</a></h3>
+<p>An agent in the pane does something else now. <code class=whole>agent</code> has its <code class=whole>tool</code> and its <code class=whole>phase</code>: <code class=whole>working</code>, <code class=whole>attention</code> or <code class=whole>ready</code>. When there is no agent any more, the field <code class=whole>agent</code> is missing.</p>
+<div class="code"><pre tabindex="0"><code>{"event":"agent","number":209,"pane":"7C1D52E8","session":"B81D07E4","agent":{"tool":"claude","phase":"attention"}}
+{"event":"agent","number":212,"pane":"7C1D52E8","session":"B81D07E4"}</code></pre></div>
+<h3 id="exited"><a href="#exited">exited</a></h3>
+<p>The shell has ended. <code class=whole>exitCode</code> is its status.</p>
+<div class="code"><pre tabindex="0"><code>{"event":"exited","exitCode":1,"number":220,"session":"B81D07E4","pane":"7C1D52E8"}</code></pre></div>
+<h3 id="renamed"><a href="#renamed">renamed</a></h3>
+<p>A session has another name, now in <code class=whole>label</code>. Without <code class=whole>label</code>, its name was taken away.</p>
+<div class="code"><pre tabindex="0"><code>{"event":"renamed","number":217,"session":"B81D07E4","label":"work"}</code></pre></div>
+<h3 id="act"><a href="#act">act</a></h3>
+<p>Something was done to a pane or in the app by <code class=whole>cx</code> or a phone: <code class=whole>resize</code>, <code class=whole>swap</code>, <code class=whole>move</code>, <code class=whole>zoom</code>, or one of the app's <a href="actions.html">actions</a>. <code class=whole>command</code> says what. If it changed the layout on the server, <code class=whole>change</code> has how.</p>
+<div class="code"><pre tabindex="0"><code>{"event":"act","number":215,"pane":"7C1D52E8","session":"B81D07E4","command":"resize up 10.0","change":{"kind":"resize","pane":"7C1D52E8","direction":"up","step":0.1,"revision":3}}
+{"event":"act","number":216,"pane":"3F2A9C10","session":"B81D07E4","command":"swap 7C1D52E8","change":{"kind":"swap","pane":"3F2A9C10","other":"7C1D52E8","revision":4}}
+{"event":"act","number":219,"pane":"7C1D52E8","session":"B81D07E4","command":"move","change":{"kind":"move","pane":"7C1D52E8","axis":"horizontal","revision":5}}</code></pre></div>
+<h3 id="arranged"><a href="#arranged">arranged</a></h3>
+<p>The server changed the layout itself, because a pane that had ended was taken out of it.</p>
+<div class="code"><pre tabindex="0"><code>{"event":"arranged","number":222,"pane":"7C1D52E8","session":"B81D07E4","change":{"kind":"remove","pane":"7C1D52E8","revision":6}}</code></pre></div>
+<h3 id="regrouped"><a href="#regrouped">regrouped</a></h3>
+<p>The groups of a session's tabs were changed from elsewhere than its window, such as a phone. <code class=whole>regroup</code> has the <code class=whole>panes</code>, and the <code class=whole>group</code> and <code class=whole>name</code> they are in.</p>
+<h3 id="show-focus-and-browse"><a href="#show-focus-and-browse">show, focus and browse</a></h3>
+<p>These ask the app for something and have no <code class=whole>number</code>, as they mean nothing later. <code class=whole>show</code> is for a session to be opened, <code class=whole>focus</code> for a pane to come to the front, and <code class=whole>browse</code> for a page or file, which is in <code class=whole>text</code>.</p>
+<div class="code"><pre tabindex="0"><code>{"event":"focus","pane":"3F2A9C10","session":"B81D07E4"}</code></pre></div>
+<h2 id="events-of-blocks"><a href="#events-of-blocks">Events of blocks</a></h2>
+<div class="code"><pre tabindex="0"><code>cx events --blocks</code></pre></div>
+<p>The first line isn't an event. It has the name of the journal and the number of its last event, for <a href="#pick-up-where-you-left-off">picking up later</a>:</p>
+<div class="code"><pre tabindex="0"><code>{"journal":"D937489B-7979-4D3C-94A3-FC202F6A3A81","number":187}</code></pre></div>
+<p>After that, each line has <code class=whole>"event":"block"</code>, <code class=whole>block</code> with the ID, <code class=whole>name</code> with what happened, <code class=whole>data</code> with what belongs to it, <code class=whole>number</code>, and <code class=whole>session</code> if the block is in one.</p>
+<div class="table"><table><thead><tr><th><code class=whole>name</code></th><th>When</th><th><code class=whole>data</code></th></tr></thead><tbody><tr><td><code class=whole>opened</code></td><td>the block is there</td><td><code class=whole>type</code></td></tr><tr><td><code class=whole>changed</code></td><td>its state is another</td><td><code class=whole>state</code>, with only the values that are new. One that is gone is <code class=whole>null</code></td></tr><tr><td><code class=whole>closed</code></td><td>it has ended</td><td><code class=whole>status</code>, if it has one</td></tr><tr><td><code class=whole>command</code></td><td>in a terminal: a command began or ended</td><td><code class=whole>command</code>, and <code class=whole>status</code> when it ended</td></tr><tr><td><code class=whole>agent</code></td><td>in a terminal: an agent does something else</td><td><code class=whole>tool</code> and <code class=whole>phase</code>; nothing when it is gone</td></tr></tbody></table></div>
+<p>A type of block can have more events of its own. <code>cx block inspect TYPE</code> lists them.</p>
+<p>This is a command that fails in a terminal, with IDs shortened:</p>
+<div class="code"><pre tabindex="0"><code>{"event":"block","name":"command","block":"3F2A9C10","session":"B81D07E4","number":198,"data":{"command":"false"}}
+{"event":"block","name":"changed","block":"3F2A9C10","session":"B81D07E4","number":199,"data":{"state":{"command":"false","running":true,"status":null}}}
+{"event":"block","name":"command","block":"3F2A9C10","session":"B81D07E4","number":201,"data":{"command":"false","status":1}}
+{"event":"block","name":"changed","block":"3F2A9C10","session":"B81D07E4","number":202,"data":{"state":{"running":false,"status":1}}}</code></pre></div>
+<p>And this a terminal that gets a name, and ends:</p>
+<div class="code"><pre tabindex="0"><code>{"event":"block","name":"changed","block":"7C1D52E8","session":"B81D07E4","number":218,"data":{"state":{"name":"logs"}}}
+{"event":"block","name":"closed","block":"7C1D52E8","session":"B81D07E4","number":221,"data":{"status":1}}</code></pre></div>
+<h2 id="numbers"><a href="#numbers">Numbers</a></h2>
+<p>Every event gets the next number, and later events have higher ones. Both kinds share one count, so in either of them you see gaps. A gap doesn't mean that you missed something.</p>
+<p>The server keeps the last events in its memory, half a megabyte of them. This is the journal. It has a name, and when the server starts anew, it begins a new one with another name.</p>
+<h3 id="pick-up-where-you-left-off"><a href="#pick-up-where-you-left-off">Pick up where you left off</a></h3>
+<p>Give the journal's name and the last number you saw to <code class=whole>--after</code>, and you get first what has happened since:</p>
+<div class="code"><pre tabindex="0"><code>cx events --after D937489B-7979-4D3C-94A3-FC202F6A3A81:200</code></pre></div>
+<div class="code"><pre tabindex="0"><code>{"journal":"D937489B-7979-4D3C-94A3-FC202F6A3A81","missed":false,"number":224}</code></pre></div>
+<p>With <code class=whole>--after</code> there is a first line without <code class=whole>--blocks</code> too. <code class=whole>missed</code> says whether that was all:</p>
+<ul><li><code class=whole>false</code>: every event after your number follows, then the new ones.</li><li><code class=whole>true</code>: some are no longer known, because they are too old, or it is another journal. No old events follow. Look at how things are with <code class=whole>cx ls</code> or <code class=whole>cx block list</code>, and go on from the <code class=whole>number</code> in this line.</li></ul>
+<p>A program that wants to know the state at any time does it in this order: start <code>cx events --blocks</code>, read the first line, then ask for the state with <code>cx block list --json</code>, and apply the events that come. What is in both does no harm, since an event says what a value is now, not by how much it changed.</p>
+<p>If a program doesn't read its events, the server drops it once more than a megabyte is waiting. Start again with <code class=whole>--after</code>.</p>
+<h2 id="in-lua"><a href="#in-lua">In Lua</a></h2>
+<p><a href="lua.html">Lua</a> reads the JSON for you. <code class=whole>cx.events</code> takes what you want to see:</p>
+<div class="code"><pre tabindex="0"><code><i>-- Says when an agent anywhere needs an answer.</i>
+for e in cx.events { event = "agent" } do
+  if e.agent and e.agent.phase == "attention" then
+    print(e.agent.tool .. " waits in " .. e.pane)
+  end
+end</code></pre></div>
+<div class="code"><pre tabindex="0"><code><i>-- Follows the state of one block, for as long as something comes each minute.</i>
+for e in cx.events { blocks = true, block = arg[1], name = "changed", timeout = 60 } do
+  for name, value in pairs(e.data.state) do print(name, value) end
+end</code></pre></div>
+<p>The line with the journal isn't given to the loop, and <code class=whole>--after</code> has no counterpart there.</p>
+<p><a href="recipes.html#follow-what-fails">Shell recipes</a> has a script that follows events without Lua.</p>
+<h2 id="when-it-doesn-t-work"><a href="#when-it-doesn-t-work">When it doesn't work</a></h2>
+<div class="table"><table><thead><tr><th>You see</th><th>What to do</th></tr></thead><tbody><tr><td><code>cx: no server is running</code></td><td>Nothing is open. Open a pane first</td></tr><tr><td><code>cx: --after needs JOURNAL:NUMBER, as the first line gives them</code></td><td>Both parts, with a colon</td></tr><tr><td>No <code class=whole>command</code> events</td><td>The shell in that pane <a href="cx.html#shells-that-can-t-report">can't report</a></td></tr><tr><td>No <code class=whole>agent</code> events</td><td>The agent's <a href="agent-status.html#turn-it-on">integration</a> isn't on</td></tr><tr><td>Nothing for a pane on another machine</td><td>Its events are on that machine: <code class=whole>cx -S HOST events</code></td></tr><tr><td>Your script gets the lines late</td><td>The program between buffers them. For <code class=whole>grep</code> use <code class=whole>--line-buffered</code>, for <code class=whole>sed</code> <code class=whole>-l</code> on a Mac and <code class=whole>-u</code> on Linux</td></tr></tbody></table></div>
+<footer><div class="turn"><a class="before" href="lua.html"><span>Before</span>Lua scripts</a><a class="after" href="blocks.html"><span>Next</span>Blocks</a></div><p><a href="https://github.com/mahdiarfrm/conterm-x/blob/main/guide/events.md">Source of this page</a></p></footer>
+</main>
+<aside aria-label="On this page"><h2>On this page</h2><ul><li><a href="#the-two-kinds">The two kinds</a></li><li><a href="#events-of-panes-and-sessions">Events of panes and sessions</a></li><li><a href="#events-of-blocks">Events of blocks</a></li><li><a href="#numbers">Numbers</a></li><li><a href="#in-lua">In Lua</a></li><li><a href="#when-it-doesn-t-work">When it doesn&#x27;t work</a></li></ul></aside>
+</div>
+</body>
+</html>

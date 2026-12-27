@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Actions and keys · Conterm X</title>
+<meta name="description" content="In the file init.lua you give the app actions of your own and put them, or the app's own, on keys. It is a file in Lua, a small programming language; the examples here can be copied and changed without knowing it.">
+<meta name="theme-color" content="#000000">
+<meta name="color-scheme" content="dark">
+<link rel="icon" href="../assets/icon.png">
+<link rel="stylesheet" href="guide.css">
+<script>document.documentElement.className = "js"</script>
+<script src="guide.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header>
+<a class="logo" href="../index.html"><img src="../assets/text-logo.png" alt="Conterm X" width="1190" height="380"></a>
+<button id="menu" type="button" aria-expanded="false" aria-controls="pages">Pages</button>
+</header>
+<div class="columns">
+<nav id="pages" aria-label="Guide">
+<div class="search" hidden><input id="find" type="search" placeholder="Search" aria-label="Search the guide" autocomplete="off" spellcheck="false"><ol id="found" hidden></ol></div>
+<div id="all"><h2>Begin</h2><ul><li><a href="index.html">Get started</a></li><li><a href="concepts.html">How it works</a></li></ul><h2>In the app</h2><ul><li><a href="window.html">The window</a></li><li><a href="sessions.html">Sessions</a></li><li><a href="restore.html">Restarts and crashes</a></li><li><a href="files.html">Files, ports and links</a></li><li><a href="agent-status.html">Agents at work</a></li><li><a href="shortcuts.html">Keyboard shortcuts</a></li></ul><h2>Other machines</h2><ul><li><a href="machines.html">Other machines</a></li><li><a href="tailscale.html">Tailscale</a></li><li><a href="ssh.html">SSH</a></li><li><a href="phone.html">iPhone and iPad</a></li><li><a href="linux.html">Linux hosts</a></li><li><a href="server.html">The server</a></li></ul><h2>Automate</h2><ul><li><a href="cx.html">The command line</a></li><li><a href="recipes.html">Shell recipes</a></li><li><a href="agents.html">AI agents</a></li><li><a href="mcp.html">MCP</a></li><li><a href="init.html" aria-current="page">Actions and keys</a></li><li><a href="lua.html">Lua scripts</a></li><li><a href="events.html">Events</a></li></ul><h2>Extend</h2><ul><li><a href="blocks.html">Blocks</a></li><li><a href="plugins.html">Plugins</a></li><li><a href="resume.html">For programs in a terminal</a></li></ul><h2>Look up</h2><ul><li><a href="commands.html">Commands</a></li><li><a href="settings.html">Settings</a></li><li><a href="actions.html">Actions</a></li><li><a href="lua-reference.html">Lua functions</a></li><li><a href="api.html">Server requests</a></li><li><a href="paths.html">Files and environment</a></li></ul><h2>Trust and trouble</h2><ul><li><a href="security.html">Security and privacy</a></li><li><a href="troubleshooting.html">Troubleshooting</a></li></ul></div>
+</nav>
+<main id="main">
+<h1>Actions and keys</h1>
+<p>In the file <code class=whole>init.lua</code> you give the app actions of your own and put them, or the app's own, on keys. It is a file in Lua, a small programming language; the examples here can be copied and changed without knowing it.</p>
+<div class="code"><pre tabindex="0"><code>cx.action("Run tests", { icon = "checkmark.seal" }, function(ctx)
+  cx.run(ctx.pane, "make test")
+end)
+
+cx.bind("cmd+shift+y", "Run tests")</code></pre></div>
+<p>Now <code class=whole>⌘K</code> finds <strong>Run tests</strong> under Commands, and <code class=whole>⇧⌘Y</code> runs it.</p>
+<h2 id="the-file"><a href="#the-file">The file</a></h2>
+<p>It is <code>~/.config/conterm-x/init.lua</code> on the Mac where the app runs. Make it if it isn't there. The app reads it when it starts and again each time you save it. The shells you have open aren't touched.</p>
+<p>If something is wrong, the app keeps what it can. A mistake in one key leaves the others in use. If the file can't be read as Lua at all, the actions and keys from before stay until you have mended it.</p>
+<p>Only <code class=whole>cx.action</code>, <code class=whole>cx.bind</code> and <code class=whole>cx.mode</code> can be used while the file is read. The other <a href="lua-reference.html">functions</a> go inside an action, where they run when you use it. <code class=whole>require("tools")</code> loads <code class=whole>tools.lua</code> from the same folder, for functions you want in a file of their own.</p>
+<h2 id="check-the-file"><a href="#check-the-file">Check the file</a></h2>
+<div class="code"><pre tabindex="0"><code>cx config check</code></pre></div>
+<div class="code"><pre tabindex="0"><code>/Users/you/.config/conterm-x/init.lua: 3 actions, 10 keys, no problems</code></pre></div>
+<p>It runs no action. If there are problems it prints each with its line and ends with status 1:</p>
+<div class="code"><pre tabindex="0"><code>init.lua:2: there is no action “Run test”
+init.lua:3: y alone would get in the way of typing; start with cmd, ctrl or a function key
+init.lua:4: “hyper” is not a modifier (cmd, ctrl, opt, shift)</code></pre></div>
+<h2 id="actions"><a href="#actions">Actions</a></h2>
+<div class="code"><pre tabindex="0"><code>cx.action(NAME, FUNCTION)
+cx.action(NAME, { icon = ICON, detail = TEXT }, FUNCTION)</code></pre></div>
+<div class="table"><table><tbody><tr><td><code class=whole>NAME</code></td><td>what <code class=whole>⌘K</code> shows and what <code class=whole>cx.bind</code> takes. No two may have the same</td></tr><tr><td><code class=whole>icon</code></td><td>the name of an SF Symbol, Apple's set of icons, such as <code class=whole>bolt</code>. A scroll unless given</td></tr><tr><td><code class=whole>detail</code></td><td>a line under the name</td></tr><tr><td><code class=whole>FUNCTION</code></td><td>what it does. It gets one argument, called <code class=whole>ctx</code> here</td></tr></tbody></table></div>
+<p><code class=whole>ctx</code> says where you were when you started it:</p>
+<div class="table"><table><thead><tr><th>Field</th><th></th></tr></thead><tbody><tr><td><code class=whole>ctx.pane</code></td><td>the ID of the pane that had the keyboard</td></tr><tr><td><code class=whole>ctx.session</code></td><td>the ID of its session</td></tr><tr><td><code class=whole>ctx.cwd</code></td><td>the folder it is in</td></tr><tr><td><code class=whole>ctx.host</code></td><td>the other machine, if the window shows a session of one</td></tr></tbody></table></div>
+<p>When the window shows another machine, the <code class=whole>cx</code> functions in the action work on that machine too, since that is where the pane is. <code class=whole>cx.host("local")</code> gives you those for this one. <code class=whole>cx.app</code> always means the app in front of you.</p>
+<p>Each run is a process of its own with your home folder as its folder, so give <code class=whole>cwd = ctx.cwd</code> to what you open. An action can take as long as it likes, and several can run at once. What it prints isn't shown. If it fails, the last line of the error appears on the pane.</p>
+<p>An action with the name of one of the app's own <a href="actions.html">actions</a> goes before it.</p>
+<h3 id="try-one-in-a-shell"><a href="#try-one-in-a-shell">Try one in a shell</a></h3>
+<div class="code"><pre tabindex="0"><code>cx do --action "Run tests"</code></pre></div>
+<p>This prints what the action prints, and errors in full. Run in a pane, <code class=whole>ctx</code> is that of this pane.</p>
+<h2 id="keys"><a href="#keys">Keys</a></h2>
+<div class="code"><pre tabindex="0"><code>cx.bind(KEYS, ACTION)</code></pre></div>
+<p><code class=whole>ACTION</code> is the name of an action in this file, the name of <a href="actions.html">one of the app's</a> such as <code class=whole>"split-right"</code>, a function, or a <a href="#modes">mode</a>.</p>
+<div class="code"><pre tabindex="0"><code>cx.bind("cmd+shift+y", "Run tests")
+cx.bind("f5", "next-agent")
+cx.bind("ctrl+a &gt; n", "new-tab")
+cx.bind("cmd+shift+u", function(ctx) cx.split(ctx.pane, { down = true }) end)</code></pre></div>
+<p>A function gets the same <code class=whole>ctx</code>. It isn't listed in <code class=whole>⌘K</code>.</p>
+<h3 id="how-keys-are-written"><a href="#how-keys-are-written">How keys are written</a></h3>
+<p>Modifiers first, then the key, with <code class=whole>+</code> between them. Capitals make no difference.</p>
+<div class="table"><table><tbody><tr><td>Modifiers</td><td><code class=whole>cmd</code> (or <code class=whole>command</code>, <code class=whole>super</code>), <code class=whole>ctrl</code> (<code class=whole>control</code>), <code class=whole>opt</code> (<code class=whole>option</code>, <code class=whole>alt</code>), <code class=whole>shift</code></td></tr><tr><td>Named keys</td><td><code class=whole>enter</code> (<code class=whole>return</code>), <code class=whole>esc</code> (<code class=whole>escape</code>), <code class=whole>tab</code>, <code class=whole>space</code>, <code class=whole>backspace</code>, <code class=whole>delete</code>, <code class=whole>up</code>, <code class=whole>down</code>, <code class=whole>left</code>, <code class=whole>right</code>, <code class=whole>home</code>, <code class=whole>end</code>, <code class=whole>pageup</code>, <code class=whole>pagedown</code>, <code class=whole>f1</code> to <code class=whole>f20</code></td></tr><tr><td>Others</td><td>the character on the key: <code class=whole>a</code>, <code class=whole>7</code>, <code class=whole>/</code>, <code class=whole>[</code></td></tr><tr><td>The key <code class=whole>+</code></td><td><code class=whole>plus</code>, since <code class=whole>+</code> stands between keys</td></tr><tr><td>The key <code class=whole>&gt;</code></td><td><code class=whole>shift+.</code>, since <code class=whole>&gt;</code> stands between the steps of a sequence</td></tr></tbody></table></div>
+<p>The first key needs <code class=whole>cmd</code> or <code class=whole>ctrl</code>, or has to be a function key. Any other would be missing when you type. <code class=whole>opt</code> is enough for the arrows, <code class=whole>home</code>, <code class=whole>end</code>, <code class=whole>pageup</code> and <code class=whole>pagedown</code>.</p>
+<h3 id="sequences"><a href="#sequences">Sequences</a></h3>
+<p>With <code class=whole>&gt;</code> between them, keys are pressed one after the other:</p>
+<div class="code"><pre tabindex="0"><code>cx.bind("ctrl+a &gt; n", "new-tab")
+cx.bind("ctrl+a &gt; |", "split-right")
+cx.bind("ctrl+a &gt; -", "split-down")</code></pre></div>
+<ul><li>You have a second and a half for each next key. After that, it is as if nothing was pressed.</li><li><code class=whole>esc</code> gives up, so it can't be part of a sequence.</li><li>The first key twice sends it to the program once. With the keys above, <code class=whole>ctrl+a</code> <code class=whole>ctrl+a</code> goes to the start of the line in the shell.</li><li>A key that doesn't go on the sequence is dropped, unless <code class=whole>cmd</code> is held with it.</li><li>A key that does something by itself can't also begin a sequence.</li></ul>
+<h3 id="modes"><a href="#modes">Modes</a></h3>
+<p>A mode changes what single keys do until you press <code class=whole>esc</code>. It is useful for something you do several times in a row:</p>
+<div class="code"><pre tabindex="0"><code>cx.bind("ctrl+a &gt; r", cx.mode("resize", {
+  h = "resize-left",
+  j = "resize-down",
+  k = "resize-up",
+  l = "resize-right",
+}))</code></pre></div>
+<p>After <code class=whole>ctrl+a</code>, <code class=whole>r</code>, the pane shows <strong>resize · esc to leave</strong>, and <code class=whole>h</code> moves the divider to the left as often as you press it. <code class=whole>cx.mode</code> takes a name and a table of keys. Plain letters are fine here, because no typing gets through. Your other keys still work, and so do those with <code class=whole>cmd</code>. Every other key is dropped. A mode takes no sequences, and <code class=whole>esc</code> always leaves.</p>
+<h3 id="which-key-wins"><a href="#which-key-wins">Which key wins</a></h3>
+<ol><li>A sequence you have begun, or the mode you are in.</li><li>Your keys in <code class=whole>init.lua</code>. Of two for the same key, the later one in the file.</li><li>The app's <a href="shortcuts.html">shortcuts</a>.</li><li>The program in the terminal.</li></ol>
+<p>Your keys count while a terminal has the keyboard. In a text field, in Settings or in <code class=whole>⌘K</code> they don't.</p>
+<p>A shortcut of the app can't be deleted, but you can take its key. Bind it to a function that does nothing, and pressing it has no effect:</p>
+<div class="code"><pre tabindex="0"><code>cx.bind("cmd+k", function() end)</code></pre></div>
+<p>The key doesn't reach the program in the terminal either.</p>
+<h2 id="a-complete-file"><a href="#a-complete-file">A complete file</a></h2>
+<p><code class=whole>cx config check</code> finds no problem in this one. Most of its keys follow one pattern: <code class=whole>ctrl+a</code>, then another key.</p>
+<div class="code"><pre tabindex="0"><code>local function here(ctx, more)
+  local o = { cwd = ctx.cwd }
+  for k, v in pairs(more or {}) do o[k] = v end
+  return o
+end
+
+<i>-- Runs the tests below, and closes the pane when they pass.</i>
+cx.action("Run tests", { icon = "checkmark.seal", detail = "make test, below" }, function(ctx)
+  local pane = cx.split(ctx.pane, here(ctx, { down = true }))
+  local status = cx.run(pane, "make test")
+  if status == 0 then cx.kill(pane) else cx.focus(pane) end
+end)
+
+<i>-- One session for each project: shown if it is there, made if not.</i>
+cx.action("Open project", { icon = "folder" }, function(ctx)
+  local name = ctx.cwd:match("([^/]+)/?$")
+  for _, s in ipairs(cx.sessions()) do
+    if s.label == name then return cx.open(name) end
+  end
+  local edit = cx.new(name, here(ctx, { command = "vi ." }))
+  cx.split(edit, here(ctx, { command = "git status" }))
+  cx.open(name)
+end)
+
+<i>-- Stops whatever runs in the other panes of this session.</i>
+cx.action("Stop the others", { icon = "stop.circle" }, function(ctx)
+  for _, p in ipairs(cx.panes()) do
+    if p.session == ctx.session and p.id ~= ctx.pane and p.running then
+      cx.key(p.id, "ctrl-c")
+    end
+  end
+end)
+
+cx.bind("cmd+shift+y", "Run tests")
+cx.bind("ctrl+a &gt; o", "Open project")
+cx.bind("ctrl+a &gt; x", "Stop the others")
+cx.bind("ctrl+a &gt; |", "split-right")
+cx.bind("ctrl+a &gt; -", "split-down")
+cx.bind("ctrl+a &gt; r", cx.mode("resize", {
+  h = "resize-left", j = "resize-down", k = "resize-up", l = "resize-right",
+}))</code></pre></div>
+<p><code class=whole>here</code> at the top is an ordinary function. It saves writing <code class=whole>cwd = ctx.cwd</code> each time.</p>
+<h2 id="when-it-doesn-t-work"><a href="#when-it-doesn-t-work">When it doesn't work</a></h2>
+<div class="table"><table><thead><tr><th>You see</th><th>What to do</th></tr></thead><tbody><tr><td>Nothing happens on a key</td><td>Run <code class=whole>cx config check</code>. Click into the terminal first; the key does nothing while a list or a text field has the keyboard</td></tr><tr><td><code class=whole>there is no PATH</code> from <code class=whole>cx config check</code></td><td>The file is elsewhere. <code class=whole>CX_INIT</code> says where, if it is set</td></tr><tr><td><code>there is no action “…”</code></td><td>The name in <code class=whole>cx.bind</code> has to be the same as in <code class=whole>cx.action</code>, capitals too</td></tr><tr><td><code>there are two actions named “…”</code></td><td>The second isn't used. Rename one</td></tr><tr><td><code>… is already bound, so nothing can follow it</code></td><td>The key does something by itself and begins a sequence. Keep one</td></tr><tr><td><code>… already begins a longer sequence</code></td><td>The same, the other way round</td></tr><tr><td><code>“cmd++” is not a key; for + write plus</code></td><td>Write <code class=whole>cmd+plus</code></td></tr><tr><td><code>cx.new can't be used while init.lua is read; put it inside an action</code></td><td>Move the line into a function</td></tr><tr><td><code>took too long to read</code></td><td>Reading has ten seconds. Something in the file waits or loops outside an action</td></tr><tr><td>An action opens panes in the home folder</td><td>Pass <code class=whole>cwd = ctx.cwd</code></td></tr><tr><td>A program isn't found</td><td>The action doesn't have the <code class=whole>PATH</code> of your shell. Run it in a pane, with <code class=whole>cx.run</code> or <code class=whole>command</code>, or give the full path</td></tr></tbody></table></div>
+<footer><div class="turn"><a class="before" href="mcp.html"><span>Before</span>MCP</a><a class="after" href="lua.html"><span>Next</span>Lua scripts</a></div><p><a href="https://github.com/mahdiarfrm/conterm-x/blob/main/guide/init.md">Source of this page</a></p></footer>
+</main>
+<aside aria-label="On this page"><h2>On this page</h2><ul><li><a href="#the-file">The file</a></li><li><a href="#check-the-file">Check the file</a></li><li><a href="#actions">Actions</a></li><li><a href="#keys">Keys</a></li><li><a href="#a-complete-file">A complete file</a></li><li><a href="#when-it-doesn-t-work">When it doesn&#x27;t work</a></li></ul></aside>
+</div>
+</body>
+</html>

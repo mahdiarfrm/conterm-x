@@ -1,0 +1,181 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Shell recipes · Conterm X</title>
+<meta name="description" content="Scripts to copy, change and keep. Each is for sh and needs nothing but cx. Save one in a folder that is on your PATH, and make it executable with chmod +x. What each command can do beyond this is under Commands.">
+<meta name="theme-color" content="#000000">
+<meta name="color-scheme" content="dark">
+<link rel="icon" href="../assets/icon.png">
+<link rel="stylesheet" href="guide.css">
+<script>document.documentElement.className = "js"</script>
+<script src="guide.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header>
+<a class="logo" href="../index.html"><img src="../assets/text-logo.png" alt="Conterm X" width="1190" height="380"></a>
+<button id="menu" type="button" aria-expanded="false" aria-controls="pages">Pages</button>
+</header>
+<div class="columns">
+<nav id="pages" aria-label="Guide">
+<div class="search" hidden><input id="find" type="search" placeholder="Search" aria-label="Search the guide" autocomplete="off" spellcheck="false"><ol id="found" hidden></ol></div>
+<div id="all"><h2>Begin</h2><ul><li><a href="index.html">Get started</a></li><li><a href="concepts.html">How it works</a></li></ul><h2>In the app</h2><ul><li><a href="window.html">The window</a></li><li><a href="sessions.html">Sessions</a></li><li><a href="restore.html">Restarts and crashes</a></li><li><a href="files.html">Files, ports and links</a></li><li><a href="agent-status.html">Agents at work</a></li><li><a href="shortcuts.html">Keyboard shortcuts</a></li></ul><h2>Other machines</h2><ul><li><a href="machines.html">Other machines</a></li><li><a href="tailscale.html">Tailscale</a></li><li><a href="ssh.html">SSH</a></li><li><a href="phone.html">iPhone and iPad</a></li><li><a href="linux.html">Linux hosts</a></li><li><a href="server.html">The server</a></li></ul><h2>Automate</h2><ul><li><a href="cx.html">The command line</a></li><li><a href="recipes.html" aria-current="page">Shell recipes</a></li><li><a href="agents.html">AI agents</a></li><li><a href="mcp.html">MCP</a></li><li><a href="init.html">Actions and keys</a></li><li><a href="lua.html">Lua scripts</a></li><li><a href="events.html">Events</a></li></ul><h2>Extend</h2><ul><li><a href="blocks.html">Blocks</a></li><li><a href="plugins.html">Plugins</a></li><li><a href="resume.html">For programs in a terminal</a></li></ul><h2>Look up</h2><ul><li><a href="commands.html">Commands</a></li><li><a href="settings.html">Settings</a></li><li><a href="actions.html">Actions</a></li><li><a href="lua-reference.html">Lua functions</a></li><li><a href="api.html">Server requests</a></li><li><a href="paths.html">Files and environment</a></li></ul><h2>Trust and trouble</h2><ul><li><a href="security.html">Security and privacy</a></li><li><a href="troubleshooting.html">Troubleshooting</a></li></ul></div>
+</nav>
+<main id="main">
+<h1>Shell recipes</h1>
+<p>Scripts to copy, change and keep. Each is for <code class=whole>sh</code> and needs nothing but <code class=whole>cx</code>. Save one in a folder that is on your <code class=whole>PATH</code>, and make it executable with <code class=whole>chmod +x</code>. What each command can do beyond this is under <a href="commands.html">Commands</a>.</p>
+<p>All of them begin the same way: open a pane, keep the ID it prints, and use that ID from then on.</p>
+<h2 id="run-tests-beside-you"><a href="#run-tests-beside-you">Run tests beside you</a></h2>
+<div class="code"><pre tabindex="0"><code>#!/bin/sh
+<i># beside COMMAND: runs it in a pane below this one and closes the pane if it</i>
+<i># succeeds. A pane whose command failed stays, with its output.</i>
+[ $# -gt 0 ] || { echo "usage: beside COMMAND" &gt;&amp;2; exit 64; }
+pane=$(cx split --down) || exit
+cx run "$pane" "$*"
+status=$?
+if [ $status -eq 0 ]; then cx kill "$pane"; fi
+exit $status</code></pre></div>
+<p><code class=whole>beside npm test</code> shows the tests in the new pane while they run. When they are done, their output is printed where you typed <code class=whole>beside</code> too, and it ends with their status, so it can stand in for the command itself:</p>
+<div class="code"><pre tabindex="0"><code>beside npm test &amp;&amp; git push</code></pre></div>
+<p><code class=whole>cx run</code> waits for the first prompt of the new shell, so there is no need for a pause after <code class=whole>cx split</code>.</p>
+<h2 id="a-layout-for-a-project"><a href="#a-layout-for-a-project">A layout for a project</a></h2>
+<div class="code"><pre tabindex="0"><code>#!/bin/sh
+<i># dev [FOLDER]: a session with an editor, a server and its log, and a tab for</i>
+<i># git. Run again, it shows the session that is there.</i>
+cd "${1:-.}" || exit
+name=$(basename "$PWD")
+
+if cx layout "$name" &gt; /dev/null 2&gt;&amp;1; then
+  exec cx open "$name"
+fi
+
+edit=$(cx new "$name" -- "${EDITOR:-vi} .") || exit
+server=$(cx split "$edit" -- 'python3 -m http.server 8000 2&gt; server.log')
+log=$(cx split "$server" --down -- 'touch server.log; tail -f server.log')
+cx resize "$server" left 15
+cx tab -s "$name" -- 'git status' &gt; /dev/null
+
+cx label "$server" "$name-server"
+cx label "$log" "$name-log"
+cx open "$name"</code></pre></div>
+<p><code class=whole>cx layout</code> is used as the question whether there is such a session: it fails if not. Every pane starts in the folder that the script went to. The editor gets the narrower side: <code class=whole>resize … left 15</code> moves the divider beside the server to the left, by 15 percent of the tab. Use <code class=whole>right</code> if you want more room for the editor. <code class=whole>cx layout app</code> shows the result, a <code class=whole>fraction</code> of 0.35 for the first pane.</p>
+<p>The names given with <code class=whole>cx label</code> can be used from anywhere:</p>
+<div class="code"><pre tabindex="0"><code>cx read app-log --lines 20
+cx key app-server ctrl-c</code></pre></div>
+<p><code class=whole>cx end app</code> ends the session and all that runs in it.</p>
+<h2 id="wait-for-a-server-then-open-its-page"><a href="#wait-for-a-server-then-open-its-page">Wait for a server, then open its page</a></h2>
+<div class="code"><pre tabindex="0"><code>#!/bin/sh
+<i># serve: starts a web server beside this pane and shows its page once it is up.</i>
+pane=$(cx split) || exit
+cx send "$pane" 'python3 -m http.server 8000' --enter
+if cx wait "$pane" --text 'Serving HTTP on' --timeout 30; then
+  cx open http://localhost:8000
+else
+  echo "the server did not start:" &gt;&amp;2
+  cx read "$pane" --lines 20 &gt;&amp;2
+  exit 1
+fi</code></pre></div>
+<p>A server doesn't end, so it is typed with <code class=whole>cx send</code> rather than <code class=whole>cx run</code>. Choose a text that only the program prints: <code class=whole>--text</code> looks at the whole screen and its history, and the command you typed is part of that. Waiting for <code class=whole>http.server</code> would succeed at once.</p>
+<h2 id="run-something-long-and-be-told"><a href="#run-something-long-and-be-told">Run something long and be told</a></h2>
+<div class="code"><pre tabindex="0"><code>#!/bin/sh
+<i># later COMMAND: runs it in a session of its own and says how it ended.</i>
+[ $# -gt 0 ] || { echo "usage: later COMMAND" &gt;&amp;2; exit 64; }
+pane=$(cx new "later: $1" -- "$*") || exit
+echo "running in $pane"
+(
+  cx wait "$pane" --status &gt; /dev/null 2&gt;&amp;1
+  status=$?
+  if [ $status -eq 0 ]; then
+    cx report ready --tool later
+    printf '\ndone: %s\a\n' "$*"
+  else
+    cx report attention --tool later
+    printf '\nfailed with %s: %s\a\n' $status "$*"
+    cx read "$pane" --lines 10
+  fi
+) &amp;</code></pre></div>
+<p><code>later 'make release'</code> gives the prompt back at once. The session has no window; <code class=whole>cx open</code> with its name shows it at any time. When the command ends you get a line and a bell in the pane you started it from, and <code class=whole>cx report</code> marks that pane's tab as it would for an <a href="agent-status.html">agent</a>. <code class=whole>cx report end</code> takes the mark away.</p>
+<p>The command goes on if you close the pane, but the part that tells you doesn't. To look later instead, use the pane's ID: <code>cx wait PANE --status; echo $?</code>.</p>
+<h2 id="the-same-command-on-several-machines"><a href="#the-same-command-on-several-machines">The same command on several machines</a></h2>
+<div class="code"><pre tabindex="0"><code>#!/bin/sh
+<i># everywhere COMMAND: runs it on each machine and prints what each one says.</i>
+machines="studio mini"
+out=$(mktemp -d) || exit
+trap 'rm -rf "$out"' EXIT
+
+for m in $machines; do
+  (
+    pane=$(cx -S "$m" new everywhere) || exit
+    cx -S "$m" run "$pane" --timeout 60 -- "$*"
+    echo "[status $?]"
+    cx -S "$m" kill "$pane"
+  ) &gt; "$out/$m" 2&gt;&amp;1 &amp;
+done
+wait
+
+for m in $machines; do
+  echo "== $m"
+  cat "$out/$m"
+done</code></pre></div>
+<p>Put your own machines in the first line: names your <code class=whole>ssh</code> knows, or <code class=whole>ts://studio</code> for one on your tailnet. They are asked at the same time, and the answers are printed in order:</p>
+<div class="code"><pre tabindex="0"><code>$ everywhere 'date +%Y'
+== studio
+2026
+[status 0]
+== mini
+2026
+[status 0]</code></pre></div>
+<p>A machine that can't be reached says so in its own part and doesn't hold up the others. The command runs in a login shell there, with the <code class=whole>PATH</code> you have when you sit at it.</p>
+<h2 id="a-makefile-target-you-can-watch"><a href="#a-makefile-target-you-can-watch">A Makefile target you can watch</a></h2>
+<div class="code"><pre tabindex="0"><code>watch-test:
+	@if [ -n "$$CX_PANE" ]; then \
+	  p=$$(cx split --down) &amp;&amp; cx run $$p "$(MAKE) test"; \
+	else $(MAKE) test; fi</code></pre></div>
+<p>In Conterm X, <code class=whole>make watch-test</code> runs the tests in a pane below. Elsewhere, such as in a build service, <code class=whole>CX_PANE</code> isn't set and they run where they are. The status is that of the tests either way.</p>
+<h2 id="a-git-hook"><a href="#a-git-hook">A git hook</a></h2>
+<p>As <code>.git/hooks/pre-push</code>, executable:</p>
+<div class="code"><pre tabindex="0"><code>#!/bin/sh
+<i># Runs the tests in a pane below, where they can be watched, before a push.</i>
+[ -n "$CX_PANE" ] || exec make test
+
+pane=$(cx split --down --cwd "$PWD") || exec make test
+if cx run "$pane" 'make test'; then
+  cx kill "$pane"
+else
+  echo "the tests failed; their pane is still open" &gt;&amp;2
+  exit 1
+fi</code></pre></div>
+<p>git runs hooks with the environment of your shell, so <code class=whole>CX_PANE</code> is the pane you typed <code class=whole>git push</code> in. A push from a program without a pane runs the tests directly.</p>
+<h2 id="follow-what-fails"><a href="#follow-what-fails">Follow what fails</a></h2>
+<p><a href="events.html"><code class=whole>cx events</code></a> prints a line of JSON for everything that happens. For a script that only has to recognise a line, <code class=whole>case</code> is enough:</p>
+<div class="code"><pre tabindex="0"><code>#!/bin/sh
+<i># failures: prints every command that fails, in any pane, as it happens.</i>
+cx events | while IFS= read -r line; do
+  case $line in
+    *'"exitCode":0'*) ;;
+    *'"event":"command"'*'"exitCode":'* | *'"exitCode":'*'"event":"command"'*)
+      echo "$line" ;;
+  esac
+done</code></pre></div>
+<p>The keys of a line come in any order, hence the two patterns. To take values out of it, let Lua read it. No other program is needed for that:</p>
+<div class="code"><pre tabindex="0"><code><i>-- failures.lua: prints every command that fails, in any pane, as it happens.</i>
+local names = {}
+for _, s in ipairs(cx.sessions()) do names[s.id] = s.label or s.title end
+
+for e in cx.events { event = "command" } do
+  if e.exitCode and e.exitCode ~= 0 then
+    print(os.date("%H:%M"), names[e.session] or "-", e.exitCode, e.command)
+  end
+end</code></pre></div>
+<div class="code"><pre tabindex="0"><code>$ cx do failures.lua
+05:47   shop    1       grep nothing /etc/hosts</code></pre></div>
+<h2 id="when-a-script-doesn-t-work"><a href="#when-a-script-doesn-t-work">When a script doesn't work</a></h2>
+<ul><li><strong><code class=whole>cx run</code> says the pane is busy.</strong> Something still runs in it. <code class=whole>cx ls</code> shows what. Wait with <code class=whole>cx wait</code>, or open a pane of its own.</li><li><strong><code class=whole>cx wait --text</code> returns at once.</strong> The text was on the screen already, often as part of the command you typed.</li><li><strong><code class=whole>cx wait</code> never returns.</strong> Without <code class=whole>--timeout</code> it waits for as long as it takes. Give it one, and look at status 124.</li><li><strong>A <code class=whole>$NAME</code> is empty in the pane.</strong> It was expanded by your script, or not passed on. Use single quotes for the first and <code class=whole>-e NAME=VALUE</code> with <code class=whole>cx new</code>, <code class=whole>cx tab</code> or <code class=whole>cx split</code> for the second.</li><li><strong>It works in a pane but not from cron or launchd.</strong> There is no <code class=whole>CX_PANE</code>, so name every pane, and <code class=whole>cx</code> may not be on the <code class=whole>PATH</code>.</li></ul>
+<footer><div class="turn"><a class="before" href="cx.html"><span>Before</span>The command line</a><a class="after" href="agents.html"><span>Next</span>AI agents</a></div><p><a href="https://github.com/mahdiarfrm/conterm-x/blob/main/guide/recipes.md">Source of this page</a></p></footer>
+</main>
+<aside aria-label="On this page"><h2>On this page</h2><ul><li><a href="#run-tests-beside-you">Run tests beside you</a></li><li><a href="#a-layout-for-a-project">A layout for a project</a></li><li><a href="#wait-for-a-server-then-open-its-page">Wait for a server, then open its page</a></li><li><a href="#run-something-long-and-be-told">Run something long and be told</a></li><li><a href="#the-same-command-on-several-machines">The same command on several machines</a></li><li><a href="#a-makefile-target-you-can-watch">A Makefile target you can watch</a></li><li><a href="#a-git-hook">A git hook</a></li><li><a href="#follow-what-fails">Follow what fails</a></li><li><a href="#when-a-script-doesn-t-work">When a script doesn&#x27;t work</a></li></ul></aside>
+</div>
+</body>
+</html>

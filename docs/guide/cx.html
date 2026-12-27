@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>The command line · Conterm X</title>
-<meta name="description" content="Inside a Conterm X pane cx is on the PATH. Elsewhere, link it once: ln -s /path/to/ContermX.app/Contents/Helpers/cx ~/.local/bin/cx.">
+<meta name="description" content="cx does from a shell or a script what you can do in the app: open panes, type into them, read them, wait for them. It talks to the server, cxd, that keeps your shells, so most of it works with the app closed too.">
 <meta name="theme-color" content="#000000">
 <meta name="color-scheme" content="dark">
 <link rel="icon" href="../assets/icon.png">
@@ -21,142 +21,81 @@
 <div class="columns">
 <nav id="pages" aria-label="Guide">
 <div class="search" hidden><input id="find" type="search" placeholder="Search" aria-label="Search the guide" autocomplete="off" spellcheck="false"><ol id="found" hidden></ol></div>
-<div id="all"><h2>Use it</h2><ul><li><a href="index.html">Get started</a></li><li><a href="sessions.html">Sessions and shells</a></li><li><a href="machines.html">Other machines</a></li><li><a href="linux.html">Linux hosts</a></li></ul><h2>Automate it</h2><ul><li><a href="cx.html" aria-current="page">The command line</a></li><li><a href="agents.html">AI agents</a></li><li><a href="lua.html">Scripts and keys</a></li></ul><h2>Extend it</h2><ul><li><a href="plugins.html">Plugins</a></li><li><a href="blocks.html">Blocks</a></li></ul></div>
+<div id="all"><h2>Begin</h2><ul><li><a href="index.html">Get started</a></li><li><a href="concepts.html">How it works</a></li></ul><h2>In the app</h2><ul><li><a href="window.html">The window</a></li><li><a href="sessions.html">Sessions</a></li><li><a href="restore.html">Restarts and crashes</a></li><li><a href="files.html">Files, ports and links</a></li><li><a href="agent-status.html">Agents at work</a></li><li><a href="shortcuts.html">Keyboard shortcuts</a></li></ul><h2>Other machines</h2><ul><li><a href="machines.html">Other machines</a></li><li><a href="tailscale.html">Tailscale</a></li><li><a href="ssh.html">SSH</a></li><li><a href="phone.html">iPhone and iPad</a></li><li><a href="linux.html">Linux hosts</a></li><li><a href="server.html">The server</a></li></ul><h2>Automate</h2><ul><li><a href="cx.html" aria-current="page">The command line</a></li><li><a href="recipes.html">Shell recipes</a></li><li><a href="agents.html">AI agents</a></li><li><a href="mcp.html">MCP</a></li><li><a href="init.html">Actions and keys</a></li><li><a href="lua.html">Lua scripts</a></li><li><a href="events.html">Events</a></li></ul><h2>Extend</h2><ul><li><a href="blocks.html">Blocks</a></li><li><a href="plugins.html">Plugins</a></li><li><a href="resume.html">For programs in a terminal</a></li></ul><h2>Look up</h2><ul><li><a href="commands.html">Commands</a></li><li><a href="settings.html">Settings</a></li><li><a href="actions.html">Actions</a></li><li><a href="lua-reference.html">Lua functions</a></li><li><a href="api.html">Server requests</a></li><li><a href="paths.html">Files and environment</a></li></ul><h2>Trust and trouble</h2><ul><li><a href="security.html">Security and privacy</a></li><li><a href="troubleshooting.html">Troubleshooting</a></li></ul></div>
 </nav>
 <main id="main">
 <h1>The command line</h1>
-<p>Inside a Conterm X pane <code>cx</code> is on the <code>PATH</code>. Elsewhere, link it once: <code>ln -s /path/to/ContermX.app/Contents/Helpers/cx ~/.local/bin/cx</code>.</p>
-<div class="code"><pre tabindex="0"><code>cx new build --cwd ~/app -- make     <i># a detached session running make</i>
-P=$(cx split --down)                 <i># split this pane; prints the new one's ID</i>
+<p><code class=whole>cx</code> does from a shell or a script what you can do in the app: open panes, type into them, read them, wait for them. It talks to the server, <code class=whole>cxd</code>, that keeps your shells, so most of it works with the app closed too.</p>
+<div class="code"><pre tabindex="0"><code>P=$(cx split --down)                 <i># a pane below this one; prints its ID</i>
 cx run $P 'npm test'                 <i># run, print the output, return its status</i>
-cx send $P 'npm run dev' --enter
+cx send $P 'npm run dev' --enter     <i># start something that keeps running</i>
 cx wait $P --text 'ready in' --timeout 60
-cx ls                                <i># every pane and what it is doing</i>
-cx open build                        <i># show the session in the app</i>
-cx link build                        <i># a link that opens it on your other devices</i></code></pre></div>
-<p><code>cx help</code> lists the rest, and every command takes <code>--json</code>. New panes never take the keyboard from where you are typing.</p>
-<h2 id="the-server"><a href="#the-server">The server</a></h2>
-<div class="code"><pre tabindex="0"><code>cx server                            <i># what it holds, who may connect</i>
-cx server install                    <i># start it at login, before the app</i>
-cx server stop                       <i># refuses while shells run; --force ends them</i>
-cx clients                           <i># who is connected</i></code></pre></div>
-<p>An administrator can turn features off with a file only root can write, <code>/etc/conterm-x/policy.json</code> or, on a Mac, <code>/Library/Application Support/ContermX/policy.json</code>:</p>
-<div class="code"><pre tabindex="0"><code>{ "managed_by": "IT", "off": ["tailscale", "pairing", "files", "ports", "mcp"] }</code></pre></div>
-<p><code>tailscale</code> turns off both letting other devices in and signing in here.</p>
-<h2 id="every-command"><a href="#every-command">Every command</a></h2>
-<p>This is what <code>cx help</code> prints.</p>
-<div class="code"><pre tabindex="0"><code>usage: cx [-S host] &lt;command&gt;
-
-Look
-  ls                              running panes, with what each is doing
-  sessions                        sessions, open and detached
-  read [pane] [--lines N]         a pane's screen and history as text
-  events [--blocks] [--after JOURNAL:NUMBER]
-                                  follow what happens, one JSON object a line;
-                                  with --blocks for blocks of every type, and
-                                  first what is new since an earlier line
-
-Start
-  new [name] [-- command]         a new session, detached
-  tab [-s session] [-- command]   a new tab in a session
-  split [pane] [--down] [-- command]
-                                  split a pane: right, or down
-                                  --on HOST, for a tab or split: it runs on that
-                                  machine, in a session kept on this one
-    each also takes --cwd DIR and -e NAME=VALUE
-
-Drive
-  run &lt;pane&gt; &lt;command&gt;            run a command, print its output, exit with
-                                  its status, or 125 if the shell can't tell
-                                  (--timeout S)
-  send &lt;pane&gt; &lt;text&gt; [--enter]    type text
-  key &lt;pane&gt; &lt;key&gt;...             press keys: enter tab esc space backspace
-                                  up down left right ctrl-c ctrl-d ...
-  wait &lt;pane&gt; [--idle | --agent | --exit | --text TEXT] [--timeout S]
-                                  wait for the prompt (the default), for an
-                                  agent to stop working, for the pane to end,
-                                  or for text to appear. --exit ends with the
-                                  shell's status, --status with the command's
-  report working|attention|ready|end [pane] [--tool NAME]
-                                  show a status on a pane, as agents do
-
-Script
-  do &lt;file.lua&gt; [argument]...     run a Lua script; its global `cx` does what
-                                  the commands here do
-  do -e &lt;code&gt;                    run a line of Lua
-  do --action &lt;name&gt;              run an action from init.lua
-  config check                    say what is wrong in init.lua, if anything
-  plugin run &lt;name or file.lua&gt; [argument]...
-                                  a plugin, which draws its own screen here;
-                                  experimental
-  plugin list                     yours and those that came with Conterm X
-
-Blocks
-  block types                     what can be opened: terminal, and your files
-  block list                      all that are there, terminals too
-  block inspect &lt;type or block&gt;   what it can do, what it tells, how it is now
-  block open &lt;type&gt; [name=value]... [--cwd DIR] [--beside PANE [--down] | -s SESSION] [--on HOST]
-                                  open one and print its ID; beside a pane or
-                                  in a new tab it is shown there
-  block call &lt;block&gt; &lt;method&gt; [name=value]... [--timeout S]
-                                  use it; the values can also be a JSON object
-  block close &lt;block&gt;             end it
-  block new &lt;name&gt;                write a file to begin a type of your own with
-
-Manage
-  open &lt;session&gt;                  show a session in the app
-  focus &lt;pane&gt;                    bring a pane to the front in the app
-  attach &lt;pane&gt; [--existing]      attach this terminal (--retry keeps trying a
-                                  host that can't be reached)
-  rename &lt;session&gt; &lt;name&gt;         name a session
-  label &lt;pane&gt; [name]             name a pane, to use instead of its ID
-  zoom &lt;pane&gt; [--off]             let a pane fill its tab
-  resize &lt;pane&gt; left|right|up|down [percent]
-                                  move the divider beside it
-  swap &lt;pane&gt; &lt;pane&gt;              let two panes trade places
-  move &lt;pane&gt; [&lt;pane&gt; [--down]]   put a pane beside another, or in a tab of its own
-  layout &lt;session&gt;                its tabs and how each is split, as JSON
-  kill &lt;pane&gt;                     end a pane's shell
-  end &lt;session&gt;                   end a session and its shells
-
-Machines
-  cp [-r] FROM... TO              copy files; either side can be HOST:PATH
-  -S HOST forward [NAME:]PORT [--to PORT] [--open]
-                                  use a port of that machine here
-  -S HOST forward PORT --share [--to PORT]
-                                  let that machine use a port of this one
-  open &lt;page or file&gt;             open it where the user is looking
-  link [pane | session]           a link to it, for your own devices; this pane
-                                  if none is named. open follows one
-  tailscale [status]              your machines, and whether they are open
-  tailscale on [--allow WHO] | off
-                                  let your other machines in over Tailscale
-  tailscale qr                    a code that adds this machine to a phone
-  tailscale login [--no-open] | logout
-                                  sign in to Tailscale here, without its app
-  pair [--host ADDRESS]...        let a phone in without Tailscale: shows a code
-                                  for it, on the same network or at ADDRESS
-  devices [remove NAME]           the paired ones
-  server [status | start | stop [--force] | logs | install | uninstall]
-                                  the server here; installed, it starts at login
-  clients                         who is connected
-  api &lt;json&gt;                      any request, as the server takes it
-  mcp [--read-only]               these commands for apps that speak MCP, such as
-                                  Claude Desktop; the app starts it
-  -S HOST install [archive]       put Conterm X on a Linux machine, or a newer
-                                  version; shells running there keep running
-  skill [--install | --remove]    the guide for AI agents: print it, or add it
-                                  to Claude Code and Codex, whose sessions here
-                                  then start with a summary (--brief) of it
-
-A pane or session is its full ID or the start of it, four characters at
-least; a session is also its name. A pane left out is the one cx runs in.
--S HOST does it on another machine that has Conterm X: a name your own ssh
-knows, or ts://NAME for one on your tailnet.
---json prints any answer as JSON. A wait that times out exits with 124.</code></pre></div>
-<footer><div class="turn"><a class="before" href="linux.html"><span>Before</span>Linux hosts</a><a class="after" href="agents.html"><span>Next</span>AI agents</a></div><p><a href="https://github.com/mahdiarfrm/conterm-x/blob/main/guide/cx.md">Source of this page</a></p></footer>
+cx read $P --lines 20</code></pre></div>
+<p>This page says how <code class=whole>cx</code> works in general. <a href="commands.html">Commands</a> has every command with its options, <a href="recipes.html">Shell recipes</a> has complete scripts, and <a href="lua.html">Lua scripts</a> is for when a shell script gets long.</p>
+<h2 id="getting-cx"><a href="#getting-cx">Getting cx</a></h2>
+<p>In a Conterm X pane there is nothing to do: the folder with <code class=whole>cx</code> is added to the end of the shell's <code class=whole>PATH</code>. Another program named <code class=whole>cx</code> that comes earlier in the <code class=whole>PATH</code> is found first; <code class=whole>command -v cx</code> says which one you get.</p>
+<p>In another terminal, or for a script that something else starts, add the folder yourself. On a Mac it is inside the app:</p>
+<p>For zsh, in <code class=whole>~/.zprofile</code>:</p>
+<div class="code"><pre tabindex="0"><code>path+=(/Applications/ContermX.app/Contents/Helpers)</code></pre></div>
+<p>For bash, in <code class=whole>~/.bash_profile</code>:</p>
+<div class="code"><pre tabindex="0"><code>export PATH="$PATH:/Applications/ContermX.app/Contents/Helpers"</code></pre></div>
+<p>For fish, once at the prompt:</p>
+<div class="code"><pre tabindex="0"><code>fish_add_path --append /Applications/ContermX.app/Contents/Helpers</code></pre></div>
+<p>Or link it into a folder that is on the <code class=whole>PATH</code> already:</p>
+<div class="code"><pre tabindex="0"><code>ln -s /Applications/ContermX.app/Contents/Helpers/cx ~/.local/bin/cx</code></pre></div>
+<p>A link works, a copy doesn't: <code class=whole>cx</code> looks for <code class=whole>cxd</code> beside its own file. On a Linux machine where you installed it with <code>cx -S HOST install</code>, the folder is <code>~/.local/share/conterm-x/Helpers</code>.</p>
+<p><code class=whole>cx help</code> prints the short list of commands. When the server isn't running, commands that open something start it, and commands that only look answer that there is nothing.</p>
+<h2 id="panes-sessions-and-blocks"><a href="#panes-sessions-and-blocks">Panes, sessions and blocks</a></h2>
+<p>A <strong>pane</strong> is one shell and its screen. A <strong>session</strong> is a set of tabs and splits that belong together. A <strong>block</strong> is anything the server keeps; a pane is the type of block called <code class=whole>terminal</code>. <a href="concepts.html">How it works</a> says more.</p>
+<p>Every one of them has an ID, such as <code>3F2A9C10-6B1E-4D27-9A55-0C7E81D4B2F6</code>. Wherever a command wants one you can give:</p>
+<ul><li><strong>The full ID.</strong> It never means anything else, so use it in scripts. <code class=whole>cx new</code>, <code class=whole>cx tab</code> and <code class=whole>cx split</code> print it.</li><li><strong>The start of the ID</strong>, at least four characters, in either case. If it fits more than one, <code class=whole>cx</code> refuses with status 3.</li><li><strong>A name.</strong> For a session, the one given with <code class=whole>cx new NAME</code> or <code class=whole>cx rename</code>; for a pane, the one given with <code class=whole>cx label</code>. Names are matched exactly.</li></ul>
+<p>Two panes can't have the same name. Two sessions can, and a name that fits both is refused with status 3:</p>
+<div class="code"><pre tabindex="0"><code>cx: 2 sessions are named build</code></pre></div>
+<h3 id="the-current-pane"><a href="#the-current-pane">The current pane</a></h3>
+<p>In a pane, the variable <code class=whole>CX_PANE</code> holds its ID. <code class=whole>read</code>, <code class=whole>split</code>, <code class=whole>link</code> and <code class=whole>report</code> use it when you name no pane, and <code class=whole>tab</code> uses the session that pane is in. Outside of a pane they say so and end with status 64:</p>
+<div class="code"><pre tabindex="0"><code>cx: not inside a pane; name one</code></pre></div>
+<h2 id="commands-and-their-arguments"><a href="#commands-and-their-arguments">Commands and their arguments</a></h2>
+<p>A command for a new pane comes after <code class=whole>--</code>. One argument is taken as a command line, several as the words of one:</p>
+<div class="code"><pre tabindex="0"><code>cx new build -- 'make &amp;&amp; make install'
+cx new build -- make install</code></pre></div>
+<p>The same <code class=whole>--</code> tells <code class=whole>cx</code> where its own options end. Use it when a text begins with two dashes, or contains <code class=whole>--json</code>:</p>
+<div class="code"><pre tabindex="0"><code>cx send $P -- '--verbose'
+cx run $P -- ls --color</code></pre></div>
+<p><code class=whole>cx run</code> and <code class=whole>cx send</code> also take the text as ordinary arguments. Quote it, so that your own shell leaves it alone: <code>cx run $P 'echo $HOME'</code> is expanded in the pane, <code>cx run $P "echo $HOME"</code> before it gets there.</p>
+<h2 id="json"><a href="#json">JSON</a></h2>
+<p>With <code class=whole>--json</code>, a command that answers something prints it as JSON, with the keys sorted and dates in ISO 8601:</p>
+<div class="code"><pre tabindex="0"><code>cx split --json</code></pre></div>
+<div class="code"><pre tabindex="0"><code>{
+  "pane" : "3F2A9C10-6B1E-4D27-9A55-0C7E81D4B2F6",
+  "session" : "B81D07E4-2C3F-4A90-8E16-5F9A3D60C7B2"
+}</code></pre></div>
+<p>It can stand anywhere after the command's name and before <code class=whole>--</code>. A field that has no value is left out rather than being <code class=whole>null</code>. Commands with nothing to tell but that it is done print <code>{"ok": true, "v": 1}</code>, and a few, such as <code class=whole>open</code> and <code class=whole>zoom</code>, print nothing; <a href="commands.html">Commands</a> says which. <code class=whole>events</code>, <code class=whole>layout</code> and <code class=whole>api</code> always print JSON. An error is text on standard error with <code class=whole>--json</code> too, so check the exit status before you read the output.</p>
+<h2 id="exit-status"><a href="#exit-status">Exit status</a></h2>
+<div class="table"><table><thead><tr><th>Status</th><th>Meaning</th></tr></thead><tbody><tr><td>0</td><td>Done</td></tr><tr><td>1</td><td>Refused, or it failed. The reason is on standard error</td></tr><tr><td>2</td><td>There is no such pane, session, block, file or folder</td></tr><tr><td>3</td><td>A name or the start of an ID fits more than one. Also: <code class=whole>cx server</code> when none is running, and <code class=whole>cx open</code> with a link to another machine</td></tr><tr><td>64</td><td>The command was written wrong: an unknown command or option, or something is missing</td></tr><tr><td>124</td><td>The time was up, with <code class=whole>--timeout</code>; or the server didn't answer in time</td></tr><tr><td>125</td><td><code class=whole>cx run</code>: the command has ended, but the shell can't say how</td></tr><tr><td>130</td><td>Ended with ctrl-c while waiting in <code class=whole>cx pair</code> or <code>cx tailscale login</code></td></tr><tr><td>253</td><td><code class=whole>cx -S HOST attach</code>: the machine can't be reached</td></tr></tbody></table></div>
+<p>Four commands end with a status that isn't their own. <code class=whole>cx run</code> ends with that of the command it ran, <code class=whole>cx wait --status</code> with that of the last command in the pane, <code class=whole>cx wait --exit</code> and <code class=whole>cx attach</code> with that of the shell. So a status of 1 from <code class=whole>cx run</code> may be the command's or <code class=whole>cx</code>'s; an error of <code class=whole>cx</code> itself is a line on standard error that begins with <code class=whole>cx:</code>.</p>
+<h2 id="other-machines"><a href="#other-machines">Other machines</a></h2>
+<p><code class=whole>-S HOST</code> before the command does the whole command on another machine that has Conterm X. <code class=whole>HOST</code> is what you would give <code class=whole>ssh</code>, or <code class=whole>ts://NAME</code> for a machine on your tailnet:</p>
+<div class="code"><pre tabindex="0"><code>cx -S myhost ls
+P=$(cx -S ts://studio new build --cwd ~/app)
+cx -S ts://studio run $P 'make'</code></pre></div>
+<p><code class=whole>-S</code> has to come first, before the name of the command. The panes, sessions and names are then those of that machine, <code class=whole>--cwd</code> needs a full path or one that begins with <code class=whole>~</code>, and there is no current pane, so name one.</p>
+<p><code class=whole>--on HOST</code> is something else. It belongs to <code class=whole>split</code>, <code class=whole>tab</code> and <code class=whole>block open</code>, and puts a pane that runs on the other machine into a session that is kept on this one:</p>
+<div class="code"><pre tabindex="0"><code>P=$(cx split --on ts://studio)
+cx run $P 'uname -n'                 <i># no -S needed: cx knows where it runs</i></code></pre></div>
+<p><code class=whole>cx</code> finds such a pane by its ID as long as you ask on the machine that keeps the session. <code class=whole>cx ls</code> doesn't list it, since it runs elsewhere; <code>cx sessions --json</code> has it, with its machine under <code class=whole>hosts</code>. A split beside such a pane runs on the same machine as the pane, unless <code class=whole>--on</code> says otherwise. <a href="machines.html">Other machines</a> has the rest.</p>
+<h2 id="what-needs-the-app"><a href="#what-needs-the-app">What needs the app</a></h2>
+<div class="table"><table><tbody><tr><td>Needs only the server</td><td>everything not named below</td></tr><tr><td>Starts the app on a Mac if it isn't running</td><td><code class=whole>open</code> with a session, <code class=whole>focus</code></td></tr><tr><td>Needs an app that is showing this machine</td><td><code class=whole>zoom</code>, and <code class=whole>cx.app</code> in Lua</td></tr><tr><td>Uses the app if there is one</td><td><code class=whole>open</code> with a page or file: without an app, a Mac opens it itself</td></tr></tbody></table></div>
+<p><code class=whole>resize</code>, <code class=whole>swap</code>, <code class=whole>move</code>, <code class=whole>tab</code> and <code class=whole>split</code> change the session on the server. A window that shows it follows at once; without one, the next window that opens the session has the change. A new pane never takes the keyboard from where you are typing; <code class=whole>cx focus</code> does.</p>
+<p>On a Linux machine there is no app to start. <code class=whole>cx open</code> and <code class=whole>cx focus</code> there reach the app on your Mac while it shows that machine.</p>
+<h2 id="shells-that-can-t-report"><a href="#shells-that-can-t-report">Shells that can't report</a></h2>
+<p><code class=whole>cx run</code>, <code class=whole>cx ls</code> and <code class=whole>cx wait</code> know from the shell itself when a command begins and ends and what its status is. Conterm X sets that up by itself in zsh, fish and bash 4 or later. In others, such as <code class=whole>sh</code> or the bash 3.2 that comes with macOS, <code class=whole>cx</code> can only see whether a program is running in front of the shell. Then <code class=whole>cx run</code> prints no output and ends with 125:</p>
+<div class="code"><pre tabindex="0"><code>cx: the command has ended, but this shell doesn't report output or status; zsh, fish and bash 4 or later do</code></pre></div>
+<p>The output is on the screen, so <code class=whole>cx read</code> still has it.</p>
+<h2 id="when-it-doesn-t-work"><a href="#when-it-doesn-t-work">When it doesn't work</a></h2>
+<div class="table"><table><thead><tr><th>You see</th><th>What to do</th></tr></thead><tbody><tr><td><code>command not found: cx</code></td><td>Add its folder to the <code class=whole>PATH</code>, as above</td></tr><tr><td><code>cx: no server is running</code></td><td>Nothing is open. Any command that opens a pane starts the server</td></tr><tr><td><code>cx: cxd did not start; see …/cxd.log</code></td><td>Read that file; <code class=whole>cx server logs</code> prints its end</td></tr><tr><td><code>cx: no such pane: …</code></td><td>The pane has ended, or runs on another machine. Look with <code class=whole>cx ls</code>, or <code class=whole>cx -S HOST ls</code></td></tr><tr><td><code>cx: the pane is busy: npm run dev</code></td><td><code class=whole>cx run</code> needs a prompt. Wait with <code class=whole>cx wait</code>, stop it with <code>cx key PANE ctrl-c</code>, or use another pane</td></tr><tr><td><code>cx: unknown option --color</code></td><td>The option was meant for your command. Quote the command, or put <code class=whole>--</code> before it</td></tr><tr><td><code>cx: Conterm X is not installed on myhost; to install it: cx -S myhost install</code></td><td>See <a href="linux.html">Linux hosts</a></td></tr><tr><td><code>cx: missing argument; see cx help</code></td><td>Often an empty variable, such as <code class=whole>$P</code> after a <code class=whole>cx split</code> that failed</td></tr></tbody></table></div>
+<footer><div class="turn"><a class="before" href="server.html"><span>Before</span>The server</a><a class="after" href="recipes.html"><span>Next</span>Shell recipes</a></div><p><a href="https://github.com/mahdiarfrm/conterm-x/blob/main/guide/cx.md">Source of this page</a></p></footer>
 </main>
-<aside aria-label="On this page"><h2>On this page</h2><ul><li><a href="#the-server">The server</a></li><li><a href="#every-command">Every command</a></li></ul></aside>
+<aside aria-label="On this page"><h2>On this page</h2><ul><li><a href="#getting-cx">Getting cx</a></li><li><a href="#panes-sessions-and-blocks">Panes, sessions and blocks</a></li><li><a href="#commands-and-their-arguments">Commands and their arguments</a></li><li><a href="#json">JSON</a></li><li><a href="#exit-status">Exit status</a></li><li><a href="#other-machines">Other machines</a></li><li><a href="#what-needs-the-app">What needs the app</a></li><li><a href="#shells-that-can-t-report">Shells that can&#x27;t report</a></li><li><a href="#when-it-doesn-t-work">When it doesn&#x27;t work</a></li></ul></aside>
 </div>
 </body>
 </html>

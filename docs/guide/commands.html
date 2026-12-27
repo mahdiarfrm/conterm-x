@@ -1,0 +1,280 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Commands · Conterm X</title>
+<meta name="description" content="Every command of cx, with its options, what it prints and how it ends. How panes are named, what --json, -S and -- do, and what the common exit statuses mean is under The command line.">
+<meta name="theme-color" content="#000000">
+<meta name="color-scheme" content="dark">
+<link rel="icon" href="../assets/icon.png">
+<link rel="stylesheet" href="guide.css">
+<script>document.documentElement.className = "js"</script>
+<script src="guide.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header>
+<a class="logo" href="../index.html"><img src="../assets/text-logo.png" alt="Conterm X" width="1190" height="380"></a>
+<button id="menu" type="button" aria-expanded="false" aria-controls="pages">Pages</button>
+</header>
+<div class="columns">
+<nav id="pages" aria-label="Guide">
+<div class="search" hidden><input id="find" type="search" placeholder="Search" aria-label="Search the guide" autocomplete="off" spellcheck="false"><ol id="found" hidden></ol></div>
+<div id="all"><h2>Begin</h2><ul><li><a href="index.html">Get started</a></li><li><a href="concepts.html">How it works</a></li></ul><h2>In the app</h2><ul><li><a href="window.html">The window</a></li><li><a href="sessions.html">Sessions</a></li><li><a href="restore.html">Restarts and crashes</a></li><li><a href="files.html">Files, ports and links</a></li><li><a href="agent-status.html">Agents at work</a></li><li><a href="shortcuts.html">Keyboard shortcuts</a></li></ul><h2>Other machines</h2><ul><li><a href="machines.html">Other machines</a></li><li><a href="tailscale.html">Tailscale</a></li><li><a href="ssh.html">SSH</a></li><li><a href="phone.html">iPhone and iPad</a></li><li><a href="linux.html">Linux hosts</a></li><li><a href="server.html">The server</a></li></ul><h2>Automate</h2><ul><li><a href="cx.html">The command line</a></li><li><a href="recipes.html">Shell recipes</a></li><li><a href="agents.html">AI agents</a></li><li><a href="mcp.html">MCP</a></li><li><a href="init.html">Actions and keys</a></li><li><a href="lua.html">Lua scripts</a></li><li><a href="events.html">Events</a></li></ul><h2>Extend</h2><ul><li><a href="blocks.html">Blocks</a></li><li><a href="plugins.html">Plugins</a></li><li><a href="resume.html">For programs in a terminal</a></li></ul><h2>Look up</h2><ul><li><a href="commands.html" aria-current="page">Commands</a></li><li><a href="settings.html">Settings</a></li><li><a href="actions.html">Actions</a></li><li><a href="lua-reference.html">Lua functions</a></li><li><a href="api.html">Server requests</a></li><li><a href="paths.html">Files and environment</a></li></ul><h2>Trust and trouble</h2><ul><li><a href="security.html">Security and privacy</a></li><li><a href="troubleshooting.html">Troubleshooting</a></li></ul></div>
+</nav>
+<main id="main">
+<h1>Commands</h1>
+<p>Every command of <code class=whole>cx</code>, with its options, what it prints and how it ends. How panes are named, what <code class=whole>--json</code>, <code class=whole>-S</code> and <code class=whole>--</code> do, and what the common exit statuses mean is under <a href="cx.html">The command line</a>.</p>
+<p>In the syntax, square brackets mean that a part can be left out, <code class=whole>|</code> stands between choices, and <code class=whole>...</code> means that there can be more. <code class=whole>PANE</code> and <code class=whole>SESSION</code> are an ID, the start of one, or a name. Examples keep the ID of a pane in <code class=whole>P</code>.</p>
+<p>Unless something else is said, a command ends with 0 when it is done, 1 when it was refused, 2 when there is no such thing, 3 when a name fits several and 64 when it was written wrong. "Prints nothing" is meant without <code class=whole>--json</code>; with it such a command prints <code>{"ok": true, "v": 1}</code>, except where noted.</p>
+<h2 id="look"><a href="#look">Look</a></h2>
+<h3 id="cx-ls"><a href="#cx-ls">cx ls</a></h3>
+<div class="code"><pre tabindex="0"><code>cx ls</code></pre></div>
+<p>One line for each running pane, the oldest first: its ID, its name if it has one, whether a terminal shows it, its size, the shell's process, what it does, and its title or folder.</p>
+<div class="code"><pre tabindex="0"><code>3F2A9C10-6B1E-4D27-9A55-0C7E81D4B2F6  attached  120x40  pid 6719  [idle]  /Users/you/app
+7C1D52E8-04AB-4B0E-8F33-D2A96E17C5B4  web  detached  100x30  pid 6731  [running npm run dev]  /Users/you/app
+A94E0B67-5D3C-4F81-B2C8-613FD7E09A25  attached  120x40  pid 6750  [claude working]  /Users/you/site</code></pre></div>
+<p>The part in brackets is <code class=whole>idle</code>, <code class=whole>idle, last exit 1</code>, <code class=whole>running</code> with the command, or an agent and its state. With <code class=whole>--json</code> it is a list with these fields; those without a value are left out:</p>
+<div class="table"><table><thead><tr><th>Field</th><th></th></tr></thead><tbody><tr><td><code class=whole>id</code>, <code class=whole>label</code>, <code class=whole>session</code></td><td>the pane's ID, its name, and the ID of its session</td></tr><tr><td><code class=whole>cwd</code>, <code class=whole>title</code></td><td>the shell's folder, and the title the program set</td></tr><tr><td><code class=whole>running</code></td><td>whether a command runs rather than the prompt waiting</td></tr><tr><td><code class=whole>command</code>, <code class=whole>exitCode</code></td><td>the last command the shell reported, and how it ended</td></tr><tr><td><code class=whole>agent</code></td><td><code class=whole>tool</code> and <code class=whole>phase</code>, which is <code class=whole>working</code>, <code class=whole>attention</code> or <code class=whole>ready</code></td></tr><tr><td><code class=whole>line</code></td><td>the last line of output on its screen, at most 120 characters</td></tr><tr><td><code class=whole>changed</code></td><td>when it last printed something, in seconds since 1970</td></tr><tr><td><code class=whole>created</code></td><td>when it was opened</td></tr><tr><td><code class=whole>size</code></td><td><code class=whole>cols</code>, <code class=whole>rows</code>, and <code class=whole>xpix</code>, <code class=whole>ypix</code> in pixels</td></tr><tr><td><code class=whole>attached</code>, <code class=whole>viewers</code></td><td>whether a terminal shows it, and how many do</td></tr><tr><td><code class=whole>pid</code></td><td>the shell's process</td></tr></tbody></table></div>
+<p>When no server runs, there are no panes: it prints nothing and ends with 0. Panes of a session here that run on another machine aren't in the list.</p>
+<h3 id="cx-sessions"><a href="#cx-sessions">cx sessions</a></h3>
+<div class="code"><pre tabindex="0"><code>cx sessions</code></pre></div>
+<p>One line for each session, the last changed first: its ID, whether it is open in a window, how many tabs it has, how many of its panes are running, and its name.</p>
+<div class="code"><pre tabindex="0"><code>B81D07E4-2C3F-4A90-8E16-5F9A3D60C7B2  open  tabs 2  running 3/3  build</code></pre></div>
+<p>With <code class=whole>--json</code>: <code class=whole>id</code>, <code class=whole>label</code> (the name it was given), <code class=whole>title</code> (what it is called otherwise), <code class=whole>cwd</code>, <code class=whole>tabs</code>, <code class=whole>panes</code> (IDs), <code class=whole>hosts</code> (the machine of each pane that runs elsewhere), <code class=whole>open</code>, <code class=whole>live</code> and <code class=whole>attached</code> (how many panes run, and how many are shown), <code class=whole>agent</code> (the one that most wants you), <code class=whole>updated</code>, and <code class=whole>revision</code>, which goes up with each change to the layout. A session that is on another machine and that a window here has shown has its <code class=whole>host</code>.</p>
+<h3 id="cx-read"><a href="#cx-read">cx read</a></h3>
+<div class="code"><pre tabindex="0"><code>cx read [PANE] [--lines N]</code></pre></div>
+<p>Prints the screen of a pane with its history, as plain text. <code class=whole>--lines</code> keeps the last <code class=whole>N</code> lines, not counting empty ones at the end. With <code class=whole>--json</code> the text is in <code class=whole>text</code>. In a pane where a full-screen program runs, you get what that shows.</p>
+<div class="code"><pre tabindex="0"><code>cx read web --lines 20
+cx read $P | grep -i error</code></pre></div>
+<h3 id="cx-events"><a href="#cx-events">cx events</a></h3>
+<div class="code"><pre tabindex="0"><code>cx events [--blocks] [--after JOURNAL:NUMBER]</code></pre></div>
+<p>Prints a JSON object a line for what happens, as it happens, until it is stopped or the server leaves. It opens nothing itself: with no server it ends with 1 and <code>no server is running</code>. The options and every event are under <a href="events.html">Events</a>.</p>
+<h3 id="cx-layout"><a href="#cx-layout">cx layout</a></h3>
+<div class="code"><pre tabindex="0"><code>cx layout SESSION</code></pre></div>
+<p>Prints the tabs of a session and how each is split, always as JSON. A pane is <code class=whole>{"pane": ID}</code>, with <code class=whole>type</code> if it is no terminal and <code class=whole>host</code> if it runs on another machine. A split has its direction, <code class=whole>horizontal</code> for side by side and <code class=whole>vertical</code> for one below the other, the share of the first part, and the two parts. A tab in a group has the group's name in <code class=whole>group</code>.</p>
+<div class="code"><pre tabindex="0"><code>[
+  {
+    "title" : "app",
+    "tree" : {
+      "first" : { "pane" : "3F2A9C10-6B1E-4D27-9A55-0C7E81D4B2F6" },
+      "fraction" : 0.5,
+      "second" : { "pane" : "7C1D52E8-04AB-4B0E-8F33-D2A96E17C5B4" },
+      "split" : "horizontal"
+    }
+  }
+]</code></pre></div>
+<h2 id="start"><a href="#start">Start</a></h2>
+<p><code class=whole>new</code>, <code class=whole>tab</code> and <code class=whole>split</code> print the ID of the new pane. With <code class=whole>--json</code> they print <code class=whole>pane</code> and <code class=whole>session</code>. They have these options in common:</p>
+<div class="table"><table><thead><tr><th>Option</th><th></th></tr></thead><tbody><tr><td><code class=whole>-- COMMAND</code></td><td>typed at the prompt once the shell is ready. The shell stays when it ends</td></tr><tr><td><code class=whole>--cwd DIR</code></td><td>the folder it starts in. Status 2 if there is none</td></tr><tr><td><code class=whole>-e NAME=VALUE</code></td><td>a variable for the new shell. Can be given more than once</td></tr></tbody></table></div>
+<p>The shell gets the settings of your terminal, not every variable of the shell that ran <code class=whole>cx</code>; pass what it needs with <code class=whole>-e</code>.</p>
+<h3 id="cx-new"><a href="#cx-new">cx new</a></h3>
+<div class="code"><pre tabindex="0"><code>cx new [NAME] [--cwd DIR] [-e NAME=VALUE]... [-- COMMAND]</code></pre></div>
+<p>Starts a session with one pane, without a window. <code class=whole>NAME</code> can be several words. Without <code class=whole>--cwd</code> it starts where <code class=whole>cx</code> was run, or in the home folder with <code class=whole>-S</code>.</p>
+<div class="code"><pre tabindex="0"><code>P=$(cx new build --cwd ~/app -- make)
+cx open build</code></pre></div>
+<p>A session that no window has open ends when its last shell does.</p>
+<h3 id="cx-tab"><a href="#cx-tab">cx tab</a></h3>
+<div class="code"><pre tabindex="0"><code>cx tab [-s SESSION] [--on HOST] [--cwd DIR] [-e NAME=VALUE]... [-- COMMAND]</code></pre></div>
+<p>Opens a tab in a session, or in the one this pane is in. It starts where <code class=whole>cx</code> was run. <code class=whole>--on</code> runs it on another machine, and keeps its place in the session here.</p>
+<div class="code"><pre tabindex="0"><code>cx tab -s build -- 'tail -f build.log'</code></pre></div>
+<h3 id="cx-split"><a href="#cx-split">cx split</a></h3>
+<div class="code"><pre tabindex="0"><code>cx split [PANE] [--down | --right] [--on HOST] [--cwd DIR] [-e NAME=VALUE]... [-- COMMAND]</code></pre></div>
+<p>Splits a pane, or this one: the new pane goes to the right, or below with <code class=whole>--down</code>. Without <code class=whole>--cwd</code> it starts in the folder that the other pane is in. <code class=whole>--on</code> runs it on another machine. Beside a pane that runs on another machine, the new one runs there too.</p>
+<div class="code"><pre tabindex="0"><code>P=$(cx split --down -- npm run dev)</code></pre></div>
+<p>If the server that keeps the session refuses the place, the shell that was opened with <code class=whole>--on</code> is ended again.</p>
+<h2 id="drive"><a href="#drive">Drive</a></h2>
+<h3 id="cx-run"><a href="#cx-run">cx run</a></h3>
+<div class="code"><pre tabindex="0"><code>cx run PANE COMMAND [--timeout SECONDS]
+cx run PANE [--timeout SECONDS] -- COMMAND</code></pre></div>
+<p>Types a command at the prompt of a pane, waits until it has ended, prints its output and ends with its status. Colours are left out, and of more than 4 MB of output only the end is kept. Standard output and standard error of the command come together, as they do on the screen.</p>
+<p>With <code class=whole>--json</code> it prints <code class=whole>text</code> and <code class=whole>exitCode</code>, and still ends with that status.</p>
+<p>A pane where something runs is refused:</p>
+<div class="code"><pre tabindex="0"><code>cx: the pane is busy: npm run dev</code></pre></div>
+<p>With <code class=whole>--timeout</code>, <code class=whole>cx</code> gives up after that time with status 124. The command isn't stopped; do that with <code>cx key PANE ctrl-c</code>. Without it, <code class=whole>cx run</code> waits for as long as it takes. Status 125 means that the command has ended but that the shell <a href="cx.html#shells-that-can-t-report">can't say how</a>.</p>
+<div class="code"><pre tabindex="0"><code>if cx run $P 'npm test' --timeout 600; then echo passed; fi</code></pre></div>
+<h3 id="cx-send"><a href="#cx-send">cx send</a></h3>
+<div class="code"><pre tabindex="0"><code>cx send PANE TEXT [--enter]
+cx send PANE [--enter] -- TEXT</code></pre></div>
+<p>Types text into a pane, whatever runs there. <code class=whole>--enter</code> presses return after it. <code class=whole>TEXT</code> has to be one argument, so quote it; after <code class=whole>--</code> several are joined. Prints nothing, and doesn't wait for an effect.</p>
+<div class="code"><pre tabindex="0"><code>cx send $P 'npm run dev' --enter</code></pre></div>
+<h3 id="cx-key"><a href="#cx-key">cx key</a></h3>
+<div class="code"><pre tabindex="0"><code>cx key PANE KEY...</code></pre></div>
+<p>Presses keys, in order. Prints nothing. The names are <code class=whole>enter</code>, <code class=whole>tab</code>, <code class=whole>shift-tab</code>, <code class=whole>esc</code>, <code class=whole>space</code>, <code class=whole>backspace</code>, <code class=whole>delete</code>, <code class=whole>up</code>, <code class=whole>down</code>, <code class=whole>left</code>, <code class=whole>right</code>, <code class=whole>home</code>, <code class=whole>end</code>, <code class=whole>pageup</code>, <code class=whole>pagedown</code>, and <code class=whole>ctrl-a</code> to <code class=whole>ctrl-z</code>. For letters use <code class=whole>cx send</code>. Another name is refused with 64, and nothing is pressed.</p>
+<div class="code"><pre tabindex="0"><code>cx key $P ctrl-c
+cx key $P up enter          <i># the last command again</i></code></pre></div>
+<h3 id="cx-wait"><a href="#cx-wait">cx wait</a></h3>
+<div class="code"><pre tabindex="0"><code>cx wait PANE [--idle | --agent | --exit | --text TEXT] [--status] [--timeout SECONDS]</code></pre></div>
+<p>Waits for something in a pane.</p>
+<div class="table"><table><thead><tr><th>Option</th><th>Waits until</th></tr></thead><tbody><tr><td><code class=whole>--idle</code></td><td>the prompt is back. This is what it does without an option</td></tr><tr><td><code class=whole>--agent</code></td><td>the agent in it stops working. Prints <code class=whole>ready</code>, <code class=whole>attention</code>, or <code class=whole>ended</code> when there is no agent any more</td></tr><tr><td><code class=whole>--exit</code></td><td>the shell has ended. Ends with the shell's status</td></tr><tr><td><code class=whole>--text TEXT</code></td><td>the text is on the screen or in the history, exactly as given. It may be there already</td></tr><tr><td><code class=whole>--status</code></td><td>with <code class=whole>--idle</code>: ends with the status of the last command instead of 0</td></tr><tr><td><code class=whole>--timeout SECONDS</code></td><td>the time is up, with status 124. Without it, it waits without end</td></tr></tbody></table></div>
+<p>If several are given, <code class=whole>--text</code> goes before <code class=whole>--agent</code>, and that before <code class=whole>--exit</code>. With <code class=whole>--json</code> it prints <code class=whole>exitCode</code> for <code class=whole>--idle</code> and <code class=whole>--exit</code>, and the agent's state in <code class=whole>text</code> for <code class=whole>--agent</code>.</p>
+<p>When the shell ends while you wait for something else, it says <code class=whole>the pane ended</code> with status 1. <code class=whole>--exit</code> can be asked for afterwards too, with the full ID: the server remembers how the last 200 panes ended. For an ID it doesn't know it ends with 0.</p>
+<div class="code"><pre tabindex="0"><code>P=$(cx new nightly -- './backup.sh')
+cx wait $P --status || echo "the backup failed"</code></pre></div>
+<h3 id="cx-report"><a href="#cx-report">cx report</a></h3>
+<div class="code"><pre tabindex="0"><code>cx report working | attention | ready | end [PANE] [--tool NAME]</code></pre></div>
+<p>Shows a state on a pane, this one unless another is named, as an <a href="agent-status.html">agent</a> does. <code class=whole>end</code> takes it away. <code class=whole>--tool</code> says who reports; letters, digits and <code class=whole>-</code> are kept of it, and without it the name is <code class=whole>generic</code>. Prints nothing. The state goes when a new command starts in the pane.</p>
+<div class="code"><pre tabindex="0"><code>cx report working --tool deploy; ./deploy.sh; cx report ready --tool deploy</code></pre></div>
+<h2 id="script"><a href="#script">Script</a></h2>
+<h3 id="cx-do"><a href="#cx-do">cx do</a></h3>
+<div class="code"><pre tabindex="0"><code>cx do FILE.lua [ARGUMENT]...
+cx do -e CODE [ARGUMENT]...
+cx do --action NAME</code></pre></div>
+<p>Runs a Lua script, a line of Lua, or an action of your <code class=whole>init.lua</code>. Everything after the file belongs to the script, options too. It ends with the number that the script returns, or 0; 1 after an error, and 2 if the file can't be read. See <a href="lua.html">Lua scripts</a> and <a href="init.html">Actions and keys</a>.</p>
+<div class="code"><pre tabindex="0"><code>cx do -e 'for _, p in ipairs(cx.panes()) do print(p.id, p.cwd) end'</code></pre></div>
+<h3 id="cx-config-check"><a href="#cx-config-check">cx config check</a></h3>
+<div class="code"><pre tabindex="0"><code>cx config check</code></pre></div>
+<p>Reads <code class=whole>init.lua</code> without running an action and says what is wrong in it, a line each, on standard error. Ends with 1 if there is something. <code class=whole>--json</code> changes nothing. See <a href="init.html#check-the-file">Actions and keys</a>.</p>
+<h3 id="cx-plugin"><a href="#cx-plugin">cx plugin</a></h3>
+<div class="code"><pre tabindex="0"><code>cx plugin list
+cx plugin run NAME | FILE.lua [ARGUMENT]...</code></pre></div>
+<p><code class=whole>list</code> prints the name and the file of each plugin, with <code class=whole>included</code> for those that came with Conterm X; with <code class=whole>--json</code> it has <code class=whole>name</code>, <code class=whole>path</code> and <code class=whole>included</code>. <code class=whole>run</code> runs one in this terminal and ends with its status, or 2 if there is no such plugin. It can't be combined with <code class=whole>-S</code>: run it in a pane on that machine. See <a href="plugins.html">Plugins</a>.</p>
+<h2 id="blocks"><a href="#blocks">Blocks</a></h2>
+<p>What blocks are and how to write one is under <a href="blocks.html">Blocks</a>.</p>
+<h3 id="cx-block-types"><a href="#cx-block-types">cx block types</a></h3>
+<div class="code"><pre tabindex="0"><code>cx block types</code></pre></div>
+<p>The types that can be opened, with the file of each, or <code class=whole>built in</code>. With <code class=whole>--json</code>: <code class=whole>type</code> and <code class=whole>path</code>.</p>
+<h3 id="cx-block-list"><a href="#cx-block-list">cx block list</a></h3>
+<div class="code"><pre tabindex="0"><code>cx block list</code></pre></div>
+<p>All blocks that are there, terminals too: ID, type, and its name, title or state. One that can't be used says <code class=whole>not working:</code> and why. With <code class=whole>--json</code>: <code class=whole>id</code>, <code class=whole>type</code>, <code class=whole>created</code>, <code class=whole>session</code>, <code class=whole>state</code> and <code class=whole>problem</code>.</p>
+<h3 id="cx-block-inspect"><a href="#cx-block-inspect">cx block inspect</a></h3>
+<div class="code"><pre tabindex="0"><code>cx block inspect TYPE | BLOCK</code></pre></div>
+<p>Prints what a type takes, its state, methods and events; for a block also its state now. With <code class=whole>--json</code> it is the contract as an object. <code class=whole>TYPE</code> can be the path of a file. To look at a type means to run its file, so read it first.</p>
+<div class="code"><pre tabindex="0"><code>cx block inspect terminal</code></pre></div>
+<h3 id="cx-block-open"><a href="#cx-block-open">cx block open</a></h3>
+<div class="code"><pre tabindex="0"><code>cx block open TYPE [NAME=VALUE]... [--cwd DIR] [--beside PANE [--down] | -s SESSION] [--on HOST]</code></pre></div>
+<p>Opens a block and prints its ID; with <code class=whole>--json</code> in <code class=whole>block</code>. The values are those that the type takes; one argument that begins with <code class=whole>{</code> is read as JSON instead. With <code class=whole>--beside</code> it is shown beside a pane, or below it with <code class=whole>--down</code>; with <code class=whole>-s</code> in a new tab. Only a type that has a view can be shown. <code class=whole>--on</code> opens it on another machine and needs one of those two.</p>
+<div class="code"><pre tabindex="0"><code>cx block open files --beside "$CX_PANE"
+cx block open terminal name=logs command='tail -f build.log'</code></pre></div>
+<h3 id="cx-block-call"><a href="#cx-block-call">cx block call</a></h3>
+<div class="code"><pre tabindex="0"><code>cx block call BLOCK METHOD [NAME=VALUE]... [--timeout SECONDS]</code></pre></div>
+<p>Calls a method and prints what it gives: one value by itself, several a line each as <code class=whole>name: value</code>, and with <code class=whole>--json</code> an object. Values are read as the method declares them; text needs no quotes of its own, and a list or an object is written as JSON. Without <code class=whole>--timeout</code> it waits until there is an answer. A wrong name is answered with the right ones:</p>
+<div class="code"><pre tabindex="0"><code>cx: send has no txt; it has text, enter</code></pre></div>
+<div class="code"><pre tabindex="0"><code>cx block call $P read lines=1
+cx block call $P keys 'keys=["up","enter"]'</code></pre></div>
+<h3 id="cx-block-close"><a href="#cx-block-close">cx block close</a></h3>
+<div class="code"><pre tabindex="0"><code>cx block close BLOCK</code></pre></div>
+<p>Ends a block for good. Prints nothing, with <code class=whole>--json</code> too.</p>
+<h3 id="cx-block-new"><a href="#cx-block-new">cx block new</a></h3>
+<div class="code"><pre tabindex="0"><code>cx block new NAME</code></pre></div>
+<p>Writes a file that works to <code>~/.config/conterm-x/blocks/NAME.lua</code>, to be changed into a type of your own, and prints its path. A name has <code class=whole>a</code>-<code class=whole>z</code>, <code class=whole>0</code>-<code class=whole>9</code>, <code class=whole>-</code> and <code class=whole>_</code>, and begins with a letter. A file that is there is left alone, with status 1.</p>
+<h2 id="manage"><a href="#manage">Manage</a></h2>
+<h3 id="cx-open"><a href="#cx-open">cx open</a></h3>
+<div class="code"><pre tabindex="0"><code>cx open SESSION
+cx open PAGE | FILE
+cx open LINK</code></pre></div>
+<p>Shows a session in the app, which is started on a Mac if it isn't running. With <code class=whole>-S</code>, it shows a session of the other machine in the app here.</p>
+<p>An address with <code class=whole>http://</code> or <code class=whole>https://</code>, a path that begins with <code class=whole>/</code>, <code class=whole>./</code> or <code class=whole>~/</code>, or the name of a file with a dot in it is opened where you are looking: in the app that shows this machine, or offered on the phone you typed on last. It then says <code>offered on the user's phone</code>. A phone takes one file, not a folder. Without an app a Mac opens it itself; on Linux it ends with 1 and <code>no app is showing this machine</code>.</p>
+<p>A link made by <code class=whole>cx link</code> shows its session. If that isn't here, the status is 3.</p>
+<p>Prints nothing else, with <code class=whole>--json</code> too.</p>
+<h3 id="cx-focus"><a href="#cx-focus">cx focus</a></h3>
+<div class="code"><pre tabindex="0"><code>cx focus PANE</code></pre></div>
+<p>Brings a pane to the front in the app, with its window and tab. Starts the app as <code class=whole>open</code> does. Prints nothing, with <code class=whole>--json</code> too.</p>
+<h3 id="cx-attach"><a href="#cx-attach">cx attach</a></h3>
+<div class="code"><pre tabindex="0"><code>cx attach PANE [--existing] [--retry] [--cwd DIR]</code></pre></div>
+<p>Shows a pane in this terminal, with its screen and history as they are. What you type goes to it, ctrl-c too, so there is no key to leave: close the terminal, and the shell goes on. Several terminals can show one pane. When the shell ends, <code class=whole>cx attach</code> ends with its status.</p>
+<div class="table"><table><thead><tr><th>Option</th><th></th></tr></thead><tbody><tr><td><code class=whole>--existing</code></td><td>only a pane that is running; it can then be named in any way. Without it, <code class=whole>PANE</code> is taken as a full ID as it stands, and a shell is started under it if there is none</td></tr><tr><td><code class=whole>--retry</code></td><td>with <code class=whole>-S</code>: if the machine can't be reached, wait and try again. Return tries at once</td></tr><tr><td><code class=whole>--cwd DIR</code></td><td>where such a new shell starts</td></tr></tbody></table></div>
+<p>With <code class=whole>-S</code>, it connects again by itself when the network was gone, until you press ctrl-c; the status is then 253, as when the machine can't be reached in the first place. It needs a terminal, so it can't be used in a pipe. A block that isn't a terminal is drawn as text.</p>
+<div class="code"><pre tabindex="0"><code>cx -S myhost attach $P --existing</code></pre></div>
+<h3 id="cx-link"><a href="#cx-link">cx link</a></h3>
+<div class="code"><pre tabindex="0"><code>cx link [PANE | SESSION]</code></pre></div>
+<p>Prints a link to a pane or a session, or to this pane, that opens it on your other devices. With <code class=whole>--json</code> in <code class=whole>link</code>. It holds no secret; see <a href="machines.html">Other machines</a>.</p>
+<div class="code"><pre tabindex="0"><code>conterm-x://session/B81D07E4-2C3F-4A90-8E16-5F9A3D60C7B2?on=studio</code></pre></div>
+<h3 id="cx-rename"><a href="#cx-rename">cx rename</a></h3>
+<div class="code"><pre tabindex="0"><code>cx rename SESSION NAME</code></pre></div>
+<p>Names a session. <code class=whole>NAME</code> can be several words; <code class=whole>''</code> takes the name away. Prints nothing.</p>
+<h3 id="cx-label"><a href="#cx-label">cx label</a></h3>
+<div class="code"><pre tabindex="0"><code>cx label PANE [NAME]</code></pre></div>
+<p>Names a pane, to use instead of its ID. Without <code class=whole>NAME</code> it has none any more. A name that another pane has is refused with 1. Prints nothing.</p>
+<div class="code"><pre tabindex="0"><code>cx label $P web
+cx read web</code></pre></div>
+<h3 id="cx-zoom"><a href="#cx-zoom">cx zoom</a></h3>
+<div class="code"><pre tabindex="0"><code>cx zoom PANE [--off]</code></pre></div>
+<p>Lets a pane fill its tab, or gives the others their places back. This is up to the window, so it needs an app that shows this machine. Prints nothing, with <code class=whole>--json</code> too.</p>
+<h3 id="cx-resize"><a href="#cx-resize">cx resize</a></h3>
+<div class="code"><pre tabindex="0"><code>cx resize PANE left | right | up | down [PERCENT]</code></pre></div>
+<p>Makes a pane larger in that direction by moving the divider there; where the pane is at the edge of the tab, the divider on its other side moves that way. <code class=whole>PERCENT</code> is of the split, more than 0 and less than 100, and 10 unless given. No part gets smaller than a tenth. Ends with 1 if <code>there is no divider to move that way</code>. Prints nothing, with <code class=whole>--json</code> too.</p>
+<h3 id="cx-swap"><a href="#cx-swap">cx swap</a></h3>
+<div class="code"><pre tabindex="0"><code>cx swap PANE PANE</code></pre></div>
+<p>Lets two panes of one tab trade places. Prints nothing, with <code class=whole>--json</code> too.</p>
+<h3 id="cx-move"><a href="#cx-move">cx move</a></h3>
+<div class="code"><pre tabindex="0"><code>cx move PANE [PANE [--down]]</code></pre></div>
+<p>Puts the first pane to the right of the second, or below it, in whichever tab of the session that is. With one pane, it gets a tab of its own; if it has one already, the status is 1. Prints nothing, with <code class=whole>--json</code> too.</p>
+<h3 id="cx-kill"><a href="#cx-kill">cx kill</a></h3>
+<div class="code"><pre tabindex="0"><code>cx kill PANE</code></pre></div>
+<p>Ends a pane's shell and what runs in it. The shell is told to hang up, and is ended by force if it is still there after three seconds. Prints nothing. For a pane that runs on another machine it is ended there, and its place here is taken away.</p>
+<h3 id="cx-end"><a href="#cx-end">cx end</a></h3>
+<div class="code"><pre tabindex="0"><code>cx end SESSION</code></pre></div>
+<p>Ends a session and all its shells, those on other machines too. If one of these can't be reached, the status is 1 and it is named after <code>ended here, but still running:</code>. Prints nothing.</p>
+<h2 id="machines"><a href="#machines">Machines</a></h2>
+<h3 id="cx-cp"><a href="#cx-cp">cx cp</a></h3>
+<div class="code"><pre tabindex="0"><code>cx cp [-r] [--progress] FROM... TO</code></pre></div>
+<p>Copies files. Each side is a path here, or <code class=whole>HOST:PATH</code> on another machine, also from one machine to another. With <code class=whole>-S HOST</code>, <code class=whole>:PATH</code> is on that one. A path there is counted from the home folder unless it is a full one.</p>
+<div class="table"><table><thead><tr><th>Option</th><th></th></tr></thead><tbody><tr><td><code class=whole>-r</code></td><td>copy folders too. Without it a folder is refused</td></tr><tr><td><code class=whole>--progress</code></td><td>count on standard error, if that is a terminal</td></tr></tbody></table></div>
+<p>If <code class=whole>TO</code> ends with <code class=whole>/</code>, or there are several files, it is a folder and is made if needed. Prints the full path of each copy; with <code class=whole>--json</code> a list of them. A file takes its place only once it is whole. It replaces one of the same name without asking. A path here with a colon in it needs <code class=whole>./</code> in front.</p>
+<div class="code"><pre tabindex="0"><code>cx cp report.pdf ts://studio:Desktop/
+cx cp -r myhost:logs .</code></pre></div>
+<h3 id="cx-forward"><a href="#cx-forward">cx forward</a></h3>
+<div class="code"><pre tabindex="0"><code>cx -S HOST forward [NAME:]PORT [--to PORT] [--open]
+cx -S HOST forward PORT --share [--to [NAME:]PORT]</code></pre></div>
+<p>Makes a port of the other machine usable here, until you stop it with ctrl-c. <code class=whole>NAME</code> is a machine as that one sees it, itself unless given. It listens on this machine only.</p>
+<div class="table"><table><thead><tr><th>Option</th><th></th></tr></thead><tbody><tr><td><code class=whole>--to PORT</code></td><td>the port here. Without it the same number is used, or any free one if that is taken</td></tr><tr><td><code class=whole>--open</code></td><td>open <code>http://localhost:PORT</code> in the browser</td></tr><tr><td><code class=whole>--share</code></td><td>the other way round: <code class=whole>PORT</code> on that machine leads to the same port here, or to the one given with <code class=whole>--to</code></td></tr></tbody></table></div>
+<div class="code"><pre tabindex="0"><code>$ cx -S ts://studio forward 3000
+http://localhost:3000 is localhost:3000 on studio</code></pre></div>
+<h3 id="cx-tailscale"><a href="#cx-tailscale">cx tailscale</a></h3>
+<div class="code"><pre tabindex="0"><code>cx tailscale [status]
+cx tailscale on [--allow WHO]...
+cx tailscale off
+cx tailscale qr
+cx tailscale login [--no-open]
+cx tailscale logout</code></pre></div>
+<div class="table"><table><tbody><tr><td><code class=whole>status</code></td><td>how this machine is on your tailnet, and your other computers, each <code class=whole>ready</code>, <code class=whole>offline</code>, or <code class=whole>online</code> without a server that lets you in. With <code class=whole>--json</code> only the others: <code class=whole>host</code>, <code class=whole>os</code>, <code class=whole>via</code> and <code class=whole>state</code>, which is <code class=whole>ready</code>, <code class=whole>closed</code> or <code class=whole>offline</code></td></tr><tr><td><code class=whole>on</code></td><td>lets your own machines in over Tailscale. <code class=whole>--allow</code> lets someone else in too, and can be given more than once; <code class=whole>'*'</code> is everyone on the tailnet. Each <code class=whole>on</code> replaces who was allowed before</td></tr><tr><td><code class=whole>off</code></td><td>nothing listens any more</td></tr><tr><td><code class=whole>qr</code></td><td>a code that adds this machine to a phone; with <code class=whole>--json</code> its <code class=whole>link</code></td></tr><tr><td><code class=whole>login</code></td><td>signs in to the Tailscale built in, and waits until you have. <code class=whole>--no-open</code> only prints the page's address. ctrl-c gives up, with status 130</td></tr><tr><td><code class=whole>logout</code></td><td>leaves the network</td></tr></tbody></table></div>
+<p>See <a href="tailscale.html">Tailscale</a>.</p>
+<h3 id="cx-pair"><a href="#cx-pair">cx pair</a></h3>
+<div class="code"><pre tabindex="0"><code>cx pair [--host ADDRESS]...</code></pre></div>
+<p>Shows a code that lets a phone in without Tailscale, and asks whether the number on the phone is the one here. The code works once, for five minutes. <code class=whole>--host</code> gives the address the phone is to use, instead of those of this machine. It asks a question, so it needs a terminal. Ends with 1 if nothing was paired. See <a href="phone.html">iPhone and iPad</a>.</p>
+<h3 id="cx-devices"><a href="#cx-devices">cx devices</a></h3>
+<div class="code"><pre tabindex="0"><code>cx devices [remove NAME]</code></pre></div>
+<p>The paired devices: name, when last seen, ID. With <code class=whole>--json</code>: <code class=whole>id</code>, <code class=whole>name</code>, <code class=whole>added</code> and <code class=whole>seen</code>. <code class=whole>remove</code> cuts one off at once.</p>
+<h3 id="cx-server"><a href="#cx-server">cx server</a></h3>
+<div class="code"><pre tabindex="0"><code>cx server [status]
+cx server start
+cx server stop [--force]
+cx server logs [--lines N]
+cx server install
+cx server uninstall</code></pre></div>
+<div class="table"><table><tbody><tr><td><code class=whole>status</code></td><td>what the server holds, who may connect, and which program it is. With <code class=whole>--json</code> as an object. Ends with 3 and <code class=whole>not running</code> when there is none</td></tr><tr><td><code class=whole>start</code></td><td>starts it if it isn't running</td></tr><tr><td><code class=whole>stop</code></td><td>stops it, but not while shells run. With <code class=whole>--force</code> it ends them; they come back as new shells in their folders</td></tr><tr><td><code class=whole>logs</code></td><td>the end of its log, 50 lines unless <code class=whole>--lines</code> says otherwise. Not with <code class=whole>-S</code></td></tr><tr><td><code class=whole>install</code>, <code class=whole>uninstall</code></td><td>start it at login, or no longer. Not with <code class=whole>-S</code></td></tr></tbody></table></div>
+<div class="code"><pre tabindex="0"><code>$ cx server
+running    pid 6717, for 2 d 4 h 10 min
+holds      3 shells in 2 sessions, 2 connected
+at login   no; cx server install
+tailscale  off; cx tailscale on
+program    /Applications/ContermX.app/Contents/Helpers/cxd</code></pre></div>
+<p>See <a href="server.html">The server</a>.</p>
+<h3 id="cx-clients"><a href="#cx-clients">cx clients</a></h3>
+<div class="code"><pre tabindex="0"><code>cx clients</code></pre></div>
+<p>Who is connected: <code class=whole>app</code> or <code class=whole>cx</code>, who it is or <code class=whole>this machine</code>, and the pane it shows or <code class=whole>-</code>. With <code class=whole>--json</code>: <code class=whole>app</code>, <code class=whole>who</code>, <code class=whole>pane</code> and <code class=whole>since</code>.</p>
+<h3 id="cx-install"><a href="#cx-install">cx install</a></h3>
+<div class="code"><pre tabindex="0"><code>cx -S HOST install [ARCHIVE]</code></pre></div>
+<p>Puts Conterm X on a Linux machine over ssh, or a newer version. Shells that run there go on. <code class=whole>ARCHIVE</code> is used instead of the build that came with the app. See <a href="linux.html">Linux hosts</a>.</p>
+<h3 id="cx-api"><a href="#cx-api">cx api</a></h3>
+<div class="code"><pre tabindex="0"><code>cx api JSON</code></pre></div>
+<p>Sends a request to the server as it is and prints the answer. It ends with 0 also when the answer is a refusal, with <code class=whole>"ok" : false</code>; look at that. JSON that is no request ends with 64. See <a href="api.html">Server requests</a>.</p>
+<div class="code"><pre tabindex="0"><code>cx api '{"v":1,"op":"list"}'</code></pre></div>
+<h3 id="cx-mcp"><a href="#cx-mcp">cx mcp</a></h3>
+<div class="code"><pre tabindex="0"><code>cx mcp [--read-only]</code></pre></div>
+<p>Offers these commands as tools to an app that speaks the Model Context Protocol. The app starts it. See <a href="mcp.html">MCP</a>.</p>
+<h3 id="cx-skill"><a href="#cx-skill">cx skill</a></h3>
+<div class="code"><pre tabindex="0"><code>cx skill [--brief]
+cx skill --install | --remove</code></pre></div>
+<p>Prints the guide for AI agents, or its short form. <code class=whole>--install</code> adds it to Claude Code and Codex and prints each file it wrote; <code class=whole>--remove</code> takes it away. See <a href="agents.html">AI agents</a>.</p>
+<h3 id="cx-help"><a href="#cx-help">cx help</a></h3>
+<div class="code"><pre tabindex="0"><code>cx help</code></pre></div>
+<p>Prints the list of commands. So do <code class=whole>cx</code>, <code class=whole>cx -h</code> and <code class=whole>cx --help</code>. An unknown command prints it on standard error and ends with 64.</p>
+<footer><div class="turn"><a class="before" href="resume.html"><span>Before</span>For programs in a terminal</a><a class="after" href="settings.html"><span>Next</span>Settings</a></div><p><a href="https://github.com/mahdiarfrm/conterm-x/blob/main/guide/commands.md">Source of this page</a></p></footer>
+</main>
+<aside aria-label="On this page"><h2>On this page</h2><ul><li><a href="#look">Look</a></li><li><a href="#start">Start</a></li><li><a href="#drive">Drive</a></li><li><a href="#script">Script</a></li><li><a href="#blocks">Blocks</a></li><li><a href="#manage">Manage</a></li><li><a href="#machines">Machines</a></li></ul></aside>
+</div>
+</body>
+</html>

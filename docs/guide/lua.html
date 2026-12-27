@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Scripts and keys · Conterm X</title>
-<meta name="description" content="cx do script.lua runs Lua with the same commands as functions, and cx do -e '…' a line of it:">
+<title>Lua scripts · Conterm X</title>
+<meta name="description" content="cx do runs a script in Lua, a small programming language that is built into cx; there is nothing to install. The cx functions do what the commands do, but give you values instead of text, so there is no JSON to take apart. Use it when a shell script gets long, or on a machine where you don't know which tools there are.">
 <meta name="theme-color" content="#000000">
 <meta name="color-scheme" content="dark">
 <link rel="icon" href="../assets/icon.png">
@@ -21,36 +21,164 @@
 <div class="columns">
 <nav id="pages" aria-label="Guide">
 <div class="search" hidden><input id="find" type="search" placeholder="Search" aria-label="Search the guide" autocomplete="off" spellcheck="false"><ol id="found" hidden></ol></div>
-<div id="all"><h2>Use it</h2><ul><li><a href="index.html">Get started</a></li><li><a href="sessions.html">Sessions and shells</a></li><li><a href="machines.html">Other machines</a></li><li><a href="linux.html">Linux hosts</a></li></ul><h2>Automate it</h2><ul><li><a href="cx.html">The command line</a></li><li><a href="agents.html">AI agents</a></li><li><a href="lua.html" aria-current="page">Scripts and keys</a></li></ul><h2>Extend it</h2><ul><li><a href="plugins.html">Plugins</a></li><li><a href="blocks.html">Blocks</a></li></ul></div>
+<div id="all"><h2>Begin</h2><ul><li><a href="index.html">Get started</a></li><li><a href="concepts.html">How it works</a></li></ul><h2>In the app</h2><ul><li><a href="window.html">The window</a></li><li><a href="sessions.html">Sessions</a></li><li><a href="restore.html">Restarts and crashes</a></li><li><a href="files.html">Files, ports and links</a></li><li><a href="agent-status.html">Agents at work</a></li><li><a href="shortcuts.html">Keyboard shortcuts</a></li></ul><h2>Other machines</h2><ul><li><a href="machines.html">Other machines</a></li><li><a href="tailscale.html">Tailscale</a></li><li><a href="ssh.html">SSH</a></li><li><a href="phone.html">iPhone and iPad</a></li><li><a href="linux.html">Linux hosts</a></li><li><a href="server.html">The server</a></li></ul><h2>Automate</h2><ul><li><a href="cx.html">The command line</a></li><li><a href="recipes.html">Shell recipes</a></li><li><a href="agents.html">AI agents</a></li><li><a href="mcp.html">MCP</a></li><li><a href="init.html">Actions and keys</a></li><li><a href="lua.html" aria-current="page">Lua scripts</a></li><li><a href="events.html">Events</a></li></ul><h2>Extend</h2><ul><li><a href="blocks.html">Blocks</a></li><li><a href="plugins.html">Plugins</a></li><li><a href="resume.html">For programs in a terminal</a></li></ul><h2>Look up</h2><ul><li><a href="commands.html">Commands</a></li><li><a href="settings.html">Settings</a></li><li><a href="actions.html">Actions</a></li><li><a href="lua-reference.html">Lua functions</a></li><li><a href="api.html">Server requests</a></li><li><a href="paths.html">Files and environment</a></li></ul><h2>Trust and trouble</h2><ul><li><a href="security.html">Security and privacy</a></li><li><a href="troubleshooting.html">Troubleshooting</a></li></ul></div>
 </nav>
 <main id="main">
-<h1>Scripts and keys</h1>
-<p><code>cx do script.lua</code> runs Lua with the same commands as functions, and <code>cx do -e '…'</code> a line of it:</p>
-<div class="code"><pre tabindex="0"><code>local pane = cx.split({ down = true })
-local status, output = cx.run(pane, "npm test", { timeout = 120 })
-if status ~= 0 then cx.focus(pane) end
+<h1>Lua scripts</h1>
+<p><code class=whole>cx do</code> runs a script in Lua, a small programming language that is built into <code class=whole>cx</code>; there is nothing to install. The <code class=whole>cx</code> functions do what the <a href="commands.html">commands</a> do, but give you values instead of text, so there is no JSON to take apart. Use it when a shell script gets long, or on a machine where you don't know which tools there are.</p>
+<div class="code"><pre tabindex="0"><code><i>-- check.lua: runs the tests in a pane below this one.</i>
+local pane = cx.split(nil, { down = true })
+local status, output = cx.run(pane, "make test", { timeout = 600 })
+if status == 0 then cx.kill(pane) end
+return status</code></pre></div>
+<div class="code"><pre tabindex="0"><code>cx do check.lua</code></pre></div>
+<p>Every function is listed under <a href="lua-reference.html">Lua functions</a>. The language is Lua 5.4 with its standard libraries. The same functions work in the actions of your <a href="init.html">init.lua</a>, and <a href="plugins.html">plugins</a> have more of them to draw with.</p>
+<h2 id="run-one"><a href="#run-one">Run one</a></h2>
+<div class="code"><pre tabindex="0"><code>cx do FILE.lua [ARGUMENT]...
+cx do -e CODE [ARGUMENT]...</code></pre></div>
+<div class="code"><pre tabindex="0"><code>cx do check.lua
+cx do -e 'for _, p in ipairs(cx.panes()) do print(p.id, p.cwd) end'</code></pre></div>
+<p>It runs in the terminal you type it in: <code class=whole>print</code> writes there, <code class=whole>io.read</code> reads the keyboard, and ctrl-c stops it.</p>
+<h3 id="arguments"><a href="#arguments">Arguments</a></h3>
+<p>They are in the table <code class=whole>arg</code> from 1 on, and in <code class=whole>...</code>:</p>
+<div class="code"><pre tabindex="0"><code>local name = arg[1] or "nobody"
+print("hello " .. name, #arg)</code></pre></div>
+<div class="code"><pre tabindex="0"><code>$ cx do hello.lua Sam --loud
+hello Sam	2</code></pre></div>
+<p>Everything after the file is the script's, options too. So <code class=whole>-S</code> and options of <code class=whole>cx</code> itself go before <code class=whole>do</code>.</p>
+<h3 id="status"><a href="#status">Status</a></h3>
+<p>The number that the script returns is the status that <code class=whole>cx do</code> ends with. Without one it is 0. <code class=whole>os.exit(3)</code> ends a script anywhere.</p>
+<h2 id="panes-in-a-script"><a href="#panes-in-a-script">Panes in a script</a></h2>
+<p>A pane is a string, its ID. What opens one returns it, with the session it is in:</p>
+<div class="code"><pre tabindex="0"><code>local pane, session = cx.new("build", { cwd = "/tmp", command = "make" })</code></pre></div>
+<p>Give the ID on to the other functions. Its first four characters or more will do, but the name from <code class=whole>cx label</code> isn't understood here. Where a pane is left out or <code class=whole>nil</code>, the one that the script runs in is meant. Sessions can be given by name too.</p>
+<p>Options are always a table at the end:</p>
+<div class="code"><pre tabindex="0"><code>cx.read(pane, { lines = 20 })</code></pre></div>
+<h2 id="errors"><a href="#errors">Errors</a></h2>
+<p>A function that can't do its work stops the script, says where, and ends it with status 1:</p>
+<div class="code"><pre tabindex="0"><code>cx: check.lua:3: cx.run: the pane is busy: sleep 100</code></pre></div>
+<p>If you want to go on, wrap the call in <code class=whole>pcall</code>. It returns <code class=whole>false</code> and the error instead:</p>
+<div class="code"><pre tabindex="0"><code>local ok, problem = pcall(cx.read, "3F2A")
+if not ok then print(problem) end      <i>-- cx.read: no such pane: 3F2A</i></code></pre></div>
+<p>A command that fails in a pane is no error. <code class=whole>cx.run</code> and <code class=whole>cx.exec</code> return its status.</p>
+<h2 id="wait"><a href="#wait">Wait</a></h2>
+<p><code class=whole>cx.wait</code> waits for the prompt, for a text, for an agent or for the end of the shell. It returns <code class=whole>true</code>, or <code class=whole>false</code> when the time was up; it doesn't raise an error for that:</p>
+<div class="code"><pre tabindex="0"><code>local server = cx.split()
+cx.send(server, "python3 -m http.server 8000", { enter = true })
+if cx.wait(server, { text = "Serving HTTP on", timeout = 30 }) then
+  cx.open("http://localhost:8000")
+end</code></pre></div>
+<p><code class=whole>cx.run</code> with a <code class=whole>timeout</code> does raise one, <code class=whole>cx.run: timed out</code>, because then there is no result to return. The command goes on in its pane.</p>
+<p>With <code class=whole>agent = true</code>, <code class=whole>cx.wait</code> returns what the agent does now: <code class=whole>"ready"</code>, <code class=whole>"attention"</code>, or <code class=whole>"ended"</code> if there is none any more.</p>
+<p><code class=whole>cx.sleep(0.5)</code> waits for a time.</p>
+<h2 id="events"><a href="#events">Events</a></h2>
+<p><code class=whole>cx.events</code> gives what happens as it happens, for a <code class=whole>for</code> loop:</p>
+<div class="code"><pre tabindex="0"><code>for e in cx.events { event = "command" } do
+  if e.exitCode and e.exitCode ~= 0 then print(e.pane, e.command) end
+end</code></pre></div>
+<p>The table picks what you get: <code class=whole>event</code>, <code class=whole>pane</code>, <code class=whole>session</code>, <code class=whole>block</code> or <code class=whole>name</code>. With <code class=whole>timeout</code>, the loop ends when nothing that fits has come for so many seconds. It also ends when the server leaves. What the events are and which fields they have is under <a href="events.html">Events</a>.</p>
+<p>Only what happens after the call is seen. Start to listen before you do something whose event you wait for, or use <code class=whole>cx.wait</code>, which also knows what is over.</p>
+<h2 id="other-machines"><a href="#other-machines">Other machines</a></h2>
+<p><code class=whole>cx.host(NAME)</code> gives all the functions again, for another machine. <code class=whole>NAME</code> is what <code class=whole>cx -S</code> takes:</p>
+<div class="code"><pre tabindex="0"><code>local studio = cx.host("ts://studio")
+local pane = studio.new("build", { cwd = "~/app" })
+print(studio.run(pane, "make"))</code></pre></div>
+<p>The ID belongs to that machine, so use it with <code class=whole>studio</code>. The connection is made at the first use, and that is where an error comes up. <code class=whole>cx.host("local")</code> is this machine.</p>
+<p>To have a script work as a whole on another machine, start it with <code class=whole>-S</code>. The script runs here, and its <code class=whole>cx</code> functions work there:</p>
+<div class="code"><pre tabindex="0"><code>cx -S myhost do check.lua</code></pre></div>
+<p>A pane that runs on another machine but is shown in a session here is opened with <code class=whole>on</code>: <code>cx.split(nil, { on = "ts://studio" })</code>.</p>
+<h2 id="blocks"><a href="#blocks">Blocks</a></h2>
+<p>A <a href="blocks.html">block</a> is anything the server keeps, not only terminals. <code class=whole>cx.block</code> has the functions that <code class=whole>cx block</code> has:</p>
+<div class="code"><pre tabindex="0"><code>local files = cx.block.open("files", {}, { beside = os.getenv("CX_PANE") })
+local screen = cx.block.call(pane, "read", { lines = 5 })
+print(screen.text)</code></pre></div>
+<p><code class=whole>cx.block.call</code> always returns a table, with the names that the method gives.</p>
+<h2 id="example-several-commands-at-once"><a href="#example-several-commands-at-once">Example: several commands at once</a></h2>
+<p>It runs each command in a pane of its own, waits for all of them, and shows the end of those that failed.</p>
+<div class="code"><pre tabindex="0"><code><i>-- parallel.lua COMMAND...: runs each command in a pane of its own, all at once,</i>
+<i>-- and says how each ended.</i>
+if #arg == 0 then
+  io.stderr:write("usage: cx do parallel.lua COMMAND...\n")
+  os.exit(64)
+end
 
-for e in cx.events { event = "command", timeout = 60 } do print(e.pane, e.exitCode) end
-print(cx.host("studio").exec("uptime"))</code></pre></div>
-<h2 id="actions-and-keys"><a href="#actions-and-keys">Actions and keys</a></h2>
-<p><code>~/.config/conterm-x/init.lua</code> adds actions to <code>⌘K</code> → Commands, and keys:</p>
-<div class="code"><pre tabindex="0"><code>cx.action("Run tests", { icon = "checkmark.seal" }, function(ctx)
-  cx.run(cx.split(ctx.pane, { cwd = ctx.cwd }), "make test")
-end)
+<i>-- The first pane makes the session; the rest are split off below.</i>
+local jobs, last, session = {}, nil, nil
+for i, command in ipairs(arg) do
+  local pane
+  if i == 1 then
+    pane, session = cx.new("parallel", { command = command })
+  else
+    pane = cx.split(last, { down = true, command = command })
+  end
+  jobs[i] = { pane = pane, command = command }
+  last = pane
+end
 
-cx.bind("cmd+shift+y", "Run tests")
-cx.bind("ctrl+a &gt; n", "new-tab")            <i>-- one key, then another</i>
-cx.bind("cmd+shift+m", cx.mode("move", {    <i>-- keys of its own until esc</i>
-  h = "previous-tab", l = "next-tab", s = "split-right",
-}))</code></pre></div>
-<p>A key outside a mode has to start with <code>cmd</code>, <code>ctrl</code> or a function key, so none can get in the way of typing. The app reads the file again when it changes, and <code>cx config check</code> says what is wrong in it. <code>cx.app(name)</code> does what the menus do; a wrong name lists the right ones.</p>
-<h2 id="functions"><a href="#functions">Functions</a></h2>
-<p>A pane is its ID, or the start of it; left out, it is the one the script runs in. What goes wrong is a Lua error that says what. Options are a table, and all of them can be left out.</p>
-<div class="table"><table><tbody><tr><td><code>cx.new(name, { command, cwd, env })</code></td><td>a new session, detached. Gives the pane and the session</td></tr><tr><td><code>cx.tab(session, { command, cwd, env, on })</code></td><td>a new tab; <code>on</code> names another machine to run it on</td></tr><tr><td><code>cx.split(pane, { down, command, cwd, env, on })</code></td><td>a pane beside another</td></tr><tr><td><code>cx.plugin(name, { args, pane, down, cwd })</code></td><td>opens a <a href="plugins.html">plugin</a> beside a pane</td></tr><tr><td><code>cx.run(pane, command, { timeout })</code></td><td>runs a command at the prompt. Gives its status and output</td></tr><tr><td><code>cx.send(pane, text, { enter })</code></td><td>types text</td></tr><tr><td><code>cx.key(pane, key, …)</code></td><td>presses keys, such as <code>"ctrl-c"</code> or <code>"enter"</code></td></tr><tr><td><code>cx.read(pane, { lines })</code></td><td>the screen and its history, as text</td></tr><tr><td><code>cx.wait(pane, { text, agent, exit, timeout })</code></td><td>waits for the prompt, or for what is named. False when the time is up</td></tr><tr><td><code>cx.report(state, { pane, tool })</code></td><td>shows <code>"working"</code>, <code>"attention"</code>, <code>"ready"</code> or <code>"end"</code> on a pane</td></tr><tr><td><code>cx.panes()</code>, <code>cx.sessions()</code></td><td>what there is, as lists of tables</td></tr><tr><td><code>cx.layout(session)</code></td><td>its tabs, and how each is split</td></tr><tr><td><code>cx.swap(pane, other)</code>, <code>cx.move(pane, other, { down })</code></td><td>rearrange panes</td></tr><tr><td><code>cx.resize(pane, direction, percent)</code></td><td>moves the divider beside a pane</td></tr><tr><td><code>cx.rename(session, name)</code></td><td>names a session</td></tr><tr><td><code>cx.focus(pane)</code>, <code>cx.open(what)</code></td><td>show a pane, or a session, page or file</td></tr><tr><td><code>cx.kill(pane)</code>, <code>cx.finish(session)</code></td><td>end a pane, or a session with its panes</td></tr><tr><td><code>cx.exec(command, { cwd })</code></td><td>runs a command outside of any pane. Gives its status and output</td></tr><tr><td><code>cx.events({ event, pane, session, block, name, blocks, timeout })</code></td><td>for a <code>for</code> loop: what happens, as it happens</td></tr><tr><td><code>cx.host(name)</code></td><td>the same functions on another machine</td></tr><tr><td><code>cx.app(name)</code></td><td>does what the app's menus do</td></tr><tr><td><code>cx.sleep(seconds)</code></td><td>waits</td></tr></tbody></table></div>
-<p><code>cx.block</code> has <code>types</code>, <code>list</code>, <code>inspect</code>, <code>open</code>, <code>call</code> and <code>close</code>; see <a href="blocks.html">Blocks</a>. <code>cx.action</code>, <code>cx.bind</code> and <code>cx.mode</code> belong in <code>init.lua</code>. What draws on the screen is under <a href="plugins.html">Plugins</a>.</p>
-<footer><div class="turn"><a class="before" href="agents.html"><span>Before</span>AI agents</a><a class="after" href="plugins.html"><span>Next</span>Plugins</a></div><p><a href="https://github.com/mahdiarfrm/conterm-x/blob/main/guide/lua.md">Source of this page</a></p></footer>
+<i>-- Each wait returns at once for a pane that has finished already.</i>
+local failed = 0
+for _, job in ipairs(jobs) do
+  if not cx.wait(job.pane, { timeout = 600 }) then
+    job.status = "still running"
+  end
+end
+
+for _, pane in ipairs(cx.panes()) do
+  for _, job in ipairs(jobs) do
+    if job.pane == pane.id then job.status = job.status or pane.exitCode end
+  end
+end
+
+for _, job in ipairs(jobs) do
+  print(job.status, job.command)
+  if job.status ~= 0 then
+    failed = failed + 1
+    print(cx.read(job.pane, { lines = 5 }))
+  end
+end
+
+if failed == 0 then cx.finish(session) end
+return failed</code></pre></div>
+<div class="code"><pre tabindex="0"><code>$ cx do parallel.lua 'make lint' 'make test'
+0	make lint
+1	make test
+~/app % make test
+test_login: expected 200, got 500
+make: *** [test] Error 1
+~/app %
+$ echo $?
+1</code></pre></div>
+<p>If all is well the session is ended. Otherwise it stays, and <code class=whole>cx open parallel</code> shows it. The status is the number of commands that failed.</p>
+<h2 id="example-ask-several-machines"><a href="#example-ask-several-machines">Example: ask several machines</a></h2>
+<div class="code"><pre tabindex="0"><code><i>-- disk.lua MACHINE...: how full the home disk of each machine is. Ends with 1 if</i>
+<i>-- one of them is over the limit.</i>
+local limit = 90
+local worst = 0
+
+for _, name in ipairs(arg) do
+  local status, output = cx.host(name).exec("df -P . | tail -1")
+  local used = status == 0 and tonumber(output:match("(%d+)%%"))
+  if used then
+    print(name, used .. "%")
+    worst = math.max(worst, used)
+  else
+    print(name, output)
+  end
+end
+
+return worst &gt; limit and 1 or 0</code></pre></div>
+<div class="code"><pre tabindex="0"><code>$ cx do disk.lua studio mini myhost
+studio	41%
+mini	95%
+myhost	ssh: Could not resolve hostname myhost
+$ echo $?
+1</code></pre></div>
+<p><code class=whole>cx.exec</code> runs a command without a pane and gives its status and output. Here it is the better choice, since nobody needs to see it. A machine that isn't there gives a status other than 0 and the reason as the output.</p>
+<h2 id="when-it-doesn-t-work"><a href="#when-it-doesn-t-work">When it doesn't work</a></h2>
+<div class="table"><table><thead><tr><th>You see</th><th>What to do</th></tr></thead><tbody><tr><td><code>cx: cannot read check.lua</code></td><td>The path is wrong. The status is 2</td></tr><tr><td><code>options are given as a table, like { timeout = 5 }</code></td><td>Write <code>cx.read(p, { lines = 5 })</code>, not <code class=whole>cx.read(p, 5)</code></td></tr><tr><td><code>attempt to call a nil value</code></td><td>There is no such function. Look at <a href="lua-reference.html">the list</a>; not every command has one</td></tr><tr><td><code>cx.action belongs in init.lua</code></td><td>Actions and keys go in <a href="init.html">that file</a></td></tr><tr><td><code>cx.app: the app is not running</code></td><td><code class=whole>cx.app</code> and <code class=whole>cx.focus</code> need the app</td></tr><tr><td><code>cx.read: no such pane: web</code></td><td>Scripts know panes by ID. Look a name up in <code class=whole>cx.panes()</code>, where it is <code class=whole>label</code></td></tr><tr><td>The status or output is <code class=whole>nil</code> after <code class=whole>cx.run</code></td><td>The shell <a href="cx.html#shells-that-can-t-report">can't report</a>. Use <code class=whole>cx.read</code></td></tr></tbody></table></div>
+<footer><div class="turn"><a class="before" href="init.html"><span>Before</span>Actions and keys</a><a class="after" href="events.html"><span>Next</span>Events</a></div><p><a href="https://github.com/mahdiarfrm/conterm-x/blob/main/guide/lua.md">Source of this page</a></p></footer>
 </main>
-<aside aria-label="On this page"><h2>On this page</h2><ul><li><a href="#actions-and-keys">Actions and keys</a></li><li><a href="#functions">Functions</a></li></ul></aside>
+<aside aria-label="On this page"><h2>On this page</h2><ul><li><a href="#run-one">Run one</a></li><li><a href="#panes-in-a-script">Panes in a script</a></li><li><a href="#errors">Errors</a></li><li><a href="#wait">Wait</a></li><li><a href="#events">Events</a></li><li><a href="#other-machines">Other machines</a></li><li><a href="#blocks">Blocks</a></li><li><a href="#example-several-commands-at-once">Example: several commands at once</a></li><li><a href="#example-ask-several-machines">Example: ask several machines</a></li><li><a href="#when-it-doesn-t-work">When it doesn&#x27;t work</a></li></ul></aside>
 </div>
 </body>
 </html>
