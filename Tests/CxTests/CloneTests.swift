@@ -65,6 +65,31 @@ import Testing
         _ = try t.here.attach(p).until("FETCHED")
     }
 
+    /// What another machine says is to be run isn't, here.
+    @Test func aCommandIsNotFetchedAlong() throws {
+        let h = try ServerTests.Harness(), s = try h.start()
+        let script = """
+        b64() { printf %s "$1" | base64 | tr -d '\\n='; }
+        body="pid=$$:time=$(date +%s):argv=$(b64 echo),$(b64 back-again)"
+        mac=$(printf %s "$body:$OSC7577_TOKEN" | shasum -a 256 | cut -c1-64)
+        printf '\\033]7577;%s:mac=%s\\033\\\\' "$body" "$mac"
+        echo told; sleep 30
+        """
+        try script.write(to: h.dir.appendingPathComponent("prog"), atomically: true, encoding: .utf8)
+        try h.send(s.pane, "sh ./prog\r")
+        try h.waitText(s.pane, "told")
+        var r = Cx.Request(op: .unpack)
+        r.parcel = try #require(try h.call(.init(op: .pack, id: s.session)).parcel)
+        func kept() throws -> Bool {
+            let id = try #require(try h.call(r).session)
+            let pane = try #require(try h.call(.init(op: .session, id: id)).sessions?.first?.panes.first)
+            return try String(contentsOfFile: h.socket + "-panes/" + pane + ".json", encoding: .utf8).contains("\"resume\"")
+        }
+        #expect(try kept())
+        r.elsewhere = true
+        #expect(try !kept())
+    }
+
     @Test func whatIsNoParcelIsRefused() throws {
         let h = try ServerTests.Harness(), s = try h.start()
         var r = Cx.Request(op: .unpack)

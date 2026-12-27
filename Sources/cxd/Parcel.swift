@@ -89,12 +89,18 @@ extension Server {
         return d
     }
 
-    func unpack(_ d: Data) throws -> String {
+    /// `foreign`: fetched from another machine, whose word for what to run here
+    /// isn't taken. An agent is still brought back, by a line made here.
+    func unpack(_ d: Data, foreign: Bool) throws -> String {
         let sent: Parcel
         do { sent = try JSONDecoder().decode(Parcel.self, from: d) } catch { throw BlockFailure("it can't be read; update Conterm X on both machines") }
         let p = try sent.unpacked(home: Self.home)
         guard blocks.count + p.blocks.count <= maxBlocks else { throw BlockFailure("\(blocks.count) panes are open here, which is too many to add to") }
-        for s in p.panes { saved.save(s) }
+        for s in p.panes {
+            var s = s
+            if foreign { s.resume = nil }
+            saved.save(s)
+        }
         _ = try sessions.put(p.session) { _ in false }
         for r in p.blocks {
             savedBlocks.save(r)

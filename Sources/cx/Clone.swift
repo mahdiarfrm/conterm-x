@@ -12,6 +12,7 @@ func cloneCommand(_ a: Arguments) throws {
     defer { close(fd) }
     var r = Cx.Request(op: .unpack)
     r.parcel = parcel
+    r.elsewhere = host != nil ? true : nil
     let reply = try CxSocket.call(fd, r, timeoutMS: 60_000)
     guard reply.ok, let new = reply.session else {
         let why = reply.error ?? "refused"

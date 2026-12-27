@@ -124,6 +124,7 @@ public enum Cx {
         /// `place`: where, beside a pane or else in the session `sessionID`.
         public var placement: Placement?
         /// `new`: its session is kept on another machine, so it gets none here.
+        /// `unpack`: it was fetched from one, which may not say what to run here.
         public var elsewhere: Bool?
         /// `watch`: tells of blocks of every type, by `block` events, instead of
         /// panes.
