@@ -393,7 +393,11 @@ func luaDo(_ words: [String]) -> Never {
             guard let name = rest.first else { fail("--action needs a name", 64) }
             let env = ProcessInfo.processInfo.environment
             let engine = try LuaEngine(host: host ?? LuaCommands.home)
-            _ = try engine.configure(file: CxConfig.path)
+            let config = try engine.configure(file: CxConfig.path)
+            // One of the user's own goes before the app's of the same name.
+            if CxActions.builtin.contains(name), !config.actions.contains(where: { $0.name == name }) {
+                exit(try LuaEngine(host: host).run(code: "cx.app(...)", arguments: [name]))
+            }
             var context: [String: LuaValue] = [:]
             for (k, v) in ["pane": "CX_PANE", "session": "CX_SESSION", "cwd": "CX_CWD", "host": "CX_HOST"] {
                 if let s = env[v], !s.isEmpty { context[k] = .string(s) }

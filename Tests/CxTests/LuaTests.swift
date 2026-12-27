@@ -92,6 +92,16 @@ import Testing
         return ["CX_INIT": f.path]
     }
 
+    /// One of the app's is asked of the app, and one of the user's own with
+    /// the same name goes before it.
+    @Test func theAppsActionsRunByName() throws {
+        let h = try Harness(), env = try configured(h, #"cx.action("find", function() print "mine" end)"#)
+        let r = try h.cx(["do", "--action", "zoom"], env: env)
+        #expect(r.code == 1 && r.out.contains("cx.app: the app is not running"), "\(r)")
+        #expect(try h.cx(["do", "--action", "find"], env: env).out == "mine")
+        #expect(try h.cx(["do", "--action", "nothing"], env: env).out.contains("there is no action"))
+    }
+
     @Test func actionsRunOnlyWhenAsked() throws {
         let h = try Harness(), (p, s) = try h.start()
         let env = try configured(h, """
