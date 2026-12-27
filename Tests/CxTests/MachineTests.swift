@@ -187,6 +187,34 @@ import Testing
         #expect(try h.cx(["wait", id, "--exit"]).code == 7)
         // Asked late, the answer is the same.
         #expect(try h.cx(["wait", id, "--exit"]).code == 7)
+        // One nobody knows didn't end well.
+        let r = try h.cx(["wait", UUID().uuidString, "--exit"])
+        #expect(r.code == 2 && r.out.contains("no such pane"), "\(r)")
+    }
+
+    @Test func aRefusedRequestIsAFailure() throws {
+        let h = try ServerTests.Harness()
+        #expect(try h.cx(["api", #"{"v":1,"op":"list"}"#]).code == 0)
+        let r = try h.cx(["api", #"{"v":1,"op":"run","id":"nope","text":"x"}"#])
+        #expect(r.code == 1 && r.out.contains("no such pane"), "\(r)")
+    }
+
+    @Test func oldUploadsAreRemoved() throws {
+        let h = try ServerTests.Harness(env: ["CX_KEEP_UPLOADS": "3"]), fm = FileManager.default
+        let all = h.dir.appendingPathComponent(".cache/conterm-x/uploads")
+        let old = all.appendingPathComponent("0a1b2c3d"), phone = all.appendingPathComponent(UUID().uuidString)
+        let used = all.appendingPathComponent("0a1b2c3e"), other = all.appendingPathComponent("keep-me")
+        for d in [old, phone, used, other] {
+            try fm.createDirectory(at: d.appendingPathComponent("in"), withIntermediateDirectories: true)
+            try Data("x".utf8).write(to: d.appendingPathComponent("in/a.txt"))
+        }
+        // What a link in one leads to is not part of it.
+        try fm.createSymbolicLink(at: old.appendingPathComponent("link"), withDestinationURL: other)
+        Thread.sleep(forTimeInterval: 4.5)
+        try Data("changed".utf8).write(to: used.appendingPathComponent("in/a.txt"))
+        try h.replaceServer()
+        try h.wait("the old ones to go") { !fm.fileExists(atPath: old.path) && !fm.fileExists(atPath: phone.path) }
+        #expect(fm.fileExists(atPath: used.path + "/in/a.txt") && fm.fileExists(atPath: other.path + "/in/a.txt"))
     }
 
     @Test func twoTerminalsShareAPane() throws {

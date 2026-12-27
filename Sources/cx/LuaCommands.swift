@@ -25,7 +25,9 @@ final class LuaCommands {
     private struct Asked {
         let name: String, all: LuaValue
         init(_ name: String, _ all: LuaValue) { self.name = name; self.all = all }
-        func failure(_ s: String) -> LuaFailure { LuaFailure(text: "cx.\(name): \(s)") }
+        func failure(_ s: String) -> LuaFailure {
+            LuaFailure(text: "cx.\(name == "blocks" ? "block." + (all["verb"]?.string ?? "list") : name): \(s)")
+        }
         func text(_ k: String) throws -> String {
             guard let s = try some(k) else { throw failure("\(k) is missing") }
             return s

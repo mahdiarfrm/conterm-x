@@ -302,7 +302,7 @@ func serverCommand(_ a: Arguments) throws {
         if !said.ok { fail("\(said.error ?? "refused"); they come back as new shells in their folders. To stop it anyway: cx server stop --force") }
         print("stopped")
     case "logs":
-        guard host == nil else { fail("cx run it there: cx server logs", 64) }
+        guard host == nil else { fail("run it there: cx server logs", 64) }
         let f = (CxSocket.path as NSString).deletingLastPathComponent + "/cxd.log"
         let lines = (try? String(contentsOfFile: f, encoding: .utf8))?.split(separator: "\n") ?? []
         for l in lines.suffix(Int(min(a.number("--lines") ?? 50, 1e6))) { print(l) }
@@ -464,7 +464,9 @@ func apiCommand(_ a: Arguments) throws {
     guard let d = a.words.first?.data(using: .utf8), let r = try? JSONDecoder().decode(Cx.Request.self, from: d) else {
         fail("usage: cx api '{\"v\":1,\"op\":\"list\"}'", 64)
     }
-    try printJSON(request(r, timeout: nil))
+    let said = try request(r, timeout: nil)
+    try printJSON(said)
+    if !said.ok { exit(1) }
 }
 
 // MARK: Paired devices
