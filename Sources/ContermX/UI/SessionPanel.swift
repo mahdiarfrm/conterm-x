@@ -345,10 +345,10 @@ private struct SessionCopies: View {
                 VStack(alignment: .leading, spacing: 6) {
                     DropEyebrow("Copy to")
                     if details.host != nil {
-                        PanelRow(symbol: "laptopcomputer", title: "This Mac", detail: nil) { DropButton(title: "Copy") { details.copy(to: nil) } }
+                        PanelRow(symbol: MachineIcons.shared.symbol(nil), title: "This Mac", detail: nil) { DropButton(title: "Copy") { details.copy(to: nil) } }
                     }
                     ForEach(machines, id: \.self) { m in
-                        PanelRow(symbol: "network", title: CxRemote.display(m), detail: nil) { actions(m) }
+                        PanelRow(symbol: MachineIcons.shared.symbol(m), title: CxRemote.display(m), detail: nil) { actions(m) }
                     }
                     HStack(spacing: 8) {
                         PanelField("Another machine, as for ssh", text: $other) {}

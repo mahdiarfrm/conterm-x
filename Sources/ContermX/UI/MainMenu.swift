@@ -207,8 +207,7 @@ enum MainMenu {
         // Checked by `AppDelegate.validateMenuItem`, keyed on the tag.
         let layout = NSMenu(title: "Layout")
         for (title, mode) in [(Preferences.TabOrientation.horizontal.title, MenuTag.layoutHorizontal),
-                              (Preferences.TabOrientation.vertical.title, MenuTag.layoutVertical),
-                              (Preferences.TabOrientation.agents.title, MenuTag.layoutAgents)] {
+                              (Preferences.TabOrientation.vertical.title, MenuTag.layoutVertical)] {
             let mi = item(title, action: #selector(AppDelegate.setLayout(_:)), target: delegate)
             mi.tag = mode.rawValue
             layout.addItem(mi)
@@ -424,6 +423,6 @@ final class LiveMenu: NSObject, NSMenuDelegate {
 
 /// Tags on the menu items whose checkmark follows a preference or a mode.
 enum MenuTag: Int {
-    case layoutHorizontal = 101, layoutVertical, layoutAgents
+    case layoutHorizontal = 101, layoutVertical
     case autoHideSidebar = 110
 }

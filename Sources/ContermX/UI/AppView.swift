@@ -125,30 +125,19 @@ struct AppView: View {
     private var content: some View {
         let mode = prefs.tabOrientation
         let isVertical = mode == .vertical
-        let isAgents = mode == .agents
-        // Both vertical-tabs and agents place a left sidebar; the top tab
-        // bar is hidden in either.
-        let isSidebar = isVertical || isAgents
+        let isSidebar = isVertical
         let hideTabBar = isSidebar
         // Auto-hide (vertical tabs only): the inline sidebar leaves the
         // layout entirely so the terminal gets the full width; it
         // comes back as the floating overlay on left-edge hover.
         let sidebarFloating = isVertical && prefs.autoHideSidebar
         let showVerticalSidebar = isVertical && !sidebarFloating
-        // The agent sidebar is always shown in agents mode (it's the
-        // window's navigator, not a tab list that can be single-hidden).
-        let showSidebarSlot = showVerticalSidebar || isAgents
+        let showSidebarSlot = showVerticalSidebar
         return HStack(spacing: 0) {
-            // Left sidebar slot: the vertical tab bar (always mounted, per
-            // positional identity) with the agent navigator layered over it
-            // in agents mode. Conditionally mounting AgentSidebar here
-            // doesn't shift `paneArea`'s index — it lives in the VStack.
-            ZStack {
-                GlassSidebar()
-                    .opacity(showVerticalSidebar ? 1 : 0)
-                    .allowsHitTesting(showVerticalSidebar)
-                if isAgents { AgentSidebar() }
-            }
+            // Always mounted, for its place among the views to stay the same.
+            GlassSidebar()
+                .opacity(showVerticalSidebar ? 1 : 0)
+                .allowsHitTesting(showVerticalSidebar)
             .frame(width: showSidebarSlot ? prefs.sidebarWidth + 8 : 0)
             .clipped()
 

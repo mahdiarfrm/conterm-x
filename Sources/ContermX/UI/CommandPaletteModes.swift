@@ -715,7 +715,7 @@ extension CommandPalette {
             let detail = row.host.hostname == row.host.alias ? nil : row.host.hostname
             switch row.way {
             case .signIn: PaletteLine(title: row.host.alias, detail: detail) { TailscaleMark(size: 14) } trailing: {}
-            case .session: PaletteLine(symbol: "desktopcomputer", title: CxRemote.display(row.host.alias), detail: detail) {}
+            case .session: PaletteLine(symbol: MachineIcons.shared.symbol(row.host.alias), title: CxRemote.display(row.host.alias), detail: detail) {}
             case .ssh:
                 PaletteLine(symbol: "network", title: row.host.alias, detail: detail) {
                     if isFocused {

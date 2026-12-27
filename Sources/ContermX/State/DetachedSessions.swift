@@ -122,6 +122,8 @@ final class DetachedSessions: ObservableObject {
         let status: AgentStatus
         /// What it was asked for, or else where it is.
         let about: String?
+        let topic: String?
+        let session: String
         let place: PanePlace
     }
 
@@ -137,6 +139,7 @@ final class DetachedSessions: ObservableObject {
                 }
                 return Agent(status: .init(phase: phase, tool: AgentTool(rawValue: agent.tool) ?? .generic),
                              about: [Elsewhere.topic(of: p) ?? s.name, m.host.map { MachineName.text($0) }].compactMap { $0 }.joined(separator: " · "),
+                             topic: Elsewhere.topic(of: p), session: s.name,
                              place: PanePlace(pane: pane, session: s.id, host: m.host))
             } }
         }
@@ -283,8 +286,9 @@ final class DetachedSessions: ObservableObject {
 
     /// What a list in a window offers: those that ended are in the palette's
     /// only, where they can be told from the rest and removed.
+    /// The one shown comes first, with its tabs.
     nonisolated static func listed(_ all: [Cx.SessionInfo], showing id: String) -> [Cx.SessionInfo] {
-        all.filter { $0.isRunning || $0.id == id }
+        all.filter { $0.id == id } + all.filter { $0.isRunning && $0.id != id }
     }
 
     static func matches(_ s: Cx.SessionInfo, _ query: String) -> Bool {

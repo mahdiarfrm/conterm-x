@@ -154,7 +154,6 @@ extension AppDelegate {
         switch MenuTag(rawValue: item.tag) {
         case .layoutHorizontal: item.state = check(prefs.tabOrientation == .horizontal)
         case .layoutVertical:   item.state = check(prefs.tabOrientation == .vertical)
-        case .layoutAgents:     item.state = check(prefs.tabOrientation == .agents)
         case .autoHideSidebar:
             item.state = check(prefs.autoHideSidebar)
             return prefs.tabOrientation == .vertical
@@ -253,7 +252,6 @@ extension AppDelegate {
         let mode: Preferences.TabOrientation
         switch MenuTag(rawValue: sender.tag) {
         case .layoutVertical: mode = .vertical
-        case .layoutAgents:   mode = .agents
         default:              mode = .horizontal
         }
         withAnimation(Theme.Spring.soft) { prefs.tabOrientation = mode }

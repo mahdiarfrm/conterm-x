@@ -29,7 +29,7 @@ import Testing
     /// The window's own stays: it may only just have begun.
     @Test func aWindowListsWhatRuns() {
         let all = [session("works", ["a"], live: 1), session("ended", ["b"], live: 0), session("unknown", ["c"]), session("mine", ["d"], live: 0)]
-        #expect(DetachedSessions.listed(all, showing: "mine").map(\.id) == ["works", "mine"])
+        #expect(DetachedSessions.listed(all, showing: "mine").map(\.id) == ["mine", "works"])
     }
 
     @Test func sessionsAreListedByMachine() {

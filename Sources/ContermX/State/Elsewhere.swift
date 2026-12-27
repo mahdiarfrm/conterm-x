@@ -35,7 +35,7 @@ extension FarTab {
         return said.joined(separator: ", ")
     }
 
-    /// Where each pane is, as `PaneMapThumb` has it for the tabs of a window.
+    /// Where each pane is, as `PaneMap` has it for the tabs of a window.
     static func tiles(_ node: SessionStore.PaneTreeSnapshot, in rect: CGRect, gap: CGFloat) -> [(String, CGRect)] {
         switch node {
         case .leaf(_, _, _, let id, _, _): return id.map { [($0, rect)] } ?? []

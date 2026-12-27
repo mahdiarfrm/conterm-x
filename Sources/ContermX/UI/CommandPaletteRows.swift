@@ -16,6 +16,45 @@ struct PaletteSectionCaption: View {
     }
 }
 
+/// The lists there are to search in, in one row over what is offered first. Held
+/// down, ⌘ shows the number of each.
+struct PaletteLists: View {
+    @EnvironmentObject private var state: AppState
+    @ObservedObject private var command = CommandKey.shared
+
+    var body: some View {
+        HStack(spacing: 2) {
+            ForEach(Array(AppState.paletteCategories.enumerated()), id: \.offset) { i, list in
+                PaletteList(title: list.title, symbol: list.symbol, number: command.isHeld ? i + 1 : nil) { state.pickPaletteCategory(i) }
+            }
+        }
+        .padding(.horizontal, PaletteMetrics.panelPadding)
+        .padding(.top, PaletteMetrics.panelPadding)
+    }
+
+    private struct PaletteList: View {
+        let title: String, symbol: String, number: Int?
+        let run: () -> Void
+        @State private var hovering = false
+
+        var body: some View {
+            Button(action: run) {
+                VStack(spacing: 5) {
+                    Image(systemName: symbol).font(.system(size: 17)).frame(height: 20)
+                    Text(number.map { "⌘\($0)" } ?? title).font(.system(size: 11, weight: .medium)).lineLimit(1).minimumScaleFactor(0.85)
+                }
+                .foregroundStyle(hovering ? .primary : .secondary)
+                .frame(maxWidth: .infinity).frame(height: 58)
+                .glassFill(false, hovering: hovering, in: RoundedRectangle(cornerRadius: PaletteMetrics.rowRadius, style: .continuous))
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.press)
+            .onHover { hovering = $0 }
+            .accessibilityLabel(title)
+        }
+    }
+}
+
 /// Spotlight's proportions on macOS 27, in its own points. Only the width is
 /// more generous, for commands and paths.
 enum PaletteMetrics {
@@ -144,7 +183,7 @@ struct PaletteAgentState: View {
     private var mark: (String, Color)? {
         switch phase {
         case .attention:   ("Needs you", Drop.warn)
-        case .working:     ("Working", .blue)
+        case .working:     ("Working", .secondary)
         case .ready:       ("Ready", Drop.good)
         case .interrupted: ("Stopped", .secondary)
         case .idle:        nil

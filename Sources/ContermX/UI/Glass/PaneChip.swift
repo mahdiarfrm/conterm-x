@@ -1,8 +1,9 @@
 import SwiftUI
 
 extension Glass {
-    /// "An agent needs you", on its chip and its pane's edge.
-    static let attention = Color(red: 1.0, green: 0.62, blue: 0.18)
+    /// "Needs you", the one colour for it wherever it is said.
+    static let attention = Color(nsColor: attentionColor)
+    static let attentionColor = NSColor(srgbRed: 1.0, green: 0.62, blue: 0.18, alpha: 1)
 }
 
 extension EnvironmentValues {

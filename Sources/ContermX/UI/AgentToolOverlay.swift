@@ -77,7 +77,7 @@ private struct AgentToolPanel: View {
     private var header: some View {
         let running = pane.toolRuns.filter(\.isRunning).count
         return DropHeader(title: friendlyDirLabel(for: pane.cwd),
-                          gem: running > 0 ? .blue : nil,
+                          gem: running > 0 ? .primary : nil,
                           gemHelp: running == 1 ? "1 call running" : "\(running) calls running",
                           onClose: { state.closeAgentTools() }) {
             HStack(spacing: 7) {
@@ -202,7 +202,7 @@ private struct AgentToolPanel: View {
         if run.isRunning {
             TimelineView(.periodic(from: .now, by: 1)) { tl in
                 HStack(spacing: 5) {
-                    DropGem(color: .blue)
+                    DropGem(color: .primary)
                     Text(Self.duration(tl.date.timeIntervalSince(run.startedAt)))
                         .font(Drop.display(11, .medium))
                         .monospacedDigit()

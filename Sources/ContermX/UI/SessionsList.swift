@@ -1,22 +1,14 @@
 import CxCore
 import SwiftUI
 
-/// Every session by the machine that keeps it, under the tabs of the vertical
-/// layout. Choosing one turns this window to it.
-struct SessionsSection: View {
-    @ObservedObject private var detached = DetachedSessions.shared
-
-    var body: some View {
-        if detached.hasElsewhereToGo { MachineSections().padding(.top, Theme.ui(8)).transition(.opacity) }
-    }
-}
-
 extension DetachedSessions {
     /// More than the one session that a window shows anyway.
     var hasElsewhereToGo: Bool { machines.count > 1 || !running.isEmpty || (machines.first?.sessions.filter(\.isRunning).count ?? 0) > 1 }
 }
 
-private struct MachineSections: View {
+/// Every session by the machine that keeps it. Choosing one turns this window
+/// to it; the one it shows has its tabs under it.
+struct MachineSections: View {
     var done: () -> Void = {}
     @EnvironmentObject private var state: AppState
     @ObservedObject private var detached = DetachedSessions.shared
@@ -27,13 +19,52 @@ private struct MachineSections: View {
         net.machines.filter { $0.state == .ready }.map(\.host).filter { h in !detached.machines.contains { $0.host == h } }
     }
 
+    private func isHere(_ s: Cx.SessionInfo) -> Bool { s.id == state.sessionID.uuidString && s.host == state.host }
+
     var body: some View {
+        // A session that was just begun isn't on its server's list yet.
+        if !detached.machines.contains(where: { $0.error == nil && $0.sessions.contains(where: isHere) }) { CurrentSession(done: done) }
         ForEach(detached.machines) { m in
             MachineHeader(host: m.host, error: m.error, done: done)
             // What an unreachable one last had can't be opened now.
-            if m.error == nil { ForEach(DetachedSessions.listed(m.sessions, showing: state.sessionID.uuidString)) { SessionListRow(session: $0, done: done).transition(.opacity) } }
+            if m.error == nil { ForEach(DetachedSessions.listed(m.sessions, showing: state.sessionID.uuidString)) { s in
+                if isHere(s) { CurrentSession(done: done) } else { SessionListRow(session: s, done: done).transition(.opacity) }
+            } }
         }
         ForEach(unused, id: \.self) { MachineHeader(host: $0, error: nil, isNew: true, done: done) }
+    }
+}
+
+/// The session this window shows: its name with what can be done with it, and
+/// its tabs along a line that ties them to it.
+private struct CurrentSession: View {
+    let done: () -> Void
+    @EnvironmentObject private var state: AppState
+
+    var body: some View {
+        VStack(spacing: Theme.ui(2)) {
+            HStack(spacing: SidebarRow.gap) {
+                Image(systemName: "macwindow").font(.system(size: Theme.ui(11.5), weight: .medium)).frame(width: SidebarRow.icon)
+                Text(state.sessionLabel ?? "This Window").font(.system(size: Theme.ui(12.5), weight: .semibold)).lineLimit(1)
+                Spacer(minLength: 0)
+                Menu { SessionMenuItems() } label: {
+                    Image(systemName: "ellipsis").font(.system(size: Theme.ui(11), weight: .semibold))
+                        .frame(width: Theme.ui(22), height: Theme.ui(22)).contentShape(Rectangle())
+                }
+                .menuStyle(.button).buttonStyle(.press).menuIndicator(.hidden).fixedSize()
+                .help("Timeline, sharing and more of this session")
+                .accessibilityLabel("This session")
+            }
+            .padding(.horizontal, SidebarRow.inset)
+            .frame(height: SidebarRow.height)
+            .contextMenu { SessionMenuItems() }
+            SidebarTabs()
+                .padding(.leading, SidebarRow.inset + SidebarRow.icon / 2)
+                .overlay(alignment: .leading) {
+                    Capsule().fill(Theme.ink(0.14, strong: 0.5)).frame(width: 1.5)
+                        .padding(.leading, SidebarRow.inset + SidebarRow.icon / 2 - 1).padding(.vertical, Theme.ui(3))
+                }
+        }
     }
 }
 
@@ -43,10 +74,12 @@ private struct MachineHeader: View {
     var isNew = false
     let done: () -> Void
     @EnvironmentObject private var state: AppState
+    @ObservedObject private var icons = MachineIcons.shared
 
     var body: some View {
-        HStack(spacing: Theme.ui(6)) {
-            MachineName(host: host).lineLimit(1)
+        HStack(spacing: SidebarRow.gap) {
+            Image(systemName: icons.symbol(host)).frame(width: SidebarRow.icon)
+            Text(MachineName.text(host)).lineLimit(1)
                 .foregroundStyle(state.host == host ? .primary : .secondary)
             if error != nil {
                 Text("Can't be reached").foregroundStyle(.secondary).lineLimit(1)
@@ -66,7 +99,7 @@ private struct MachineHeader: View {
             }
         }
         .font(.system(size: Theme.ui(11), weight: .semibold))
-        .padding(.horizontal, Theme.ui(10))
+        .padding(.horizontal, SidebarRow.inset)
         .frame(height: Theme.ui(28))
         .help(error ?? "")
         .accessibilityAddTraits(.isHeader)
@@ -102,12 +135,12 @@ private struct SessionListRow: View {
 
     var body: some View {
         Button { open(instead: true) } label: {
-            HStack(spacing: Theme.ui(9)) {
+            HStack(spacing: SidebarRow.gap) {
                 Group {
                     if let agent = session.agent { AgentMark(tool: AgentTool(rawValue: agent.tool) ?? .generic, size: Theme.ui(15)) }
                     else { Image(systemName: "terminal").font(.system(size: Theme.ui(12), weight: .medium)) }
                 }
-                .frame(width: Theme.ui(18))
+                .frame(width: SidebarRow.icon)
                 VStack(alignment: .leading, spacing: Theme.ui(1)) {
                     Text(session.name).font(.system(size: Theme.ui(12.5), weight: .medium)).foregroundStyle(.primary)
                     Text(detail).font(.system(size: Theme.ui(11))).foregroundStyle(.secondary)
@@ -115,15 +148,15 @@ private struct SessionListRow: View {
                 .lineLimit(1)
                 Spacer(minLength: 0)
                 switch session.agent?.phase {
-                case .attention: Circle().fill(.orange).frame(width: Theme.ui(8), height: Theme.ui(8)).transition(.scale)
+                case .attention: Circle().fill(Glass.attention).frame(width: Theme.ui(8), height: Theme.ui(8)).transition(.scale)
                 case .working: DotSphere(size: Theme.ui(18)).transition(.opacity)
                 default: EmptyView()
                 }
                 if isCurrent { Image(systemName: "checkmark").font(.system(size: Theme.ui(11), weight: .semibold)) }
             }
             .foregroundStyle(.secondary)
-            .padding(.horizontal, Theme.ui(10))
-            .frame(height: Theme.ui(42))
+            .padding(.horizontal, SidebarRow.inset)
+            .frame(height: SidebarRow.tall)
             .glassFill(isCurrent, hovering: hovering, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
             .contentShape(Rectangle())
         }

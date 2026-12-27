@@ -94,7 +94,7 @@ enum TabWidths {
     enum Style { case equal, titles, numbers }
     /// Room for a mark and a number.
     static var least: CGFloat { Theme.ui(46) }
-    static var most: CGFloat { Theme.ui(230) }
+    static var most: CGFloat { Theme.ui(300) }
 
     /// Equal shares, or each to its title with only the longest cut back.
     /// When even the least doesn't fit the row scrolls.
@@ -149,7 +149,7 @@ struct TabBubble: View {
         let n = TabName(tab)
         let font = NSFont.systemFont(ofSize: Theme.ui(12.5), weight: .semibold)
         let text = [n.main, n.detail].filter { !$0.isEmpty }.joined(separator: " ")
-        return ceil((text as NSString).size(withAttributes: [.font: font]).width) + side + trailing + Theme.ui(24)
+        return ceil((text as NSString).size(withAttributes: [.font: font]).width) + side + trailing + Theme.ui(tab.agentTool == nil ? 12 : 34)
     }
 
     var body: some View {
@@ -208,6 +208,7 @@ struct TabEnd: View {
     @ObservedObject var tab: Tab
     let number: Int
     let hovering: Bool
+    @ObservedObject private var command = CommandKey.shared
     @Environment(\.accessibilityReduceMotion) private var still
 
     var body: some View {
@@ -217,13 +218,14 @@ struct TabEnd: View {
                     .transition(swap)
             } else if tab.agentPhase == .working {
                 DotSphere(size: Theme.ui(18)).transition(swap)
-            } else if number <= 9 {
-                Text("⌘\(number)").font(.system(size: Theme.ui(10.5), weight: .medium)).foregroundStyle(.tertiary)
+            } else if number <= 9, command.isHeld {
+                Text("⌘\(number)").font(.system(size: Theme.ui(10.5), weight: .medium)).foregroundStyle(.secondary)
                     .transition(.opacity)
             }
         }
         .animation(Theme.Spring.snappy, value: hovering)
         .animation(Theme.Spring.snappy, value: tab.agentPhase)
+        .animation(.easeOut(duration: 0.15), value: command.isHeld)
     }
 
     private var swap: AnyTransition { still ? .opacity : .scale(scale: 0.3).combined(with: .opacity) }
@@ -262,20 +264,25 @@ struct TabActions: ViewModifier {
     }
 }
 
-/// What a tab is called: its own name if it was given one, else where it is.
+/// What a tab is called: its own name if it was given one, else what the agent
+/// in it was asked for, wherever the keyboard is, else where it is.
 @MainActor
 struct TabName {
     let main: String
+    let place: String?
     let detail: String
     let full: String
 
     /// `pane`: one of its panes, when not the active one. `own`: by the name it
     /// was given, if any.
     init(_ tab: Tab, pane: Pane? = nil, own: Bool = true) {
-        let pane = pane ?? tab.paneTree.activePane, n = tab.paneTree.root.leaves().count
+        let pane = pane ?? Self.lead(tab.paneTree), n = tab.paneTree.root.leaves().count
         let host = pane?.awayHost
         let path = pane?.cwd.map { ($0 as NSString).abbreviatingWithTildeInPath }
-        let place = host ?? path.map { $0 == "~" ? $0 : ($0 as NSString).lastPathComponent }
+        // Its machine is in the tooltip; the name is for what it is about. Only
+        // where the folder over there isn't known does the machine say more.
+        let folder = path.map { $0 == "~" ? $0 : ($0 as NSString).lastPathComponent }
+        place = host != nil && pane?.cwdIsRemote != true ? host : folder
         let named = own && tab.customTitle && !tab.title.isEmpty
         // An open agent's chat says more than the folder it is in.
         let topic = pane?.agent.phase == .idle ? nil : pane?.agentTopic
@@ -283,6 +290,13 @@ struct TabName {
         main = called ?? place ?? tab.title
         detail = called != nil ? place ?? "" : n > 1 ? "\(n) panes" : ""
         full = [called, host, path].compactMap { $0 }.joined(separator: " · ")
+    }
+
+    /// The pane that a tab is about: the one with an agent that waits, or with
+    /// any that has been asked for something, else the active one.
+    static func lead(_ tree: PaneTree) -> Pane? {
+        let agents = tree.root.leaves().filter { $0.agent.phase != .idle && $0.agentTopic != nil }
+        return agents.first { $0.agent.phase == .attention } ?? agents.first { $0 === tree.activePane } ?? agents.first ?? tree.activePane
     }
 }
 
@@ -294,7 +308,7 @@ struct PaneNamed: View {
     var brief = false
 
     var body: some View {
-        if let pane = tree.activePane { Label(tab: tab, pane: pane, brief: brief) } else { Text(tab.title) }
+        if let pane = TabName.lead(tree) { Label(tab: tab, pane: pane, brief: brief) } else { Text(tab.title) }
     }
 
     private struct Label: View {
@@ -305,12 +319,22 @@ struct PaneNamed: View {
 
         var body: some View {
             let n = TabName(tab)
-            HStack(spacing: Theme.ui(5)) {
-                Text(n.main).layoutPriority(1).contentTransition(.numericText(countsDown: pane.wentUp))
-                if !brief, !n.detail.isEmpty { Text(n.detail).fontWeight(.regular).foregroundStyle(.secondary) }
+            // The detail is there whole or not at all: a cut-off letter of it says nothing.
+            ViewThatFits(in: .horizontal) {
+                if !brief, !n.detail.isEmpty {
+                    HStack(spacing: Theme.ui(5)) {
+                        main(n)
+                        Text(n.detail).fontWeight(.regular).foregroundStyle(.secondary)
+                    }
+                }
+                main(n)
             }
             .lineLimit(1)
             .animation(still ? nil : Theme.Spring.snappy, value: n.main)
+        }
+
+        private func main(_ n: TabName) -> some View {
+            Text(n.main).contentTransition(.numericText(countsDown: pane.wentUp))
         }
     }
 }
@@ -337,8 +361,8 @@ struct TabMark: View {
 
     @ViewBuilder private var dot: some View {
         if prefs.blinkOnAttention, !still, active == .key {
-            AttentionPulse(layers: [.init(shape: .circle, color: .systemOrange, opacity: 0.45...1)], period: 1.8)
-        } else { Circle().fill(.orange) }
+            AttentionPulse(layers: [.init(shape: .circle, color: Glass.attentionColor, opacity: 0.45...1)], period: 1.8)
+        } else { Circle().fill(Glass.attention) }
     }
 }
 
@@ -375,18 +399,13 @@ private struct GroupBubble: View {
     }
 }
 
-/// All tabs, and beside it where the window is. The place is a title and not a
-/// bubble: it is what the tabs are in, and not one of them.
+/// Where the window is. A title and not a bubble: it is what the tabs are in,
+/// and not one of them.
 private struct SessionBubble: View {
     @EnvironmentObject var state: AppState
     @ObservedObject private var detached = DetachedSessions.shared
 
     var body: some View {
-        GlassButton(symbol: "square.on.square", help: "Show All Tabs (⇧⌘\\)") {
-            state.tabOverview.open(state)
-        }
-        .glassBubble()
-        .modifier(SessionMenu())
         if state.host != nil || detached.hasElsewhereToGo || state.sessionLabel != nil { PlaceTitle() }
     }
 }
@@ -427,13 +446,27 @@ struct PlaceTitle: View {
         .onHover { hovering = $0 }
         .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .global) }) { state.switcher.origin = $0 }
         .contextMenu {
-            Button("All Tabs and Sessions") { state.tabOverview.open(state) }
-            Button("Rename Session…") { state.beginRenameSession() }
+            SessionMenuItems()
+            Divider()
             MachineIconMenu(host: state.host)
         }
         .help("On \(name). Go to another session or machine")
         .accessibilityLabel("Machine: \(name)")
         .keepsTailscaleCurrent()
+    }
+}
+
+/// What can be done with the window's session, wherever its name stands.
+struct SessionMenuItems: View {
+    @EnvironmentObject var state: AppState
+
+    var body: some View {
+        Button("All Sessions…") { state.openSessions() }
+        Button("Rename Session…") { state.beginRenameSession() }
+        Button("Session Timeline…") { state.openSessionPanel(.timeline) }
+        Button("Share Session…") { state.openSessionPanel(.sharing) }
+        Button("Copy to Another Machine…") { state.openSessionPanel(.copies) }
+        Button("Copy Session Link") { (NSApp.delegate as? AppDelegate)?.copyLink(to: state) }
     }
 }
 
@@ -445,12 +478,7 @@ struct SessionMenu: ViewModifier {
             .help("Show All Tabs (⇧⌘\\)")
             .accessibilityLabel(state.sessionBarName.map { "All tabs of \($0)" } ?? "All tabs")
             .contextMenu {
-                Button("All Sessions…") { state.openSessions() }
-                Button("Rename Session…") { state.beginRenameSession() }
-                Button("Session Timeline…") { state.openSessionPanel(.timeline) }
-                Button("Share Session…") { state.openSessionPanel(.sharing) }
-                Button("Copy to Another Machine…") { state.openSessionPanel(.copies) }
-                Button("Copy Session Link") { (NSApp.delegate as? AppDelegate)?.copyLink(to: state) }
+                SessionMenuItems()
                 Button("Close Window") { (NSApp.delegate as? AppDelegate)?.closeWindow(nil) }
             }
     }
@@ -525,23 +553,19 @@ struct LayoutSwitcher: View {
     }
 }
 
-/// Agents, notifications and the palette, in one bubble.
+/// Everything there is, who needs you, and the palette: the same three, in the
+/// same order, in every layout.
 struct BarActions: View {
     @EnvironmentObject var state: AppState
-    @EnvironmentObject var notifications: NotificationStore
-    @ObservedObject private var agents = AgentCenter.shared
+    @ObservedObject private var needs = NeedsYou.shared
 
     var body: some View {
         HStack(spacing: 0) {
-            if agents.runningCount > 0 {
-                GlassButton(symbol: "sparkles", help: "Agents", count: agents.runningCount) {
-                    if state.agentCenterOpen { state.toggleAgentCenter(); return }
-                    state.openAgentCenter()
-                    NSApp.keyWindow?.makeFirstResponder(nil)
-                }
+            GlassButton(symbol: "square.on.square", help: "Show All Tabs (⇧⌘\\)") {
+                state.tabOverview.open(state)
             }
-            GlassButton(symbol: "bell", help: "Notifications",
-                        count: min(notifications.unreadCount, 99)) {
+            .modifier(SessionMenu())
+            GlassButton(symbol: "bell", help: "Needs You", count: min(needs.waiting.count, 99), urgent: true) {
                 withAnimation(Theme.Spring.snappy) { state.notificationsOpen.toggle() }
                 NSApp.keyWindow?.makeFirstResponder(nil)
             }
@@ -550,6 +574,5 @@ struct BarActions: View {
                 NSApp.keyWindow?.makeFirstResponder(nil)
             }
         }
-        .animation(Theme.Spring.snappy, value: agents.runningCount > 0)
     }
 }

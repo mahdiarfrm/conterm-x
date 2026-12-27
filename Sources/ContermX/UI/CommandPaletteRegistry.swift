@@ -9,6 +9,7 @@ extension CommandPalette {
 
     @ViewBuilder var commandsView: some View {
         let rows = filteredCommands
+        if state.paletteMode == .commands, query.isEmpty { PaletteLists() }
         if rows.isEmpty {
             emptyNote("No commands")
         } else {
@@ -46,24 +47,46 @@ extension CommandPalette {
     /// At rest: what you use most, then every other command. Searching: the
     /// matches you have picked before, then the rest.
     private func heading(at index: Int) -> String? {
-        if state.paletteMode == .commands, query.isEmpty { return nil }
+        if state.paletteMode == .commands, query.isEmpty {
+            let counts = [("Needs you", atRest.waiting.count), ("Go to", atRest.places.count), ("Suggestions", atRest.suggestions.count)]
+            var start = 0
+            for (title, n) in counts where n > 0 {
+                if start == index { return title }
+                start += n
+            }
+            return nil
+        }
         let lead = query.isEmpty ? cachedSuggestions.count : cachedRecentBand?.count ?? 0
         guard lead > 0 else { return nil }
         if index == 0 { return query.isEmpty ? "Suggestions" : "Recently used" }
         return index == lead ? (query.isEmpty ? "Commands" : "Results") : nil
     }
 
-    private var categories: [Command] {
-        AppState.paletteCategories.enumerated().map { i, c in
-            Command(id: "category.\(c.title)", icon: c.symbol, title: c.title, shortcut: "⌘\(i + 1)") {
-                state.pickPaletteCategory(i)
-            }
+    /// Before anything is typed: who waits, where you may want to go, and what
+    /// you use most.
+    private var atRest: (waiting: [Command], places: [Command], suggestions: [Command]) {
+        let show: (PanePlace) -> Void = { [weak state] place in
+            guard let state else { return }
+            (NSApp.delegate as? AppDelegate)?.show(place, instead: state)
         }
+        let waiting = NeedsYou.shared.waiting.prefix(3).map { a in
+            Command(id: "waiting.\(a.id)", icon: "bell.badge", title: a.about, subtitle: a.whereabouts, shortcut: "") { show(a.place) }
+        }
+        let asking = Set(NeedsYou.shared.waiting.prefix(3).compactMap(\.place.session))
+        let places = detached.machines.filter { $0.error == nil }.flatMap(\.sessions)
+            .filter { $0.isRunning && !asking.contains($0.id) && !($0.id == state.sessionID.uuidString && $0.host == state.host) }
+            .sorted(by: SessionNews.order).prefix(4).map { s in
+                Command(id: "place.\(s.id)", icon: MachineIcons.shared.symbol(s.host), title: s.name,
+                        subtitle: DetachedSessions.summary(s), shortcut: "") { [weak state] in
+                    (NSApp.delegate as? AppDelegate)?.openSession(s, instead: state)
+                }
+            }
+        return (Array(waiting), Array(places), cachedSuggestions)
     }
 
     var filteredCommands: [Command] {
         guard query.isEmpty else { return cachedOmniResults }
-        if state.paletteMode == .commands { return categories }
+        if state.paletteMode == .commands { return atRest.waiting + atRest.places + atRest.suggestions }
         let led = Set(cachedSuggestions.map(\.id))
         return cachedSuggestions + commands.filter { !led.contains($0.id) }
     }
@@ -580,8 +603,8 @@ extension CommandPalette {
     ]
 
     func runCommand(_ command: Command) {
-        // A way in, not a pick to learn from.
-        if command.id.hasPrefix("category.") { command.run(); return }
+        // Who waits and what runs are led to, and are no picks to learn from.
+        if command.id.hasPrefix("waiting.") || command.id.hasPrefix("place.") { state.togglePalette(); command.run(); return }
         guard command.unavailable == nil else { return Sounds.play(.error) }
         // Commands that switch palette mode shouldn't close the
         // palette; omni rows whose run manages palette state itself

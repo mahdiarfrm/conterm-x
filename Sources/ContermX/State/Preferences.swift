@@ -21,21 +21,19 @@ final class Preferences: ObservableObject {
     /// in a sidebar; `agents` swaps the sidebar's tab list for the live
     /// agent roster — the window becomes agent-first.
     enum TabOrientation: String, CaseIterable, Identifiable {
-        case horizontal, vertical, agents
+        case horizontal, vertical
         var id: String { rawValue }
         /// What it is called everywhere; `title` is the same for a menu.
         var label: String {
             switch self {
             case .horizontal: "Tabs on top"
             case .vertical: "Tabs in sidebar"
-            case .agents: "Agents in sidebar"
             }
         }
         var title: String {
             switch self {
             case .horizontal: "Tabs on Top"
             case .vertical: "Tabs in Sidebar"
-            case .agents: "Agents in Sidebar"
             }
         }
         /// Stands for the choice itself, wherever the layouts are offered.
@@ -44,7 +42,6 @@ final class Preferences: ObservableObject {
             switch self {
             case .horizontal: "rectangle.topthird.inset.filled"
             case .vertical: "rectangle.leadingthird.inset.filled"
-            case .agents: "sparkles.rectangle.stack"
             }
         }
     }
@@ -422,7 +419,7 @@ final class Preferences: ObservableObject {
         static let briefingEnabled  = "conterm.briefingEnabled"
         static let briefingAfterHours = "conterm.briefingAfterHours"
         static let autoHideSidebar  = "conterm.autoHideSidebar"
-        static let fitTabsToTitles  = "conterm.fitTabsToTitles"
+        static let fitTabsToTitles  = "conterm.tabsFitTitles"
         static let tabNumbersOnly   = "conterm.tabNumbersOnly"
         static let lowPowerRendering = "conterm.lowPowerRendering"
         static let useDefaultConfig = "conterm.useDefaultConfig"
@@ -446,9 +443,9 @@ final class Preferences: ObservableObject {
 
     init() {
         let ud = InstanceState.defaults
-        self.tabOrientation = TabOrientation(
-            rawValue: ud.string(forKey: K.orientation) ?? TabOrientation.horizontal.rawValue
-        ) ?? .horizontal
+        // "agents" was a layout of its own; the sidebar has them on top now.
+        let layout = ud.string(forKey: K.orientation)
+        self.tabOrientation = layout == "agents" ? .vertical : layout.flatMap(TabOrientation.init) ?? .horizontal
         self.launchAnimationEnabled = ud.object(forKey: K.launchAnim) as? Bool ?? true
         self.hasLaunched            = ud.bool(forKey: K.launched)
         // Clamp on load so a stale persisted value below the current
@@ -537,7 +534,7 @@ final class Preferences: ObservableObject {
         self.briefingEnabled        = ud.object(forKey: K.briefingEnabled) as? Bool ?? true
         self.briefingAfterHours     = ud.object(forKey: K.briefingAfterHours) as? Double ?? 3
         self.autoHideSidebar        = ud.object(forKey: K.autoHideSidebar) as? Bool ?? false
-        self.fitTabsToTitles        = ud.object(forKey: K.fitTabsToTitles) as? Bool ?? false
+        self.fitTabsToTitles        = ud.object(forKey: K.fitTabsToTitles) as? Bool ?? true
         self.tabNumbersOnly         = ud.object(forKey: K.tabNumbersOnly) as? Bool ?? false
         self.lowPowerRendering      = ud.object(forKey: K.lowPowerRendering) as? Bool ?? true
         self.useDefaultConfig       = ud.object(forKey: K.useDefaultConfig) as? Bool ?? false

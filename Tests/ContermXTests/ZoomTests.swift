@@ -60,9 +60,9 @@ import Testing
     @Test func theOverviewShowsOnlyWhatTheTabShows() {
         let (tree, a, _) = split()
         let rect = CGRect(x: 0, y: 0, width: 100, height: 50)
-        #expect(PaneMapThumb.shown(tree, in: rect, gap: 2).count == 2)
+        #expect(PaneMap.shown(tree, in: rect, gap: 2).count == 2)
         tree.setZoom(a.id)
-        let tiles = PaneMapThumb.shown(tree, in: rect, gap: 2)
+        let tiles = PaneMap.shown(tree, in: rect, gap: 2)
         #expect(tiles.count == 1 && tiles[0].pane === a && tiles[0].rect == rect)
     }
 

@@ -38,28 +38,6 @@ enum Drop {
     }
 }
 
-// MARK: - Lens
-
-/// A card on glass: a flat fill under an even hairline. `lit`, the selected
-/// or focused one, is a step brighter. `bed` deepens it under text that must
-/// stay readable.
-struct DropLens<S: InsettableShape>: View {
-    let shape: S
-    var lit = false
-    var light = false
-    var tint: Color? = nil
-    var bed: Double = 0
-
-    var body: some View {
-        ZStack {
-            if bed > 0 { shape.fill(light ? Color.white.opacity(bed) : Color.black.opacity(bed)) }
-            shape.fill(lit ? Theme.ink(0.12, strong: 0.24) : Theme.ink(0.06, strong: 0.1))
-            if let tint { shape.fill(tint.opacity(0.08)) }
-            shape.strokeBorder(lit ? Theme.ink(0.18, strong: 0.9) : Theme.ink(0.08, strong: 0.5))
-        }
-    }
-}
-
 // MARK: - Header
 
 /// A panel's masthead: its subject, a line of context, and the controls.

@@ -111,7 +111,7 @@ private struct AgentRosterList: View {
             EmptyAgents()
         } else {
             DropBody(maxHeight: Theme.ui(520)) {
-                GroupedRoster(entries: center.entries, onDrop: true) { entry in
+                GroupedRoster(entries: center.entries) { entry in
                     state.agentCenterOpen = false
                     AgentCenter.shared.jump(to: entry)
                 }
@@ -141,103 +141,8 @@ private struct EmptyAgents: View {
     }
 }
 
-/// The "Agents" title lockup for the agents sidebar and the command
-/// center — restrained: the glyph, the title, and a quiet count chip.
-struct AgentBanner<Icon: View>: View {
-    var count: Int
-    @ViewBuilder var icon: () -> Icon
-
-    var body: some View {
-        HStack(spacing: Theme.ui(8)) {
-            icon()
-            Text("Agents")
-                .font(.system(size: Theme.ui(14.5), weight: .bold, design: .rounded))
-                .foregroundStyle(Theme.textPrimary)
-            if count > 0 {
-                Text("\(count)")
-                    .font(.system(size: Theme.ui(11), weight: .semibold, design: .rounded))
-                    .monospacedDigit()
-                    .foregroundStyle(Theme.textSecondary)
-                    .padding(.horizontal, Theme.ui(6)).padding(.vertical, Theme.ui(1.5))
-                    .background(Capsule().fill(Theme.selectionFill))
-            }
-        }
-    }
-}
-
-// MARK: - Agents layout sidebar
-
-/// Full-height agent roster for the `agents` layout mode. Rather than one
-/// enclosing box, the three parts float separately on the window glass: a
-/// title chip up top, the agent cards in the middle (each its own solid
-/// card), and the layout switcher pinned at the bottom.
-struct AgentSidebar: View {
-    @EnvironmentObject var state: AppState
-    @EnvironmentObject var prefs: Preferences
-
-    /// How far the sidebar's cards darken their glass: enough for
-    /// body text over the window's backdrop.
-    static let lensBed = 0.34
-    @ObservedObject private var center = AgentCenter.shared
-    @ObservedObject private var background = BackgroundAgents.shared
-
-    var body: some View {
-        SidebarPanel {
-            VStack(spacing: Theme.ui(8)) {
-                HStack(spacing: Theme.ui(4)) {
-                    AgentBanner(count: center.entries.count) {
-                        AgentBrandMark(color: .primary, size: Theme.ui(18))
-                    }
-                    Spacer(minLength: 4)
-                    PanesMenu()
-                    AddAgentMenu()
-                }
-                .padding(.leading, Theme.ui(10))
-                if center.entries.isEmpty && background.sessions.isEmpty {
-                    EmptyAgents().frame(maxHeight: .infinity)
-                } else if let tree = state.chosenTab?.paneTree {
-                    SidebarRoster(tree: tree, entries: center.entries)
-                }
-            }
-        }
-        .onAppear { AgentCenter.shared.beginObserving() }
-        .onDisappear { AgentCenter.shared.endObserving() }
-    }
-}
-
-/// The sidebar's card list. Observes the selected tab's pane tree so the
-/// focus halo tracks keyboard focus live — roster entries refresh on a 2s
-/// tick, far too slow for a focus signal. Pane ids are unique across
-/// windows, so matching the active pane id alone can never light a card
-/// that belongs to another window.
-private struct SidebarRoster: View {
-    @ObservedObject var tree: PaneTree
-    let entries: [AgentCenterEntry]
-
-    private static let glowRoom: CGFloat = 20
-
-    var body: some View {
-        ScrollView(showsIndicators: false) {
-            GroupedRoster(entries: entries, floating: true,
-                          currentPaneID: tree.activePaneID) { entry in
-                AgentCenter.shared.jump(to: entry)
-            }
-            // The scroll view clips, and a clipped shadow or focus glow shows
-            // as a straight edge beside the card. The content is inset by
-            // more than either reaches, and the scroll view is widened by the
-            // same amount so the cards keep their width.
-            .padding(.horizontal, Self.glowRoom + Theme.ui(4))
-            .padding(.vertical, Self.glowRoom)
-        }
-        .padding(.horizontal, -Self.glowRoom)
-        .padding(.vertical, -Theme.ui(6))
-        .frame(maxHeight: .infinity)
-    }
-}
-
-/// "+" control in the agents-sidebar title pill: pick a tool, choose a
-/// directory, and open that agent CLI in a fresh tab.
-private struct AddAgentMenu: View {
+/// Starts an agent in a folder.
+struct AddAgentMenu: View {
     @EnvironmentObject var state: AppState
 
     var body: some View {
@@ -262,6 +167,13 @@ private struct AddAgentMenu: View {
                     Label { Text("New Codex agent…") } icon: { Image(nsImage: mark) }
                 } else {
                     Label("New Codex agent…", systemImage: AgentTool.codex.fallbackSymbol)
+                }
+            }
+            Button { open("gemini") } label: {
+                if let mark = Self.menuMark("gemini-mark") {
+                    Label { Text("New Gemini agent…") } icon: { Image(nsImage: mark) }
+                } else {
+                    Label("New Gemini agent…", systemImage: AgentTool.gemini.fallbackSymbol)
                 }
             }
             // Where you have run Claude before. Read from disk on open, which
@@ -349,95 +261,28 @@ private struct AddAgentMenu: View {
     }
 }
 
-private struct PanesMenu: View {
-    @EnvironmentObject var state: AppState
-
-    var body: some View {
-        Menu {
-            ForEach(state.tabs) { tab in
-                let leaves = tab.paneTree.root.leaves()
-                if leaves.count <= 1 {
-                    Button { jump(tab, leaves.first) } label: {
-                        Label(label(tab),
-                              systemImage: tab.id == state.selectedID
-                                  ? "checkmark" : "rectangle")
-                    }
-                } else {
-                    Menu(label(tab)) {
-                        ForEach(Array(leaves.enumerated()), id: \.element.id) { i, pane in
-                            Button { jump(tab, pane) } label: {
-                                Text("Pane \(i + 1)"
-                                     + (pane.cwd.map { " — " + leaf($0) } ?? ""))
-                            }
-                        }
-                    }
-                }
-            }
-        } label: {
-            HStack(spacing: Theme.ui(4)) {
-                Image(systemName: "rectangle.split.2x2")
-                    .font(.system(size: Theme.ui(11.5), weight: .semibold))
-                Text("\(state.tabs.count)")
-                    .font(.system(size: Theme.ui(11), weight: .bold, design: .rounded))
-                    .monospacedDigit()
-            }
-            .foregroundStyle(Theme.textSecondary)
-            .frame(height: Theme.ui(26))
-            .padding(.horizontal, Theme.ui(9))
-            .background(Capsule().fill(Theme.selectionFill))
-        }
-        .menuStyle(.button)
-        .buttonStyle(.press)
-        .menuIndicator(.hidden)
-        .fixedSize()
-        .named("Jump to a pane")
-    }
-
-    private func label(_ tab: Tab) -> String { TabName(tab).main }
-    private func leaf(_ cwd: String) -> String { (cwd as NSString).lastPathComponent }
-
-    private func jump(_ tab: Tab, _ pane: Pane?) {
-        state.reveal(tab, pane)
-    }
-}
-
 // MARK: - Grouped roster
 
 /// Entries grouped by worktree/branch. Headers appear only when more than
 /// one group is present (a single repo reads as a flat list).
 struct GroupedRoster: View {
     let entries: [AgentCenterEntry]
-    /// Floating: each card is solid + shadowed so it reads on the bare glass
-    /// of the agents sidebar (vs the rail, where cards sit on a panel bed).
-    var floating: Bool = false
-    /// Active pane of the window showing this roster; the matching card
-    /// carries the focus halo. nil (the rail) draws no halo.
-    var currentPaneID: UUID? = nil
-    /// On the command center's drop: group labels take the kit's eyebrow
-    /// and the cards arrive in order.
-    var onDrop: Bool = false
     var onJump: (AgentCenterEntry) -> Void
     @ObservedObject private var background = BackgroundAgents.shared
     @EnvironmentObject private var prefs: Preferences
 
     var body: some View {
         let groups = groupedByWorktree(entries)
-        let sidebarDrop = floating
-        VStack(spacing: sidebarDrop ? 14 : Theme.ui(floating ? 9 : (onDrop ? 10 : 7))) {
+        VStack(spacing: Theme.ui(10)) {
             ForEach(groups, id: \.key) { group in
                 if groups.count > 1 {
-                    AgentGroupHeader(key: group.key, count: group.items.count,
-                                     onDrop: onDrop || sidebarDrop)
+                    AgentGroupHeader(key: group.key, count: group.items.count)
                 }
                 ForEach(group.items) { entry in
                     let number = (entries.firstIndex { $0.id == entry.id } ?? 0) + 1
                     AgentRowView(entry: entry,
                                  number: number,
-                                 total: entries.count,
-                                 floating: floating,
-                                 current: entry.id == currentPaneID) { onJump(entry) }
-                        .modifier(RosterArrival(index: number - 1, sidebar: floating))
-                        .transition(rowTransition)
+                                 total: entries.count) { onJump(entry) }
                 }
             }
             // Sessions running outside any pane (`claude --bg`); a
@@ -447,66 +292,9 @@ struct GroupedRoster: View {
                 !entries.contains { $0.transcriptPath?.contains(s.id) == true }
             }
             if !headless.isEmpty {
-                BackgroundSessionsBand(sessions: headless, floating: floating, onDrop: onDrop)
-                    .modifier(RosterArrival(index: entries.count, sidebar: floating))
-                    .transition(rowTransition)
+                BackgroundSessionsBand(sessions: headless)
             }
         }
-        // The sidebar: an agent starting or ending buds its card
-        // in or draws it out, and the rest of the column closes up on a
-        // spring instead of jumping.
-        .animation(floating ? Theme.Spring.soft : nil,
-                   value: entries.map(\.id))
-        .animation(floating ? Theme.Spring.soft : nil,
-                   value: background.sessions.map(\.id))
-    }
-
-    private var rowTransition: AnyTransition {
-        guard floating else { return .identity }
-        return .asymmetric(
-            insertion: .scale(scale: 0.90, anchor: .top).combined(with: .opacity),
-            removal: .scale(scale: 0.94).combined(with: .opacity))
-    }
-}
-
-
-/// The agents sidebar's cards settle in one after another.
-private struct RosterArrival: ViewModifier {
-    let index: Int
-    let sidebar: Bool
-
-    func body(content: Content) -> some View {
-        if sidebar {
-            content.modifier(SidebarArrival(index: index + 1))
-        } else {
-            content
-        }
-    }
-}
-
-/// The entrance for a piece of the agents sidebar: it settles in
-/// from `edge`, each piece a beat after the one before. One-shot on
-/// appearance — opacity, offset and scale only, nothing left running.
-/// Reduce Motion places the piece directly.
-struct SidebarArrival: ViewModifier {
-    @EnvironmentObject private var prefs: Preferences
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    let index: Int
-    var edge: VerticalEdge = .top
-
-    @State private var arrived = false
-
-    func body(content: Content) -> some View {
-        let animated = !reduceMotion
-        content
-            .opacity(arrived || !animated ? 1 : 0)
-            .offset(y: arrived || !animated ? 0 : (edge == .top ? -14 : 14))
-            .scaleEffect(arrived || !animated ? 1 : 0.96, anchor: edge == .top ? .top : .bottom)
-            .onAppear {
-                guard !arrived else { return }
-                withAnimation(.spring(response: 0.46, dampingFraction: 0.78)
-                    .delay(0.04 + Double(min(index, 8)) * 0.055)) { arrived = true }
-            }
     }
 }
 
@@ -517,39 +305,18 @@ struct SidebarArrival: ViewModifier {
 private struct BackgroundSessionsBand: View {
     @EnvironmentObject private var prefs: Preferences
     let sessions: [BackgroundAgents.Session]
-    var floating: Bool = false
-    var onDrop: Bool = false
 
     var body: some View {
-        let sidebarDrop = floating
-        VStack(alignment: .leading, spacing: sidebarDrop ? 12 : Theme.ui(onDrop ? 9 : 6)) {
-            if onDrop || sidebarDrop {
-                DropEyebrow(sessions.count == 1 ? "1 background session"
-                                                : "\(sessions.count) background sessions")
-            } else {
-                Text(sessions.count == 1 ? "1 BACKGROUND SESSION"
-                                         : "\(sessions.count) BACKGROUND SESSIONS")
-                    .font(.system(size: Theme.ui(9), weight: .bold))
-                    .tracking(0.5)
-                    .foregroundStyle(Theme.textSecondary.opacity(0.8))
-            }
+        VStack(alignment: .leading, spacing: Theme.ui(9)) {
+            DropEyebrow(sessions.count == 1 ? "1 background session" : "\(sessions.count) background sessions")
             ForEach(sessions) { session in row(session) }
         }
-        .padding(.horizontal, sidebarDrop ? 18 : Theme.ui(14))
-        .padding(.vertical, sidebarDrop ? 16 : Theme.ui(11))
+        .padding(.horizontal, Theme.ui(14))
+        .padding(.vertical, Theme.ui(11))
         .background {
-            let shape = RoundedRectangle(cornerRadius: sidebarDrop ? 22 : 13, style: .continuous)
-            if sidebarDrop {
-                DropLens(shape: shape, light: prefs.lightGlass, bed: AgentSidebar.lensBed)
-            } else {
-                shape
-                    .fill(floating ? AnyShapeStyle(Theme.panelBed)
-                                   : AnyShapeStyle(Theme.selectionFill.opacity(0.45)))
-                    .overlay(shape.strokeBorder(Theme.stroke, lineWidth: 0.75))
-            }
+            let shape = RoundedRectangle(cornerRadius: 13, style: .continuous)
+            shape.fill(Theme.selectionFill.opacity(0.45)).overlay(shape.strokeBorder(Theme.stroke, lineWidth: 0.75))
         }
-        .shadow(color: floating ? .black.opacity(0.28) : .clear,
-                radius: floating ? 9 : 0, y: floating ? 4 : 0)
     }
 
     private func row(_ session: BackgroundAgents.Session) -> some View {
@@ -609,38 +376,17 @@ private struct BackgroundSessionsBand: View {
 private struct AgentGroupHeader: View {
     let key: String
     let count: Int
-    var onDrop: Bool = false
 
     var body: some View {
-        if onDrop {
-            HStack(spacing: 8) {
-                DropEyebrow(key)
-                Text("\(count)")
-                    .font(Drop.mono(11, .medium))
-                    .foregroundStyle(Theme.textSecondary)
-                Spacer(minLength: 0)
-            }
-            .padding(.top, 8)
-            .padding(.bottom, 2)
-        } else {
-            plain
-        }
-    }
-
-    private var plain: some View {
-        HStack(spacing: Theme.ui(6)) {
-            Image(systemName: "arrow.triangle.branch")
-                .font(.system(size: Theme.ui(9), weight: .bold))
-            Text(key)
-                .font(.system(size: Theme.ui(11), weight: .semibold, design: .rounded))
-                .lineLimit(1)
-            Spacer(minLength: 4)
+        HStack(spacing: 8) {
+            DropEyebrow(key)
             Text("\(count)")
-                .font(.system(size: Theme.ui(11), weight: .semibold, design: .rounded))
-                .monospacedDigit()
+                .font(Drop.mono(11, .medium))
+                .foregroundStyle(Theme.textSecondary)
+            Spacer(minLength: 0)
         }
-        .foregroundStyle(Theme.textSecondary)
-        .padding(.horizontal, Theme.ui(6)).padding(.top, Theme.ui(4))
+        .padding(.top, 8)
+        .padding(.bottom, 2)
     }
 }
 
@@ -648,16 +394,12 @@ private struct AgentGroupHeader: View {
 
 private struct AgentRowView: View {
     @EnvironmentObject private var prefs: Preferences
+    @EnvironmentObject private var state: AppState
     let entry: AgentCenterEntry
     /// 1-based position in the roster + the roster size, for the number
     /// badge that tells same-named agents apart (shown only when > 1).
     var number: Int = 1
     var total: Int = 1
-    var floating: Bool = false
-    /// This card's pane owns keyboard focus in its window — it wears the
-    /// same cool rim as a focused pane tile, so the sidebar answers
-    /// "which agent am I in" at a glance.
-    var current: Bool = false
     var onJump: () -> Void
 
     @State private var reply = ""
@@ -675,11 +417,6 @@ private struct AgentRowView: View {
     }
 
     var body: some View {
-        if lifts { dropCard } else { card }
-    }
-
-    /// The command center's row.
-    private var card: some View {
         VStack(alignment: .leading, spacing: Theme.ui(11)) {
             header
             // The hero: what the agent is working on (its own session's
@@ -701,171 +438,6 @@ private struct AgentRowView: View {
         .padding(.horizontal, Theme.ui(14))
         .padding(.vertical, Theme.ui(13))
         .dropWell()
-    }
-
-    /// The agents sidebar draws the card from the `Drop` kit.
-    private var lifts: Bool { floating }
-
-    // MARK: Sidebar card
-
-    /// One agent as a lens on the sidebar's glass, set in the kit's type
-    /// with room around each part: who and where, its state, what it is
-    /// doing, what that has cost, what it changed — then, under a hairline,
-    /// the reply line. The focused pane's card is the lit lens; an agent
-    /// waiting on the user tints its glass and carries the accent edge.
-    private var dropCard: some View {
-        let shape = RoundedRectangle(cornerRadius: Self.dropCorner, style: .continuous)
-        let waiting = entry.phase == .attention
-        return VStack(alignment: .leading, spacing: 0) {
-            dropHeader
-            dropStatus.padding(.top, 13)
-            if let task = entry.usage?.task, !task.isEmpty {
-                Text(task)
-                    .font(Drop.display(13, .regular))
-                    .lineSpacing(3)
-                    .foregroundStyle(Theme.textPrimary.opacity(0.90))
-                    .lineLimit(3)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .padding(.top, 12)
-            }
-            dropFigures.padding(.top, 15)
-            changesRow.padding(.top, 13)
-            subAgentChildren.padding(.top, 13)
-            shellFeed.padding(.top, 13)
-            Rectangle().fill(Theme.stroke).frame(height: 0.5).padding(.top, 15)
-            dropReplyRow.padding(.top, 9)
-        }
-        .fixedSize(horizontal: false, vertical: true)
-        .padding(.horizontal, 18)
-        .padding(.top, 17)
-        .padding(.bottom, 11)
-        .background(DropLens(shape: shape, lit: current, light: prefs.lightGlass,
-                             tint: waiting ? v.color : nil,
-                             bed: AgentSidebar.lensBed))
-        .overlay(alignment: .leading) {
-            if waiting {
-                Capsule().fill(v.color)
-                    .frame(width: 2.5)
-                    .padding(.vertical, Self.dropCorner)
-            }
-        }
-        .shadow(color: .black.opacity(0.24), radius: 9, y: 4)
-        .animation(Theme.Spring.snappy, value: current)
-        .animation(Theme.Spring.snappy, value: entry.phase)
-        .scaleEffect(hovering ? 1.012 : 1)
-        .offset(y: hovering ? -1 : 0)
-        .onHover { hovering = $0 }
-        .animation(Theme.Spring.snappy, value: hovering)
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel("\(entry.name), \(v.label)")
-    }
-
-    private static let dropCorner: CGFloat = 22
-
-    // [mark+#] name / where · model ........................ jump
-    private var dropHeader: some View {
-        HStack(alignment: .center, spacing: 11) {
-            AgentMark(tool: entry.tool, size: 22)
-                .overlay(alignment: .bottomTrailing) {
-                    if total > 1 { numberBadge.offset(x: 4, y: 3) }
-                }
-            VStack(alignment: .leading, spacing: 2) {
-                Text(entry.name)
-                    .font(Drop.title(15))
-                    .foregroundStyle(Theme.textPrimary)
-                    .lineLimit(1)
-                if let line = dropContextLine {
-                    Text(line)
-                        .font(Drop.mono(11))
-                        .foregroundStyle(Theme.textSecondary)
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-                }
-            }
-            Spacer(minLength: 6)
-            jumpButton
-        }
-    }
-
-    private var dropContextLine: String? {
-        let parts = [context, shortModel(entry.usage?.model)].compactMap { $0 }
-        return parts.isEmpty ? nil : parts.joined(separator: "  ·  ")
-    }
-
-    /// State on its own line: the gem re-blooms whenever the phase changes.
-    private var dropStatus: some View {
-        HStack(spacing: 8) {
-            DropGem(color: v.color).id(entry.phase)
-            Text(v.label.uppercased())
-                .font(Drop.mono(10.5, .medium))
-                .kerning(1.2)
-                .foregroundStyle(v.color)
-                .contentTransition(.opacity)
-            Spacer(minLength: 6)
-            if entry.usage?.lastActivity != nil {
-                TimelineView(.periodic(from: Date(), by: 30)) { _ in
-                    Text(recencyString)
-                        .font(Drop.mono(11))
-                        .foregroundStyle(Theme.textSecondary)
-                }
-            }
-        }
-    }
-
-    /// Spend as small figures over tracked labels, a column each.
-    @ViewBuilder
-    private var dropFigures: some View {
-        if let u = entry.usage, u.totalTokens > 0 {
-            HStack(alignment: .top, spacing: 0) {
-                dropFigure(money(u.estCost), "cost")
-                dropFigure(compactTokens(u.totalTokens), "tokens")
-                if let rate = burnRate(u) { dropFigure(rate, "per hour") }
-            }
-        }
-    }
-
-    private func dropFigure(_ value: String, _ label: String) -> some View {
-        VStack(alignment: .leading, spacing: 3) {
-            Text(value)
-                .font(Drop.display(13.5, .medium))
-                .monospacedDigit()
-                .foregroundStyle(Theme.textPrimary.opacity(0.92))
-                .lineLimit(1)
-                .minimumScaleFactor(0.8)
-            Text(label.uppercased())
-                .font(Drop.mono(10, .medium))
-                .kerning(0.8)
-                .foregroundStyle(Theme.textSecondary)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-    }
-
-    /// The reply line sits bare on the card under its hairline.
-    private var dropReplyRow: some View {
-        HStack(spacing: 7) {
-            TextField("Reply…", text: $reply)
-                .textFieldStyle(.plain)
-                .font(Drop.display(12.5, .regular))
-                .foregroundStyle(Theme.textPrimary)
-                .focused($replyFocused)
-                .onSubmit(send)
-                .padding(.vertical, 6)
-            if reply.isEmpty {
-                if entry.tool == .claude { searchButton }
-                phaseActions
-            } else {
-                Button(action: send) {
-                    Text("Send")
-                        .font(Drop.display(11.5, .semibold))
-                        .foregroundStyle(.white)
-                        .padding(.horizontal, 12).padding(.vertical, 6)
-                        .background(Capsule().fill(AgentColor.working))
-                }
-                .buttonStyle(.press)
-                .transition(.opacity)
-            }
-        }
-        .animation(Theme.Spring.snappy, value: reply.isEmpty)
     }
 
     // [mark+#] name / context ............. status · jump
@@ -1164,8 +736,8 @@ private struct AgentRowView: View {
     private var phaseActions: some View {
         switch entry.phase {
         case .attention:
-            iconButton("checkmark", AgentColor.ready, "Accept") { AgentCenter.shared.accept(entry) }
-            iconButton("xmark", AgentColor.danger, "Decline") { AgentCenter.shared.interrupt(entry) }
+            // Its answers are its own, and stand beside its question.
+            iconButton("questionmark.bubble", AgentColor.attention, "Its Question") { state.notificationsOpen = true }
         case .working, .interrupted:
             iconButton("stop.fill", AgentColor.attention, "Interrupt") { AgentCenter.shared.interrupt(entry) }
         default:
@@ -1199,8 +771,8 @@ private struct AgentRowView: View {
 /// is deeper on light glass, so labels like "Ready" keep text contrast.
 private enum AgentColor {
     static let ready       = tone(0.30, 0.82, 0.46, light: (0.08, 0.50, 0.24))
-    static let working     = tone(0.22, 0.56, 1.00, light: (0.08, 0.38, 0.82))
-    static let attention   = tone(1.00, 0.62, 0.12, light: (0.78, 0.40, 0.00))
+    static let working     = tone(0.92, 0.92, 0.94, light: (0.22, 0.22, 0.26))
+    static let attention   = tone(1.00, 0.62, 0.18, light: (0.78, 0.40, 0.00))
     static let interrupted = tone(0.66, 0.69, 0.76, light: (0.38, 0.41, 0.48))
     static let danger      = tone(1.00, 0.36, 0.34, light: (0.80, 0.16, 0.16))
 

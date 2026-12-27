@@ -1186,19 +1186,23 @@ struct PaneChrome: View {
                         AgentToolBubble(run: item.run, count: item.count) { openTools(item.run) }
                             .transition(chipTransition)
                     }
-                    Button { owner?.state.openAgentCenter() } label: {
+                    Button { owner?.state.notificationsOpen = true } label: {
                         AgentPill(status: pane.agent, compact: compact)
                     }
                     .buttonStyle(.press)
-                    .help("Show all agents")
+                    .help("Show who needs you")
                     .transition(chipTransition)
                 }
                 if prefs.showPaneTitleBar {
                     PanePill(block: pane.type.map { (pane.blockTitle ?? $0, pane.blockSymbol ?? "square.dashed") }, cwd: pane.cwd, program: pane.programTitle, remoteHost: pane.awayHost, wentUp: pane.wentUp, index: index,
                              alone: isAlone, zoomed: isZoomed, isActive: isActive, open: !quick && (pillHovered || pane.pillPinned),
-                             compact: compact, dragPayload: PaneDrag.payload(for: pane.id),
+                             compact: compact || pane.agent.phase != .idle && !pillHovered && !pane.pillPinned, dragPayload: PaneDrag.payload(for: pane.id),
                              onToggle: { pane.pillPinned.toggle(); if !pane.pillPinned { pillHovered = false } },
                              act: act)
+                        // Alone and without an agent it says what its tab does. The
+                        // strip still answers the pointer.
+                        .opacity(isAlone && !quick && pane.type == nil && pane.agent.phase == .idle && !pillHovered && !pane.pillPinned ? 0 : 1)
+                        .animation(reduceMotion ? nil : .easeOut(duration: 0.15), value: pillHovered)
                 }
                 if let upload = pane.upload {
                     UploadBadge(upload: upload, compact: compact, cancel: pane.cancelUpload).transition(chipTransition)

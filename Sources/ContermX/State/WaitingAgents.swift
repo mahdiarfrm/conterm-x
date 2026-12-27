@@ -22,6 +22,7 @@ final class WaitingAgents {
 
     /// Called as agents start, stop and ask, and as sessions come and go.
     func refresh() {
+        NeedsYou.shared.refresh()
         let shown = ((NSApp?.delegate as? AppDelegate)?.windows ?? [])
             .flatMap(\.state.tabs).flatMap { $0.paneTree.root.leaves() }
         let n = Self.count(shown: shown.map { ($0.id.uuidString, $0.agent.phase == .attention) },

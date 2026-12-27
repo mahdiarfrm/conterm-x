@@ -18,16 +18,11 @@ struct SidebarPanel<Content: View>: View {
             VStack(spacing: 0) {
                 HStack(spacing: 0) {
                     Spacer()
-                    if prefs.tabOrientation == .vertical {
-                        GlassButton(symbol: "sidebar.left",
-                                    help: prefs.autoHideSidebar ? "Keep the Sidebar Open" : "Hide the Sidebar") {
-                            withAnimation(Theme.Spring.soft) { prefs.autoHideSidebar.toggle() }
-                        }
+                    GlassButton(symbol: "sidebar.left",
+                                help: prefs.autoHideSidebar ? "Keep the Sidebar Open" : "Hide the Sidebar") {
+                        withAnimation(Theme.Spring.soft) { prefs.autoHideSidebar.toggle() }
                     }
-                    // The agents layout has a plus of its own, for agents.
-                    if prefs.tabOrientation != .agents {
-                        GlassButton(symbol: "plus", help: "New Tab (⌘T)") { state.addTab() }
-                    }
+                    GlassButton(symbol: "plus", help: "New Tab (⌘T)") { state.addTab() }
                 }
                 // On the line of the traffic lights.
                 .frame(height: 2 * (WindowChrome.trafficLightCenterY - Glass.gap))
@@ -49,27 +44,26 @@ struct SidebarPanel<Content: View>: View {
             BarActions()
             if updates.wantsAttention { UpdateButton() }
             Spacer(minLength: 0)
-            if prefs.showLayoutSwitcher || prefs.tabOrientation == .agents { LayoutMenu() }
+            if prefs.showLayoutSwitcher { LayoutMenu() }
         }
     }
 }
 
-/// The vertical layout's tabs: loose ones, then each group under its name.
+/// The vertical layout: who waits for an answer, then one tree of machines,
+/// their sessions, and under the session of this window its tabs.
 struct GlassSidebar: View {
     var floating = false
     @EnvironmentObject var state: AppState
-    @EnvironmentObject var tabGroups: TabGroupStore
+    @ObservedObject private var detached = DetachedSessions.shared
 
     var body: some View {
         SidebarPanel(floating: floating) {
-            SessionRow()
             ScrollViewReader { scroll in
                 ScrollView(showsIndicators: false) {
                     // Not lazy: that keeps a tab's old row when it joins a group.
                     VStack(spacing: Theme.ui(2)) {
-                        ForEach(state.tabs.filter { tabGroups.group(id: $0.groupID) == nil }) { row($0) }
-                        ForEach(tabGroups.groups) { group($0) }
-                        SessionsSection()
+                        SidebarAskers()
+                        if detached.hasElsewhereToGo { MachineSections() } else { SidebarTabs() }
                     }
                     .padding(.vertical, Theme.ui(4))
                 }
@@ -79,6 +73,43 @@ struct GlassSidebar: View {
             }
             .animation(Theme.Spring.snappy, value: state.tabs.map(\.id))
             .animation(Theme.Spring.snappy, value: state.tabs.map(\.groupID))
+        }
+    }
+}
+
+/// Agents that wait somewhere else than in the tab on show, where the question
+/// is on the screen already.
+private struct SidebarAskers: View {
+    @EnvironmentObject var state: AppState
+    @ObservedObject private var needs = NeedsYou.shared
+    private static let most = 3
+
+    var body: some View {
+        let here = Set(state.selectedTab?.paneTree.root.leaves().map(\.id) ?? [])
+        let waiting = needs.waiting.filter { !here.contains($0.id) }
+        if !waiting.isEmpty {
+            VStack(spacing: Theme.ui(6)) {
+                ForEach(waiting.prefix(Self.most)) { AskerCard(agent: $0).transition(.opacity) }
+                if waiting.count > Self.most {
+                    Button("\(waiting.count - Self.most) more") { state.notificationsOpen = true }
+                        .buttonStyle(.press).font(.system(size: Theme.ui(11), weight: .semibold)).foregroundStyle(.secondary)
+                        .frame(height: Theme.ui(24))
+                }
+            }
+            .padding(.bottom, Theme.ui(10))
+        }
+    }
+}
+
+/// The window's tabs: loose ones, then each group under its name.
+struct SidebarTabs: View {
+    @EnvironmentObject var state: AppState
+    @EnvironmentObject var tabGroups: TabGroupStore
+
+    var body: some View {
+        VStack(spacing: Theme.ui(2)) {
+            ForEach(state.tabs.filter { tabGroups.group(id: $0.groupID) == nil }) { row($0) }
+            ForEach(tabGroups.groups) { group($0) }
         }
     }
 
@@ -101,7 +132,7 @@ struct GlassSidebar: View {
     }
 }
 
-/// One tab: a map of its panes, its name, and where it is.
+/// One tab: its agent or what it shows, its name, and what the name leaves out.
 private struct SidebarTab: View {
     @ObservedObject var tab: Tab
     var tint: Color?
@@ -115,21 +146,20 @@ private struct SidebarTab: View {
     private var number: Int { (state.tabs.firstIndex { $0.id == tab.id } ?? 0) + 1 }
 
     var body: some View {
-        HStack(spacing: Theme.ui(9)) {
-            PaneMapThumb(tree: tab.paneTree, isSelected: selected, agentPhase: tab.agentPhase)
-            VStack(alignment: .leading, spacing: Theme.ui(1)) {
-                PaneNamed(tab: tab, tree: tab.paneTree, brief: true)
-                    .font(.system(size: Theme.ui(12.5), weight: selected ? .semibold : .medium))
-                    .foregroundStyle(selected ? .primary : .secondary)
-                SidebarTabMeta(tree: tab.paneTree, isSelected: selected)
+        HStack(spacing: SidebarRow.gap) {
+            Group {
+                if tab.agentTool != nil { TabMark(tab: tab) } else { TabSymbol(tree: tab.paneTree) }
             }
+            .frame(width: SidebarRow.icon)
+            PaneNamed(tab: tab, tree: tab.paneTree)
+                .font(.system(size: Theme.ui(12.5), weight: selected ? .semibold : .medium))
+                .foregroundStyle(selected ? .primary : .secondary)
             Spacer(minLength: 0)
             if state.isAway(tab) { AwayMark() }
-            TabMark(tab: tab)
         }
-        .padding(.leading, Theme.ui(10))
+        .padding(.leading, SidebarRow.inset)
         .padding(.trailing, Self.end)
-        .frame(height: Theme.ui(42))
+        .frame(height: SidebarRow.height)
         .overlay(alignment: .leading) {
             if let tint { Capsule().fill(tint).frame(width: 3, height: Theme.ui(20)).padding(.leading, 2) }
         }
@@ -149,6 +179,27 @@ private struct SidebarTab: View {
         .animation(still ? nil : Theme.Spring.snappy, value: hovering)
         .modifier(TabActions(tab: tab, selected: selected))
         .transition(still ? .opacity : .scale(scale: 0.92, anchor: .leading).combined(with: .opacity))
+    }
+}
+
+/// The measures all rows of the sidebar share, so that marks stand under marks
+/// and names under names.
+enum SidebarRow {
+    static var inset: CGFloat { Theme.ui(10) }
+    static var icon: CGFloat { Theme.ui(18) }
+    static var gap: CGFloat { Theme.ui(8) }
+    static var height: CGFloat { Theme.ui(32) }
+    static var tall: CGFloat { Theme.ui(44) }
+}
+
+/// What a tab without an agent shows.
+private struct TabSymbol: View {
+    @ObservedObject var tree: PaneTree
+
+    var body: some View {
+        Image(systemName: tree.activePane?.blockSymbol ?? "terminal")
+            .font(.system(size: Theme.ui(11.5), weight: .medium)).foregroundStyle(.secondary)
+            .accessibilityHidden(true)
     }
 }
 
@@ -201,32 +252,7 @@ private struct GroupHeader: View {
     }
 }
 
-/// The session this window shows, and the way to the others.
-private struct SessionRow: View {
-    @EnvironmentObject var state: AppState
-    @State private var hovering = false
-
-    var body: some View {
-        Button { state.tabOverview.open(state) } label: {
-            HStack(spacing: Theme.ui(9)) {
-                Image(systemName: "square.on.square")
-                Text("All Tabs").lineLimit(1)
-                Spacer(minLength: 0)
-            }
-            .font(.system(size: Theme.ui(12.5), weight: .medium))
-            .foregroundStyle(.secondary)
-            .padding(.horizontal, Theme.ui(10))
-            .frame(height: Theme.ui(30))
-            .glassFill(false, hovering: hovering, in: RoundedRectangle(cornerRadius: SidebarTab.corner, style: .continuous))
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.press)
-        .onHover { hovering = $0 }
-        .modifier(SessionMenu())
-    }
-}
-
-/// Which of the three layouts the window has.
+/// Which of the layouts the window has.
 private struct LayoutMenu: View {
     @EnvironmentObject var prefs: Preferences
 

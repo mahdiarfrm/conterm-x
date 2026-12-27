@@ -286,7 +286,7 @@ struct Switcher: View {
                 }
                 Spacer(minLength: 4)
                 switch news.tone {
-                case .waiting: Circle().fill(.orange).frame(width: 7, height: 7)
+                case .waiting: Circle().fill(Glass.attention).frame(width: 7, height: 7)
                 case .working: DotSphere(size: 16)
                 default: EmptyView()
                 }

@@ -970,9 +970,6 @@ final class AgentCenter: ObservableObject {
         c.sendReturn()
     }
 
-    /// Accept a default prompt option (a real Return keypress).
-    func accept(_ e: AgentCenterEntry) { e.pane?.controller?.sendReturn() }
-
     /// Send Esc — cancels a Claude turn / declines a prompt.
     func interrupt(_ e: AgentCenterEntry) { e.pane?.controller?.sendText("\u{1b}") }
 }

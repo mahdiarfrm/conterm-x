@@ -96,6 +96,8 @@ struct GlassButton: View {
     let symbol: String
     let help: String
     var count: Int = 0
+    /// The count is of what waits for the user.
+    var urgent = false
     var tint: Color? = nil
     var size: CGFloat = Glass.bar
     let action: () -> Void
@@ -131,10 +133,10 @@ struct GlassButton: View {
             .font(.system(size: size * 0.27, weight: .bold))
             .monospacedDigit()
             .contentTransition(.numericText(value: Double(count)))
-            .foregroundStyle(scheme == .dark ? Color.black : .white)
+            .foregroundStyle(urgent || scheme == .dark ? Color.black : .white)
             .padding(.horizontal, size * 0.1)
             .frame(minWidth: size * 0.4, minHeight: size * 0.4)
-            .background(scheme == .dark ? Color.white : .black, in: Capsule())
+            .background(urgent ? Glass.attention : scheme == .dark ? Color.white : .black, in: Capsule())
             .fixedSize()
             .transition(.scale.combined(with: .opacity))
     }

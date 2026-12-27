@@ -533,7 +533,7 @@ private struct FarCard: View {
                 Text(tab.name).font(.system(size: 12.5, weight: .medium)).lineLimit(1)
                 if let detail { Text(detail).font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1) }
                 switch tab.pane?.agent?.phase {
-                case .attention: Circle().fill(.orange).frame(width: 7, height: 7)
+                case .attention: Circle().fill(Glass.attention).frame(width: 7, height: 7)
                 case .working: DotSphere(size: 16)
                 default: EmptyView()
                 }
@@ -607,7 +607,7 @@ private struct TabCard: View {
         let full = model.paneArea, zoomed = zooms && !inGrid
         let shape = RoundedRectangle(cornerRadius: Self.corner, style: .continuous)
         return ZStack(alignment: .topLeading) {
-            ForEach(PaneMapThumb.shown(tree, in: CGRect(origin: .zero, size: size), gap: 3), id: \.pane.id) { tile in
+            ForEach(PaneMap.shown(tree, in: CGRect(origin: .zero, size: size), gap: 3), id: \.pane.id) { tile in
                 pane(tile.pane)
                     .frame(width: tile.rect.width, height: tile.rect.height)
                     .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
