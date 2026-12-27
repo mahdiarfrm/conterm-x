@@ -162,6 +162,10 @@ final class Preferences: ObservableObject {
     @Published var rememberWindowState: Bool {
         didSet { ud.set(rememberWindowState, forKey: K.windowSaveState) }
     }
+    /// ⌘Q closes the windows and leaves the app running; see `Quitting`.
+    @Published var staysInBackground: Bool {
+        didSet { ud.set(staysInBackground, forKey: K.staysInBackground) }
+    }
     /// Show a confirmation dialog on ⌘Q with a "save session" toggle.
     /// Lets the user bail out of an accidental quit and choose whether
     /// the next launch restores tabs/panes or starts fresh.
@@ -382,6 +386,7 @@ final class Preferences: ObservableObject {
         static let windowSaveState  = "conterm.rememberWindowState"
         static let quickTerminal = "conterm.quickTerminal"
         static let quickTerminalKey = "conterm.quickTerminalKey"
+        static let staysInBackground = "conterm.staysInBackground"
         static let menuBarItem = "conterm.menuBarItem"
         static let hasCompletedSetup = "conterm.hasCompletedSetup"
         static let paletteOrder      = "conterm.paletteCommandOrder"
@@ -440,6 +445,7 @@ final class Preferences: ObservableObject {
         self.rememberWindowState    = ud.object(forKey: K.windowSaveState) as? Bool ?? true
         self.quickTerminal          = ud.object(forKey: K.quickTerminal) as? Bool ?? true
         self.quickTerminalKey       = ud.string(forKey: K.quickTerminalKey).flatMap(HotKey.init(stored:)) ?? .controlGrave
+        self.staysInBackground      = ud.object(forKey: K.staysInBackground) as? Bool ?? true
         self.menuBarItem            = ud.object(forKey: K.menuBarItem) as? Bool ?? true
         self.hasCompletedSetup      = ud.object(forKey: K.hasCompletedSetup) as? Bool ?? false
         var storedOrder             = ud.stringArray(forKey: K.paletteOrder) ?? []

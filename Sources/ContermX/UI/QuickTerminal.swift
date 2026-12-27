@@ -155,6 +155,8 @@ final class QuickTerminal: ObservableObject {
         guard let panel = make(), let slide = panel.slide,
               let screen = NSScreen.screens.first(where: { NSMouseInRect(NSEvent.mouseLocation, $0.frame, false) }) ?? .main
         else { return }
+        // A hidden app shows no panel. Only this one appears: there are no windows.
+        if app?.away != nil { NSApp.unhideWithoutActivation() }
         isShown = true
         turn += 1
         panel.setFrame(Self.frame(in: screen.visibleFrame), display: true)
@@ -183,6 +185,7 @@ final class QuickTerminal: ObservableObject {
         DispatchQueue.main.asyncAfter(deadline: .now() + PaneMotion.dropOut) { [weak self] in
             guard let self, self.turn == mine else { return }
             panel.orderOut(nil)
+            if self.app?.away != nil { NSApp.hide(nil) }
         }
     }
 }

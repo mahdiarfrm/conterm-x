@@ -16,10 +16,7 @@ final class SessionCoordinator {
     init(_ app: AppDelegate) { self.app = app }
 
     func start() {
-        let timer = Timer(timeInterval: 60, repeats: true) { [weak self] _ in MainActor.assumeIsolated { self?.saveIfOpen() } }
-        timer.tolerance = 15
-        RunLoop.main.add(timer, forMode: .common)
-        autosave = timer
+        startAutosave()
         ServerEvents.shared.onEvent = { [weak self] in self?.handle($0) }
         ServerEvents.shared.onConnect = { [weak self] in
             // A record sent again brings back what was changed meanwhile.
@@ -31,6 +28,13 @@ final class SessionCoordinator {
         ServerEvents.shared.start()
         app.startRemoteHosts()
         CxServer.saveLayout = { [weak self] in self?.saveIfOpen() }
+    }
+
+    private func startAutosave() {
+        let timer = Timer(timeInterval: 60, repeats: true) { [weak self] _ in MainActor.assumeIsolated { self?.saveIfOpen() } }
+        timer.tolerance = 15
+        RunLoop.main.add(timer, forMode: .common)
+        autosave = timer
     }
 
     // MARK: The record
@@ -47,6 +51,24 @@ final class SessionCoordinator {
         let remember = app.prefs?.rememberWindowState == true
         if remember || CxServer.toolPath != nil { SessionStore.save(windows: windows, open: remember, waits: waits) }
     }
+
+    /// The windows are about to close and the app stays. Recorded as open, so
+    /// that they are back also if the app ends meanwhile.
+    func pause() {
+        autosave?.invalidate()
+        autosave = nil
+        save(waits: true)
+        for wc in windows {
+            noteAgents(of: wc)
+            let id = wc.state.sessionID.uuidString
+            DetachedSessions.shared.noteReleased(id)
+            DetachedSessions.remember(id, on: wc.state.host)
+            // Others may change the record before the window sends it again.
+            SessionStore.forgetSent(id)
+        }
+    }
+
+    func resume() { startAutosave() }
 
     /// The app quits as it is.
     func quit() {
@@ -213,12 +235,8 @@ final class SessionCoordinator {
         SessionStore.forgetSent(id)
     }
 
-    /// Record or end the session of a window that is closing. The last
-    /// window's counts as open, so it is there again at the next launch.
-    func settle(_ wc: WindowController) {
-        // A quit has decided already, for every window.
-        guard !isDecided else { return }
-        // Nor is what they were doing in sight news once they are out of it.
+    /// What its agents were doing in sight is no news once they are out of it.
+    private func noteAgents(of wc: WindowController) {
         for pane in wc.state.tabs.flatMap({ $0.paneTree.root.leaves() }) {
             hiddenAgents[Self.key(pane.id.uuidString, wc.state.host(of: pane))] = switch pane.agent.phase {
             case .attention: .attention
@@ -227,6 +245,14 @@ final class SessionCoordinator {
             case .idle: nil
             }
         }
+    }
+
+    /// Record or end the session of a window that is closing. The last
+    /// window's counts as open, so it is there again at the next launch.
+    func settle(_ wc: WindowController) {
+        // A quit has decided already, for every window.
+        guard !isDecided else { return }
+        noteAgents(of: wc)
         let others = windows.filter { $0 !== wc }
         let remember = app.prefs?.rememberWindowState == true
         guard CxServer.toolPath != nil else {

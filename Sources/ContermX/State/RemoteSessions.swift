@@ -31,7 +31,11 @@ extension AppDelegate {
         AutoConnect.shared.start()
     }
 
-    func watchRemoteHosts() { RemoteHosts.shared.watch(windows.reduce(into: RemoteHosts.shared.automatic) { $0.formUnion($1.state.machines) }) }
+    /// Also those of windows that are only away: their agents still have news.
+    func watchRemoteHosts() {
+        let all = RemoteHosts.shared.automatic.union(away?.machines ?? [])
+        RemoteHosts.shared.watch(windows.reduce(into: all) { $0.formUnion($1.state.machines) })
+    }
 
     /// For a window that asked a machine for a session and waits: whether it
     /// still wants the answer. Not once it was sent elsewhere or closed, or the
@@ -104,6 +108,7 @@ extension AppDelegate {
     /// Shows what a link names. Links come from anywhere, so one only ever
     /// leads to a session that is there already, on a machine used before.
     func follow(_ link: SessionLink) {
+        comeBack(orNew: false)
         let pane = link.pane.flatMap(UUID.init(uuidString:))
         if windows.contains(where: { $0.state.host == nil && $0.state.sessionID.uuidString == link.session }) || CxServer.session(link.session) != nil {
             if let info = CxServer.session(link.session) { openSession(info) }
@@ -125,6 +130,7 @@ extension AppDelegate {
     /// Shows a session on `host`, or the shell `pane` when no session has it,
     /// once that machine has said what is in it.
     func openRemoteSession(_ id: String?, pane: String? = nil, on host: String, activate: Bool = false, instead old: AppState? = nil) {
+        comeBack(orNew: false)
         guard CxRemote.isValid(host) else { return Sounds.play(.error) }
         let show = { [weak self] () -> Bool in
             guard let self, let wc = windows.first(where: { wc in

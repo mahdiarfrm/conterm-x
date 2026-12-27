@@ -12,7 +12,9 @@ extension AppDelegate {
         let keeps = CxServer.toolPath != nil
         let question: DropAlert
         if keeps, outcome != .end {
-            guard windows.count == 1, let note = Self.noteOnQuitting(remembers: remembersWindows) else { return true }
+            // With its session ended the app may quit or stay: that isn't known yet.
+            guard windows.count == 1, !(staysInBackground && outcome == .exited),
+                  let note = staysInBackground ? Self.noteOnStaying() : Self.noteOnQuitting(remembers: remembersWindows) else { return true }
             question = note
         } else {
             let panes = wc.state.tabs.flatMap { $0.paneTree.root.leaves() }
@@ -28,7 +30,7 @@ extension AppDelegate {
             wc.state.closeOutcome = outcome
             // `close()` does not come back through `windowShouldClose`. The
             // question's drop collapses before the window goes.
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.22) { sender.close() }
+            DispatchQueue.main.asyncAfter(deadline: .now() + Self.dropCollapses) { sender.close() }
         }
         return false
     }
@@ -65,6 +67,9 @@ extension AppDelegate {
         }
     }
 
+    /// A question's drop is gone before its window is.
+    private static let dropCollapses = 0.22
+
     private var remembersWindows: Bool { prefs?.rememberWindowState == true && InstanceState.ownsSession }
 
     /// Said once, before the first quit: nothing on screen shows that shells
@@ -80,6 +85,18 @@ extension AppDelegate {
                          buttons: ["Quit", "Cancel"])
     }
 
+    /// Said once, before the windows go for the first time.
+    private static func noteOnStaying() -> DropAlert? {
+        let key = "conterm.saidItStays"
+        guard !InstanceState.defaults.bool(forKey: key) else { return nil }
+        InstanceState.defaults.set(true, forKey: key)
+        return DropAlert(topic: "Quit", title: "Conterm X stays in the background",
+                         message: "Your windows close, your sessions keep running, and you still hear from your agents. "
+                             + "Click Conterm X in the Dock to get the windows back. "
+                             + "To quit, choose Quit Completely in the Conterm X menu. This is said only once.",
+                         buttons: ["Close Windows", "Cancel"])
+    }
+
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
         // Defensive: only terminate when WE have zero windows left.
         // AppKit calls this when it thinks the last window closed; if
@@ -90,7 +107,7 @@ extension AppDelegate {
         let ours = windows.count
         let nsapp = NSApp.windows.filter(\.isVisible).count
         clog("conterm: shouldTerminate? ours=\(ours) nsapp-visible=\(nsapp)")
-        return ours == 0
+        return ours == 0 && !staysWithoutWindows()
     }
 
     /// The sessions are recorded here and not in `applicationWillTerminate`: by
@@ -98,32 +115,43 @@ extension AppDelegate {
     /// nothing left to record.
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         if quitConfirmed { return .terminateNow }
-        // Without windows the last one has just closed, which was settled then.
-        // To an update the user has agreed already.
-        if !windows.isEmpty, !UpdateChecker.shared.isRelaunching {
-            // Log out, restart and shut down carry a reason on the quit event.
-            // They end the server's shells too, and wait for the answer: a quit
-            // that is cancelled to be asked for again would abort them.
-            let isSystem = NSAppleEventManager.shared().currentAppleEvent?
-                .attributeDescriptor(forKeyword: AEKeyword(0x7768_793F /* 'why?' */)) != nil
-            let keeps = CxServer.toolPath != nil
-            if isSystem || !keeps {
-                let shown = windows.flatMap { $0.state.tabs }.flatMap { $0.paneTree.root.leaves() }
-                if let running = keeps ? Running(onThisMac: CxServer.panes()) : Running(in: shown) {
-                    let question = DropAlert(
-                        topic: "Quit", title: "End what is running?",
-                        message: running.sentence + (keeps
-                            ? " Your tabs, folders, history and Claude conversations come back when you open Conterm X again. Other programs end."
-                            : " Quitting ends \(running.count == 1 ? "it" : "them")."),
-                        tone: .bad, buttons: ["Quit", "Cancel"])
-                    if isSystem {
-                        guard question.runSystemAlert() == 0 else { return .terminateCancel }
-                    } else {
-                        ask(question, in: frontWindow()) { [weak self] in if $0 { self?.quitNow() } }
-                        return .terminateCancel
-                    }
+        let completely = quitsCompletely
+        quitsCompletely = false
+        let keeps = CxServer.toolPath != nil
+        let asker = Quitting.asker(of: NSAppleEventManager.shared().currentAppleEvent)
+        switch Quitting.answer(to: asker, hasWindows: !windows.isEmpty, serverKeepsShells: keeps,
+                               staysInBackground: staysInBackground, completely: completely,
+                               relaunches: UpdateChecker.shared.isRelaunching) {
+        case .quit: break
+        case .stay:
+            if let note = Self.noteOnStaying() {
+                ask(note, in: frontWindow()) { [weak self] in
+                    guard $0 else { return }
+                    DispatchQueue.main.asyncAfter(deadline: .now() + Self.dropCollapses) { self?.goToBackground() }
                 }
-            } else if let note = Self.noteOnQuitting(remembers: remembersWindows) {
+            } else { goToBackground() }
+            return .terminateCancel
+        case .askWhatEnds:
+            // Log out, restart and shut down end the server's shells too, and
+            // wait for the answer: a quit that is cancelled to be asked for
+            // again would abort them.
+            let shown = windows.flatMap { $0.state.tabs }.flatMap { $0.paneTree.root.leaves() }
+            if let running = keeps ? Running(onThisMac: CxServer.panes()) : Running(in: shown) {
+                let question = DropAlert(
+                    topic: "Quit", title: "End what is running?",
+                    message: running.sentence + (keeps
+                        ? " Your tabs, folders, history and Claude conversations come back when you open Conterm X again. Other programs end."
+                        : " Quitting ends \(running.count == 1 ? "it" : "them")."),
+                    tone: .bad, buttons: ["Quit", "Cancel"])
+                if asker == .system {
+                    guard question.runSystemAlert() == 0 else { return .terminateCancel }
+                } else {
+                    ask(question, in: frontWindow()) { [weak self] in if $0 { self?.quitNow() } }
+                    return .terminateCancel
+                }
+            }
+        case .sayAndQuit:
+            if let note = Self.noteOnQuitting(remembers: remembersWindows) {
                 ask(note, in: frontWindow()) { [weak self] in if $0 { self?.quitNow() } }
                 return .terminateCancel
             }
@@ -139,7 +167,7 @@ extension AppDelegate {
 
     private func terminateConfirmed() {
         quitConfirmed = true
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.22) { NSApp.terminate(nil) }
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.dropCollapses) { NSApp.terminate(nil) }
     }
 
     /// Ends every session of this Mac, also those no window shows. Sessions of

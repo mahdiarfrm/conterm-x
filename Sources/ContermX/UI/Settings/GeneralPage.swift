@@ -8,6 +8,7 @@ struct GeneralPage: View {
         Form {
             Section("Opening and quitting") {
                 SettingToggle(.rememberWindowState, "Open them again with their tabs and panes, where they were.")
+                SettingToggle(.staysInBackground, "⌘Q closes the windows, and you still hear from your agents.")
             }
             Section("Menu bar") {
                 SettingToggle(.menuBarItem, "The X, with your agents and windows a click away.")

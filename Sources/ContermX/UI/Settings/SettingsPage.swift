@@ -60,7 +60,7 @@ enum SettingsPage: String, CaseIterable, Identifiable {
 struct SettingsEntry: Identifiable {
     /// Raw values are the palette's command ids, which its ranking remembers.
     enum ID: String, CaseIterable {
-        case rememberWindowState, menuBarItem, soundEffects, soundVolume, launchAnimation, setup, permissions
+        case rememberWindowState, staysInBackground, menuBarItem, soundEffects, soundVolume, launchAnimation, setup, permissions
         case autoCheckUpdates, checkUpdates, backup, restore
         case glassMode, lightGlass, glassiness, opaquePanes, paneCornerRadius, uiScale
         case theme, themeFromConfig, followSystemAppearance
@@ -131,6 +131,8 @@ struct SettingsEntry: Identifiable {
     @MainActor static let all: [SettingsEntry] = [
         .init(.rememberWindowState, "Restore windows", .general,
               "remember window state size position frame relaunch session", toggle: \.rememberWindowState),
+        .init(.staysInBackground, "Stay in the background", .general,
+              "quit close windows keep running dock notifications agents completely", toggle: \.staysInBackground),
         .init(.menuBarItem, "Show in the menu bar", .general,
               "menubar status item icon x logo agents waiting", toggle: \.menuBarItem),
         .init(.soundEffects, "Sound effects", .general, "audio click tick noise mute silent quiet", toggle: \.soundEffects),

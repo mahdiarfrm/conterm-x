@@ -118,6 +118,31 @@ final class DetachedSessions: ObservableObject {
         (host.map { RemoteHosts.shared.hosts[$0]?.panes ?? [] } ?? panes).first { $0.id == id }
     }
 
+    struct Agent {
+        let status: AgentStatus
+        /// What it was asked for, or else where it is.
+        let about: String?
+        let place: PanePlace
+    }
+
+    /// The agents in all sessions, those that need you first.
+    var agents: [Agent] {
+        let all = machines.filter { $0.error == nil }.flatMap { m in
+            m.sessions.flatMap { s in s.panes.compactMap { id -> Agent? in
+                guard let p = pane(id, on: m.host), let agent = p.agent, let pane = UUID(uuidString: id) else { return nil }
+                let phase: AgentStatus.Phase = switch agent.phase {
+                case .attention: .attention
+                case .working: .working
+                case .ready: .ready
+                }
+                return Agent(status: .init(phase: phase, tool: AgentTool(rawValue: agent.tool) ?? .generic),
+                             about: [Elsewhere.topic(of: p) ?? s.name, m.host.map { MachineName.text($0) }].compactMap { $0 }.joined(separator: " · "),
+                             place: PanePlace(pane: pane, session: s.id, host: m.host))
+            } }
+        }
+        return all.filter { $0.status.phase == .attention } + all.filter { $0.status.phase != .attention }
+    }
+
     private func title(of s: Cx.SessionInfo) -> String {
         Elsewhere.title(of: s, s.panes.compactMap { pane($0, on: s.host) })
     }

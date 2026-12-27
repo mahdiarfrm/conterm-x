@@ -398,6 +398,15 @@ enum SessionStore {
         )
     }
 
+    /// For a window whose app goes to the background.
+    static func away(_ wc: WindowController) -> Away.Window {
+        var record = window(wc, scrollback: false)
+        record.settled = wc.state.settledRegroups
+        record.revision = wc.state.layoutRevision
+        return Away.Window(record: record, isMiniaturized: wc.window.isMiniaturized,
+                           isFresh: wc.state.isFresh, machines: wc.state.machines)
+    }
+
     /// Encode + atomically write a snapshot. The IO half of `save`,
     /// split out so the round-trip is exercisable without live windows.
     /// A snapshot identical to the last one written to the same path is

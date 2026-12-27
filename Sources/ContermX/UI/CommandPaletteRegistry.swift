@@ -471,6 +471,9 @@ extension CommandPalette {
             Command(id: "quit", icon: "power",
                     title: "Quit Conterm X", shortcut: "⌘Q",
                     run: { NSApp.terminate(nil) }),
+            Command(id: "quit_completely", icon: "power",
+                    title: "Quit Completely", shortcut: "⌥⌘Q",
+                    run: { (NSApp.delegate as? AppDelegate)?.quitCompletely(nil) }),
             Command(id: "quit_and_end_all", icon: "power",
                     title: "Quit and End All Sessions…", shortcut: "",
                     run: { (NSApp.delegate as? AppDelegate)?.quitAndEndAll(nil) }),
@@ -558,6 +561,7 @@ extension CommandPalette {
         ("tabs_orientation", "Cycle Layout",                "rectangle.lefthalf.inset.filled"),
         ("permissions",      "Permissions",                 "hand.raised"),
         ("quit",             "Quit",                        "power"),
+        ("quit_completely",  "Quit Completely",             "power"),
         ("quit_and_end_all", "Quit and End All Sessions",   "power"),
     ]
 

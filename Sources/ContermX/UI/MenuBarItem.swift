@@ -64,13 +64,28 @@ import Combine
     /// Built as it opens, so it holds nothing while closed.
     func menuNeedsUpdate(_ menu: NSMenu) {
         menu.removeAllItems()
-        let agents = agents
-        if !agents.isEmpty {
+        if let away = app?.away {
+            menu.addItem(.sectionHeader(title: "Running in the Background"))
+            if !away.windows.isEmpty {
+                let count = away.windows.count
+                add(to: menu, count == 1 ? "Show Window" : "Show \(count) Windows", "macwindow.on.rectangle") { [weak self] in
+                    self?.app?.comeBack()
+                    if !AppDelegate.inBackground { NSApp.activate(ignoringOtherApps: true) }
+                }
+            }
+            menu.addItem(.separator())
+        }
+        let agents = agents, unseen = app?.away == nil ? [] : DetachedSessions.shared.agents
+        if !agents.isEmpty || !unseen.isEmpty {
             menu.addItem(.sectionHeader(title: "Agents"))
             for place in agents {
                 let waits = place.pane.agent.phase == .attention
                 add(to: menu, place.pane.agent.label, waits ? "exclamationmark.bubble" : "sparkles",
                     subtitle: TabName(place.tab).full) { [weak self] in self?.go(to: place) }
+            }
+            for agent in unseen {
+                add(to: menu, agent.status.label, agent.status.phase == .attention ? "exclamationmark.bubble" : "sparkles",
+                    subtitle: agent.about) { [weak self] in self?.app?.show(agent.place) }
             }
             menu.addItem(.separator())
         }
@@ -94,8 +109,12 @@ import Combine
             self?.app?.openSettings(nil)
         }
         menu.addItem(.separator())
-        add(to: menu, "Quit Conterm X", nil) {
-            NSApp.activate(ignoringOtherApps: true)
+        // In the background the first quit has been, and this one ends the app.
+        let isAway = app?.away != nil
+        add(to: menu, isAway ? "Quit Completely" : "Quit Conterm X", nil) {
+            // To come forward for a question. Without windows there is none, and
+            // coming forward would open them.
+            if !isAway { NSApp.activate(ignoringOtherApps: true) }
             NSApp.terminate(nil)
         }
     }

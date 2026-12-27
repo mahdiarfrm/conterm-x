@@ -37,6 +37,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
     /// The prompt before quitting was answered yes, and the quit asked for again
     /// goes straight through.
     var quitConfirmed = false
+    /// The next quit ends the app also where it would stay in the background.
+    var quitsCompletely = false
+    /// Set while the app runs without windows.
+    var away: Away?
 
     /// Convenience accessor for the active key window's state (or the
     /// first window's, as a fallback). Most menu actions and the
@@ -132,6 +136,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         CxSkill.refresh(home: InstanceState.userHome)
 
         MainMenu.install(delegate: self)
+        MainMenu.followBackground(prefs)
         LuaActions.shared.state = { [weak self] in self?.state }
         LuaActions.shared.perform = { [weak self] in self?.performAction($0) }
         LuaActions.shared.start()
@@ -223,6 +228,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
     func openNewWindow(showLaunchOverlay: Bool = false,
                         restore: SessionStore.Window? = nil,
                         instead old: WindowController? = nil) -> WindowController {
+        comeBack(orNew: false)
         var restore = restore
         if let old { restore?.frame = NSStringFromRect(old.window.frame) }
         // Nothing of the old one closes the window any more.
@@ -262,10 +268,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
 
     /// Every way of closing ends here. `closeTab` leaves the last tab as it is,
     /// so that a close that is called off leaves a window that works.
-    private func settle(_ wc: WindowController, after delay: TimeInterval = 0) {
+    /// `isRecorded`: its session needs nothing more, as on the way to the background.
+    func settle(_ wc: WindowController, after delay: TimeInterval = 0, isRecorded: Bool = false) {
         wc.state.undoClose.flush()
         // Before its surfaces go: the record holds their history.
-        sessions.settle(wc)
+        if !isRecorded { sessions.settle(wc) }
         // An alert asked here is answered as cancelled, or what awaits it would
         // wait for good.
         wc.state.answerDropAlert()
@@ -286,6 +293,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
     /// window is gone.
     func windowWillClose(_ note: Notification) {
         guard let closing = note.object as? NSWindow, let wc = windows.first(where: { $0.window === closing }) else { return }
+        if windows.count == 1, wc.state.closeOutcome == .detach, staysInBackground, !sessions.isDecided {
+            return goToBackground(closing: closing)
+        }
         settle(wc)
         Sounds.play(.close)
         // Settings or About left open would keep an app without terminals running.
@@ -297,7 +307,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
     /// windows are visible (standard macOS Finder/Safari behavior).
     func applicationShouldHandleReopen(_ sender: NSApplication,
                                         hasVisibleWindows: Bool) -> Bool {
-        if !hasVisibleWindows {
+        if comeBack() { return false }
+        // Becoming active has brought them back a moment ago, which AppKit
+        // didn't count.
+        if !hasVisibleWindows, !windows.contains(where: \.window.isVisible) {
             openNewWindow()
         }
         return true
@@ -383,6 +396,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
     /// to its shells.
     /// `instead`: the window that goes over to it. Without one it gets its own.
     func openSession(_ info: Cx.SessionInfo, instead old: AppState? = nil) {
+        comeBack(orNew: false)
         if let host = info.host { return openRemoteSession(info.id, on: host, instead: old) }
         if let wc = windows.first(where: { $0.state.sessionID.uuidString == info.id }) {
             wc.window.makeKeyAndOrderFront(nil)

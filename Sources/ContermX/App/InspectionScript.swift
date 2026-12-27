@@ -18,6 +18,10 @@ import CxCore
 /// or a session step: window  tab  split  block[:<type>]  session[:<id>]  label:<name>  detach
 ///   new-on:<host>  connect:<host>  pick-host
 ///   close-window  close-pane  undo-close  zoom  quick  quit  drop:<file>
+/// or, also without a window: quit-completely, reopen as the Dock asks for it,
+///   log-out as macOS asks for it, stay:off,
+///   remember:off, menus, which logs what the Dock and the menu
+///   bar offer, and pick:<title> of those
 /// or a look for updates, with a feed in CONTERM_UPDATE_FEED:  update
 /// or a key press in the key window, ⇧⌘ first if held: key:⌘w  key:esc
 /// or as init.lua writes it: key:ctrl+a  key:n
@@ -61,6 +65,23 @@ struct InspectionScript {
     }
 
     private func step(_ name: String, _ arg: String?) {
+        switch name {
+        case "quit":      return NSApp.terminate(nil)
+        case "stay":      return app.prefs.staysInBackground = arg != "off"
+        case "remember":  return app.prefs.rememberWindowState = arg != "off"
+        case "quit-completely": return app.quitCompletely(nil)
+        case "reopen":    return sendSelf(AEEventID(kAEReopenApplication))
+        case "log-out":   return sendSelf(AEEventID(kAEQuitApplication), reason: OSType(kAEReallyLogOut))
+        case "quick":     return QuickTerminal.shared.toggle()
+        case "menu-bar":  return MenuBarItem.shared.inspect(open: arg == "open")
+        case "menus":     return menus.forEach { m in
+            NSLog("%@", "inspection: \(m.items.map { $0.isSeparatorItem ? "|" : Self.text($0) })")
+        }
+        case "pick":
+            guard let m = menus.first(where: { $0.items.contains { $0.title == arg } }) else { return NSLog("inspection: no item %@", arg ?? "") }
+            return m.performActionForItem(at: m.indexOfItem(withTitle: arg!))
+        default: break
+        }
         guard let wc = app.windows.last else { return }
         let state = wc.state
         switch name {
@@ -73,7 +94,6 @@ struct InspectionScript {
             if let n = arg.flatMap(Int.init), state.tabs.indices.contains(n - 1) {
                 state.tabOverview.pick(state.tabs[n - 1].id, state)
             } else if arg == "far" { state.tabOverview.pickFar(state) } else { state.tabOverview.open(state) }
-        case "menu-bar":  MenuBarItem.shared.inspect(open: arg == "open")
         case "pill":      state.selectedTab?.paneTree.activePane?.pillPinned.toggle()
         case "copied", "pasted":
             state.selectedTab?.paneTree.activePane?.clip = Pane.Clip(pasted: name == "pasted", text: arg ?? "text")
@@ -149,7 +169,6 @@ struct InspectionScript {
         case "zoom":      state.toggleZoom()
         case "drop":      _ = arg.map { state.selectedTab?.paneTree.activePane?.controller?.onFileDrop?([$0]) }
         case "undo-close": state.reopenClosed()
-        case "quick":     QuickTerminal.shared.toggle()
         case "key":       arg.map(press)
         case "press":     arg.map { pressButton($0, in: wc.window) }
         case "fill":      arg.map { fillField(with: $0, in: wc.window) }
@@ -174,11 +193,31 @@ struct InspectionScript {
             if arg == "solid" { flow.choices.isBlurred.toggle() }
             if let p = arg.flatMap(WelcomeFlow.Pretence.init) { flow.pretence = p }
         case "light", "dark": app.prefs.lightGlass = name == "light"
-        case "quit":      NSApp.terminate(nil)
         case "end-all":   app.quitAndEndAll(nil)
         case "update":    UpdateChecker.shared.check()
         default: break
         }
+    }
+
+    /// The Dock icon's, the menu bar's and the app's own.
+    private var menus: [NSMenu] {
+        let bar = NSMenu()
+        MenuBarItem.shared.menuNeedsUpdate(bar)
+        return [app.applicationDockMenu(NSApp), bar, NSApp.mainMenu?.items.first?.submenu].compactMap { $0 }
+    }
+
+    private static func text(_ item: NSMenuItem) -> String {
+        guard #available(macOS 14.4, *), let more = item.subtitle else { return item.title }
+        return "\(item.title) (\(more))"
+    }
+
+    /// The event macOS or the Dock would send.
+    private func sendSelf(_ id: AEEventID, reason: OSType? = nil) {
+        let event = NSAppleEventDescriptor(eventClass: AEEventClass(kCoreEventClass), eventID: id,
+                                           targetDescriptor: .init(processIdentifier: getpid()),
+                                           returnID: AEReturnID(kAutoGenerateReturnID), transactionID: AETransactionID(kAnyTransactionID))
+        reason.map { event.setAttribute(.init(enumCode: $0), forKeyword: AEKeyword(kAEQuitReason)) }
+        do { try event.sendEvent(options: [.noReply], timeout: 5) } catch { NSLog("inspection: %@", "\(error)") }
     }
 
     /// Synthesised, so that it needs neither the pointer nor the front.

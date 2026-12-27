@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 
 /// Standard macOS menu bar. Built programmatically because we don't have
 /// an Interface Builder NIB. Wires every entry to AppDelegate (for
@@ -16,6 +17,16 @@ enum MainMenu {
         main.addItem(makeWindowMenu(delegate: delegate))
         main.addItem(makeHelpMenu(delegate: delegate))
         NSApp.mainMenu = main
+    }
+
+    private static let quitCompletely = NSMenuItem(title: "Quit Completely", action: nil, keyEquivalent: "q")
+    private static var background: AnyCancellable?
+
+    /// Where ⌘Q quits, a second item for it would only raise questions.
+    static func followBackground(_ prefs: Preferences) {
+        background = prefs.$staysInBackground.sink { on in
+            MainActor.assumeIsolated { quitCompletely.isHidden = !(on && CxServer.toolPath != nil && InstanceState.ownsSession) }
+        }
     }
 
     // MARK: - Sub-menus
@@ -54,6 +65,10 @@ enum MainMenu {
         menu.addItem(item("Quit Conterm X",
                           action: #selector(AppDelegate.quitOrCloseWindow(_:)),
                           key: "q", target: delegate))
+        quitCompletely.action = #selector(AppDelegate.quitCompletely(_:))
+        quitCompletely.target = delegate
+        quitCompletely.keyEquivalentModifierMask = [.command, .option]
+        menu.addItem(quitCompletely)
         if CxServer.toolPath != nil {
             menu.addItem(item("Quit and End All Sessions…",
                               action: #selector(AppDelegate.quitAndEndAll(_:)), target: delegate))

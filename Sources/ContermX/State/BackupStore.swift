@@ -197,6 +197,6 @@ enum BackupStore {
         task.launchPath = "/usr/bin/open"
         task.arguments = ["-n", Bundle.main.bundlePath]
         try? task.run()
-        NSApp.terminate(nil)
+        (NSApp.delegate as? AppDelegate)?.quitCompletely(nil)
     }
 }

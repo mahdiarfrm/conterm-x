@@ -23,7 +23,8 @@ extension AppDelegate {
     ]
 
     func performAction(_ name: String) {
-        guard state != nil, let s = Self.actionSelectors[name] else { return }
+        // The others act on a window.
+        guard state != nil || ["new-window", "settings", "quick-terminal"].contains(name), let s = Self.actionSelectors[name] else { return }
         _ = perform(s, with: nil)
     }
 
@@ -32,6 +33,18 @@ extension AppDelegate {
     /// jumping to its pane. macOS appends the window list itself.
     func applicationDockMenu(_ sender: NSApplication) -> NSMenu? {
         let menu = NSMenu()
+        if let away {
+            // Nothing else in the Dock tells it from an app that was left without
+            // windows by chance.
+            menu.addItem(.sectionHeader(title: "Running in the Background"))
+            if !away.windows.isEmpty {
+                let show = NSMenuItem(title: away.windows.count == 1 ? "Show Window" : "Show \(away.windows.count) Windows",
+                                      action: #selector(showWindows(_:)), keyEquivalent: "")
+                show.target = self
+                menu.addItem(show)
+            }
+            menu.addItem(.separator())
+        }
         let newWindow = NSMenuItem(title: "New Window",
                                     action: #selector(newWindow(_:)),
                                     keyEquivalent: "")
@@ -45,6 +58,9 @@ extension AppDelegate {
         menu.addItem(newTab)
 
         let waiting = AgentCenter.shared.entries.filter { $0.phase == .attention }
+            .map { (name: $0.tool.displayName + ($0.dirLabel == "—" ? "" : " — \($0.dirLabel)"), target: $0.id as Any) }
+            + (away == nil ? [] : DetachedSessions.shared.agents.filter { $0.status.phase == .attention }
+                .map { (name: [$0.status.tool.displayName, $0.about].compactMap { $0 }.joined(separator: " — "), target: $0.place as Any) })
         if !waiting.isEmpty {
             menu.addItem(.separator())
             let header = NSMenuItem(title: waiting.count == 1 ? "Needs You"
@@ -52,13 +68,10 @@ extension AppDelegate {
                                     action: nil, keyEquivalent: "")
             header.isEnabled = false
             menu.addItem(header)
-            for entry in waiting.prefix(8) {
-                let where_ = entry.dirLabel == "—" ? "" : " — \(entry.dirLabel)"
-                let mi = NSMenuItem(title: entry.tool.displayName + where_,
-                                    action: #selector(jumpToWaitingAgent(_:)),
-                                    keyEquivalent: "")
+            for agent in waiting.prefix(8) {
+                let mi = NSMenuItem(title: agent.name, action: #selector(jumpToWaitingAgent(_:)), keyEquivalent: "")
                 mi.target = self
-                mi.representedObject = entry.id
+                mi.representedObject = agent.target
                 menu.addItem(mi)
             }
         }
@@ -66,6 +79,7 @@ extension AppDelegate {
     }
 
     @objc func jumpToWaitingAgent(_ sender: NSMenuItem) {
+        if let place = sender.representedObject as? PanePlace { return show(place) }
         guard let id = sender.representedObject as? UUID,
               let entry = AgentCenter.shared.entries.first(where: { $0.id == id }) else { return }
         NSApp.activate(ignoringOtherApps: true)
@@ -93,7 +107,7 @@ extension AppDelegate {
         let windowless: Set<Selector> = [
             #selector(newWindow(_:)), #selector(showAboutPanel(_:)),
             #selector(checkForUpdates(_:)), #selector(quitOrCloseWindow(_:)),
-            #selector(quitAndEndAll(_:)),
+            #selector(quitAndEndAll(_:)), #selector(quitCompletely(_:)),
             #selector(openProjectPage(_:)), #selector(openIssues(_:)),
             #selector(toggleQuickTerminal(_:)),
         ]
@@ -151,7 +165,8 @@ extension AppDelegate {
     }
 
     @objc func newWindow(_ sender: Any?)         { openNewWindow() }
-    @objc func newTab(_ sender: Any?)            { state.addTab() }
+    @objc func showWindows(_ sender: Any?)       { comeBack() }
+    @objc func newTab(_ sender: Any?)            { comeBack(); state.addTab() }
     @objc func closeActive(_ sender: Any?) {
         if let utility = NSApp.keyWindow as? UtilityWindow { return utility.performClose(sender) }
         state.closeActivePaneOrTab()
@@ -160,16 +175,24 @@ extension AppDelegate {
     /// `windowShouldClose` has its say; never quits the app.
     @objc func closeWindow(_ sender: Any?)       { NSApp.keyWindow?.performClose(nil) }
 
-    /// ⌘Q closes just the focused window while more than one is open, and only
+    /// ⌘Q sends the app to the background. Where it doesn't stay there, ⌘Q
+    /// closes just the focused window while more than one is open, and only
     /// quits the app when closing the last one.
     @objc func quitOrCloseWindow(_ sender: Any?) {
-        if windows.count > 1,
+        // Pressed twice, the second one comes before the next app is in front.
+        // There is no third state to go to.
+        if away != nil { return }
+        if !staysInBackground, windows.count > 1,
            let key = NSApp.keyWindow,
            windows.contains(where: { $0.window === key }) {
             key.performClose(nil)
         } else {
             NSApp.terminate(sender)
         }
+    }
+    @objc func quitCompletely(_ sender: Any?) {
+        quitsCompletely = true
+        NSApp.terminate(sender)
     }
     @objc func splitRight(_ sender: Any?)        { state.splitSelected(direction: .horizontal) }
     @objc func openFiles(_ sender: Any?)         { state.openBlock("files") }
