@@ -476,6 +476,9 @@ extension CommandPalette {
             Command(id: "quit", icon: "power",
                     title: "Quit Conterm X", shortcut: "⌘Q",
                     run: { NSApp.terminate(nil) }),
+            Command(id: "quit_and_end_all", icon: "power",
+                    title: "Quit and End All Sessions…", shortcut: "",
+                    run: { (NSApp.delegate as? AppDelegate)?.quitAndEndAll(nil) }),
         ] + placedBeside
         // Hidden commands (Settings → Palette) drop out of the ⌘K list;
         // their keyboard shortcuts / menu items still work.
@@ -560,6 +563,7 @@ extension CommandPalette {
         ("tabs_orientation", "Toggle Top / Side Tab Bar",   "rectangle.lefthalf.inset.filled"),
         ("toggle_palette",   "Toggle Palette",              "command"),
         ("quit",             "Quit",                        "power"),
+        ("quit_and_end_all", "Quit and End All Sessions",   "power"),
     ]
 
     func runCommand(_ command: Command) {

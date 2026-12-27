@@ -46,14 +46,10 @@ final class KeyRouter {
 
     // MARK: What is in front
 
-    /// The prompt before closing and an alert in a window own the keyboard while
-    /// they are up: Esc cancels, Return confirms, and only chords with ⌘ pass.
+    /// An alert in a window owns the keyboard while it is up: Esc cancels, Return
+    /// confirms, and only chords with ⌘ pass.
     private func question(_ event: NSEvent, _: AppState) -> Answer {
         let isEscape = event.keyCode == 53, isReturn = event.keyCode == 36 || event.keyCode == 76
-        if let asking = app.windows.first(where: { $0.state.closePrompt != nil })?.state {
-            if isEscape || isReturn { asking.answerClosePrompt(confirmed: isReturn); return .taken }
-            if !event.modifierFlags.contains(.command) { return .taken }
-        }
         if let asking = app.windows.first(where: { $0.state.dropAlert != nil })?.state, let alert = asking.dropAlert {
             if isEscape { asking.answerDropAlert(); return .taken }
             if isReturn { if alert.returnAnswers { asking.answerDropAlert(0) }; return .taken }
@@ -100,7 +96,7 @@ final class KeyRouter {
     }
 
     private func overview(_ event: NSEvent, _ state: AppState) -> Answer {
-        state.tabOverview.isOpen && !state.paletteOpen && state.dropAlert == nil && state.closePrompt == nil
+        state.tabOverview.isOpen && !state.paletteOpen && state.dropAlert == nil
             && state.tabOverview.key(event, state) ? .taken : .next
     }
 

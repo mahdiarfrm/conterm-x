@@ -176,9 +176,6 @@ final class Preferences: ObservableObject {
     @Published var menuBarItem: Bool {
         didSet { ud.set(menuBarItem, forKey: K.menuBarItem) }
     }
-    @Published var confirmBeforeQuit: Bool {
-        didSet { ud.set(confirmBeforeQuit, forKey: K.confirmBeforeQuit) }
-    }
     /// The welcome was finished or skipped. Quitting in the middle leaves
     /// it unset, so it comes back at the next start.
     @Published var hasCompletedSetup: Bool {
@@ -383,7 +380,6 @@ final class Preferences: ObservableObject {
         static let quickTerminal = "conterm.quickTerminal"
         static let quickTerminalKey = "conterm.quickTerminalKey"
         static let menuBarItem = "conterm.menuBarItem"
-        static let confirmBeforeQuit = "conterm.confirmBeforeQuit"
         static let hasCompletedSetup = "conterm.hasCompletedSetup"
         static let paletteOrder      = "conterm.paletteCommandOrder"
         static let hiddenPaletteCommands = "conterm.hiddenPaletteCommands"
@@ -441,7 +437,6 @@ final class Preferences: ObservableObject {
         self.quickTerminal          = ud.object(forKey: K.quickTerminal) as? Bool ?? true
         self.quickTerminalKey       = ud.string(forKey: K.quickTerminalKey).flatMap(HotKey.init(stored:)) ?? .controlGrave
         self.menuBarItem            = ud.object(forKey: K.menuBarItem) as? Bool ?? true
-        self.confirmBeforeQuit      = ud.object(forKey: K.confirmBeforeQuit) as? Bool ?? true
         self.hasCompletedSetup      = ud.object(forKey: K.hasCompletedSetup) as? Bool ?? false
         var storedOrder             = ud.stringArray(forKey: K.paletteOrder) ?? []
         // A saved custom order that predates a built-in command would

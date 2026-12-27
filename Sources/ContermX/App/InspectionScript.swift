@@ -120,7 +120,6 @@ struct InspectionScript {
             state.renameGroupID = nil
             if state.briefingOpen { state.closeBriefing() }
             state.answerDropAlert()
-            state.answerClosePrompt(confirmed: false)
         case "window":    app.openNewWindow()
         case "group":
             if let tab = state.selectedTab {
@@ -174,6 +173,7 @@ struct InspectionScript {
             if let p = arg.flatMap(WelcomeFlow.Pretence.init) { flow.pretence = p }
         case "light", "dark": app.prefs.lightGlass = name == "light"
         case "quit":      NSApp.terminate(nil)
+        case "end-all":   app.quitAndEndAll(nil)
         case "update":    UpdateChecker.shared.check()
         default: break
         }

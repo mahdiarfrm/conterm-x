@@ -465,44 +465,6 @@ final class AppState: ObservableObject {
     }
     var closeOutcome = CloseOutcome.detach
 
-    // MARK: Close / quit prompt
-
-    /// The confirmation shown before a window closes or the app quits.
-    struct ClosePrompt: Equatable, Identifiable {
-        enum Kind { case window, quit }
-        let id = UUID()
-        let kind: Kind
-        /// What closing will end, in a sentence.
-        let message: String
-    }
-
-    @Published var closePrompt: ClosePrompt? { didSet { hear(oldValue != nil, closePrompt != nil) } }
-    /// The prompt's switch: keep the shells when a window closes, restore at
-    /// the next launch when quitting.
-    @Published var closePromptRestore = false
-    /// Receives the answer: confirmed, and whether to keep the session.
-    private var closePromptAnswer: ((Bool, Bool) -> Void)?
-
-    func askBeforeClosing(_ kind: ClosePrompt.Kind, message: String, restore: Bool,
-                          answer: @escaping (_ confirmed: Bool, _ restore: Bool) -> Void) {
-        // Closing outranks whatever else this window was asking.
-        answerDropAlert()
-        closePromptRestore = restore
-        closePromptAnswer = answer
-        closePrompt = ClosePrompt(kind: kind, message: message)
-    }
-
-    func answerClosePrompt(confirmed: Bool) {
-        guard closePrompt != nil else { return }
-        let answer = closePromptAnswer
-        closePromptAnswer = nil
-        closePrompt = nil
-        if !confirmed {
-            focusActiveSurface()
-        }
-        answer?(confirmed, closePromptRestore)
-    }
-
     // MARK: In-window alerts
 
     /// The alert this window is asking; see `DropAlert.ask`.

@@ -28,7 +28,7 @@ for i in $(seq 600); do echo "still going: $i"; sleep 1; done
 
 Then:
 
-1. Close the window with `⇧⌘W`. Leave **Keep its shells running** on.
+1. Close the window with `⇧⌘W`.
 2. Open a new window with `⌘N`.
 3. Press `⌘K` and look under **Sessions**. The one you closed is there.
 4. Choose it. The count has gone on without you, and nothing is missing above it.

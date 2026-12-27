@@ -93,6 +93,7 @@ extension AppDelegate {
         let windowless: Set<Selector> = [
             #selector(newWindow(_:)), #selector(showAboutPanel(_:)),
             #selector(checkForUpdates(_:)), #selector(quitOrCloseWindow(_:)),
+            #selector(quitAndEndAll(_:)),
             #selector(openProjectPage(_:)), #selector(openIssues(_:)),
             #selector(toggleQuickTerminal(_:)),
         ]
@@ -156,11 +157,11 @@ extension AppDelegate {
         state.closeActivePaneOrTab()
     }
     /// Close only the focused window (⌘⇧W). Routes through performClose so
-    /// windowShouldClose can confirm; never quits the app.
+    /// `windowShouldClose` has its say; never quits the app.
     @objc func closeWindow(_ sender: Any?)       { NSApp.keyWindow?.performClose(nil) }
 
     /// ⌘Q closes just the focused window while more than one is open, and only
-    /// quits the app (with its save prompt) when closing the last one.
+    /// quits the app when closing the last one.
     @objc func quitOrCloseWindow(_ sender: Any?) {
         if windows.count > 1,
            let key = NSApp.keyWindow,

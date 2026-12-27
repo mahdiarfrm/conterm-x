@@ -8,7 +8,6 @@ struct GeneralPage: View {
         Form {
             Section("Opening and quitting") {
                 SettingToggle(.rememberWindowState, "Open them again with their tabs and panes, where they were.")
-                SettingToggle(.confirmBeforeQuit, "Ask first, and offer to bring tabs and panes back.")
             }
             Section("Menu bar") {
                 SettingToggle(.menuBarItem, "The X, with your agents and windows a click away.")

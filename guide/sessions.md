@@ -92,7 +92,7 @@ end up the same and neither undoes the other.
 | --- | --- |
 | Close a pane or tab | End, after ten seconds in which `⇧⌘T` brings them back |
 | Press `⌘W` on a window's last pane | End, unless you choose to keep them when asked |
-| Close a window, or quit | Keep running, unless you turn that off when asked |
+| Close a window, or quit | Keep running |
 | Run `cx kill PANE` | That one ends |
 | Run `cx end SESSION` | All in it end, on every machine they run on |
 | Type `exit` | That one ends |

@@ -54,6 +54,10 @@ enum MainMenu {
         menu.addItem(item("Quit Conterm X",
                           action: #selector(AppDelegate.quitOrCloseWindow(_:)),
                           key: "q", target: delegate))
+        if CxServer.toolPath != nil {
+            menu.addItem(item("Quit and End All Sessions…",
+                              action: #selector(AppDelegate.quitAndEndAll(_:)), target: delegate))
+        }
 
         root.submenu = menu
         return root

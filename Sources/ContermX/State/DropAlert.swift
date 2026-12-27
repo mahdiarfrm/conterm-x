@@ -46,7 +46,7 @@ struct DropAlert: Identifiable, Equatable {
     }
 
     @MainActor
-    private func runSystemAlert() -> Int {
+    func runSystemAlert() -> Int {
         let alert = NSAlert()
         alert.messageText = title
         alert.informativeText = [message, code, detail]

@@ -54,16 +54,16 @@ final class SessionCoordinator {
         isDecided = true
     }
 
-    /// The app quits, and was told what comes back.
-    func quit(restore: Bool) {
-        if restore {
-            SessionStore.save(windows: windows, waits: true)
-        } else {
-            // Nothing would lead back to the shells either.
-            SessionStore.clear()
-            windows.forEach(end)
-            QuickTerminal.shared.end()
-        }
+    /// Ends every session of this Mac, in a window or not. What windows show of
+    /// other machines runs on there.
+    func quitAndEndAll() {
+        let ours = windows.filter { $0.state.host == nil }
+        let shown = Set(ours.map(\.state.sessionID.uuidString))
+        SessionStore.save(windows: windows.filter { $0.state.host != nil }, open: false, waits: true)
+        SessionStore.clear()
+        (CxServer.sessions() ?? []).filter { !shown.contains($0.id) }.forEach(DetachedSessions.end)
+        ours.forEach(end)
+        QuickTerminal.shared.end()
         isDecided = true
     }
 

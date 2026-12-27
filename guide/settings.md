@@ -15,7 +15,6 @@ text file; see [The configuration file](#the-configuration-file) at the end.
 | Setting | What it does | Default |
 | --- | --- | --- |
 | Restore windows | opens your windows again at the next launch, with their tabs and panes, where they were | on |
-| Confirm before quitting | asks before you quit or close a window with something in it, and offers to keep the shells | on |
 | Show in the menu bar | shows the X in the menu bar, with the agents that wait for you | on |
 | Sound effects | plays a sound for things you do and for agents that need you | on |
 | Volume | how loud, 10 to 100 percent | 100 % |

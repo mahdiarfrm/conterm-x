@@ -34,7 +34,7 @@
 <ol><li>Open Conterm X and start something that takes a while:</li></ol>
 <div class="code"><pre tabindex="0"><code>for i in $(seq 600); do echo "still going: $i"; sleep 1; done</code></pre></div>
 <p>Then:</p>
-<ol><li>Close the window with <code class=whole>⇧⌘W</code>. Leave <strong>Keep its shells running</strong> on.</li><li>Open a new window with <code class=whole>⌘N</code>.</li><li>Press <code class=whole>⌘K</code> and look under <strong>Sessions</strong>. The one you closed is there.</li><li>Choose it. The count has gone on without you, and nothing is missing above it.</li></ol>
+<ol><li>Close the window with <code class=whole>⇧⌘W</code>.</li><li>Open a new window with <code class=whole>⌘N</code>.</li><li>Press <code class=whole>⌘K</code> and look under <strong>Sessions</strong>. The one you closed is there.</li><li>Choose it. The count has gone on without you, and nothing is missing above it.</li></ol>
 <h2 id="split-and-work-from-the-command-line"><a href="#split-and-work-from-the-command-line">Split, and work from the command line</a></h2>
 <p>Press <code class=whole>⌘D</code> for a pane beside the one you are in, <code class=whole>⇧⌘D</code> for one below. The same can be asked for in the shell, with the command <code class=whole>cx</code>, which every pane has:</p>
 <div class="code"><pre tabindex="0"><code>P=$(cx split --down)          <i># a pane below; prints its ID</i>

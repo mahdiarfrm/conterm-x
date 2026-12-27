@@ -63,7 +63,6 @@ struct AppView: View {
                 sessionOverlay.windowBound().id("overlay.session").zIndex(17)
                 agentToolsOverlay.windowBound().id("overlay.agentTools").zIndex(13)
                 briefingOverlay.windowBound().id("overlay.briefing").zIndex(15)
-                closePromptOverlay.windowBound().id("overlay.closePrompt").zIndex(25)
                 // Over Settings, which backup and update checks are asked from.
                 dropAlertOverlay.windowBound().id("overlay.alert").zIndex(26)
                 agentCenterOverlay.windowBound().id("overlay.agentCenter").zIndex(14)
@@ -364,13 +363,6 @@ struct AppView: View {
         PanelPresenter(item: state.agentTools,
                        onDismiss: { state.closeAgentTools() }) { target in
             AgentToolOverlay(target: target)
-        }
-    }
-
-    private var closePromptOverlay: some View {
-        PanelPresenter(item: state.closePrompt, dim: 0.2,
-                       onDismiss: { state.answerClosePrompt(confirmed: false) }) { prompt in
-            ClosePromptOverlay(prompt: prompt)
         }
     }
 

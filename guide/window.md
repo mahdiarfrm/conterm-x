@@ -106,25 +106,31 @@ You have ten seconds; until then the shell runs on, and after that it ends. If
 you closed several, press it again for the one before. File › Undo Close is
 dimmed when there is nothing to bring back.
 
-It is for tabs and panes and not for windows. When you close a window, Conterm X
-asks what to do with its shells.
+It is for tabs and panes and not for windows. A closed window's session is in the
+list of sessions.
 
 ## Closing a window
 
-⇧⌘W closes the window. The question it asks names what is running, and has the
-option **Keep its shells running**:
+⇧⌘W or the red button closes the window, and its session runs on. Find it again
+in the [list of sessions](sessions.md#find-and-open-one). File › Detach Session
+does the same.
 
-- With it on, the session runs on. Find it again in the
-  [list of sessions](sessions.md#find-and-open-one).
-- With it off, the shells end.
-
-The option starts out on, except when you close the last pane of a window with
-⌘W. File › Detach Session keeps the shells without asking. If you turn off
-Settings › General › Confirm before quitting, the question isn't asked.
+⌘W on the last pane of a window ends its shell, and the window closes. If
+something is still running there, or the shell is on another machine, Conterm X
+asks first.
 
 ⌘Q closes the window you are in while more than one is open, and quits with the
 last one. To quit at once with several open, choose Quit Conterm X in the menu
-bar item or in the command palette.
+bar item or in the command palette. Nothing ends by quitting: open Conterm X again,
+and your sessions are there. The first time, it says so.
+
+To end everything, choose Quit and End All Sessions in the Conterm X menu. It asks
+first, and then ends every session of this Mac, also those that no window shows.
+Sessions on other machines run on.
+
+Logging out, restarting and shutting down do end your shells. Conterm X asks before
+that if something is running. [Restarts and crashes](restore.md) says what comes
+back.
 
 ## All tabs at a glance
 
