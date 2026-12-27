@@ -24,6 +24,12 @@ and iPad app is in [conterm-x-ios](https://github.com/mahdiarfrm/conterm-x-ios).
   Tailscale, which is built in, or over SSH. Copy files both ways and open the
   other machine's ports in your browser. One window can have panes from several
   machines.
+- **History.** The server keeps what happened in each session: changes to its
+  tabs and splits, commands that finished and how. Take changes back, or branch
+  another session from any moment. This also works for a session on another machine.
+- **Copies and sharing.** Copy a session to another machine, or keep a copy up to
+  date there to go on with when this one is lost. Let somebody on your Tailscale
+  network watch a session or type in it.
 - **Agents.** Tabs show when Claude Code, Codex, Gemini CLI or opencode is
   working or needs you, also for sessions without a window.
 - **A command line.** `cx` opens panes, runs commands in them and returns their
@@ -32,6 +38,8 @@ and iPad app is in [conterm-x-ios](https://github.com/mahdiarfrm/conterm-x-ios).
   there is to see, as lists, text, images, web pages, meters and fields, and what
   can be done; it may also run a program on a screen of its own. The Mac and
   iPhone apps draw it, `cx` can call it, and a list of files comes with the app.
+  Settings installs plugins with more of them from git, after showing what each
+  asks for.
 - **The window.** Tabs on top or in a sidebar, splits, tab groups, an overview of
   all tabs, find, themes, and a command palette on `⌘K`. Actions have quiet
   sounds, which Settings → General turns down or off.
