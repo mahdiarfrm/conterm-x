@@ -442,10 +442,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
     /// The pane, in the window that has it or else in this one.
     func show(_ place: PanePlace, instead old: AppState) {
         if let wc = windows.first(where: { $0.state.pane(id: place.pane) != nil }) {
+            old.crossing.stop(old)
             wc.window.makeKeyAndOrderFront(nil)
             return wc.state.jumpToPane(place.pane)
         }
-        guard let session = place.session else { return }
+        guard let session = place.session else { return old.crossing.stop(old) }
         if let host = place.host { return openRemoteSession(session, pane: place.pane.uuidString, on: host, instead: old) }
         guard let info = CxServer.session(session) else { return Sounds.play(.error) }
         openSession(info, instead: old)

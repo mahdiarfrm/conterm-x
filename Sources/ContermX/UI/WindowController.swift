@@ -73,15 +73,13 @@ final class WindowController {
             backing: .buffered,
             defer: false
         )
-        if let old { 
+        if let old {
             let picture = leaving?.crossing.way != nil
             state.isArriving = picture
             Self.fade(to: host, in: old, leaving: leaving, within: picture ? 6 : 0.8) { [weak state] in
                 guard let state else { return true }
-                guard state.hasDrawn, !picture || state.hasJoined else { return false }
-                state.isArriving = false
-                return true
-            }
+                return state.hasDrawn && (!picture || state.hasJoined)
+            } then: { [weak state] in state?.isArriving = false }
         } else { win.contentView = host }
         FrameHitchMonitor.shared.start(in: host)
         win.title = "Conterm X"
@@ -215,7 +213,8 @@ final class WindowController {
 
     /// Shows `new` in place of what the window has, which stays in sight until
     /// the terminals behind it have something to show.
-    private static func fade(to new: NSView, in window: NSWindow, leaving: AppState?, within: TimeInterval, ready: @escaping @MainActor () -> Bool) {
+    private static func fade(to new: NSView, in window: NSWindow, leaving: AppState?, within: TimeInterval, ready: @escaping @MainActor () -> Bool,
+                             then: @escaping () -> Void = {}) {
         guard let before = window.contentView, let frame = before.superview else { return window.contentView = new }
         window.contentView = new
         before.frame = new.frame
@@ -227,6 +226,8 @@ final class WindowController {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.03) { MainActor.assumeIsolated { look() } }
                 return
             }
+            // Also when the time is up, or Esc would be kept from the terminal for good.
+            then()
             // Layers with glass among them fade each by itself, and the ground
             // would shine through the panes on it. The new one has the same.
             leaving?.isLeaving = true

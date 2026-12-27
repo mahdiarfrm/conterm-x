@@ -33,7 +33,7 @@ final class KeyRouter {
         if let quick = NSApp.keyWindow as? QuickPanel { return quick.route(event) }
         // There is none while the last window closes.
         guard let state = app.state else { return event }
-        let steps: [Step] = [question, welcome, settings, overview, userKeys, escape, palette, timeline, editing, page, prompts, numbers, chords, commands]
+        let steps: [Step] = [question, crossing, welcome, settings, overview, userKeys, escape, palette, timeline, editing, page, prompts, numbers, chords, commands]
         for step in steps {
             switch step(event, state) {
             case .taken: return nil
@@ -45,6 +45,30 @@ final class KeyRouter {
     }
 
     // MARK: What is in front
+
+    private func crossing(_ event: NSEvent, _ state: AppState) -> Answer {
+        let key = event.modifierFlags.intersection(.deviceIndependentFlagsMask).contains(.command) ? event.charactersIgnoringModifiers?.lowercased() : nil
+        switch Self.onTheWay(isUnderWay: state.crossing.way != nil, isArriving: state.isArriving, isEscape: event.keyCode == 53, command: key) {
+        case .none: return .next
+        case .pass: return .passed
+        case .take: return .taken
+        case .cancel: state.crossing.cancel(state); return .taken
+        }
+    }
+
+    enum OnTheWay { case none, pass, take, cancel }
+
+    /// While the picture of another session fills the window, a key must not
+    /// reach the one that is hidden under it: ⌘W would close a pane there that
+    /// nobody sees. `command`: the letter pressed with ⌘.
+    static func onTheWay(isUnderWay: Bool, isArriving: Bool, isEscape: Bool, command: String?) -> OnTheWay {
+        // The window is the new session's by now. Esc and ⌘W are still meant for the picture.
+        if isArriving { return isEscape || command == "w" ? .take : .none }
+        guard isUnderWay else { return .none }
+        if isEscape || command == "w" { return .cancel }
+        // The app's own and the system's.
+        return command.map { ["q", "h", "m", "n", "`", ","].contains($0) } == true ? .pass : .take
+    }
 
     /// An alert in a window owns the keyboard while it is up: Esc cancels, Return
     /// confirms, Tab goes through the buttons, Space presses the one it is on,
@@ -120,8 +144,7 @@ final class KeyRouter {
     private func escape(_ event: NSEvent, _ state: AppState) -> Answer {
         guard event.keyCode == 53 else { return .next }
         // The palette goes back a level before it closes.
-        if state.crossing.way != nil { state.crossing.cancel(state) }
-        else if state.paletteOpen { state.palette.escapes &+= 1 }
+        if state.paletteOpen { state.palette.escapes &+= 1 }
         else if state.searchOpen { state.toggleSearch() }
         else if state.sessionPanel != nil { state.closeSessionPanel() }
         else if state.agentTools != nil { state.closeAgentTools() }

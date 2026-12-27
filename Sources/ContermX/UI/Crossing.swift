@@ -82,6 +82,7 @@ private struct Crossing: View {
     let area: CGRect
     @ObservedObject private var elsewhere = Elsewhere.shared
     @EnvironmentObject private var fonts: FontCatalog
+    @EnvironmentObject private var state: AppState
     @Environment(\.accessibilityReduceMotion) private var still
     @State private var isThere = false
     @State private var takesLong = false
@@ -145,7 +146,7 @@ private struct Crossing: View {
         HStack(spacing: Theme.ui(8)) {
             DotSphere(size: Theme.ui(16))
             Text(CxRemote.display(way.host)).foregroundStyle(.primary)
-            Text("esc").foregroundStyle(.secondary)
+            if !state.isLeaving { Text("esc").foregroundStyle(.secondary) }
         }
         .font(.system(size: Theme.ui(12), weight: .medium))
         .padding(.horizontal, Theme.ui(14))
