@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Linux hosts · Conterm X</title>
+<meta name="description" content="Shells on a Linux machine can outlive the connection too. The server and cx run there; the app stays on your Mac.">
+<meta name="theme-color" content="#000000">
+<meta name="color-scheme" content="dark">
+<link rel="icon" href="../assets/icon.png">
+<link rel="stylesheet" href="guide.css">
+<script>document.documentElement.className = "js"</script>
+<script src="guide.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header>
+<a class="logo" href="../index.html"><img src="../assets/text-logo.png" alt="Conterm X" width="1190" height="380"></a>
+<button id="menu" type="button" aria-expanded="false" aria-controls="pages">Pages</button>
+</header>
+<div class="columns">
+<nav id="pages" aria-label="Guide">
+<div class="search" hidden><input id="find" type="search" placeholder="Search" aria-label="Search the guide" autocomplete="off" spellcheck="false"><ol id="found" hidden></ol></div>
+<div id="all"><h2>Use it</h2><ul><li><a href="index.html">Get started</a></li><li><a href="sessions.html">Sessions and shells</a></li><li><a href="machines.html">Other machines</a></li><li><a href="linux.html" aria-current="page">Linux hosts</a></li></ul><h2>Automate it</h2><ul><li><a href="cx.html">The command line</a></li><li><a href="agents.html">AI agents</a></li><li><a href="lua.html">Scripts and keys</a></li></ul><h2>Extend it</h2><ul><li><a href="plugins.html">Plugins</a></li><li><a href="blocks.html">Blocks</a></li></ul></div>
+</nav>
+<main id="main">
+<h1>Linux hosts</h1>
+<p>Shells on a Linux machine can outlive the connection too. The server and <code>cx</code> run there; the app stays on your Mac.</p>
+<div class="code"><pre tabindex="0"><code>cx -S myhost install                 <i># put them on the host, or update them</i>
+P=$(cx -S myhost new build)          <i># a session on the host</i>
+cx -S myhost run $P 'uname -a'
+cx -S myhost attach $P               <i># reconnects by itself when the network drops</i></code></pre></div>
+<p><code>myhost</code> is anything <code>ssh</code> accepts, with your own config and keys. Nothing listens on the network and nothing needs root. The files go to <code>~/.local/share/conterm-x</code>, state to <code>~/.local/state/conterm-x</code>. They run on any distribution, on x86_64 and aarch64.</p>
+<h2 id="updating"><a href="#updating">Updating</a></h2>
+<p>Updating is safe while shells run: they stay on the old server, which is replaced once they have all ended. Some hosts end all your programs when you log out; <code>loginctl enable-linger</code> stops that.</p>
+<h2 id="debian-and-ubuntu"><a href="#debian-and-ubuntu">Debian and Ubuntu</a></h2>
+<p>On Ubuntu, and anything else with <code>apt</code>, there is a package instead:</p>
+<div class="code"><pre tabindex="0"><code>sudo mkdir -p /etc/apt/keyrings
+curl -fsSL https://github.com/mahdiarfrm/conterm-x/releases/latest/download/conterm-x.asc |
+    sudo tee /etc/apt/keyrings/conterm-x.asc &gt; /dev/null
+echo "deb [signed-by=/etc/apt/keyrings/conterm-x.asc] https://github.com/mahdiarfrm/conterm-x/releases/latest/download ./" |
+    sudo tee /etc/apt/sources.list.d/conterm-x.list
+sudo apt update &amp;&amp; sudo apt install conterm-x</code></pre></div>
+<p><code>apt upgrade</code> then updates it, with running shells kept in the same way. The server starts when <code>cx</code> first needs it; <code>cx server install</code> starts it at login. Removing the package ends no shells and leaves <code>~/.local/state/conterm-x</code>. A copy in <code>~/.local/share/conterm-x</code> is used before the package over <code>ssh</code>, so <code>cx -S myhost install</code> leaves a host with the package alone unless you name an archive.</p>
+<h2 id="your-own-build"><a href="#your-own-build">Your own build</a></h2>
+<p><code>install</code> uses the archive that came with the app. Without one, build it (this needs Docker), then build the app again or name the file:</p>
+<div class="code"><pre tabindex="0"><code>bash scripts/build-linux.sh          <i># makes dist/conterm-x-linux-&lt;arch&gt;.tar.gz</i>
+cx -S myhost install dist/conterm-x-linux-x86_64.tar.gz</code></pre></div>
+<footer><div class="turn"><a class="before" href="machines.html"><span>Before</span>Other machines</a><a class="after" href="cx.html"><span>Next</span>The command line</a></div><p><a href="https://github.com/mahdiarfrm/conterm-x/blob/main/guide/linux.md">Source of this page</a></p></footer>
+</main>
+<aside aria-label="On this page"><h2>On this page</h2><ul><li><a href="#updating">Updating</a></li><li><a href="#debian-and-ubuntu">Debian and Ubuntu</a></li><li><a href="#your-own-build">Your own build</a></li></ul></aside>
+</div>
+</body>
+</html>

@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>AI agents · Conterm X</title>
+<meta name="description" content="Tabs show when Claude Code, Codex, Gemini CLI or opencode is working or needs you, also for sessions without a window. Their integrations are in Settings › Agents.">
+<meta name="theme-color" content="#000000">
+<meta name="color-scheme" content="dark">
+<link rel="icon" href="../assets/icon.png">
+<link rel="stylesheet" href="guide.css">
+<script>document.documentElement.className = "js"</script>
+<script src="guide.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header>
+<a class="logo" href="../index.html"><img src="../assets/text-logo.png" alt="Conterm X" width="1190" height="380"></a>
+<button id="menu" type="button" aria-expanded="false" aria-controls="pages">Pages</button>
+</header>
+<div class="columns">
+<nav id="pages" aria-label="Guide">
+<div class="search" hidden><input id="find" type="search" placeholder="Search" aria-label="Search the guide" autocomplete="off" spellcheck="false"><ol id="found" hidden></ol></div>
+<div id="all"><h2>Use it</h2><ul><li><a href="index.html">Get started</a></li><li><a href="sessions.html">Sessions and shells</a></li><li><a href="machines.html">Other machines</a></li><li><a href="linux.html">Linux hosts</a></li></ul><h2>Automate it</h2><ul><li><a href="cx.html">The command line</a></li><li><a href="agents.html" aria-current="page">AI agents</a></li><li><a href="lua.html">Scripts and keys</a></li></ul><h2>Extend it</h2><ul><li><a href="plugins.html">Plugins</a></li><li><a href="blocks.html">Blocks</a></li></ul></div>
+</nav>
+<main id="main">
+<h1>AI agents</h1>
+<p>Tabs show when Claude Code, Codex, Gemini CLI or opencode is working or needs you, also for sessions without a window. Their integrations are in Settings › Agents.</p>
+<h2 id="agents-in-a-terminal"><a href="#agents-in-a-terminal">Agents in a terminal</a></h2>
+<p>To let agents use it, turn on <strong>Let agents use terminals</strong> in Settings → Agents, or run <code>cx skill --install</code>. Claude Code and Codex sessions that start in Conterm X then know the commands: ask for "a split with the tests running" or "what does the other pane say". It adds a skill named <code>cx</code> and a <code>SessionStart</code> hook to their settings; the hook does nothing in other terminals. Codex runs it once you trust it under <code>/hooks</code>.</p>
+<h2 id="apps-that-speak-mcp"><a href="#apps-that-speak-mcp">Apps that speak MCP</a></h2>
+<p>An agent in a terminal runs <code>cx</code> itself. An app that can't, such as Claude Desktop, gets the same through <code>cx mcp</code>, a server for the Model Context Protocol on standard input and output:</p>
+<div class="code"><pre tabindex="0"><code>{ "mcpServers": { "conterm-x": { "command": "/Applications/ContermX.app/Contents/Helpers/cx", "args": ["mcp"] } } }</code></pre></div>
+<p>It can open panes, run commands, read what they print, type and press keys, wait, and close panes, here and on machines with Conterm X. That is as much as you can do in a terminal, so add it only to apps you trust with one; <code>"args": ["mcp", "--read-only"]</code> leaves out everything but looking.</p>
+<footer><div class="turn"><a class="before" href="cx.html"><span>Before</span>The command line</a><a class="after" href="lua.html"><span>Next</span>Scripts and keys</a></div><p><a href="https://github.com/mahdiarfrm/conterm-x/blob/main/guide/agents.md">Source of this page</a></p></footer>
+</main>
+<aside aria-label="On this page"><h2>On this page</h2><ul><li><a href="#agents-in-a-terminal">Agents in a terminal</a></li><li><a href="#apps-that-speak-mcp">Apps that speak MCP</a></li></ul></aside>
+</div>
+</body>
+</html>

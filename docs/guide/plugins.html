@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Plugins · Conterm X</title>
+<meta name="description" content="A plugin is a Lua file that draws its own screen in a pane. It is experimental: functions may still change between versions.">
+<meta name="theme-color" content="#000000">
+<meta name="color-scheme" content="dark">
+<link rel="icon" href="../assets/icon.png">
+<link rel="stylesheet" href="guide.css">
+<script>document.documentElement.className = "js"</script>
+<script src="guide.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header>
+<a class="logo" href="../index.html"><img src="../assets/text-logo.png" alt="Conterm X" width="1190" height="380"></a>
+<button id="menu" type="button" aria-expanded="false" aria-controls="pages">Pages</button>
+</header>
+<div class="columns">
+<nav id="pages" aria-label="Guide">
+<div class="search" hidden><input id="find" type="search" placeholder="Search" aria-label="Search the guide" autocomplete="off" spellcheck="false"><ol id="found" hidden></ol></div>
+<div id="all"><h2>Use it</h2><ul><li><a href="index.html">Get started</a></li><li><a href="sessions.html">Sessions and shells</a></li><li><a href="machines.html">Other machines</a></li><li><a href="linux.html">Linux hosts</a></li></ul><h2>Automate it</h2><ul><li><a href="cx.html">The command line</a></li><li><a href="agents.html">AI agents</a></li><li><a href="lua.html">Scripts and keys</a></li></ul><h2>Extend it</h2><ul><li><a href="plugins.html" aria-current="page">Plugins</a></li><li><a href="blocks.html">Blocks</a></li></ul></div>
+</nav>
+<main id="main">
+<h1>Plugins</h1>
+<p>A plugin is a Lua file that draws its own screen in a pane. It is experimental: functions may still change between versions.</p>
+<p><code>cx plugin run NAME</code> runs <code>~/.config/conterm-x/plugins/NAME.lua</code>, or a file if given a path. It is a program like any other in a terminal, so it also works on Linux hosts, over SSH and in terminals other than Conterm X, and its pane comes back after a restart. A plugin can do whatever you can in a shell. None is installed or started by itself; read one before you run it.</p>
+<p>Two come with Conterm X. Their sources are in <a href="https://github.com/mahdiarfrm/conterm-x/blob/main/Resources/plugins"><code>Resources/plugins</code></a>.</p>
+<ul><li><code>cx plugin run files [folder]</code>: a file browser with a preview. <code>t</code> types the path into the pane it was opened beside, <code>o</code> opens the file in the app.</li><li><code>cx plugin run git [folder]</code>: staged, changed and untracked files with their diffs. <code>enter</code> stages or unstages one.</li></ul>
+<p>A plugin of yours with the same name is used instead of the one included.</p>
+<h2 id="a-first-one"><a href="#a-first-one">A first one</a></h2>
+<div class="code"><pre tabindex="0"><code><i>-- ~/.config/conterm-x/plugins/todo.lua</i>
+local ui = cx.ui
+local list = ui.list { items = { "Write it", "Test it" } }
+
+ui.run {
+  title = "To do",
+  view = function()
+    return ui.column {
+      ui.text { #list.items .. " left", bold = true },
+      ui.rule(),
+      list,
+      ui.text { "d done  q quit", dim = true },
+    }
+  end,
+  key = function(k)
+    if k == "d" then table.remove(list.items, list.selected) return true end
+    if k == "q" then ui.quit() return true end
+  end,
+}</code></pre></div>
+<p>To open it with a key, in <code>init.lua</code>:</p>
+<div class="code"><pre tabindex="0"><code>cx.action("To do", { icon = "checklist" }, function(ctx)
+  cx.plugin("todo", { pane = ctx.pane, cwd = ctx.cwd })
+end)
+cx.bind("cmd+shift+d", "To do")</code></pre></div>
+<p><code>cx.plugin(name, { pane, cwd, down, args })</code> opens a plugin beside a pane and returns the new pane. The plugin finds the other one in <code>CX_PLUGIN_PANE</code>. It also works in <code>cx do</code> scripts.</p>
+<h2 id="running"><a href="#running">Running</a></h2>
+<p><code>cx.ui.run(options)</code> takes the terminal until <code>cx.ui.quit(status)</code>, and returns the status. The view is drawn again after every event.</p>
+<div class="table"><table><thead><tr><th>Option</th><th></th></tr></thead><tbody><tr><td><code>view()</code></td><td>returns what to show</td></tr><tr><td><code>key(k)</code></td><td>gets each key first; return <code>true</code> to keep it from the focused list</td></tr><tr><td><code>paste(text)</code></td><td>pasted text</td></tr><tr><td><code>title</code></td><td>the pane's title</td></tr></tbody></table></div>
+<p>Keys are named <code>a</code>, <code>enter</code>, <code>esc</code>, <code>space</code>, <code>tab</code>, <code>up</code>, <code>pagedown</code>, <code>ctrl-r</code>, <code>alt-x</code>, <code>shift-tab</code>. <code>ctrl-c</code> always ends the plugin. What it prints is shown after it has ended.</p>
+<h2 id="the-view"><a href="#the-view">The view</a></h2>
+<div class="table"><table><tbody><tr><td><code>ui.text(content, o)</code></td><td>text; <code>wrap = true</code> breaks lines at words, <code>fill = true</code> colours the whole area, <code>click = function(button)</code></td></tr><tr><td><code>ui.row { … }</code>, <code>ui.column { … }</code></td><td>children side by side or below each other; <code>nil</code> and <code>false</code> are skipped</td></tr><tr><td><code>ui.rule()</code></td><td>a line between them</td></tr><tr><td><code>ui.list { … }</code></td><td>rows to select from</td></tr><tr><td><code>ui.pager { … }</code></td><td>text to scroll</td></tr></tbody></table></div>
+<p>Content is text, or a list of contents with a style they share: <code>{ "3 files ", { "changed", fg = "red" }, bold = true }</code>. Styles are <code>fg</code>, <code>bg</code>, <code>bold</code>, <code>dim</code>, <code>italic</code>, <code>underline</code> and <code>reverse</code>. Colours are the terminal's own: <code>black</code>, <code>red</code>, <code>green</code>, <code>yellow</code>, <code>blue</code>, <code>magenta</code>, <code>cyan</code>, <code>white</code>, each also as <code>bright-…</code>, and <code>default</code>. Escape sequences in text are shown, never carried out.</p>
+<p>Every part takes <code>width</code> or <code>height</code> as cells or as a share (<code>"40%"</code>), or <code>grow</code> for its part of what is left. Lists and pagers grow by themselves.</p>
+<p>Make lists and pagers once and keep them; they hold their place. They get the keys while focused: arrows or <code>j</code> and <code>k</code>, page up and down, home, end. <code>tab</code> and a click move the focus.</p>
+<ul><li><code>ui.list { items, row = function(item, i), select = function(item, i), open = function(item, i), heading = function(item), empty }</code>. <code>row</code> returns the content of a row, <code>open</code> is enter or a click on the selected row, and rows for which <code>heading</code> returns true can't be selected. <code>list.items</code> and <code>list.selected</code> can be changed at any time; <code>list:current()</code> returns the item and its place.</li><li><code>ui.pager { text, row = function(line, i) }</code>. <code>pager:show(text)</code> replaces the text and goes to its start.</li></ul>
+<h2 id="the-rest"><a href="#the-rest">The rest</a></h2>
+<div class="table"><table><tbody><tr><td><code>ui.exec(command, { cwd }, function(status, output, cut) end)</code></td><td>runs a command while the screen goes on; returns a function that stops it. A table is taken as separate words, text as a shell line. Output is cut at 8 MB</td></tr><tr><td><code>ui.after(seconds, f)</code>, <code>ui.every(seconds, f)</code></td><td>timers; both return a function that stops them</td></tr><tr><td><code>ui.files(path)</code></td><td>what is in a folder: <code>{ name, kind = "folder"/"file"/"other", size }</code></td></tr><tr><td><code>ui.focus(part)</code></td><td>moves the focus, or returns what has it</td></tr><tr><td><code>ui.size()</code></td><td>columns and rows</td></tr><tr><td><code>ui.quit(status)</code></td><td>ends <code>ui.run</code></td></tr><tr><td><code>ui.resume(…)</code></td><td>the arguments to come back with after a restart, instead of those it was started with</td></tr></tbody></table></div>
+<h2 id="scripts"><a href="#scripts">Scripts</a></h2>
+<p>Everything <code>cx do</code> scripts have is there too: <code>cx.send</code>, <code>cx.panes</code>, <code>cx.open</code> and so on. Those hold up the drawing until they return.</p>
+<footer><div class="turn"><a class="before" href="lua.html"><span>Before</span>Scripts and keys</a><a class="after" href="blocks.html"><span>Next</span>Blocks</a></div><p><a href="https://github.com/mahdiarfrm/conterm-x/blob/main/PLUGINS.md">Source of this page</a></p></footer>
+</main>
+<aside aria-label="On this page"><h2>On this page</h2><ul><li><a href="#a-first-one">A first one</a></li><li><a href="#running">Running</a></li><li><a href="#the-view">The view</a></li><li><a href="#the-rest">The rest</a></li><li><a href="#scripts">Scripts</a></li></ul></aside>
+</div>
+</body>
+</html>

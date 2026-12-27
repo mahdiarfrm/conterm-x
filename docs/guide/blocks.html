@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Blocks · Conterm X</title>
+<meta name="description" content="A plugin draws in a pane. A block is the part that others can use: it has methods, a state and events, and says so in a contract. The terminal is one type of block, built in. Yours are Lua files in ~/.config/conterm-x/blocks, one type each, named after the file: lower-case letters, digits, - and _.">
+<meta name="theme-color" content="#000000">
+<meta name="color-scheme" content="dark">
+<link rel="icon" href="../assets/icon.png">
+<link rel="stylesheet" href="guide.css">
+<script>document.documentElement.className = "js"</script>
+<script src="guide.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header>
+<a class="logo" href="../index.html"><img src="../assets/text-logo.png" alt="Conterm X" width="1190" height="380"></a>
+<button id="menu" type="button" aria-expanded="false" aria-controls="pages">Pages</button>
+</header>
+<div class="columns">
+<nav id="pages" aria-label="Guide">
+<div class="search" hidden><input id="find" type="search" placeholder="Search" aria-label="Search the guide" autocomplete="off" spellcheck="false"><ol id="found" hidden></ol></div>
+<div id="all"><h2>Use it</h2><ul><li><a href="index.html">Get started</a></li><li><a href="sessions.html">Sessions and shells</a></li><li><a href="machines.html">Other machines</a></li><li><a href="linux.html">Linux hosts</a></li></ul><h2>Automate it</h2><ul><li><a href="cx.html">The command line</a></li><li><a href="agents.html">AI agents</a></li><li><a href="lua.html">Scripts and keys</a></li></ul><h2>Extend it</h2><ul><li><a href="plugins.html">Plugins</a></li><li><a href="blocks.html" aria-current="page">Blocks</a></li></ul></div>
+</nav>
+<main id="main">
+<h1>Blocks</h1>
+<p>A plugin draws in a pane. A block is the part that others can use: it has methods, a state and events, and says so in a contract. The terminal is one type of block, built in. Yours are Lua files in <code>~/.config/conterm-x/blocks</code>, one type each, named after the file: lower-case letters, digits, <code>-</code> and <code>_</code>.</p>
+<p><code>cx block new NAME</code> writes a file there that works, to be changed into your own.</p>
+<div class="code"><pre tabindex="0"><code><i>-- ~/.config/conterm-x/blocks/counter.lua</i>
+return {
+  about = "Counts.",
+  takes = { { "start", "integer", "Where it begins" } },
+  state = { { "count", "integer", "How far it is", required = true } },
+  methods = {
+    add = { "Adds to it",
+      takes = { { "by", "integer", "How much", required = true } },
+      gives = { { "count", "integer", "How far it is now" } },
+      run = function(self, args)
+        self:set { count = self.state.count + args.by }
+        if self.state.count &gt;= 10 then self:tell("full") end
+        return { count = self.state.count }
+      end },
+  },
+  events = { full = { "It has reached ten" } },
+  open = function(self, args, again)
+    if not again then self:set { count = args.start or 0 } end
+  end,
+}</code></pre></div>
+<div class="code"><pre tabindex="0"><code>cx block inspect counter             <i># its contract, also with --json</i>
+B=$(cx block open counter start=5)
+cx block call $B add by=2            <i># prints 7</i>
+cx events --blocks                   <i># what happens, as it happens</i>
+cx block close $B</code></pre></div>
+<h2 id="fields"><a href="#fields">Fields</a></h2>
+<p><code>takes</code>, <code>gives</code> and <code>state</code> are lists of fields: a name, a kind, what it is, and if wanted <code>required = true</code> or, for text, <code>options = { … }</code>. The kinds are <code>text</code>, <code>integer</code>, <code>number</code>, <code>flag</code>, <code>list</code>, <code>object</code> and <code>any</code>. Whatever goes in or out is held to them, and a mistake is reported with the line it was made on.</p>
+<div class="table"><table><tbody><tr><td><code>open(self, args, again)</code></td><td>runs first. <code>again</code> is true when the block comes back with the state it had</td></tr><tr><td><code>close(self)</code></td><td>runs when it is closed for good</td></tr><tr><td><code>run(self, args, done)</code></td><td>a method. It returns its result, or <code>self.later</code> and calls <code>done(result)</code> or <code>done(nil, "why not")</code> afterwards</td></tr><tr><td><code>effect</code></td><td>of a method: <code>"look"</code> if it changes nothing, <code>"end"</code> if it ends something, <code>"act"</code> unless given</td></tr><tr><td><code>self:set { … }</code>, <code>self:clear(name, …)</code></td><td>change the state, which is told as the event <code>changed</code></td></tr><tr><td><code>self:tell(event, data)</code></td><td>tells an event of its own</td></tr><tr><td><code>self.id</code>, <code>self.state</code>, <code>self.folder</code></td><td>its ID, its state to read, and the folder it was opened in</td></tr></tbody></table></div>
+<p><code>ui.exec</code>, <code>ui.after</code>, <code>ui.every</code> and <code>ui.files</code> work in a block; use <code>ui.exec</code> rather than <code>cx.exec</code>, which holds up its other calls.</p>
+<h2 id="showing-it"><a href="#showing-it">Showing it</a></h2>
+<p>A block with a <code>view</code> can be put in a tab or a split. The view says what there is to see and what can be done, not how it looks: the Mac and iPhone apps draw it with their own lists and buttons, and <code>cx attach</code> as text in any terminal. No Swift is needed.</p>
+<div class="code"><pre tabindex="0"><code><i>-- ~/.config/conterm-x/blocks/tasks.lua</i>
+return {
+  about = "Things to do.",
+  state = { { "items", "list", "What there is to do", required = true } },
+  open = function(self, args, again)
+    if not again then self:set { items = { "Water the beds", "Buy seeds" } } end
+  end,
+  methods = {
+    done = { "Takes something off the list",
+      takes = { { "number", "integer", "Which one, from 1", required = true } },
+      run = function(self, args)
+        local items = self.state.items
+        table.remove(items, args.number)
+        self:set { items = items }
+      end },
+  },
+  view = function(self)
+    local rows = {}
+    for i, what in ipairs(self.state.items) do
+      rows[i] = { id = what, title = what, icon = "check", call = { method = "done", args = { number = i } } }
+    end
+    return { title = "Tasks", detail = #rows .. " left", rows = rows, note = "Nothing left to do" }
+  end,
+}</code></pre></div>
+<div class="code"><pre tabindex="0"><code>cx block open tasks --beside "$CX_PANE"   <i># --down for below, -s SESSION for a new tab</i></code></pre></div>
+<p>It is also in the Mac app's command palette, as Show Tasks Beside.</p>
+<p>A view is a table with a <code>title</code>, and any of these:</p>
+<div class="table"><table><tbody><tr><td><code>detail</code></td><td>more about it, in a few words</td></tr><tr><td><code>icon</code></td><td>what it is</td></tr><tr><td><code>rows</code></td><td>a list to choose from</td></tr><tr><td><code>text</code></td><td>instead of rows, text to read</td></tr><tr><td><code>note</code></td><td>why there is nothing to see, when there are no rows and no text</td></tr><tr><td><code>back</code></td><td>the call that goes back to where this was opened from</td></tr><tr><td><code>actions</code></td><td>what can be done, as buttons</td></tr></tbody></table></div>
+<p>A row has an <code>id</code> of its own, which stays the same as long as it stands for the same thing, and a <code>title</code>; and if wanted <code>detail</code>, <code>icon</code>, <code>actions</code>, and one of <code>call</code>, for what choosing it does, or <code>file</code>, the full path of a file to open. On another device the file is copied there first.</p>
+<p>An action has a <code>title</code> and a <code>call</code>; and if wanted <code>icon</code>, <code>on</code> (true or false) for something that is switched, and <code>confirm</code>, a question to ask before it is done.</p>
+<p>A call is <code>{ method = "…", args = { … } }</code>, one of the block's own methods. It is checked when the view is made, so a mistake in one is reported at once and not when it is chosen.</p>
+<p>The view is asked for again after each change of the state, so keep in the state what it depends on. For something outside, such as a folder, look with <code>ui.every</code> and change the state when it differs. If the state has a text field <code>folder</code>, a terminal split off the block starts there.</p>
+<p>The icons are <code>add</code>, <code>archive</code>, <code>branch</code>, <code>calendar</code>, <code>check</code>, <code>clock</code>, <code>code</code>, <code>download</code>, <code>edit</code>, <code>file</code>, <code>folder</code>, <code>hide</code>, <code>home</code>, <code>image</code>, <code>link</code>, <code>message</code>, <code>pause</code>, <code>person</code>, <code>play</code>, <code>refresh</code>, <code>remove</code>, <code>search</code>, <code>server</code>, <code>settings</code>, <code>show</code>, <code>star</code>, <code>stop</code>, <code>terminal</code>, <code>up</code>, <code>upload</code>, <code>warning</code>. Another name shows none.</p>
+<p><a href="https://github.com/mahdiarfrm/conterm-x/blob/main/Resources/blocks/files.lua">files.lua</a>, which shows the files of a folder, comes with Conterm X and uses nothing but what is described here. A file of yours with the same name replaces it.</p>
+<h2 id="running"><a href="#running">Running</a></h2>
+<p>Each block runs in a process of its own. One that crashes or hangs affects no other, and is started again by the next call. Its state is kept on disk, up to a megabyte, and is there again after a restart of the server or the machine; what it only holds in Lua variables is not. A file is run when its type is inspected or opened and when the server starts with such a block open, never just for being in the folder. What it prints goes to <code>cx server logs</code>.</p>
+<p>Every event has a number. <code>cx events --blocks</code> first prints the name of the journal and its last number; <code>--after JOURNAL:NUMBER</code> starts with what happened since. <code>"missed":true</code> means that some of it is no longer known, or that the server is another, so read the state anew.</p>
+<p>From Lua: <code>cx.block.types()</code>, <code>.list()</code>, <code>.inspect(block)</code>, <code>.open(type, args, { cwd, beside, down, session })</code>, <code>.call(block, method, args, { timeout })</code>, <code>.close(block)</code>, and <code>cx.events { blocks = true }</code>. A block must not call itself this way.</p>
+<footer><div class="turn"><a class="before" href="plugins.html"><span>Before</span>Plugins</a></div><p><a href="https://github.com/mahdiarfrm/conterm-x/blob/main/PLUGINS.md">Source of this page</a></p></footer>
+</main>
+<aside aria-label="On this page"><h2>On this page</h2><ul><li><a href="#fields">Fields</a></li><li><a href="#showing-it">Showing it</a></li><li><a href="#running">Running</a></li></ul></aside>
+</div>
+</body>
+</html>

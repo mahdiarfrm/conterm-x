@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Other machines · Conterm X</title>
+<meta name="description" content="cx -S host does on another machine that has Conterm X whatever cx does here, and the app shows its sessions beside your own. There are two ways to reach one from a computer, Tailscale and SSH; a phone can also be paired.">
+<meta name="theme-color" content="#000000">
+<meta name="color-scheme" content="dark">
+<link rel="icon" href="../assets/icon.png">
+<link rel="stylesheet" href="guide.css">
+<script>document.documentElement.className = "js"</script>
+<script src="guide.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header>
+<a class="logo" href="../index.html"><img src="../assets/text-logo.png" alt="Conterm X" width="1190" height="380"></a>
+<button id="menu" type="button" aria-expanded="false" aria-controls="pages">Pages</button>
+</header>
+<div class="columns">
+<nav id="pages" aria-label="Guide">
+<div class="search" hidden><input id="find" type="search" placeholder="Search" aria-label="Search the guide" autocomplete="off" spellcheck="false"><ol id="found" hidden></ol></div>
+<div id="all"><h2>Use it</h2><ul><li><a href="index.html">Get started</a></li><li><a href="sessions.html">Sessions and shells</a></li><li><a href="machines.html" aria-current="page">Other machines</a></li><li><a href="linux.html">Linux hosts</a></li></ul><h2>Automate it</h2><ul><li><a href="cx.html">The command line</a></li><li><a href="agents.html">AI agents</a></li><li><a href="lua.html">Scripts and keys</a></li></ul><h2>Extend it</h2><ul><li><a href="plugins.html">Plugins</a></li><li><a href="blocks.html">Blocks</a></li></ul></div>
+</nav>
+<main id="main">
+<h1>Other machines</h1>
+<p><code>cx -S host</code> does on another machine that has Conterm X whatever <code>cx</code> does here, and the app shows its sessions beside your own. There are two ways to reach one from a computer, Tailscale and SSH; a phone can also be paired.</p>
+<div class="code"><pre tabindex="0"><code>cx -S ts://studio new build -- make  <i># a session on the machine `studio`</i>
+cx -S ts://studio open build         <i># show it in a window here</i></code></pre></div>
+<p>In the app, choose <strong>New Session on Host…</strong> in <code>⌘K</code>. Every tab and split of that window runs on the host. Closed ones are listed under <strong>Sessions</strong> with the host's name.</p>
+<h2 id="tailscale"><a href="#tailscale">Tailscale</a></h2>
+<p>It is built in: choose <strong>Sign in with Tailscale</strong> in Settings → Machines, or run <code>cx tailscale login</code>, and sign in on the page that opens. The Tailscale app isn't needed, nothing is installed on the system and no VPN is set up. This machine joins your network as a device of its own, named after it with <code>-cx</code> at the end; Conterm X leaves the <code>-cx</code> out. If you have the Tailscale app and don't sign in here, Conterm X uses the app.</p>
+<p>To open a machine to your other devices, run <code>cx tailscale on</code> there, or turn on <strong>Open to my devices over Tailscale</strong>. They then reach it as <code>ts://name</code>, with no ssh and no keys to set up. <code>cxd</code> listens on the machine's Tailscale addresses and nowhere else, and asks Tailscale who each caller is: only devices signed in as you get in, unless you name others with <code>--allow</code>. It is off until you turn it on.</p>
+<div class="code"><pre tabindex="0"><code>cx tailscale login                   <i># sign in; on a machine without a browser, open the page on another</i>
+cx tailscale                         <i># your machines, and which are open</i>
+cx tailscale qr                      <i># a code that adds this machine to a phone</i>
+cx tailscale logout                  <i># leave the network, and forget the key</i></code></pre></div>
+<h2 id="ssh"><a href="#ssh">SSH</a></h2>
+<p><code>host</code> is anything <code>ssh</code> accepts, with your own config and keys. Nothing listens on the network. <a href="linux.html">Linux hosts</a> says how to put Conterm X on one.</p>
+<h2 id="pairing-a-phone"><a href="#pairing-a-phone">Pairing a phone</a></h2>
+<p>For a phone without Tailscale, run <code>cx pair</code> in a terminal on the machine and scan the code in the app. Both show a six-digit number; say yes at the machine if they match. The code works once, for five minutes. From then on the phone connects by itself, over TLS 1.3, with each side checking the other's key. A paired device can do all you can do in a terminal there.</p>
+<div class="code"><pre tabindex="0"><code>cx pair                              <i># for a phone on the same network</i>
+cx pair --host home.example.org      <i># or for an address it can reach from outside</i>
+cx devices                           <i># the paired ones, and when they were last seen</i>
+cx devices remove "My Phone"         <i># cuts it off at once</i></code></pre></div>
+<p><code>cxd</code> listens on port 4280 of every network while a device is paired or a code is out, and not otherwise. Pairing doesn't get through a home router by itself; Tailscale does. macOS may ask whether <code>cx-tailnet</code> may accept connections.</p>
+<h2 id="several-machines-in-one-session"><a href="#several-machines-in-one-session">Several machines in one session</a></h2>
+<div class="code"><pre tabindex="0"><code>P=$(cx split --on ts://studio)       <i># beside this pane, a shell on `studio`</i>
+cx run $P 'uname -n'                 <i># by its ID it is used like any other</i>
+cx block open files --beside $P      <i># the files over there: beside it, also there</i>
+cx tab -s work --on ts://studio</code></pre></div>
+<p>In the app, <strong>Split Right on</strong> a machine is in the command palette for each one used before, and ⌘D beside such a pane stays on its machine.</p>
+<p>The session is kept on one machine, which knows the places of its panes; each shell runs on its own and goes on when the others are out of reach. Closing a pane or ending the session ends its shells everywhere, and says which it could not reach. A shell that ends over there while no window shows the session keeps its place, and is started anew when the session is opened.</p>
+<h2 id="files-ports-and-links"><a href="#files-ports-and-links">Files, ports and links</a></h2>
+<div class="code"><pre tabindex="0"><code>cx cp shot.png ts://studio:Desktop/  <i># copy files, either way</i>
+cx -S ts://studio forward 3000 --open   <i># its localhost:3000, in your browser</i>
+cx open http://localhost:3000        <i># run there: opens in the browser here</i>
+cx open report.pdf                   <i># shows a file; on a phone, offers it for download</i></code></pre></div>
+<p>Files dropped or screenshots pasted into a session on another machine are copied there, and their path is typed.</p>
+<p><em>Copy Session Link</em> and <em>Copy Tab Link</em>, in a tab's menu and in <code>⌘K</code>, or <code>cx link</code>, give a link that opens the session on your other devices. It holds the machine's name and the session's ID, no secret; following one runs nothing, and works on a device that has used that machine before.</p>
+<footer><div class="turn"><a class="before" href="sessions.html"><span>Before</span>Sessions and shells</a><a class="after" href="linux.html"><span>Next</span>Linux hosts</a></div><p><a href="https://github.com/mahdiarfrm/conterm-x/blob/main/guide/machines.md">Source of this page</a></p></footer>
+</main>
+<aside aria-label="On this page"><h2>On this page</h2><ul><li><a href="#tailscale">Tailscale</a></li><li><a href="#ssh">SSH</a></li><li><a href="#pairing-a-phone">Pairing a phone</a></li><li><a href="#several-machines-in-one-session">Several machines in one session</a></li><li><a href="#files-ports-and-links">Files, ports and links</a></li></ul></aside>
+</div>
+</body>
+</html>

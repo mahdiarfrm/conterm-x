@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Get started · Conterm X</title>
+<meta name="description" content="Conterm X is a terminal whose shells run in a small server, cxd, on the machine they belong to. Windows show them. Close a window, quit the app or lose the network, and the shells go on; any of your devices can show them again.">
+<meta name="theme-color" content="#000000">
+<meta name="color-scheme" content="dark">
+<link rel="icon" href="../assets/icon.png">
+<link rel="stylesheet" href="guide.css">
+<script>document.documentElement.className = "js"</script>
+<script src="guide.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header>
+<a class="logo" href="../index.html"><img src="../assets/text-logo.png" alt="Conterm X" width="1190" height="380"></a>
+<button id="menu" type="button" aria-expanded="false" aria-controls="pages">Pages</button>
+</header>
+<div class="columns">
+<nav id="pages" aria-label="Guide">
+<div class="search" hidden><input id="find" type="search" placeholder="Search" aria-label="Search the guide" autocomplete="off" spellcheck="false"><ol id="found" hidden></ol></div>
+<div id="all"><h2>Use it</h2><ul><li><a href="index.html" aria-current="page">Get started</a></li><li><a href="sessions.html">Sessions and shells</a></li><li><a href="machines.html">Other machines</a></li><li><a href="linux.html">Linux hosts</a></li></ul><h2>Automate it</h2><ul><li><a href="cx.html">The command line</a></li><li><a href="agents.html">AI agents</a></li><li><a href="lua.html">Scripts and keys</a></li></ul><h2>Extend it</h2><ul><li><a href="plugins.html">Plugins</a></li><li><a href="blocks.html">Blocks</a></li></ul></div>
+</nav>
+<main id="main">
+<h1>Get started</h1>
+<p>Conterm X is a terminal whose shells run in a small server, <code>cxd</code>, on the machine they belong to. Windows show them. Close a window, quit the app or lose the network, and the shells go on; any of your devices can show them again.</p>
+<h2 id="install"><a href="#install">Install</a></h2>
+<p>Download the disk image from the <a href="https://github.com/mahdiarfrm/conterm-x/releases/latest">latest release</a> and drag ContermX onto Applications. It needs Apple silicon and macOS 14 or later; Liquid Glass needs macOS 26.</p>
+<p>The app isn't notarized by Apple, so macOS stops it the first time. Click <strong>Done</strong>, then choose <strong>Open Anyway</strong> in System Settings → Privacy &amp; Security.</p>
+<p>The app looks for a new version once a day and offers it in the toolbar; nothing is installed until you agree. Settings → General turns that off, and <strong>Check for Updates…</strong> in the app menu looks at once. Each update is checked against the signing key in the app before it is unpacked, and your shells keep running while the app is replaced. Versions up to 0.7.1 have to be replaced by hand.</p>
+<p>The iPhone and iPad app is in <a href="https://github.com/mahdiarfrm/conterm-x-ios#install">conterm-x-ios</a>. For Linux machines you connect to, see <a href="linux.html">Linux hosts</a>.</p>
+<h2 id="first-steps"><a href="#first-steps">First steps</a></h2>
+<ol><li>Open Conterm X and start something that takes a while.</li><li>Close the window and choose to leave the shells running.</li><li>Open <strong>Sessions</strong> in the sidebar or in <code>⌘K</code>: it is still there, and still going.</li><li>Press <code>⌘D</code> to split the window, <code>⌘T</code> for a tab, <code>⌘K</code> to find anything else.</li><li>In a pane, try <code>cx ls</code>. Whatever the app does, <a href="cx.html"><code>cx</code></a> can do too.</li></ol>
+<p>To reach the shells of another computer, or these from your phone, go on with <a href="machines.html">Other machines</a>.</p>
+<h2 id="words-used-here"><a href="#words-used-here">Words used here</a></h2>
+<div class="table"><table><tbody><tr><td>Session</td><td>What a window shows: tabs and splits, with a name. It is there without a window too</td></tr><tr><td>Pane</td><td>One part of a split. Most hold a shell</td></tr><tr><td>Block</td><td>What a pane can hold: a terminal, a list of files, or <a href="blocks.html">one you write</a></td></tr><tr><td>Machine</td><td>A Mac or Linux computer with Conterm X. A session is kept on one, and its panes can run on <a href="machines.html#several-machines-in-one-session">several</a></td></tr></tbody></table></div>
+<footer><div class="turn"><a class="after" href="sessions.html"><span>Next</span>Sessions and shells</a></div><p><a href="https://github.com/mahdiarfrm/conterm-x/blob/main/guide/index.md">Source of this page</a></p></footer>
+</main>
+<aside aria-label="On this page"><h2>On this page</h2><ul><li><a href="#install">Install</a></li><li><a href="#first-steps">First steps</a></li><li><a href="#words-used-here">Words used here</a></li></ul></aside>
+</div>
+</body>
+</html>

@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Scripts and keys · Conterm X</title>
+<meta name="description" content="cx do script.lua runs Lua with the same commands as functions, and cx do -e '…' a line of it:">
+<meta name="theme-color" content="#000000">
+<meta name="color-scheme" content="dark">
+<link rel="icon" href="../assets/icon.png">
+<link rel="stylesheet" href="guide.css">
+<script>document.documentElement.className = "js"</script>
+<script src="guide.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header>
+<a class="logo" href="../index.html"><img src="../assets/text-logo.png" alt="Conterm X" width="1190" height="380"></a>
+<button id="menu" type="button" aria-expanded="false" aria-controls="pages">Pages</button>
+</header>
+<div class="columns">
+<nav id="pages" aria-label="Guide">
+<div class="search" hidden><input id="find" type="search" placeholder="Search" aria-label="Search the guide" autocomplete="off" spellcheck="false"><ol id="found" hidden></ol></div>
+<div id="all"><h2>Use it</h2><ul><li><a href="index.html">Get started</a></li><li><a href="sessions.html">Sessions and shells</a></li><li><a href="machines.html">Other machines</a></li><li><a href="linux.html">Linux hosts</a></li></ul><h2>Automate it</h2><ul><li><a href="cx.html">The command line</a></li><li><a href="agents.html">AI agents</a></li><li><a href="lua.html" aria-current="page">Scripts and keys</a></li></ul><h2>Extend it</h2><ul><li><a href="plugins.html">Plugins</a></li><li><a href="blocks.html">Blocks</a></li></ul></div>
+</nav>
+<main id="main">
+<h1>Scripts and keys</h1>
+<p><code>cx do script.lua</code> runs Lua with the same commands as functions, and <code>cx do -e '…'</code> a line of it:</p>
+<div class="code"><pre tabindex="0"><code>local pane = cx.split({ down = true })
+local status, output = cx.run(pane, "npm test", { timeout = 120 })
+if status ~= 0 then cx.focus(pane) end
+
+for e in cx.events { event = "command", timeout = 60 } do print(e.pane, e.exitCode) end
+print(cx.host("studio").exec("uptime"))</code></pre></div>
+<h2 id="actions-and-keys"><a href="#actions-and-keys">Actions and keys</a></h2>
+<p><code>~/.config/conterm-x/init.lua</code> adds actions to <code>⌘K</code> → Commands, and keys:</p>
+<div class="code"><pre tabindex="0"><code>cx.action("Run tests", { icon = "checkmark.seal" }, function(ctx)
+  cx.run(cx.split(ctx.pane, { cwd = ctx.cwd }), "make test")
+end)
+
+cx.bind("cmd+shift+y", "Run tests")
+cx.bind("ctrl+a &gt; n", "new-tab")            <i>-- one key, then another</i>
+cx.bind("cmd+shift+m", cx.mode("move", {    <i>-- keys of its own until esc</i>
+  h = "previous-tab", l = "next-tab", s = "split-right",
+}))</code></pre></div>
+<p>A key outside a mode has to start with <code>cmd</code>, <code>ctrl</code> or a function key, so none can get in the way of typing. The app reads the file again when it changes, and <code>cx config check</code> says what is wrong in it. <code>cx.app(name)</code> does what the menus do; a wrong name lists the right ones.</p>
+<h2 id="functions"><a href="#functions">Functions</a></h2>
+<p>A pane is its ID, or the start of it; left out, it is the one the script runs in. What goes wrong is a Lua error that says what. Options are a table, and all of them can be left out.</p>
+<div class="table"><table><tbody><tr><td><code>cx.new(name, { command, cwd, env })</code></td><td>a new session, detached. Gives the pane and the session</td></tr><tr><td><code>cx.tab(session, { command, cwd, env, on })</code></td><td>a new tab; <code>on</code> names another machine to run it on</td></tr><tr><td><code>cx.split(pane, { down, command, cwd, env, on })</code></td><td>a pane beside another</td></tr><tr><td><code>cx.plugin(name, { args, pane, down, cwd })</code></td><td>opens a <a href="plugins.html">plugin</a> beside a pane</td></tr><tr><td><code>cx.run(pane, command, { timeout })</code></td><td>runs a command at the prompt. Gives its status and output</td></tr><tr><td><code>cx.send(pane, text, { enter })</code></td><td>types text</td></tr><tr><td><code>cx.key(pane, key, …)</code></td><td>presses keys, such as <code>"ctrl-c"</code> or <code>"enter"</code></td></tr><tr><td><code>cx.read(pane, { lines })</code></td><td>the screen and its history, as text</td></tr><tr><td><code>cx.wait(pane, { text, agent, exit, timeout })</code></td><td>waits for the prompt, or for what is named. False when the time is up</td></tr><tr><td><code>cx.report(state, { pane, tool })</code></td><td>shows <code>"working"</code>, <code>"attention"</code>, <code>"ready"</code> or <code>"end"</code> on a pane</td></tr><tr><td><code>cx.panes()</code>, <code>cx.sessions()</code></td><td>what there is, as lists of tables</td></tr><tr><td><code>cx.layout(session)</code></td><td>its tabs, and how each is split</td></tr><tr><td><code>cx.swap(pane, other)</code>, <code>cx.move(pane, other, { down })</code></td><td>rearrange panes</td></tr><tr><td><code>cx.resize(pane, direction, percent)</code></td><td>moves the divider beside a pane</td></tr><tr><td><code>cx.rename(session, name)</code></td><td>names a session</td></tr><tr><td><code>cx.focus(pane)</code>, <code>cx.open(what)</code></td><td>show a pane, or a session, page or file</td></tr><tr><td><code>cx.kill(pane)</code>, <code>cx.finish(session)</code></td><td>end a pane, or a session with its panes</td></tr><tr><td><code>cx.exec(command, { cwd })</code></td><td>runs a command outside of any pane. Gives its status and output</td></tr><tr><td><code>cx.events({ event, pane, session, block, name, blocks, timeout })</code></td><td>for a <code>for</code> loop: what happens, as it happens</td></tr><tr><td><code>cx.host(name)</code></td><td>the same functions on another machine</td></tr><tr><td><code>cx.app(name)</code></td><td>does what the app's menus do</td></tr><tr><td><code>cx.sleep(seconds)</code></td><td>waits</td></tr></tbody></table></div>
+<p><code>cx.block</code> has <code>types</code>, <code>list</code>, <code>inspect</code>, <code>open</code>, <code>call</code> and <code>close</code>; see <a href="blocks.html">Blocks</a>. <code>cx.action</code>, <code>cx.bind</code> and <code>cx.mode</code> belong in <code>init.lua</code>. What draws on the screen is under <a href="plugins.html">Plugins</a>.</p>
+<footer><div class="turn"><a class="before" href="agents.html"><span>Before</span>AI agents</a><a class="after" href="plugins.html"><span>Next</span>Plugins</a></div><p><a href="https://github.com/mahdiarfrm/conterm-x/blob/main/guide/lua.md">Source of this page</a></p></footer>
+</main>
+<aside aria-label="On this page"><h2>On this page</h2><ul><li><a href="#actions-and-keys">Actions and keys</a></li><li><a href="#functions">Functions</a></li></ul></aside>
+</div>
+</body>
+</html>

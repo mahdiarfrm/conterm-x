@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>The command line · Conterm X</title>
+<meta name="description" content="Inside a Conterm X pane cx is on the PATH. Elsewhere, link it once: ln -s /path/to/ContermX.app/Contents/Helpers/cx ~/.local/bin/cx.">
+<meta name="theme-color" content="#000000">
+<meta name="color-scheme" content="dark">
+<link rel="icon" href="../assets/icon.png">
+<link rel="stylesheet" href="guide.css">
+<script>document.documentElement.className = "js"</script>
+<script src="guide.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header>
+<a class="logo" href="../index.html"><img src="../assets/text-logo.png" alt="Conterm X" width="1190" height="380"></a>
+<button id="menu" type="button" aria-expanded="false" aria-controls="pages">Pages</button>
+</header>
+<div class="columns">
+<nav id="pages" aria-label="Guide">
+<div class="search" hidden><input id="find" type="search" placeholder="Search" aria-label="Search the guide" autocomplete="off" spellcheck="false"><ol id="found" hidden></ol></div>
+<div id="all"><h2>Use it</h2><ul><li><a href="index.html">Get started</a></li><li><a href="sessions.html">Sessions and shells</a></li><li><a href="machines.html">Other machines</a></li><li><a href="linux.html">Linux hosts</a></li></ul><h2>Automate it</h2><ul><li><a href="cx.html" aria-current="page">The command line</a></li><li><a href="agents.html">AI agents</a></li><li><a href="lua.html">Scripts and keys</a></li></ul><h2>Extend it</h2><ul><li><a href="plugins.html">Plugins</a></li><li><a href="blocks.html">Blocks</a></li></ul></div>
+</nav>
+<main id="main">
+<h1>The command line</h1>
+<p>Inside a Conterm X pane <code>cx</code> is on the <code>PATH</code>. Elsewhere, link it once: <code>ln -s /path/to/ContermX.app/Contents/Helpers/cx ~/.local/bin/cx</code>.</p>
+<div class="code"><pre tabindex="0"><code>cx new build --cwd ~/app -- make     <i># a detached session running make</i>
+P=$(cx split --down)                 <i># split this pane; prints the new one's ID</i>
+cx run $P 'npm test'                 <i># run, print the output, return its status</i>
+cx send $P 'npm run dev' --enter
+cx wait $P --text 'ready in' --timeout 60
+cx ls                                <i># every pane and what it is doing</i>
+cx open build                        <i># show the session in the app</i>
+cx link build                        <i># a link that opens it on your other devices</i></code></pre></div>
+<p><code>cx help</code> lists the rest, and every command takes <code>--json</code>. New panes never take the keyboard from where you are typing.</p>
+<h2 id="the-server"><a href="#the-server">The server</a></h2>
+<div class="code"><pre tabindex="0"><code>cx server                            <i># what it holds, who may connect</i>
+cx server install                    <i># start it at login, before the app</i>
+cx server stop                       <i># refuses while shells run; --force ends them</i>
+cx clients                           <i># who is connected</i></code></pre></div>
+<p>An administrator can turn features off with a file only root can write, <code>/etc/conterm-x/policy.json</code> or, on a Mac, <code>/Library/Application Support/ContermX/policy.json</code>:</p>
+<div class="code"><pre tabindex="0"><code>{ "managed_by": "IT", "off": ["tailscale", "pairing", "files", "ports", "mcp"] }</code></pre></div>
+<p><code>tailscale</code> turns off both letting other devices in and signing in here.</p>
+<h2 id="every-command"><a href="#every-command">Every command</a></h2>
+<p>This is what <code>cx help</code> prints.</p>
+<div class="code"><pre tabindex="0"><code>usage: cx [-S host] &lt;command&gt;
+
+Look
+  ls                              running panes, with what each is doing
+  sessions                        sessions, open and detached
+  read [pane] [--lines N]         a pane's screen and history as text
+  events [--blocks] [--after JOURNAL:NUMBER]
+                                  follow what happens, one JSON object a line;
+                                  with --blocks for blocks of every type, and
+                                  first what is new since an earlier line
+
+Start
+  new [name] [-- command]         a new session, detached
+  tab [-s session] [-- command]   a new tab in a session
+  split [pane] [--down] [-- command]
+                                  split a pane: right, or down
+                                  --on HOST, for a tab or split: it runs on that
+                                  machine, in a session kept on this one
+    each also takes --cwd DIR and -e NAME=VALUE
+
+Drive
+  run &lt;pane&gt; &lt;command&gt;            run a command, print its output, exit with
+                                  its status, or 125 if the shell can't tell
+                                  (--timeout S)
+  send &lt;pane&gt; &lt;text&gt; [--enter]    type text
+  key &lt;pane&gt; &lt;key&gt;...             press keys: enter tab esc space backspace
+                                  up down left right ctrl-c ctrl-d ...
+  wait &lt;pane&gt; [--idle | --agent | --exit | --text TEXT] [--timeout S]
+                                  wait for the prompt (the default), for an
+                                  agent to stop working, for the pane to end,
+                                  or for text to appear. --exit ends with the
+                                  shell's status, --status with the command's
+  report working|attention|ready|end [pane] [--tool NAME]
+                                  show a status on a pane, as agents do
+
+Script
+  do &lt;file.lua&gt; [argument]...     run a Lua script; its global `cx` does what
+                                  the commands here do
+  do -e &lt;code&gt;                    run a line of Lua
+  do --action &lt;name&gt;              run an action from init.lua
+  config check                    say what is wrong in init.lua, if anything
+  plugin run &lt;name or file.lua&gt; [argument]...
+                                  a plugin, which draws its own screen here;
+                                  experimental
+  plugin list                     yours and those that came with Conterm X
+
+Blocks
+  block types                     what can be opened: terminal, and your files
+  block list                      all that are there, terminals too
+  block inspect &lt;type or block&gt;   what it can do, what it tells, how it is now
+  block open &lt;type&gt; [name=value]... [--cwd DIR] [--beside PANE [--down] | -s SESSION] [--on HOST]
+                                  open one and print its ID; beside a pane or
+                                  in a new tab it is shown there
+  block call &lt;block&gt; &lt;method&gt; [name=value]... [--timeout S]
+                                  use it; the values can also be a JSON object
+  block close &lt;block&gt;             end it
+  block new &lt;name&gt;                write a file to begin a type of your own with
+
+Manage
+  open &lt;session&gt;                  show a session in the app
+  focus &lt;pane&gt;                    bring a pane to the front in the app
+  attach &lt;pane&gt; [--existing]      attach this terminal (--retry keeps trying a
+                                  host that can't be reached)
+  rename &lt;session&gt; &lt;name&gt;         name a session
+  label &lt;pane&gt; [name]             name a pane, to use instead of its ID
+  zoom &lt;pane&gt; [--off]             let a pane fill its tab
+  resize &lt;pane&gt; left|right|up|down [percent]
+                                  move the divider beside it
+  swap &lt;pane&gt; &lt;pane&gt;              let two panes trade places
+  move &lt;pane&gt; [&lt;pane&gt; [--down]]   put a pane beside another, or in a tab of its own
+  layout &lt;session&gt;                its tabs and how each is split, as JSON
+  kill &lt;pane&gt;                     end a pane's shell
+  end &lt;session&gt;                   end a session and its shells
+
+Machines
+  cp [-r] FROM... TO              copy files; either side can be HOST:PATH
+  -S HOST forward [NAME:]PORT [--to PORT] [--open]
+                                  use a port of that machine here
+  -S HOST forward PORT --share [--to PORT]
+                                  let that machine use a port of this one
+  open &lt;page or file&gt;             open it where the user is looking
+  link [pane | session]           a link to it, for your own devices; this pane
+                                  if none is named. open follows one
+  tailscale [status]              your machines, and whether they are open
+  tailscale on [--allow WHO] | off
+                                  let your other machines in over Tailscale
+  tailscale qr                    a code that adds this machine to a phone
+  tailscale login [--no-open] | logout
+                                  sign in to Tailscale here, without its app
+  pair [--host ADDRESS]...        let a phone in without Tailscale: shows a code
+                                  for it, on the same network or at ADDRESS
+  devices [remove NAME]           the paired ones
+  server [status | start | stop [--force] | logs | install | uninstall]
+                                  the server here; installed, it starts at login
+  clients                         who is connected
+  api &lt;json&gt;                      any request, as the server takes it
+  mcp [--read-only]               these commands for apps that speak MCP, such as
+                                  Claude Desktop; the app starts it
+  -S HOST install [archive]       put Conterm X on a Linux machine, or a newer
+                                  version; shells running there keep running
+  skill [--install | --remove]    the guide for AI agents: print it, or add it
+                                  to Claude Code and Codex, whose sessions here
+                                  then start with a summary (--brief) of it
+
+A pane or session is its full ID or the start of it, four characters at
+least; a session is also its name. A pane left out is the one cx runs in.
+-S HOST does it on another machine that has Conterm X: a name your own ssh
+knows, or ts://NAME for one on your tailnet.
+--json prints any answer as JSON. A wait that times out exits with 124.</code></pre></div>
+<footer><div class="turn"><a class="before" href="linux.html"><span>Before</span>Linux hosts</a><a class="after" href="agents.html"><span>Next</span>AI agents</a></div><p><a href="https://github.com/mahdiarfrm/conterm-x/blob/main/guide/cx.md">Source of this page</a></p></footer>
+</main>
+<aside aria-label="On this page"><h2>On this page</h2><ul><li><a href="#the-server">The server</a></li><li><a href="#every-command">Every command</a></li></ul></aside>
+</div>
+</body>
+</html>
