@@ -86,7 +86,7 @@ In the command palette:
 | --- | --- |
 | ↑ and ↓ | choose |
 | ↩ | runs or opens the choice |
-| ⌘1 to ⌘6 | commands, sessions, agents, history, hosts, clipboard |
+| ⌘1 to ⌘7 | commands, sessions, panes, agents, history, machines, clipboard |
 | ⌘⌫ | removes a favorite |
 | Esc | back a level, then closes |
 

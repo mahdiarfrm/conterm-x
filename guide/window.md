@@ -215,8 +215,7 @@ until you end them: right-click one and choose **End Session**.
 | Esc | goes back |
 
 A tab of another session takes the window there. At the top right you can choose
-one machine to see alone. Sessions that have ended and can start again are under
-**All Sessions** beside it.
+one machine to see alone. **Go to Session** beside it opens the switcher.
 
 ## The machine you are on
 
@@ -270,16 +269,17 @@ The commands you use most are on top, under Recently used.
 
 ### Its lists
 
-With the palette open, ⌘1 to ⌘6 choose a list:
+With the palette open, ⌘1 to ⌘7 choose a list:
 
 | Key | List | What it holds, and what ↩ does |
 | --- | --- | --- |
 | ⌘1 | Commands | everything the app can do |
-| ⌘2 | Sessions | each pane of each window, and sessions without a window. Goes to it |
-| ⌘3 | Agents | agents that need you, then those that work, then the rest. Goes to it |
-| ⌘4 | Shell History | the last 500 lines of `~/.zsh_history` and `~/.bash_history`. Runs the line in this pane |
-| ⌘5 | Machines | those with Conterm X, on Tailscale or used before: goes to their sessions. Then recent hosts and those in `~/.ssh/config`: runs `ssh` in a new tab, or with ⌥↩ goes to the sessions there |
-| ⌘6 | Clipboard | what you copied in Conterm X. Pastes it |
+| ⌘2 | Sessions | opens the [switcher](sessions.md), with every session by its machine |
+| ⌘3 | Panes | each pane of each window. Goes to it |
+| ⌘4 | Agents | agents that need you, then those that work, then the rest. Goes to it |
+| ⌘5 | Shell History | the last 500 lines of `~/.zsh_history` and `~/.bash_history`. Runs the line in this pane |
+| ⌘6 | Machines | those with Conterm X, on Tailscale or used before: goes to their sessions. Then recent hosts and those in `~/.ssh/config`: runs `ssh` in a new tab, or with ⌥↩ goes to the sessions there |
+| ⌘7 | Clipboard | what you copied in Conterm X. Pastes it |
 
 Three more lists open with a command or a key of their own: Tab Groups,
 Favorites (⇧⌘K) and Run in All Terminals (⇧⌘I). Esc goes back a level, then
