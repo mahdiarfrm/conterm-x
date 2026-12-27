@@ -10,10 +10,10 @@ enum Files {
     static var given: String? { ProcessInfo.processInfo.environment[name] }
 
     static func raise() {
-        #if canImport(Darwin)
-        let what = RLIMIT_NOFILE
-        #else
+        #if canImport(Glibc)
         let what = __rlimit_resource_t(RLIMIT_NOFILE.rawValue)
+        #else
+        let what = RLIMIT_NOFILE
         #endif
         var l = rlimit()
         guard getrlimit(what, &l) == 0 else { return }
