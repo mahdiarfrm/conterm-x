@@ -60,6 +60,7 @@ struct AppView: View {
                 // so it sits above both — a review that appears behind the
                 // thing you clicked reads as nothing having happened.
                 worktreeOverlay.windowBound().id("overlay.worktree").zIndex(17)
+                sessionOverlay.windowBound().id("overlay.session").zIndex(17)
                 agentToolsOverlay.windowBound().id("overlay.agentTools").zIndex(13)
                 briefingOverlay.windowBound().id("overlay.briefing").zIndex(15)
                 closePromptOverlay.windowBound().id("overlay.closePrompt").zIndex(25)
@@ -349,6 +350,13 @@ struct AppView: View {
         PanelPresenter(item: state.worktreeReview,
                        onDismiss: { state.closeWorktreeReview() }) { root in
             WorktreeOverlay(root: root)
+        }
+    }
+
+    private var sessionOverlay: some View {
+        PanelPresenter(item: state.sessionPanel,
+                       onDismiss: { state.closeSessionPanel() }) { page in
+            SessionPanel(page, of: state)
         }
     }
 

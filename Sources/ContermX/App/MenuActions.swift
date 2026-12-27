@@ -81,6 +81,9 @@ extension AppDelegate {
     }
 
     @objc func renameSession(_ sender: Any?) { state.beginRenameSession() }
+    @objc func showSessionHistory(_ sender: Any?) { state.openSessionPanel(.history) }
+    @objc func shareSession(_ sender: Any?) { state.openSessionPanel(.sharing) }
+    @objc func copySession(_ sender: Any?) { state.openSessionPanel(.copies) }
     @objc func copySessionLink(_ sender: Any?) { copyLink(to: state) }
     @objc func copyTabLink(_ sender: Any?) { copyLink(to: state, tab: state.selectedTab) }
 

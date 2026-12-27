@@ -106,7 +106,7 @@ final class KeyRouter {
 
     /// The keys of init.lua, where the terminal has the keyboard.
     private func userKeys(_ event: NSEvent, _ state: AppState) -> Answer {
-        !state.paletteOpen && !state.searchOpen && !state.agentCenterOpen && state.agentTools == nil
+        !state.paletteOpen && !state.searchOpen && !state.agentCenterOpen && state.agentTools == nil && state.sessionPanel == nil
             && LuaActions.shared.press(event, typing: NSApp.keyWindow?.firstResponder is NSText) ? .taken : .next
     }
 
@@ -116,6 +116,7 @@ final class KeyRouter {
         // The palette goes back a level before it closes.
         if state.paletteOpen { state.palette.escapes &+= 1 }
         else if state.searchOpen { state.toggleSearch() }
+        else if state.sessionPanel != nil { state.closeSessionPanel() }
         else if state.agentTools != nil { state.closeAgentTools() }
         else if state.agentCenterOpen { state.toggleAgentCenter() }
         else { return .passed }

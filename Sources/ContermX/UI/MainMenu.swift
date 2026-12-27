@@ -115,6 +115,12 @@ enum MainMenu {
                           key: "t", modifiers: [.command, .shift], target: delegate))
         menu.addItem(item("Rename Session…",
                           action: #selector(AppDelegate.renameSession(_:)), target: delegate))
+        menu.addItem(item("Session History…",
+                          action: #selector(AppDelegate.showSessionHistory(_:)), target: delegate))
+        menu.addItem(item("Share Session…",
+                          action: #selector(AppDelegate.shareSession(_:)), target: delegate))
+        menu.addItem(item("Copy to Another Machine…",
+                          action: #selector(AppDelegate.copySession(_:)), target: delegate))
         menu.addItem(item("Copy Session Link",
                           action: #selector(AppDelegate.copySessionLink(_:)), target: delegate))
         menu.addItem(item("Copy Tab Link",

@@ -360,6 +360,22 @@ final class AppState: ObservableObject {
     /// the review outlives the pane that opened it.
     @Published var worktreeReview: String?
 
+    /// The panel about this window's session.
+    @Published var sessionPanel: SessionPage?
+
+    func openSessionPanel(_ page: SessionPage) {
+        guard !isQuick, CxServer.toolPath != nil else { return Sounds.play(.error) }
+        withAnimation(Theme.Spring.snappy) { sessionPanel = page }
+        // Or what is typed goes on into the terminal under it.
+        ownWindow?.makeFirstResponder(nil)
+    }
+
+    func closeSessionPanel() {
+        guard sessionPanel != nil else { return }
+        withAnimation(Theme.Spring.snappy) { sessionPanel = nil }
+        focusActiveSurface()
+    }
+
     func openWorktreeReview(root: String) {
         WorktreeWatch.shared.pin(root: root)
         withAnimation(Theme.Spring.bouncy) { worktreeReview = root }

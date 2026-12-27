@@ -38,6 +38,12 @@ extension AppDelegate {
         CxServer.layoutChanged()
     }
 
+    /// A session by its ID, on the machine that keeps it.
+    func openSession(_ id: String, on host: String?) {
+        if let host { return openRemoteSession(id, on: host, activate: true) }
+        if let info = CxServer.session(id) { openSession(info) }
+    }
+
     // MARK: Links
 
     func link(to state: AppState, tab: Tab? = nil) -> String {

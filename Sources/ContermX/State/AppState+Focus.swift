@@ -118,7 +118,7 @@ extension AppState {
         // Bail while any focused overlay owns the keyboard, otherwise a
         // stray focus retry yanks first responder back to the terminal
         // and typing lands there instead of the overlay's TextField.
-        if paletteOpen || searchOpen || setupWizardVisible
+        if paletteOpen || searchOpen || setupWizardVisible || sessionPanel != nil
            || renameTarget != nil || renameGroupID != nil || renameSession != nil {
             return
         }

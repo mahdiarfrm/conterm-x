@@ -21,7 +21,7 @@ extension Cx.Moment {
     /// How long a command took.
     public var took: String? {
         seconds.map { s in
-            if s < 10 { return String(format: "%.1fs", s) }
+            if s < 10 { return String(format: "%.1fs", max(s, 0)) }
             // A clock that was set could make this any number.
             let n = Int(min(max(s, 0), 1e9))
             return n < 3600 ? "\(n / 60)m\(n % 60)s" : "\(n / 3600)h\(n % 3600 / 60)m"
