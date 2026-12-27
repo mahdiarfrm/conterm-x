@@ -239,7 +239,11 @@ final class SessionCoordinator {
         switch wc.state.closeOutcome {
         case .detach:
             SessionStore.save(windows: [wc], open: others.isEmpty && remember, waits: true)
-            DetachedSessions.shared.noteReleased(wc.state.sessionID.uuidString)
+            let id = wc.state.sessionID.uuidString, panes = wc.state.tabs.flatMap { $0.paneTree.root.leaves() }
+            DetachedSessions.shared.noteReleased(id)
+            if wc.state.isFresh, wc.state.sessionLabel == nil, panes.count == 1, !panes[0].wasUsed, panes[0].host == nil {
+                DetachedSessions.endIfUnused(id, pane: panes[0].id, on: wc.state.host)
+            } else { DetachedSessions.remember(id, on: wc.state.host) }
         case .end: end(wc)
         case .exited:
             if let host = wc.state.host { RemoteHosts.shared.forgetIfDead(wc.state.sessionID.uuidString, on: host) }

@@ -21,6 +21,8 @@ final class Pane: ObservableObject, Identifiable {
     var content: (any PaneContent)?
     /// The content, if it is a terminal.
     var controller: Ghostty.SurfaceController? { content as? Ghostty.SurfaceController }
+    /// Unless it is known not to have been.
+    var wasUsed: Bool { controller?.wasUsed ?? true }
     /// What a block that describes itself says, if it is one.
     var block: BlockModel? { (content as? BlockHost)?.model }
     /// What that says it shows, and its symbol.

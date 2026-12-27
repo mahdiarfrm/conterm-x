@@ -118,6 +118,8 @@ extension Ghostty {
         /// Returns true when consumed (SSH panes upload via scp);
         /// false lets the drop fall through to the plain paste.
         var onFileDrop: (([String]) -> Bool)?
+        /// Something was typed or pasted here.
+        var wasUsed = false
 
         /// Text went from here to the clipboard, or (`pasted`) came from it.
         var onClip: ((_ pasted: Bool, _ text: String) -> Void)?
@@ -527,6 +529,7 @@ extension Ghostty {
         }
 
         func sendText(_ s: String) {
+            wasUsed = true
             guard let h = handle else { return }
             s.withCString { ptr in
                 ghostty_surface_text(h, ptr, UInt(strlen(ptr)))
@@ -607,7 +610,7 @@ extension Ghostty {
         }
 
         func copySelection() { performBindingAction("copy_to_clipboard") }
-        func paste()         { performBindingAction("paste_from_clipboard") }
+        func paste()         { wasUsed = true; performBindingAction("paste_from_clipboard") }
 
         // MARK: - Search (core engine)
 

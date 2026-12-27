@@ -43,6 +43,15 @@ import Testing
         #expect(DetachedSessions.first(of: [newer, note, window])?.id == "window")
         #expect(DetachedSessions.first(of: [newer])?.id == "newer")
         #expect(DetachedSessions.first(of: [note]) == nil)
+        var there = window
+        there.host = "box"
+        #expect(DetachedSessions.first(of: [newer, there], on: "box")?.id == "window")
+        // The one gone away from before all, and one opened for a moment last.
+        #expect(DetachedSessions.first(of: [newer, note, window], last: "newer")?.id == "newer")
+        #expect(DetachedSessions.first(of: [newer, window], last: "gone")?.id == "window")
+        var large = session("large", ["d", "e"])
+        large.open = false; large.updated = .distantPast
+        #expect(DetachedSessions.first(of: [newer, large])?.id == "large")
     }
 
     @Test func summarySaysWhatIsLeft() {

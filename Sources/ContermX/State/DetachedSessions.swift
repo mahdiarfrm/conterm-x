@@ -157,10 +157,63 @@ final class DetachedSessions: ObservableObject {
         }
     }
 
-    /// Where to go on when a machine is chosen and no session: one that is a
-    /// window there, else the last one used.
-    nonisolated static func first(of all: [Cx.SessionInfo]) -> Cx.SessionInfo? {
-        all.filter { $0.host == nil }.max { ($0.open ? 1 : 0, $0.updated) < ($1.open ? 1 : 0, $1.updated) }
+    /// Where to go on when a machine is chosen and no session: the one that was
+    /// left for another machine, one that is a window there, or the largest. A
+    /// shell somebody opened for a moment is newer than any, and not what is
+    /// meant. `host`: as whoever lists them calls the machine, nil if it is
+    /// their own.
+    nonisolated static func first(of all: [Cx.SessionInfo], on host: String? = nil, last: String? = nil) -> Cx.SessionInfo? {
+        func rank(_ s: Cx.SessionInfo) -> (Int, Int, Int, Date) { (s.id == last ? 1 : 0, s.open ? 1 : 0, s.panes.count, s.updated) }
+        return all.filter { $0.host == host }.max { rank($0) < rank($1) }
+    }
+
+    /// At its first prompt, with nobody else looking. What isn't known counts
+    /// as used.
+    nonisolated static func isUnused(_ p: Cx.PaneInfo) -> Bool {
+        p.running == false && p.command == nil && p.exitCode == nil && p.agent == nil && p.type == nil && p.label == nil && (p.viewers ?? 0) <= 1
+    }
+
+    /// The program a pane ran last, by its name only: what follows it can hold
+    /// a password.
+    static func command(of pane: UUID, on host: String?, then: @escaping @MainActor (String?) -> Void) {
+        let name: (Cx.Reply?) -> String? = { r in
+            r?.panes?.first { $0.id == pane.uuidString }?.command.flatMap { Running.name(of: $0) }
+        }
+        if let host { RemoteHosts.shared.send(.init(op: .list), to: host) { then(name(try? $0.get())) } }
+        else { CxServer.tell(.init(op: .list)) { then(name($0)) } }
+    }
+
+    private static let lastKey = "conterm.lastSessions"
+    /// The session last shown here of each machine; "" is this one.
+    static func last(on host: String?) -> String? {
+        (InstanceState.defaults.dictionary(forKey: lastKey) as? [String: String])?[host ?? ""]
+    }
+    static func remember(_ id: String, on host: String?) {
+        var all = InstanceState.defaults.dictionary(forKey: lastKey) as? [String: String] ?? [:]
+        guard all[host ?? ""] != id else { return }
+        all[host ?? ""] = id
+        InstanceState.defaults.set(all, forKey: lastKey)
+    }
+
+    /// Ends a session that was opened and left without a key typed in it, or
+    /// each look at another machine would leave a shell behind. The server is
+    /// asked, as something else may have used it meanwhile.
+    static func endIfUnused(_ id: String, pane: UUID, on host: String?) {
+        let isUnused: (Cx.Reply?) -> Bool = { r in
+            r?.panes?.first { $0.id == pane.uuidString }.map(Self.isUnused) ?? false
+        }
+        if let host {
+            RemoteHosts.shared.send(.init(op: .list), to: host) { r in
+                if isUnused(try? r.get()) { RemoteHosts.shared.end(id, panes: [pane.uuidString], on: host) }
+            }
+        } else {
+            CxServer.tell(.init(op: .list)) { r in
+                guard isUnused(r) else { return }
+                CxServer.end(id, panes: [pane.uuidString])
+                SessionStore.forgetSent(id)
+                shared.refreshSoon()
+            }
+        }
     }
 
     /// End a listed session, wherever it is.

@@ -21,6 +21,8 @@ final class AppState: ObservableObject {
     @Published var launchOverlayVisible: Bool = false
 
     let palette = PaletteList()
+    /// Began with this window, rather than being gone back to.
+    var isFresh = false
 
     /// Notification-center glass panel (bell button next to search).
     @Published var notificationsOpen: Bool = false { didSet { hear(oldValue, notificationsOpen) } }

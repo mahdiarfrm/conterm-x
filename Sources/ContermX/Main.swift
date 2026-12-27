@@ -239,6 +239,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
             insteadOf: old?.state,
             in: old?.window
         )
+        wc.state.isFresh = restore?.sessionID == nil
         windows.append(wc)
         Sounds.play(old == nil ? .open : .tabSwitch)
         DetachedSessions.shared.refreshSoon()

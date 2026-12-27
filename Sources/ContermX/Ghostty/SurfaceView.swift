@@ -413,6 +413,7 @@ extension Ghostty {
         // MARK: - Keyboard
 
         override func keyDown(with event: NSEvent) {
+            controller?.wasUsed = true
             // Swallow ⌘+Return / ⌘+numpad-Enter: nothing in Conterm X
             // binds it, AppKit would beep through the no-responder
             // chime, and any global tiling-app hotkey on the combo
@@ -682,6 +683,7 @@ extension Ghostty {
         // MARK: - NSTextInputClient (minimal subset for printable input)
 
         func insertText(_ string: Any, replacementRange: NSRange) {
+            controller?.wasUsed = true
             let str: String
             if let s = string as? String { str = s }
             else if let s = string as? NSAttributedString { str = s.string }

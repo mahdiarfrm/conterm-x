@@ -33,14 +33,17 @@ extension AppDelegate {
 
     func watchRemoteHosts() { RemoteHosts.shared.watch(windows.reduce(into: RemoteHosts.shared.automatic) { $0.formUnion($1.state.machines) }) }
 
-    /// Shows what is going on over there: a session that is a window on that
-    /// machine, else the last one used. A new one only if there is none.
-    /// Nil is this Mac.
+    /// Shows what is going on over there: see `DetachedSessions.first`. A new
+    /// session only if there is none. Nil is this Mac.
     func connect(to host: String?, instead old: AppState? = nil) {
         guard let host else {
-            let ours = DetachedSessions.shared.machines.first { $0.host == nil }?.sessions ?? []
-            if let s = DetachedSessions.first(of: ours) { openSession(s, instead: old) }
-            else { openNewWindow(instead: controller(of: old)) }
+            // Asked for now: what was listed last may be from before they were read.
+            CxServer.tell(.init(op: .sessions)) { [weak self, weak old] r in
+                let ours = r?.sessions ?? DetachedSessions.shared.machines.first { $0.host == nil }?.sessions ?? []
+                guard let self else { return }
+                if let s = DetachedSessions.first(of: ours, last: DetachedSessions.last(on: nil)) { openSession(s, instead: old) }
+                else { openNewWindow(instead: controller(of: old)) }
+            }
             return
         }
         guard CxServer.toolPath != nil, CxRemote.isValid(host) else { return Sounds.play(.error) }
@@ -53,7 +56,7 @@ extension AppDelegate {
                 // Not before it answers: a name typed wrong would stay listed.
                 RemoteHosts.shared.remember(host)
                 RemoteHosts.shared.refresh(host)
-                if let s = DetachedSessions.first(of: r.sessions ?? []) { openRemoteSession(s.id, on: host, instead: old) }
+                if let s = DetachedSessions.first(of: r.sessions ?? [], last: DetachedSessions.last(on: host)) { openRemoteSession(s.id, on: host, instead: old) }
                 else { openNewSession(on: host, instead: old) }
             }
         }
