@@ -199,7 +199,7 @@ enum MainMenu {
         menu.addItem(item("Agents",
                           action: #selector(AppDelegate.toggleAgents(_:)),
                           key: "a", modifiers: [.command, .shift], target: delegate))
-        menu.addItem(item("Notifications",
+        menu.addItem(item("Needs You",
                           action: #selector(AppDelegate.toggleNotifications(_:)),
                           target: delegate))
         menu.addItem(.separator())

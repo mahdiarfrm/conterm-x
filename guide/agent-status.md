@@ -98,7 +98,7 @@ machine, with the tab and its name or folder. Click a notification in the list t
 The Dock icon and the X in the menu bar show how many agents wait for you, in
 windows and in sessions without one, on every machine that can be reached.
 
-View › Notifications shows the last 60 inside the app. A macOS notification
+View › Needs You shows the last 60 inside the app. A macOS notification
 comes only while another app is in front, and at most one in eight seconds for
 each kind of agent. macOS asks once whether Conterm X may show them; change that
 later in System Settings › Notifications.
