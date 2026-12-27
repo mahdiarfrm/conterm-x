@@ -141,6 +141,15 @@ import Testing
         try fm.createDirectory(at: bin, withIntermediateDirectories: true)
         defer { try? fm.removeItem(at: bin) }
         for t in ["cx", "cxd", "cx-hold"] { try fm.copyItem(atPath: Harness.bin + "/" + t, toPath: bin.path + "/" + t) }
+        // macOS looks at a program before its first start, one after the other.
+        // With several waiting that takes longer than a request may.
+        for t in ["cx", "cx-hold"] {
+            let once = Process()
+            once.executableURL = bin.appendingPathComponent(t)
+            once.arguments = ["help"]
+            once.standardOutput = FileHandle.nullDevice; once.standardError = FileHandle.nullDevice
+            try once.run(); once.waitUntilExit()
+        }
         let h = try Harness(home: true, bin: bin.path), p = try h.start("X=kept").pane, shell = try #require(try pid(h, p))
         let began = try #require(try h.call(.init(op: .server)).server?.started)
         let blocks = h.dir.path + "/.config/conterm-x/blocks"
