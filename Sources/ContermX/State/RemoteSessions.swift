@@ -28,7 +28,7 @@ extension AppDelegate {
         watchRemoteHosts()
     }
 
-    func watchRemoteHosts() { RemoteHosts.shared.watch(Set(windows.compactMap(\.state.host))) }
+    func watchRemoteHosts() { RemoteHosts.shared.watch(windows.reduce(into: []) { $0.formUnion($1.state.machines) }) }
 
     func openNewSession(on host: String) {
         guard CxServer.toolPath != nil, CxRemote.isValid(host) else { return Sounds.play(.error) }

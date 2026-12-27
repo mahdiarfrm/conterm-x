@@ -54,6 +54,9 @@ final class DetachedSessions: ObservableObject {
         let shownPanes = Set(states.flatMap(\.tabs).flatMap { $0.paneTree.root.leaves() }.map(\.id.uuidString))
             .union(UndoClose.waiting.keys.map(\.uuidString))
             .union(QuickTerminal.shared.shells.map(\.uuidString))
+            // In a session of another machine than the one that lists them.
+            .union(sessions.flatMap { $0.hosts?.keys.map { $0 } ?? [] })
+            .union(RemoteHosts.shared.hosts.values.flatMap(\.sessions).flatMap { $0.hosts?.keys.map { $0 } ?? [] })
         let hosts = RemoteHosts.shared.hosts.sorted { $0.key < $1.key }
         // What an unreachable machine last had can't be opened now.
         var rows = Self.merged(Self.rows(sessions: sessions, panes: panes, shownSessions: shown, shownPanes: shownPanes),
@@ -104,6 +107,7 @@ final class DetachedSessions: ObservableObject {
     static func end(_ s: Cx.SessionInfo) {
         if let host = s.host { RemoteHosts.shared.end(s.id, panes: s.panes, on: host) }
         else { CxServer.end(s.id, panes: s.panes) }
+        for (pane, host) in s.hosts ?? [:] { UUID(uuidString: pane).map { RemoteHosts.shared.kill($0, on: host) } }
         SessionStore.forgetSent(s.id)
         shared.refreshSoon()
     }

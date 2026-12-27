@@ -26,6 +26,27 @@ import Testing
         return a.outline.items.map { node($0["tree"]) }.joined(separator: " | ")
     }
 
+    @Test func aPaneKeepsItsMachine() throws {
+        let state = AppState(prefs: Preferences(), ghostty: nil, showLaunchOverlay: false)
+        let tab = try #require(state.tabs.first), near = tab.paneTree.activePaneID, far = UUID(), block = UUID()
+        state.adopt(.init(pane: far.uuidString, beside: near.uuidString, axis: .vertical, cwd: "/srv", host: "box"))
+        state.adopt(.init(pane: block.uuidString, beside: far.uuidString, type: "files", host: "box"))
+        #expect(state.machines == ["box"] && state.pane(id: near).map(state.host(of:)) == .some(nil))
+        // Both survive a move, the record and the way back from it.
+        state.movePane(block, beside: near)
+        #expect(state.pane(id: block)?.type == "files")
+        #expect(try arrangement(state).hosts == [far.uuidString: "box", block.uuidString: "box"])
+        let back = PaneNode.from(snapshot: tab.paneTree.root.toSnapshot()).leaves()
+        #expect(back.first { $0.id == far }?.host == "box" && back.first { $0.id == near }?.host == nil)
+
+        // A split runs where its neighbour does, unless another machine is named.
+        tab.paneTree.activePaneID = far
+        tab.paneTree.split(axis: .horizontal)
+        #expect(tab.paneTree.activePane?.host == "box" && tab.paneTree.activePane?.startingDir == "/srv")
+        tab.paneTree.split(axis: .horizontal, on: nil)
+        #expect(tab.paneTree.activePane?.host == nil && tab.paneTree.activePane?.startingDir == nil)
+    }
+
     @Test(arguments: 1...12) func windowAndServerMakeTheSameOfAChange(seed: UInt64) throws {
         var x = seed &* 0x9E37_79B9_7F4A_7C15
         func random(_ n: Int) -> Int { x ^= x << 13; x ^= x >> 7; x ^= x << 17; return Int(x % UInt64(n)) }

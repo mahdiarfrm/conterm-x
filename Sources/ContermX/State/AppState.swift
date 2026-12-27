@@ -551,7 +551,7 @@ final class AppState: ObservableObject {
     /// false when the pane isn't remote, so the caller falls back to
     /// the local path-paste.
     func uploadDroppedFiles(_ paths: [String], to pane: Pane) -> Bool {
-        if let host, pane.remoteHost == nil || pane.remoteHost == CxRemote.display(host), !paths.isEmpty { return copyDropped(paths, to: pane, on: host) }
+        if let host = host(of: pane), pane.remoteHost == nil || pane.remoteHost == CxRemote.display(host), !paths.isEmpty { return copyDropped(paths, to: pane, on: host) }
         guard let host = pane.remoteHost, !paths.isEmpty else { return false }
         // The dial is how the shell reached this machine; the host alone is
         // whatever the far end calls itself, which may resolve nowhere here
@@ -776,8 +776,13 @@ final class AppState: ObservableObject {
     /// The confirmation shown before a window closes or the app quits.
     /// The session this window shows; permanent, and the server's key for it.
     let sessionID: UUID
-    /// The machine every shell in this window is on, when not this one.
+    /// The machine that keeps this window's session, when not this one. Its
+    /// panes run there too, but for those with a machine of their own.
     let host: String?
+    /// The machine a pane runs on, when not this one.
+    func host(of pane: Pane) -> String? { pane.host ?? host }
+    /// Every other machine this window has to do with.
+    var machines: Set<String> { Set(tabs.flatMap { $0.paneTree.root.leaves() }.compactMap(\.host) + [host].compactMap { $0 }) }
     /// Changes to the groups that came from another device and are in this
     /// window. The server drops them once a record says so.
     private(set) var settledRegroups: [String] = []
@@ -1250,7 +1255,7 @@ final class AppState: ObservableObject {
     /// Open the active pane's directory in Finder or an editor. Beeps when
     /// the pane has no directory on this machine.
     func openCurrentDir(in target: OpenTarget) {
-        guard host == nil, let cwd = selectedTab?.paneTree.activePane?.cwd, !cwd.isEmpty else {
+        guard let pane = selectedTab?.paneTree.activePane, host(of: pane) == nil, let cwd = pane.cwd, !cwd.isEmpty else {
             Sounds.play(.error)
             return
         }
@@ -1360,7 +1365,6 @@ final class AppState: ObservableObject {
         focusActiveSurface()
     }
 
-    /// Split the active pane in the selected tab.
     /// Puts a tab where another one is, the rest making room.
     func moveTab(_ id: UUID, to target: UUID) {
         guard let from = tabs.firstIndex(where: { $0.id == id }),
@@ -1370,9 +1374,19 @@ final class AppState: ObservableObject {
         CxServer.layoutChanged()
     }
 
+    /// Split the active pane in the selected tab.
     func splitSelected(direction axis: SplitAxis) {
         guard let tab = selectedTab else { return }
-        if tab.paneTree.split(axis: axis) { Sounds.play(.paneAdd) }
+        settleSplit(tab, tab.paneTree.split(axis: axis))
+    }
+    /// The same with a shell on another machine, or on this one for nil.
+    func splitSelected(direction axis: SplitAxis, on machine: String?) {
+        guard let tab = selectedTab, machine != nil || host == nil else { return Sounds.play(.error) }
+        settleSplit(tab, tab.paneTree.split(axis: axis, on: machine == host ? nil : machine))
+        CxServer.layoutChanged()
+    }
+    private func settleSplit(_ tab: Tab, _ done: Bool) {
+        if done { Sounds.play(.paneAdd) }
         focusActiveSurface()
         refreshAfterRelayout(tab)
     }
@@ -1421,7 +1435,8 @@ final class AppState: ObservableObject {
               let tab = tabs.first(where: { $0.paneTree.root.findLeaf(of: id) != nil }) else { return }
         let alone = tab.paneTree.root.leaves().count == 1
         if let other { guard self.pane(id: other) != nil else { return } } else if alone { return }
-        let to = Cx.Placement(pane: id.uuidString, beside: other?.uuidString, axis: down ? .vertical : .horizontal, cwd: pane.cwd)
+        let to = Cx.Placement(pane: id.uuidString, beside: other?.uuidString, axis: down ? .vertical : .horizontal, cwd: pane.cwd,
+                              type: pane.type, host: pane.host)
         // The other pane is in another tab then, so this isn't the last one.
         if alone { closeTab(tab, exited: true) } else { _ = tab.paneTree.closePane(id: id) }
         adopt(to)
@@ -1439,7 +1454,7 @@ final class AppState: ObservableObject {
     func adopt(_ p: Cx.Placement) {
         guard let id = UUID(uuidString: p.pane),
               !tabs.contains(where: { $0.paneTree.root.findLeaf(of: id) != nil }) else { return }
-        let pane = Pane(id: id, type: p.type)
+        let pane = Pane(id: id, type: p.type, host: p.host)
         pane.startingDir = p.cwd
         pane.cwd = p.cwd
         if let beside = p.beside.flatMap(UUID.init(uuidString:)),
@@ -1514,7 +1529,7 @@ final class AppState: ObservableObject {
         for pane in closed.panes {
             // Its old terminal is freed. A new one attaches to the same shell.
             pane.controller = nil
-            if host != nil || !pane.cwdIsRemote { pane.startingDir = pane.cwd }
+            if host(of: pane) != nil || !pane.cwdIsRemote { pane.startingDir = pane.cwd }
         }
         switch closed.what {
         case .tab(let old, let index):

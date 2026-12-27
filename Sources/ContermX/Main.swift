@@ -1319,7 +1319,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
             if let id = e.pane.flatMap(UUID.init(uuidString:)) {
                 // For one pane, in whichever window has it.
                 let words = (e.command ?? "").split(separator: " ").map(String.init)
-                windows.first { $0.state.host == host && $0.state.pane(id: id) != nil }?.state.arrange(id, words)
+                window(with: id, on: host)?.arrange(id, words)
             } else if host == nil, InstanceState.ownsSession, let name = e.command { performAction(name) }
         case .regrouped:
             if let r = e.regroup, let wc { wc.state.regroup(r) }
@@ -1331,17 +1331,27 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
             e.pane.map { hiddenAgents[$0] = nil }
             // A shell's own surface says when it ends; a block has none.
             if let id = e.pane.flatMap(UUID.init(uuidString:)),
-               let state = windows.first(where: { $0.state.host == host && $0.state.pane(id: id)?.type != nil })?.state,
-               let tab = state.tabs.first(where: { $0.paneTree.root.findLeaf(of: id) != nil }) {
-                state.closePane(tab: tab, paneID: id, exited: true)
-            }
-        case .block: BlockModel.take(e, from: host)
+               window(with: id, on: host)?.pane(id: id)?.type != nil { closeEnded(id, on: host) }
+        case .block:
+            BlockModel.take(e, from: host)
+            // One in a session of another machine: its own knows of no pane that ends.
+            if e.name == "closed", let id = e.block.flatMap(UUID.init(uuidString:)),
+               window(with: id, on: host)?.pane(id: id)?.host != nil { closeEnded(id, on: host) }
         case .browse:
             // The window showing it opens it, or whoever is in charge.
             guard let what = e.text, wc != nil || InstanceState.ownsSession else { return }
             FarFiles.open(what, from: host) { [weak self] in self?.notifications?.post(tool: .generic, title: $0, message: $1) }
         case .opened, .command, .connection, .output: break
         }
+    }
+
+    private func window(with pane: UUID, on host: String?) -> AppState? {
+        windows.lazy.map(\.state).first { s in s.pane(id: pane).map { s.host(of: $0) == host } ?? false }
+    }
+    private func closeEnded(_ pane: UUID, on host: String?) {
+        guard let state = window(with: pane, on: host),
+              let tab = state.tabs.first(where: { $0.paneTree.root.findLeaf(of: pane) != nil }) else { return }
+        state.closePane(tab: tab, paneID: pane, exited: true)
     }
 
     private func agentReported(_ e: Cx.Event, from host: String?) {
@@ -1392,7 +1402,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
 
     private func endShells(of wc: WindowController) {
         let id = wc.state.sessionID.uuidString
-        let panes = wc.state.tabs.flatMap { $0.paneTree.root.leaves() }.map(\.id.uuidString)
+        let all = wc.state.tabs.flatMap { $0.paneTree.root.leaves() }
+        for p in all { if let host = p.host { RemoteHosts.shared.kill(p.id, on: host) } }
+        let panes = all.filter { $0.host == nil }.map(\.id.uuidString)
         if let host = wc.state.host { RemoteHosts.shared.end(id, panes: panes, on: host) }
         CxServer.end(id, panes: panes)
         SessionStore.forgetSent(id)

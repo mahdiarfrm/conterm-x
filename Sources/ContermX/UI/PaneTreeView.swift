@@ -26,7 +26,8 @@ func makePaneSurface(pane: Pane,
     controller.paneID = pane.id
     controller.fontSize = fontSize
     pane.controller = controller
-    if let host = state.host {
+    let machine = state.host(of: pane)
+    if let host = machine {
         controller.host = host
         pane.remoteHost = CxRemote.display(host)
         pane.remoteDial = SSHDial(host: host)
@@ -46,7 +47,7 @@ func makePaneSurface(pane: Pane,
     // back the screen and whatever is running in it. Another machine's server
     // sees to its own.
     let restoring = pane.pendingAgentResume != nil || pane.pendingScrollback != nil
-    let live = state.host != nil || restoring && CxServer.isLive(pane.id)
+    let live = machine != nil || restoring && CxServer.isLive(pane.id)
     let resumeSession = live ? nil : pane.pendingAgentResume
     let scrollback = live ? nil : pane.pendingScrollback
     pane.pendingAgentResume = nil
@@ -56,7 +57,7 @@ func makePaneSurface(pane: Pane,
     controller.restoreEnvironment = handoff?.environment
     let pendingRestore = handoff.map { PendingRestore(handoff: $0, controller: controller) }
 
-    let isLocal = state.host == nil
+    let isLocal = machine == nil
     controller.onPwdChange = { [weak pane, weak owningTab] newPwd in
         DispatchQueue.main.async {
             let decoded = decodePwd(newPwd)
@@ -623,7 +624,7 @@ final class PaneTreeView: NSView {
     }
 
     private func makeBlock(_ pane: Pane, type: String, in tree: PaneTree) -> BlockHost {
-        let model = pane.block ?? BlockModel(id: pane.id, type: type, host: state.host)
+        let model = pane.block ?? BlockModel(id: pane.id, type: type, host: state.host(of: pane))
         pane.block = model
         model.onFolder = { [weak pane] in if pane?.cwd != $0 { pane?.cwd = $0 } }
         model.onView = { [weak pane] v in

@@ -1,4 +1,5 @@
 import SwiftUI
+import CxCore
 
 /// The ⌘K registry + omni search: the command list, its user
 /// ordering, run dispatch, and the unified query across commands,
@@ -463,14 +464,30 @@ extension CommandPalette {
             Command(id: "quit", icon: "power",
                     title: "Quit Conterm X", shortcut: "⌘Q",
                     run: { NSApp.terminate(nil) }),
-        ] + (BlockModel.types[state.host] ?? []).filter { $0 != "files" }.map { type in
+        ] + placedBeside
+        // Hidden commands (Settings → Palette) drop out of the ⌘K list;
+        // their keyboard shortcuts / menu items still work.
+        return reordered(list).filter { !prefs.hiddenPaletteCommands.contains($0.id) }
+    }
+
+    /// A shell on each other machine, and a block of each type there is.
+    private var placedBeside: [Command] {
+        let here = state.selectedTab?.paneTree.activePane.flatMap(state.host(of:))
+        // Nil is this Mac, which a session kept elsewhere has no name for.
+        var machines: [String?] = state.host == nil ? [nil] : []
+        machines += RemoteHosts.shared.hosts.filter { $0.value.error == nil }.keys.sorted()
+        let shells = machines.filter { $0 != here }.map { host in
+            Command(id: "split_on.\(host ?? "")", icon: host == nil ? "laptopcomputer" : "network",
+                    title: "Split Right on \(host.map { CxRemote.display($0) } ?? "This Mac")",
+                    subtitle: "Beside this pane, in the same session", shortcut: "",
+                    run: { state.splitSelected(direction: .horizontal, on: host) })
+        }
+        let types = (BlockModel.types[here] ?? []).filter { $0 != "files" }
+        return shells + types.map { type in
             Command(id: "block.\(type)", icon: "square.dashed",
                     title: "Show \(type.prefix(1).uppercased() + type.dropFirst()) Beside", subtitle: "A block", shortcut: "",
                     run: { state.openBlock(type) })
         }
-        // Hidden commands (Settings → Palette) drop out of the ⌘K list;
-        // their keyboard shortcuts / menu items still work.
-        return reordered(list).filter { !prefs.hiddenPaletteCommands.contains($0.id) }
     }
 
     /// Apply `prefs.paletteCommandOrder` to the built-in command list:

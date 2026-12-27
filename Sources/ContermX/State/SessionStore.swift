@@ -95,14 +95,16 @@ enum SessionStore {
     indirect enum PaneTreeSnapshot: Codable {
         case leaf(cwd: String?, scrollback: String?, agentSession: String?, paneID: String? = nil,
                   /// Of a block that is no terminal.
-                  type: String? = nil)
+                  type: String? = nil,
+                  /// See `Pane.host`.
+                  host: String? = nil)
         case split(axis: String, fraction: Double,
                    first: PaneTreeSnapshot, second: PaneTreeSnapshot)
 
         /// This tree with `leaf` split off the pane `id`; nil if it isn't here.
         func splitting(_ id: String, axis: Cx.Axis, with leaf: PaneTreeSnapshot) -> PaneTreeSnapshot? {
             switch self {
-            case .leaf(_, _, _, let mine, _):
+            case .leaf(_, _, _, let mine, _, _):
                 guard mine == id else { return nil }
                 return .split(axis: axis.rawValue, fraction: 0.5, first: self, second: leaf)
             case .split(let a, let f, let one, let two):
@@ -114,7 +116,7 @@ enum SessionStore {
 
         var paneIDs: Set<String> {
             switch self {
-            case .leaf(_, _, _, let id, _): return id.map { [$0] } ?? []
+            case .leaf(_, _, _, let id, _, _): return id.map { [$0] } ?? []
             case .split(_, _, let one, let two): return one.paneIDs.union(two.paneIDs)
             }
         }
@@ -123,18 +125,19 @@ enum SessionStore {
             case leaf, split
         }
         private enum CodingKeys: String, CodingKey {
-            case kind, cwd, scrollback, agentSession, paneID, type, axis, fraction, first, second
+            case kind, cwd, scrollback, agentSession, paneID, type, host, axis, fraction, first, second
         }
         func encode(to encoder: Encoder) throws {
             var c = encoder.container(keyedBy: CodingKeys.self)
             switch self {
-            case .leaf(let cwd, let scrollback, let agentSession, let paneID, let type):
+            case .leaf(let cwd, let scrollback, let agentSession, let paneID, let type, let host):
                 try c.encode(Kind.leaf, forKey: .kind)
                 try c.encodeIfPresent(cwd, forKey: .cwd)
                 try c.encodeIfPresent(scrollback, forKey: .scrollback)
                 try c.encodeIfPresent(agentSession, forKey: .agentSession)
                 try c.encodeIfPresent(paneID, forKey: .paneID)
                 try c.encodeIfPresent(type, forKey: .type)
+                try c.encodeIfPresent(host, forKey: .host)
             case .split(let axis, let frac, let a, let b):
                 try c.encode(Kind.split, forKey: .kind)
                 try c.encode(axis, forKey: .axis)
@@ -151,7 +154,8 @@ enum SessionStore {
                              scrollback: try c.decodeIfPresent(String.self, forKey: .scrollback),
                              agentSession: try c.decodeIfPresent(String.self, forKey: .agentSession),
                              paneID: try c.decodeIfPresent(String.self, forKey: .paneID),
-                             type: try c.decodeIfPresent(String.self, forKey: .type))
+                             type: try c.decodeIfPresent(String.self, forKey: .type),
+                             host: try c.decodeIfPresent(String.self, forKey: .host))
             case .split:
                 self = .split(
                     axis: try c.decode(String.self, forKey: .axis),
@@ -318,7 +322,7 @@ enum SessionStore {
     }
 
     private static func place(_ p: Cx.Placement, in w: inout Window, title: String) {
-        let leaf = PaneTreeSnapshot.leaf(cwd: p.cwd, scrollback: nil, agentSession: nil, paneID: p.pane, type: p.type)
+        let leaf = PaneTreeSnapshot.leaf(cwd: p.cwd, scrollback: nil, agentSession: nil, paneID: p.pane, type: p.type, host: p.host)
         if let beside = p.beside {
             for i in w.tabs.indices {
                 guard let tree = w.tabs[i].tree?.splitting(beside, axis: p.axis ?? .horizontal, with: leaf) else { continue }

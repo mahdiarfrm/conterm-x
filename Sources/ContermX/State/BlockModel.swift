@@ -142,16 +142,20 @@ extension AppState {
         select(tab.id)
     }
 
-    /// Opens a block beside the active pane, in its folder, and goes to it.
+    /// Opens a block beside the active pane, on its machine and in its folder,
+    /// and goes to it.
     func openBlock(_ type: String) {
         guard let pane = selectedTab?.paneTree.activePane else { return Sounds.play(.error) }
+        let host = host(of: pane)
         // In an ssh session the folder is one of a machine the server isn't on.
         let folder = host != nil || !pane.cwdIsRemote ? pane.cwd : nil
-        BlockModel.ask(.init(.open, type: type, folder: folder, beside: pane.id.uuidString), on: host) { [weak self] r in
+        BlockModel.ask(.init(.open, type: type, folder: folder, beside: pane.host == nil ? pane.id.uuidString : nil), on: host) { [weak self] r in
             guard let self else { return }
             switch r {
             case .success(let reply) where reply.ok:
                 guard let id = reply.block.flatMap(UUID.init(uuidString:)) else { return }
+                // That machine has no place for it: the session is kept elsewhere.
+                if let there = pane.host { adopt(.init(pane: id.uuidString, beside: pane.id.uuidString, axis: .horizontal, cwd: folder, type: type, host: there)) }
                 if self.pane(id: id) != nil { goTo(id) } else { awaited = id }
             case .success(let reply): pane.clip = .init(note: reply.error ?? "It can't be opened", symbol: "exclamationmark.triangle", failed: true)
             case .failure(let e): pane.clip = .init(note: "\(e)", symbol: "exclamationmark.triangle", failed: true)

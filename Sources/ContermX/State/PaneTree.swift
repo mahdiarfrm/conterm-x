@@ -12,6 +12,9 @@ final class Pane: ObservableObject, Identifiable {
     static let terminal = "terminal"
     /// The type of block it shows; nil is a terminal.
     let type: String?
+    /// The machine it runs on, when not the one that keeps its session. What
+    /// it is to be asked on is `AppState.host(of:)`.
+    let host: String?
     /// Of a pane that is no terminal, once it is on screen.
     var block: BlockModel?
     weak var blockHost: BlockHost?
@@ -19,8 +22,9 @@ final class Pane: ObservableObject, Identifiable {
     @Published var blockTitle: String?
     @Published var blockSymbol: String?
 
-    init(id: UUID = UUID(), type: String? = nil) {
+    init(id: UUID = UUID(), type: String? = nil, host: String? = nil) {
         self.id = id
+        self.host = host
         self.type = type == Self.terminal ? nil : type
     }
 
@@ -414,10 +418,11 @@ final class PaneNode: ObservableObject, Identifiable {
             // capture scrollback for plain panes (the agent redraws its own).
             let session = Self.agentSessionID(for: p)
             return .leaf(cwd: p.cwd,
-                         scrollback: scrollback && session == nil ? p.controller?.captureScrollback() : nil,
+                         scrollback: scrollback && p.host == nil && session == nil ? p.controller?.captureScrollback() : nil,
                          agentSession: session,
                          paneID: p.id.uuidString,
-                         type: p.type)
+                         type: p.type,
+                         host: p.host)
         case .split(let axis, let a, let b):
             return .split(axis: axis.rawValue,
                           fraction: firstFraction,
@@ -430,8 +435,8 @@ final class PaneNode: ObservableObject, Identifiable {
     /// a session-store snapshot.
     static func from(snapshot: SessionStore.PaneTreeSnapshot) -> PaneNode {
         switch snapshot {
-        case .leaf(let cwd, let scrollback, let agentSession, let paneID, let type):
-            let pane = Pane(id: paneID.flatMap(UUID.init(uuidString:)) ?? UUID(), type: type)
+        case .leaf(let cwd, let scrollback, let agentSession, let paneID, let type, let host):
+            let pane = Pane(id: paneID.flatMap(UUID.init(uuidString:)) ?? UUID(), type: type, host: host)
             // `startingDir` is what libghostty's surface_new uses to
             // spawn the shell in the right place. `cwd` keeps the
             // title bar accurate before the OSC 7 report lands.
@@ -582,11 +587,18 @@ final class PaneTree: ObservableObject {
     /// pass 1/remaining so N sequential splits come out even.
     @discardableResult
     func split(axis: SplitAxis, firstFraction: CGFloat = 0.5) -> Bool {
+        split(axis: axis, on: root.findLeaf(of: activePaneID).flatMap { if case .leaf(let p) = $0.kind { p.host } else { nil } }, firstFraction: firstFraction)
+    }
+
+    /// `host`: as in `Pane`. The folder of a pane on another machine than that
+    /// means nothing there.
+    @discardableResult
+    func split(axis: SplitAxis, on host: String?, firstFraction: CGFloat = 0.5) -> Bool {
         guard let activeLeafNode = root.findLeaf(of: activePaneID) else { return false }
         guard case .leaf(let existing) = activeLeafNode.kind else { return false }
 
-        let newPane = Pane()
-        if Ghostty.App.shared?.inheritWorkingDirectory.applies(to: .split) ?? true {
+        let newPane = Pane(host: host)
+        if existing.host == host, Ghostty.App.shared?.inheritWorkingDirectory.applies(to: .split) ?? true {
             newPane.startingDir = existing.cwd
         }
         clog("conterm: split newPane.startingDir=\(newPane.startingDir ?? "<nil>")")

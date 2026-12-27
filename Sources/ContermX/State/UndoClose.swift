@@ -30,27 +30,27 @@ final class UndoClose: ObservableObject {
     private let host: String?
     private let life: TimeInterval
     private let canKeep: Bool
-    private let end: (UUID) -> Void
+    private let end: (UUID, String?) -> Void
 
     init(host: String?) {
         self.host = host
         life = Self.life
         // Without the server a shell ends with its terminal.
         canKeep = CxServer.toolPath != nil
-        end = { Self.kill($0, on: host) }
+        end = Self.kill
     }
 
     init(life: TimeInterval, end: @escaping (UUID) -> Void) {
         host = nil
         self.life = life
         canKeep = true
-        self.end = end
+        self.end = { id, _ in end(id) }
     }
 
     func keep(_ what: What) {
         guard canKeep else { return }
         let entry = Closed(what: what)
-        for pane in entry.panes { Self.waiting[pane.id] = .some(host) }
+        for pane in entry.panes { Self.waiting[pane.id] = .some(pane.host ?? host) }
         closed.append(entry)
         DispatchQueue.main.asyncAfter(deadline: .now() + life) { [weak self] in
             MainActor.assumeIsolated { self?.expire(entry.id) }
@@ -78,7 +78,7 @@ final class UndoClose: ObservableObject {
     private func finish(_ entry: Closed) {
         for pane in entry.panes {
             Self.waiting[pane.id] = nil
-            end(pane.id)
+            end(pane.id, pane.host ?? host)
         }
     }
 
