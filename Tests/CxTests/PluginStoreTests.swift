@@ -268,6 +268,20 @@ import Testing
         #expect(left.isEmpty, "\(left)")
     }
 
+    /// It is shown right above what the plugin asks for.
+    @Test(arguments: ["a\u{1b}[8m", "a\nIt asks for nothing", "a\u{202e}b", String(repeating: "a", count: 201)])
+    func whatAPluginSaysOfItselfIsOneShortLine(_ about: String) throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        func read(_ about: String) throws -> PluginManifest {
+            try JSONEncoder().encode(PluginManifest(name: "demo", about: about, api: 1, needs: ["run"])).write(to: dir.appendingPathComponent("plugin.json"))
+            return try PluginManifest.read(dir.path)
+        }
+        #expect(throws: BlockFailure.self) { try read(about) }
+        #expect(try read("Déjà vu, 日本 – “so”").about.hasPrefix("Déjà"))
+    }
+
     /// The app asks the user itself, so what was looked at has to be what is
     /// installed.
     @Test func lookingInstallsNothingAndHoldsTheInstallToIt() throws {

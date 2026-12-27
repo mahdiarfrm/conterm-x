@@ -31,6 +31,11 @@ public struct PluginManifest: Codable, Sendable, Equatable {
             throw BlockFailure("plugin.json must be an object with name and about, and needs as a list")
         }
         guard BlockContract.isName(m.name) else { throw BlockFailure("the name in plugin.json must be of small letters, digits, - and _, and start with a letter") }
+        // It is shown right above what the plugin asks for, and must neither
+        // hide nor imitate that.
+        guard m.about.count <= 200, !m.about.unicodeScalars.contains(where: {
+            [.control, .format, .lineSeparator, .paragraphSeparator].contains($0.properties.generalCategory)
+        }) else { throw BlockFailure("about in plugin.json must be one line of at most 200 characters") }
         if let api = m.api, api > BlockContract.version {
             throw BlockFailure("it needs version \(api) of the block contract, and this Conterm X has \(BlockContract.version); update Conterm X")
         }
