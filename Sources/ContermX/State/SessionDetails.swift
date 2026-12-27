@@ -71,6 +71,13 @@ final class SessionDetails: ObservableObject {
         return steps > 0 && steps.isMultiple(of: 2)
     }
 
+    /// "claude attention", as the server records it, in words for a person.
+    nonisolated static func agentWords(_ recorded: String?) -> String {
+        let parts = (recorded ?? "").split(separator: " ").map(String.init)
+        guard parts.count == 2, let phase = Cx.Agent.Phase(rawValue: parts[1]) else { return recorded ?? "An agent" }
+        return DetachedSessions.says(Cx.Agent(tool: parts[0], phase: phase))
+    }
+
     // MARK: Doing
 
     /// One thing at a time. The panel shows `what` meanwhile.

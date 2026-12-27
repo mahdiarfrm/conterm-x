@@ -22,8 +22,13 @@ extension CommandPalette {
                     subtitle: subtitle, shortcut: "", run: run)
         }
 
-        if entry.id == .lightGlass, prefs.followSystemAppearance {
-            return row("\(place) · Follows macOS") { SettingsModel.shared.show(at: entry) }
+        if entry.id == .lightGlass {
+            if prefs.followSystemAppearance { return row("\(place) · Matches macOS") { SettingsModel.shared.show(at: entry) } }
+            let isLight = prefs.lightGlass
+            return row("\(place) · \(isLight ? "Light" : "Dark") — ↩ switches to \(isLight ? "Dark" : "Light")") {
+                prefs.lightGlass = !isLight
+                Sounds.play(.toggle)
+            }
         }
         // Three materials, so ↩ moves to the next one.
         if entry.id == .glassMode {

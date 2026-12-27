@@ -33,7 +33,7 @@ final class DetachedSessions: ObservableObject {
     func noteReleased(_ id: String) { released[id] = Date() }
 
     /// The ones with something running, which the window offers.
-    var running: [Cx.SessionInfo] { rows.filter { ($0.live ?? 0) > 0 } }
+    var running: [Cx.SessionInfo] { rows.filter(\.isRunning) }
 
     /// Reads this Mac's own once whatever is going on has settled. One look
     /// answers for all that asked before it.
@@ -281,6 +281,12 @@ final class DetachedSessions: ObservableObject {
                   tone: .bad, buttons: ["End Session", "Cancel"]).ask { if $0 == 0 { end(s) } }
     }
 
+    /// What a list in a window offers: those that ended are in the palette's
+    /// only, where they can be told from the rest and removed.
+    nonisolated static func listed(_ all: [Cx.SessionInfo], showing id: String) -> [Cx.SessionInfo] {
+        all.filter { $0.isRunning || $0.id == id }
+    }
+
     static func matches(_ s: Cx.SessionInfo, _ query: String) -> Bool {
         query.isEmpty || [s.name, s.title, s.cwd ?? "", s.host ?? ""].contains { $0.localizedCaseInsensitiveContains(query) }
     }
@@ -294,16 +300,23 @@ final class DetachedSessions: ObservableObject {
         return [s.tabs > 1 ? "\(s.tabs) tabs" : nil, shells].compactMap { $0 }.joined(separator: " · ")
     }
 
+    nonisolated static func says(_ a: Cx.Agent) -> String {
+        let name = AgentTool(rawValue: a.tool)?.displayName ?? AgentTool.generic.displayName
+        return switch a.phase {
+        case .attention: "\(name) needs you"
+        case .working: "\(name) is working"
+        case .ready: "\(name) is ready"
+        }
+    }
+
     /// Its size, led by the agent in it.
     static func summary(_ s: Cx.SessionInfo) -> String {
-        let agent = s.agent.map { a in
-            let name = AgentTool(rawValue: a.tool)?.displayName ?? AgentTool.generic.displayName
-            switch a.phase {
-            case .attention: return "\(name) needs you"
-            case .working: return "\(name) is working"
-            case .ready: return "\(name) is ready"
-            }
-        }
-        return [agent, size(s), s.host.map { "on \(CxRemote.display($0))" }].compactMap { $0 }.joined(separator: " · ")
+        [s.agent.map(says), size(s), s.host.map { "on \(CxRemote.display($0))" }].compactMap { $0 }.joined(separator: " · ")
     }
+}
+
+extension Cx.SessionInfo {
+    /// Whether a shell in it is alive. Without one it is only a record, which
+    /// opening starts again.
+    var isRunning: Bool { (live ?? 0) > 0 }
 }

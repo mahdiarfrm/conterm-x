@@ -105,7 +105,7 @@ private struct SettingsSidebar: View {
                 ForEach(results) { entry in
                     Label {
                         VStack(alignment: .leading, spacing: 1) {
-                            Text(entry.title)
+                            Text(entry.title).foregroundStyle(.primary)
                             Text(entry.page.label).font(.caption).foregroundStyle(.secondary)
                         }
                     } icon: {

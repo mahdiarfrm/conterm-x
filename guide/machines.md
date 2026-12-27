@@ -124,7 +124,8 @@ name.
 Both machines need Conterm X 0.20 or later.
 
 In the app, **File ▸ Copy to Another Machine** lists your machines, with **Copy**
-to do this and **Keep** for what comes next.
+to do this and **Keep** for what comes next. **Stop** ends a copy that is kept up
+to date and, after asking, deletes it there.
 
 ## Keep a copy on another machine
 

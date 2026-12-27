@@ -86,13 +86,6 @@ extension AppDelegate {
         AgentCenter.shared.jump(to: entry)
     }
 
-    /// Close a window and leave its shells running, without asking: nothing
-    /// is lost by it.
-    @objc func detachSession(_ sender: Any?) {
-        guard let wc = windows.first(where: { $0.window === NSApp.keyWindow }) ?? controller(of: tabWindow(NSApp.keyWindow)?.state.home) else { return }
-        wc.state.closeOutcome = .detach
-        wc.window.close()
-    }
 
     @objc func renameSession(_ sender: Any?) { state.beginRenameSession() }
     @objc func showSessionHistory(_ sender: Any?) { state.openSessionPanel(.timeline) }
@@ -146,6 +139,13 @@ extension AppDelegate {
             let tree = state.selectedTab?.paneTree
             item.state = check(tree?.zoomed != nil)
             return tree?.root.isLeaf == false
+        }
+        let onAFolder: Set<Selector> = [
+            #selector(openInFinder(_:)), #selector(openInCursor(_:)), #selector(openInVSCode(_:)), #selector(showWorktreeReview(_:)),
+        ]
+        if let action = item.action, onAFolder.contains(action) {
+            item.toolTip = state.folderProblem
+            return item.toolTip == nil
         }
         if item.action == #selector(moveTabToWindow(_:)) {
             item.title = state.isOut ? "Bring Tab Back" : "Move Tab to New Window"

@@ -31,7 +31,7 @@ struct AdvancedPage: View {
                     (NSApp.delegate as? AppDelegate)?.reloadConfigAndReapplyBlur()
                     prefs.refreshPaneBlurFromConfig()
                 }
-                SettingToggle(.useDefaultConfig, "Ignore the config and use built-in defaults. Your files aren't changed.")
+                SettingToggle(.useDefaultConfig, "Turn on to see whether the file causes a problem. It isn't changed, and the built-in defaults are used.")
             }
             Section {
                 ConfigEditor(path: path)

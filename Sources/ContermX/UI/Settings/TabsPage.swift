@@ -15,17 +15,14 @@ struct TabsPage: View {
                 .id(SettingsEntry.ID.tabLayout)
                 SettingToggle(.showLayoutSwitcher, "Changes the layout from the toolbar. It is also in the View menu.")
             }
-            Section("Horizontal layout") {
+            Section(Preferences.TabOrientation.horizontal.label) {
                 SettingToggle(.tabNumbersOnly, "Each tab shows its status and number.")
                 SettingToggle(.fitTabsToTitles, "Tabs are only as wide as their titles.")
                     .disabled(prefs.tabNumbersOnly)
             }
-            Section {
+            Section(Preferences.TabOrientation.vertical.label) {
                 SettingToggle(.autoHideSidebar, "Move the pointer to the left edge to show it.")
-            } header: {
-                Text("Vertical layout")
             }
         }
     }
 }
-

@@ -10,8 +10,10 @@ struct GeneralPage: View {
                 SettingToggle(.rememberWindowState, "Open them again with their tabs and panes, where they were.")
                 SettingToggle(.staysInBackground, "⌘Q closes the windows, and you still hear from your agents.")
             }
-            Section("Menu bar") {
+            Section("From other apps") {
                 SettingToggle(.menuBarItem, "The X, with your agents and windows a click away.")
+                SettingToggle(.quickTerminal, "One terminal that slides down over any app. Its shell runs on while it is hidden.")
+                QuickTerminalKeyRow()
             }
             Section("Sound") {
                 SettingToggle(.soundEffects, "Tabs, panes, copying, panels and agents each have their own.")
@@ -20,6 +22,11 @@ struct GeneralPage: View {
                 }
                 .disabled(!prefs.soundEffects)
                 .onChange(of: prefs.soundVolume) { Sounds.play(.copy) }
+            }
+            Section("Privacy") {
+                SettingButton(id: .permissions,
+                              note: "What programs in your terminals may do, such as open protected folders. Conterm X needs none of it.",
+                              button: "Open…") { PermissionsPanel.shared.show() }
             }
             Section("Welcome") {
                 SettingToggle(.launchAnimation, "Play the intro at startup.")

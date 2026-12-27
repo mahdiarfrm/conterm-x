@@ -128,7 +128,7 @@ private struct AgentToolPanel: View {
     private var content: some View {
         Group {
             if runs.isEmpty {
-                DropStatement(symbol: "clock.arrow.circlepath",
+                DropStatement(symbol: "list.bullet.rectangle",
                               title: "Nothing yet",
                               message: "Calls appear here as an agent works: shell, files, search, the web, sub-agents, and the tools it reaches for.")
             } else {

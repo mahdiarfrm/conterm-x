@@ -364,9 +364,9 @@ private struct GroupBubble: View {
         }
         .buttonStyle(.press)
         .glassBubble(.tinted(TabGroup.color(forKey: group.colorKey)))
-        .help("Rename or recolour the group")
+        .help("Edit Group")
         .contextMenu {
-            Button("Rename / Color…") { state.beginRenameGroup(group.id) }
+            Button("Edit Group…") { state.beginRenameGroup(group.id) }
             Button("Ungroup Tabs") { for t in tabs { tabGroups.assign(t, to: nil) } }
         }
         .modifier(TabDropTarget(accent: .primary.opacity(0.5), corner: Glass.bar / 2, onTab: onDrop))
@@ -449,7 +449,7 @@ struct SessionMenu: ViewModifier {
                 Button("Share Session…") { state.openSessionPanel(.sharing) }
                 Button("Copy to Another Machine…") { state.openSessionPanel(.copies) }
                 Button("Copy Session Link") { (NSApp.delegate as? AppDelegate)?.copyLink(to: state) }
-                Button("Detach Session") { (NSApp.delegate as? AppDelegate)?.detachSession(nil) }
+                Button("Close Window") { (NSApp.delegate as? AppDelegate)?.closeWindow(nil) }
             }
     }
 }
@@ -534,7 +534,7 @@ struct BarActions: View {
             if agents.runningCount > 0 {
                 GlassButton(symbol: "sparkles", help: "Agents", count: agents.runningCount) {
                     if state.agentCenterOpen { state.toggleAgentCenter(); return }
-                    state.openAgentCenter(tab: .live)
+                    state.openAgentCenter()
                     NSApp.keyWindow?.makeFirstResponder(nil)
                 }
             }

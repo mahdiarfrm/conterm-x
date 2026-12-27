@@ -126,7 +126,7 @@ extension CommandPalette {
         var rows: [(cmd: Command, recency: Date?)] = []
 
         rows += commands
-            .filter { $0.title.lowercased().contains(ql) }
+            .filter { $0.matches(ql) }
             .map { (cmd: $0, recency: frec.entries[$0.id]?.last) }
 
         // SSH hosts are a small set — show every match. History and
@@ -271,6 +271,7 @@ extension CommandPalette {
     }
 
     var commands: [Command] {
+        let folderProblem = state.folderProblem
         let list: [Command] = scripted + [
             // Pinned-at-top quick actions for the current pane's cwd.
             // These are the two most frequent "I want to look at this
@@ -279,19 +280,19 @@ extension CommandPalette {
             Command(id: "reveal_finder", icon: "folder",
                     assetName: "finder",
                     title: "Open in Finder",
-                    subtitle: "Open this pane's directory in Finder",
+                    subtitle: "Open this pane's directory in Finder", unavailable: folderProblem,
                     shortcut: "",
                     run: { state.openCurrentDir(in: .finder) }),
             Command(id: "open_cursor", icon: "cursorarrow",
                     assetName: "cursor-mark",
                     title: "Open in Cursor",
-                    subtitle: "Open this pane's directory in Cursor",
+                    subtitle: "Open this pane's directory in Cursor", unavailable: folderProblem,
                     shortcut: "",
                     run: { state.openCurrentDir(in: .cursor) }),
             Command(id: "open_vscode", icon: "chevron.left.forwardslash.chevron.right",
                     assetName: "vscode-mark",
                     title: "Open in VS Code",
-                    subtitle: "Open this pane's directory in VS Code",
+                    subtitle: "Open this pane's directory in VS Code", unavailable: folderProblem,
                     shortcut: "",
                     run: { state.openCurrentDir(in: .vscode) }),
             Command(id: "go_to_session", icon: "arrow.left.arrow.right",
@@ -299,7 +300,7 @@ extension CommandPalette {
                     subtitle: "Every session by its machine, and what goes on in it",
                     shortcut: "⇧⌘O",
                     run: { state.openSessions() }),
-            Command(id: "sessions", icon: "rectangle.3.group",
+            Command(id: "sessions", icon: "rectangle.split.2x1",
                     title: "Panes",
                     subtitle: "Jump to a pane that is open in any window",
                     shortcut: "",
@@ -320,7 +321,7 @@ extension CommandPalette {
             Command(id: "run_all", icon: "rectangle.split.3x3",
                     title: "Run in All Terminals",
                     subtitle: "Type one command into every terminal at a prompt",
-                    shortcut: "⌘⇧I",
+                    shortcut: "⇧⌘I",
                     run: {
                         withAnimation(Theme.Spring.soft) {
                             state.paletteMode = .runAll
@@ -329,7 +330,7 @@ extension CommandPalette {
             Command(id: "favorites", icon: "star",
                     title: "Favorites",
                     subtitle: "Saved commands: run one in this pane",
-                    shortcut: "⌘⇧K",
+                    shortcut: "⇧⌘K",
                     run: {
                         withAnimation(Theme.Spring.soft) {
                             state.paletteMode = .favorites
@@ -351,10 +352,10 @@ extension CommandPalette {
                     run: { AgentCenter.shared.jumpToNextAttention() }),
             Command(id: "agent_changes", icon: "arrow.triangle.pull",
                     title: "Review Changes",
-                    subtitle: "Review what an agent changed in this repo",
+                    subtitle: "Review what an agent changed in this repo", unavailable: folderProblem,
                     shortcut: "",
                     run: { state.openWorktreeReviewForActivePane() }),
-            Command(id: "agent_tools", icon: "circle.hexagongrid",
+            Command(id: "agent_tools", icon: "list.bullet.rectangle",
                     title: "Agent Calls",
                     subtitle: "What the agent in this pane ran: terraform, kubectl, docker, ssh…",
                     shortcut: "",
@@ -385,10 +386,10 @@ extension CommandPalette {
             Command(id: "agents", icon: RobotGlyph.iconName,
                     title: "Agents",
                     subtitle: "Open the agent command center",
-                    shortcut: "⌘⇧A",
+                    shortcut: "⇧⌘A",
                     run: {
                         state.togglePalette()
-                        state.openAgentCenter(tab: .live)
+                        state.openAgentCenter()
                     }),
             Command(id: "new_tab", icon: "plus.square.on.square",
                     title: "New Tab", shortcut: "⌘T",
@@ -399,27 +400,29 @@ extension CommandPalette {
             Command(id: "undo_close", icon: "arrow.uturn.backward",
                     title: "Undo Close",
                     subtitle: "Bring back the tab or pane closed a moment ago",
-                    shortcut: "⌘⇧T",
+                    shortcut: "⇧⌘T",
                     run: { state.reopenClosed() }),
             Command(id: "zoom_pane", icon: "arrow.up.left.and.arrow.down.right",
                     title: "Zoom Pane",
                     subtitle: "Let this pane fill the tab, or put it back",
-                    shortcut: "⌘⇧↩",
+                    shortcut: "⇧⌘↩",
                     run: { state.toggleZoom() }),
             Command(id: "quick_terminal", icon: "rectangle.topthird.inset.filled",
                     title: "Quick Terminal",
                     subtitle: "Slide a terminal down over any app",
                     shortcut: QuickTerminal.shared.keyState == .on ? prefs.quickTerminalKey.label : "",
                     run: { QuickTerminal.shared.toggle() }),
-            Command(id: "detach_session", icon: "rectangle.badge.minus",
-                    title: "Detach Session",
-                    subtitle: "Close this window and leave its shells running",
-                    shortcut: "",
-                    run: { (NSApp.delegate as? AppDelegate)?.detachSession(nil) }),
+            // Kept under its former id: users have ordered and hidden it.
+            Command(id: "detach_session", icon: "xmark.rectangle",
+                    title: "Close Window",
+                    subtitle: "Its shells run on",
+                    also: "detach session",
+                    shortcut: "⇧⌘W",
+                    run: { (NSApp.delegate as? AppDelegate)?.closeWindow(nil) }),
             Command(id: "rename_session", icon: "character.cursor.ibeam",
                     title: "Rename Session", shortcut: "",
                     run: { state.beginRenameSession() }),
-            Command(id: "session_history", icon: "clock.arrow.circlepath",
+            Command(id: "session_history", icon: "calendar.day.timeline.left",
                     title: "Session Timeline", subtitle: "What happened here. Undo, redo or branch from any moment",
                     shortcut: "",
                     run: { state.openSessionPanel(.timeline) }),
@@ -454,7 +457,7 @@ extension CommandPalette {
                     title: "Split Right", shortcut: "⌘D",
                     run: { state.splitSelected(direction: .horizontal) }),
             Command(id: "split_h", icon: "rectangle.split.1x2",
-                    title: "Split Down", shortcut: "⌘⇧D",
+                    title: "Split Down", shortcut: "⇧⌘D",
                     run: { state.splitSelected(direction: .vertical) }),
             Command(id: "files", icon: "folder",
                     title: "Show Files Beside", subtitle: "The folder of this pane", shortcut: "",
@@ -463,7 +466,8 @@ extension CommandPalette {
                     title: "Settings", shortcut: "⌘,",
                     run: { state.toggleSettings() }),
             Command(id: "tabs_orientation", icon: "rectangle.lefthalf.inset.filled",
-                    title: "Cycle Layout: Horizontal / Vertical / Agents", shortcut: "",
+                    title: "Next Layout", subtitle: "Tabs on top, tabs in sidebar, agents in sidebar",
+                    also: "cycle layout horizontal vertical", shortcut: "",
                     run: {
                         withAnimation(Theme.Spring.soft) {
                             state.prefs.cycleTabOrientation()
@@ -481,10 +485,12 @@ extension CommandPalette {
             Command(id: "quit_and_end_all", icon: "power",
                     title: "Quit and End All Sessions…", shortcut: "",
                     run: { (NSApp.delegate as? AppDelegate)?.quitAndEndAll(nil) }),
-        ] + placedBeside
+        ]
+        // One that is missing there could be neither moved nor hidden.
+        assert(Set(list.map(\.id)).subtracting(scripted.map(\.id)) == Set(Self.catalog.map(\.id)))
         // Hidden commands (Settings → Palette) drop out of the ⌘K list;
         // their keyboard shortcuts / menu items still work.
-        return reordered(list).filter { !prefs.hiddenPaletteCommands.contains($0.id) }
+        return reordered(list + placedBeside).filter { !prefs.hiddenPaletteCommands.contains($0.id) }
     }
 
     /// A shell on each other machine, and a block of each type there is.
@@ -536,7 +542,7 @@ extension CommandPalette {
         ("open_cursor",      "Open in Cursor",              "cursorarrow"),
         ("open_vscode",      "Open in VS Code",             "chevron.left.forwardslash.chevron.right"),
         ("go_to_session",    "Go to Session",               "arrow.left.arrow.right"),
-        ("sessions",         "Sessions",                    "rectangle.3.group"),
+        ("sessions",         "Sessions",                    "macwindow"),
         ("ssh_hosts",        "Machines",                    "desktopcomputer"),
         ("run_all",          "Run in All Terminals",        "rectangle.split.3x3"),
         ("favorites",        "Favorites",                   "star"),
@@ -546,15 +552,18 @@ extension CommandPalette {
         ("agents",           "Agents",                      RobotGlyph.iconName),
         ("agent_next",       "Next Agent That Needs You",          "bell.badge"),
         ("agent_changes",    "Review Changes",              "arrow.triangle.pull"),
-        ("agent_tools",      "Agent Calls",                 "circle.hexagongrid"),
+        ("agent_tools",      "Agent Calls",                 "list.bullet.rectangle"),
         ("briefing",         "While You Were Away",         "sun.horizon"),
         ("new_tab",          "New Tab",                     "plus.square.on.square"),
         ("close_tab",        "Close Tab or Pane",           "xmark.square"),
         ("undo_close",       "Undo Close",                  "arrow.uturn.backward"),
         ("zoom_pane",        "Zoom Pane",                   "arrow.up.left.and.arrow.down.right"),
         ("quick_terminal",   "Quick Terminal",              "rectangle.topthird.inset.filled"),
-        ("detach_session",   "Detach Session",              "rectangle.badge.minus"),
+        ("detach_session",   "Close Window",                "xmark.rectangle"),
         ("rename_session",   "Rename Session",              "character.cursor.ibeam"),
+        ("session_history",  "Session Timeline",            "calendar.day.timeline.left"),
+        ("share_session",    "Share Session",               "person.2"),
+        ("copy_session",     "Copy Session to Another Machine", "macbook.and.iphone"),
         ("rename_tab",       "Rename Tab",                  "pencil"),
         ("tab_window",       "Move Tab to New Window",      "macwindow.on.rectangle"),
         ("copy_session_link", "Copy Session Link",          "link"),
@@ -563,7 +572,7 @@ extension CommandPalette {
         ("split_h",          "Split Down",                  "rectangle.split.1x2"),
         ("files",            "Show Files Beside",           "folder"),
         ("settings",         "Settings",                    "slider.horizontal.3"),
-        ("tabs_orientation", "Cycle Layout",                "rectangle.lefthalf.inset.filled"),
+        ("tabs_orientation", "Next Layout",                 "rectangle.lefthalf.inset.filled"),
         ("permissions",      "Permissions",                 "hand.raised"),
         ("quit",             "Quit",                        "power"),
         ("quit_completely",  "Quit Completely",             "power"),
@@ -573,6 +582,7 @@ extension CommandPalette {
     func runCommand(_ command: Command) {
         // A way in, not a pick to learn from.
         if command.id.hasPrefix("category.") { command.run(); return }
+        guard command.unavailable == nil else { return Sounds.play(.error) }
         // Commands that switch palette mode shouldn't close the
         // palette; omni rows whose run manages palette state itself
         // (ssh/history close it via runInNewTab/runHistory) must not be double-toggled.

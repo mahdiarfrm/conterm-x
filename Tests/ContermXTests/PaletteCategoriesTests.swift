@@ -15,6 +15,22 @@ import Testing
         }
     }
 
+    /// What Settings can reorder and hide.
+    @Test func everyListedCommandHasItsOwnIDAndASymbolThatExists() {
+        let all = CommandPalette.catalog
+        #expect(Set(all.map(\.id)).count == all.count)
+        #expect(Set(["session_history", "share_session", "copy_session"]).isSubset(of: all.map(\.id)))
+        for c in all where ![RobotGlyph.iconName, TerraformMark.iconName].contains(c.icon) {
+            #expect(NSImage(systemSymbolName: c.icon, accessibilityDescription: nil) != nil, "\(c.icon)")
+        }
+    }
+
+    @Test func aCommandIsFoundByItsFormerName() {
+        let c = Command(id: "x", icon: "x", title: "Close Window", also: "detach session", shortcut: "", run: {})
+        #expect(c.matches("close") && c.matches("detach"))
+        #expect(!c.matches("split"))
+    }
+
     @Test func theMarkIsConcentricWithItsPanel() {
         #expect(PaletteMetrics.rowRadius + PaletteMetrics.panelPadding == PaletteMetrics.corner)
     }

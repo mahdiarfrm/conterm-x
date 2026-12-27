@@ -56,11 +56,6 @@ final class AppState: ObservableObject {
     @Published var settingsOpen = false
     @Published var agentCenterOpen: Bool = false { didSet { hear(.agentCenter, oldValue, agentCenterOpen) } }
 
-    /// Which section of the agent center is showing: the live roster, or
-    /// the activity log (the old notification center, folded in).
-    enum AgentCenterTab: String { case live, activity }
-    @Published var agentCenterTab: AgentCenterTab = .live
-
     /// Find bar (per-window). Terminal scope drives libghostty's search
     /// engine — the renderer highlights matches and scrolls to the
     /// selection, and the active pane mirrors count/selected. The
@@ -98,7 +93,7 @@ final class AppState: ObservableObject {
     /// own, or without a mode the switcher.
     static let paletteCategories: [(mode: PaletteMode?, title: String, symbol: String)] = [
         (.actions, "Commands", "command"), (nil, "Sessions", "macwindow"), (.panes, "Panes", "rectangle.split.2x1"),
-        (.agents, "Agents", "sparkles"), (.shellHistory, "Shell History", "clock"), (.sshHosts, "Machines", "desktopcomputer"),
+        (.agents, "Agents", "sparkles"), (.shellHistory, "Shell History", "clock.arrow.circlepath"), (.sshHosts, "Machines", "desktopcomputer"),
         (.clipboard, "Clipboard", "doc.on.doc"),
     ]
 
@@ -366,10 +361,7 @@ final class AppState: ObservableObject {
         withAnimation(Theme.Spring.bouncy) { agentCenterOpen.toggle() }
     }
 
-    /// Open the agent center to a specific section — the bell targets
-    /// Activity, the palette's Agents command targets Live.
-    func openAgentCenter(tab: AgentCenterTab) {
-        agentCenterTab = tab
+    func openAgentCenter() {
         guard !agentCenterOpen else { return }
         withAnimation(Theme.Spring.bouncy) { agentCenterOpen = true }
     }
@@ -419,14 +411,27 @@ final class AppState: ObservableObject {
     }
 
     /// Open the review for the focused pane's repo. Resolving the root can
-    /// need a subprocess, so it answers asynchronously; outside a repo it
-    /// never opens, which lets the palette offer the command everywhere.
+    /// need a subprocess, so whether there is one is known only afterwards.
     func openWorktreeReviewForActivePane() {
-        let cwd = selectedTab?.paneTree.activePane?.cwd
+        guard folderProblem == nil, let cwd = selectedTab?.paneTree.activePane?.cwd else { return Sounds.play(.error) }
         WorktreeWatch.shared.resolveRoot(forCwd: cwd) { [weak self] root in
-            guard let self, let root else { return }
-            self.openWorktreeReview(root: root)
+            guard let self else { return }
+            if let root { return openWorktreeReview(root: root) }
+            DropAlert(topic: "Review Changes", title: "Nothing to review here",
+                      message: "“\(friendlyDirLabel(for: cwd))” isn't in a git repository. Go to a folder that is, and choose Review Changes again.").ask()
         }
+    }
+
+    /// Why the active pane's folder can't be opened or read on this Mac. Nil
+    /// when it can. A path from another machine may exist here too, and would
+    /// then be the wrong folder.
+    var folderProblem: String? {
+        guard let pane = selectedTab?.paneTree.activePane else { return "No pane is open" }
+        return Self.folderProblem(cwd: pane.cwd, isElsewhere: host(of: pane) != nil || pane.remoteHost != nil)
+    }
+    nonisolated static func folderProblem(cwd: String?, isElsewhere: Bool) -> String? {
+        if isElsewhere { return "This pane is on another machine" }
+        return cwd?.isEmpty == false ? nil : "This pane has no folder"
     }
 
     func closeWorktreeReview() {
@@ -659,7 +664,7 @@ final class AppState: ObservableObject {
     /// Open the active pane's directory in Finder or an editor. Beeps when
     /// the pane has no directory on this machine.
     func openCurrentDir(in target: OpenTarget) {
-        guard let pane = selectedTab?.paneTree.activePane, host(of: pane) == nil, let cwd = pane.cwd, !cwd.isEmpty else {
+        guard folderProblem == nil, let cwd = selectedTab?.paneTree.activePane?.cwd else {
             Sounds.play(.error)
             return
         }

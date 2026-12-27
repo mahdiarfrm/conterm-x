@@ -26,6 +26,12 @@ import Testing
         #expect(rows.last?.panes == [ids[2]] && rows.last?.live == 1)
     }
 
+    /// The window's own stays: it may only just have begun.
+    @Test func aWindowListsWhatRuns() {
+        let all = [session("works", ["a"], live: 1), session("ended", ["b"], live: 0), session("unknown", ["c"]), session("mine", ["d"], live: 0)]
+        #expect(DetachedSessions.listed(all, showing: "mine").map(\.id) == ["works", "mine"])
+    }
+
     @Test func sessionsAreListedByMachine() {
         var far = session("b", ["p"]); far.label = "web"
         let all = DetachedSessions.byMachine([session("a", ["q"])], [("box", [far]), ("mini", [])])

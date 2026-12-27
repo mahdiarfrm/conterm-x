@@ -12,15 +12,27 @@ struct SettingsEntryTests {
         #expect(Set(SettingsEntry.all.map(\.page)) == Set(SettingsPage.allCases))
     }
 
+    @Test func whatLedToAPageStillDoes() {
+        for p in SettingsPage.allCases { #expect(SettingsPage(named: p.rawValue) == p) }
+        #expect(SettingsPage(named: "permissions") == .general)
+        #expect(SettingsPage(named: "nope") == nil)
+    }
+
     @Test func searchFindsNewAndFormerNames() {
         func pages(_ q: String) -> Set<SettingsPage> {
             Set(SettingsEntry.all.filter { $0.matches(q) }.map(\.page))
         }
         #expect(pages("Low power") == [.terminal])
-        #expect(pages("follow system") == [.theme])
+        #expect(pages("follow system") == [.appearance])
         #expect(pages("integration").contains(.agents))
         #expect(pages("hotkeys") == [.shortcuts])
-        #expect(SettingsEntry.search("frost", in: SettingsEntry.all).first?.id == .glassiness)
+        // What each was called before 0.24.
+        for (name, id) in [("frost", .glassiness), ("solid terminal", .opaquePanes), ("light tint", .lightGlass),
+                           ("remote arrow keys", .remoteArrowKeys), ("launch command delay", .launchCommandDelay),
+                           ("efficient rendering", .lowPowerRendering), ("tool bubbles", .agentToolBubbles), ("safe mode", .useDefaultConfig),
+                           ("tab layout", .tabLayout), ("set up permissions", .permissions)] as [(String, SettingsEntry.ID)] {
+            #expect(SettingsEntry.search(name, in: SettingsEntry.all).first?.id == id, "\(name)")
+        }
         // The query is lowercased; a keyword that isn't would never match.
         #expect(SettingsEntry.all.allSatisfy { $0.keywords == $0.keywords.lowercased() })
     }

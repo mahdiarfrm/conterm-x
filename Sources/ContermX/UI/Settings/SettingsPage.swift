@@ -3,9 +3,14 @@ import SwiftUI
 /// The pages of Settings, in sidebar order.
 enum SettingsPage: String, CaseIterable, Identifiable {
     case general, appearance, theme, tabs, terminal, agents, machines, plugins, notifications
-    case permissions, palette, shortcuts, advanced, about
+    case palette, shortcuts, advanced, about
 
     var id: String { rawValue }
+
+    /// By name, for what leads to a page. Permissions was one of its own.
+    init?(named name: String) {
+        self.init(rawValue: name == "permissions" ? "general" : name)
+    }
 
     var label: String {
         switch self {
@@ -25,7 +30,7 @@ enum SettingsPage: String, CaseIterable, Identifiable {
         case .machines:      "macbook.and.iphone"
         case .plugins:       "puzzlepiece.extension"
         case .notifications: "bell.badge"
-        case .permissions:   "hand.raised"
+
         case .palette:       "command"
         case .shortcuts:     "keyboard"
         case .advanced:      "gearshape.2"
@@ -45,7 +50,7 @@ enum SettingsPage: String, CaseIterable, Identifiable {
         case .machines:      MachinesPage()
         case .plugins:       PluginsPage()
         case .notifications: NotificationsPage()
-        case .permissions:   PermissionsPage()
+
         case .palette:       PalettePage()
         case .shortcuts:     ShortcutsPage()
         case .advanced:      AdvancedPage()
@@ -140,18 +145,19 @@ struct SettingsEntry: Identifiable {
         .init(.launchAnimation, "Launch animation", .general,
               "splash intro startup preview play", toggle: \.launchAnimationEnabled),
         .init(.setup, "Welcome guide", .general, "wizard setup first run onboarding"),
-        .init(.permissions, "Set up permissions", .permissions, "full disk access screen recording notifications privacy tcc allow grant"),
+        .init(.permissions, "Permissions", .general, "set up permissions full disk access screen recording notifications privacy tcc allow grant"),
         .init(.autoCheckUpdates, "Check for updates automatically", .general,
               "release new version daily manual", toggle: \.autoCheckUpdates),
         .init(.checkUpdates, "Check for updates now", .general, "release new version"),
         .init(.backup, "Back up", .general, "export save sessions settings file"),
         .init(.restore, "Restore a backup", .general, "import load sessions settings file"),
 
-        .init(.glassMode, "Window material", .appearance, "glass blur solid opaque window mode frost flat"),
-        .init(.lightGlass, "Light tint", .appearance, "appearance white dark light glass mode bright",
-              toggle: \.lightGlass),
-        .init(.glassiness, "Frost", .appearance, "glass blur transparency clear"),
-        .init(.opaquePanes, "Solid terminal", .appearance, "opaque backing translucent tile glass blur panes background",
+        .init(.glassMode, "Window material", .appearance, "glass blur solid opaque window mode flat"),
+        .init(.lightGlass, "Light or dark", .appearance, "light tint appearance white glass mode bright"),
+        .init(.followSystemAppearance, "Match macOS light and dark", .appearance,
+              "follow system appearance auto theme", toggle: \.followSystemAppearance),
+        .init(.glassiness, "Hide the desktop behind", .appearance, "frost glass blur transparency clear tint opacity"),
+        .init(.opaquePanes, "Solid background behind text", .appearance, "solid terminal opaque backing translucent tile glass blur panes background",
               toggle: \.opaquePanes),
         .init(.paneCornerRadius, "Pane corners", .appearance, "radius round sharp"),
         .init(.uiScale, "Interface size", .appearance, "scale zoom bigger smaller chrome"),
@@ -159,10 +165,8 @@ struct SettingsEntry: Identifiable {
         .init(.theme, "Theme", .theme, "colors palette swatch dark light scheme"),
         .init(.themeFromConfig, "Use colors from the config file", .theme,
               "theme palette ghostty source terminal config", toggle: \.themeFromConfig),
-        .init(.followSystemAppearance, "Match macOS light and dark", .theme,
-              "follow system appearance auto theme", toggle: \.followSystemAppearance),
 
-        .init(.tabLayout, "Tab layout", .tabs, "horizontal vertical sidebar agents orientation"),
+        .init(.tabLayout, "Layout", .tabs, "tab layout tabs on top in sidebar horizontal vertical agents orientation"),
         .init(.tabNumbersOnly, "Show tabs as numbers", .tabs, "horizontal compact title",
               toggle: \.tabNumbersOnly),
         .init(.fitTabsToTitles, "Fit tabs to titles", .tabs, "horizontal width compact",
@@ -176,22 +180,22 @@ struct SettingsEntry: Identifiable {
         .init(.fontSize, "Font size", .terminal, "text points bigger smaller"),
         .init(.showPaneTitleBar, "Pane title", .terminal, "directory name header dir chip pill bar",
               toggle: \.showPaneTitleBar),
-        .init(.remoteArrowKeys, "Remote arrow keys", .terminal, "ssh vim tmux word jump motion csi",
+        .init(.remoteArrowKeys, "Arrow keys for vim and tmux", .terminal, "remote arrow keys ssh word jump motion shift option control csi",
               toggle: \.remoteArrowKeys, reloads: true),
-        .init(.launchCommandDelay, "Launch command delay", .terminal, "ssh wait shell startup zshrc"),
-        .init(.lowPowerRendering, "Efficient rendering", .terminal, "low power vsync battery performance idle",
+        .init(.launchCommandDelay, "Wait before typing a command", .terminal, "launch command delay ssh shell startup slow zshrc"),
+        .init(.lowPowerRendering, "Redraw only on new output", .terminal, "efficient rendering low power vsync battery performance idle",
               toggle: \.lowPowerRendering, reloads: true),
 
-        .init(.quickTerminal, "Quick terminal", .terminal, "hotkey global shortcut dropdown quake slide drop down top anywhere",
+        .init(.quickTerminal, "Quick terminal", .general, "hotkey global shortcut dropdown quake slide drop down top anywhere",
               toggle: \.quickTerminal),
-        .init(.quickTerminalKey, "Quick terminal shortcut", .terminal, "hotkey global key record change"),
+        .init(.quickTerminalKey, "Quick terminal shortcut", .general, "hotkey global key record change"),
 
         .init(.claude, "Claude Code", .agents, "integration hooks status"),
         .init(.codex, "Codex", .agents, "integration hooks status trust"),
         .init(.opencode, "opencode", .agents, "integration plugin status"),
         .init(.gemini, "Gemini CLI", .agents, "integration hooks status google"),
         .init(.cxSkill, "Let agents use terminals", .agents, "cx skill command splits"),
-        .init(.agentToolBubbles, "Tool bubbles", .agents, "terraform kubectl docker ssh git calls",
+        .init(.agentToolBubbles, "Show what agents run", .agents, "tool bubbles calls commands files searches terraform kubectl docker ssh git calls",
               toggle: \.agentToolBubbles),
 
         .init(.commandAlerts, "Command alerts", .notifications, "osc 133 result badge notification finished failed",
@@ -215,7 +219,7 @@ struct SettingsEntry: Identifiable {
         .init(.startAtLogin, "Start the server at login", .machines, "boot launch background daemon"),
         .init(.config, "Config file", .advanced, "ghostty conterm edit reference link reset"),
         .init(.reloadConfig, "Reload the config", .advanced, "refresh apply"),
-        .init(.useDefaultConfig, "Safe mode", .advanced, "ignore config recovery default boot",
+        .init(.useDefaultConfig, "Ignore the config file", .advanced, "safe mode recovery default boot problem",
               toggle: \.useDefaultConfig, reloads: true),
         .init(.backgroundBlur, "Background blur", .advanced, "desktop blur radius wallpaper config"),
         .init(.diagnosticLogging, "Diagnostic logging", .advanced, "debug log clog troubleshoot",

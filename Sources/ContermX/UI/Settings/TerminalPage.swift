@@ -32,22 +32,19 @@ struct TerminalPage: View {
             Section("Panes") {
                 SettingToggle(.showPaneTitleBar, "The folder or host, and the pane's ⌥ number.")
             }
-            Section("Quick terminal") {
-                SettingToggle(.quickTerminal, "One terminal that slides down over any app. Its shell runs on while it is hidden.")
-                QuickTerminalKeyRow()
-            }
-            Section("Remote shells") {
+
+            Section("Programs and shells") {
                 SettingToggle(.remoteArrowKeys,
-                              "Word and line jumps work in remote vim and tmux. ⇧ with an arrow no longer selects text.")
+                              "Turn on if arrows with ⇧, ⌥ or ⌃ do nothing there, mostly over ssh. ⇧ with an arrow then no longer selects text.")
                 SettingSlider(id: .launchCommandDelay,
-                              note: "Raise it if a slow shell misses the command.",
+                              note: "In a new tab, opened to run ssh for example. Raise it if a slow shell misses the command.",
                               value: $prefs.launchCommandDelay, range: 0...3, step: 0.1) {
                     String(format: "%.1f s", $0)
                 }
             }
             Section("Performance") {
                 SettingToggle(.lowPowerRendering,
-                              "Redraw only when output changes. Fast scrolling may tear. Relaunch to apply fully.")
+                              "Saves battery. Turn off if fast scrolling tears. Relaunch to apply fully.")
             }
         }
         // Not at launch: listing the fonts is slow.

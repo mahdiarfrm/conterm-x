@@ -39,11 +39,11 @@ View › Layout chooses one of three layouts, and so does Settings › Tabs:
 | --- | --- |
 | Tabs on Top | a row of tabs above the panes. This is the default |
 | Tabs in Sidebar | tabs in a column on the left, each with a small map of its panes |
-| Agents Sidebar | the agents that are running in place of tabs; see [Agents at work](agent-status.md#the-agents-layout) |
+| Agents in Sidebar | the agents that are running, in place of tabs; see [Agents at work](agent-status.md#agents-in-sidebar) |
 
 Drag the edge of the sidebar to make it 260 to 360 points wide. With View ›
-Layout › Auto-hide Sidebar the column of tabs goes away, and comes back when
-you move the pointer to the left edge of the window.
+Layout › Hide Sidebar Automatically the column of tabs goes away, and comes back
+when you move the pointer to the left edge of the window.
 
 ### Tab groups
 
@@ -55,8 +55,7 @@ shared by all windows, and are there again after a restart.
 2. Drag other tabs onto the name of the group, or onto a tab in it. In the
    context menu, Group › Move to does the same.
 3. Click the group's name to give it another name or one of eight colours. In
-   the sidebar, a click folds the group, and Rename / Color… is in its context
-   menu.
+   the sidebar, a click folds the group, and Edit Group… is in its context menu.
 
 To take a tab out, choose Group › Remove from Group, or drag it onto a tab that
 is in no group. Ungroup Tabs, in the context menu of the group's name, removes
@@ -146,8 +145,7 @@ and are in the list of sessions.
 ## Closing a window
 
 ⇧⌘W or the red button closes the window, and its session runs on. Find it again
-in the [list of sessions](sessions.md#find-and-open-one). File › Detach Session
-does the same.
+in the [list of sessions](sessions.md#find-and-open-one).
 
 ⌘W on the last pane of a window closes the window and, after ten seconds, ends its shell. If
 something is still running there, or the shell is on another machine, Conterm X
@@ -349,7 +347,7 @@ a new one.
 It is one terminal, so it has no tabs, splits, find or palette, and their keys
 do nothing in it.
 
-Settings › Terminal changes the key or turns it off. If macOS or another app has
+Settings › General changes the key or turns it off. If macOS or another app has
 the key you choose, Settings says "Another app or macOS has this key. Pick a
 different one."
 
@@ -367,8 +365,8 @@ for you.
 Settings › Theme sets the colours. Pick a theme and every terminal changes at
 once. The filter finds one by name.
 
-- **Match macOS light and dark** uses one theme for light and one for dark, and
-  changes with the Mac.
+- **Match macOS**, under Settings › Appearance › Light or dark, uses one theme for
+  light and one for dark, and changes with the Mac. Choose the two under Theme.
 - **Apply to: Front window** gives only that window a theme. Use the shared
   theme takes it back.
 - **Use colors from the config file** leaves the colours to your
@@ -399,6 +397,6 @@ are read. The folder is read each time you open Settings › Theme.
 | No badge and no notification after a long command | the same, or Command alerts is off in Settings › Notifications |
 | ⇧⌘T does nothing | ten seconds have passed, or you closed a window, whose session runs on |
 | Zoom Pane is dimmed | the tab has one pane |
-| The quick terminal's key does nothing | the quick terminal is off, or its key is taken: see Settings › Terminal |
+| The quick terminal's key does nothing | the quick terminal is off, or its key is taken: see Settings › General |
 | A theme of yours isn't listed | it lacks `background` or `foreground`, or they aren't `#RRGGBB` |
 | A new command isn't in the palette's history | the history was read before it. Relaunch the app, or use the shell's own search |

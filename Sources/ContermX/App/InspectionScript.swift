@@ -5,13 +5,14 @@ import CxCore
 /// leaves it open, so its cost at rest can be measured — and the
 /// surface captured — from outside without driving the UI. A value
 /// is a surface name, optionally `name:argument`:
-///   settings[:page]  about  briefing  agents  activity  permissions  auto-connect
+///   settings[:page]  about  briefing  agents  permissions  auto-connect
 ///   history  review  sessions  palette[:<mode>]  search  notifications
 ///   session-panel[:<page>]  plugin:<address>[ <folder>]  plugin:accept
 ///   plugin:remove  rename-tab  rename-session  edit-group  alert  dismiss
 ///   welcome, and on it a choice: welcome:light  match  ghostty  solid  15
 ///   agents, or connecting and connected for that page's scene
 ///   pill  copied  pasted, of the active pane
+///   restore:<file>, a backup to be asked about
 ///   type:<text>  layout:<tabs>  light  dark  at:<seconds>
 ///   switcher, and in it focus:<n>
 ///   tabs[:<n>, picking one, or :far, the largest elsewhere], menu-bar[:open], also in the background
@@ -91,7 +92,7 @@ struct InspectionScript {
     private func step(_ name: String, _ arg: String?, in wc: WindowController) {
         let state = wc.state
         switch name {
-        case "settings":  SettingsModel.shared.show(arg.flatMap(SettingsPage.init))
+        case "settings":  SettingsModel.shared.show(arg.flatMap(SettingsPage.init(named:)))
         case "about":     AboutPanel.shared.show()
         case "permissions": PermissionsPanel.shared.show()
         case "auto-connect": AutoConnect.shared.set(arg != "off")
@@ -124,8 +125,7 @@ struct InspectionScript {
         case "palette":
             state.paletteOpen = true
             state.paletteMode = arg.flatMap(Self.paletteMode) ?? .commands
-        case "agents":    state.openAgentCenter(tab: .live)
-        case "activity":  state.openAgentCenter(tab: .activity)
+        case "agents":    state.openAgentCenter()
         case "history":   state.openAgentToolsForActivePane()
         case "plugin":
             // plugin:<address>[ <folder>], plugin:accept, plugin:remove
@@ -137,6 +137,7 @@ struct InspectionScript {
             case let address?: plugins.look(at: address, path: words.dropFirst().first)
             case nil: break
             }
+        case "restore":   arg.map { BackupStore.restore(from: URL(fileURLWithPath: $0)) }
         case "session-panel": state.openSessionPanel(arg.flatMap(SessionPage.init) ?? .timeline)
         case "review":    state.openWorktreeReviewForActivePane()
         case "sessions":

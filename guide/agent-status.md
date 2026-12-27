@@ -145,9 +145,9 @@ only, and not for one on another machine.
 Below the agents are Claude Code sessions that run in the background, without a
 pane. One button stops such a session, the other opens it in a new tab.
 
-### The agents layout
+### Agents in sidebar
 
-View › Layout › Agents Sidebar puts these cards at the side of the window in
+View › Layout › Agents in Sidebar puts these cards at the side of the window in
 place of the tabs. Its + starts Claude Code, opencode or Codex in a folder you
 choose, or Claude Code in one of the last eight projects you used it in. The
 button beside it lists the tabs and panes.
@@ -161,12 +161,13 @@ red dot that the last one failed. Click a bubble for the command and its output.
 
 Tools › Agent Calls lists all of them for the pane you are in, up to 120, with
 how long each took. It is there as long as the agent runs. Settings › Agents ›
-Tool bubbles turns the bubbles off.
+Show what agents run turns the bubbles off.
 
 Tools › Review Changes shows what was changed in the git repository of the pane:
 commits, files, and the difference in each. It is measured from the commit that
 was current when an agent was first seen there. **Mark Reviewed** starts again
-from now. It only looks, and changes nothing in the repository.
+from now. It only looks, and changes nothing in the repository. In a pane on
+another machine it is dimmed.
 
 ## Report from a script of your own
 

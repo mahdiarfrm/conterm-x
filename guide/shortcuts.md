@@ -152,7 +152,7 @@ cx.bind("ctrl+shift+tab", "previous-tab")
 
 - Keys inside the palette, find, the view of all tabs and questions.
 - ⌘↩ in a terminal does nothing, unless `init.lua` gives it a meaning.
-- The quick terminal's key isn't set in `init.lua` but in Settings › Terminal.
+- The quick terminal's key isn't set in `init.lua` but in Settings › General.
   It needs ⌘, ⌃ or ⌥, or has to be a function key.
 
 ## When a key does nothing

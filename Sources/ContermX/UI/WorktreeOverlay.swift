@@ -29,6 +29,16 @@ struct WorktreeOverlay: View {
             }
         }
         .onAppear { watch.refreshNow() }
+        .onChange(of: snap?.files.map(\.path), initial: true) { keepAFileOpen() }
+    }
+
+    /// The first one to begin with, and again when the open one is gone from
+    /// the list, as after a commit.
+    private func keepAFileOpen() {
+        guard let files = snap?.files, !files.contains(where: { $0.path == selected }) else { return }
+        selected = files.first?.path
+        diffText = ""
+        files.first.map(loadDiff)
     }
 
     // MARK: Header
@@ -215,7 +225,7 @@ struct WorktreeOverlay: View {
                 // Each file is its own view, so another one starts at its top.
                 .id(selected)
             } else {
-                Text("Pick a file to see what changed")
+                Text("Everything is committed")
                     .font(Drop.display(12, .regular))
                     .foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)

@@ -184,9 +184,10 @@ final class WorktreeWatch: ObservableObject {
     func resolveRoot(forCwd cwd: String?,
                      then: @escaping @MainActor (String?) -> Void) {
         guard let cwd, !cwd.isEmpty else { return then(nil) }
-        if let cached = rootCache[cwd] {
-            if let root = cached { pinned.insert(root) }
-            then(cached)
+        // A folder without one may have been given one since it was last asked.
+        if let root = rootCache[cwd] ?? nil {
+            pinned.insert(root)
+            then(root)
             return
         }
         Task.detached(priority: .userInitiated) {

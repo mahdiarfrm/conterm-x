@@ -23,12 +23,19 @@ final class Preferences: ObservableObject {
     enum TabOrientation: String, CaseIterable, Identifiable {
         case horizontal, vertical, agents
         var id: String { rawValue }
-        var label: String { rawValue.capitalized }
+        /// What it is called everywhere; `title` is the same for a menu.
+        var label: String {
+            switch self {
+            case .horizontal: "Tabs on top"
+            case .vertical: "Tabs in sidebar"
+            case .agents: "Agents in sidebar"
+            }
+        }
         var title: String {
             switch self {
             case .horizontal: "Tabs on Top"
-            case .vertical: "Tabs in a Sidebar"
-            case .agents: "Agents"
+            case .vertical: "Tabs in Sidebar"
+            case .agents: "Agents in Sidebar"
             }
         }
         /// Stands for the choice itself, wherever the layouts are offered.
@@ -42,7 +49,7 @@ final class Preferences: ObservableObject {
         }
     }
 
-    /// Advance the layout: Horizontal → Vertical → Agents → Horizontal.
+    /// Goes to the next layout, and from the last to the first.
     func cycleTabOrientation() {
         let all = TabOrientation.allCases
         let i = all.firstIndex(of: tabOrientation) ?? 0
@@ -72,7 +79,7 @@ final class Preferences: ObservableObject {
     /// Light vs dark glass tint. OFF (default) = dark glass, which the
     /// chrome's text colors are tuned for. ON = a light tint.
     /// While following macOS this tracks the system; a write from any
-    /// other control (Tint, the palette toggle) snaps back to it.
+    /// other control snaps back to it.
     @Published var lightGlass: Bool {
         didSet {
             if followSystemAppearance, lightGlass == ThemeCatalog.systemIsDark {
@@ -80,6 +87,16 @@ final class Preferences: ObservableObject {
                 return
             }
             ud.set(lightGlass, forKey: K.lightGlass)
+        }
+    }
+    /// The two settings under this as the one choice they are.
+    enum Brightness: String, CaseIterable { case light, dark, matchMac }
+    var brightness: Brightness {
+        get { followSystemAppearance ? .matchMac : lightGlass ? .light : .dark }
+        set {
+            followSystemAppearance = newValue == .matchMac
+            // After it: turning that off brings back the tint from before.
+            if newValue != .matchMac { lightGlass = newValue == .light }
         }
     }
     /// Follow macOS light/dark: drives `lightGlass` from the system, and

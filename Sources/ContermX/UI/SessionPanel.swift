@@ -82,7 +82,7 @@ private struct SessionTimeline: View {
     var body: some View {
         if let moments = details.moments {
             if moments.isEmpty {
-                DropStatement(symbol: "clock", title: "Nothing has happened yet",
+                DropStatement(symbol: "calendar.day.timeline.left", title: "Nothing has happened yet",
                               message: "Commands, agents and changes to the layout are listed here.")
             } else {
                 ScrollView {
@@ -176,7 +176,7 @@ private struct MomentRow: View {
     private var isBad: Bool { moment.event == "command" && moment.status != 0 }
     private var title: String {
         if moment.event == "command" { return moment.command }
-        if moment.event == "agent" { return (moment.text ?? "agent").upperFirst }
+        if moment.event == "agent" { return SessionDetails.agentWords(moment.text).upperFirst }
         // Two panes in one folder go by the same name.
         if let c = moment.change, c.undoes == nil, c.kind == .place, let p = c.pane, let other = c.other, name(p) == name(other) {
             return "Split \(name(other))"
@@ -316,7 +316,10 @@ private struct SessionCopies: View {
                         ForEach(details.mirrors, id: \.id) { m in
                             PanelRow(symbol: "arrow.triangle.2.circlepath", title: CxRemote.display(m.to ?? ""), detail: says(m),
                                      isBad: m.problem != nil) {
-                                DropButton(title: "Stop") { details.stopKeeping(m) }
+                                // One that was opened there stays, so nothing is lost by it.
+                                DropButton(title: m.taken == true ? "Stop" : "Stop…") {
+                                    m.taken == true ? details.stopKeeping(m) : confirmStop(m)
+                                }
                             }
                         }
                     }
@@ -346,6 +349,13 @@ private struct SessionCopies: View {
     }
 
     private var typed: String { other.trimmingCharacters(in: .whitespaces) }
+
+    private func confirmStop(_ m: Cx.Mirror) {
+        let there = CxRemote.display(m.to ?? "")
+        DropAlert(topic: "Copies", title: "Stop and delete the copy?",
+                  message: "The copy on \(there) is removed. This session and what runs in it stay as they are.",
+                  tone: .bad, buttons: ["Stop and Delete", "Cancel"]).ask { if $0 == 0 { details.stopKeeping(m) } }
+    }
 
     @ViewBuilder private func actions(_ host: String) -> some View {
         DropButton(title: "Copy") { details.copy(to: host) }

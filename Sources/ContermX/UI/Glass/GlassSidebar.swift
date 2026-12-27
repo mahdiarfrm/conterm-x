@@ -189,7 +189,7 @@ private struct GroupHeader: View {
         .contextMenu {
             Button("Add Current Tab") { state.chosenTab.map { tabGroups.assign($0, to: group.id) } }
                 .disabled(state.chosenTab?.groupID == group.id)
-            Button("Rename / Color…") { state.beginRenameGroup(group.id) }
+            Button("Edit Group…") { state.beginRenameGroup(group.id) }
             Button("Ungroup Tabs") {
                 withAnimation(Theme.Spring.soft) { for t in tabs { tabGroups.assign(t, to: nil) } }
             }
@@ -233,9 +233,7 @@ private struct LayoutMenu: View {
     var body: some View {
         Menu {
             Picker("Layout", selection: $prefs.tabOrientation) {
-                Label("Horizontal", systemImage: "rectangle.topthird.inset.filled").tag(Preferences.TabOrientation.horizontal)
-                Label("Vertical", systemImage: "sidebar.left").tag(Preferences.TabOrientation.vertical)
-                Label("Agents", systemImage: "sparkles").tag(Preferences.TabOrientation.agents)
+                ForEach(Preferences.TabOrientation.allCases) { Label($0.title, systemImage: $0.symbol).tag($0) }
             }
             .pickerStyle(.inline)
         } label: {

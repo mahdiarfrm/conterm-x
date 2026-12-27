@@ -258,7 +258,7 @@ extension CommandPalette {
         ScrollView {
             VStack(spacing: 0) {
                 if tabGroups.groups.isEmpty {
-                    emptyNote("No groups yet. Make one here, or right-click a session.")
+                    emptyNote("No groups yet. Make one here, or right-click a tab.")
                 } else {
                     ForEach(Array(tabGroups.groups.enumerated()), id: \.element.id) { index, group in
                         GroupManageRow(
@@ -317,7 +317,7 @@ extension CommandPalette {
                         Button {
                             tabGroups.assign(tab, to: g.id)
                         } label: {
-                            Label("Move tab to “\(g.name)”", systemImage: "circle.fill")
+                            Label("Move to “\(g.name)”", systemImage: "circle.fill")
                         }
                     }
                     Divider()
@@ -326,12 +326,12 @@ extension CommandPalette {
                     let g = tabGroups.create()
                     tabGroups.assign(tab, to: g.id)
                 }
-                if let gid = tab.groupID, let g = tabGroups.group(id: gid) {
+                if let gid = tab.groupID, tabGroups.group(id: gid) != nil {
                     Divider()
-                    Button("Rename / Color / Delete “\(g.name)”…") {
+                    Button("Edit Group…") {
                         beginGroupEdit(gid)
                     }
-                    Button("Remove Tab from Group") {
+                    Button("Remove from Group") {
                         tabGroups.assign(tab, to: nil)
                     }
                 }
@@ -382,7 +382,7 @@ extension CommandPalette {
         .contentShape(Rectangle())
         .contextMenu {
             if let gid = groupID, group != nil {
-                Button("Rename / Color / Delete…") { beginGroupEdit(gid) }
+                Button("Edit Group…") { beginGroupEdit(gid) }
             }
         }
     }
@@ -448,7 +448,7 @@ extension CommandPalette {
 
     @ViewBuilder
     func historyRow(entry: HistoryEntry, isFocused: Bool) -> some View {
-        PaletteLine(symbol: "clock", title: entry.command, code: true) {}
+        PaletteLine(symbol: "clock.arrow.circlepath", title: entry.command, code: true) {}
             .paletteRow(isFocused: isFocused)
     }
 

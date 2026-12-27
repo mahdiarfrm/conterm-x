@@ -89,6 +89,8 @@ struct SessionNews: Equatable {
         let first = Elsewhere.foremost(panes)
         let title = s.label ?? Elsewhere.title(of: s, panes)
         self.title = title
+        // Its shells went with a restart; what it was is kept.
+        guard s.isRunning else { (line, tone) = ("Ended, starts again when opened", .quiet); return }
         guard let first else { (line, tone) = (s.tabs == 1 ? "1 tab" : "\(s.tabs) tabs", .quiet); return }
         if let agent = first.agent {
             self.agent = AgentTool(rawValue: agent.tool) ?? .generic
@@ -112,10 +114,10 @@ struct SessionNews: Equatable {
     }
 
     /// Those that wait for the user, then what a window shows, then the rest as
-    /// they were used.
+    /// they were used, and last those that have ended.
     static func order(_ a: Cx.SessionInfo, _ b: Cx.SessionInfo) -> Bool {
-        func rank(_ s: Cx.SessionInfo) -> (Int, Int, Int, Date) {
-            (s.agent?.phase == .attention ? 1 : 0, s.open ? 1 : 0, s.panes.count, s.updated)
+        func rank(_ s: Cx.SessionInfo) -> (Int, Int, Int, Int, Date) {
+            (s.isRunning ? 1 : 0, s.agent?.phase == .attention ? 1 : 0, s.open ? 1 : 0, s.panes.count, s.updated)
         }
         return rank(a) > rank(b)
     }
@@ -141,7 +143,7 @@ struct Switcher: View {
         let here = detached.machines.filter { $0.host == state.host }, rest = detached.machines.filter { $0.host != state.host }
         return (here + rest).compactMap { m in
             let isNamed = matches(MachineName.text(m.host))
-            let all = m.error == nil ? m.sessions.filter { ($0.live ?? 0) > 0 && (isNamed || matches(SessionNews($0, panes($0)).title)) } : []
+            let all = m.error == nil ? m.sessions.filter { isNamed || matches(SessionNews($0, panes($0)).title) } : []
             return all.isEmpty && !isNamed ? nil : Group(machine: m, sessions: all.sorted(by: SessionNews.order))
         }
     }

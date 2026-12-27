@@ -247,19 +247,32 @@ struct Command: Identifiable {
     /// saved host", "Jump to any pane", …) without cluttering the
     /// primary label with a `—` separator.
     let subtitle: String?
+    /// Other words that find it, in lower case: what it was called before,
+    /// or what it does.
+    let also: String
+    /// Why it can't be used now. It is then shown dimmed, with this in place
+    /// of the subtitle.
+    let unavailable: String?
     let shortcut: String
     let run: () -> Void
 
     init(id: String, icon: String, assetName: String? = nil,
-         title: String, subtitle: String? = nil,
+         title: String, subtitle: String? = nil, also: String = "", unavailable: String? = nil,
          shortcut: String, run: @escaping () -> Void) {
         self.id = id
         self.icon = icon
         self.assetName = assetName
         self.title = title
         self.subtitle = subtitle
+        self.also = also
+        self.unavailable = unavailable
         self.shortcut = shortcut
         self.run = run
+    }
+
+    /// `query` in lower case, as typed in the palette.
+    func matches(_ query: String) -> Bool {
+        title.lowercased().contains(query) || also.contains(query)
     }
 }
 
@@ -268,11 +281,12 @@ struct CommandRow: View {
     let isFocused: Bool
 
     var body: some View {
-        PaletteLine(title: command.title, detail: command.subtitle) {
+        PaletteLine(title: command.title, detail: command.unavailable ?? command.subtitle) {
             CommandIcon(command: command)
         } trailing: {
             Text(command.shortcut)
         }
+        .opacity(command.unavailable == nil ? 1 : 0.5)
         .paletteRow(isFocused: isFocused)
     }
 }
