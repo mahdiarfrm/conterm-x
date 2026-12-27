@@ -444,15 +444,19 @@ extension Ghostty {
             return ThemeCatalog.colorLines(forThemeID: ThemeCatalog.darkDefault, in: dirs)
         }
 
+        /// What a terminal looks like now, for what is shown beside one.
+        nonisolated static func shownColors(_ defaults: [String] = defaultColorLines()) -> TerminalColors {
+            defaults.isEmpty && !useDefaultGhosttyConfig
+                ? .inConfig(InstanceState.configPath("config"), light: InstanceState.defaults.bool(forKey: "conterm.lightGlass"))
+                : TerminalColors(lines: defaults)
+        }
+
         /// Writes the current `firstwordText()` to a temp file and
         /// loads it into the given `ghostty_config_t`.
         nonisolated static func writeAndLoadFirstword(into cfg: ghostty_config_t, defaultColors: Bool = true) {
             let path = NSTemporaryDirectory() + "conterm-firstword.conf"
             let colors = defaultColors ? defaultColorLines() : []
-            let shown = colors.isEmpty && !useDefaultGhosttyConfig
-                ? TerminalColors.inConfig(InstanceState.configPath("config"), light: InstanceState.defaults.bool(forKey: "conterm.lightGlass"))
-                : TerminalColors(lines: colors)
-            if (try? firstwordText(colors: colors, opacity: TerminalSheet.currentOpacity(of: shown)).write(toFile: path, atomically: true,
+            if (try? firstwordText(colors: colors, opacity: TerminalSheet.currentOpacity(of: shownColors(colors))).write(toFile: path, atomically: true,
                                             encoding: .utf8)) != nil {
                 path.withCString { ghostty_config_load_file(cfg, $0) }
             }

@@ -48,7 +48,7 @@ import Testing
         s.layout = try JSONEncoder().encode(w)
         let back = try #require(SessionStore.window(from: s))
         #expect(back.sessionID == id && back.label == "Deploy")
-        guard case .leaf(_, _, _, let got)? = back.tabs.first?.tree else { Issue.record("no pane"); return }
+        guard case .leaf(_, _, _, let got, _)? = back.tabs.first?.tree else { Issue.record("no pane"); return }
         #expect(got == pane)
         s.layout = Data("{".utf8)
         #expect(SessionStore.window(from: s) == nil)

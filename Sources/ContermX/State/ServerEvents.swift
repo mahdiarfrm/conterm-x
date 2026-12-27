@@ -31,6 +31,7 @@ final class ServerEvents {
         guard source == nil, let fd = try? CxSocket.connect(CxServer.socketPath) else { return }
         var r = Cx.Request(op: .watch)
         r.label = "app"
+        r.others = true
         guard let frame = try? Cx.frame(json: r), CxSocket.writeAll(fd, frame) else { close(fd); return }
         _ = fcntl(fd, F_SETFL, O_NONBLOCK)
         parser = Cx.Parser()

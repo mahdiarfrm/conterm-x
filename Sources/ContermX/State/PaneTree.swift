@@ -8,7 +8,21 @@ final class Pane: ObservableObject, Identifiable {
     /// Stable across launches: it names this pane's shell in the server.
     let id: UUID
 
-    init(id: UUID = UUID()) { self.id = id }
+    /// What the server calls a shell.
+    static let terminal = "terminal"
+    /// The type of block it shows; nil is a terminal.
+    let type: String?
+    /// Of a pane that is no terminal, once it is on screen.
+    var block: BlockModel?
+    weak var blockHost: BlockHost?
+    /// What that says it shows, and its symbol.
+    @Published var blockTitle: String?
+    @Published var blockSymbol: String?
+
+    init(id: UUID = UUID(), type: String? = nil) {
+        self.id = id
+        self.type = type == Self.terminal ? nil : type
+    }
 
     /// NOT @Published — nothing observes this property changing, and
     /// @Published's internal CurrentValueSubject can retain the
@@ -402,7 +416,8 @@ final class PaneNode: ObservableObject, Identifiable {
             return .leaf(cwd: p.cwd,
                          scrollback: scrollback && session == nil ? p.controller?.captureScrollback() : nil,
                          agentSession: session,
-                         paneID: p.id.uuidString)
+                         paneID: p.id.uuidString,
+                         type: p.type)
         case .split(let axis, let a, let b):
             return .split(axis: axis.rawValue,
                           fraction: firstFraction,
@@ -415,8 +430,8 @@ final class PaneNode: ObservableObject, Identifiable {
     /// a session-store snapshot.
     static func from(snapshot: SessionStore.PaneTreeSnapshot) -> PaneNode {
         switch snapshot {
-        case .leaf(let cwd, let scrollback, let agentSession, let paneID):
-            let pane = Pane(id: paneID.flatMap(UUID.init(uuidString:)) ?? UUID())
+        case .leaf(let cwd, let scrollback, let agentSession, let paneID, let type):
+            let pane = Pane(id: paneID.flatMap(UUID.init(uuidString:)) ?? UUID(), type: type)
             // `startingDir` is what libghostty's surface_new uses to
             // spawn the shell in the right place. `cwd` keeps the
             // title bar accurate before the OSC 7 report lands.

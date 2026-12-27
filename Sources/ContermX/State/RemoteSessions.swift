@@ -11,6 +11,8 @@ extension AppDelegate {
             // by sending the record again.
             for wc in self?.windows ?? [] where wc.state.host == host { SessionStore.forgetSent(wc.state.sessionID.uuidString) }
             CxServer.layoutChanged()
+            BlockModel.reconnected(to: host)
+            BlockModel.learnTypes(of: host)
         }
         hosts.onRecord = { [weak self] host, there in
             guard let wc = self?.windows.first(where: { $0.state.host == host && $0.state.sessionID.uuidString == there.id })

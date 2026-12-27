@@ -479,6 +479,7 @@ final class AppState: ObservableObject {
             searchQuery = ""
         }
         let pane = selectedTab?.paneTree.activePane
+        if let block = pane?.block { block.filter = block.filter ?? ""; return }
         searchPane = pane
         if prefill == nil, let pane, pane.agent.phase != .idle,
            pane.noScrollback, pane.agentTranscriptPath != nil {
@@ -828,6 +829,9 @@ final class AppState: ObservableObject {
         }
         CxServer.layoutChanged()
     }
+
+    /// A pane the user asked for that is still on its way here.
+    var awaited: UUID?
 
     /// The name the user gave it.
     @Published var sessionLabel: String? {
@@ -1435,7 +1439,7 @@ final class AppState: ObservableObject {
     func adopt(_ p: Cx.Placement) {
         guard let id = UUID(uuidString: p.pane),
               !tabs.contains(where: { $0.paneTree.root.findLeaf(of: id) != nil }) else { return }
-        let pane = Pane(id: id)
+        let pane = Pane(id: id, type: p.type)
         pane.startingDir = p.cwd
         pane.cwd = p.cwd
         if let beside = p.beside.flatMap(UUID.init(uuidString:)),
@@ -1455,6 +1459,7 @@ final class AppState: ObservableObject {
             withAnimation(Theme.Spring.crisp) { tabs.append(tab) }
             Sounds.play(.tabAdd)
         }
+        if awaited == id { awaited = nil; goTo(id) }
         CxServer.layoutChanged()
     }
 
@@ -1592,8 +1597,12 @@ final class AppState: ObservableObject {
               // Bail if the active pane changed mid-retry — don't
               // fight against legitimate focus changes.
               tab.paneTree.activePaneID == targetPaneID,
-              let pane = tab.paneTree.activePane,
-              let view = pane.controller?.view,
+              let pane = tab.paneTree.activePane else { return }
+        if let block = pane.blockHost {
+            if block.window?.isKeyWindow == true || AppDelegate.inBackground { block.takeFocus() }
+            return
+        }
+        guard let view = pane.controller?.view,
               let window = view.window,
               window.isKeyWindow
         else { return }

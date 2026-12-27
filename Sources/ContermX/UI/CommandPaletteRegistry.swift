@@ -444,6 +444,9 @@ extension CommandPalette {
             Command(id: "split_h", icon: "rectangle.split.1x2",
                     title: "Split Down", shortcut: "⌘⇧D",
                     run: { state.splitSelected(direction: .vertical) }),
+            Command(id: "files", icon: "folder",
+                    title: "Show Files Beside", subtitle: "The folder of this pane", shortcut: "",
+                    run: { state.openBlock("files") }),
             Command(id: "settings", icon: "slider.horizontal.3",
                     title: "Settings", shortcut: "⌘,",
                     run: { state.toggleSettings() }),
@@ -460,7 +463,11 @@ extension CommandPalette {
             Command(id: "quit", icon: "power",
                     title: "Quit Conterm X", shortcut: "⌘Q",
                     run: { NSApp.terminate(nil) }),
-        ]
+        ] + (BlockModel.types[state.host] ?? []).filter { $0 != "files" }.map { type in
+            Command(id: "block.\(type)", icon: "square.dashed",
+                    title: "Show \(type.prefix(1).uppercased() + type.dropFirst()) Beside", subtitle: "A block", shortcut: "",
+                    run: { state.openBlock(type) })
+        }
         // Hidden commands (Settings → Palette) drop out of the ⌘K list;
         // their keyboard shortcuts / menu items still work.
         return reordered(list).filter { !prefs.hiddenPaletteCommands.contains($0.id) }
@@ -519,6 +526,7 @@ extension CommandPalette {
         ("copy_tab_link",    "Copy Tab Link",               "link"),
         ("split_v",          "Split Right",                 "rectangle.split.2x1"),
         ("split_h",          "Split Down",                  "rectangle.split.1x2"),
+        ("files",            "Show Files Beside",           "folder"),
         ("settings",         "Settings",                    "slider.horizontal.3"),
         ("tabs_orientation", "Toggle Top / Side Tab Bar",   "rectangle.lefthalf.inset.filled"),
         ("toggle_palette",   "Toggle Palette",              "command"),

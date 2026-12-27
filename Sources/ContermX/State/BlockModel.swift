@@ -1,0 +1,161 @@
+import AppKit
+import CxCore
+
+/// A block of any type but the terminal, as a pane shows it: what it says of
+/// itself, asked for again whenever its state changes. The app knows no type;
+/// it draws the description and sends back the calls in it.
+@MainActor final class BlockModel: ObservableObject {
+    let id: UUID, type: String
+    /// The machine it is on, when not this one.
+    let host: String?
+    @Published private(set) var view: BlockView?
+    /// Why it can't be seen, or why the last call was refused.
+    @Published private(set) var problem: String?
+    @Published private(set) var ended = false
+    /// Narrows the rows, while it is not nil.
+    @Published var filter: String?
+    @Published var selection: String?
+    var selected: BlockView.Row? { rows.first { $0.id == selection } }
+    /// Counts the times the keyboard was given to it.
+    @Published private(set) var focused = 0
+    /// Its folder has changed: where a pane split off it begins.
+    var onFolder: ((String) -> Void)?
+    var onView: ((BlockView) -> Void)?
+
+    private var asking = false, again = false
+    private static let all = NSHashTable<BlockModel>.weakObjects()
+
+    init(id: UUID, type: String, host: String?) {
+        self.id = id; self.type = type; self.host = host
+        Self.all.add(self)
+    }
+
+    var rows: [BlockView.Row] {
+        let all = view?.rows ?? []
+        guard let filter, !filter.isEmpty else { return all }
+        return all.filter { $0.title.localizedCaseInsensitiveContains(filter) }
+    }
+
+    func focus() { focused += 1 }
+
+    // MARK: What the server says
+
+    /// Hands an event to the block it is about, if a pane shows it.
+    static func take(_ e: Cx.Event, from host: String?) {
+        guard e.event == .block, let id = e.block.flatMap(UUID.init(uuidString:)) else { return }
+        for m in all.allObjects where m.id == id && m.host == host { m.take(e) }
+    }
+    /// Events may have been missed.
+    static func reconnected(to host: String?) {
+        for m in all.allObjects where m.host == host { m.refresh() }
+    }
+
+    private func take(_ e: Cx.Event) {
+        guard e.name == "changed" else { return }
+        if let folder = e.data?["state"]?["folder"]?.text { onFolder?(folder) }
+        refresh()
+    }
+
+    /// Many changes in a row are one question, and one more after its answer.
+    func refresh() {
+        guard !asking else { again = true; return }
+        asking = true
+        ask(.init(.inspect, id: id.uuidString)) { [weak self] r in
+            guard let self, case .success(let info) = r, info.ok else { self?.settle(r); return }
+            if let folder = info.blocks?.first?.state["folder"]?.text { onFolder?(folder) }
+            guard let contract = info.contract, contract.isVisible else {
+                return settle(.failure(CxSocket.Failure("\(type) has nothing to show")))
+            }
+            ask(.init(.call, id: id.uuidString, method: BlockView.method.name)) { [weak self] r in self?.settle(r, contract) }
+        }
+    }
+
+    private func settle(_ r: Result<Cx.Reply, any Error>, _ contract: BlockContract? = nil) {
+        switch r {
+        case .success(let reply) where reply.ok:
+            do {
+                guard let contract, let v = reply.result else { break }
+                let new = try BlockView(v, of: contract)
+                if view != nil, view?.title != new.title { filter = nil; selection = nil }
+                if view != new { view = new }
+                onView?(new)
+                problem = nil
+            } catch { problem = "\(error)" }
+        case .success(let reply):
+            problem = reply.error ?? "It gave no answer"
+            ended = reply.error?.hasPrefix("no such block") == true
+        case .failure(let e): problem = "\(e)"
+        }
+        asking = false
+        if again { again = false; refresh() }
+    }
+
+    // MARK: What is done with it
+
+    func call(_ c: BlockView.Call) {
+        ask(.init(.call, id: id.uuidString, method: c.method, args: c.args)) { [weak self] r in
+            guard let self else { return }
+            switch r {
+            case .success(let reply) where !reply.ok: Sounds.play(.error); problem = reply.error
+            case .failure(let e): Sounds.play(.error); problem = "\(e)"
+            // A call that changes nothing tells of no change.
+            default: refresh()
+            }
+        }
+    }
+
+    func open(_ row: BlockView.Row) {
+        if let c = row.call { return call(c) }
+        guard let file = row.file, file.hasPrefix("/") else { return }
+        // One of another machine is copied here and shown, never opened: what
+        // it is, only that machine has said.
+        guard host == nil else { return FarFiles.open(file, from: host) { [weak self] in self?.problem = "\($0). \($1)" } }
+        if !NSWorkspace.shared.open(URL(fileURLWithPath: file)) { Sounds.play(.error) }
+    }
+
+    private func ask(_ q: BlockRequest, then: @escaping @MainActor (Result<Cx.Reply, any Error>) -> Void) {
+        Self.ask(q, on: host, then: then)
+    }
+    static func ask(_ q: BlockRequest, on host: String?, then: @escaping @MainActor (Result<Cx.Reply, any Error>) -> Void) {
+        var r = Cx.Request(op: .block)
+        r.block = q
+        if let host { RemoteHosts.shared.send(r, to: host, then: then) } else { CxServer.send(r, then: then) }
+    }
+
+    // MARK: Types
+
+    /// The types each machine has besides the terminal, as last heard.
+    private(set) static var types: [String?: [String]] = [:]
+    static func learnTypes(of host: String?) {
+        ask(.init(.types), on: host) { r in
+            if case .success(let reply) = r, reply.ok { types[host] = (reply.types ?? []).map(\.type).filter { $0 != Pane.terminal } }
+        }
+    }
+}
+
+extension AppState {
+    /// Without bringing the app forward: a script may have asked for it.
+    func goTo(_ id: UUID) {
+        guard let tab = tabs.first(where: { $0.paneTree.root.findLeaf(of: id) != nil }), let pane = pane(id: id) else { return }
+        // First, as the keyboard goes to the pane that is active when asked.
+        tab.paneTree.focus(pane)
+        select(tab.id)
+    }
+
+    /// Opens a block beside the active pane, in its folder, and goes to it.
+    func openBlock(_ type: String) {
+        guard let pane = selectedTab?.paneTree.activePane else { return Sounds.play(.error) }
+        // In an ssh session the folder is one of a machine the server isn't on.
+        let folder = host != nil || !pane.cwdIsRemote ? pane.cwd : nil
+        BlockModel.ask(.init(.open, type: type, folder: folder, beside: pane.id.uuidString), on: host) { [weak self] r in
+            guard let self else { return }
+            switch r {
+            case .success(let reply) where reply.ok:
+                guard let id = reply.block.flatMap(UUID.init(uuidString:)) else { return }
+                if self.pane(id: id) != nil { goTo(id) } else { awaited = id }
+            case .success(let reply): pane.clip = .init(note: reply.error ?? "It can't be opened", symbol: "exclamationmark.triangle", failed: true)
+            case .failure(let e): pane.clip = .init(note: "\(e)", symbol: "exclamationmark.triangle", failed: true)
+            }
+        }
+    }
+}

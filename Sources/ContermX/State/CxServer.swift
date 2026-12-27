@@ -123,6 +123,19 @@ enum CxServer {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.5, execute: work)
     }
 
+    /// For a request that may take as long as a block's program does.
+    static func send(_ request: Cx.Request, then: @escaping @MainActor (Result<Cx.Reply, any Error>) -> Void) {
+        let path = socketPath
+        Task.detached(priority: .userInitiated) {
+            let r = Result {
+                guard let fd = try CxSocket.connect(path) else { throw CxSocket.Failure("The server isn't running") }
+                defer { close(fd) }
+                return try CxSocket.call(fd, request, timeoutMS: 15_000)
+            }
+            await MainActor.run { then(r) }
+        }
+    }
+
     private static func call(_ request: Cx.Request, timeoutMS: Int32 = 500) -> Cx.Reply? {
         guard let fd = try? CxSocket.connect(socketPath) else { return nil }
         defer { close(fd) }

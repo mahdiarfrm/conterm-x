@@ -104,7 +104,8 @@ return {
     local count = files and #files or 0
     return {
       title = here == "/" and "/" or here:match("[^/]+$"),
-      detail = files and (count > most and ("the first %d of %d"):format(most, count) or count == 1 and "1 item" or count .. " items") or nil,
+      icon = "folder",
+      detail = #rows > 0 and (count > most and ("the first %d of %d"):format(most, count) or count == 1 and "1 item" or count .. " items") or nil,
       back = here ~= "/" and { method = "go", args = { path = ".." } } or nil,
       rows = #rows > 0 and rows or nil,
       note = #rows == 0 and why or nil,

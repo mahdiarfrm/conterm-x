@@ -194,7 +194,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         //   pill  copied  pasted, of the active pane
         //   type:<text>  layout:<tabs>  light  dark  at:<seconds>
         //   tabs[:<n>, picking one], menu-bar[:open], also in the background
-        // or a session step: window  tab  split  session[:<id>]  label:<name>  detach
+        // or a session step: window  tab  split  block[:<type>]  session[:<id>]  label:<name>  detach
         //   new-on:<host>  pick-host
         //   close-window  close-pane  undo-close  zoom  quick  quit  drop:<file>
         // or a look for updates, with a feed in CONTERM_UPDATE_FEED:  update
@@ -316,6 +316,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
             }
         case "tab":       state.addTab()
         case "split":     state.splitSelected(direction: .horizontal)
+        case "block":     state.openBlock(arg ?? "files")
         case "split-down": state.splitSelected(direction: .vertical)
         case "session":
             DetachedSessions.shared.refresh()
@@ -369,7 +370,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
             return clog("conterm: no key window for \(key)")
         }
         let named: [String: (String, UInt16)] = ["esc": ("\u{1b}", 53), "return": ("\r", 36), "left": ("\u{F702}", 123),
-                                                 "right": ("\u{F703}", 124), "down": ("\u{F701}", 125), "up": ("\u{F700}", 126)]
+                                                 "right": ("\u{F703}", 124), "down": ("\u{F701}", 125), "up": ("\u{F700}", 126), "delete": ("\u{7f}", 51)]
         let bare = String(key.drop { "⇧⌘".contains($0) })
         let (character, code) = named[bare] ?? (bare, 0)
         var held: NSEvent.ModifierFlags = key.contains("⌘") ? .command : []
@@ -402,7 +403,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
     /// `CxActions.builtin`, as the menus do them.
     static let actionSelectors: [String: Selector] = [
         "new-window": #selector(newWindow), "new-tab": #selector(newTab), "close": #selector(closeActive),
-        "close-window": #selector(closeWindow), "split-right": #selector(splitRight), "split-down": #selector(splitDown),
+        "close-window": #selector(closeWindow), "split-right": #selector(splitRight), "split-down": #selector(splitDown), "files": #selector(openFiles),
         "next-tab": #selector(selectNextTab), "previous-tab": #selector(selectPreviousTab), "all-tabs": #selector(showAllTabs),
         "palette": #selector(togglePalette), "find": #selector(showSearch), "sessions": #selector(jumpToPane),
         "history": #selector(showShellHistory), "clipboard": #selector(showClipboardHistory), "hosts": #selector(connectToHost),
@@ -646,6 +647,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         }
     }
     @objc func splitRight(_ sender: Any?)        { state.splitSelected(direction: .horizontal) }
+    @objc func openFiles(_ sender: Any?)         { state.openBlock("files") }
     @objc func splitDown(_ sender: Any?)         { state.splitSelected(direction: .vertical) }
     @objc func paneLeft(_ sender: Any?)          { state.focusPane(.left) }
     @objc func paneRight(_ sender: Any?)         { state.focusPane(.right) }
@@ -1325,12 +1327,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         case .renamed:
             if let wc, wc.state.sessionLabel != e.label { wc.state.sessionLabel = e.label }
         case .agent: agentReported(e, from: host)
-        case .exited: e.pane.map { hiddenAgents[$0] = nil }
+        case .exited:
+            e.pane.map { hiddenAgents[$0] = nil }
+            // A shell's own surface says when it ends; a block has none.
+            if let id = e.pane.flatMap(UUID.init(uuidString:)),
+               let state = windows.first(where: { $0.state.host == host && $0.state.pane(id: id)?.type != nil })?.state,
+               let tab = state.tabs.first(where: { $0.paneTree.root.findLeaf(of: id) != nil }) {
+                state.closePane(tab: tab, paneID: id, exited: true)
+            }
+        case .block: BlockModel.take(e, from: host)
         case .browse:
             // The window showing it opens it, or whoever is in charge.
             guard let what = e.text, wc != nil || InstanceState.ownsSession else { return }
             FarFiles.open(what, from: host) { [weak self] in self?.notifications?.post(tool: .generic, title: $0, message: $1) }
-        case .opened, .command, .connection, .output, .block: break
+        case .opened, .command, .connection, .output: break
         }
     }
 
@@ -1500,6 +1510,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
             // A record sent again brings back what was changed meanwhile.
             for wc in self?.windows ?? [] where wc.state.host == nil { SessionStore.forgetSent(wc.state.sessionID.uuidString) }
             CxServer.layoutChanged()
+            BlockModel.reconnected(to: nil)
+            BlockModel.learnTypes(of: nil)
         }
         ServerEvents.shared.start()
         startRemoteHosts()

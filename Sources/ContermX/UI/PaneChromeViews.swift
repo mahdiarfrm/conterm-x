@@ -6,6 +6,8 @@ import SwiftUI
 /// keeps it open; a drag swaps the pane with another. The terminal starts
 /// below it (`Glass.paneTop`).
 struct PanePill: View {
+    /// What a block that is no terminal says it shows.
+    let block: (title: String, symbol: String)?
     let cwd: String?
     let remoteHost: String?
     /// The folder's name rolls the way the change went.
@@ -27,6 +29,7 @@ struct PanePill: View {
 
     /// The folder's own name; the whole path is in the tooltip.
     private var label: String {
+        if let block { return block.title }
         if let remoteHost { return remoteHost }
         let path = friendlyDirLabel(for: cwd)
         guard let last = path.split(separator: "/").last else { return path }
@@ -76,7 +79,7 @@ struct PanePill: View {
     /// so the buttons stay beside it, never under it.
     private var handle: some View {
         HStack(spacing: Theme.ui(6)) {
-            Image(systemName: remoteHost == nil ? "folder" : "network")
+            Image(systemName: block?.symbol ?? (remoteHost == nil ? "folder" : "network"))
                 .font(.system(size: Theme.ui(11.5), weight: .medium))
                 .contentTransition(.symbolEffect(.replace))
                 .symbolEffect(.bounce, value: label)

@@ -579,16 +579,22 @@ final class PaneTreeView: NSView {
         for (i, pane) in leaves.enumerated() {
             let box: PaneBox
             // A pane that was closed and put back has a new surface.
-            if let stale = boxes[pane.id], pane.controller == nil {
+            if let stale = boxes[pane.id], pane.controller == nil, pane.type == nil {
                 stale.removeFromSuperview()
                 boxes[pane.id] = nil
             }
             if let existing = boxes[pane.id] {
                 box = existing
             } else {
-                let controller = makePaneSurface(pane: pane, app: app, state: state,
-                                                 notifications: notifications, prefs: prefs)
-                guard let host = controller.hostView else { continue }
+                let host: NSView
+                if let type = pane.type {
+                    host = makeBlock(pane, type: type, in: tree)
+                } else {
+                    let controller = makePaneSurface(pane: pane, app: app, state: state,
+                                                     notifications: notifications, prefs: prefs)
+                    guard let surface = controller.hostView else { continue }
+                    host = surface
+                }
                 box = PaneBox(pane: pane, host: host, prefs: prefs, tab: tab, quick: state.isQuick)
                 box.onPaneDrop = { [weak self] dragged in
                     self?.swapPanes(dragged, with: pane.id) ?? false
@@ -610,9 +616,27 @@ final class PaneTreeView: NSView {
         if tab?.id == state.selectedID, let id = activeID, let box = boxes[id] {
             DispatchQueue.main.async { [weak box] in
                 guard let box, let w = box.window, w.isKeyWindow else { return }
-                w.makeFirstResponder(box.host.surfaceView)
+                if let block = box.host as? BlockHost { return block.takeFocus() }
+                w.makeFirstResponder((box.host as? Ghostty.SurfaceHostView)?.surfaceView)
             }
         }
+    }
+
+    private func makeBlock(_ pane: Pane, type: String, in tree: PaneTree) -> BlockHost {
+        let model = pane.block ?? BlockModel(id: pane.id, type: type, host: state.host)
+        pane.block = model
+        model.onFolder = { [weak pane] in if pane?.cwd != $0 { pane?.cwd = $0 } }
+        model.onView = { [weak pane] v in
+            guard let pane else { return }
+            if pane.blockTitle != v.title { pane.blockTitle = v.title }
+            let symbol = BlockView.symbol(v.icon)
+            if pane.blockSymbol != symbol { pane.blockSymbol = symbol }
+        }
+        let host = BlockHost(model: model, prefs: prefs) { [weak pane, weak tree] in
+            if let pane, tree?.activePaneID != pane.id { tree?.focus(pane) }
+        }
+        pane.blockHost = host
+        return host
     }
 
     override func layout() {
@@ -854,7 +878,8 @@ final class PaneTreeView: NSView {
 @MainActor
 final class PaneBox: NSView {
     let pane: Pane
-    let host: Ghostty.SurfaceHostView
+    /// A `Ghostty.SurfaceHostView`, or a `BlockHost`.
+    let host: NSView
     private let prefs: Preferences
     private weak var tab: Tab?
     private let quick: Bool
@@ -878,7 +903,7 @@ final class PaneBox: NSView {
     /// box's tree — e.g. a drag from another window.
     var onPaneDrop: ((UUID) -> Bool)?
 
-    init(pane: Pane, host: Ghostty.SurfaceHostView, prefs: Preferences, tab: Tab?, quick: Bool = false) {
+    init(pane: Pane, host: NSView, prefs: Preferences, tab: Tab?, quick: Bool = false) {
         self.pane = pane
         self.host = host
         self.prefs = prefs
@@ -1149,7 +1174,7 @@ struct PaneChrome: View {
                     .transition(chipTransition)
                 }
                 if prefs.showPaneTitleBar {
-                    PanePill(cwd: pane.cwd, remoteHost: pane.remoteHost, wentUp: pane.wentUp, index: index,
+                    PanePill(block: pane.type.map { (pane.blockTitle ?? $0, pane.blockSymbol ?? "square.dashed") }, cwd: pane.cwd, remoteHost: pane.remoteHost, wentUp: pane.wentUp, index: index,
                              alone: isAlone, zoomed: isZoomed, isActive: isActive, open: !quick && (pillHovered || pane.pillPinned),
                              compact: compact, dragPayload: PaneDrag.payload(for: pane.id),
                              onToggle: { pane.pillPinned.toggle(); if !pane.pillPinned { pillHovered = false } },

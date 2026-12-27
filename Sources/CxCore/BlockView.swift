@@ -28,7 +28,7 @@ public struct BlockView: Codable, Equatable, Sendable {
         public var actions: [Action]?
     }
 
-    public var title: String, detail: String?
+    public var title: String, detail: String?, icon: String?
     /// To where it was opened from.
     public var back: Call?
     public var actions: [Action]?
@@ -42,6 +42,7 @@ public struct BlockView: Codable, Equatable, Sendable {
     public static let method = BlockContract.Method("view", "How it looks now, for whoever draws it", .look, gives: [
         .init("title", .text, "What it shows", required: true),
         .init("detail", .text, "More about it, in a few words"),
+        .init("icon", .text, "What it is, by one of the names in PLUGINS.md"),
         .init("back", .object, "The call that goes back: method, args"),
         .init("actions", .list, "What can be done: title, icon, call, on, confirm"),
         .init("rows", .list, "A list to choose from: id, title, detail, icon, call, file, actions"),

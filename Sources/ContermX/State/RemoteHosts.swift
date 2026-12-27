@@ -71,6 +71,11 @@ final class RemoteHosts: ObservableObject {
         }
     }
 
+    /// The answer is the machine's own, a refusal included.
+    func send(_ r: Cx.Request, to host: String, then: @escaping @MainActor (Result<Cx.Reply, any Error>) -> Void) {
+        ask(host, { try CxSocket.call($0, r, timeoutMS: 15_000) }, then: then)
+    }
+
     private func note(_ host: String, error: String?) {
         guard hosts[host] != nil, hosts[host]?.error != error else { return }
         hosts[host]?.error = error
@@ -301,7 +306,9 @@ private final class HostWatch: @unchecked Sendable {
 
     private func listen(_ fd: Int32) {
         // Not as an app: `cx open` over there is for the app over there.
-        guard let ask = try? Cx.frame(json: Cx.Request(op: .watch)), CxSocket.writeAll(fd, ask) else { return }
+        var r = Cx.Request(op: .watch)
+        r.others = true
+        guard let ask = try? Cx.frame(json: r), CxSocket.writeAll(fd, ask) else { return }
         deliver { self.changed(nil) }
         var parser = Cx.Parser()
         var buf = [UInt8](repeating: 0, count: 65536)
