@@ -1171,6 +1171,11 @@ struct PaneChrome: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
     }
 
+    /// Alone and without an agent, its label says what its tab does.
+    private var repeatsItsTab: Bool {
+        isAlone && !quick && pane.type == nil && pane.agent.phase == .idle && !pillHovered && !pane.pillPinned
+    }
+
     private func chipRow(compact: Bool) -> some View {
         // Less than the gap between them: apart at rest, one body on the way.
         GlassGroup(spacing: Theme.ui(6)) {
@@ -1193,16 +1198,18 @@ struct PaneChrome: View {
                     .help("Show who needs you")
                     .transition(chipTransition)
                 }
-                if prefs.showPaneTitleBar {
+                if prefs.showPaneTitleBar, repeatsItsTab {
+                    // Left out, as glass in a container ignores its opacity. The
+                    // pointer still finds the place.
+                    Color.clear.frame(width: Theme.ui(140), height: Glass.chip).contentShape(Capsule())
+                        .accessibilityHidden(true)
+                } else if prefs.showPaneTitleBar {
                     PanePill(block: pane.type.map { (pane.blockTitle ?? $0, pane.blockSymbol ?? "square.dashed") }, cwd: pane.cwd, program: pane.programTitle, remoteHost: pane.awayHost, wentUp: pane.wentUp, index: index,
                              alone: isAlone, zoomed: isZoomed, isActive: isActive, open: !quick && (pillHovered || pane.pillPinned),
                              compact: compact || pane.agent.phase != .idle && !pillHovered && !pane.pillPinned, dragPayload: PaneDrag.payload(for: pane.id),
                              onToggle: { pane.pillPinned.toggle(); if !pane.pillPinned { pillHovered = false } },
                              act: act)
-                        // Alone and without an agent it says what its tab does. The
-                        // strip still answers the pointer.
-                        .opacity(isAlone && !quick && pane.type == nil && pane.agent.phase == .idle && !pillHovered && !pane.pillPinned ? 0 : 1)
-                        .animation(reduceMotion ? nil : .easeOut(duration: 0.15), value: pillHovered)
+                        .transition(chipTransition)
                 }
                 if let upload = pane.upload {
                     UploadBadge(upload: upload, compact: compact, cancel: pane.cancelUpload).transition(chipTransition)
