@@ -331,7 +331,7 @@ private struct SessionCopies: View {
                     }
                     HStack(spacing: 8) {
                         PanelField("Another machine, as for ssh", text: $other) {}
-                        if CxRemote.isValid(typed) { actions(typed) }
+                        if CxRemote.isValid(typed), !machines.contains(typed) { actions(typed) }
                     }
                     .padding(.top, 4)
                 }
