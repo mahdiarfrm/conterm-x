@@ -132,12 +132,16 @@ Notifications › Command alerts turns both off.
 ## Undo close
 
 ⇧⌘T brings back the tab or pane you closed last, with its shell still running.
+Closing the last tab ends the session, and ⇧⌘T brings that back with its window.
 You have ten seconds; until then the shell runs on, and after that it ends. If
 you closed several, press it again for the one before. File › Undo Close is
 dimmed when there is nothing to bring back.
 
-It is for tabs and panes and not for windows. A closed window's session is in the
-list of sessions.
+If it was the only window, click the icon in the Dock within the ten seconds. That
+needs Stay in the background, which is on unless you turned it off.
+
+It is not for windows closed with ⇧⌘W or the red button. Their sessions run on,
+and are in the list of sessions.
 
 ## Closing a window
 
@@ -145,7 +149,7 @@ list of sessions.
 in the [list of sessions](sessions.md#find-and-open-one). File › Detach Session
 does the same.
 
-⌘W on the last pane of a window ends its shell, and the window closes. If
+⌘W on the last pane of a window closes the window and, after ten seconds, ends its shell. If
 something is still running there, or the shell is on another machine, Conterm X
 asks first.
 
@@ -174,8 +178,8 @@ From macOS 27 on, the Dock may show "Running in Background" for an app after it 
 quit, because something it started still runs. After Quit Completely that can be
 the server. If you stop the server from that menu, your shells end with it.
 
-If the last window closes because its shell ended and nothing else is running, the
-app quits.
+If the last window closes because its shell ended or you closed its last tab, and
+nothing else is running, the app quits.
 
 To have ⌘Q quit, turn off Stay in the background in Settings › General. ⌘Q then
 closes the window you are in while more than one is open, and quits with the last
@@ -393,7 +397,7 @@ are read. The folder is read each time you open Settings › Theme.
 | --- | --- |
 | ⌘↑ goes to the program instead of the last prompt | the shell doesn't report its prompts. A shell inside `ssh` often doesn't |
 | No badge and no notification after a long command | the same, or Command alerts is off in Settings › Notifications |
-| ⇧⌘T does nothing | ten seconds have passed, or it was a window |
+| ⇧⌘T does nothing | ten seconds have passed, or you closed a window, whose session runs on |
 | Zoom Pane is dimmed | the tab has one pane |
 | The quick terminal's key does nothing | the quick terminal is off, or its key is taken: see Settings › Terminal |
 | A theme of yours isn't listed | it lacks `background` or `foreground`, or they aren't `#RRGGBB` |

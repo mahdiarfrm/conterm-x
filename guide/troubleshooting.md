@@ -30,7 +30,8 @@ cx ls                         # the panes, and whether something runs in them
 ## Shells
 
 **A shell ended with its window.** It was closed with `⌘W`, which ends the last
-pane's shell; `⇧⌘W` closes the window only. `⇧⌘T` brings a closed tab or pane back for ten seconds.
+pane's shell; `⇧⌘W` closes the window only. For ten seconds
+`⇧⌘T` brings back what you closed.
 
 **A session isn't there any more.** It is gone when its last shell has ended. Look
 at every machine: `cx sessions` lists those of this one only.

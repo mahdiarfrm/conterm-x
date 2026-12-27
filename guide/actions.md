@@ -44,7 +44,7 @@ command runs in. **It does nothing if no window is open**, not even
 | `new-tab` | opens a tab | ⌘T |
 | `close` | closes the pane; with one pane left, the tab | ⌘W |
 | `close-window` | closes the window | ⇧⌘W |
-| `undo-close` | brings back the tab or pane closed last, for ten seconds | ⇧⌘T |
+| `undo-close` | brings back the tab, pane or session closed last, for ten seconds | ⇧⌘T |
 | `next-tab` | goes to the next tab | ⇧⌘] |
 | `previous-tab` | goes to the previous tab | ⇧⌘[ |
 | `all-tabs` | shows all tabs, or goes back | ⇧⌘\ |

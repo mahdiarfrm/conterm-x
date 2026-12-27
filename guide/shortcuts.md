@@ -14,7 +14,7 @@ also in Settings › Shortcuts, or Help › Keyboard Shortcuts.
 | ⌘T | new tab |
 | ⌘W | closes the pane; with one pane left, the tab |
 | ⇧⌘W | closes the window |
-| ⇧⌘T | brings back the tab or pane closed last, for ten seconds |
+| ⇧⌘T | brings back the tab, pane or session closed last, for ten seconds |
 | ⌘1 to ⌘9 | goes to tab 1 to 9 |
 | ⇧⌘] and ⇧⌘[ | next and previous tab |
 | ⇧⌘\ | shows all tabs, and goes back |

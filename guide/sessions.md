@@ -98,7 +98,7 @@ end up the same and neither undoes the other.
 | You | Its shells |
 | --- | --- |
 | Close a pane or tab | End, after ten seconds in which `⇧⌘T` brings them back |
-| Press `⌘W` on a window's last pane | End, unless you choose to keep them when asked |
+| Press `⌘W` on a window's last pane | End, also after ten seconds. If a program is running, Conterm X asks first |
 | Close a window, or quit | Keep running |
 | Run `cx kill PANE` | That one ends |
 | Run `cx end SESSION` | All in it end, on every machine they run on |
