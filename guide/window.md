@@ -17,6 +17,7 @@ are listed in [Keyboard shortcuts](shortcuts.md).
 | Go to the next or previous one | ⇧⌘] and ⇧⌘[ |
 | Close one | point at it and click the x, or press ⌘W with one pane left in it |
 | Move one | drag it onto another tab, whose place it takes |
+| Give one its own window | drag it out of the bar, or Window › Move Tab to New Window; see [below](#a-tab-in-its-own-window) |
 | Name one | File › Rename Tab…, or Rename… in the tab's context menu |
 | Get a link to one | File › Copy Tab Link; see [Files, ports and links](files.md#session-links) |
 
@@ -60,6 +61,34 @@ shared by all windows, and are there again after a restart.
 To take a tab out, choose Group › Remove from Group, or drag it onto a tab that
 is in no group. Ungroup Tabs, in the context menu of the group's name, removes
 the group and leaves its tabs open.
+
+### A tab in its own window
+
+Drag a tab out of the bar or the sidebar and let go: it opens in a window there.
+Move to New Window in its context menu and Window › Move Tab to New Window do the
+same. What runs in it runs on, and it is still a tab of the same session. A
+session with one tab is a window already, so its tab can't be moved out.
+
+The tab keeps its place in the bar, with a sign that shows two windows. Choose it
+there, and in place of its panes are two buttons: **Go to Window** and **Bring
+Back**. ↩ goes to the window.
+
+In the tab's own window:
+
+| To | Do |
+| --- | --- |
+| Put the tab back | click Bring Back, close the window, or drag the tab onto the bar it came from |
+| Split it, close a pane, zoom, find | as in any window |
+| Open a tab, or go to another | ⌘T, and ⌘1 to ⌘9, go to the window it came from |
+| End the tab | Close Tab in its context menu |
+
+⌘W closes a pane as long as there are several, and puts the tab back with the
+last one. Closing this window never ends a shell.
+
+Close the window it came from, and the tab's window goes with it. Open the
+session again, also after quitting, and both are where they were. Which tabs are
+out is remembered by this Mac only: another Mac or an iPhone on the same session
+shows them all in one window.
 
 ## Panes
 
@@ -143,15 +172,14 @@ another program asks for, such as an installer, also ends the app.
 
 From macOS 27 on, the Dock may show "Running in Background" for an app after it has
 quit, because something it started still runs. After Quit Completely that can be
-the server. Stop Running in Background in that menu ends such processes, and your
-shells would end with the server.
+the server. If you stop the server from that menu, your shells end with it.
 
 If the last window closes because its shell ended and nothing else is running, the
 app quits.
 
 To have ⌘Q quit, turn off Stay in the background in Settings › General. ⌘Q then
 closes the window you are in while more than one is open, and quits with the last
-one.
+one. In a [tab's own window](#a-tab-in-its-own-window) it then puts the tab back.
 
 ### Ending your sessions
 
