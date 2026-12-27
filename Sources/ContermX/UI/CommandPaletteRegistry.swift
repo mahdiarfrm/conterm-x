@@ -320,7 +320,7 @@ extension CommandPalette {
             Command(id: "run_all", icon: "rectangle.split.3x3",
                     title: "Run in All Terminals",
                     subtitle: "Type one command into every terminal at a prompt",
-                    shortcut: "⌘⇧I",
+                    shortcut: "⇧⌘I",
                     run: {
                         withAnimation(Theme.Spring.soft) {
                             state.paletteMode = .runAll
@@ -329,7 +329,7 @@ extension CommandPalette {
             Command(id: "favorites", icon: "star",
                     title: "Favorites",
                     subtitle: "Saved commands: run one in this pane",
-                    shortcut: "⌘⇧K",
+                    shortcut: "⇧⌘K",
                     run: {
                         withAnimation(Theme.Spring.soft) {
                             state.paletteMode = .favorites
@@ -385,7 +385,7 @@ extension CommandPalette {
             Command(id: "agents", icon: RobotGlyph.iconName,
                     title: "Agents",
                     subtitle: "Open the agent command center",
-                    shortcut: "⌘⇧A",
+                    shortcut: "⇧⌘A",
                     run: {
                         state.togglePalette()
                         state.openAgentCenter(tab: .live)
@@ -399,12 +399,12 @@ extension CommandPalette {
             Command(id: "undo_close", icon: "arrow.uturn.backward",
                     title: "Undo Close",
                     subtitle: "Bring back the tab or pane closed a moment ago",
-                    shortcut: "⌘⇧T",
+                    shortcut: "⇧⌘T",
                     run: { state.reopenClosed() }),
             Command(id: "zoom_pane", icon: "arrow.up.left.and.arrow.down.right",
                     title: "Zoom Pane",
                     subtitle: "Let this pane fill the tab, or put it back",
-                    shortcut: "⌘⇧↩",
+                    shortcut: "⇧⌘↩",
                     run: { state.toggleZoom() }),
             Command(id: "quick_terminal", icon: "rectangle.topthird.inset.filled",
                     title: "Quick Terminal",
@@ -456,7 +456,7 @@ extension CommandPalette {
                     title: "Split Right", shortcut: "⌘D",
                     run: { state.splitSelected(direction: .horizontal) }),
             Command(id: "split_h", icon: "rectangle.split.1x2",
-                    title: "Split Down", shortcut: "⌘⇧D",
+                    title: "Split Down", shortcut: "⇧⌘D",
                     run: { state.splitSelected(direction: .vertical) }),
             Command(id: "files", icon: "folder",
                     title: "Show Files Beside", subtitle: "The folder of this pane", shortcut: "",
