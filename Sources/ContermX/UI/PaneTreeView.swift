@@ -1177,7 +1177,7 @@ struct PaneChrome: View {
             HStack(spacing: Theme.ui(8)) {
                 if pane.agent.phase != .idle {
                     if finishedTools > 0, !compact {
-                        GlassButton(symbol: "clock.arrow.circlepath", help: "What the agent did in this pane",
+                        GlassButton(symbol: "list.bullet.rectangle", help: "What the agent did in this pane",
                                     count: finishedTools, size: Glass.chip) { openTools(nil) }
                             .paneChip()
                             .transition(chipTransition)

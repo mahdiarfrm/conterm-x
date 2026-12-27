@@ -82,7 +82,7 @@ private struct SessionTimeline: View {
     var body: some View {
         if let moments = details.moments {
             if moments.isEmpty {
-                DropStatement(symbol: "clock", title: "Nothing has happened yet",
+                DropStatement(symbol: "calendar.day.timeline.left", title: "Nothing has happened yet",
                               message: "Commands, agents and changes to the layout are listed here.")
             } else {
                 ScrollView {

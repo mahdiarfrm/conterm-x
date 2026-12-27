@@ -450,7 +450,7 @@ struct TabOverview: View {
             Spacer()
             if detached.machines.count > 1 { PlacePicker(model: model).glassBubble() }
             GlassButton(symbol: "plus", help: "New Tab (⌘T)") { state.addTab() }.glassBubble()
-            GlassButton(symbol: "clock.arrow.circlepath", help: "All Sessions") {
+            GlassButton(symbol: "macwindow", help: "All Sessions") {
                 model.dismiss(state)
                 state.openSessions()
             }

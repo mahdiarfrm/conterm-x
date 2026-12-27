@@ -128,7 +128,7 @@ struct CommandPalette: View {
         case .actions: ("Commands", "command")
         case .sessions: ("Sessions", "macwindow")
         case .agents: ("Agents", "sparkles")
-        case .shellHistory: ("Shell History", "clock")
+        case .shellHistory: ("Shell History", "clock.arrow.circlepath")
         case .sshHosts: ("Machines", "desktopcomputer")
         case .clipboard: ("Clipboard", "doc.on.clipboard")
         case .groups: ("Tab Groups", "square.stack")

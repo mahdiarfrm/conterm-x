@@ -451,7 +451,7 @@ extension CommandPalette {
 
     @ViewBuilder
     func historyRow(entry: HistoryEntry, isFocused: Bool) -> some View {
-        PaletteLine(symbol: "clock", title: entry.command, code: true) {}
+        PaletteLine(symbol: "clock.arrow.circlepath", title: entry.command, code: true) {}
             .paletteRow(isFocused: isFocused)
     }
 

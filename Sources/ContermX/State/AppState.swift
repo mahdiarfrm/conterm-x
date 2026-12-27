@@ -96,7 +96,7 @@ final class AppState: ObservableObject {
     /// The lists the palette opens on, each under ⌘ and its place here.
     static let paletteCategories: [(mode: PaletteMode, title: String, symbol: String)] = [
         (.actions, "Commands", "command"), (.sessions, "Sessions", "macwindow"), (.agents, "Agents", "sparkles"),
-        (.shellHistory, "Shell History", "clock"), (.sshHosts, "Machines", "desktopcomputer"), (.clipboard, "Clipboard", "doc.on.doc"),
+        (.shellHistory, "Shell History", "clock.arrow.circlepath"), (.sshHosts, "Machines", "desktopcomputer"), (.clipboard, "Clipboard", "doc.on.doc"),
     ]
 
     enum PaletteMode: Equatable {
