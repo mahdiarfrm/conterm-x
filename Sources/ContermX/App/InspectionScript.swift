@@ -22,6 +22,9 @@ import CxCore
 ///   log-out as macOS asks for it, stay:off,
 ///   remember:off, menus, which logs what the Dock and the menu
 ///   bar offer, and pick:<title> of those
+/// or a tab's own window: tab-out[:<n>]  tab-back[:<n>]  tab-go[:<n>]  tab-close[:<n>]
+///   select:<n>  tab-drop:<n>@<x>x<y>, as a drag that ends there on the screen
+///   tab-report, a line in the log  in-tab:<step>, a step of these in the last such window
 /// or a look for updates, with a feed in CONTERM_UPDATE_FEED:  update
 /// or a key press in the key window, ⇧⌘ first if held: key:⌘w  key:esc
 /// or as init.lua writes it: key:ctrl+a  key:n
@@ -82,7 +85,10 @@ struct InspectionScript {
             return m.performActionForItem(at: m.indexOfItem(withTitle: arg!))
         default: break
         }
-        guard let wc = app.windows.last else { return }
+        if let wc = app.windows.last { step(name, arg, in: wc) }
+    }
+
+    private func step(_ name: String, _ arg: String?, in wc: WindowController) {
         let state = wc.state
         switch name {
         case "settings":  SettingsModel.shared.show(arg.flatMap(SettingsPage.init))
@@ -94,6 +100,23 @@ struct InspectionScript {
             if let n = arg.flatMap(Int.init), state.tabs.indices.contains(n - 1) {
                 state.tabOverview.pick(state.tabs[n - 1].id, state)
             } else if arg == "far" { state.tabOverview.pickFar(state) } else { state.tabOverview.open(state) }
+        case "tab-out", "tab-back", "tab-go", "tab-close", "tab-drop":
+            let words = (arg ?? "").split(separator: "@").map(String.init), n = words.first.flatMap(Int.init)
+            guard let tab = n.map({ state.tabs.indices.contains($0 - 1) ? state.tabs[$0 - 1] : nil }) ?? state.chosenTab else { return }
+            switch name {
+            case "tab-out": app.moveOut(tab, of: state)
+            case "tab-back": app.bringBack(tab, to: state)
+            case "tab-go": state.reveal(tab)
+            case "tab-close": state.closeTab(tab)
+            default:
+                let at = (words.last ?? "").split(separator: "x").compactMap { Double($0) }
+                if at.count == 2 { state.endedDrag(of: tab, at: .init(x: at[0], y: at[1]), accepted: false) }
+            }
+        case "select":    arg.flatMap(Int.init).map(state.selectTab)
+        case "in-tab":
+            let parts = (arg ?? "").split(separator: ":", maxSplits: 1).map(String.init)
+            if let out = app.tabWindows.last, let first = parts.first { step(first, parts.count > 1 ? parts[1] : nil, in: out) }
+        case "tab-report": NSLog("inspection: %@", report())
         case "pill":      state.selectedTab?.paneTree.activePane?.pillPinned.toggle()
         case "copied", "pasted":
             state.selectedTab?.paneTree.activePane?.clip = Pane.Clip(pasted: name == "pasted", text: arg ?? "text")
@@ -169,7 +192,7 @@ struct InspectionScript {
         case "zoom":      state.toggleZoom()
         case "drop":      _ = arg.map { state.selectedTab?.paneTree.activePane?.controller?.onFileDrop?([$0]) }
         case "undo-close": state.reopenClosed()
-        case "key":       arg.map(press)
+        case "key":       arg.map { press($0, in: wc.window) }
         case "press":     arg.map { pressButton($0, in: wc.window) }
         case "fill":      arg.map { fillField(with: $0, in: wc.window) }
         case "type":
@@ -220,6 +243,21 @@ struct InspectionScript {
         do { try event.sendEvent(options: [.noReply], timeout: 5) } catch { NSLog("inspection: %@", "\(error)") }
     }
 
+    /// Every window with its tabs, and where the terminals of each really are.
+    private func report() -> String {
+        app.allWindows.map { wc in
+            let s = wc.state
+            let tabs = s.tabs.enumerated().map { i, tab -> String in
+                let panes = tab.paneTree.root.leaves().map { p -> String in
+                    let v = p.controller?.view, on = v?.window.map { "#\($0.windowNumber)" } ?? "nowhere"
+                    return "\(Int(v?.bounds.width ?? 0))x\(Int(v?.bounds.height ?? 0)) in \(on)\(p.controller?.isVisible == true ? "" : " paused")\(v != nil && v?.window?.firstResponder === v ? " has the keyboard" : "")"
+                }
+                return "\(i + 1)\(tab.id == s.selectedID ? "*" : "")\(s.isAway(tab) ? " out" : "") [\(panes.joined(separator: "; "))]"
+            }
+            return "window #\(wc.window.windowNumber)\(s.home == nil ? "" : " of a tab") “\(wc.window.title)” \(NSStringFromRect(wc.window.frame))\(wc.window.isKeyWindow ? " key" : ""): \(tabs.joined(separator: ", "))"
+        }.joined(separator: " | ")
+    }
+
     /// Synthesised, so that it needs neither the pointer nor the front.
     private func pressButton(_ title: String, in window: NSWindow) {
         // SwiftUI makes its elements only once somebody asks for them this way.
@@ -258,9 +296,9 @@ struct InspectionScript {
     }
 
     /// Queued like a real press, so it meets the key monitor and the menus.
-    private func press(_ key: String) {
-        if key.contains("+") || key.count == 1, let c = try? KeyChord(parsing: key) { return press(c) }
-        guard let window = NSApp.keyWindow ?? (AppDelegate.inBackground ? app.windows.last?.window : nil) else {
+    private func press(_ key: String, in shown: NSWindow) {
+        if key.contains("+") || key.count == 1, let c = try? KeyChord(parsing: key) { return press(c, in: shown) }
+        guard let window = NSApp.keyWindow ?? (AppDelegate.inBackground ? shown : nil) else {
             return clog("conterm: no key window for \(key)")
         }
         let named: [String: (String, UInt16)] = ["esc": ("\u{1b}", 53), "return": ("\r", 36), "left": ("\u{F702}", 123),
@@ -281,9 +319,9 @@ struct InspectionScript {
     }
 
     /// One with modifiers; letters only, by where they are on a US keyboard.
-    private func press(_ c: KeyChord) {
+    private func press(_ c: KeyChord, in shown: NSWindow) {
         let codes: [String: UInt16] = ["a": 0, "s": 1, "d": 2, "h": 4, "g": 5, "x": 7, "y": 16, "r": 15, "n": 45, "l": 37]
-        guard let window = NSApp.keyWindow ?? (AppDelegate.inBackground ? app.windows.last?.window : nil), let code = codes[c.key] else { return }
+        guard let window = NSApp.keyWindow ?? (AppDelegate.inBackground ? shown : nil), let code = codes[c.key] else { return }
         var flags: NSEvent.ModifierFlags = []
         if c.modifiers.contains(.cmd) { flags.insert(.command) }
         if c.modifiers.contains(.ctrl) { flags.insert(.control) }
