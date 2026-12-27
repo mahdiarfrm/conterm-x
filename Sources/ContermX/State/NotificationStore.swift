@@ -10,6 +10,21 @@ struct PanePlace: Equatable {
     var host: String?
 }
 
+extension PanePlace {
+    /// What a banner carries, for the click that may come much later.
+    var userInfo: [String: String] {
+        var info = ["pane": pane.uuidString]
+        info["session"] = session
+        info["host"] = host
+        return info
+    }
+
+    init?(userInfo: [AnyHashable: Any]) {
+        guard let pane = (userInfo["pane"] as? String).flatMap(UUID.init) else { return nil }
+        self.init(pane: pane, session: userInfo["session"] as? String, host: userInfo["host"] as? String)
+    }
+}
+
 /// One entry in the in-app notification center.
 struct AppNotification: Identifiable, Equatable {
     let id = UUID()
@@ -37,6 +52,10 @@ final class NotificationStore: ObservableObject {
 
     @Published private(set) var items: [AppNotification] = []
 
+    /// A banner was clicked: go to what it is about.
+    var onOpen: (PanePlace) -> Void = { _ in }
+    private var clicks: BannerClicks?
+
     private let cap = 60
     /// Last OS-banner time per tool. A flapping agent (working↔needs-you)
     /// would otherwise post one banner per transition and flood Notification
@@ -56,6 +75,10 @@ final class NotificationStore: ObservableObject {
         UNUserNotificationCenter.current().requestAuthorization(
             options: [.alert, .sound]) { _, _ in }
         Self.shared = self
+        let clicks = BannerClicks { [weak self] in self?.onOpen($0) }
+        self.clicks = clicks
+        UNUserNotificationCenter.current().delegate = clicks
+        (LegacyBanner.self as LegacyBannerPosting.Type).listen(clicks)
     }
 
     var unreadCount: Int { items.lazy.filter { !$0.read }.count }
@@ -81,7 +104,7 @@ final class NotificationStore: ObservableObject {
         let now = Date()
         if let last = lastBannerAt[tool], now.timeIntervalSince(last) < bannerThrottle { return }
         lastBannerAt[tool] = now
-        postBanner(id: n.id.uuidString, title: title, message: [message, place].compactMap { $0 }.joined(separator: "\n"))
+        postBanner(id: n.id.uuidString, title: title, message: [message, place].compactMap { $0 }.joined(separator: "\n"), pane: pane)
     }
 
     /// Routes a banner through UserNotifications when the app holds
@@ -92,34 +115,35 @@ final class NotificationStore: ObservableObject {
     /// presents the banner and raises the system permission prompt. The
     /// fallback is what makes banners exist at all on the shipping
     /// (ad-hoc signed) app.
-    private func postBanner(id: String, title: String, message: String) {
+    private func postBanner(id: String, title: String, message: String, pane: PanePlace?) {
         UNUserNotificationCenter.current().getNotificationSettings { settings in
             let authorized = settings.authorizationStatus == .authorized
                 || settings.authorizationStatus == .provisional
             DispatchQueue.main.async {
                 guard authorized else {
-                    Self.legacyPost(title: title, message: message)
+                    Self.legacyPost(title: title, message: message, pane: pane)
                     return
                 }
                 let c = UNMutableNotificationContent()
                 c.title = title
                 c.body = message
                 c.sound = .default
+                c.userInfo = pane?.userInfo ?? [:]
                 UNUserNotificationCenter.current().add(
                     UNNotificationRequest(identifier: id,
                                           content: c, trigger: nil)) { err in
                     guard err != nil else { return }
                     DispatchQueue.main.async {
-                        Self.legacyPost(title: title, message: message)
+                        Self.legacyPost(title: title, message: message, pane: pane)
                     }
                 }
             }
         }
     }
 
-    private static func legacyPost(title: String, message: String) {
+    private static func legacyPost(title: String, message: String, pane: PanePlace?) {
         (LegacyBanner.self as LegacyBannerPosting.Type)
-            .post(title: title, message: message)
+            .post(title: title, message: message, userInfo: pane?.userInfo ?? [:])
     }
 
     func markAllRead() {
@@ -139,23 +163,55 @@ final class NotificationStore: ObservableObject {
 /// protocol's metatype so the deprecation stays confined to the witness
 /// below instead of warning at every call site.
 private protocol LegacyBannerPosting {
-    static func post(title: String, message: String)
+    static func post(title: String, message: String, userInfo: [String: String])
     static func clearDelivered()
+    static func listen(_ clicks: BannerClicks)
 }
 
 private enum LegacyBanner: LegacyBannerPosting {}
 extension LegacyBanner {
     @available(macOS, deprecated: 11.0)
-    static func post(title: String, message: String) {
+    static func post(title: String, message: String, userInfo: [String: String]) {
         let n = NSUserNotification()
         n.title = title
         n.informativeText = message
         n.soundName = NSUserNotificationDefaultSoundName
+        n.userInfo = userInfo
         NSUserNotificationCenter.default.deliver(n)
     }
 
     @available(macOS, deprecated: 11.0)
     static func clearDelivered() {
         NSUserNotificationCenter.default.removeAllDeliveredNotifications()
+    }
+
+    @available(macOS, deprecated: 11.0)
+    static func listen(_ clicks: BannerClicks) {
+        NSUserNotificationCenter.default.delegate = clicks
+    }
+}
+
+/// Hears of a clicked banner from whichever centre showed it. Neither centre
+/// keeps its delegate alive.
+final class BannerClicks: NSObject, UNUserNotificationCenterDelegate {
+    private let open: @MainActor (PanePlace) -> Void
+    init(open: @escaping @MainActor (PanePlace) -> Void) { self.open = open }
+
+    func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse,
+                                withCompletionHandler done: @escaping () -> Void) {
+        go(PanePlace(userInfo: response.notification.request.content.userInfo))
+        done()
+    }
+
+    fileprivate func go(_ place: PanePlace?) {
+        guard let place else { return }
+        DispatchQueue.main.async { [open] in MainActor.assumeIsolated { open(place) } }
+    }
+}
+
+@available(macOS, deprecated: 11.0)
+extension BannerClicks: NSUserNotificationCenterDelegate {
+    func userNotificationCenter(_ center: NSUserNotificationCenter, didActivate notification: NSUserNotification) {
+        go(PanePlace(userInfo: notification.userInfo ?? [:]))
     }
 }

@@ -127,6 +127,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         themes.bind(prefs)
         fonts = FontCatalog()
         notifications = NotificationStore()
+        notifications.onOpen = { [weak self] in self?.show($0) }
         tabGroups = TabGroupStore.shared
 
         // If the agent integrations are enabled, rewrite their on-disk
