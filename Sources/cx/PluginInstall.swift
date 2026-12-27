@@ -243,8 +243,14 @@ func pluginStore(_ words: [String]) throws -> Bool {
         default: names.append(w)
         }
     }
-    func installed(_ n: String) -> InstalledPlugin { InstalledPlugin.get(n) ?? { fail("no plugin named \(n) was installed", 2) }() }
-    func one(_ what: String) -> String { names.count == 1 ? names[0] : { fail("plugin \(verb) needs \(what)", 64) }() }
+    func installed(_ n: String) -> InstalledPlugin {
+        guard let p = InstalledPlugin.get(n) else { fail("no plugin named \(n) was installed", 2) }
+        return p
+    }
+    func one(_ what: String) -> String {
+        guard names.count == 1 else { fail("plugin \(verb) needs \(what)", 64) }
+        return names[0]
+    }
     do {
         switch verb {
         case "new":
