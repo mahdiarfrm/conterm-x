@@ -26,6 +26,15 @@ struct SettingsEntryTests {
     }
 }
 
+@Suite struct TypedMachineTests {
+    /// What is typed becomes part of a command in a shell.
+    @Test func onlyANameOrAnAddressIsConnectedTo() {
+        for name in ["box", "me@box.example.com", "10.0.0.7", "fe80::1%en0"] { #expect(CommandPalette.way(toTyped: name) == .ssh) }
+        #expect(CommandPalette.way(toTyped: "ts://studio") == .session)
+        for no in ["", "-oProxyCommand=x", "box;ls", "$(ls)", "a b", "box|sh", "`id`", "ts://a b"] { #expect(CommandPalette.way(toTyped: no) == nil) }
+    }
+}
+
 @MainActor @Suite struct SettingsPanelTests {
     @Test func escClearsASearchBeforeItCloses() {
         let model = SettingsModel(), state = AppState(prefs: Preferences(), ghostty: nil, showLaunchOverlay: false)

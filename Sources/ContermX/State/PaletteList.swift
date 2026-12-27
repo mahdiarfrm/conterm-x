@@ -18,6 +18,8 @@ final class PaletteList {
     var hoverArmed = true
     /// Each counts up with its key.
     var returns = 0 { didSet { Sounds.play(.confirm) } }
+    /// ⌥ was held with the last Return or click, for the row's other way.
+    @ObservationIgnored var withOption = false
     /// Goes back one level before it closes.
     var escapes = 0
     /// ⌘⌫. What it deletes is up to the list that shows.

@@ -14,7 +14,6 @@ final class AppState: ObservableObject {
     }
     @Published var paletteOpen: Bool = false {
         didSet {
-            if !paletteOpen { pickingSessionHost = false }
             palette.isOpen = paletteOpen
             hear(oldValue, paletteOpen)
         }
@@ -76,7 +75,7 @@ final class AppState: ObservableObject {
     /// The lists the palette opens on, each under ⌘ and its place here.
     static let paletteCategories: [(mode: PaletteMode, title: String, symbol: String)] = [
         (.actions, "Commands", "command"), (.sessions, "Sessions", "macwindow"), (.agents, "Agents", "sparkles"),
-        (.shellHistory, "History", "clock"), (.sshHosts, "Hosts", "network"), (.clipboard, "Clipboard", "doc.on.doc"),
+        (.shellHistory, "Shell History", "clock"), (.sshHosts, "Machines", "desktopcomputer"), (.clipboard, "Clipboard", "doc.on.doc"),
     ]
 
     enum PaletteMode: Equatable {
@@ -85,19 +84,14 @@ final class AppState: ObservableObject {
         case sessions              // browse all open panes across windows
         case agents                // panes with a live agent, needs-you first
         case shellHistory          // fuzzy-search the user's zsh/bash history
-        case sshHosts              // pick an ssh host (recents first, then all)
+        case sshHosts              // go to another machine, or ssh to one
         case clipboard             // recent copies from panes (session-only)
         case groups                // manage tab groups: rename / recolor / reorder
         case favorites             // saved commands: run one here, or save the query
         case runAll                // type one command into every terminal at a prompt
 
     }
-    @Published var paletteMode: PaletteMode = .commands {
-        didSet { if paletteMode != .sshHosts { pickingSessionHost = false } }
-    }
-    /// The SSH hosts list is up to choose where a new session goes, rather
-    /// than to connect in a tab.
-    @Published var pickingSessionHost = false
+    @Published var paletteMode: PaletteMode = .commands
 
     let ghostty: Ghostty.App?
     let prefs: Preferences

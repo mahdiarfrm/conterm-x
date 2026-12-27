@@ -569,15 +569,23 @@ extension CommandPalette {
     static let sshHosts: [SSHHost] = SSHHosts.loadAll()
 
     struct SSHRow: Identifiable, Hashable {
+        enum Way { case session, ssh, signIn }
         let host: SSHHost
         let isRecent: Bool
-        /// Not a machine yet, but the way to some.
-        var signsIn = false
-        var id: String { (isRecent ? "r-" : "a-") + host.alias }
+        /// To its sessions, to a shell of its own in a new tab, or not a
+        /// machine yet but the way to some.
+        var way = Way.ssh
+        var id: String { "\(way)-" + (isRecent ? "r-" : "a-") + host.alias }
         var section: String {
-            signsIn || CxRemote.tailnetName(host.alias) != nil ? "Tailscale" : isRecent ? "Recent" : "All hosts"
+            switch way {
+            case .signIn: "Tailscale"
+            case .session: "With Conterm X"
+            case .ssh: isRecent ? "Recent, over SSH" : "Over SSH"
+            }
         }
     }
+    /// The row for this Mac, which has no name to connect to.
+    private static let thisMac = "This Mac"
 
     /// Last computed rows, held across palette opens so a reopen shows
     /// the list immediately while the refresh runs behind it.
@@ -611,14 +619,21 @@ extension CommandPalette {
     /// happens off the main thread: parsing a long shell history is the
     /// difference between the palette appearing this frame or two frames
     /// from now. The previous rows show meanwhile.
-    /// The machines on the tailnet that can be opened now.
-    static var tailnetRows: [SSHRow] {
+    /// Those whose sessions can be gone to: this Mac from a window that shows
+    /// another, the ones on the tailnet, and those used before.
+    var sessionRows: [SSHRow] {
+        func row(_ name: String, _ detail: String?) -> SSHRow { SSHRow(host: SSHHost(alias: name, hostname: detail), isRecent: true, way: .session) }
+        var rows = state.host == nil ? [] : [row(Self.thisMac, nil)]
+        let near = TailnetModel.shared.machines.filter { $0.state == .ready && $0.host != state.host }
+        rows += near.map { row($0.host, $0.os == "macOS" ? "Mac" : $0.os.capitalized) }
+        let listed = Set(near.map(\.host))
+        rows += RemoteHosts.shared.hosts.filter { !listed.contains($0.key) && $0.key != state.host }.sorted { $0.key < $1.key }
+            .map { row($0.key, $0.value.error == nil ? nil : "Couldn't be reached") }
         if TailnetModel.shared.offersSignIn {
-            return [SSHRow(host: SSHHost(alias: "Sign in with Tailscale", hostname: "Reach your other machines, with nothing else to install"),
-                           isRecent: false, signsIn: true)]
+            rows.append(SSHRow(host: SSHHost(alias: "Sign in with Tailscale", hostname: "Reach your other machines, with nothing else to install"),
+                               isRecent: false, way: .signIn))
         }
-        return TailnetModel.shared.machines.filter { $0.state == .ready }
-            .map { SSHRow(host: SSHHost(alias: $0.host, hostname: $0.os == "macOS" ? "Mac" : $0.os.capitalized), isRecent: true) }
+        return rows
     }
 
     func refreshSSHRowsIfNeeded() {
@@ -636,13 +651,23 @@ extension CommandPalette {
     }
 
     var filteredSSHRows: [SSHRow] {
-        let cachedAllSSHRows = Self.tailnetRows + cachedAllSSHRows
-        guard !query.isEmpty else { return cachedAllSSHRows }
+        let all = sessionRows + cachedAllSSHRows
+        guard !query.isEmpty else { return all }
         let q = query.lowercased()
-        return cachedAllSSHRows.filter { row in
+        let found = all.filter { row in
             row.host.alias.lowercased().contains(q) ||
             (row.host.hostname?.lowercased().contains(q) ?? false)
         }
+        guard found.isEmpty, let way = Self.way(toTyped: query) else { return found }
+        return [SSHRow(host: SSHHost(alias: query, hostname: nil), isRecent: false, way: way)]
+    }
+
+    /// How to reach a host that no list has. Its name becomes part of a
+    /// command, so it is held to what names and addresses are made of.
+    nonisolated static func way(toTyped name: String) -> SSHRow.Way? {
+        if CxRemote.tailnetName(name) != nil { return CxRemote.isValid(name) ? .session : nil }
+        let allowed = CharacterSet(charactersIn: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.-_@:%")
+        return CxRemote.isValid(name) && name.unicodeScalars.allSatisfy(allowed.contains) ? .ssh : nil
     }
 
     @ViewBuilder var sshHostsView: some View {
@@ -651,22 +676,24 @@ extension CommandPalette {
                 VStack(spacing: 0) {
                     let rows = filteredSSHRows
                     if rows.isEmpty {
-                        emptyNote(query.isEmpty ? "No SSH hosts found in ~/.ssh/config"
-                                  : typedSessionHost.map { "Press Return to start a session on \($0)" }
-                                    ?? "Nothing matches “\(query)”")
+                        emptyNote("No machines yet. Type the name of one to connect over SSH")
                     } else {
                         ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
                             // A header where the section changes.
-                            if index == 0 ? row.section != "All hosts" : row.section != rows[index - 1].section {
+                            if index == 0 || row.section != rows[index - 1].section {
                                 sshSectionHeader(row.section)
                             }
                             sshHostRow(row: row,
                                        isFocused: index == state.palette.focused)
                                 .id("ssh-\(index)")
-                                .onTapGesture { choose(row) }
+                                .onTapGesture {
+                                    state.palette.withOption = NSEvent.modifierFlags.contains(.option)
+                                    choose(row)
+                                }
                                 .contextMenu {
-                                    if !row.signsIn {
-                                        Button("New Session Here") { startSession(on: row.host.alias) }
+                                    if row.way == .ssh { Button("Open Its Sessions") { goTo(row.host.alias) } }
+                                    if row.way != .signIn, row.host.alias != Self.thisMac {
+                                        Button("New Session There") { startSession(on: row.host.alias) }
                                     }
                                 }
                                 .onHover { hovering in
@@ -693,11 +720,18 @@ extension CommandPalette {
     @ViewBuilder
     func sshHostRow(row: SSHRow, isFocused: Bool) -> some View {
         Group {
-            if row.signsIn {
-                PaletteLine(title: row.host.alias, detail: row.host.hostname) { TailscaleMark(size: 14) } trailing: {}
-            } else {
-                PaletteLine(symbol: CxRemote.tailnetName(row.host.alias) == nil ? "network" : "desktopcomputer", title: CxRemote.display(row.host.alias),
-                            detail: row.host.hostname == row.host.alias ? nil : row.host.hostname) {}
+            let detail = row.host.hostname == row.host.alias ? nil : row.host.hostname
+            switch row.way {
+            case .signIn: PaletteLine(title: row.host.alias, detail: detail) { TailscaleMark(size: 14) } trailing: {}
+            case .session: PaletteLine(symbol: "desktopcomputer", title: CxRemote.display(row.host.alias), detail: detail) {}
+            case .ssh:
+                PaletteLine(symbol: "network", title: row.host.alias, detail: detail) {
+                    if isFocused {
+                        Button("⌥↩ Its sessions") { goTo(row.host.alias) }
+                            .buttonStyle(.press)
+                            .help("Keep the shells there in sessions, with Conterm X on that machine")
+                    }
+                }
             }
         }
             .paletteRow(isFocused: isFocused)
@@ -705,7 +739,6 @@ extension CommandPalette {
 
     func connectFocusedSSHHost() {
         let rows = filteredSSHRows
-        if let host = typedSessionHost { return goTo(host) }
         guard !rows.isEmpty else { return }
         var i = state.palette.focused % rows.count
         if i < 0 { i += rows.count }
@@ -713,21 +746,23 @@ extension CommandPalette {
     }
 
     private func choose(_ row: SSHRow) {
-        guard row.signsIn else { return connectToSSHHost(row.host) }
-        // Settings shows how it goes, and is where it can be stopped.
-        state.togglePalette()
-        SettingsModel.shared.show(at: .entry(.tailscaleAccount))
-        TailnetModel.shared.startSignIn()
-    }
-
-    /// A host typed in full that no list has, when choosing one for a session.
-    var typedSessionHost: String? {
-        state.pickingSessionHost && filteredSSHRows.isEmpty && CxRemote.isValid(query) ? query : nil
+        switch row.way {
+        case .signIn:
+            // Settings shows how it goes, and is where it can be stopped.
+            state.togglePalette()
+            SettingsModel.shared.show(at: .entry(.tailscaleAccount))
+            TailnetModel.shared.startSignIn()
+        case .session where row.host.alias == Self.thisMac:
+            state.togglePalette()
+            (NSApp.delegate as? AppDelegate)?.connect(to: nil, instead: state)
+        case .session: goTo(row.host.alias)
+        case .ssh: state.palette.withOption ? goTo(row.host.alias) : connectToSSHHost(row.host)
+        }
     }
 
     func connectToSSHHost(_ host: SSHHost) {
         // Over Tailscale there is no ssh to run; it is a session there.
-        if state.pickingSessionHost || CxRemote.tailnetName(host.alias) != nil { return goTo(host.alias) }
+        if CxRemote.tailnetName(host.alias) != nil { return goTo(host.alias) }
         SSHRecents.push(host.alias)
         Self.runInNewTab(state: state, command: "ssh \(host.alias)")
     }

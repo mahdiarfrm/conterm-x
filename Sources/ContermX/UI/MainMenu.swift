@@ -246,7 +246,7 @@ enum MainMenu {
         menu.addItem(item("Review Changes",
                           action: #selector(AppDelegate.showWorktreeReview(_:)), target: delegate))
         menu.addItem(.separator())
-        menu.addItem(item("Connect to Host…",
+        menu.addItem(item("Machines…",
                           action: #selector(AppDelegate.connectToHost(_:)), target: delegate))
         menu.addItem(item("Run in All Terminals…",
                           action: #selector(AppDelegate.showRunInAllTerminals(_:)),

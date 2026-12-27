@@ -139,7 +139,6 @@ struct InspectionScript {
         case "pick-host":
             state.paletteOpen = true
             state.paletteMode = .sshHosts
-            state.pickingSessionHost = true
         case "label":     app.sessions.label(state.sessionID.uuidString, arg)
         case "detach":
             state.closeOutcome = .detach
@@ -224,10 +223,11 @@ struct InspectionScript {
         }
         let named: [String: (String, UInt16)] = ["esc": ("\u{1b}", 53), "return": ("\r", 36), "left": ("\u{F702}", 123),
                                                  "right": ("\u{F703}", 124), "down": ("\u{F701}", 125), "up": ("\u{F700}", 126), "delete": ("\u{7f}", 51)]
-        let bare = String(key.drop { "⇧⌘".contains($0) })
+        let bare = String(key.drop { "⇧⌘⌥".contains($0) })
         let (character, code) = named[bare] ?? (bare, 0)
         var held: NSEvent.ModifierFlags = key.contains("⌘") ? .command : []
         if key.contains("⇧") { held.insert(.shift) }
+        if key.contains("⌥") { held.insert(.option) }
         for type in [NSEvent.EventType.keyDown, .keyUp] {
             guard let event = NSEvent.keyEvent(
                 with: type, location: .zero, modifierFlags: held,
