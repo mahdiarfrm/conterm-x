@@ -654,12 +654,13 @@ do {
         try done(ask(r))
     case "wait":
         let a = parse(["--idle", "--agent", "--exit", "--text", "--timeout", "--status"])
-        // One that is gone already has ended, if its ID is given in full.
+        // One that has ended is known by its full ID for a while. Any other is
+        // looked for on the machines its session has panes on.
         if a.flags.contains("--exit"), UUID(uuidString: a.word(0)) != nil,
            try request(.init(op: .list)).panes?.contains(where: { $0.id == a.word(0) }) != true {
             var r = Cx.Request(op: .wait, id: a.word(0))
             r.until = .exit
-            exit(try request(r).exitCode ?? 0)
+            if let code = try request(r).exitCode { exit(code) }
         }
         var r = Cx.Request(op: .wait, id: try resolve(a.word(0)))
         r.text = a.values["--text"]?.last
