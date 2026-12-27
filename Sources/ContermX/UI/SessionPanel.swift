@@ -176,7 +176,7 @@ private struct MomentRow: View {
     private var isBad: Bool { moment.event == "command" && moment.status != 0 }
     private var title: String {
         if moment.event == "command" { return moment.command }
-        if moment.event == "agent" { return (moment.text ?? "agent").upperFirst }
+        if moment.event == "agent" { return SessionDetails.agentWords(moment.text).upperFirst }
         // Two panes in one folder go by the same name.
         if let c = moment.change, c.undoes == nil, c.kind == .place, let p = c.pane, let other = c.other, name(p) == name(other) {
             return "Split \(name(other))"

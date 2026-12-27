@@ -10,6 +10,16 @@ struct SessionPanelTests {
         return c
     }
 
+    @Test func whatAnAgentDidIsToldInWords() {
+        #expect(SessionDetails.agentWords("claude attention") == "Claude needs you")
+        #expect(SessionDetails.agentWords("codex working") == "Codex is working")
+        #expect(SessionDetails.agentWords("claude ready") == "Claude is ready")
+        #expect(SessionDetails.agentWords("something ready") == "Agent is ready")
+        // One of a later server is shown as it is.
+        #expect(SessionDetails.agentWords("claude thinking hard") == "claude thinking hard")
+        #expect(SessionDetails.agentWords(nil) == "An agent")
+    }
+
     @Test func anUndoOfAnUndoIsARedo() {
         let all = [change(1), change(2, undoes: 1, .remove), change(3, undoes: 2), change(4, undoes: 3, .remove)]
             .map { Cx.Moment(at: 0, number: $0.revision, change: $0) }

@@ -292,16 +292,17 @@ final class DetachedSessions: ObservableObject {
         return [s.tabs > 1 ? "\(s.tabs) tabs" : nil, shells].compactMap { $0 }.joined(separator: " · ")
     }
 
+    nonisolated static func says(_ a: Cx.Agent) -> String {
+        let name = AgentTool(rawValue: a.tool)?.displayName ?? AgentTool.generic.displayName
+        return switch a.phase {
+        case .attention: "\(name) needs you"
+        case .working: "\(name) is working"
+        case .ready: "\(name) is ready"
+        }
+    }
+
     /// Its size, led by the agent in it.
     static func summary(_ s: Cx.SessionInfo) -> String {
-        let agent = s.agent.map { a in
-            let name = AgentTool(rawValue: a.tool)?.displayName ?? AgentTool.generic.displayName
-            switch a.phase {
-            case .attention: return "\(name) needs you"
-            case .working: return "\(name) is working"
-            case .ready: return "\(name) is ready"
-            }
-        }
-        return [agent, size(s), s.host.map { "on \(CxRemote.display($0))" }].compactMap { $0 }.joined(separator: " · ")
+        [s.agent.map(says), size(s), s.host.map { "on \(CxRemote.display($0))" }].compactMap { $0 }.joined(separator: " · ")
     }
 }
