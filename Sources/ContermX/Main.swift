@@ -297,6 +297,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         } else {
             panes.forEach { $0.content?.close() }
         }
+        // A tab's view holds the state that holds the tab. It has to stay while
+        // the window fades.
+        let tabs = wc.state.tabs
+        DispatchQueue.main.asyncAfter(deadline: .now() + max(delay, 0.5)) { tabs.forEach { $0.view = nil } }
         windows.removeAll { $0 === wc }
         DetachedSessions.shared.refreshSoon()
         watchRemoteHosts()
@@ -307,6 +311,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
     /// At once and not in a task: AppKit asks right after this whether the last
     /// window is gone.
     func windowWillClose(_ note: Notification) {
+        if let window = note.object as? NSWindow {
+            // AppKit and SwiftUI keep a closed window's view registered, and with
+            // it all of the window's state. The view has to stay while it fades.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { window.contentView = nil }
+        }
         if let wc = tabWindow(note.object as? NSWindow) { return settleTabWindow(wc) }
         guard let closing = note.object as? NSWindow, let wc = windows.first(where: { $0.window === closing }) else { return }
         if windows.count == 1, wc.state.closeOutcome == .detach, staysInBackground, !sessions.isDecided {
