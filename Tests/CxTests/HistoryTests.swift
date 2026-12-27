@@ -110,7 +110,8 @@ import Testing
         #expect(try h.cx(["run", s.pane, "true"]).code == 0)
         let ran = try h.call({ var r = Cx.Request(op: .timeline); r.id = s.session; return r }()).timeline?.filter { $0.event == "command" } ?? []
         #expect(ran.map(\.status) == [3, 0] && ran.allSatisfy { $0.pane == s.pane })
-        #expect((ran.first?.seconds ?? 0) >= 0.3 && ran.first?.text?.contains("exit 3") == true)
+        // Timed by when the server reads of it, so a little less can come out.
+        #expect((ran.first?.seconds ?? 0) >= 0.25 && ran.first?.text?.contains("exit 3") == true)
         #expect(try h.cx(["timeline", "--lines", "9"], pane: s.pane).out.contains("status 3"))
     }
 
@@ -149,6 +150,7 @@ import Testing
         #expect(try String(contentsOfFile: log, encoding: .utf8).split(separator: "\n").count <= 21)
         #expect(try h.cx(["undo", "box"]).code == 0)
         #expect(try layout(h, s.id).tabs.first?.title == "n48")
+        try h.waitForDisk("sessions", s.id, has: "\"revision\":\(#require(try SharedLayoutTests.stored(h, s.id).revision))")
         try h.replaceServer()
         #expect(try h.cx(["undo", "box"]).code == 0)
         #expect(try layout(h, s.id).tabs.first?.title == "n47")
