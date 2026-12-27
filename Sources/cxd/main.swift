@@ -55,7 +55,7 @@ final class Server {
         return { DispatchQueue.main.async { [weak self] in self?.streams -= 1; self?.checkIdle() } }
     }
 
-    private var acceptor: DispatchSourceRead?
+    private var acceptor: FileWatch?
     private var idle: DispatchWorkItem?
     /// With nothing to keep alive the server leaves, so an updated app
     /// starts its own newer one.
@@ -533,7 +533,7 @@ final class Server {
             throw CxSocket.Failure("bind \(path): \(String(cString: strerror(errno)))")
         }
         _ = fcntl(fd, F_SETFL, O_NONBLOCK)
-        let s = DispatchSource.makeReadSource(fileDescriptor: fd, queue: .main)
+        let s = watchFile(fd)
         s.setEventHandler { [weak self] in self?.accept(fd) }
         acceptor = s
         s.resume()

@@ -16,7 +16,7 @@ final class ToolProgram<Say: Decodable> {
     let started = Date()
     private let fd: Int32, pid: pid_t
     private let writer: Writer
-    private var reader: DispatchSourceRead?
+    private var reader: FileWatch?
     private var parser = Cx.Parser()
     private var watch: ExitWatch?
     private var isOver = false
@@ -35,7 +35,7 @@ final class ToolProgram<Say: Decodable> {
         self.fd = fd
         _ = fcntl(fd, F_SETFL, O_NONBLOCK)
         writer = Writer(fd: fd)
-        let r = DispatchSource.makeReadSource(fileDescriptor: fd, queue: .main)
+        let r = watchFile(fd)
         r.setEventHandler { [weak self] in self?.readable() }
         r.setCancelHandler { sysClose(fd) }
         reader = r

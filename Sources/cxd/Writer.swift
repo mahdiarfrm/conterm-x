@@ -10,7 +10,7 @@ final class Writer {
     private var first = 0
     /// How much of the first piece has gone.
     private var gone = 0
-    private var source: DispatchSourceWrite?
+    private var source: FileWatch?
     private(set) var failed = false
     var onDrain: (() -> Void)?
     /// The same for who answers requests, besides who shows a pane.
@@ -48,7 +48,7 @@ final class Writer {
     }
 
     private func arm() {
-        let s = DispatchSource.makeWriteSource(fileDescriptor: fd, queue: .main)
+        let s = watchFile(fd, writes: true)
         s.setEventHandler { [weak self] in self?.flush() }
         source = s
         s.resume()

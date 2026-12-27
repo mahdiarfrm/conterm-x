@@ -22,7 +22,7 @@ final class Hold {
     private let connection: Int32
     private var snapshot: Int32
     private let snapshotLength: Int
-    private var source: DispatchSourceRead?
+    private var source: FileWatch?
     private var watch: ExitWatch?
     /// It has gone without being told to.
     private(set) var isLost = false
@@ -98,7 +98,7 @@ final class Hold {
         // has replaced itself that includes those it started before.
         var s: Int32 = 0
         if waitpid(holder, &s, WNOHANG) == 0 { watch = ExitWatch(holder) { [holder] in var s: Int32 = 0; waitpid(holder, &s, WNOHANG) } }
-        let r = DispatchSource.makeReadSource(fileDescriptor: connection, queue: .main)
+        let r = watchFile(connection)
         r.setEventHandler { [weak self] in self?.readable() }
         r.setCancelHandler { [connection, pty] in close(connection); close(pty) }
         source = r

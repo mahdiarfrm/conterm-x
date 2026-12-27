@@ -13,7 +13,7 @@ final class Tailnet {
     private var nodeListens = false, telling = false
     private(set) var problem: String?
     private(set) var name: String?
-    private var listeners: [String: DispatchSourceRead] = [:]
+    private var listeners: [String: FileWatch] = [:]
     private var timer: DispatchSourceTimer?
     private var me: Tailscale.Machine?
     /// Given a socket whose owner was let in, and who that is.
@@ -245,7 +245,7 @@ final class Tailnet {
                 continue
             }
             _ = fcntl(fd, F_SETFL, O_NONBLOCK)
-            let src = DispatchSource.makeReadSource(fileDescriptor: fd, queue: .main)
+            let src = watchFile(fd)
             src.setEventHandler { [weak self] in self?.accept(fd) }
             src.setCancelHandler { sysClose(fd) }
             src.resume()

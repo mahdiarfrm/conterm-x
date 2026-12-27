@@ -6,7 +6,7 @@ final class Client {
     private let fd: Int32
     unowned let server: Server
     private var parser = Cx.Parser()
-    private var reader: DispatchSourceRead?
+    private var reader: FileWatch?
     private weak var pane: Pane?
     var isAttached: Bool { pane != nil }
     private var closing = false
@@ -49,7 +49,7 @@ final class Client {
         self.guest = guest
         self.server = server
         writer = Writer(fd: fd)
-        let r = DispatchSource.makeReadSource(fileDescriptor: fd, queue: .main)
+        let r = watchFile(fd)
         r.setEventHandler { [weak self] in self?.readable() }
         r.setCancelHandler { [fate] in if !fate.givenAway { sysClose(fd) } }
         reader = r

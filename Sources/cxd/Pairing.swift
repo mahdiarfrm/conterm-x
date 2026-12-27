@@ -14,7 +14,7 @@ final class Pairing {
 
     private struct Run { let pid: pid_t; let stdin: Int32; let began = Date(); let watch: ExitWatch }
     private struct Code { let secret: String; let until: Date; let hosts: [String] }
-    private struct Question { let fd: Int32; let device: String; let name: String; let digits: String; let address: String; let gone: DispatchSourceRead }
+    private struct Question { let fd: Int32; let device: String; let name: String; let digits: String; let address: String; let gone: FileWatch }
     private struct Told: Decodable {
         var device: String?, asks: String?, name: String?, digits: String?, address: String?
         var key: String?, port: UInt16?, hosts: [String]?, problem: String?
@@ -229,7 +229,7 @@ final class Pairing {
             // One question at a time, and only to a code that is out.
             guard code != nil, question == nil, id.utf8.count == 43, let digits = t.digits, digits.utf8.count == 6, digits.utf8.allSatisfy({ (48...57).contains($0) })
             else { sysClose(fd); return }
-            let gone = DispatchSource.makeReadSource(fileDescriptor: fd, queue: .main)
+            let gone = watchFile(fd)
             // It says no more; readable means that the device has left.
             gone.setEventHandler { [weak self] in if self?.question?.fd == fd { self?.finish(.left) } }
             gone.setCancelHandler { sysClose(fd) }

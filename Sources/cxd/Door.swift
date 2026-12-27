@@ -5,7 +5,7 @@ import Foundation
 /// A socket through which a helper hands over the callers it has let in.
 /// Only this user can open it. On the main queue.
 final class Door {
-    private let source: DispatchSourceRead
+    private let source: FileWatch
 
     init(_ path: String, _ take: @escaping (Int32) -> Void) throws {
         unlink(path)
@@ -19,7 +19,7 @@ final class Door {
             throw CxSocket.Failure("cannot listen on \(path): \(why)")
         }
         _ = fcntl(fd, F_SETFL, O_NONBLOCK)
-        source = DispatchSource.makeReadSource(fileDescriptor: fd, queue: .main)
+        source = watchFile(fd)
         source.setEventHandler {
             let c = sysAccept(fd)
             guard c >= 0 else { return }

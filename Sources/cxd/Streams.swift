@@ -67,7 +67,7 @@ enum Streams {
 /// A port of this machine lent to a client: each connection to it is told to
 /// the client, which answers with a stream of its own to be joined to it.
 final class Lent {
-    private let source: DispatchSourceRead
+    private let source: FileWatch
     let port: UInt16
     private var waiting: [String: Int32] = [:]
 
@@ -75,7 +75,7 @@ final class Lent {
         let fd = cx_tcp_listen("127.0.0.1", port)
         guard fd >= 0 else { throw CxSocket.Failure("port \(port): \(String(cString: strerror(errno)))") }
         self.port = cx_tcp_port(fd)
-        source = DispatchSource.makeReadSource(fileDescriptor: fd, queue: .main)
+        source = watchFile(fd)
         source.setCancelHandler { sysClose(fd) }
         source.setEventHandler { [weak self] in
             let c = sysAccept(fd)
