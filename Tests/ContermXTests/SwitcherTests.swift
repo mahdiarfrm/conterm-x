@@ -16,9 +16,9 @@ struct SwitcherTests {
         let named = try session("s", #","label":"shop""#)
         let asked = try pane(#","title":"✳ Fix the login page","agent":{"tool":"claude","phase":"attention"}"#)
         let waiting = SessionNews(named, [try pane(#","running":true,"command":"npm run dev""#), asked])
-        #expect(waiting.title == "shop" && waiting.line == "Waiting: Fix the login page" && waiting.tone == .waiting)
+        #expect(waiting.title == "shop" && waiting.line == "Needs you: Fix the login page" && waiting.tone == .waiting)
         // Nobody named it, so its name is the chat already.
-        #expect(SessionNews(try session("s"), [asked]).line == "Waiting")
+        #expect(SessionNews(try session("s"), [asked]).line == "Needs you")
         #expect(SessionNews(named, [try pane(#","running":true,"command":"npm run dev""#)]).line == "npm is running")
         #expect(SessionNews(named, [try pane("")]).tone == .quiet)
     }

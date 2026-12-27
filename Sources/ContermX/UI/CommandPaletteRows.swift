@@ -226,6 +226,9 @@ struct RollUpText: View {
                     .rollUp(delay: startDelay + Double(i) * step, blurs: blurs)
             }
         }
+        // Or it is read a letter at a time.
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(text)
     }
 }
 

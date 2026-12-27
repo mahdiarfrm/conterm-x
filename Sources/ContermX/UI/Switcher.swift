@@ -82,7 +82,7 @@ struct SessionNews: Equatable {
             // The name may say already what it was asked for.
             let topic = Elsewhere.topic(of: first).flatMap { title.hasPrefix($0) ? nil : ": " + $0 } ?? ""
             switch agent.phase {
-            case .attention: (line, tone) = ("Waiting" + topic, .waiting)
+            case .attention: (line, tone) = ("Needs you" + topic, .waiting)
             case .working: (line, tone) = ("Working" + topic, .working)
             case .ready: (line, tone) = ("Ready" + topic, .quiet)
             }
@@ -190,6 +190,12 @@ struct Switcher: View {
         }
         .animation(Theme.Spring.snappy, value: model.focus)
         .onAppear { model.order = order(groups, unused) }
+        .onChange(of: model.focus) { _, id in
+            // The keyboard stays in the field, so VoiceOver isn't told of the row.
+            let s = groups.flatMap(\.sessions).first { $0.id == id }
+            let said = s.map { SessionNews($0, panes($0)) }.map { "\($0.title), \($0.line)" } ?? id.map { MachineName.text($0) }
+            if let said { AccessibilityNotification.Announcement(said).post() }
+        }
         .onChange(of: order(groups, unused)) { _, new in model.order = new }
         .onChange(of: detached.machines) { elsewhere.fetch(shown: true) }
         .task {
@@ -265,7 +271,8 @@ struct Switcher: View {
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(news.title), \(news.agent.map { $0.displayName + ", " } ?? "")\(news.line)\(isHere ? ", shown here" : "")")
-        .accessibilityAddTraits(.isButton)
+        .accessibilityAddTraits(focused ? [.isButton, .isSelected] : .isButton)
+        .accessibilityAction { model.go(s.id, state) }
     }
 }
 
@@ -324,6 +331,7 @@ private struct SwitcherPreview: View {
                         .buttonStyle(.press)
                         .onHover { if $0 { over = t.id } }
                         .help(t.name)
+                        .accessibilityLabel(t.name)
                     }
                 }
             }
