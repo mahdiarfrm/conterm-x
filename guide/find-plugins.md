@@ -9,6 +9,8 @@ cx plugin install https://github.com/mahdiarfrm/conterm-x --path examples/todo
 cx block open todo --beside $CX_PANE
 ```
 
+**Settings ▸ Plugins** does the same without the command line.
+
 ## Plugins to try
 
 <!-- plugins -->

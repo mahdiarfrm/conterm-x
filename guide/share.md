@@ -20,6 +20,13 @@ cx -S ts://NAME ls
 cx -S ts://NAME attach PANE
 ```
 
+## In the app
+
+**File ▸ Share Session** opens the same for the session of the window: whom to
+share it with, whether they may type and for how long. Below is who may see it
+now, with an eye beside those who are connected, and a button to stop. A session
+that is kept on another machine is shared from there.
+
 ## See and end it
 
 ```sh

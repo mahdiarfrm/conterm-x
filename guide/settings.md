@@ -117,6 +117,16 @@ A machine in the list is ready, online but not open to your devices, or offline.
 How to set this up is in [Tailscale](tailscale.md), and for phones in [iPhone
 and iPad](phone.md).
 
+## Plugins
+
+| Setting | What it does | Default |
+| --- | --- | --- |
+| Install a plugin | fetches one from a git repository and shows what it asks for; nothing is installed until you allow it | |
+| Installed | each plugin with what it may do and where it is from, and buttons to update and remove it | |
+
+An update that asks for nothing new goes ahead at once. One that needs more asks
+first. See [Find and install plugins](find-plugins.md).
+
 ## Notifications
 
 | Setting | What it does | Default |

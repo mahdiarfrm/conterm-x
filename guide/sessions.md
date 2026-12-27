@@ -67,6 +67,10 @@ cx branch build --at 1h               # another session, as this one was then
 A pane that was closed comes back with its history. See
 [`cx undo`](commands.md#cx-undo) for what does and doesn't.
 
+In the app, **File ▸ Session History** lists the same, newest first, with buttons
+to undo and redo. Point at a line and choose **Branch** to open a session that
+begins as this one was then.
+
 ## Show it in two places
 
 Several terminals can show one pane: two windows, a phone, `cx attach` in another

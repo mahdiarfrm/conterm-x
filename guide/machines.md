@@ -114,6 +114,9 @@ name.
 
 Both machines need Conterm X 0.20 or later.
 
+In the app, **File ▸ Copy to Another Machine** lists your machines, with **Copy**
+to do this and **Keep** for what comes next.
+
 ## Keep a copy on another machine
 
 `cx clone` makes one copy, once. To be able to go on elsewhere when this machine
