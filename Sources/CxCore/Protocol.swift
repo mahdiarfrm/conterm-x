@@ -57,7 +57,7 @@ public enum Cx {
                                                       // The server itself.
                                                       server, stop, tailnet, machines, clients,
                                                       // The Tailscale built in here.
-                                                      node, login, logout,
+                                                      node, login, logout, access,
                                                       // A pane's name; a page or file for whoever is looking.
                                                       label, browse,
                                                       // Which groups a session's tabs are in.
@@ -457,6 +457,16 @@ public enum Cx {
             self.panes = panes; self.sessions = sessions; self.clients = clients; self.tailnet = tailnet
         }
     }
+    /// What macOS lets the shells of a server do. It holds the server
+    /// responsible for them, whichever app shows them.
+    public struct Access: Codable, Sendable, Equatable {
+        /// Full Disk Access.
+        public var files: Bool
+        public var screen: Bool
+        /// Whom to allow.
+        public var program: String
+        public init(files: Bool, screen: Bool, program: String) { self.files = files; self.screen = screen; self.program = program }
+    }
     /// A session that somebody else may see over the tailnet.
     public struct Share: Codable, Sendable, Equatable {
         public var session: String
@@ -517,6 +527,7 @@ public enum Cx {
         public var session: String?
         public var exitCode: Int32?
         public var server: ServerInfo?
+        public var access: Access?
         public var clients: [ClientInfo]?
         public var shares: [Share]?
         public var parcel: Data?

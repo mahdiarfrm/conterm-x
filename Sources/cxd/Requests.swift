@@ -26,6 +26,9 @@ extension Client {
         case .sessions, .session, .put, .end, .rename, .regroup, .timeline, .undo, .branch, .pack, .unpack, .mirror: return try aboutSessions(r)
         case .show, .focus, .act, .browse: return try forTheApp(r)
         case .server, .machines, .tailnet, .node, .login, .logout, .pair, .devices, .share: return try aboutOthers(r)
+        case .access:
+            Access.look { [weak self] a in self?.reply(self!.with { $0.access = a }) }
+            return nil
         case .pipe, .dial, .lend, .answer: return try stream(r)
         }
     }

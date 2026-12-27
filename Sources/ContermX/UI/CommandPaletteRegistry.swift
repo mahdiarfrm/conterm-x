@@ -473,6 +473,9 @@ extension CommandPalette {
             Command(id: "toggle_palette", icon: "command",
                     title: "Close Command Palette", shortcut: "⌘K",
                     run: { state.togglePalette() }),
+            Command(id: "permissions", icon: "hand.raised",
+                    title: "Permissions…", shortcut: "",
+                    run: { PermissionsPanel.shared.show() }),
             Command(id: "quit", icon: "power",
                     title: "Quit Conterm X", shortcut: "⌘Q",
                     run: { NSApp.terminate(nil) }),
@@ -562,6 +565,7 @@ extension CommandPalette {
         ("settings",         "Settings",                    "slider.horizontal.3"),
         ("tabs_orientation", "Toggle Top / Side Tab Bar",   "rectangle.lefthalf.inset.filled"),
         ("toggle_palette",   "Toggle Palette",              "command"),
+        ("permissions",      "Permissions",                 "hand.raised"),
         ("quit",             "Quit",                        "power"),
         ("quit_and_end_all", "Quit and End All Sessions",   "power"),
     ]

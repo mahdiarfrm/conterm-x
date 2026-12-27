@@ -161,6 +161,17 @@ Tailscale's servers learn what they do of every device: its name, addresses and
 when it is there. What passes between your devices is encrypted from one to the
 other. The node's own logs are not sent to Tailscale.
 
+## What macOS asks about
+
+macOS holds the server, `cxd`, responsible for the programs in your terminals, and
+not the app. To let them into protected folders or take pictures of the screen,
+`cxd` is what has to be allowed. Conterm X needs neither for itself.
+
+Settings › General › Permissions shows how things stand, and opens the right list
+in System Settings. Drag the icon from there into the list, and turn on `cxd`.
+Whatever you allow it, every program in every session has, agents and people you
+share a session with for typing included.
+
 ## Updates and packages
 
 - **Mac app.** The list of versions and each download are signed with an Ed25519

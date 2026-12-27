@@ -313,6 +313,7 @@ network.
 | `node` | | `node`: the Tailscale built in |
 | `login` | `on` | `node`. Begins to sign in; `on` false gives up |
 | `logout` | | `node` |
+| `access` | | `access`: whether macOS gives this server's shells `files` (Full Disk Access) and `screen`, and the `program` to allow. Nothing on Linux |
 | `pair` | `text`, `allow` | `pairing`. `text` is `start`, `yes`, `no` or `stop` |
 | `devices` | `text`, `id` | `devices`. With `text` `remove`, takes away the one in `id` |
 

@@ -58,7 +58,7 @@ enum SettingsPage: String, CaseIterable, Identifiable {
 struct SettingsEntry: Identifiable {
     /// Raw values are the palette's command ids, which its ranking remembers.
     enum ID: String, CaseIterable {
-        case rememberWindowState, menuBarItem, soundEffects, soundVolume, launchAnimation, setup
+        case rememberWindowState, menuBarItem, soundEffects, soundVolume, launchAnimation, setup, permissions
         case autoCheckUpdates, checkUpdates, backup, restore
         case glassMode, lightGlass, glassiness, opaquePanes, paneCornerRadius, uiScale
         case theme, themeFromConfig, followSystemAppearance
@@ -136,6 +136,7 @@ struct SettingsEntry: Identifiable {
         .init(.launchAnimation, "Launch animation", .general,
               "splash intro startup preview play", toggle: \.launchAnimationEnabled),
         .init(.setup, "Welcome guide", .general, "wizard setup first run onboarding"),
+        .init(.permissions, "Permissions", .general, "full disk access screen recording notifications privacy tcc allow grant"),
         .init(.autoCheckUpdates, "Check for updates automatically", .general,
               "release new version daily manual", toggle: \.autoCheckUpdates),
         .init(.checkUpdates, "Check for updates now", .general, "release new version"),

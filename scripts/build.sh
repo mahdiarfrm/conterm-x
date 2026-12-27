@@ -191,7 +191,12 @@ IDENTITY="Conterm Signing"
 TOOL_IDENTITY=-
 security find-identity -v -p codesigning 2>/dev/null | grep -q "$IDENTITY" && TOOL_IDENTITY="$IDENTITY"
 for tool in cx cxd cx-hold cx-tailnet; do
-    codesign --force --sign "$TOOL_IDENTITY" --identifier "app.conterm-x.$tool" \
+    # The server answers for its shells, so what the user allows them is granted
+    # to it. Without an identity it would be another program after each update;
+    # see the app's own requirement below.
+    REQUIREMENT=()
+    [[ "$TOOL_IDENTITY" == - ]] && REQUIREMENT=(-r="designated => identifier \"app.conterm-x.$tool\"")
+    codesign --force --sign "$TOOL_IDENTITY" --identifier "app.conterm-x.$tool" ${REQUIREMENT[@]+"${REQUIREMENT[@]}"} \
         --options runtime --timestamp=none "$APP/Contents/Helpers/$tool"
 done
 SPARKLE="$APP/Contents/Frameworks/Sparkle.framework"

@@ -643,6 +643,7 @@ final class Server {
 }
 
 
+if CommandLine.arguments.dropFirst().first == Access.argument { Access.answer() }
 cx_unblock_signals()
 signal(SIGPIPE, SIG_IGN)
 signal(SIGHUP, SIG_IGN)

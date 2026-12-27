@@ -243,6 +243,9 @@ struct WelcomeStage: View {
                 VStack(spacing: 44) {
                     title("Ready").modifier(line(0))
                     StageKeys().modifier(line(1))
+                    Button("Permissions…") { PermissionsPanel.shared.show() }
+                        .buttonStyle(.press).foregroundStyle(.secondary)
+                        .modifier(line(2))
                 }
                 .position(x: place.size.width / 2, y: place.size.height * 0.44)
             }

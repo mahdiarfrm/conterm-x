@@ -20,6 +20,7 @@ text file; see [The configuration file](#the-configuration-file) at the end.
 | Volume | how loud, 10 to 100 percent | 100 % |
 | Launch animation | plays the opening animation. Play shows it now | on |
 | Welcome guide | Open goes through the first steps again | |
+| Permissions | Review shows what macOS lets the programs in your terminals do; see [Security and privacy](security.md#what-macos-asks-about) | |
 | Check for updates automatically | looks once a day and offers a new version in the toolbar. It is never installed unasked | on |
 | Check for updates now | looks now | |
 | Back up… | saves your setup in one file | |
