@@ -39,8 +39,8 @@ extension CommandPalette {
                 let leaves = tab.paneTree.root.leaves()
                 for (pi, pane) in leaves.enumerated() {
                     let isActive = (tab.paneTree.activePaneID == pane.id)
-                                && (wc.state.selectedID == tab.id)
-                    let isCurrent = (wc.state === currentState) && isActive
+                                && (wc.state.selectedID == tab.id || wc.state.isAway(tab))
+                    let isCurrent = (wc.state.shower(of: tab) === currentState) && isActive
                     rows.append(SessionRow(
                         id: pane.id,
                         windowIndex: wi + 1,
@@ -402,19 +402,9 @@ extension CommandPalette {
     func jump(to row: SessionRow) {
         // Close palette FIRST so focus can land on the pane.
         state.togglePalette()
-        // Switch the target window's tab + active pane, then bring
-        // that window front + focus the pane.
         if let s = row.owningState, let tab = row.owningTab, let pane = row.pane {
-            s.select(tab.id)
-            tab.paneTree.focus(pane)
-        }
-        if let win = row.window {
-            win.makeKeyAndOrderFront(nil)
+            s.reveal(tab, pane)
             NSApp.activate(ignoringOtherApps: true)
-        }
-        // Defer the focus pull so SwiftUI has time to mount the pane.
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
-            row.owningState?.focusActiveSurface()
         }
     }
 

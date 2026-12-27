@@ -294,6 +294,8 @@ enum MainMenu {
                           key: "[", modifiers: [.command, .shift], target: delegate))
         menu.addItem(submenu("Select Tab", LiveMenu.tabs(delegate: delegate)))
         menu.addItem(submenu("Select Pane", LiveMenu.panes(delegate: delegate)))
+        menu.addItem(item("Move Tab to New Window",
+                          action: #selector(AppDelegate.moveTabToWindow(_:)), target: delegate))
         menu.addItem(item("Tab Groups…",
                           action: #selector(AppDelegate.showTabGroups(_:)), target: delegate))
         menu.addItem(.separator())
@@ -370,7 +372,7 @@ final class LiveMenu: NSObject, NSMenuDelegate {
     static func tabs(delegate: AppDelegate) -> NSMenu {
         make("Select Tab") { [weak delegate] menu in
             guard let state = delegate?.state else { return }
-            for (i, tab) in state.tabs.enumerated() {
+            for (i, tab) in state.keeper.tabs.enumerated() {
                 let mi = NSMenuItem(title: tab.title.isEmpty ? "Tab \(i + 1)" : tab.title,
                                     action: #selector(AppDelegate.selectTabFromMenu(_:)),
                                     keyEquivalent: i < 9 ? "\(i + 1)" : "")

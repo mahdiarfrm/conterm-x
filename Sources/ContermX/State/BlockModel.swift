@@ -182,25 +182,25 @@ extension AppState {
         guard let tab = tabs.first(where: { $0.paneTree.root.findLeaf(of: id) != nil }), let pane = pane(id: id) else { return }
         // First, as the keyboard goes to the pane that is active when asked.
         tab.paneTree.focus(pane)
-        select(tab.id)
+        if isAway(tab) { shower(of: tab).focusActiveSurface() } else { select(tab.id) }
     }
 
     /// Opens a block beside the active pane, on its machine and in its folder,
     /// and goes to it.
     func openBlock(_ type: String) {
         guard let pane = selectedTab?.paneTree.activePane else { return Sounds.play(.error) }
-        let host = host(of: pane)
+        let host = host(of: pane), keeper = keeper
         // In an ssh session the folder is one of a machine the server isn't on.
         let folder = host != nil || !pane.cwdIsRemote ? pane.cwd : nil
-        BlockModel.ask(.init(.open, type: type, folder: folder, beside: pane.host == nil ? pane.id.uuidString : nil), on: host) { [weak self] r in
-            guard let self else { return }
+        BlockModel.ask(.init(.open, type: type, folder: folder, beside: pane.host == nil ? pane.id.uuidString : nil), on: host) { [weak keeper] r in
+            guard let keeper else { return }
             switch r {
             case .success(let reply) where reply.ok:
                 guard let id = reply.block.flatMap(UUID.init(uuidString:)) else { return }
                 // That machine has no place for it: the session is kept elsewhere.
-                if let there = pane.host { adopt(.init(pane: id.uuidString, beside: pane.id.uuidString, axis: .horizontal, cwd: folder,
+                if let there = pane.host { keeper.adopt(.init(pane: id.uuidString, beside: pane.id.uuidString, axis: .horizontal, cwd: folder,
                                                           type: reply.contract?.isAttachable == true ? nil : type, host: there)) }
-                if self.pane(id: id) != nil { goTo(id) } else { awaited = id }
+                if keeper.pane(id: id) != nil { keeper.goTo(id) } else { keeper.awaited = id }
             case .success(let reply): pane.clip = .init(note: reply.error ?? "It can't be opened", symbol: "exclamationmark.triangle", failed: true)
             case .failure(let e): pane.clip = .init(note: "\(e)", symbol: "exclamationmark.triangle", failed: true)
             }

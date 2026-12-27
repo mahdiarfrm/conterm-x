@@ -93,7 +93,7 @@ import Combine
             menu.addItem(.sectionHeader(title: "Windows"))
             for wc in windows {
                 let tabs = wc.state.tabs.count
-                let name = wc.state.sessionLabel ?? wc.state.selectedTab.map { TabName($0).full } ?? "Conterm X"
+                let name = wc.state.sessionLabel ?? wc.state.chosenTab.map { TabName($0).full } ?? "Conterm X"
                 add(to: menu, name, "macwindow", subtitle: tabs == 1 ? nil : "\(tabs) tabs") { [weak self] in
                     self?.front(wc)
                 }
@@ -143,11 +143,8 @@ import Combine
     }
 
     private func go(to place: Place) {
-        place.window.state.select(place.tab.id)
-        place.tab.paneTree.focus(place.pane)
-        front(place.window)
-        // The pane mounts first.
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { place.window.state.focusActiveSurface() }
+        NSApp.activate(ignoringOtherApps: true)
+        place.window.state.reveal(place.tab, place.pane)
     }
 
     // MARK: - Mark

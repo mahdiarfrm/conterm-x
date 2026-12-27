@@ -5,7 +5,9 @@ import SwiftUI
 /// Opening, closing, choosing and naming tabs.
 extension AppState {
     @discardableResult
-    func addTab(title: String? = nil) -> Tab {
+    func addTab(title: String? = nil, beside: Tab? = nil) -> Tab {
+        // A window for one tab stays one: the new tab is the session's.
+        if let home { home.comeForward(); return home.addTab(title: title, beside: chosenTab) }
         // Assign the next "Terminal N" label, finding the smallest free
         // integer (so closing tab 2 and opening a new one gets "2" back).
         let inUse = Set(tabs.compactMap { Int($0.indexLabel.dropFirst("Terminal ".count)) })
@@ -17,7 +19,7 @@ extension AppState {
         // the cwd to libghostty's `working-directory`.
         let inherits = Ghostty.App.shared?.inheritWorkingDirectory
             .applies(to: .tab) ?? true
-        let inheritedCwd = inherits ? selectedTab?.paneTree.activePane?.cwd : nil
+        let inheritedCwd = inherits ? (beside ?? chosenTab)?.paneTree.activePane?.cwd : nil
         clog("conterm: addTab inheritedCwd=\(inheritedCwd ?? "<nil>")")
         let tab = Tab(indexLabel: "Terminal \(n)", customTitle: title)
         if let firstPane = tab.paneTree.root.leaves().first {
@@ -39,6 +41,7 @@ extension AppState {
     @discardableResult
     func openTabRunning(command: String, title: String? = nil,
                         in dir: String? = nil) -> Tab {
+        if let home { home.comeForward(); return home.openTabRunning(command: command, title: title, in: dir) }
         let inUse = Set(tabs.compactMap { Int($0.indexLabel.dropFirst("Terminal ".count)) })
         var n = 1
         while inUse.contains(n) { n += 1 }
@@ -119,6 +122,7 @@ extension AppState {
     /// `exited`: the shell in it ended by itself or was taken over by another
     /// client, so it is not this app's to end.
     func closeTab(_ tab: Tab, exited: Bool = false) {
+        if let home { return home.closeTab(tab, exited: exited) }
         guard let idx = tabs.firstIndex(where: { $0.id == tab.id }) else { return }
         // Draining the last tab closes the window. Route through the
         // window's close path (performClose → windowShouldClose) so its
@@ -161,6 +165,11 @@ extension AppState {
     }
 
     func select(_ id: UUID) {
+        if let home {
+            guard id != selectedID else { return focusActiveSurface() }
+            if let tab = home.tabs.first(where: { $0.id == id }) { home.reveal(tab) }
+            return
+        }
         let changed = id != selectedID
         withAnimation(Theme.Spring.snappy) {
             selectedID = id
@@ -172,6 +181,7 @@ extension AppState {
     /// Jump to a tab by its 1-based index. No-op when out of range. Hooked
     /// up to ⌘1..⌘9 in the AppDelegate event monitor.
     func selectTab(index: Int) {
+        let tabs = keeper.tabs
         guard index >= 1, index <= tabs.count else { return }
         select(tabs[index - 1].id)
     }
@@ -202,8 +212,8 @@ extension AppState {
     }
 
     func beginRenameSession(_ target: SessionRename? = nil) {
-        renameSession = target ?? SessionRename(id: sessionID.uuidString, label: sessionLabel,
-                                                title: selectedTab.map { TabName($0).main } ?? "Session")
+        renameSession = target ?? SessionRename(id: sessionID.uuidString, label: keeper.sessionLabel,
+                                                title: chosenTab.map { TabName($0).main } ?? "Session")
         NSApp.keyWindow?.makeFirstResponder(nil)
     }
 
@@ -256,6 +266,7 @@ extension AppState {
     /// when there is none left to put back.
     @discardableResult
     func reopenClosed() -> Bool {
+        if let home { return home.reopenClosed() }
         guard let closed = undoClose.takeLast() else { return false }
         for pane in closed.panes {
             // Its old terminal is freed. A new one attaches to the same shell.
@@ -275,7 +286,7 @@ extension AppState {
             if let tab {
                 tab.paneTree.activePaneID = pane.id
                 tab.recomputeAgentPhase()
-                select(tab.id)
+                if isAway(tab) { reveal(tab) } else { select(tab.id) }
                 refreshAfterRelayout(tab)
             } else {
                 let tab = Tab(indexLabel: "Terminal \(tabs.count + 1)", customTitle: nil)

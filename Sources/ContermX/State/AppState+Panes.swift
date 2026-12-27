@@ -22,16 +22,12 @@ extension AppState {
         guard let wc = (NSApp.delegate as? AppDelegate)?.windows.first(where: { wc in
             wc.state.tabs.contains { $0.paneTree.root.leaves().contains { $0.id == paneID } }
         }) else { return }
-        let st = wc.state
-        guard let tab = st.tabs.first(where: {
+        guard let tab = wc.state.tabs.first(where: {
             $0.paneTree.root.leaves().contains { $0.id == paneID } }),
               let pane = tab.paneTree.root.leaves().first(where: { $0.id == paneID })
         else { return }
-        st.select(tab.id)
-        tab.paneTree.focus(pane)
-        wc.window.makeKeyAndOrderFront(nil)
+        wc.state.reveal(tab, pane)
         NSApp.activate(ignoringOtherApps: true)
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { st.focusActiveSurface() }
     }
 
     /// The pane with this id in this window, if it still exists.
@@ -134,7 +130,7 @@ extension AppState {
     /// ⌘W semantic: close just the active pane if the tab is split;
     /// otherwise close the whole tab.
     func closeActivePaneOrTab() {
-        guard let tab = selectedTab else { return }
+        guard let tab = selectedTab else { return Sounds.play(.error) }
         closePane(tab: tab, paneID: tab.paneTree.activePaneID)
     }
 
@@ -143,6 +139,9 @@ extension AppState {
     /// Cascades to closing the tab if no panes remain; cascades to
     /// terminating the app if no tabs remain.
     func closePane(tab: Tab, paneID: UUID, exited: Bool = false) {
+        // The window of a tab closes when there is nothing left to close in it,
+        // and that ends no shell.
+        if home != nil, !exited, tab.paneTree.root.isLeaf { ownWindow?.performClose(nil); return }
         let place = tab.paneTree.place(of: paneID)
         let pane = tab.paneTree.root.leaves().first { $0.id == paneID }
         let stillAlive = tab.paneTree.closePane(id: paneID)

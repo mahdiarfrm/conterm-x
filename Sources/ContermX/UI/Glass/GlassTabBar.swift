@@ -8,7 +8,6 @@ struct GlassTabBar: View {
     @EnvironmentObject var prefs: Preferences
     @EnvironmentObject var tabGroups: TabGroupStore
     @ObservedObject private var updates = UpdateChecker.shared
-    @State private var fullScreen = false
 
     /// Bubbles are centred on the traffic lights.
     private static let lightsCentre: CGFloat = 25
@@ -32,18 +31,10 @@ struct GlassTabBar: View {
                 BarActions().glassBubble()
             }
         }
-        .padding(.leading, fullScreen ? Glass.gap : 94)
+        .modifier(BesideLights())
         .padding(.trailing, Glass.gap)
         .frame(height: Glass.bar)
         .padding(.top, Self.topInset)
-        // The window may have been there before what it shows now.
-        .onAppear { fullScreen = state.ownWindow?.styleMask.contains(.fullScreen) == true }
-        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didEnterFullScreenNotification)) { if isOurs($0) { fullScreen = true } }
-        .onReceive(NotificationCenter.default.publisher(for: NSWindow.willExitFullScreenNotification)) { if isOurs($0) { fullScreen = false } }
-    }
-
-    private func isOurs(_ n: Notification) -> Bool {
-        (NSApp.delegate as? AppDelegate)?.windows.first { $0.state === state }?.window === n.object as? NSWindow
     }
 
     // MARK: Tabs
@@ -142,7 +133,11 @@ struct TabBubble: View {
     @State private var hovering = false
 
     private var selected: Bool { state.selectedID == tab.id }
-    private var number: Int { (state.tabs.firstIndex { $0.id == tab.id } ?? 0) + 1 }
+    private var number: Int { (state.keeper.tabs.firstIndex { $0.id == tab.id } ?? 0) + 1 }
+    private var isAway: Bool { state.isAway(tab) }
+    /// The window of a tab has a way to close itself, which ends nothing. An X
+    /// beside it that closes the tab would be taken for that.
+    private var closes: Bool { state.home == nil }
     private var narrow: Bool { width < Theme.ui(58) }
     /// Too tight to spend on the shortcut: the name gets the room, and the X
     /// lies over its end under the pointer.
@@ -159,8 +154,11 @@ struct TabBubble: View {
 
     var body: some View {
         HStack(spacing: Theme.ui(7)) {
+            if isAway, !narrow || tab.agentTool == nil { AwayMark() }
             if !(narrow && tab.agentPhase == .working) { TabMark(tab: tab) }
-            if narrow, tab.agentPhase == .working {
+            if narrow, isAway, tab.agentTool == nil {
+                EmptyView()
+            } else if narrow, tab.agentPhase == .working {
                 DotSphere(size: Theme.ui(18))
             } else if narrow, tab.agentTool == nil {
                 Text("\(number)").monospacedDigit()
@@ -171,12 +169,13 @@ struct TabBubble: View {
         }
         .font(.system(size: Theme.ui(12.5), weight: selected ? .semibold : .medium))
         .foregroundStyle(selected ? .primary : .secondary)
+        .opacity(isAway && !selected ? 0.7 : 1)
         .padding(.leading, narrow ? 0 : Self.side)
         .padding(.trailing, narrow ? 0 : tight && !hovering && tab.agentPhase != .working ? Self.side : Self.trailing)
         .frame(width: width, height: Glass.bar)
         .overlay(alignment: .trailing) {
             if !narrow, hovering || !tight || tab.agentPhase == .working {
-                TabEnd(tab: tab, number: number, hovering: hovering).frame(width: Self.trailing).padding(.trailing, Theme.ui(3))
+                TabEnd(tab: tab, number: number, hovering: hovering && closes).frame(width: Self.trailing).padding(.trailing, Theme.ui(3))
             }
         }
         // Glass loses its tint in a window behind others; the fill keeps the
@@ -191,9 +190,10 @@ struct TabBubble: View {
         // Selects on the press itself, and starts a drag if it travels.
         .overlay {
             ClickCatcher(onSingle: { state.select(tab.id) }, onDouble: {},
-                         trailingZoneWidth: hovering && !narrow ? Self.trailing : 0,
+                         trailingZoneWidth: hovering && !narrow && closes ? Self.trailing : 0,
                          onTrailingClick: { state.closeTab(tab) },
-                         dragPayload: TabDrag.payload(for: tab.id), dragCornerRadius: Glass.bar / 2)
+                         dragPayload: TabDrag.payload(for: tab.id), dragCornerRadius: Glass.bar / 2,
+                         tabs: { state.keeper.tabStrip }, onDragEnd: { state.endedDrag(of: tab, at: $0, accepted: $1) })
         }
         .onHover { hovering = $0 }
         .animation(still ? nil : Theme.Spring.snappy, value: hovering)
@@ -240,6 +240,12 @@ struct TabActions: ViewModifier {
         content
             .contextMenu {
                 Button("Rename…") { state.beginRename(tab) }
+                if state.home != nil || state.isAway(tab) {
+                    if state.home == nil { Button("Go to Window") { state.reveal(tab) } }
+                    Button("Bring Back") { (NSApp.delegate as? AppDelegate)?.bringBack(tab, to: state.keeper) }
+                } else {
+                    Button("Move to New Window") { (NSApp.delegate as? AppDelegate)?.moveOut(tab, of: state) }.disabled(!state.canMoveOut(tab))
+                }
                 Button("Copy Tab Link") { (NSApp.delegate as? AppDelegate)?.copyLink(to: state, tab: tab) }
                 Button("Close Tab") { state.closeTab(tab) }
                 Divider()
@@ -247,7 +253,7 @@ struct TabActions: ViewModifier {
             }
             .help(name)
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel(name + (tab.agentPhase == .attention ? ", an agent needs you" : ""))
+            .accessibilityLabel(name + (tab.agentPhase == .attention ? ", an agent needs you" : "") + (state.isAway(tab) ? ", in its own window" : ""))
             .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
             .accessibilityAction { state.select(tab.id) }
             .accessibilityAction(named: "Close") { state.closeTab(tab) }

@@ -33,7 +33,7 @@ final class KeyRouter {
         if let quick = NSApp.keyWindow as? QuickPanel { return quick.route(event) }
         // There is none while the last window closes.
         guard let state = app.state else { return event }
-        let steps: [Step] = [question, welcome, settings, overview, userKeys, escape, palette, editing, prompts, numbers, chords, commands]
+        let steps: [Step] = [question, welcome, settings, overview, userKeys, escape, palette, editing, page, prompts, numbers, chords, commands]
         for step in steps {
             switch step(event, state) {
             case .taken: return nil
@@ -50,7 +50,7 @@ final class KeyRouter {
     /// confirms, and only chords with ⌘ pass.
     private func question(_ event: NSEvent, _: AppState) -> Answer {
         let isEscape = event.keyCode == 53, isReturn = event.keyCode == 36 || event.keyCode == 76
-        if let asking = app.windows.first(where: { $0.state.dropAlert != nil })?.state, let alert = asking.dropAlert {
+        if let asking = app.allWindows.first(where: { $0.state.dropAlert != nil })?.state, let alert = asking.dropAlert {
             if isEscape { asking.answerDropAlert(); return .taken }
             if isReturn { if alert.returnAnswers { asking.answerDropAlert(0) }; return .taken }
             if !event.modifierFlags.contains(.command) { return .taken }
@@ -161,6 +161,14 @@ final class KeyRouter {
         default: nil
         }
         return action.map { NSApp.sendAction($0, to: nil, from: nil) } == true ? .taken : .next
+    }
+
+    /// Return on the page of a tab that is out goes to its window.
+    private func page(_ event: NSEvent, _ state: AppState) -> Answer {
+        guard event.keyCode == 36 || event.keyCode == 76, event.has([]), !state.isCovered,
+              let tab = state.chosenTab, state.isAway(tab) else { return .next }
+        state.reveal(tab)
+        return .taken
     }
 
     /// ⌘↑ and ⌘↓ jump between the shell's prompts, by the marks it makes. In one

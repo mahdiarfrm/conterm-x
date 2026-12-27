@@ -54,7 +54,7 @@ final class PointerRouter {
     /// A double click in the strip at the top zooms the window, as on any title
     /// bar, but for one on a tab, which renames it.
     private func click(_ event: NSEvent) -> NSEvent? {
-        guard event.clickCount == 2, let window = event.window ?? NSApp.keyWindow, app.windows.contains(where: { $0.window === window }),
+        guard event.clickCount == 2, let window = event.window ?? NSApp.keyWindow, app.allWindows.contains(where: { $0.window === window }),
               event.locationInWindow.y >= window.frame.height - 32 else { return event }
         var hit = window.contentView?.hitTest(event.locationInWindow)
         while let v = hit {

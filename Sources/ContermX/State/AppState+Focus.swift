@@ -33,7 +33,8 @@ extension AppState {
 
     func applySurfaceVisibility(windowVisible: Bool) {
         logVisibilityInputs(windowVisible: windowVisible)
-        for tab in tabs {
+        // Those of a tab that is out are for its own window to say.
+        for tab in tabs where !isAway(tab) {
             let visible = windowVisible && tab.id == selectedID
             let zoomed = tab.paneTree.zoomed
             for pane in tab.paneTree.root.leaves() {
@@ -49,6 +50,7 @@ extension AppState {
     func logVisibilityInputs(windowVisible: Bool) {
         guard DiagnosticLog.isEnabled else { return }
         let changes = tabs.contains { tab in
+            guard !isAway(tab) else { return false }
             let visible = windowVisible && tab.id == selectedID
             return tab.paneTree.root.leaves().contains { pane in
                 guard let ctrl = pane.controller else { return false }
@@ -72,7 +74,7 @@ extension AppState {
             // floating window — a terminal docked from another tab is on
             // screen too, and leaving it out of the post-wake redraw left it
             // holding a frame from before the machine slept.
-            let onScreen = tab.id == selectedID
+            let onScreen = tab.id == selectedID && !isAway(tab)
             for pane in tab.paneTree.root.leaves()
             where onScreen {
                 pane.controller?.draw()

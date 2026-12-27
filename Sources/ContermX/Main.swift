@@ -29,6 +29,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
     private(set) var notifications: NotificationStore!
     private(set) var tabGroups: TabGroupStore!
     private(set) var windows: [WindowController] = []
+    /// Each shows one tab of one of `windows`.
+    var tabWindows: [WindowController] = []
     private lazy var keys = KeyRouter(self)
     private lazy var pointer = PointerRouter(self)
     private(set) lazy var sessions = SessionCoordinator(self)
@@ -47,7 +49,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
     /// shortcut monitor route through here.
     var state: AppState! {
         if let key = NSApp.keyWindow,
-           let wc = windows.first(where: { $0.window === key }) {
+           let wc = allWindows.first(where: { $0.window === key }) {
             return wc.state
         }
         return (frontTerminal ?? windows.first)?.state
@@ -57,7 +59,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
     /// the key window.
     var frontTerminal: WindowController? {
         NSApp.orderedWindows.lazy
-            .compactMap { w in self.windows.first { $0.window === w } }
+            .compactMap { w in self.allWindows.first { $0.window === w } }
             .first { $0.window.isVisible }
     }
 
@@ -74,7 +76,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
     func reloadConfigAndReapplyBlur() {
         Ghostty.App.shared?.reloadConfig()
         guard let app = ghostty else { return }
-        for wc in windows {
+        for wc in allWindows {
             let handle = Unmanaged.passUnretained(wc.window).toOpaque()
             ghostty_set_window_background_blur(app.handle, handle)
         }
@@ -255,8 +257,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         // (red button, ⌘⇧W, and the performClose that drains the last pane).
         wc.window.delegate = self
         if let old { leave(old) }
+        reopenTabWindows(of: wc.state)
         clog("conterm: openNewWindow #\(wc.window.windowNumber) → windows=\(windows.count) nsappWindows=\(NSApp.windows.count)")
         return wc
+    }
+
+    /// A window for a tab of `home`.
+    func newController(showing tab: Tab, of home: AppState, frame: NSRect) -> WindowController {
+        WindowController(prefs: prefs, ghostty: ghostty, themes: themes, fonts: fonts, notifications: notifications, tabGroups: tabGroups,
+                         showLaunchOverlay: false, showing: (tab, home), frame: frame)
     }
 
     /// The window has gone over to another session. What it showed runs on, and
@@ -276,6 +285,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         // An alert asked here is answered as cancelled, or what awaits it would
         // wait for good.
         wc.state.answerDropAlert()
+        if wc.state.closeOutcome == .detach { wc.state.rememberTabWindows() } else { TabWindows.forget(wc.state.sessionID) }
+        closeTabWindows(of: wc.state)
         let panes = wc.state.tabs.flatMap { $0.paneTree.root.leaves() }
         if delay > 0 {
             DispatchQueue.main.asyncAfter(deadline: .now() + delay) { panes.forEach { $0.content?.close() } }
@@ -292,6 +303,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
     /// At once and not in a task: AppKit asks right after this whether the last
     /// window is gone.
     func windowWillClose(_ note: Notification) {
+        if let wc = tabWindow(note.object as? NSWindow) { return settleTabWindow(wc) }
         guard let closing = note.object as? NSWindow, let wc = windows.first(where: { $0.window === closing }) else { return }
         if windows.count == 1, wc.state.closeOutcome == .detach, staysInBackground, !sessions.isDecided {
             return goToBackground(closing: closing)
@@ -341,13 +353,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
             nc.addObserver(forName: NSApplication.didBecomeActiveNotification,
                            object: nil, queue: .main) { [weak self] _ in
                 MainActor.assumeIsolated {
-                    self?.windows.forEach { $0.state.syncSurfaceOcclusion() }
+                    self?.allWindows.forEach { $0.state.syncSurfaceOcclusion() }
                 }
             },
             nc.addObserver(forName: NSApplication.didResignActiveNotification,
                            object: nil, queue: .main) { [weak self] _ in
                 MainActor.assumeIsolated {
-                    self?.windows.forEach { $0.state.syncSurfaceOcclusion() }
+                    self?.allWindows.forEach { $0.state.syncSurfaceOcclusion() }
                 }
             },
             // The briefing decides whether a return counts as "away" from
@@ -365,7 +377,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
             nc.addObserver(forName: .contermPowerDidWake,
                            object: nil, queue: .main) { [weak self] _ in
                 MainActor.assumeIsolated {
-                    self?.windows.forEach {
+                    self?.allWindows.forEach {
                         $0.state.syncSurfaceOcclusion()
                         $0.state.forceRedrawVisibleSurfaces()
                     }

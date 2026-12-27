@@ -10,6 +10,11 @@ final class Tab: ObservableObject, Identifiable {
     @Published var customTitle: Bool = false
     @Published var paneTree: PaneTree = PaneTree()
 
+    /// What draws the panes. The same one goes from window to window with the
+    /// tab, as a terminal's surface is bound to its view for life. The tab
+    /// holds it, or it would be gone between two windows.
+    var view: PaneTreeView?
+
     /// "Terminal 1", "Terminal 2", etc. — the bare base name set at
     /// creation. Becomes the prefix when we also have a directory.
     @Published var indexLabel: String

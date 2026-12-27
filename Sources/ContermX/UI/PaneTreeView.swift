@@ -147,8 +147,9 @@ func makePaneSurface(pane: Pane,
         DispatchQueue.main.async {
             guard let pane, let tab = owningTab, let state else { return }
             tab.paneTree.focus(pane)
-            state.select(tab.id)
-            state.splitSelected(direction: axis)
+            let shower = state.shower(of: tab)
+            shower.select(tab.id)
+            shower.splitSelected(direction: axis)
         }
     }
     controller.onAgentProgress = { [weak pane] s, percent in
@@ -242,11 +243,11 @@ func makePaneSurface(pane: Pane,
     controller.onSearchSelected = { [weak pane] selected in
         if pane?.searchSelected != selected { pane?.searchSelected = selected }
     }
-    controller.onStartSearch = { [weak state] needle in
-        state?.openSearch(prefill: needle)
+    controller.onStartSearch = { [weak state, weak owningTab] needle in
+        if let owningTab { state?.shower(of: owningTab).openSearch(prefill: needle) }
     }
-    controller.onEndSearch = { [weak state] in
-        state?.searchEndedByCore()
+    controller.onEndSearch = { [weak state, weak owningTab] in
+        if let owningTab { state?.shower(of: owningTab).searchEndedByCore() }
     }
     controller.onScrollbar = { [weak pane] total, _, len in
         let flat = total == len
@@ -272,7 +273,7 @@ func makePaneSurface(pane: Pane,
             guard prefs.commandAlerts else { return }
             guard durationNs >= 10_000_000_000 else { return }
             let watching = NSApp.isActive
-                && state?.selectedID == owningTab?.id
+                && owningTab.flatMap { state?.shower(of: $0) }?.selectedID == owningTab?.id
                 && owningTab?.paneTree.activePaneID == pane.id
             guard !watching else { return }
             let dur = formatCommandDuration(durationNs)
@@ -296,7 +297,7 @@ func makePaneSurface(pane: Pane,
         app.applyTheme(themeID, to: [controller])
     }
     pane.startingDir = nil
-    state.syncSurfaceOcclusion()
+    (owningTab.map(state.shower) ?? state).syncSurfaceOcclusion()
 
     // Session restore. The shell takes the handoff itself when Conterm X's zsh
     // integration runs (see `RestoreHandoff`); otherwise the line is typed
@@ -465,10 +466,14 @@ final class PendingRestore {
 /// surfaces — see the divider dead-end note). A surviving pane is only
 /// reframed across splits/closes, never reparented, so libghostty's IOSurface
 /// stays attached: no blank panes, and the frame always tracks the real slot.
+///
+/// A tab that gets a window of its own takes this view along, whole, from one
+/// `PaneTreeSlot` to another. `state` stays the one that keeps the session.
 @MainActor
 final class PaneTreeView: NSView {
     private let app: Ghostty.App
-    private unowned let state: AppState
+    /// Its tab can outlive it, waiting to be reopened.
+    private weak var state: AppState?
     private let notifications: NotificationStore
     private let prefs: Preferences
     private weak var tree: PaneTree?
@@ -569,11 +574,11 @@ final class PaneTreeView: NSView {
             // The publisher fires BEFORE the mutation commits; apply after.
             DispatchQueue.main.async { self?.apply() }
         }
-        shownCancellable = state.$selectedID.removeDuplicates().dropFirst().sink { [weak self] id in
-            guard let self, let id, self.state.tabs.first(where: { $0.id == id })?.paneTree === self.tree else { return }
-            let tabs = self.state.tabs.map(\.id)
+        shownCancellable = state?.$selectedID.removeDuplicates().dropFirst().sink { [weak self] id in
+            guard let self, let state = self.state, let id, let tab = state.tabs.first(where: { $0.id == id }), tab.paneTree === self.tree, !state.isAway(tab) else { return }
+            let tabs = state.tabs.map(\.id)
             // It is still the old one while the change is announced.
-            let old = self.state.selectedID.flatMap { tabs.firstIndex(of: $0) }, new = tabs.firstIndex(of: id)
+            let old = state.selectedID.flatMap { tabs.firstIndex(of: $0) }, new = tabs.firstIndex(of: id)
             let forward = old.flatMap { o in new.map { $0 > o } }
             PaneMotion.surface(self, forward: forward, down: self.prefs.tabOrientation != .horizontal)
         }
@@ -582,7 +587,7 @@ final class PaneTreeView: NSView {
 
     /// Reconcile the live boxes against the current leaf set, then relayout.
     func apply() {
-        guard let tree else { return }
+        guard let tree, let state else { return }
         let tab = state.tabs.first { $0.paneTree === tree }
         activeID = tree.activePaneID
         let leaves = tree.root.leaves()
@@ -606,7 +611,7 @@ final class PaneTreeView: NSView {
             if let existing = boxes[pane.id] {
                 box = existing
             } else {
-                box = PaneBox(pane: pane, host: content(of: pane, in: tree).paneView, prefs: prefs, tab: tab, quick: state.isQuick)
+                box = PaneBox(pane: pane, host: content(of: pane, in: tree, state).paneView, prefs: prefs, tab: tab, quick: state.isQuick)
                 box.onPaneDrop = { [weak self] dragged in
                     self?.swapPanes(dragged, with: pane.id) ?? false
                 }
@@ -624,7 +629,7 @@ final class PaneTreeView: NSView {
         // selected tab, so a background tab's apply() (e.g. a pane exiting)
         // never yanks focus to a hidden tab. Tab-switch focus is handled by
         // AppState.select → focusActiveSurface.
-        if tab?.id == state.selectedID, let id = activeID, let box = boxes[id] {
+        if let tab, state.shower(of: tab).selectedTab === tab, let id = activeID, let box = boxes[id] {
             DispatchQueue.main.async { [weak box] in
                 guard let box, let w = box.window, w.isKeyWindow else { return }
                 box.pane.content?.takeFocus()
@@ -633,7 +638,7 @@ final class PaneTreeView: NSView {
     }
 
     /// The one place where it matters what a pane shows.
-    private func content(of pane: Pane, in tree: PaneTree) -> any PaneContent {
+    private func content(of pane: Pane, in tree: PaneTree, _ state: AppState) -> any PaneContent {
         guard let type = pane.type else {
             return makePaneSurface(pane: pane, app: app, state: state, notifications: notifications, prefs: prefs)
         }
@@ -685,7 +690,7 @@ final class PaneTreeView: NSView {
         laidOut = order
         if zoomed != laidZoomed {
             laidZoomed = zoomed
-            state.syncSurfaceOcclusion()
+            if let state { (state.tabs.first { $0.paneTree === tree }.map(state.shower) ?? state).syncSurfaceOcclusion() }
         }
         needsDisplay = true
         // The divider rects moved; refresh the resize-cursor regions to match.
@@ -1090,7 +1095,7 @@ struct PaneChrome: View {
     private var owner: (state: AppState, tab: Tab)? {
         for wc in (NSApp.delegate as? AppDelegate)?.windows ?? [] {
             if let tab = wc.state.tabs.first(where: { $0.paneTree.root.findLeaf(of: pane.id) != nil }) {
-                return (wc.state, tab)
+                return (wc.state.shower(of: tab), tab)
             }
         }
         return nil
@@ -1319,22 +1324,70 @@ struct PaneChrome: View {
     }
 }
 
+/// The place for a tab's panes in a window. It makes their view, or takes it
+/// over from the window that had it, live: the surfaces go on drawing, and as
+/// one view shows them at any time, only one ever sizes the shells.
+final class PaneTreeSlot: NSView {
+    private let tab: Tab
+    private let state: AppState
+
+    init(_ tab: Tab, in state: AppState, make: () -> PaneTreeView) {
+        self.tab = tab
+        self.state = state
+        super.init(frame: .zero)
+        guard tab.view == nil else { return }
+        let view = make()
+        tab.view = view
+        addSubview(view)
+    }
+    required init?(coder: NSCoder) { nil }
+
+    override var isFlipped: Bool { true }
+    override var mouseDownCanMoveWindow: Bool { false }
+
+    /// Only once it is in the window: the panes go from one to the other
+    /// without a moment in none. A slot that is on its way out is put into the
+    /// window once more by SwiftUI, and must not take them back.
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        guard window != nil, state.keeper.shower(of: tab) === state, let view = tab.view, view.superview !== self else { return }
+        Ghostty.SurfaceView.movesWithTab = true
+        addSubview(view)
+        Ghostty.SurfaceView.movesWithTab = false
+        fit()
+        for pane in tab.paneTree.root.leaves() { pane.controller?.view?.windowChanged() }
+    }
+
+    override func layout() {
+        super.layout()
+        fit()
+    }
+
+    /// Not to nothing, which is what it is before its first layout.
+    private func fit() {
+        guard let view = tab.view, view.superview === self, bounds.width > 0, bounds.height > 0, view.frame != bounds else { return }
+        view.frame = bounds
+    }
+}
+
 /// SwiftUI seam: one representable per tab hosting the AppKit pane tree.
 struct PaneTreeHost: NSViewRepresentable {
-    @ObservedObject var tree: PaneTree
+    let tab: Tab
     let app: Ghostty.App
     let state: AppState
     let notifications: NotificationStore
     let prefs: Preferences
 
-    func makeNSView(context: Context) -> PaneTreeView {
-        let v = PaneTreeView(app: app, state: state, notifications: notifications, prefs: prefs)
-        v.bind(to: tree)
-        return v
+    func makeNSView(context: Context) -> PaneTreeSlot {
+        PaneTreeSlot(tab, in: state) {
+            let v = PaneTreeView(app: app, state: state.keeper, notifications: notifications, prefs: prefs)
+            v.bind(to: tab.paneTree)
+            return v
+        }
     }
 
     // Layout self-drives off the PaneTree's objectWillChange; re-applying it here
     // ran every tab's PaneTreeView on every AppView re-render (the fast-tab-switch
     // lag).
-    func updateNSView(_ v: PaneTreeView, context: Context) {}
+    func updateNSView(_ v: PaneTreeSlot, context: Context) {}
 }

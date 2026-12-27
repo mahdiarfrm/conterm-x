@@ -20,16 +20,21 @@ struct AppView: View {
     var body: some View {
         ZStack(alignment: .top) {
             backdrop
-            content
+            if let home = state.home, let tab = state.tabs.first {
+                VStack(spacing: 0) {
+                    TabWindowBar(tab: tab, home: home).padding(.bottom, 2)
+                    paneArea
+                }
+            } else { content }
             // Floating vertical sidebar (auto-hide mode). Above the
             // terminal, below the modal overlays so palette/search
             // still cover it.
-            floatingSidebar.id("overlay.sidebar")
+            if state.home == nil { floatingSidebar.id("overlay.sidebar") }
             // Floating glass capsule top-left holding the native
             // traffic-light footprint + auto-hide toggle. Vertical tabs
             // only; the panes own the full top rather than losing it to
             // a wide empty strip.
-            floatingTopLeftLightsPill.id("overlay.lights")
+            if state.home == nil { floatingTopLeftLightsPill.id("overlay.lights") }
             // Stable explicit identities. These overlays are
             // conditionally-rendered siblings; without fixed `.id`s,
             // toggling any one of them shifts the ZStack positional
@@ -53,7 +58,7 @@ struct AppView: View {
                 // pop. Pinning each overlay above the content keeps the
                 // exit on screen.
                 searchOverlay.windowBound().id("overlay.search").zIndex(10)
-                UndoNote(closes: state.undoClose) { state.reopenClosed() }
+                UndoNote(closes: state.undoClose, isOurs: state.wasClosedHere) { state.reopenClosed() }
                     .windowBound().id("overlay.undo").zIndex(9)
                 notificationsOverlay.windowBound().id("overlay.notifications").zIndex(11)
                 // Opened from the agent center (14) and the briefing (15),
@@ -287,7 +292,7 @@ struct AppView: View {
     /// tab's pane tree + live shell across tab switches. The crossfade
     /// is what the user sees.
     private var paneArea: some View {
-        let isSidebar = prefs.tabOrientation != .horizontal
+        let isSidebar = prefs.tabOrientation != .horizontal && state.home == nil
         return ZStack {
             if state.tabs.isEmpty {
                 VStack(spacing: 14) {
@@ -297,7 +302,9 @@ struct AppView: View {
             } else {
                 ForEach(state.tabs) { tab in
                     let selected = (tab.id == state.selectedID)
-                    TerminalContainer(tab: tab, isActive: selected)
+                    Group {
+                        if state.isAway(tab) { AwayPage(tab: tab) } else { TerminalContainer(tab: tab, isActive: selected) }
+                    }
                         .opacity(selected ? 1 : 0)
                         .allowsHitTesting(selected)
                         .zIndex(selected ? 1 : 0)

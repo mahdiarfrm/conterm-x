@@ -195,7 +195,7 @@ struct AgentSidebar: View {
                 .padding(.leading, Theme.ui(10))
                 if center.entries.isEmpty && background.sessions.isEmpty {
                     EmptyAgents().frame(maxHeight: .infinity)
-                } else if let tree = state.selectedTab?.paneTree {
+                } else if let tree = state.chosenTab?.paneTree {
                     SidebarRoster(tree: tree, entries: center.entries)
                 }
             }
@@ -397,9 +397,7 @@ private struct PanesMenu: View {
     private func leaf(_ cwd: String) -> String { (cwd as NSString).lastPathComponent }
 
     private func jump(_ tab: Tab, _ pane: Pane?) {
-        state.select(tab.id)
-        if let pane { tab.paneTree.focus(pane) }
-        state.focusActiveSurface()
+        state.reveal(tab, pane)
     }
 }
 
@@ -907,7 +905,7 @@ private struct AgentRowView: View {
         Button {
             AgentCenter.shared.jump(to: entry)
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
-                entry.owningState?.openConversationSearch()
+                if let tab = entry.owningTab { entry.owningState?.shower(of: tab).openConversationSearch() }
             }
         } label: {
             Image(systemName: "magnifyingglass")

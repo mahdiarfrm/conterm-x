@@ -39,14 +39,22 @@ final class WindowController {
          showLaunchOverlay: Bool,
          restore: SessionStore.Window? = nil,
          insteadOf leaving: AppState? = nil,
-         in old: NSWindow? = nil) {
+         in old: NSWindow? = nil,
+         showing: (tab: Tab, home: AppState)? = nil,
+         frame: NSRect = .zero) {
         self.state = AppState(
             prefs: prefs,
             ghostty: ghostty,
             showLaunchOverlay: showLaunchOverlay,
-            restore: restore
+            restore: restore,
+            showing: showing
         )
         state.notificationStore = notifications
+        // Before anything is drawn, or the terminals would start here and be
+        // sized twice.
+        if restore != nil {
+            for out in TabWindows.match(TabWindows.remembered(state.sessionID), state.tabs) { state.away[out.tab.id] = .init() }
+        }
 
         let root = AppView()
             .environmentObject(state)
@@ -56,7 +64,7 @@ final class WindowController {
             .environmentObject(notifications)
             .environmentObject(tabGroups)
             .environmentObject(UpdateChecker.shared)
-            .frame(minWidth: 700, minHeight: 460)
+            .frame(minWidth: showing == nil ? 700 : 480, minHeight: showing == nil ? 460 : 320)
 
         let host = NSHostingView(rootView: root)
         let win = old ?? NSWindow(
@@ -89,6 +97,8 @@ final class WindowController {
         // out-of-the-box.
         if old != nil {
             // It is where the user has it.
+        } else if showing != nil {
+            win.setFrame(frame, display: false)
         } else if let r = restore {
             let frame = NSRectFromString(r.frame)
             if frame.width > 100 && frame.height > 100 {
@@ -117,7 +127,8 @@ final class WindowController {
                 if let win { WindowChrome.setOpaque(solid, on: win) }
             }
             .store(in: &glassCancellables)
-        win.makeKeyAndOrderFront(nil)
+        // One for a tab comes to the front once it has the terminals.
+        if showing == nil { win.makeKeyAndOrderFront(nil) }
         self.window = win
 
         // Back-link so AppState.closeTab can close THIS window.
@@ -138,6 +149,7 @@ final class WindowController {
                 MainActor.assumeIsolated { state?.syncSurfaceOcclusion() }
             },
         ]
+        if let showing { follow(showing.tab, in: showing.home) }
 
         // Background blur is owned by libghostty + the user's
         // `background-blur` config value. `ghostty_set_window_background_blur`
@@ -162,6 +174,35 @@ final class WindowController {
             }
         }
     }
+
+    /// Named after its tab, for the Window menu and the Dock, and remembered
+    /// where it is put.
+    private func follow(_ tab: Tab, in home: AppState) {
+        state.restingFrame = window.frame
+        window.title = TabName(tab).main
+        // The name follows the pane, which the tab doesn't announce.
+        Publishers.Merge(tab.objectWillChange.map { _ in () }, tab.paneTree.objectWillChange.map { _ in () })
+            .debounce(for: .milliseconds(300), scheduler: RunLoop.main)
+            .sink { [weak self, weak tab] in if let self, let tab { window.title = TabName(tab).main } }
+            .store(in: &glassCancellables)
+        let nc = NotificationCenter.default
+        Publishers.Merge(nc.publisher(for: NSWindow.didMoveNotification, object: window), nc.publisher(for: NSWindow.didResizeNotification, object: window))
+            .debounce(for: .milliseconds(400), scheduler: RunLoop.main)
+            .sink { [weak self, weak home] _ in
+                guard let self, tabWindowIsOpen else { return }
+                noteFrame()
+                home?.rememberTabWindows()
+            }
+            .store(in: &glassCancellables)
+        // One moved a moment ago hasn't been written down yet.
+        nc.publisher(for: NSApplication.willTerminateNotification)
+            .sink { [weak self, weak home] _ in self?.noteFrame(); home?.rememberTabWindows() }
+            .store(in: &glassCancellables)
+    }
+
+    private var tabWindowIsOpen: Bool { state.home.map { h in state.tabs.first.map(h.isAway) ?? false } ?? false }
+    /// Full screen is a state, and no place to come back to.
+    private func noteFrame() { if !window.styleMask.contains(.fullScreen) { state.restingFrame = window.frame } }
 
     /// Shows `new` in place of what the window has, which stays in sight until
     /// the terminals behind it have something to show.

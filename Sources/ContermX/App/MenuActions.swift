@@ -89,7 +89,7 @@ extension AppDelegate {
     /// Close a window and leave its shells running, without asking: nothing
     /// is lost by it.
     @objc func detachSession(_ sender: Any?) {
-        guard let wc = windows.first(where: { $0.window === NSApp.keyWindow }) else { return }
+        guard let wc = windows.first(where: { $0.window === NSApp.keyWindow }) ?? controller(of: tabWindow(NSApp.keyWindow)?.state.home) else { return }
         wc.state.closeOutcome = .detach
         wc.window.close()
     }
@@ -99,7 +99,7 @@ extension AppDelegate {
     @objc func shareSession(_ sender: Any?) { state.openSessionPanel(.sharing) }
     @objc func copySession(_ sender: Any?) { state.openSessionPanel(.copies) }
     @objc func copySessionLink(_ sender: Any?) { copyLink(to: state) }
-    @objc func copyTabLink(_ sender: Any?) { copyLink(to: state, tab: state.selectedTab) }
+    @objc func copyTabLink(_ sender: Any?) { copyLink(to: state, tab: state.chosenTab) }
 
     /// Checks the View menu's mode items against the state they mirror, and
     /// greys out what needs a window when none is open.
@@ -143,6 +143,10 @@ extension AppDelegate {
             item.state = check(tree?.zoomed != nil)
             return tree?.root.isLeaf == false
         }
+        if item.action == #selector(moveTabToWindow(_:)) {
+            item.title = state.isOut ? "Bring Tab Back" : "Move Tab to New Window"
+            return state.isOut || state.chosenTab.map(state.canMoveOut) == true
+        }
         switch MenuTag(rawValue: item.tag) {
         case .layoutHorizontal: item.state = check(prefs.tabOrientation == .horizontal)
         case .layoutVertical:   item.state = check(prefs.tabOrientation == .vertical)
@@ -182,6 +186,8 @@ extension AppDelegate {
         // Pressed twice, the second one comes before the next app is in front.
         // There is no third state to go to.
         if away != nil { return }
+        // The window of a tab gives the tab back, and is never the last one.
+        if !staysInBackground, let wc = tabWindow(NSApp.keyWindow) { return wc.window.performClose(nil) }
         if !staysInBackground, windows.count > 1,
            let key = NSApp.keyWindow,
            windows.contains(where: { $0.window === key }) {
@@ -214,7 +220,7 @@ extension AppDelegate {
     }
     @objc func openSettings(_ sender: Any?)      { SettingsModel.shared.show() }
     @objc func renameTab(_ sender: Any?) {
-        guard let tab = state.selectedTab else { return }
+        guard let tab = state.chosenTab else { return }
         state.beginRename(tab)
         NSApp.keyWindow?.makeFirstResponder(nil)
     }
@@ -258,12 +264,7 @@ extension AppDelegate {
     }
     @objc func selectNextTab(_ sender: Any?)     { stepTab(1) }
     @objc func selectPreviousTab(_ sender: Any?) { stepTab(-1) }
-    private func stepTab(_ delta: Int) {
-        let tabs = state.tabs
-        guard tabs.count > 1,
-              let at = tabs.firstIndex(where: { $0.id == state.selectedID }) else { return }
-        state.select(tabs[((at + delta) % tabs.count + tabs.count) % tabs.count].id)
-    }
+    private func stepTab(_ delta: Int) { state.step(delta) }
     @objc func showBriefing(_ sender: Any?)       { state.openBriefing() }
     @objc func showAgentHistory(_ sender: Any?)   { state.openAgentToolsForActivePane() }
     @objc func showWorktreeReview(_ sender: Any?) { state.openWorktreeReviewForActivePane() }

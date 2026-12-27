@@ -8,10 +8,26 @@ import SwiftUI
 /// the focused tab, and command-palette visibility. Pinned to main.
 @MainActor
 final class AppState: ObservableObject {
-    @Published var tabs: [Tab] = []
+    @Published var tabs: [Tab] = [] { didSet { followTabs() } }
     @Published var selectedID: UUID? {
-        didSet { syncSurfaceOcclusion() }
+        didSet {
+            if let oldValue, oldValue != selectedID { selectedBefore = oldValue }
+            syncSurfaceOcclusion()
+            // The page of a tab that is out takes no typing, and the terminal
+            // it covers must not get it either.
+            if let tab = chosenTab, isAway(tab) { releaseTerminal() }
+        }
     }
+    private(set) var selectedBefore: UUID?
+    /// Its window has closed or gone over to another session.
+    var isClosed = false
+
+    /// The window this one shows a tab of; it keeps the session's layout. Nil
+    /// in a window with a session of its own.
+    let home: AppState?
+    /// The tabs of this window that are out in windows of their own.
+    @Published var away: [UUID: Away] = [:] { didSet { syncSurfaceOcclusion() } }
+
     @Published var paletteOpen: Bool = false {
         didSet {
             palette.isOpen = paletteOpen
@@ -118,12 +134,14 @@ final class AppState: ObservableObject {
     /// the window that owns this state, not whichever window happens
     /// to be key at the moment.
     weak var ownWindow: NSWindow?
+    /// Where the window of a tab stands when it isn't in full screen.
+    var restingFrame = NSRect.zero
 
     /// The quick terminal's: a pane, and none of a window's bars and panels.
     var isQuick = false
 
     /// What was closed here in the last seconds.
-    private(set) lazy var undoClose = UndoClose(host: host)
+    private(set) lazy var undoClose: UndoClose = home?.undoClose ?? UndoClose(host: host)
 
     /// Designated init takes injected shared deps so multiple AppState
     /// instances (one per window) all use the same libghostty App,
@@ -133,12 +151,14 @@ final class AppState: ObservableObject {
     init(prefs: Preferences,
          ghostty: Ghostty.App?,
          showLaunchOverlay: Bool,
-         restore: SessionStore.Window? = nil) {
-        self.sessionID = restore?.sessionID.flatMap(UUID.init(uuidString:)) ?? UUID()
+         restore: SessionStore.Window? = nil,
+         showing: (tab: Tab, home: AppState)? = nil) {
+        self.home = showing?.home
+        self.sessionID = showing?.home.sessionID ?? restore?.sessionID.flatMap(UUID.init(uuidString:)) ?? UUID()
         self.sessionLabel = restore?.label
         self.settledRegroups = restore?.settled ?? []
         self.layoutRevision = restore?.revision ?? 0
-        self.host = restore?.host
+        self.host = showing?.home.host ?? restore?.host
         self.prefs = prefs
         self.ghostty = ghostty
         self.theme = WindowTheme(fixed: restore?.themeID, light: restore?.lightThemeID, dark: restore?.darkThemeID,
@@ -155,6 +175,14 @@ final class AppState: ObservableObject {
         if welcomeFirst { AppState.wizardPresentedThisLaunch = true }
         self.launchOverlayVisible = showLaunchOverlay && !welcomeFirst
         self.setupWizardVisible = welcomeFirst
+        // The theme, the layout and the rest of the session are its home's.
+        if let showing {
+            tabs = [showing.tab]
+            selectedID = showing.tab.id
+            // From here on the terminals are this window's to take.
+            showing.home.away[showing.tab.id] = Away(state: self)
+            return
+        }
         // A global config reload (theme pick, font change, blur
         // slider…) pushes the global config to every surface,
         // clobbering this window's theme. Re-apply the override on
@@ -362,6 +390,7 @@ final class AppState: ObservableObject {
     @Published var sessionPanel: SessionPage?
 
     func openSessionPanel(_ page: SessionPage) {
+        if let home { home.comeForward(); return home.openSessionPanel(page) }
         guard !isQuick, CxServer.toolPath != nil else { return Sounds.play(.error) }
         withAnimation(Theme.Spring.snappy) { sessionPanel = page }
         // Or what is typed goes on into the terminal under it.
@@ -517,9 +546,12 @@ final class AppState: ObservableObject {
         focusActiveSurface()
     }
 
-    var selectedTab: Tab? {
-        tabs.first(where: { $0.id == selectedID })
-    }
+    /// The tab in front, with its terminals. None while a tab is chosen that is
+    /// out in a window of its own: what acts on a terminal acts on one in sight.
+    var selectedTab: Tab? { chosenTab.flatMap { isAway($0) ? nil : $0 } }
+
+    /// The tab chosen in the bar, wherever its terminals are.
+    var chosenTab: Tab? { tabs.first { $0.id == selectedID } }
 
     /// Push real visibility into every pane's renderer: a surface
     /// renders only while its tab is selected AND the window is at

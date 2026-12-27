@@ -15,7 +15,7 @@ struct TerminalContainer: View {
         // only reframed across splits/closes, never reparented, so libghostty's
         // IOSurface stays attached. No .id-rebuild / host-reuse workaround.
         if let app = state.ghostty {
-            PaneTreeHost(tree: tab.paneTree, app: app, state: state,
+            PaneTreeHost(tab: tab, app: app, state: state,
                          notifications: notifications, prefs: prefs)
         } else {
             Text("libghostty failed to initialize")

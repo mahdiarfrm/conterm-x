@@ -438,14 +438,18 @@ extension CommandPalette {
                     run: { (NSApp.delegate as? AppDelegate)?.copyLink(to: state) }),
             Command(id: "copy_tab_link", icon: "link",
                     title: "Copy Tab Link", shortcut: "",
-                    run: { (NSApp.delegate as? AppDelegate)?.copyLink(to: state, tab: state.selectedTab) }),
+                    run: { (NSApp.delegate as? AppDelegate)?.copyLink(to: state, tab: state.chosenTab) }),
             Command(id: "rename_tab", icon: "pencil",
                     title: "Rename Tab", shortcut: "",
                     run: {
-                        if let t = state.selectedTab {
+                        if let t = state.chosenTab {
                             state.beginRename(t)
                         }
                     }),
+            Command(id: "tab_window", icon: "macwindow.on.rectangle",
+                    title: state.isOut ? "Bring Tab Back" : "Move Tab to New Window",
+                    subtitle: state.isOut ? "Into the window it belongs to" : "It keeps its place in this one", shortcut: "",
+                    run: { (NSApp.delegate as? AppDelegate)?.moveTabToWindow(nil) }),
             Command(id: "split_v", icon: "rectangle.split.2x1",
                     title: "Split Right", shortcut: "⌘D",
                     run: { state.splitSelected(direction: .horizontal) }),
@@ -552,6 +556,7 @@ extension CommandPalette {
         ("detach_session",   "Detach Session",              "rectangle.badge.minus"),
         ("rename_session",   "Rename Session",              "character.cursor.ibeam"),
         ("rename_tab",       "Rename Tab",                  "pencil"),
+        ("tab_window",       "Move Tab to New Window",      "macwindow.on.rectangle"),
         ("copy_session_link", "Copy Session Link",          "link"),
         ("copy_tab_link",    "Copy Tab Link",               "link"),
         ("split_v",          "Split Right",                 "rectangle.split.2x1"),

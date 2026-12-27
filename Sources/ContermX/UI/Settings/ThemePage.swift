@@ -4,7 +4,7 @@ struct ThemePage: View {
     @EnvironmentObject private var model: SettingsModel
 
     var body: some View {
-        if let terminal = model.terminal { ThemeForm(front: terminal) }
+        if let terminal = model.terminal { ThemeForm(front: terminal.keeper) }
     }
 }
 
@@ -31,7 +31,7 @@ private struct ThemeForm: View {
                         Text("Front window").tag(true)
                     } label: {
                         Text("Apply to")
-                        if frontOnly, let title = front.selectedTab?.title { Text("The window showing “\(title)”.") }
+                        if frontOnly, let title = front.chosenTab?.title { Text("The window showing “\(title)”.") }
                     }
                     .pickerStyle(.segmented)
                     if frontOnly { frontRows } else { sharedRows }

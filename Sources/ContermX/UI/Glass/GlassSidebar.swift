@@ -124,6 +124,7 @@ private struct SidebarTab: View {
                 SidebarTabMeta(tree: tab.paneTree, isSelected: selected)
             }
             Spacer(minLength: 0)
+            if state.isAway(tab) { AwayMark() }
             TabMark(tab: tab)
         }
         .padding(.leading, Theme.ui(10))
@@ -141,7 +142,8 @@ private struct SidebarTab: View {
         .overlay {
             ClickCatcher(onSingle: { state.select(tab.id) }, onDouble: {},
                          trailingZoneWidth: hovering ? Self.end : 0, onTrailingClick: { state.closeTab(tab) },
-                         dragPayload: TabDrag.payload(for: tab.id), dragCornerRadius: Self.corner)
+                         dragPayload: TabDrag.payload(for: tab.id), dragCornerRadius: Self.corner,
+                         tabs: { state.tabStrip }, onDragEnd: { state.endedDrag(of: tab, at: $0, accepted: $1) })
         }
         .onHover { hovering = $0 }
         .animation(still ? nil : Theme.Spring.snappy, value: hovering)
@@ -185,8 +187,8 @@ private struct GroupHeader: View {
         .accessibilityLabel("Group \(group.name), \(tabs.count) tabs")
         .accessibilityValue(group.collapsed ? "Collapsed" : "Expanded")
         .contextMenu {
-            Button("Add Current Tab") { state.selectedTab.map { tabGroups.assign($0, to: group.id) } }
-                .disabled(state.selectedTab?.groupID == group.id)
+            Button("Add Current Tab") { state.chosenTab.map { tabGroups.assign($0, to: group.id) } }
+                .disabled(state.chosenTab?.groupID == group.id)
             Button("Rename / Color…") { state.beginRenameGroup(group.id) }
             Button("Ungroup Tabs") {
                 withAnimation(Theme.Spring.soft) { for t in tabs { tabGroups.assign(t, to: nil) } }

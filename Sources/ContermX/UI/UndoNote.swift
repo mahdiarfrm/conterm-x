@@ -3,12 +3,14 @@ import SwiftUI
 /// Says that a tab or pane was closed, for as long as it can come back.
 struct UndoNote: View {
     @ObservedObject var closes: UndoClose
+    /// Closed in this window, and not in another that shares the undoing.
+    var isOurs: (UndoClose.Closed) -> Bool = { _ in true }
     let undo: () -> Void
     @Environment(\.accessibilityReduceMotion) private var still
 
     var body: some View {
         ZStack(alignment: .bottom) {
-            if let last = closes.closed.last {
+            if let last = closes.closed.last, isOurs(last) {
                 HStack(spacing: Theme.ui(8)) {
                     PaneNote(text: last.isTab ? "Tab closed" : "Pane closed") {
                         Image(systemName: "xmark")
@@ -41,7 +43,7 @@ struct UndoNote: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
         .animation(still ? .default : Theme.Spring.bouncy, value: closes.closed.last?.id)
         .onChange(of: closes.closed.count) { before, now in
-            guard now > before, let last = closes.closed.last else { return }
+            guard now > before, let last = closes.closed.last, isOurs(last) else { return }
             AccessibilityNotification.Announcement("\(last.isTab ? "Tab" : "Pane") closed. Shift Command T brings it back.").post()
         }
     }

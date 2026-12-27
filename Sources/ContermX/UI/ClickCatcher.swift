@@ -169,6 +169,12 @@ struct ClickCatcher: NSViewRepresentable {
     /// Corner radius the drag image is clipped to (clamped to a capsule
     /// for over-large values). 0 keeps the raw rectangular crop.
     var dragCornerRadius: CGFloat = 0
+    /// Optional: where on the screen a dragged tab still counts as in the bar.
+    /// Let go elsewhere it doesn't slide back.
+    var tabs: (() -> CGRect)? = nil
+    /// Where the drag was let go, and whether something took it. Not for one
+    /// that was called off with Esc.
+    var onDragEnd: ((CGPoint, _ accepted: Bool) -> Void)? = nil
 
     func makeNSView(context: Context) -> CatcherView {
         let v = CatcherView()
@@ -180,6 +186,8 @@ struct ClickCatcher: NSViewRepresentable {
         v.dragType = dragType
         v.clickOnMouseUp = clickOnMouseUp
         v.dragCornerRadius = dragCornerRadius
+        v.tabs = tabs
+        v.onDragEnd = onDragEnd
         return v
     }
 
@@ -192,6 +200,8 @@ struct ClickCatcher: NSViewRepresentable {
         v.dragType = dragType
         v.clickOnMouseUp = clickOnMouseUp
         v.dragCornerRadius = dragCornerRadius
+        v.tabs = tabs
+        v.onDragEnd = onDragEnd
     }
 
     final class CatcherView: NSView, NSDraggingSource {
@@ -203,6 +213,8 @@ struct ClickCatcher: NSViewRepresentable {
         var dragType: NSPasteboard.PasteboardType = TabDrag.pasteboardType
         var clickOnMouseUp: Bool = false
         var dragCornerRadius: CGFloat = 0
+        var tabs: (() -> CGRect)?
+        var onDragEnd: ((CGPoint, _ accepted: Bool) -> Void)?
         private var pressEvent: NSEvent?
         /// The press began in the trailing zone; resolved on mouse-up.
         private var trailingPress = false
@@ -283,6 +295,16 @@ struct ClickCatcher: NSViewRepresentable {
         func draggingSession(_ session: NSDraggingSession,
                              sourceOperationMaskFor context: NSDraggingContext) -> NSDragOperation {
             context == .withinApplication ? .generic : []
+        }
+
+        func draggingSession(_ session: NSDraggingSession, movedTo point: NSPoint) {
+            if let tabs { session.animatesToStartingPositionsOnCancelOrFail = !TabWindows.isPulledOut(point, of: tabs()) }
+        }
+
+        func draggingSession(_ session: NSDraggingSession, endedAt point: NSPoint, operation: NSDragOperation) {
+            // With Esc the button is still down.
+            guard NSEvent.pressedMouseButtons & 1 == 0 else { return }
+            onDragEnd?(point, operation != [])
         }
     }
 }

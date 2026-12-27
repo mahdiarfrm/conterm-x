@@ -211,7 +211,9 @@ enum SessionStore {
         enc.outputFormatting = .sortedKeys
         guard let layout = try? enc.encode(window(wc, scrollback: false)) else { return then(false) }
         let state = wc.state
-        let tab = state.selectedTab ?? state.tabs.first
+        // Their panes change with the layout.
+        state.rememberTabWindows()
+        let tab = state.chosenTab ?? state.tabs.first
         var info = Cx.SessionInfo(
             id: state.sessionID.uuidString, label: state.sessionLabel,
             title: tab?.title ?? "Session", cwd: tab?.paneTree.activePane?.cwd, tabs: state.tabs.count,

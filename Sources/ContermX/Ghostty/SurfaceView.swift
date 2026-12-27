@@ -186,12 +186,14 @@ extension Ghostty {
 
         /// libghostty welds the surface to this view (`ghostty_surface_new`
         /// takes the NSView pointer), so for the surface's whole life the
-        /// view must stay inside its one SurfaceHostView and its one window.
+        /// view must stay inside its one SurfaceHostView. It changes windows
+        /// only along with its whole tab (`PaneTreeSlot`).
         /// Detaching is legal only once the handle is gone (close teardown
         /// nils it before the deferred force-detach). Debug-only (assert
         /// compiles out of release).
         private weak var weldedHost: NSView?
         private weak var weldedWindow: NSWindow?
+        static var movesWithTab = false
 
         override func viewWillMove(toSuperview newSuperview: NSView?) {
             super.viewWillMove(toSuperview: newSuperview)
@@ -210,7 +212,7 @@ extension Ghostty {
         override func viewWillMove(toWindow newWindow: NSWindow?) {
             super.viewWillMove(toWindow: newWindow)
             guard let newWindow, controller?.handle != nil else { return }
-            assert(weldedWindow == nil || weldedWindow === newWindow,
+            assert(weldedWindow == nil || weldedWindow === newWindow || Self.movesWithTab,
                    "SurfaceView moved between windows while its surface is live")
             weldedWindow = newWindow
         }
@@ -235,6 +237,14 @@ extension Ghostty {
                 selector: #selector(windowDidChangeScreen(_:)),
                 name: NSWindow.didChangeScreenNotification,
                 object: win)
+        }
+
+        /// In another window now, which may be on another display. What was
+        /// drawn last stays until the next frame, and that may be long in
+        /// coming, so one is asked for.
+        func windowChanged() {
+            if let scale = window?.backingScaleFactor, layer?.contentsScale != scale { viewDidChangeBackingProperties() }
+            controller?.refresh()
         }
 
         @objc private func windowDidChangeScreen(_ notif: Notification) {

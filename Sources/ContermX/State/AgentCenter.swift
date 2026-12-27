@@ -885,8 +885,9 @@ final class AgentCenter: ObservableObject {
             for (ti, tab) in st.tabs.enumerated() {
                 let leaves = tab.paneTree.root.leaves()
                 for (pi, pane) in leaves.enumerated() where pane.agent.phase != .idle {
-                    let current = wc.window.isKeyWindow
-                        && st.selectedID == tab.id
+                    let shower = st.shower(of: tab)
+                    let current = shower.ownWindow?.isKeyWindow == true
+                        && shower.selectedID == tab.id
                         && tab.paneTree.activePaneID == pane.id
                     rows.append(AgentCenterEntry(
                         id: pane.id,
@@ -956,15 +957,8 @@ final class AgentCenter: ObservableObject {
     /// keyboard focus (the surface mounts a beat after the window keys).
     func jump(to e: AgentCenterEntry) {
         guard let st = e.owningState, let tab = e.owningTab, let pane = e.pane else { return }
-        st.select(tab.id)
-        tab.paneTree.focus(pane)
-        if let win = e.window {
-            win.makeKeyAndOrderFront(nil)
-            NSApp.activate(ignoringOtherApps: true)
-        }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
-            st.focusActiveSurface()
-        }
+        st.reveal(tab, pane)
+        NSApp.activate(ignoringOtherApps: true)
     }
 
     /// Type a follow-up line into the agent's pane, then submit it with a

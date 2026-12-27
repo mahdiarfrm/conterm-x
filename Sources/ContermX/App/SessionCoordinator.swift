@@ -233,6 +233,7 @@ final class SessionCoordinator {
         if let host = wc.state.host { RemoteHosts.shared.end(id, panes: panes, on: host) }
         CxServer.end(id, panes: panes)
         SessionStore.forgetSent(id)
+        TabWindows.forget(wc.state.sessionID)
     }
 
     /// What its agents were doing in sight is no news once they are out of it.

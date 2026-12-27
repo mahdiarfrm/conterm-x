@@ -31,6 +31,7 @@ import SwiftUI
     private var still: Bool { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
 
     func open(_ state: AppState) {
+        if let home = state.home { home.comeForward(); return home.tabOverview.open(home) }
         guard stage == .closed, let id = state.selectedID else { return }
         run += 1
         front = id
@@ -83,6 +84,15 @@ import SwiftUI
             }
             return
         }
+        // One that is out is shown where it is, and nothing changes here.
+        if let tab = state.tabs.first(where: { $0.id == id }), state.isAway(tab) {
+            leave(to: state.selectedID ?? id, state)
+            return state.reveal(tab)
+        }
+        leave(to: id, state)
+    }
+
+    private func leave(to id: UUID, _ state: AppState) {
         run += 1
         let mine = run
         front = id
@@ -109,7 +119,7 @@ import SwiftUI
 
     func dismiss(_ state: AppState) {
         if stage == .zoomed, let front, far[front] != nil { return stay(state) }
-        if let id = state.selectedID { pick(id, state) }
+        if stage == .grid, let id = state.selectedID { leave(to: id, state) }
     }
 
     /// True when the key was for the overview.
@@ -196,6 +206,7 @@ import SwiftUI
         Task { [weak state] in
             for task in waiting { await task.value }
             state?.syncSurfaceOcclusion()
+            state?.away.values.forEach { $0.state?.syncSurfaceOcclusion() }
         }
     }
 
@@ -639,6 +650,7 @@ private struct TabCard: View {
     private var caption: some View {
         HStack(spacing: 6) {
             TabMark(tab: tab)
+            if state.isAway(tab) { AwayMark() }
             PaneNamed(tab: tab, tree: tree)
                 .font(.system(size: 12.5, weight: state.selectedID == tab.id ? .semibold : .medium))
             if tab.agentPhase == .working { DotSphere(size: 16) }
