@@ -167,3 +167,5 @@ extension BlockContract {
     /// Whether it can be shown, in a pane or elsewhere.
     public var isVisible: Bool { isAttachable || methods.contains { $0.name == BlockView.method.name } }
 }
+    /// What a tab with a new one is called at first. Nil leaves that to the server.
+    public func title(opening args: JSON?) -> String? { type == Self.terminal.type ? args?["command"]?.text : type }

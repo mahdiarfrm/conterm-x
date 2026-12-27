@@ -294,6 +294,9 @@ public struct BlockRequest: Codable, Sendable {
 /// version: the server and `cx` are updated together.
 public enum BlockHost {
     public struct Ask: Codable, Sendable {
+    /// `open`: its place is in a session on another machine, so it gets none
+    /// here. The asker sees to that place.
+    public var elsewhere: Bool?
         public struct Open: Codable, Sendable {
             public var id: String, args: JSON, state: JSON?
             /// The program it had goes on, so there is none to start.

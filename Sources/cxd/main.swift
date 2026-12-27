@@ -175,7 +175,8 @@ final class Server {
         guard blocks.count < maxBlocks else { throw CxSocket.Failure("\(blocks.count) panes are open, which is the limit") }
     }
 
-    struct Spot { var session: String, beside: (any Block)?, axis: Cx.Axis? }
+    /// Where a new block is shown; without a session, on another machine.
+    struct Spot { var session: String?, beside: (any Block)?, axis: Cx.Axis? }
 
     /// Opens a block of any type and gives its ID.
     func open(type: String, args: JSON, folder: String?, in spot: Spot?, _ done: @escaping (Result<String, BlockFailure>) -> Void) {
@@ -201,11 +202,11 @@ final class Server {
                     self.opening[b.id] = spot?.beside?.terminal?.size
                     self.opened(b)
                     log("open \(b.contract.type) \(b.id)")
-                    guard let spot else { return .success(b.id) }
+                    guard let spot, let session = spot.session else { return .success(b.id) }
                     do {
                         // It may have been closed while this one got ready.
                         let beside = spot.beside.flatMap { self.blocks[$0.id] }
-                        try self.place(b, in: spot.session, beside: beside, axis: spot.axis, cwd: b.state["folder"]?.text, title: b.contract.type)
+                        try self.place(b, in: session, beside: beside, axis: spot.axis, cwd: b.state["folder"]?.text, title: b.contract.type)
                         return .success(b.id)
                     } catch { b.close(); return .failure(.init("\(error)")) }
                 })
@@ -477,8 +478,8 @@ final class Server {
             for b in (self?.blocks ?? [:]).values {
                 DispatchQueue.main.async { [weak self, weak b] in if let self { b?.save(to: self) } }
             }
-            self?.makeWay()
             LogFile.trim()
+            self?.makeWay()
         }
         t.resume()
         saver = t

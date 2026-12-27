@@ -128,7 +128,7 @@ local function make(host)
   function cx.block.list() local v = call("blocks", { verb = "list" }) return v end
   function cx.block.open(kind, args, o)
     o = options(o)
-    local v = call("blocks", { verb = "open", type = kind, args = args, cwd = o.cwd, beside = o.beside, down = o.down, session = o.session })
+    local v = call("blocks", { verb = "open", type = kind, args = args, cwd = o.cwd, beside = o.beside, down = o.down, session = o.session, on = o.on })
     return v
   end
   function cx.block.inspect(block) local v = call("blocks", { verb = "inspect", block = block }) return v end

@@ -469,7 +469,7 @@ final class Client {
                 if let s = q.session, server.sessions.get(s, live: [:]) == nil { throw BlockFailure("no such session: \(s)") }
                 let session = try beside.map(server.home) ?? q.session
                 server.open(type: q.type ?? "", args: q.args ?? .null, folder: q.folder ?? beside?.state["folder"]?.text,
-                            in: session.map { .init(session: $0, beside: beside, axis: q.axis) }) { [weak self] r in
+                            in: session != nil || q.elsewhere == true ? .init(session: session, beside: beside, axis: q.axis) : nil) { [weak self] r in
                     guard self != nil else { return }
                     finish(r) { $0.block = $1; $0.session = session; $0.contract = self?.server.blocks[$1]?.contract }
                 }

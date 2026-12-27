@@ -100,6 +100,22 @@ import Testing
         #expect(try eventually { try s.far().isEmpty })
     }
 
+    /// A terminal is opened there like any other block.
+    @Test func aTerminalOfAnotherMachineAsABlock() throws {
+        let s = try Two()
+        let p = try s.cx("block", "open", "terminal", "command=echo here", "--beside", s.near, "--down", "--on", "box").out
+        #expect(try s.far() == [p] && s.t.there.call(.init(op: .sessions)).sessions?.isEmpty == true)
+        #expect(try s.kept?.panes == [s.near, p] && s.kept?.hosts == [p: "box"])
+        let q = try s.cx("do", "-e", "print(cx.block.open('terminal', nil, { on = 'box', session = '\(s.session)' }))").out
+        #expect(try Set(s.far()) == [p, q] && s.layout().tabs.count == 2 && s.t.there.call(.init(op: .sessions)).sessions?.isEmpty == true)
+        // Beside one of that machine it runs there without being told.
+        let r = try s.cx("do", "-e", "print(cx.block.open('terminal', nil, { beside = '\(q)' }))").out
+        #expect(try s.kept?.hosts?[r] == "box")
+        // With no place here it is that machine's own.
+        let own = try s.cx("block", "open", "terminal", "--on", "box").out
+        #expect(try s.kept?.panes.contains(own) == false && s.t.there.call(.init(op: .sessions)).sessions?.first?.panes == [own])
+    }
+
     @Test func aBlockOfAnotherMachine() throws {
         let s = try Two(home: true), blocks = s.t.there.dir.path + "/.config/conterm-x/blocks"
         try FileManager.default.createDirectory(atPath: blocks, withIntermediateDirectories: true)

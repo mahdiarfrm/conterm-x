@@ -16,7 +16,8 @@ extension Pane: BuiltInBlock {
         var r = Cx.Request(op: .new)
         r.cwd = folder; r.text = args["command"]?.text; r.label = args["name"]?.text
         r.axis = spot?.axis
-        return try server.start(r, in: spot?.session ?? UUID().uuidString, beside: spot?.beside)
+        // Opened by itself it is shown in a session of its own.
+        return try server.start(r, in: spot.map(\.session) ?? UUID().uuidString, beside: spot?.beside)
     }
     func close() { kill() }
     func save(to server: Server) { if let s = changesToSave() { server.saved.save(s) } }

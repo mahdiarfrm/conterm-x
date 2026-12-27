@@ -154,6 +154,16 @@ final class BlockPipe {
         }
         var c = BlockContract(type: d["type"]?.string ?? "", about: d["about"]?.string ?? "")
         guard !c.about.isEmpty else { throw LuaFailure(text: "say what the block is, with about") }
+        if let api = d["api"] {
+            guard let n = api.number.flatMap(Int.init(exactly:)) else { throw LuaFailure(text: "api must be a whole number, the version of the contract the file was written for") }
+            c.api = n
+            // What a newer version has more of can't be judged by this one.
+            if let p = c.problem { throw LuaFailure(text: p) }
+        }
+        // For who is told of it, no reason to fail where it runs already.
+        if ProcessInfo.processInfo.environment["CX_BLOCK_STRICT"] != nil, let extra = d["unknown"]?.list.compactMap(\.string), !extra.isEmpty {
+            throw LuaFailure(text: "there is no \(extra.joined(separator: ", ")) in what a block says of itself")
+        }
         c.takes = try fields(d["takes"], "takes")
         c.state = try fields(d["state"], "state")
         c.methods = try (d["methods"]?.list ?? []).map { m in
@@ -219,7 +229,7 @@ func resolveBlock(_ s: String) throws -> BlockInfo {
 }
 
 /// `name=value …`, each read as its field has it, or all as one JSON object.
-private func arguments(_ words: [String], _ fields: [BlockContract.Field], _ what: String) -> JSON {
+func arguments(_ words: [String], _ fields: [BlockContract.Field], _ what: String) -> JSON {
     if words.count == 1, words[0].hasPrefix("{") {
         guard let v = try? JSONDecoder().decode(JSON.self, from: Data(words[0].utf8)) else { fail("that is not JSON", 64) }
         return v
@@ -273,32 +283,26 @@ func blockCommand(_ a: Arguments, json: Bool) throws {
     case "open":
         let beside = try a.values["--beside"]?.last.map(resolvePlace), session = try a.values["-s"]?.last.map(resolveSession)
         if let there = try Elsewhere(a, beside: beside, session: session) {
-            guard beside != nil || session != nil else { fail("--on needs --beside or -s; for a block of its own use cx -S \(there.machine)", 64) }
-            let t = a.word(1)
-            let (id, placed) = try on(there.machine) {
-                guard let c = try blockRequest(.init(.inspect, type: t)).contract else { fail("the server gave no contract") }
-                guard c.isVisible else { fail("\(t) can't be shown: its file has no view") }
-                // A shell would get a session of its own there.
-                guard t != "terminal" else { fail("use cx split --on or cx tab --on", 64) }
-                let made = try blockRequest(.init(.open, type: t, args: arguments(words, c.takes, t), folder: a.values["--cwd"]?.last)).block ?? ""
-                return (made, c.isAttachable ? nil : t)
+            // With no place here it is that machine's own, as with -S.
+            guard beside != nil || session != nil else {
+                host = there.machine
+                return try openBlock(a, type(a.word(1)), words, beside: nil, session: nil)
             }
-            _ = try there.place(id, cwd: a.values["--cwd"]?.last, type: placed, title: t)
+            let t = a.word(1)
+            let (id, placed, title) = try on(there.machine) {
+                guard let c = try blockRequest(.init(.inspect, type: t)).contract else { fail("the server gave no contract") }
+                // One that old gives a terminal a session there as well.
+                if c.api == nil, c.type == BlockContract.terminal.type { fail("Conterm X on \(there.machine) is too old for that; update it, or use cx split --on") }
+                var q = BlockRequest(.open, type: t, args: arguments(words, c.takes, t), folder: a.values["--cwd"]?.last)
+                q.elsewhere = true
+                return (try blockRequest(q).block ?? "", c.isAttachable ? nil : t, c.title(opening: q.args))
+            }
+            _ = try there.place(id, cwd: a.values["--cwd"]?.last, type: placed, title: title)
             if json { try printJSON(["block": id]) } else { print(id) }
             return
         }
-        let t = type(a.word(1))
-        let c = words.isEmpty ? nil : try blockRequest(.init(.inspect, type: t)).contract
-        // On another machine only a folder that was named can be meant.
-        let folder = a.values["--cwd"]?.last.map { host == nil ? URL(fileURLWithPath: ($0 as NSString).expandingTildeInPath).standardizedFileURL.path : $0 }
-            ?? (host == nil ? FileManager.default.currentDirectoryPath : nil)
-        var q = BlockRequest(.open, type: t, args: arguments(words, c?.takes ?? [], t), folder: folder)
-        q.beside = beside
-        if q.beside != nil, a.values["--cwd"] == nil { q.folder = nil }
-        q.axis = a.flags.contains("--down") ? .vertical : nil
-        q.session = session
-        let r = try blockRequest(q)
-        if json { try printJSON(["block": r.block ?? ""]) } else { print(r.block ?? "") }
+        try openBlock(a, type(a.word(1)), words, beside: beside, session: session)
+    case "check": try checkBlock(type(a.word(1)), words)
     case "call":
         let b = try resolveBlock(a.word(1))
         guard a.words.count > 2 else { fail("name a method; cx block inspect \(a.word(1)) lists them", 64) }
@@ -318,4 +322,18 @@ func blockCommand(_ a: Arguments, json: Bool) throws {
     case "new": try newBlock(a.word(1))
     default: fail("block types | list | inspect | open | call | close | new", 64)
     }
+}
+
+private func openBlock(_ a: Arguments, _ t: String, _ words: [String], beside: String?, session: String?) throws {
+    let c = words.isEmpty ? nil : try blockRequest(.init(.inspect, type: t)).contract
+    // On another machine only a folder that was named can be meant.
+    let folder = a.values["--cwd"]?.last.map { host == nil ? URL(fileURLWithPath: ($0 as NSString).expandingTildeInPath).standardizedFileURL.path : $0 }
+        ?? (host == nil ? FileManager.default.currentDirectoryPath : nil)
+    var q = BlockRequest(.open, type: t, args: arguments(words, c?.takes ?? [], t), folder: folder)
+    q.beside = beside
+    if q.beside != nil, a.values["--cwd"] == nil { q.folder = nil }
+    q.axis = a.flags.contains("--down") ? .vertical : nil
+    q.session = session
+    let r = try blockRequest(q)
+    if json { try printJSON(["block": r.block ?? ""]) } else { print(r.block ?? "") }
 }

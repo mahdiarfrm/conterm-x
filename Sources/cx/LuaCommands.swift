@@ -129,6 +129,29 @@ final class LuaCommands {
         }
     }
 
+    /// The same for a block of any type. With no place here it is that
+    /// machine's own.
+    private func openElsewhere(_ asked: BlockRequest, _ a: Asked, _ host: String?, _ there: String) throws -> String {
+        guard CxRemote.isValid(there) else { throw a.failure("on must be the name of a machine") }
+        var q = asked
+        q.beside = nil; q.axis = nil; q.session = nil
+        guard asked.beside != nil || asked.session != nil else { return try blocks(q, there, timeout: 15).block ?? "" }
+        guard let type = q.type, let c = try blocks(.init(.inspect, type: type), there, timeout: 15).contract else { throw a.failure("type is missing") }
+        if c.api == nil, c.type == BlockContract.terminal.type { throw a.failure("Conterm X on \(there) is too old for that; update it, or use cx.split") }
+        q.elsewhere = true
+        let id = try blocks(q, there, timeout: 15).block ?? ""
+        var r = Cx.Request(op: .place)
+        r.placement = .init(pane: id, beside: asked.beside, axis: asked.beside == nil ? nil : asked.axis ?? .horizontal,
+                            cwd: q.folder, type: c.isAttachable ? nil : type, host: there)
+        r.sessionID = asked.session
+        r.text = c.title(opening: q.args)
+        do { _ = try ask(r, host) } catch {
+            _ = try? ask(.init(op: .kill, id: id), there)
+            throw error
+        }
+        return id
+    }
+
     private func session(_ a: Asked, _ host: String?) throws -> String {
         guard let s = try a.some("session") else {
             let me = try pane(a, host)
