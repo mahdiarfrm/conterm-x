@@ -79,15 +79,28 @@ final class FileBlock: Block {
     private var hears: Set<String> = []
     /// To run once the program that is there has ended.
     private var next: BlockHost.Program?
-    private var isClosing = false
     let folder: String?
     private let path: String, args: JSON
-    private var program: BlockProgram?
-    private var isReady = false
+    private enum Life {
+        /// Has no program: it has yet to start, or `problem` says why.
+        case down
+        /// Its program isn't ready for what is asked of it already.
+        case starting(BlockProgram, asked: [BlockHost.Ask])
+        case ready(BlockProgram)
+        /// Its shell may still be on its way out.
+        case closed
+    }
+    private var life = Life.down
+    private var program: BlockProgram? {
+        switch life {
+        case .starting(let p, _), .ready(let p): p
+        case .down, .closed: nil
+        }
+    }
+    private var isReady: Bool { if case .ready = life { true } else { false } }
+    private var isClosed: Bool { if case .closed = life { true } else { false } }
     private var opened: ((Result<FileBlock, BlockFailure>) -> Void)?
-    private var calls: [Int: BlockAnswer] = [:]
-    /// Those that came before it was ready for them.
-    private var queue: [BlockHost.Ask] = []
+    private var calls: [Int: (answer: BlockAnswer, since: Date)] = [:]
     private var last = 0
     private var isSaved = false
 
@@ -131,10 +144,9 @@ final class FileBlock: Block {
     private static let patience = 10.0
 
     private func start() {
-        isReady = false
         do {
             let p = try BlockProgram(path: path, folder: folder, id: id)
-            program = p
+            life = .starting(p, asked: [])
             p.onSay = { [weak self] in self?.said($0) }
             p.onEnd = { [weak self] in self?.ended() }
             DispatchQueue.main.asyncAfter(deadline: .now() + Self.patience) { [weak self, weak p] in
@@ -161,15 +173,15 @@ final class FileBlock: Block {
         }
         if let new = s.state { change(new) }
         if s.opened == true {
-            isReady = true
+            var asked: [BlockHost.Ask] = []
+            if case .starting(let p, let a) = life { life = .ready(p); asked = a }
             problem = nil
             isSaved = true
             if let opened { self.opened = nil; opened(.success(self)) }
-            for a in queue { program?.ask(a) }
-            queue = []
+            asked.forEach(tell)
             onState?()
         }
-        if let n = s.answer, let answer = calls.removeValue(forKey: n) {
+        if let n = s.answer, let answer = calls.removeValue(forKey: n)?.answer {
             answer(s.error.map { .failure(.init($0)) } ?? .success(s.result ?? .object([:])))
         } else if s.answer == nil, let e = s.error { broke(e) }
         if let e = s.event { onEvent?(e, s.data ?? .object([:])) }
@@ -182,7 +194,7 @@ final class FileBlock: Block {
     // MARK: Its program
 
     private func run(_ p: BlockHost.Program) {
-        guard !isClosing else { return }
+        guard !isClosed else { return }
         do {
             guard let terminal else {
                 let t = try makeTerminal?(p, self)
@@ -202,7 +214,7 @@ final class FileBlock: Block {
         }
     }
     private func follow(_ t: Pane) {
-        t.stays = { [weak self] in self.map { !$0.isClosing && ($0.next != nil || $0.hears.contains(BlockContract.ended.name)) } ?? false }
+        t.stays = { [weak self] in self.map { !$0.isClosed && ($0.next != nil || $0.hears.contains(BlockContract.ended.name)) } ?? false }
         t.onEnded = { [weak self] code in
             guard let self else { return }
             let data = JSON.object(["status": .integer(Int(code))])
@@ -212,19 +224,22 @@ final class FileBlock: Block {
     }
     /// Something happened in its terminal, which its file may want to know.
     func heard(_ event: String, _ data: JSON) {
-        guard hears.contains(event), !isClosing else { return }
+        guard hears.contains(event), !isClosed else { return }
         var a = BlockHost.Ask()
         a.heard = event; a.data = data
         tell(a)
     }
     private func tell(_ a: BlockHost.Ask) {
-        if program == nil { start() }
-        if isReady { program?.ask(a) } else if program != nil { queue.append(a) }
+        if case .down = life { start() }
+        switch life {
+        case .ready(let p): p.ask(a)
+        case .starting(let p, let asked): life = .starting(p, asked: asked + [a])
+        case .down, .closed: break
+        }
     }
     /// Its terminal is gone, and it with it.
     func terminalClosed(_ status: Int32?) {
-        isClosing = true
-        endProgram()
+        end()
         onClosed?(status)
     }
 
@@ -243,17 +258,14 @@ final class FileBlock: Block {
         broke("its program ended")
         // One that fails as soon as it starts would do so for ever. The next
         // call tries again.
-        if wasReady, long { start() }
+        if wasReady, long, !isClosed { start() }
     }
 
     private func broke(_ why: String) {
+        guard !isClosed else { return }
         program?.close(asking: false)
-        program = nil
-        isReady = false
-        queue = []
-        let left = calls
-        calls = [:]
-        for answer in left.values { answer(.failure(.init(why))) }
+        life = .down
+        refuseCalls(why)
         if let opened { self.opened = nil; return opened(.failure(.init(why))) }
         problem = why
         log("\(contract.type) \(id): \(why)")
@@ -261,7 +273,7 @@ final class FileBlock: Block {
     }
 
     func call(_ method: String, _ args: JSON, for client: Client, _ answer: @escaping BlockAnswer) {
-        guard !isClosing else { return answer(.failure(.init("the block was closed"))) }
+        guard !isClosed else { return answer(.failure(.init("the block was closed"))) }
         guard own.methods.contains(where: { $0.name == method }) else {
             // The contract has it, so it is the terminal's.
             return client.withTerminal(of: self) { r in
@@ -274,41 +286,44 @@ final class FileBlock: Block {
         last += 1
         var a = BlockHost.Ask()
         a.call = last; a.method = method; a.args = args
-        if program == nil { start() }
-        guard program != nil else { return answer(.failure(.init(problem ?? "it can't be started"))) }
-        calls[last] = answer
-        if isReady { program?.ask(a) } else { queue.append(a) }
+        calls[last] = (answer, Date())
+        tell(a)
     }
 
     func close() {
-        guard !isClosing else { terminal?.kill(); return }
-        isClosing = true
-        endProgram()
+        guard !isClosed else { terminal?.kill(); return }
+        end()
         // It is gone when its shell is, as a terminal would be.
         if let terminal, terminal.pid > 0 { terminal.kill() } else { terminal?.endViewers(); onClosed?(nil) }
     }
-    private func endProgram() {
+    private func end() {
         program?.close(asking: isReady)
-        program = nil
-        for answer in calls.values { answer(.failure(.init("the block was closed"))) }
+        life = .closed
+        refuseCalls("the block was closed")
+        if let opened { self.opened = nil; opened(.failure(.init("the block was closed"))) }
+    }
+    private func refuseCalls(_ why: String) {
+        let left = calls
         calls = [:]
+        for c in left.values { c.answer(.failure(.init(why))) }
     }
 
     var isStarting: Bool { program != nil && !isReady && problem == nil }
-    var isQuiet: Bool { calls.isEmpty && (isReady || problem != nil) && terminal?.isQuiet != false }
+    /// A file may forget to answer a call. The one who called learns of it when
+    /// the server is replaced, which can't wait for that for good.
+    var isQuiet: Bool { calls.values.allSatisfy { $0.since.timeIntervalSinceNow < -300 } && (isReady || problem != nil) && terminal?.isQuiet != false }
     /// Before the server goes: nothing it does from here on would be kept.
     func leave() {
         program?.onSay = nil
         program?.onEnd = nil
         program?.endNow()
-        program = nil
-        isReady = false
+        life = .down
     }
 
     private var unsaved = true
     func save(to server: Server) {
         terminal?.save(to: server)
-        guard unsaved, isSaved, !isClosing else { return }
+        guard unsaved, isSaved, !isClosed else { return }
         unsaved = false
         server.store.save(record)
     }
