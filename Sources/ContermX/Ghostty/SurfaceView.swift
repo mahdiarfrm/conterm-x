@@ -119,6 +119,7 @@ extension Ghostty {
         private var dragMonitor: Any?
         private var lastModifiers: NSEvent.ModifierFlags = []
         private var markedTextStorage: String = ""
+        private(set) lazy var screenReader = ScreenReader(self)
         /// Last (width_px, height_px, scale) we pushed. Skip
         /// redundant pushes — libghostty's renderer doesn't need
         /// to know about a size that hasn't changed.

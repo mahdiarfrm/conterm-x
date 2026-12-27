@@ -32,6 +32,8 @@ import CxCore
 /// fill:<text>, its first text field
 /// or elements[:<words>], which logs what VoiceOver finds in the window, only
 ///   the elements with those words in them if given, and what has the keyboard
+/// or read[:<action of Ghostty's, done first>], which logs the terminal as
+///   VoiceOver reads it, a line at a time
 /// or scale:<n>, the interface's size
 /// or contrast[:off] and keyboard-navigation, for this copy alone and whatever
 ///   the system is set to
@@ -200,13 +202,10 @@ struct InspectionScript {
         case "elements":  logElements(with: arg, in: wc.window)
         case "contrast":  Contrast.shared.force(arg != "off")
         case "scale":     arg.flatMap(Double.init).map { app.prefs.uiScale = $0 }
-        case "keyboard-navigation":
-            // The setting is the whole Mac's, so only this process is told that it is on.
-            if let m = class_getInstanceMethod(NSApplication.self, #selector(getter: NSApplication.isFullKeyboardAccessEnabled)) {
-                let on: @convention(block) (AnyObject) -> Bool = { _ in true }
-                method_setImplementation(m, imp_implementationWithBlock(on))
-            }
-            NSLog("inspection: keyboard navigation %@", NSApp.isFullKeyboardAccessEnabled ? "on" : "off")
+        case "read":
+            guard let c = state.selectedTab?.paneTree.activePane?.controller else { return }
+            arg.map { _ = c.performBindingAction($0) }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { c.view.map(logText) }
         case "key":       arg.map { press($0, in: wc.window) }
         case "press":     arg.map { pressButton($0, in: wc.window) }
         case "fill":      arg.map { fillField(with: $0, in: wc.window) }
@@ -315,6 +314,21 @@ struct InspectionScript {
             next += (read(e, "accessibilityChildren") as? [NSObject] ?? []).reversed().map { ($0, depth + 1) }
         }
     }
+    private func logText(of v: Ghostty.SurfaceView) {
+        let start = CACurrentMediaTime(), text = v.accessibilityValue() as? String ?? "", took = (CACurrentMediaTime() - start) * 1000
+        NSLog("inspection: “%@”, %d characters in %.2f ms, cursor on line %d at %@, selected “%@” %@", v.accessibilityLabel() ?? "", text.utf16.count, took,
+              v.accessibilityInsertionPointLineNumber(), NSStringFromRange(v.accessibilitySelectedTextRange()), v.accessibilitySelectedText() ?? "",
+              NSStringFromRect(v.accessibilityFrame(for: v.accessibilitySelectedTextRange())))
+        var line = 0
+        while case let r = v.accessibilityRange(forLine: line), r.location != NSNotFound {
+            let f = v.accessibilityFrame(for: NSRange(location: r.location, length: max(0, r.length - 1)))
+            // The middle of its first character has to lead back to it.
+            let back = v.accessibilityRange(for: NSPoint(x: f.minX + 2, y: f.midY)).location
+            NSLog("inspection: %d %@ %@ %@ %@", line, NSStringFromRange(r), NSStringFromRect(f), back == r.location ? "=" : "≠ \(back)", v.accessibilityString(for: r)?.debugDescription ?? "nil")
+            line += 1
+        }
+    }
+
 
     private func fillField(with text: String, in window: NSWindow) {
         var next: [NSView] = window.contentView.map { [$0] } ?? []

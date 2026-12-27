@@ -393,6 +393,26 @@ palette = 2=#98c379
 `background` and `foreground` are needed, as `#RRGGBB`. Only keys for colours
 are read. The folder is read each time you open Settings › Theme.
 
+## Accessibility
+
+VoiceOver reads a terminal as a text area: what is on the screen, by line, word
+or character, what is selected and where the cursor is. It is told when the
+terminal it is on prints something. Scrolled back, it reads what then shows.
+
+These settings of macOS are followed:
+
+| Setting | What it changes |
+| --- | --- |
+| Increase contrast | lines around buttons, panels and panes, stronger text, and panels you can't see through |
+| Reduce transparency | solid backgrounds in place of glass |
+| Reduce motion | no movement as things open and close |
+
+The buttons of a question, of the palette's lists and of the find field, the tabs
+in the list of sessions and the moments of a timeline can be reached [with the
+keyboard](shortcuts.md#inside-a-part-of-the-window), whether or not Keyboard
+navigation is on in System Settings. Tab Groups in the palette need it on. The size of tabs, menus and panels is under
+Settings › Appearance › Interface size.
+
 ## When something isn't as it should be
 
 | What you see | What to check |
