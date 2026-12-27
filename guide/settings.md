@@ -40,8 +40,9 @@ has:
 - `init.lua` and other Lua files beside it;
 - what is in the folders `themes`, `plugins` and `blocks`, without hidden files.
 
-Restoring replaces files of the same name and leaves others where they are. A
-backup holds code that Conterm X will run, so restore only those you trust.
+Restoring asks first, then replaces files of the same name and leaves others
+where they are. A backup holds code that Conterm X will run, so restore only
+those you trust.
 
 ## Appearance
 

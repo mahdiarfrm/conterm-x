@@ -113,16 +113,15 @@ enum BackupStore {
                                                    format: .xml, options: 0)
     }
 
-    /// Apply a backup blob: restore preference keys and write the
-    /// captured files back to disk. Returns false if the blob isn't a
-    /// recognizable Conterm X backup.
-    @discardableResult
-    static func restore(from data: Data) -> Bool {
-        guard let obj = try? PropertyListSerialization.propertyList(
-                from: data, options: [], format: nil),
-              let root = obj as? [String: Any],
-              root["files"] != nil || root["preferences"] != nil else { return false }
+    /// What a file holds, or nil if it isn't a recognizable Conterm X backup.
+    static func read(_ data: Data) -> [String: Any]? {
+        guard let root = try? PropertyListSerialization.propertyList(from: data, options: [], format: nil) as? [String: Any],
+              root["files"] != nil || root["preferences"] != nil else { return nil }
+        return root
+    }
 
+    /// Restore preference keys and write the captured files back to disk.
+    private static func restore(_ root: [String: Any]) {
         if let preferences = root["preferences"] as? [String: Any] {
             let ud = InstanceState.defaults
             for (k, v) in preferences where k.hasPrefix("conterm.") {
@@ -139,7 +138,6 @@ enum BackupStore {
                 try? body.write(toFile: f.abs, atomically: true, encoding: .utf8)
             }
         }
-        return true
     }
 
     // MARK: - Panels (UI entry points)
@@ -163,13 +161,20 @@ enum BackupStore {
         panel.title = "Restore Conterm X"
         panel.allowsMultipleSelection = false
         panel.canChooseDirectories = false
-        guard panel.runModal() == .OK, let url = panel.url,
-              let data = try? Data(contentsOf: url) else { return }
-        guard restore(from: data) else {
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        restore(from: url)
+    }
+
+    static func restore(from file: URL) {
+        guard let root = (try? Data(contentsOf: file)).flatMap(read) else {
             alert("Restore failed", "That file isn't a valid Conterm X backup.")
             return
         }
-        promptRelaunch()
+        question(root).ask {
+            guard $0 == 0 else { return }
+            restore(root)
+            promptRelaunch()
+        }
     }
 
     // MARK: - Helpers
@@ -182,6 +187,15 @@ enum BackupStore {
 
     private static func alert(_ title: String, _ message: String) {
         DropAlert(topic: "Backup", title: title, message: message, tone: .bad).ask()
+    }
+
+    /// Asked with the file read and nothing written yet.
+    static func question(_ root: [String: Any]) -> DropAlert {
+        let from = (root["createdAt"] as? Date).map { " from \($0.formatted(date: .long, time: .shortened))" } ?? ""
+        return DropAlert(topic: "Backup", title: "Replace your settings?",
+                         message: "The backup\(from) takes the place of your settings, tab groups, themes, plugins and config files, "
+                             + "Ghostty's included. To be able to go back, cancel and back up first.",
+                         tone: .warn, buttons: ["Replace", "Cancel"], returnAnswers: false)
     }
 
     private static func promptRelaunch() {

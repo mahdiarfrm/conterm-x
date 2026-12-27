@@ -12,6 +12,7 @@ import CxCore
 ///   welcome, and on it a choice: welcome:light  match  ghostty  solid  15
 ///   agents, or connecting and connected for that page's scene
 ///   pill  copied  pasted, of the active pane
+///   restore:<file>, a backup to be asked about
 ///   type:<text>  layout:<tabs>  light  dark  at:<seconds>
 ///   switcher, and in it focus:<n>
 ///   tabs[:<n>, picking one, or :far, the largest elsewhere], menu-bar[:open], also in the background
@@ -136,6 +137,7 @@ struct InspectionScript {
             case let address?: plugins.look(at: address, path: words.dropFirst().first)
             case nil: break
             }
+        case "restore":   arg.map { BackupStore.restore(from: URL(fileURLWithPath: $0)) }
         case "session-panel": state.openSessionPanel(arg.flatMap(SessionPage.init) ?? .timeline)
         case "review":    state.openWorktreeReviewForActivePane()
         case "sessions":

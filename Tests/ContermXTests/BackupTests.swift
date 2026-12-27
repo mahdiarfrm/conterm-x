@@ -13,6 +13,16 @@ import Testing
         try s.write(toFile: path, atomically: true, encoding: .utf8)
     }
 
+    @Test func onlyABackupIsAskedAbout() throws {
+        #expect(BackupStore.read(Data("hello".utf8)) == nil)
+        #expect(BackupStore.read(try PropertyListSerialization.data(fromPropertyList: ["other": 1], format: .xml, options: 0)) == nil)
+        let made = try #require(BackupStore.makeBackupData()), root = try #require(BackupStore.read(made))
+        let q = BackupStore.question(root)
+        #expect(q.message.contains(Date().formatted(date: .long, time: .omitted)))
+        // Esc and a click outside leave everything as it is.
+        #expect(q.buttons.last == "Cancel" && !q.returnAnswers)
+    }
+
     @Test func whatTheUserWroteComesBack() throws {
         let fm = FileManager.default, a = try folder(), b = try folder(), dots = try folder()
         defer { for d in [a, b, dots] { try? fm.removeItem(atPath: d) } }
