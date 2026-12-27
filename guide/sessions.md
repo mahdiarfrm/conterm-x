@@ -23,6 +23,10 @@ listed under the tabs too. Click one, and the window goes over to it. What the
 window showed before runs on. To have both, right-click and choose **Open in New
 Window**. **Sessions** in `⌘K` leads to the switcher as well.
 
+A session on another machine takes a moment to answer. What was last seen of it
+fills the window at once, and its terminals take over when they are connected.
+Esc calls it off.
+
 A session without a name goes by what is in it: an agent's conversation, the
 program that runs, or the folder.
 
