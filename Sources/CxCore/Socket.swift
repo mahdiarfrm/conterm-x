@@ -2,8 +2,9 @@ import CxSys
 import Foundation
 
 public enum CxSocket {
-    public struct Failure: Error, CustomStringConvertible {
+    public struct Failure: LocalizedError, CustomStringConvertible {
         public let description: String
+        public var errorDescription: String? { description }
         public init(_ d: String) { description = d }
     }
 

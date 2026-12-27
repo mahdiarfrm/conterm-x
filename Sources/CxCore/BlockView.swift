@@ -27,6 +27,32 @@ public struct BlockView: Codable, Equatable, Sendable {
         public var file: String?
         public var actions: [Action]?
     }
+    /// One of several things that a view shows, one below the other.
+    public struct Part: Codable, Equatable, Sendable {
+        /// One of `Kind`, or of a newer version, which is left out.
+        public var kind: String
+        public var title: String?, detail: String?
+        /// `text`, `prose`: what to read, prose with the marks of Markdown.
+        public var text: String?
+        /// `image`: a file on the block's machine, by its full path, or the
+        /// image itself as base64. `version` is another when the file is.
+        public var file: String?, data: String?, version: String?
+        /// `image`, `page`: what is to be seen, for who doesn't see it.
+        public var about: String?
+        /// `page`: an address, which may be of a server on the block's machine,
+        /// or the page itself, which can call the block's methods.
+        public var url: String?, html: String?
+        /// `image`, `page`: how high it is at most, in points. A page that is
+        /// all there is takes what there is.
+        public var height: Double?
+        public var rows: [Row]?
+        /// `meter`: from 0 to 1.
+        public var value: Double?
+        /// `field`: what is in it at first, and the argument of `call` that is
+        /// given what was typed.
+        public var typed: String?, into: String?, call: Call?
+    }
+    public enum Kind: String, CaseIterable, Sendable { case text, prose, image, page, rows, meter, field }
 
     public var title: String, detail: String?, icon: String?
     /// To where it was opened from.
@@ -35,6 +61,8 @@ public struct BlockView: Codable, Equatable, Sendable {
     public var rows: [Row]?
     /// Instead of rows, something to read.
     public var text: String?
+    /// Instead of rows or text, several things.
+    public var parts: [Part]?
     /// Why there is nothing to see.
     public var note: String?
 
@@ -47,6 +75,7 @@ public struct BlockView: Codable, Equatable, Sendable {
         .init("actions", .list, "What can be done: title, icon, call, on, confirm"),
         .init("rows", .list, "A list to choose from: id, title, detail, icon, call, file, actions"),
         .init("text", .text, "Instead of rows, text to read"),
+        .init("parts", .list, "Instead of both, several things: kind, which is text, prose, image, page, rows, meter or field, and what that takes"),
         .init("note", .text, "Why there is nothing to see"),
     ])
 
@@ -63,12 +92,22 @@ public struct BlockView: Codable, Equatable, Sendable {
             let place = path.map { k in k.intValue.map { "\($0 + 1)" } ?? k.stringValue }.joined(separator: " ")
             throw BlockFailure("the view's \(place) \(why)")
         }
-        let rows = rows ?? []
+        for (i, p) in (parts ?? []).enumerated() {
+            if let why = p.problem { throw BlockFailure("the view's part \(i + 1) \(why)") }
+        }
+        let rows = (rows ?? []) + (parts ?? []).flatMap { $0.rows ?? [] }
         var ids: Set<String> = []
         for r in rows where !ids.insert(r.id).inserted { throw BlockFailure("two rows of the view have the id “\(r.id)”") }
         let calls = [back].compactMap { $0 } + (actions ?? []).map(\.call) + rows.compactMap(\.call) + rows.flatMap { ($0.actions ?? []).map(\.call) }
         for call in calls { _ = try c.method(call.method).takes.check(call.args ?? .null, of: call.method) }
+        for p in parts ?? [] {
+            guard let call = p.call, let into = p.into else { continue }
+            _ = try c.method(call.method).takes.check(call.filled(into, ""), of: call.method)
+        }
     }
+
+    /// Those that this version knows.
+    public var known: [Part] { (parts ?? []).filter { Kind(rawValue: $0.kind) != nil } }
 
     /// The SF Symbol of an icon. One that isn't known has none, so that a block
     /// made for a newer version still shows.
@@ -81,6 +120,47 @@ public struct BlockView: Codable, Equatable, Sendable {
         "star": "star", "terminal": "terminal", "branch": "arrow.triangle.branch", "settings": "gearshape", "server": "server.rack",
         "message": "bubble", "download": "arrow.down.circle", "upload": "arrow.up.circle",
     ]
+}
+
+extension BlockView.Call {
+    /// What a field calls once something was typed in it.
+    public func filled(_ into: String, _ text: String) -> JSON {
+        var all = args?.fields ?? [:]
+        all[into] = .text(text)
+        return .object(all)
+    }
+}
+
+extension BlockView.Part {
+    /// What it lacks to be shown.
+    var problem: String? {
+        guard let kind = BlockView.Kind(rawValue: kind) else { return nil }
+        switch kind {
+        case .text, .prose: return text == nil ? "needs text" : nil
+        case .rows: return rows == nil ? "needs rows" : nil
+        case .image:
+            guard (file == nil) != (data == nil) else { return "needs either file or data" }
+            if let file, !file.hasPrefix("/") { return "needs the full path of its file" }
+            if let data, Data(base64Encoded: data) == nil { return "has data that is not base64" }
+            return about == nil ? "needs about: what the image shows, in words" : nil
+        case .page:
+            guard (url == nil) != (html == nil) else { return "needs either url or html" }
+            if let url, address == nil { return "can't show \(url): only http and https" }
+            return about == nil ? "needs about: what the page shows, in words" : nil
+        case .meter: return value.map { (0...1).contains($0) } == true ? nil : "needs a value from 0 to 1"
+        case .field: return call == nil || into == nil ? "needs a call, and into: the argument that takes what is typed" : nil
+        }
+    }
+    public var address: URL? {
+        guard let u = url.flatMap(URL.init(string:)), ["http", "https"].contains(u.scheme?.lowercased()), u.host?.isEmpty == false else { return nil }
+        return u
+    }
+    /// The port of a page that only the block's own machine can open.
+    public var ownPort: Int? {
+        guard let u = address, let h = u.host?.lowercased(),
+              ["localhost", "127.0.0.1", "0.0.0.0", "::1", "[::1]"].contains(h) || h.hasSuffix(".localhost") else { return nil }
+        return u.port ?? (u.scheme?.lowercased() == "https" ? 443 : 80)
+    }
 }
 
 extension BlockContract {

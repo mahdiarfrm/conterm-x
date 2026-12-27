@@ -122,7 +122,12 @@ final class BlockPipe {
                 do {
                     s.result = try checked("what \(method) gives") { c in
                         let v = try c.method(method).gives.check(a["result"]?.json ?? .null, of: "what \(method) gives")
-                        if method == BlockView.method.name { _ = try BlockView(v, of: c) }
+                        if method == BlockView.method.name {
+                            let view = try BlockView(v, of: c)
+                            if let p = view.parts?.first(where: { BlockView.Kind(rawValue: $0.kind) == nil }) {
+                                throw BlockFailure("there is no part “\(p.kind)”; there are \(BlockView.Kind.allCases.map(\.rawValue).joined(separator: ", "))")
+                            }
+                        }
                         return v
                     }
                 }

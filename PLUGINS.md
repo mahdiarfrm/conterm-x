@@ -227,7 +227,8 @@ A view is a table with a `title`, and any of these:
 | `icon` | what it is |
 | `rows` | a list to choose from |
 | `text` | instead of rows, text to read |
-| `note` | why there is nothing to see, when there are no rows and no text |
+| `parts` | instead of both, several things one below the other; see [Several things in a view](#several-things-in-a-view) |
+| `note` | why there is nothing to see, when there is none of these |
 | `back` | the call that goes back to where this was opened from |
 | `actions` | what can be done, as buttons |
 
@@ -258,6 +259,99 @@ Another name shows none.
 [files.lua](Resources/blocks/files.lua), which shows the files of a folder, comes
 with Conterm X and uses nothing but what is described here. A file of yours with
 the same name replaces it.
+
+### Several things in a view
+
+With `parts`, a view shows text, images, web pages, lists, meters and fields, one
+below the other.
+
+```lua
+-- ~/.config/conterm-x/blocks/greenhouse.lua
+local chart = [[
+  <svg viewBox="0 0 100 30" width="100%"><polyline fill="none" stroke="currentColor"/></svg>
+  <button onclick="block.call('air')">Open the window</button>
+  <script>
+    function draw() {
+      const points = block.state.hours.map((t, i) => `${i * 100 / 5},${40 - t}`)
+      document.querySelector('polyline').setAttribute('points', points.join(' '))
+    }
+    addEventListener('state', draw)
+    draw()
+  </script>
+]]
+
+return {
+  about = "Watches over a greenhouse.",
+  state = {
+    { "hours", "list", "The temperature, hour by hour", required = true },
+    { "beds", "list", "What grows", required = true },
+  },
+  open = function(self, args, again)
+    if not again then self:set { hours = { 14, 17, 21, 25, 24, 20 }, beds = { "Basil" } } end
+  end,
+  methods = {
+    air = { "Opens the window", run = function(self)
+      local hours = self.state.hours
+      hours[#hours + 1] = hours[#hours] - 2
+      table.remove(hours, 1)
+      self:set { hours = hours }
+    end },
+    plant = { "Plants something", takes = { { "what", "text", "What", required = true } },
+      run = function(self, args)
+        local beds = self.state.beds
+        beds[#beds + 1] = args.what
+        self:set { beds = beds }
+      end },
+  },
+  view = function(self)
+    local rows = {}
+    for i, what in ipairs(self.state.beds) do rows[i] = { id = tostring(i), title = what } end
+    return { title = "Greenhouse", parts = {
+      { kind = "page", html = chart, about = "The temperature of the last hours", height = 200 },
+      { kind = "meter", title = "Water", value = 0.6, detail = "12 l" },
+      { kind = "prose", text = "Water **before noon**." },
+      { kind = "rows", title = "Beds", rows = rows },
+      { kind = "field", title = "Plant something", into = "what", call = { method = "plant" } },
+    } }
+  end,
+}
+```
+
+Each part has a `kind`, and a `title` and `detail` if wanted:
+
+| Kind | Takes |
+| --- | --- |
+| `text` | `text`, shown as it is, in the font of the terminal |
+| `prose` | `text` with the marks of Markdown for headings, lists, code, bold, italics and links |
+| `image` | `file`, the full path of an image on the block's machine, or `data`, the image itself as base64; and `about` |
+| `page` | `url`, an `http` or `https` address, or `html`, the page itself; and `about` |
+| `rows` | `rows`, as in a view |
+| `meter` | `value`, from 0 to 1 |
+| `field` | `call`, what to call once something was typed, and `into`, the argument that gets it; `typed` is what is in the field at first |
+
+`about` says in words what an image or a page shows. It is read out by VoiceOver,
+and shown by `cx attach`, which draws everything as text. Images and pages take a
+`height` in points, at most that for an image; a page that is the only part and
+has no `height` fills the pane. An image is read again when its `version`, any
+text, is another.
+
+A page from an address of `localhost` is one of the block's own machine, also when
+the block is seen from another device: the port is forwarded there. The browser
+that shows a page keeps no cookies or other data, and links that lead elsewhere
+open in your own browser.
+
+A page given as `html` can use the block, and nothing else of the app:
+
+- `block.state` is the state of the block. The window gets the event `state` when
+  it has changed; the page stays as it is, so draw again what depends on it.
+- `block.call(method, args)` calls a method and returns a promise of what it
+  gives. It fails with the reason if the call is refused.
+
+Such a page has the colours and the font of the app around it unless its own
+styles say otherwise. A page from an address gets none of this.
+
+An app older than a kind of part leaves that part out. One that knows no parts at
+all shows the `note`.
 
 ### A program on its screen
 

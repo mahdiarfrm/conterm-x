@@ -34,6 +34,25 @@ enum FarFiles {
         cx(["cp", "-r"] + paths + [to]) { r in then(r.map { $0.split(separator: "\n").map(String.init) }) }
     }
 
+    /// What an image in a block's view is made of.
+    static func picture(_ p: BlockView.Part, on host: String?) async throws -> Data {
+        let most = 64 << 20
+        if let d = p.data { return Data(base64Encoded: d) ?? Data() }
+        guard let file = p.file, file.hasPrefix("/") else { throw CxSocket.Failure("There is no image") }
+        guard let host else {
+            return try await Task.detached(priority: .userInitiated) {
+                guard let size = try FileManager.default.attributesOfItem(atPath: file)[.size] as? Int, size <= most else { throw CxSocket.Failure("The image is too large") }
+                return try Data(contentsOf: URL(fileURLWithPath: file))
+            }.value
+        }
+        let to = FileManager.default.temporaryDirectory.appendingPathComponent("block-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: to) }
+        try await withCheckedThrowingContinuation { (c: CheckedContinuation<Void, any Error>) in
+            cx(["cp", "\(host):\(file)", to.path]) { r in c.resume(with: r.map { _ in }.mapError { $0 }) }
+        }
+        return try Data(contentsOf: to)
+    }
+
     // MARK: What a machine asks to have opened
 
     /// Ports in use here for one on another machine, while the app runs.

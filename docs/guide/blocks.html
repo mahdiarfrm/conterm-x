@@ -85,13 +85,72 @@ return {
 <div class="code"><pre tabindex="0"><code>cx block open tasks --beside "$CX_PANE"   <i># --down for below, -s SESSION for a new tab</i></code></pre></div>
 <p>It is also in the Mac app's command palette, as Show Tasks Beside.</p>
 <p>A view is a table with a <code class=whole>title</code>, and any of these:</p>
-<div class="table"><table><tbody><tr><td><code class=whole>detail</code></td><td>more about it, in a few words</td></tr><tr><td><code class=whole>icon</code></td><td>what it is</td></tr><tr><td><code class=whole>rows</code></td><td>a list to choose from</td></tr><tr><td><code class=whole>text</code></td><td>instead of rows, text to read</td></tr><tr><td><code class=whole>note</code></td><td>why there is nothing to see, when there are no rows and no text</td></tr><tr><td><code class=whole>back</code></td><td>the call that goes back to where this was opened from</td></tr><tr><td><code class=whole>actions</code></td><td>what can be done, as buttons</td></tr></tbody></table></div>
+<div class="table"><table><tbody><tr><td><code class=whole>detail</code></td><td>more about it, in a few words</td></tr><tr><td><code class=whole>icon</code></td><td>what it is</td></tr><tr><td><code class=whole>rows</code></td><td>a list to choose from</td></tr><tr><td><code class=whole>text</code></td><td>instead of rows, text to read</td></tr><tr><td><code class=whole>parts</code></td><td>instead of both, several things one below the other; see <a href="#several-things-in-a-view">Several things in a view</a></td></tr><tr><td><code class=whole>note</code></td><td>why there is nothing to see, when there is none of these</td></tr><tr><td><code class=whole>back</code></td><td>the call that goes back to where this was opened from</td></tr><tr><td><code class=whole>actions</code></td><td>what can be done, as buttons</td></tr></tbody></table></div>
 <p>A row has an <code class=whole>id</code> of its own, which stays the same as long as it stands for the same thing, and a <code class=whole>title</code>; and if wanted <code class=whole>detail</code>, <code class=whole>icon</code>, <code class=whole>actions</code>, and one of <code class=whole>call</code>, for what choosing it does, or <code class=whole>file</code>, the full path of a file to open. On another device the file is copied there first.</p>
 <p>An action has a <code class=whole>title</code> and a <code class=whole>call</code>; and if wanted <code class=whole>icon</code>, <code class=whole>on</code> (true or false) for something that is switched, and <code class=whole>confirm</code>, a question to ask before it is done.</p>
 <p>A call is <code>{ method = "…", args = { … } }</code>, one of the block's own methods. It is checked when the view is made, so a mistake in one is reported at once and not when it is chosen.</p>
 <p>The view is asked for again after each change of the state, so keep in the state what it depends on. For something outside, such as a folder, look with <code class=whole>ui.every</code> and change the state when it differs. If the state has a text field <code class=whole>folder</code>, a terminal split off the block starts there.</p>
 <p>The icons are <code class=whole>add</code>, <code class=whole>archive</code>, <code class=whole>branch</code>, <code class=whole>calendar</code>, <code class=whole>check</code>, <code class=whole>clock</code>, <code class=whole>code</code>, <code class=whole>download</code>, <code class=whole>edit</code>, <code class=whole>file</code>, <code class=whole>folder</code>, <code class=whole>hide</code>, <code class=whole>home</code>, <code class=whole>image</code>, <code class=whole>link</code>, <code class=whole>message</code>, <code class=whole>pause</code>, <code class=whole>person</code>, <code class=whole>play</code>, <code class=whole>refresh</code>, <code class=whole>remove</code>, <code class=whole>search</code>, <code class=whole>server</code>, <code class=whole>settings</code>, <code class=whole>show</code>, <code class=whole>star</code>, <code class=whole>stop</code>, <code class=whole>terminal</code>, <code class=whole>up</code>, <code class=whole>upload</code>, <code class=whole>warning</code>. Another name shows none.</p>
 <p><a href="https://github.com/mahdiarfrm/conterm-x/blob/main/Resources/blocks/files.lua">files.lua</a>, which shows the files of a folder, comes with Conterm X and uses nothing but what is described here. A file of yours with the same name replaces it.</p>
+<h2 id="several-things-in-a-view"><a href="#several-things-in-a-view">Several things in a view</a></h2>
+<p>With <code class=whole>parts</code>, a view shows text, images, web pages, lists, meters and fields, one below the other.</p>
+<div class="code"><pre tabindex="0"><code><i>-- ~/.config/conterm-x/blocks/greenhouse.lua</i>
+local chart = [[
+  &lt;svg viewBox="0 0 100 30" width="100%"&gt;&lt;polyline fill="none" stroke="currentColor"/&gt;&lt;/svg&gt;
+  &lt;button onclick="block.call('air')"&gt;Open the window&lt;/button&gt;
+  &lt;script&gt;
+    function draw() {
+      const points = block.state.hours.map((t, i) =&gt; `${i * 100 / 5},${40 - t}`)
+      document.querySelector('polyline').setAttribute('points', points.join(' '))
+    }
+    addEventListener('state', draw)
+    draw()
+  &lt;/script&gt;
+]]
+
+return {
+  about = "Watches over a greenhouse.",
+  state = {
+    { "hours", "list", "The temperature, hour by hour", required = true },
+    { "beds", "list", "What grows", required = true },
+  },
+  open = function(self, args, again)
+    if not again then self:set { hours = { 14, 17, 21, 25, 24, 20 }, beds = { "Basil" } } end
+  end,
+  methods = {
+    air = { "Opens the window", run = function(self)
+      local hours = self.state.hours
+      hours[#hours + 1] = hours[#hours] - 2
+      table.remove(hours, 1)
+      self:set { hours = hours }
+    end },
+    plant = { "Plants something", takes = { { "what", "text", "What", required = true } },
+      run = function(self, args)
+        local beds = self.state.beds
+        beds[#beds + 1] = args.what
+        self:set { beds = beds }
+      end },
+  },
+  view = function(self)
+    local rows = {}
+    for i, what in ipairs(self.state.beds) do rows[i] = { id = tostring(i), title = what } end
+    return { title = "Greenhouse", parts = {
+      { kind = "page", html = chart, about = "The temperature of the last hours", height = 200 },
+      { kind = "meter", title = "Water", value = 0.6, detail = "12 l" },
+      { kind = "prose", text = "Water **before noon**." },
+      { kind = "rows", title = "Beds", rows = rows },
+      { kind = "field", title = "Plant something", into = "what", call = { method = "plant" } },
+    } }
+  end,
+}</code></pre></div>
+<p>Each part has a <code class=whole>kind</code>, and a <code class=whole>title</code> and <code class=whole>detail</code> if wanted:</p>
+<div class="table"><table><thead><tr><th>Kind</th><th>Takes</th></tr></thead><tbody><tr><td><code class=whole>text</code></td><td><code class=whole>text</code>, shown as it is, in the font of the terminal</td></tr><tr><td><code class=whole>prose</code></td><td><code class=whole>text</code> with the marks of Markdown for headings, lists, code, bold, italics and links</td></tr><tr><td><code class=whole>image</code></td><td><code class=whole>file</code>, the full path of an image on the block's machine, or <code class=whole>data</code>, the image itself as base64; and <code class=whole>about</code></td></tr><tr><td><code class=whole>page</code></td><td><code class=whole>url</code>, an <code class=whole>http</code> or <code class=whole>https</code> address, or <code class=whole>html</code>, the page itself; and <code class=whole>about</code></td></tr><tr><td><code class=whole>rows</code></td><td><code class=whole>rows</code>, as in a view</td></tr><tr><td><code class=whole>meter</code></td><td><code class=whole>value</code>, from 0 to 1</td></tr><tr><td><code class=whole>field</code></td><td><code class=whole>call</code>, what to call once something was typed, and <code class=whole>into</code>, the argument that gets it; <code class=whole>typed</code> is what is in the field at first</td></tr></tbody></table></div>
+<p><code class=whole>about</code> says in words what an image or a page shows. It is read out by VoiceOver, and shown by <code class=whole>cx attach</code>, which draws everything as text. Images and pages take a <code class=whole>height</code> in points, at most that for an image; a page that is the only part and has no <code class=whole>height</code> fills the pane. An image is read again when its <code class=whole>version</code>, any text, is another.</p>
+<p>A page from an address of <code class=whole>localhost</code> is one of the block's own machine, also when the block is seen from another device: the port is forwarded there. The browser that shows a page keeps no cookies or other data, and links that lead elsewhere open in your own browser.</p>
+<p>A page given as <code class=whole>html</code> can use the block, and nothing else of the app:</p>
+<ul><li><code class=whole>block.state</code> is the state of the block. The window gets the event <code class=whole>state</code> when it has changed; the page stays as it is, so draw again what depends on it.</li><li><code>block.call(method, args)</code> calls a method and returns a promise of what it gives. It fails with the reason if the call is refused.</li></ul>
+<p>Such a page has the colours and the font of the app around it unless its own styles say otherwise. A page from an address gets none of this.</p>
+<p>An app older than a kind of part leaves that part out. One that knows no parts at all shows the <code class=whole>note</code>.</p>
 <h2 id="a-program-on-its-screen"><a href="#a-program-on-its-screen">A program on its screen</a></h2>
 <p>A block with a <code class=whole>terminal</code> runs a program, and has all that a terminal has: a screen with its history, any number of viewers, <code class=whole>cx attach</code>, <code class=whole>read</code>, <code class=whole>send</code> and <code class=whole>wait</code>, a place in tabs and splits on the Mac and the iPhone, and an agent's state if one runs in it. The file adds what it knows about the program.</p>
 <div class="code"><pre tabindex="0"><code><i>-- ~/.config/conterm-x/blocks/service.lua</i>
@@ -134,7 +193,7 @@ cx attach $B</code></pre></div>
 <p>From Lua: <code class=whole>cx.block.types()</code>, <code class=whole>.list()</code>, <code class=whole>.inspect(block)</code>, <code>.open(type, args, { cwd, beside, down, session })</code>, <code>.call(block, method, args, { timeout })</code>, <code class=whole>.close(block)</code>, and <code>cx.events { blocks = true }</code>. A block must not call itself this way.</p>
 <footer><div class="turn"><a class="before" href="events.html"><span>Before</span>Events</a><a class="after" href="plugins.html"><span>Next</span>Plugins</a></div><p><a href="https://github.com/mahdiarfrm/conterm-x/blob/main/PLUGINS.md">Source of this page</a></p></footer>
 </main>
-<aside aria-label="On this page"><h2>On this page</h2><ul><li><a href="#fields">Fields</a></li><li><a href="#showing-it">Showing it</a></li><li><a href="#a-program-on-its-screen">A program on its screen</a></li><li><a href="#running">Running</a></li></ul></aside>
+<aside aria-label="On this page"><h2>On this page</h2><ul><li><a href="#fields">Fields</a></li><li><a href="#showing-it">Showing it</a></li><li><a href="#several-things-in-a-view">Several things in a view</a></li><li><a href="#a-program-on-its-screen">A program on its screen</a></li><li><a href="#running">Running</a></li></ul></aside>
 </div>
 </body>
 </html>

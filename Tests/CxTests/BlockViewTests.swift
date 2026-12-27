@@ -119,6 +119,73 @@ import Testing
         #expect(try view(h, id).rows?.map(\.title) == ["Change it", "Ship it"])
     }
 
+    static let garden = #"""
+    return {
+      about = "A garden.",
+      state = { { "beds", "list", "What grows", required = true } },
+      open = function(self, args, again) if not again then self:set { beds = { "Beans" } } end end,
+      methods = {
+        plant = { "Plants something", takes = { { "what", "text", "What", required = true }, { "deep", "flag", "Deep down" } },
+          run = function(self, a) local b = self.state.beds b[#b + 1] = a.what self:set { beds = b } end },
+      },
+      view = function(self)
+        local rows = {}
+        for i, b in ipairs(self.state.beds) do rows[i] = { id = b, title = b, icon = "check" } end
+        return { title = "Garden", parts = {
+          { kind = "prose", text = "# Today\nWater the **beds** before noon." },
+          { kind = "image", file = "/tmp/garden.png", about = "The garden from above" },
+          { kind = "page", html = "<p>hi</p>", about = "The weather" },
+          { kind = "meter", title = "Water", value = 0.5, detail = "5 l" },
+          { kind = "field", title = "Plant", into = "what", call = { method = "plant", args = { deep = true } } },
+          { kind = "rows", title = "Beds", rows = rows },
+        } }
+      end,
+    }
+    """#
+
+    @Test func aViewCanHaveSeveralParts() throws {
+        let h = try harness(["garden": Self.garden])
+        let shell = try h.cx(["new", "box"]).out, id = try h.cx(["block", "open", "garden", "--beside", shell]).out
+        let v = try view(h, id)
+        #expect(v.known.map(\.kind) == ["prose", "image", "page", "meter", "field", "rows"])
+        let field = try #require(v.known.first { $0.kind == "field" }), call = try #require(field.call)
+        #expect(try ask(h, .init(.call, id: id, method: call.method, args: call.filled(field.into!, "Peas"))).ok)
+        #expect(try view(h, id).known.last?.rows?.map(\.title) == ["Beans", "Peas"])
+
+        // As text, in a terminal, where a field can be typed in as well.
+        let p = try h.start("\(Harness.bin)/cx attach \(id)").pane
+        try h.waitText(p, "Water the beds before noon.")
+        let text = try h.text(p)
+        for s in ["Today", "[The garden from above]", "[The weather]", "50 %", "Plant", "Beds", "Peas"] { #expect(text.contains(s), "\(s) in \(text)") }
+        for k in ["down", "down", "enter"] { #expect(try h.cx(["key", p, k]).code == 0) }
+        try h.waitText(p, "▏")
+        try h.send(p, "Leek \r")
+        try h.wait("the leek") { try view(h, id).known.last?.rows?.last?.title == "Leek " }
+    }
+
+    @Test func aPartSaysWhatItLacks() throws {
+        func why(_ part: String) throws -> String {
+            let c = BlockContract(type: "x", about: "x", methods: [BlockView.method, .init("go", "Goes", .act, takes: [.init("to", .text, "Where")])])
+            let v = try JSONDecoder().decode(JSON.self, from: Data(#"{"title":"T","parts":[\#(part)]}"#.utf8))
+            do { _ = try BlockView(v, of: c); return "" } catch { return "\(error)" }
+        }
+        for (part, says) in [
+            (#"{"kind":"text"}"#, "needs text"), (#"{"kind":"image","about":"a"}"#, "either file or data"),
+            (#"{"kind":"image","about":"a","file":"a.png"}"#, "full path"), (#"{"kind":"image","about":"a","data":"?"}"#, "not base64"),
+            (#"{"kind":"image","file":"/a.png"}"#, "in words"), (#"{"kind":"page","about":"a","url":"file:///etc/passwd"}"#, "only http and https"),
+            (#"{"kind":"meter","value":2}"#, "from 0 to 1"), (#"{"kind":"field"}"#, "needs a call"),
+            (#"{"kind":"field","into":"far","call":{"method":"go"}}"#, "has no “far”"), (#"{"kind":"rows","rows":[{"id":"a","title":"a","call":{"method":"no"}}]}"#, "no method"),
+        ] {
+            let said = try why(part)
+            #expect(said.contains(says), "\(part): \(said)")
+        }
+        // Of a newer version, so not for this one to judge.
+        #expect(try why(#"{"kind":"hologram"}"#) == "")
+        let h = try harness(["odd": #"return { about = "x", view = function() return { title = "x", parts = { { kind = "hologram" } } } end }"#])
+        let id = try #require(try ask(h, .init(.open, type: "odd")).block)
+        #expect(try ask(h, .init(.call, id: id, method: "view")).error?.contains("there is no part “hologram”") == true)
+    }
+
     /// What PLUGINS.md shows is what works.
     @Test func theGuideIsRight() throws {
         let guide = try String(contentsOfFile: URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
@@ -130,6 +197,22 @@ import Testing
         #expect(try view(h, id).rows?.map(\.title) == ["Buy seeds"] && view(h, id).detail == "1 left")
         let icons = try #require(guide.components(separatedBy: "\nThe icons are ").last?.components(separatedBy: ".").first)
         #expect(Set(icons.components(separatedBy: "`").enumerated().filter { $0.offset % 2 == 1 }.map(\.element)) == Set(BlockView.symbols.keys))
+    }
+
+    @Test func theDocumentedPartsWork() throws {
+        let guide = try String(contentsOfFile: URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().appendingPathComponent("PLUGINS.md").path, encoding: .utf8)
+        // The page has marks of its own, so the end is one on a line.
+        let code = try #require(guide.components(separatedBy: "blocks/greenhouse.lua\n").dropFirst().first?.components(separatedBy: "\n```\n").first)
+        let h = try harness(["greenhouse": code])
+        let id = try h.cx(["block", "open", "greenhouse"]).out
+        let field = try #require(view(h, id).known.last), call = try #require(field.call)
+        #expect(try ask(h, .init(.call, id: id, method: call.method, args: call.filled(field.into!, "Mint"))).ok)
+        #expect(try ask(h, .init(.call, id: id, method: "air")).ok)
+        let v = try view(h, id)
+        #expect(v.known.map(\.kind) == ["page", "meter", "prose", "rows", "field"] && v.known[3].rows?.map(\.title) == ["Basil", "Mint"])
+        let kinds = try #require(guide.components(separatedBy: "| Kind | Takes |").last?.components(separatedBy: "\n\n").first)
+        for k in BlockView.Kind.allCases { #expect(kinds.contains("| `\(k.rawValue)` |")) }
     }
 
     @Test func mistakesInAViewAreExplained() throws {

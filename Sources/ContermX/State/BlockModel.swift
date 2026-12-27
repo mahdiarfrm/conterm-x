@@ -9,6 +9,8 @@ import CxCore
     /// The machine it is on, when not this one.
     let host: String?
     @Published private(set) var view: BlockView?
+    /// Its state, for a page that it wrote.
+    @Published private(set) var state = JSON.object([:])
     /// Why it can't be seen, or why the last call was refused.
     @Published private(set) var problem: String?
     @Published private(set) var ended = false
@@ -62,7 +64,8 @@ import CxCore
         asking = true
         ask(.init(.inspect, id: id.uuidString)) { [weak self] r in
             guard let self, case .success(let info) = r, info.ok else { self?.settle(r); return }
-            if let folder = info.blocks?.first?.state["folder"]?.text { onFolder?(folder) }
+            if let now = info.blocks?.first?.state, now != state { state = now }
+            if let folder = state["folder"]?.text { onFolder?(folder) }
             guard let contract = info.contract, contract.isVisible else {
                 return settle(.failure(CxSocket.Failure("\(type) has nothing to show")))
             }
@@ -100,6 +103,21 @@ import CxCore
             case .failure(let e): Sounds.play(.error); problem = "\(e)"
             // A call that changes nothing tells of no change.
             default: refresh()
+            }
+        }
+    }
+
+    func say(_ why: String) { problem = why }
+
+    /// The same for a page, which wants to know what came of it.
+    func result(of c: BlockView.Call) async throws -> JSON {
+        try await withCheckedThrowingContinuation { (done: CheckedContinuation<JSON, any Error>) in
+            ask(.init(.call, id: id.uuidString, method: c.method, args: c.args)) { [weak self] r in
+                switch r {
+                case .success(let reply) where reply.ok: done.resume(returning: reply.result ?? .null); self?.refresh()
+                case .success(let reply): done.resume(throwing: CxSocket.Failure(reply.error ?? "It gave no answer"))
+                case .failure(let e): done.resume(throwing: e)
+                }
             }
         }
     }
