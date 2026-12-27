@@ -167,7 +167,7 @@ struct SettingsEntry: Identifiable {
               toggle: \.fitTabsToTitles),
         .init(.autoHideSidebar, "Hide the sidebar automatically", .tabs, "vertical auto-hide collapse edge reveal",
               toggle: \.autoHideSidebar),
-        .init(.showLayoutSwitcher, "Layout switcher", .tabs, "vertical toolbar horizontal agents segments",
+        .init(.showLayoutSwitcher, "Layout button", .tabs, "switcher vertical toolbar horizontal agents segments",
               toggle: \.showLayoutSwitcher),
 
         .init(.fontFamily, "Font", .terminal, "family typeface monospaced"),

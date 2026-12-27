@@ -13,6 +13,7 @@ struct TabsPage: View {
                 }
                 .pickerStyle(.segmented)
                 .id(SettingsEntry.ID.tabLayout)
+                SettingToggle(.showLayoutSwitcher, "Changes the layout from the toolbar. It is also in the View menu.")
             }
             Section("Horizontal layout") {
                 SettingToggle(.tabNumbersOnly, "Each tab shows its status and number.")
@@ -21,7 +22,6 @@ struct TabsPage: View {
             }
             Section {
                 SettingToggle(.autoHideSidebar, "Move the pointer to the left edge to show it.")
-                SettingToggle(.showLayoutSwitcher, "Layout buttons in the toolbar.")
             } header: {
                 Text("Vertical layout")
             }

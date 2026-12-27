@@ -500,7 +500,7 @@ final class Preferences: ObservableObject {
         }
         self.hiddenPaletteCommands  = hiddenCommands
         self.showPaneTitleBar       = ud.object(forKey: K.showPaneTitleBar) as? Bool ?? true
-        self.showLayoutSwitcher     = ud.object(forKey: K.showLayoutSwitcher) as? Bool ?? true
+        self.showLayoutSwitcher     = ud.object(forKey: K.showLayoutSwitcher) as? Bool ?? false
         self.soundEffects           = ud.object(forKey: Sounds.key) as? Bool ?? true
         self.soundVolume            = ud.object(forKey: Sounds.volumeKey) as? Double ?? 1
         self.blinkOnAttention       = ud.object(forKey: K.blinkOnAttention) as? Bool ?? true

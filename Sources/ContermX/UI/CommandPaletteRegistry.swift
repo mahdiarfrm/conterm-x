@@ -563,7 +563,7 @@ extension CommandPalette {
         ("split_h",          "Split Down",                  "rectangle.split.1x2"),
         ("files",            "Show Files Beside",           "folder"),
         ("settings",         "Settings",                    "slider.horizontal.3"),
-        ("tabs_orientation", "Toggle Top / Side Tab Bar",   "rectangle.lefthalf.inset.filled"),
+        ("tabs_orientation", "Cycle Layout",                "rectangle.lefthalf.inset.filled"),
         ("toggle_palette",   "Toggle Palette",              "command"),
         ("permissions",      "Permissions",                 "hand.raised"),
         ("quit",             "Quit",                        "power"),
