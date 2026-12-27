@@ -148,11 +148,14 @@ final class MCP: @unchecked Sendable {
              kind: .look, properties: ["block": string("A block's ID, or a type")], required: ["block"]) {
             ["block", "inspect", try $0.id("block"), "--json"]
         },
-        Tool(name: "open_block", title: "Open a block", about: "Opens a block of a type and gives its ID.", kind: .act,
+        Tool(name: "open_block", title: "Open a block", about: "Opens a block of a type and gives its ID. Beside a pane or in a session the user sees it.", kind: .act,
              properties: ["type": string("One that list_blocks gives with types: true"),
                           "arguments": ["type": "object", "description": "What the type takes, by name"] as [String: Any],
-                          "folder": string("Where it starts")], required: ["type"]) {
-            ["block", "open", try $0.id("type")] + (try $0.object("arguments")) + ["--cwd", try $0.some("folder") ?? NSHomeDirectory(), "--json"]
+                          "folder": string("Where it starts"), "beside": string("A pane to show it beside"),
+                          "session": string("A session to show it in, in a new tab")], required: ["type"]) {
+            let beside = try $0.some("beside"), folder = try $0.some("folder") ?? (beside == nil ? NSHomeDirectory() : nil)
+            return ["block", "open", try $0.id("type")] + (try $0.object("arguments")) + (folder.map { ["--cwd", $0] } ?? [])
+                + (beside.map { ["--beside", $0] } ?? []) + (try $0.some("session").map { ["-s", $0] } ?? []) + ["--json"]
         },
         Tool(name: "call_block", title: "Use a block", about: "Calls a method of a block and gives its result.", kind: .act,
              properties: ["block": string("The block's ID, or its first four characters or more"), "method": string("One that describe_block names"),

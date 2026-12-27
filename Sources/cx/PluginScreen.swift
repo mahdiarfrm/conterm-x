@@ -53,7 +53,7 @@ final class PluginScreen {
     func perform(_ name: String, _ a: LuaValue) throws -> LuaValue {
         switch name {
         case "ui-start" where BlockPipe.shared.fd >= 0: throw LuaFailure(text: "a block has no terminal to draw in")
-        case "block-start": return state([:])
+        case "block-start": return state(["folder": .string(FileManager.default.currentDirectoryPath)])
         case "ui-start": return try start(title: a["title"]?.string)
         case "ui-stop": stop()
         case "ui-next": return next(timeout: a["timeout"]?.number)

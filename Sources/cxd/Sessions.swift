@@ -160,7 +160,7 @@ final class Sessions {
     func add(_ p: Cx.Placement, to id: String, label: String?, title: String) throws -> LayoutChange? {
         var s = records[id] ?? Cx.SessionInfo(id: id, label: label, title: title, cwd: p.cwd, tabs: 0, panes: [], open: false)
         var all = layout(of: s)
-        make(.init(.place, p.pane, other: p.beside, axis: p.axis, cwd: p.cwd, title: title), &s, &all)
+        make(.init(.place, p.pane, other: p.beside, axis: p.axis, cwd: p.cwd, type: p.type, title: title), &s, &all)
         s.updated = Date()
         try store(s, all)
         return s.changes?.last

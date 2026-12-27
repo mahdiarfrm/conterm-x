@@ -441,6 +441,13 @@ block.later = setmetatable({}, { __name = "later" })
 
 local function serve(d, kind)
   if type(d) ~= "table" then error("the file must return a table that says what the block is", 0) end
+  if d.methods and d.methods.view then error("write view beside methods: view = function(self) return { title = … } end", 0) end
+  if d.view then
+    if type(d.view) ~= "function" then error("view must be a function", 0) end
+    d.methods = d.methods or {}
+    -- What it is said to take and give is the same for all.
+    d.methods.view = { "view", effect = "look", run = d.view }
+  end
   call("block-contract", {
     type = kind, about = d.about, takes = fields(d.takes), state = fields(d.state), events = named(d.events),
     methods = named(d.methods, function(v, m)
@@ -472,7 +479,8 @@ local function serve(d, kind)
     end
   end
 
-  now = call("block-start", {}).now
+  local started = call("block-start", {})
+  now, self.folder = started.now, started.folder
   -- Timers set while the file was read have waited for this.
   for _, t in ipairs(timers) do t.due = t.due + now end
   running, ending = true, nil

@@ -153,8 +153,10 @@ public enum Cx {
         public var beside: String?
         public var axis: Axis?
         public var cwd: String?
-        public init(pane: String, beside: String? = nil, axis: Axis? = nil, cwd: String? = nil) {
-            self.pane = pane; self.beside = beside; self.axis = axis; self.cwd = cwd
+        /// The type of block, when it is no terminal.
+        public var type: String?
+        public init(pane: String, beside: String? = nil, axis: Axis? = nil, cwd: String? = nil, type: String? = nil) {
+            self.pane = pane; self.beside = beside; self.axis = axis; self.cwd = cwd; self.type = type
         }
     }
 

@@ -10,7 +10,13 @@ public struct Arrangement: Equatable, Sendable {
         /// `fraction` is the share of the first, which is at the left or top.
         case split(Cx.Axis, fraction: Double, Node, Node, rest: [String: JSON])
 
-        public static func pane(_ id: String, cwd: String? = nil) -> Node { .leaf(id, rest: cwd.map { ["cwd": .text($0)] } ?? [:]) }
+        /// `type` is that of a block that is no terminal.
+        public static func pane(_ id: String, cwd: String? = nil, type: String? = nil) -> Node {
+            var rest: [String: JSON] = [:]
+            rest["cwd"] = cwd.map { .text($0) }
+            rest["type"] = type.map { .text($0) }
+            return .leaf(id, rest: rest)
+        }
     }
     public struct Tab: Equatable, Sendable {
         public var title: String
@@ -121,6 +127,8 @@ public struct LayoutChange: Codable, Equatable, Sendable {
     public var other: String?
     public var axis: Cx.Axis?
     public var cwd: String?
+    /// Of a new pane that is no terminal.
+    public var type: String?
     /// Of the tab it gets.
     public var title: String?
     public var direction: Direction?
@@ -130,10 +138,10 @@ public struct LayoutChange: Codable, Equatable, Sendable {
     /// again.
     public var settled: Bool?
 
-    public init(_ kind: Kind, _ pane: String? = nil, other: String? = nil, axis: Cx.Axis? = nil, cwd: String? = nil,
+    public init(_ kind: Kind, _ pane: String? = nil, other: String? = nil, axis: Cx.Axis? = nil, cwd: String? = nil, type: String? = nil,
                 title: String? = nil, direction: Direction? = nil, step: Double? = nil, regroup: Cx.Regroup? = nil) {
         revision = 0
-        self.kind = kind; self.pane = pane; self.other = other; self.axis = axis; self.cwd = cwd
+        self.kind = kind; self.pane = pane; self.other = other; self.axis = axis; self.cwd = cwd; self.type = type
         self.title = title; self.direction = direction; self.step = step; self.regroup = regroup
     }
 
@@ -154,7 +162,7 @@ public struct LayoutChange: Codable, Equatable, Sendable {
         }
     }
 
-    public var placement: Cx.Placement? { pane.map { .init(pane: $0, beside: other, axis: axis, cwd: cwd) } }
+    public var placement: Cx.Placement? { pane.map { .init(pane: $0, beside: other, axis: axis, cwd: cwd, type: type) } }
 }
 
 extension Arrangement {
@@ -165,7 +173,7 @@ extension Arrangement {
         switch c.kind {
         case .place:
             guard let id = c.pane, index(of: id) == nil else { return false }
-            put(.pane(id, cwd: c.cwd), id, c)
+            put(.pane(id, cwd: c.cwd, type: c.type), id, c)
         case .move:
             guard let id = c.pane, id != c.other, let i = index(of: id), let leaf = tabs[i].tree?.leaf(id) else { return false }
             if let other = c.other { guard index(of: other) != nil else { return false } } else if tabs[i].tree?.leaves.count == 1 { return false }
@@ -270,7 +278,7 @@ extension Arrangement {
     public var outline: JSON {
         func node(_ n: Node) -> JSON {
             switch n {
-            case .leaf(let id, _): .object(some: ["pane": id.map { .text($0) }])
+            case .leaf(let id, let its): .object(some: ["pane": id.map { .text($0) }, "type": its["type"]])
             case .split(let axis, let f, let a, let b, _):
                 .object(["split": .text(axis.rawValue), "fraction": .number(f), "first": node(a), "second": node(b)])
             }

@@ -2,17 +2,24 @@ import CxCore
 import CxSys
 import Foundation
 
-/// The types that come from Lua files in the user's `blocks` folder. None is
-/// run before it is asked for.
+/// The types that come from Lua files. None is run before it is asked for.
 enum BlockFiles {
-    static var folder: String { (CxConfig.path as NSString).deletingLastPathComponent + "/blocks" }
+    /// The user's first; one of theirs replaces one of the same name that came
+    /// with Conterm X.
+    private static var folders: [String] {
+        [(CxConfig.path as NSString).deletingLastPathComponent + "/blocks", (CxTools.directory as NSString).deletingLastPathComponent + "/Resources/blocks"]
+    }
 
     static var all: [BlockTypeInfo] {
-        ((try? FileManager.default.contentsOfDirectory(atPath: folder)) ?? []).sorted().compactMap { f in
-            let name = String(f.dropLast(4))
-            guard f.hasSuffix(".lua"), BlockContract.isName(name), name != Pane.contract.type else { return nil }
-            return .init(type: name, path: folder + "/" + f)
+        var out: [BlockTypeInfo] = []
+        for dir in folders {
+            for f in ((try? FileManager.default.contentsOfDirectory(atPath: dir)) ?? []).sorted() where f.hasSuffix(".lua") {
+                let name = String(f.dropLast(4))
+                guard BlockContract.isName(name), name != Pane.contract.type, !out.contains(where: { $0.type == name }) else { continue }
+                out.append(.init(type: name, path: dir + "/" + f))
+            }
         }
+        return out
     }
 
     /// A type by its name, or the full path of a file.
@@ -172,7 +179,9 @@ final class FileBlock: Block {
         start()
     }
     init(_ r: Record) {
-        id = r.id; created = r.created; path = r.path; args = r.args; folder = r.folder; state = r.state; contract = r.contract
+        id = r.id; created = r.created; args = r.args; folder = r.folder; state = r.state; contract = r.contract
+        // The app may have been moved, and its files with it.
+        path = access(r.path, R_OK) == 0 ? r.path : (try? BlockFiles.path(r.contract.type)) ?? r.path
         isSaved = true
         start()
     }

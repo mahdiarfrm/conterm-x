@@ -56,11 +56,13 @@ Blocks
   block types                     what can be opened: terminal, and your files
   block list                      all that are there, terminals too
   block inspect <type or block>   what it can do, what it tells, how it is now
-  block open <type> [name=value]... [--cwd DIR]
-                                  open one and print its ID
+  block open <type> [name=value]... [--cwd DIR] [--beside PANE [--down] | -s SESSION]
+                                  open one and print its ID; beside a pane or
+                                  in a new tab it is shown there
   block call <block> <method> [name=value]... [--timeout S]
                                   use it; the values can also be a JSON object
   block close <block>             end it
+  block new <name>                write a file to begin a type of your own with
 
 Manage
   open <session>                  show a session in the app
@@ -164,7 +166,15 @@ func pick(_ arg: String, from ids: [String], _ what: String) -> String {
 
 func resolve(_ arg: String) throws -> String {
     let all = try request(.init(op: .list)).panes ?? []
-    return all.first { $0.label == arg }?.id ?? pick(arg, from: all.map(\.id), "pane")
+    if let p = all.first(where: { $0.label == arg }) { return p.id }
+    var ids = all.map(\.id)
+    if !ids.contains(where: { $0.lowercased().hasPrefix(arg.lowercased()) }) {
+        // Shown like a pane, a block of another type can be moved like one.
+        var r = Cx.Request(op: .block)
+        r.block = .init(.list)
+        ids += (try? request(r).blocks)?.map(\.id) ?? []
+    }
+    return pick(arg, from: ids, "pane")
 }
 
 /// Without an argument, to the pane this runs in.
@@ -212,7 +222,7 @@ struct Arguments {
     var values: [String: [String]] = [:]
     var command: String?
 
-    static let valued: Set = ["--lines", "--cwd", "-e", "-s", "--timeout", "--text", "--tool", "--to", "--allow", "--label", "--host", "--after"]
+    static let valued: Set = ["--lines", "--cwd", "-e", "-s", "--timeout", "--text", "--tool", "--to", "--allow", "--label", "--host", "--after", "--beside"]
     init(_ a: [String], flags allowed: Set<String>) {
         var i = 0
         while i < a.count {
@@ -399,6 +409,13 @@ func attach(_ id: String, existingOnly: Bool, retry: Bool, cwd: String?) throws 
                 case .detach: leave(0, "attached elsewhere")
                 case .json:
                     let r = try JSONDecoder().decode(Cx.Reply.self, from: payload)
+                    if !r.ok, r.block != nil {
+                        close(fd)
+                        report(.connected)
+                        tcsetattr(STDIN_FILENO, TCSANOW, &saved)
+                        signal(SIGWINCH, SIG_DFL)
+                        drawBlock(id)
+                    }
                     if !r.ok { leave(2, r.error ?? "refused") }
                 default: break
                 }
@@ -547,7 +564,7 @@ do {
     case "block" where args.first == "host":
         guard args.count == 3 else { fail("block host is for the server", 64) }
         BlockPipe.host(args[1], folder: args[2])
-    case "block": try blockCommand(parse(["--cwd", "--timeout"]), json: json)
+    case "block": try blockCommand(parse(["--cwd", "--timeout", "--beside", "--down", "-s"]), json: json)
     case "read":
         let a = parse(["--lines"])
         var r = try ask(.init(op: .read, id: a.words.isEmpty ? here() : resolve(a.word(0))))

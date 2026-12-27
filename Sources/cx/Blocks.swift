@@ -108,7 +108,13 @@ final class BlockPipe {
             s.answer = a["call"]?.line
             if let e = a["error"]?.string { s.error = e } else {
                 let method = a["method"]?.string ?? ""
-                do { s.result = try checked("what \(method) gives") { try $0.method(method).gives.check(a["result"]?.json ?? .null, of: "what \(method) gives") } }
+                do {
+                    s.result = try checked("what \(method) gives") { c in
+                        let v = try c.method(method).gives.check(a["result"]?.json ?? .null, of: "what \(method) gives")
+                        if method == BlockView.method.name { _ = try BlockView(v, of: c) }
+                        return v
+                    }
+                }
                 catch let e as LuaFailure { s.error = e.text }
             }
         default: throw LuaFailure(text: "cx has no “\(name)”")
@@ -136,6 +142,7 @@ final class BlockPipe {
         c.state = try fields(d["state"], "state")
         c.methods = try (d["methods"]?.list ?? []).map { m in
             let name = m["name"]?.string ?? ""
+            if name == BlockView.method.name { return BlockView.method }
             guard let about = m["about"]?.string else { throw LuaFailure(text: "say what \(name) does: \(name) = { \"What it does\", run = … }") }
             guard let effect = BlockContract.Effect(rawValue: m["effect"]?.string ?? "act") else {
                 throw LuaFailure(text: "the effect of \(name) must be look, act or end")
@@ -245,7 +252,12 @@ func blockCommand(_ a: Arguments, json: Bool) throws {
         // On another machine only a folder that was named can be meant.
         let folder = a.values["--cwd"]?.last.map { host == nil ? URL(fileURLWithPath: ($0 as NSString).expandingTildeInPath).standardizedFileURL.path : $0 }
             ?? (host == nil ? FileManager.default.currentDirectoryPath : nil)
-        let r = try blockRequest(.init(.open, type: t, args: arguments(words, c?.takes ?? [], t), folder: folder))
+        var q = BlockRequest(.open, type: t, args: arguments(words, c?.takes ?? [], t), folder: folder)
+        q.beside = try a.values["--beside"]?.last.map(resolve)
+        if q.beside != nil, a.values["--cwd"] == nil { q.folder = nil }
+        q.axis = a.flags.contains("--down") ? .vertical : nil
+        q.session = try a.values["-s"]?.last.map(resolveSession)
+        let r = try blockRequest(q)
         if json { try printJSON(["block": r.block ?? ""]) } else { print(r.block ?? "") }
     case "call":
         let b = try resolveBlock(a.word(1))
@@ -260,6 +272,7 @@ func blockCommand(_ a: Arguments, json: Bool) throws {
         if result.fields.count == 1, let v = result.fields.values.first { print(plain(v)); return }
         for (k, v) in result.fields.sorted(by: { $0.key < $1.key }) { print("\(k): \(plain(v))") }
     case "close": _ = try blockRequest(.init(.close, id: resolveBlock(a.word(1)).id))
-    default: fail("block types | list | inspect | open | call | close", 64)
+    case "new": try newBlock(a.word(1))
+    default: fail("block types | list | inspect | open | call | close | new", 64)
     }
 }

@@ -118,15 +118,18 @@ final class Server {
         guard blocks.count < maxBlocks else { throw CxSocket.Failure("\(blocks.count) panes are open, which is the limit") }
     }
 
+    struct Spot { var session: String, beside: (any Block)?, axis: Cx.Axis? }
+
     /// Opens a block of any type and gives its ID.
-    func open(type: String, args: JSON, folder: String?, _ done: @escaping (Result<String, BlockFailure>) -> Void) {
+    func open(type: String, args: JSON, folder: String?, in spot: Spot?, _ done: @escaping (Result<String, BlockFailure>) -> Void) {
         do {
             try checkRoom()
             if type == Pane.contract.type {
                 let args = try Pane.contract.takes.check(args, of: "opening a \(type)")
                 var r = Cx.Request(op: .new)
                 r.cwd = folder; r.text = args["command"]?.text; r.label = args["name"]?.text
-                return done(.success(try start(r, in: UUID().uuidString, beside: nil).id))
+                r.axis = spot?.axis
+                return done(.success(try start(r, in: spot?.session ?? UUID().uuidString, beside: spot?.beside).id))
             }
             let path = try BlockFiles.path(type)
             var b: FileBlock?
@@ -134,12 +137,22 @@ final class Server {
                 // Until now nothing else held it.
                 defer { b = nil }
                 guard let self else { return }
-                done(r.map { b in
+                done(r.flatMap { b in
+                    if spot != nil, !b.contract.isVisible {
+                        b.close()
+                        return .failure(.init("\(b.contract.type) can't be shown: its file has no view"))
+                    }
                     self.take(b)
                     b.save(to: self)
                     self.opened(b)
                     log("open \(b.contract.type) \(b.id)")
-                    return b.id
+                    guard let spot else { return .success(b.id) }
+                    do {
+                        // It may have been closed while this one got ready.
+                        let beside = spot.beside.flatMap { self.blocks[$0.id] }
+                        try self.place(b, in: spot.session, beside: beside, axis: spot.axis, cwd: b.state["folder"]?.text, title: b.contract.type)
+                        return .success(b.id)
+                    } catch { b.close(); return .failure(.init("\(error)")) }
                 })
             }
         } catch { done(.failure(error as? BlockFailure ?? .init("\(error)"))) }
@@ -160,9 +173,14 @@ final class Server {
         b.onEvent = { [weak self, weak b] in if let self, let b { self.happened(b, $0, $1) } }
         b.onClosed = { [weak self, weak b] in
             guard let self, let b, self.blocks[b.id] === b else { return }
+            let session = self.sessions.session(of: b.id)
             self.blocks[b.id] = nil
             self.savedBlocks.remove(b.id)
             self.closed(b, status: nil)
+            if session != nil {
+                self.tell(Cx.Event(.exited, pane: b.id, session: session))
+                self.sessions.dropFinished(after: b.id, live: self.blocks)
+            }
             self.checkIdle()
         }
         blocks[b.id] = b
@@ -267,7 +285,33 @@ final class Server {
     var hasApp: Bool { clients.values.contains { $0.isApp } }
 
     /// A pane started from the command line, with its place in a session.
-    func start(_ r: Cx.Request, in session: String, beside: Pane?) throws -> Pane {
+    /// The session that a pane beside another is in.
+    func home(of b: any Block) throws -> String {
+        if let s = sessions.session(of: b.id) { return s }
+        guard !b.isShown else { throw BlockFailure("that pane is not in a session") }
+        // One on its own becomes a session to be split.
+        let session = UUID().uuidString
+        let isTerminal = b is Pane
+        _ = try sessions.add(.init(pane: b.id, cwd: b.state["folder"]?.text, type: isTerminal ? nil : b.contract.type), to: session, label: nil,
+                             title: b.state["title"]?.text ?? (isTerminal ? "Shell" : b.contract.type))
+        return session
+    }
+
+    /// Shows a block in a session, beside a pane or in a tab of its own.
+    func place(_ b: any Block, in session: String, beside: (any Block)?, axis: Cx.Axis?, cwd: String?, label: String? = nil, title: String) throws {
+        let place = Cx.Placement(pane: b.id, beside: beside?.id, axis: beside == nil ? nil : axis ?? .horizontal, cwd: cwd,
+                                 type: b is Pane ? nil : b.contract.type)
+        let change = try sessions.add(place, to: session, label: label, title: title)
+        var e = Cx.Event(.placed, pane: b.id, session: session)
+        e.placement = place
+        e.change = change
+        tell(e)
+    }
+
+    /// `beside` may be a block of any type; from a terminal the new one takes
+    /// its size and settings too.
+    func start(_ r: Cx.Request, in session: String, beside block: (any Block)?) throws -> Pane {
+        let beside = block as? Pane
         // The nearest shell the app started knows the app's terminal
         // settings; without one the client's own suggestion has to do.
         let recorded = sessions.get(session, live: blocks)?.panes ?? []
@@ -276,17 +320,11 @@ final class Server {
         var env = like?.baseEnv ?? r.env ?? CxTools.basicEnvironment()
         for k in ["CONTERM_RESTORE_COMMAND", "CONTERM_RESTORE_SCROLLBACK"] { env[k] = nil }
         env.merge(r.set ?? [:]) { $1 }
-        let cwd = r.cwd ?? beside?.cwd
+        let cwd = r.cwd ?? block?.state["folder"]?.text
         let p = try open(id: UUID().uuidString, size: beside?.size ?? .init(cols: 100, rows: 30), cwd: cwd, env: env)
         let title = r.text ?? cwd.map { ($0 as NSString).lastPathComponent } ?? "Session"
-        let place = Cx.Placement(pane: p.id, beside: beside?.id, axis: beside == nil ? nil : r.axis ?? .horizontal, cwd: cwd)
-        let change: LayoutChange?
-        do { change = try sessions.add(place, to: session, label: r.label, title: title) } catch { p.kill(); throw error }
+        do { try place(p, in: session, beside: block, axis: r.axis, cwd: cwd, label: r.label, title: title) } catch { p.kill(); throw error }
         if let c = r.text, !c.isEmpty { p.typeWhenReady(c) }
-        var e = Cx.Event(.placed, pane: p.id, session: session)
-        e.placement = place
-        e.change = change
-        tell(e)
         return p
     }
 

@@ -277,8 +277,13 @@ public struct BlockRequest: Codable, Sendable {
     public var args: JSON?
     /// `open`: the folder it starts in.
     public var folder: String?
-    public init(_ verb: Verb, type: String? = nil, id: String? = nil, method: String? = nil, args: JSON? = nil, folder: String? = nil) {
+    /// `open`: where it is shown. Beside a pane, on the right unless `axis`
+    /// says otherwise, or in a new tab of a session.
+    public var beside: String?, axis: Cx.Axis?, session: String?
+    public init(_ verb: Verb, type: String? = nil, id: String? = nil, method: String? = nil, args: JSON? = nil, folder: String? = nil,
+                beside: String? = nil, axis: Cx.Axis? = nil, session: String? = nil) {
         self.verb = verb; self.type = type; self.id = id; self.method = method; self.args = args; self.folder = folder
+        self.beside = beside; self.axis = axis; self.session = session
     }
 }
 

@@ -194,6 +194,9 @@ final class LuaCommands {
             var q = BlockRequest(BlockRequest.Verb(rawValue: try a.text("verb")) ?? .list)
             q.type = try a.some("type"); q.id = try a.some("block"); q.method = try a.some("method"); q.folder = try a.some("cwd")
             q.args = a.all["args"]?.json
+            q.beside = try a.some("beside").map { try pane($0, a, host) }
+            q.axis = a.flag("down") ? .vertical : nil
+            if try a.some("session") != nil { q.session = try session(a, host) }
             if let id = q.id { q.id = try match(id, (blocks(.init(.list), host).blocks ?? []).map(\.id), "block", a) }
             let r = try blocks(q, host, timeout: q.verb == .call ? a.seconds("timeout") : 15)
             switch q.verb {

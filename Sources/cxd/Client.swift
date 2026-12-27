@@ -92,6 +92,12 @@ final class Client {
             guard let id = r.id, !id.isEmpty else { return reply(.init(ok: false, error: "attach needs a pane id")) }
             let size = r.size ?? Cx.Size(cols: 80, rows: 24)
             do {
+                // A shell must not take the place of a block of another type.
+                if let b = server.blocks[id], !(b is Pane) {
+                    var no = Cx.Reply(ok: false, error: "\(b.contract.type) is no terminal; update Conterm X here to see it")
+                    no.block = b.contract.type
+                    return reply(no)
+                }
                 let existing = server.pane(id)
                 if existing == nil, r.existingOnly == true { return reply(.init(ok: false, error: "no such pane: \(id)")) }
                 let p = try existing ?? server.open(id: id, size: size, cwd: r.cwd, env: r.env ?? CxTools.basicEnvironment())
@@ -250,19 +256,14 @@ final class Client {
             }
         case .new, .tab, .split:
             do {
-                var beside: Pane?
+                var beside: (any Block)?
                 var session = UUID().uuidString
                 if r.op == .split {
-                    guard let p = server.pane(r.id) else {
+                    guard let b = r.id.flatMap({ server.blocks[$0] }) else {
                         return reply(.init(ok: false, error: "no such pane: \(r.id ?? "")"))
                     }
-                    beside = p
-                    if let s = server.sessions.session(of: p.id) { session = s }
-                    else if p.client != nil { return reply(.init(ok: false, error: "that pane is not in a session")) }
-                    else {
-                        // A shell on its own becomes a session to be split.
-                        _ = try server.sessions.add(.init(pane: p.id, cwd: p.cwd), to: session, label: nil, title: p.screen.title ?? "Shell")
-                    }
+                    beside = b
+                    session = try server.home(of: b)
                 } else if r.op == .tab {
                     guard let id = r.sessionID, server.sessions.get(id, live: [:]) != nil else {
                         return reply(.init(ok: false, error: "no such session: \(r.sessionID ?? "")"))
@@ -332,8 +333,8 @@ final class Client {
             e.label = label
             server.tell(e)
         case .kill:
-            guard let p = server.pane(r.id) else { return reply(.init(ok: false, error: "no such pane: \(r.id ?? "")")) }
-            p.close()
+            guard let b = r.id.flatMap({ server.blocks[$0] }) else { return reply(.init(ok: false, error: "no such pane: \(r.id ?? "")")) }
+            b.close()
         case .send, .read, .report, .run, .wait, .label: return call(r)
         }
         reply(ok)
@@ -423,9 +424,16 @@ final class Client {
                     finish(r) { $0.contract = $1 }
                 }
             case .open:
-                server.open(type: q.type ?? "", args: q.args ?? .null, folder: q.folder) { [weak self] r in
+                let beside = try q.beside.map { id in
+                    guard let b = server.blocks[id] else { throw BlockFailure("no such pane: \(id)") }
+                    return b
+                }
+                if let s = q.session, server.sessions.get(s, live: [:]) == nil { throw BlockFailure("no such session: \(s)") }
+                let session = try beside.map(server.home) ?? q.session
+                server.open(type: q.type ?? "", args: q.args ?? .null, folder: q.folder ?? beside?.state["folder"]?.text,
+                            in: session.map { .init(session: $0, beside: beside, axis: q.axis) }) { [weak self] r in
                     guard self != nil else { return }
-                    finish(r) { $0.block = $1 }
+                    finish(r) { $0.block = $1; $0.session = session }
                 }
             case .call:
                 call(try block(), q.method ?? "", q.args ?? .null) { [weak self] r in
