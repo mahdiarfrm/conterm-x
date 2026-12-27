@@ -9,7 +9,7 @@ struct BriefingOverlay: View {
     @ObservedObject private var briefing = Briefing.shared
 
     var body: some View {
-        BriefingCard(width: 560) {
+        BriefingCard(width: Theme.ui(560)) {
             VStack(spacing: 0) {
                 header
                 content

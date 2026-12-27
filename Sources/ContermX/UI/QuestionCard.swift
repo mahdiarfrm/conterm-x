@@ -40,7 +40,7 @@ struct QuestionCard<Content: View, Buttons: View>: View {
         .padding(.horizontal, 32)
         .padding(.top, 34)
         .padding(.bottom, 30)
-        .frame(width: 470)
+        .frame(width: Theme.ui(470))
         .glassPanel(corner: 40)
     }
 }

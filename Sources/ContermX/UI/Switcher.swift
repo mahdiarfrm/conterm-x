@@ -167,7 +167,7 @@ struct Switcher: View {
                                     Spacer()
                                     Text("Connect").font(Drop.display(11.5, .regular)).foregroundStyle(.secondary)
                                 }
-                                .padding(.horizontal, 10).frame(height: 32)
+                                .padding(.horizontal, 10).frame(height: Theme.ui(32))
                                 .glassFill(model.focus == host, hovering: false, in: Self.shape)
                                 .contentShape(Rectangle())
                             }
@@ -180,7 +180,7 @@ struct Switcher: View {
                     .padding(.bottom, 12)
                 }
             }
-            .frame(width: 350)
+            .frame(width: Theme.ui(350))
             .glassPanel()
             if let s = groups.flatMap(\.sessions).first(where: { $0.id == model.focus }) {
                 let tabs = elsewhere.tabs(of: s)
@@ -237,7 +237,7 @@ struct Switcher: View {
         }
         .font(Drop.display(11.5, .regular))
         .padding(.horizontal, 10)
-        .frame(height: 26)
+        .frame(height: Theme.ui(26))
         .contextMenu { MachineIconMenu(host: m.host) }
         .accessibilityAddTraits(.isHeader)
     }

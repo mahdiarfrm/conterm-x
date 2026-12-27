@@ -56,7 +56,7 @@ private struct SearchBar: View {
     /// field) go straight through.
     @State private var pendingNeedle: DispatchWorkItem?
 
-    static let height: CGFloat = 44
+    static var height: CGFloat { Theme.ui(44) }
 
     private var scope: AppState.SearchScope { state.searchScope }
     private var transcriptAvailable: Bool { pane.agentTranscriptPath != nil }
@@ -68,7 +68,7 @@ private struct SearchBar: View {
                 conversationResults
             }
         }
-        .frame(width: transcriptAvailable ? 480 : 380)
+        .frame(width: Theme.ui(transcriptAvailable ? 480 : 380))
         .panelStops(state.searchStops)
         .onAppear {
             state.searchStops.reset()
@@ -156,7 +156,7 @@ private struct SearchBar: View {
                 .font(Drop.display(11, .medium))
                 .foregroundStyle(scope == value ? .primary : .secondary)
                 .padding(.horizontal, 9)
-                .frame(height: 24)
+                .frame(height: Theme.ui(24))
                 .glassFill(scope == value)
                 .contentShape(Capsule())
         }

@@ -14,7 +14,7 @@ struct SessionPanel: View {
     }
 
     var body: some View {
-        BriefingCard(width: 560) {
+        BriefingCard(width: Theme.ui(560)) {
             VStack(alignment: .leading, spacing: 0) {
                 DropHeader(title: state.sessionLabel ?? "Session", onClose: { state.closeSessionPanel() }) {
                     DropContext(line)
@@ -170,7 +170,7 @@ private struct MomentRow: View {
                 .foregroundStyle(.secondary)
         }
         .padding(.horizontal, 10)
-        .frame(height: 30)
+        .frame(height: Theme.ui(30))
         .glassFill(isMarked, hovering: hovering, in: RoundedRectangle(cornerRadius: Drop.wellRadius - 6, style: .continuous))
         .contentShape(Rectangle())
         .onHover { hovering = $0 }
@@ -431,7 +431,7 @@ private struct PanelField: View {
             .font(Drop.display(13, .regular))
             .onSubmit(onSubmit)
             .padding(.horizontal, 12)
-            .frame(height: 30)
+            .frame(height: Theme.ui(30))
             .background(Capsule().fill(Color.primary.opacity(0.08)))
     }
 }

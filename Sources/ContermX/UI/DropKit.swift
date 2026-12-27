@@ -23,16 +23,18 @@ enum Drop {
     /// The ink of a mark or a filled track.
     static let sheen = Color.primary.opacity(0.8)
 
+    // Sizes are at the interface's normal size, and follow its setting.
+
     static func display(_ size: CGFloat, _ weight: Font.Weight = .semibold) -> Font {
-        .system(size: size, weight: weight)
+        .system(size: Theme.ui(size), weight: weight)
     }
 
     static func title(_ size: CGFloat = 17) -> Font {
-        .system(size: size, weight: .semibold)
+        .system(size: Theme.ui(size), weight: .semibold)
     }
 
     static func mono(_ size: CGFloat, _ weight: Font.Weight = .regular) -> Font {
-        .system(size: size, weight: weight, design: .monospaced)
+        .system(size: Theme.ui(size), weight: weight, design: .monospaced)
     }
 }
 
@@ -138,13 +140,13 @@ struct DropEyebrow: View {
     }
 }
 
-/// Status light.
-struct DropGem: View {
 extension View {
     /// What a button that is only a symbol does, for the pointer and for VoiceOver.
     func named(_ what: String) -> some View { help(what).accessibilityLabel(what) }
 }
 
+/// Status light.
+struct DropGem: View {
     let color: Color
 
     var body: some View {
@@ -278,7 +280,7 @@ struct DropChip: View {
     var body: some View {
         HStack(spacing: 4) {
             if let symbol {
-                Image(systemName: symbol).font(.system(size: 9, weight: .medium))
+                Image(systemName: symbol).font(.system(size: Theme.ui(9.5), weight: .medium))
             }
             Text(text).font(Drop.display(11, .medium)).lineLimit(1)
         }
@@ -327,7 +329,7 @@ struct DropIconButton: View {
                     ProgressView().controlSize(.small)
                 } else {
                     Image(systemName: symbol)
-                        .font(.system(size: 11, weight: .medium))
+                        .font(.system(size: Theme.ui(11), weight: .medium))
                         .foregroundStyle(hovering ? .primary : .secondary)
                 }
             }
@@ -358,7 +360,7 @@ struct DropButton: View {
         Button(action: action) {
             HStack(spacing: 5) {
                 if let symbol {
-                    Image(systemName: symbol).font(.system(size: 11, weight: .medium))
+                    Image(systemName: symbol).font(.system(size: Theme.ui(11), weight: .medium))
                 }
                 Text(title).lineLimit(1)
             }
@@ -486,14 +488,15 @@ struct DropButtonStyle: ButtonStyle {
             configuration.label
                 .font(Drop.display(12.5, .medium))
                 .foregroundStyle(prominent ? AnyShapeStyle(.white) : AnyShapeStyle(tint ?? .primary))
-                .padding(.horizontal, 14)
-                .frame(height: 28)
+                .padding(.horizontal, Theme.ui(14))
+                .frame(height: Theme.ui(28))
                 .background {
                     if prominent {
                         Capsule().fill(tint ?? .accentColor)
                             .overlay(Capsule().fill(Color.black.opacity(lift)))
                     } else {
                         Capsule().fill(Color.primary.opacity(0.09 + lift))
+                            .strokeBorder(Theme.ink(0, strong: 0.6))
                     }
                 }
                 .opacity(enabled ? 1 : 0.4)
@@ -501,7 +504,6 @@ struct DropButtonStyle: ButtonStyle {
                 .onHover { hovering = $0 }
         }
     }
-                            .strokeBorder(Theme.ink(0, strong: 0.6))
 }
 
 extension ButtonStyle where Self == DropButtonStyle {

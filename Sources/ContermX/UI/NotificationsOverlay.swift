@@ -11,7 +11,7 @@ struct NotificationsOverlay: View {
             header
             list
         }
-        .frame(width: 380)
+        .frame(width: Theme.ui(380))
         .glassPanel()
         .onAppear {
             // Seeing the panel = read.

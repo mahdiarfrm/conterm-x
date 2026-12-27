@@ -32,6 +32,7 @@ import CxCore
 /// fill:<text>, its first text field
 /// or elements[:<words>], which logs what VoiceOver finds in the window, only
 ///   the elements with those words in them if given, and what has the keyboard
+/// or scale:<n>, the interface's size
 /// or contrast[:off] and keyboard-navigation, for this copy alone and whatever
 ///   the system is set to
 /// Several, separated by commas, run 1.5 s apart.
@@ -197,9 +198,9 @@ struct InspectionScript {
         case "drop":      _ = arg.map { state.selectedTab?.paneTree.activePane?.controller?.onFileDrop?([$0]) }
         case "undo-close": state.reopenClosed()
         case "elements":  logElements(with: arg, in: wc.window)
-        case "keyboard-navigation":
         case "contrast":  Contrast.shared.force(arg != "off")
         case "scale":     arg.flatMap(Double.init).map { app.prefs.uiScale = $0 }
+        case "keyboard-navigation":
             // The setting is the whole Mac's, so only this process is told that it is on.
             if let m = class_getInstanceMethod(NSApplication.self, #selector(getter: NSApplication.isFullKeyboardAccessEnabled)) {
                 let on: @convention(block) (AnyObject) -> Bool = { _ in true }
