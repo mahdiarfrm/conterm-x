@@ -12,8 +12,12 @@ struct SavedPane: Codable {
     var resume: ResumeReport?
     var label: String?
 
+    /// The conversation that was in it goes on somewhere else too, so this one
+    /// takes a copy of it where the agent can.
+    var forks: Bool?
+
     /// What takes up again the program that was in it.
-    var resumeLine: String? { resume?.line ?? AgentResume.line(agent) }
+    var resumeLine: String? { resume?.line ?? AgentResume.line(agent, forks: forks == true) }
 }
 
 /// What is kept of every block, whatever its type: the record of one that comes
@@ -74,11 +78,11 @@ final class BlockStore {
 
     // MARK: Ended
 
-    private struct Ended: Codable { var at: Date, pane: SavedPane?, block: FileBlock.Record? }
+    struct Ended: Codable { var at: Date, pane: SavedPane?, block: FileBlock.Record?, session: String? }
 
     /// It has ended. For a while it can be taken back.
-    func setAside(_ id: String) {
-        let e = Ended(at: Date(), pane: pane(id), block: records[id])
+    func setAside(_ id: String, from session: String? = nil) {
+        let e = Ended(at: Date(), pane: pane(id), block: records[id], session: session)
         guard e.pane != nil || e.block != nil else { return }
         disk.write(file(endedDir, id), json: e)
         remove(id)
@@ -91,9 +95,13 @@ final class BlockStore {
         if let b = e.block { save(b) }
         return true
     }
-    private func ended(_ id: String) -> Ended? {
+    func ended(_ id: String) -> Ended? {
         guard UUID(uuidString: id) != nil else { return nil }
         return disk.contents(file(endedDir, id)).flatMap { try? JSONDecoder().decode(Ended.self, from: $0) }
+    }
+    /// Of a session that is gone nothing can be taken back.
+    func forgetEnded(of session: String) {
+        for name in disk.names(in: endedDir) where name.hasSuffix(".json") && ended(String(name.dropLast(5)))?.session == session { disk.remove(endedDir + "/" + name) }
     }
     /// Now and then.
     func clean() {

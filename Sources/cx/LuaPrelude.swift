@@ -96,6 +96,10 @@ local function make(host)
   function cx.open(what) call("open", { what = what }) end
   function cx.rename(session, name) call("rename", { session = session, name = name }) end
   function cx.layout(session) return call("layout", { session = session }) end
+  function cx.undo(session) call("undo", { session = session }) end
+  function cx.redo(session) call("redo", { session = session }) end
+  function cx.timeline(session, lines) return call("timeline", { session = session, lines = lines and tostring(lines) }) end
+  function cx.branch(session, at) return call("branch", { session = session, at = at and tostring(at) }) end
   function cx.label(pane, name) call("label", { pane = pane, name = name }) end
   function cx.zoom(pane, on) call("zoom", { pane = pane, off = on == false }) end
   function cx.swap(pane, other) call("swap", { pane = pane, other = other }) end

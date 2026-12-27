@@ -197,6 +197,8 @@ import Testing
         #expect(try info(h, id)?.state == .object(["count": .integer(7), "note": .text("mine")]))
         #expect(try call(h, id, "add", ["by": .integer(1)]).result?["count"] == .integer(8))
         #expect(try ask(h, .init(.close, id: id)).ok)
+        // Taken off the disk on a queue of its own.
+        try h.wait("its record to go") { !FileManager.default.fileExists(atPath: h.socket + "-blocks/" + id + ".json") }
         try h.replaceServer(how)
         #expect(try ask(h, .init(.list)).blocks?.isEmpty == true)
     }

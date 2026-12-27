@@ -175,7 +175,10 @@ holds is named in the tables below. Two errors can come for any request:
 | `place` | `placement`, `sessionID`, `text` | `pane`, `session` |
 | `act` | `id`, `text` | `text` |
 | `regroup` | `id`, `regroup` | |
-| `put` | `session` | `revision`, `changes` |
+| `timeline` | `id`, `lines` | `timeline`, as [`cx timeline --json`](commands.md#cx-timeline) prints it |
+| `undo` | `id`, `on` | `changes`, what was done to the layout. With `on` false, does again what was undone |
+| `branch` | `id`, `number` | `session`, the ID of the new one |
+| `put` | `session`, `window`, `elsewhere` | `revision`, `changes` |
 
 - `end` also ends the shells in `panes`. With `onlyIfDead` it does nothing while
   a shell of the session is running.
@@ -188,8 +191,12 @@ holds is named in the tables below. Two errors can come for any request:
   reply, `text` is `done` when the server did it, `app` when it was passed to an
   app, and missing when no app is there.
 - `regroup` puts tabs in a group: `{"panes": [ID], "group": ID, "name": NAME}`.
-- `put` is how a window stores its session. It isn't for other programs: it
-  replaces the layout.
+- `branch` begins with the layout that had the number `number`, or with the one
+  there is.
+- `put` is how a window stores its session. It isn't for other programs. With
+  `window`, an ID the window made up, only what tells the layout from the one
+  with the number `revision` is taken, and `changes` is what makes the layout
+  that was sent into the server's. Without it, the layout is replaced.
 
 ## The app
 

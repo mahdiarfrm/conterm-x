@@ -73,9 +73,9 @@ final class Sessions {
         s.label = now.label
         do { try store(s, now.layout) } catch { cxd.log("cannot save session \(s.id): \(error)") }
     }
-    private func history(of s: Cx.SessionInfo, _ all: Arrangement) -> History {
+    private func history(of s: Cx.SessionInfo, _ all: @autoclosure () -> Arrangement) -> History {
         if let h = histories[s.id], h.revision == s.revision ?? 0 { return h }
-        let h = History(path: log(s.id), revision: s.revision ?? 0, label: s.label, all)
+        let h = History(path: log(s.id), revision: s.revision ?? 0, label: s.label, all())
         h.begin()
         histories[s.id] = h
         return h
@@ -251,6 +251,52 @@ final class Sessions {
     /// In place of a window's name, for apps that don't give one.
     private static let unnamed = "-"
 
+    // MARK: Going back
+
+    func note(_ m: Cx.Moment, in id: String) { records[id].flatMap { s in s.host == nil ? history(of: s, layout(of: s)) : nil }?.note(m) }
+    func timeline(_ id: String, last n: Int) throws -> [Cx.Moment] {
+        try kept(id).history.timeline(n)
+    }
+    private func kept(_ id: String) throws -> (record: Cx.SessionInfo, history: History, layout: Arrangement) {
+        guard let s = records[id] else { throw CxSocket.Failure("no such session: \(id)") }
+        guard s.host == nil else { throw CxSocket.Failure("that session is on \(s.host!)") }
+        let all = layout(of: s)
+        return (s, history(of: s, all), all)
+    }
+    /// The session as it was, or with nil as it is.
+    func state(_ id: String, at n: UInt64?) throws -> (record: Cx.SessionInfo, state: History.State) {
+        let k = try kept(id)
+        guard let n else { return (k.record, .init(layout: k.layout, label: k.record.label)) }
+        guard let s = k.history.state(at: n) else { throw CxSocket.Failure("nothing is known of number \(n); see cx timeline") }
+        guard !s.layout.panes.isEmpty else { throw CxSocket.Failure("it had no panes then") }
+        return (k.record, s)
+    }
+
+    /// What takes back the last change, or with `again` makes the last one that
+    /// was taken back.
+    func undoing(_ id: String, again: Bool) throws -> (changes: [LayoutChange], undoes: UInt64) {
+        let k = try kept(id), nothing = CxSocket.Failure("there is nothing to \(again ? "redo" : "undo")")
+        guard let last = k.history.last(again: again), var out = last.after.layout.changes(to: last.before.layout) else { throw nothing }
+        if last.after.label != last.before.label { var c = LayoutChange(.name); c.title = last.before.label; out.append(c) }
+        // A session has a pane at least.
+        var then = k.layout
+        for c in out { then.apply(c) }
+        guard !out.isEmpty, !then.panes.isEmpty else { throw nothing }
+        return (out, last.batch)
+    }
+    func make(_ all: [LayoutChange], undoes: UInt64, in id: String, who: String?) throws -> [LayoutChange] {
+        var (s, _, now) = try kept(id)
+        let batch = (s.revision ?? 0) + 1
+        let made = all.compactMap { c in
+            var c = c
+            c.batch = batch; c.undoes = undoes; c.who = who
+            return make(c, &s, &now)
+        }
+        s.updated = Date()
+        try store(s, now)
+        return made
+    }
+
     /// Puts a pane started from the command line into a session, or into a
     /// new one when `id` has no record.
     func add(_ p: Cx.Placement, to id: String, label: String?, title: String) throws -> LayoutChange? {
@@ -332,6 +378,7 @@ final class Sessions {
         disk.remove(file(id))
         disk.remove(log(id))
         histories[id] = nil
+        onGone?(id)
         sent = sent.filter { $0.value.session != id }
         onStored?()
     }
@@ -350,6 +397,7 @@ final class Sessions {
         }
     }
     var onRemoved: ((String, LayoutChange) -> Void)?
+    var onGone: ((String) -> Void)?
 
     private func file(_ id: String) -> String { dir + "/" + id + ".json" }
     private func log(_ id: String) -> String { dir + "/" + id + ".log" }

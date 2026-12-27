@@ -71,6 +71,7 @@ Times are in seconds, and can have a fraction.
 | `cx.panes()` | a list of the running panes, each a table with the fields of [`cx ls --json`](commands.md#cx-ls) |
 | `cx.sessions()` | a list of the sessions, with the fields of [`cx sessions --json`](commands.md#cx-sessions) |
 | `cx.layout(SESSION)` | a list of the tabs with their splits, as [`cx layout`](commands.md#cx-layout) prints it |
+| `cx.timeline(SESSION, LINES)` | what happened in a session, as [`cx timeline --json`](commands.md#cx-timeline) prints it |
 | `cx.events(OPTIONS)` | what happens, one event at a time, for a `for` loop |
 
 The options of `cx.events` are `event`, `pane`, `session`, `block` and `name`,
@@ -91,6 +92,9 @@ These return nothing.
 | Function | |
 | --- | --- |
 | `cx.rename(SESSION, NAME)` | names a session |
+| `cx.undo(SESSION)` | takes back the last change to its layout; see [`cx undo`](commands.md#cx-undo) |
+| `cx.redo(SESSION)` | makes it again |
+| `cx.branch(SESSION, NUMBER)` | starts another session that begins as this one is, or was at that number of its timeline, and returns its ID |
 | `cx.label(PANE, NAME)` | names a pane, to use instead of its ID. Without a name it has none any more |
 | `cx.zoom(PANE, ON)` | lets a pane fill its tab, or no longer if `ON` is `false` |
 | `cx.resize(PANE, DIRECTION, PERCENT)` | moves a divider `"left"`, `"right"`, `"up"` or `"down"`, by 10 percent unless given |

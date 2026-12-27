@@ -557,6 +557,61 @@ cx rename SESSION NAME
 Names a session. `NAME` can be several words; `''` takes the name away. Prints
 nothing.
 
+### cx timeline
+
+```
+cx timeline [SESSION] [--lines N]
+```
+
+What happened in a session, the oldest first: changes to its layout, commands
+that finished with their status and how long they took, agents that were done or
+waited, and programs that ended. Without a session, the one this pane is in. `N`
+is 50 unless you say otherwise.
+
+```sh
+$ cx timeline build --lines 3
+    7  Dec 27 14:02  1B4E28BA  $ swift build  (done, 48.0s)
+    8  Dec 27 14:05  resized 1B4E28BA
+    9  Dec 27 14:06  closed 6FA459EA
+```
+
+The number in front is that of the layout from then on. `--json` prints a list
+of objects with `at`, `number`, `pane` and either `change` or `event` with
+`text`, `status` and `seconds`. Commands are listed for shells that report them,
+which zsh, fish and bash 4 or later do, but not one typed after a space.
+
+### cx undo
+
+```
+cx undo [SESSION]
+cx redo [SESSION]
+```
+
+Takes back the last change to a session's layout, whoever made it: a pane moved
+or closed, a divider, a name. What a window did at once is one change. `redo`
+makes it again, until something new is done. Prints what was done.
+
+A closed pane starts again in its place, with its folder, its history and its
+agent's conversation; the program that ran in it was ended. That is possible for
+a day after it was closed, for the last 100 of them. Undoing the opening of a
+pane closes it, but not while a program runs in it.
+
+### cx branch
+
+```
+cx branch [SESSION] [--at N|TIME]
+```
+
+Starts another session that begins as this one is, or with `--at` as it was: at
+a number from `cx timeline`, or some time ago, such as `10m`, `2h` or `1d`. Its
+panes are new and have what was last in the old ones, not what was in them at
+that time. A conversation with Claude Code goes on in a copy of its own. Prints
+the ID of the new session.
+
+```sh
+cx show $(cx branch build --at 1h)
+```
+
 ### cx share
 
 ```

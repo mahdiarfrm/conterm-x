@@ -54,11 +54,28 @@ cx layout build                       # prints it all as JSON
 
 A window that was closed or out of reach takes over what was changed meanwhile.
 
+## Go back
+
+Every change to the layout has a number and is kept, with who made it:
+
+```sh
+cx timeline build                     # what happened, and when
+cx undo build                         # take back the last change, or cx redo
+cx branch build --at 1h               # another session, as this one was then
+```
+
+A pane that was closed comes back with its history. See
+[`cx undo`](commands.md#cx-undo) for what does and doesn't.
+
 ## Show it in two places
 
 Several terminals can show one pane: two windows, a phone, `cx attach` in another
 terminal. All see the same and all can type. It is as high as the one used last
 and as wide as the narrowest; a lower one shows the end of the screen.
+
+Two windows can show one session too, also on two Macs: open it from the
+palette on the other. Each tells the server only what was changed in it, so both
+end up the same and neither undoes the other.
 
 ## End it
 

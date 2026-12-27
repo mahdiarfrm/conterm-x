@@ -206,7 +206,7 @@ final class LuaCommands {
         case "ui-files": return .read
         case "ui-exec", "block-start-program", "block-type": return .run
         case _ where name.hasPrefix("ui-") || name.hasPrefix("block-"), "sleep": return nil
-        case "sessions", "panes", "layout", "read", "wait", "events", "next": return .look
+        case "sessions", "panes", "layout", "timeline", "read", "wait", "events", "next": return .look
         case "blocks" where ["types", "list", "inspect"].contains(a["verb"]?.string): return .look
         default: return .run
         }
@@ -316,6 +316,19 @@ final class LuaCommands {
             let s = try ask(.init(op: .session, id: try session(a, host)), host).sessions?.first
             guard let all = s?.layout.flatMap(Arrangement.init) else { throw a.failure("cannot read that layout") }
             return LuaValue(all.outline)
+        case "undo", "redo":
+            var r = Cx.Request(op: .undo, id: try session(a, host))
+            r.on = name == "undo"
+            _ = try ask(r, host)
+        case "branch":
+            var r = Cx.Request(op: .branch, id: try session(a, host))
+            r.number = try a.some("at").flatMap { UInt64($0) }
+            return LuaValue.string(try ask(r, host).session ?? "")
+        case "timeline":
+            var r = Cx.Request(op: .timeline, id: try session(a, host))
+            r.lines = try a.some("lines").flatMap { Int($0) }
+            let all = try ask(r, host).timeline ?? []
+            return LuaValue(try JSONDecoder().decode(JSON.self, from: JSONEncoder().encode(all)))
         case "label":
             var r = Cx.Request(op: .label, id: try pane(a, host))
             r.label = try a.some("name") ?? ""

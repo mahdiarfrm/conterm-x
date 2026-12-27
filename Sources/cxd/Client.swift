@@ -251,6 +251,13 @@ final class Client {
             do {
                 if r.op == .pack { ok.parcel = try server.pack(r.id ?? "") } else { ok.session = try server.unpack(r.parcel ?? Data(), foreign: r.elsewhere == true) }
             } catch { return reply(.init(ok: false, error: "\(error)")) }
+        case .timeline:
+            do { ok.timeline = try server.sessions.timeline(r.id ?? "", last: min(max(r.lines ?? 100, 1), History.most)) }
+            catch { return reply(.init(ok: false, error: "\(error)")) }
+        case .undo:
+            do { ok.changes = try server.undo(r.id ?? "", again: r.on == false, who: who) } catch { return reply(.init(ok: false, error: "\(error)")) }
+        case .branch:
+            do { ok.session = try server.branch(r.id ?? "", at: r.number) } catch { return reply(.init(ok: false, error: "\(error)")) }
         case .share:
             if let who { return reply(.init(ok: false, error: "\(who): only at the machine itself")) }
             do { ok.shares = try server.share(r) } catch { return reply(.init(ok: false, error: "\(error)")) }

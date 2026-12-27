@@ -71,7 +71,9 @@ public enum Cx {
                                                       // The connection becomes a CxStream.
                                                       pipe, dial, lend, answer,
                                                       // A session others may see; one to take to another machine.
-                                                      share, pack, unpack }
+                                                      share, pack, unpack,
+                                                      // What happened in a session, and going back in it.
+                                                      timeline, undo, branch }
         public var v = Cx.protocolVersion
         public var op: Op
         public var id: String?
@@ -107,7 +109,8 @@ public enum Cx {
         /// `tailnet`: who else may come in.
         public var allow: [String]?
         /// `tailnet`: turn it on or off. `stop`: even with shells running.
-        /// `login`: false to give up on one that waits. `watch`: `output`
+        /// `login`: false to give up on one that waits. `undo`: false to do
+        /// again what was undone. `watch`: `output`
         /// events too.
         public var on: Bool?
         /// `attach`, `send`, `watch`: the phone or tablet that asks, by an ID it
@@ -127,6 +130,8 @@ public enum Cx {
         /// `unpack`: it was fetched from one, which may not say what to run here.
         /// `put`: the window is on another machine.
         public var elsewhere: Bool?
+        /// `branch`: the number of the layout to begin with, or nil for now's.
+        public var number: UInt64?
         /// `put`: which window sends it, by an ID it made up. The answer then has
         /// what makes the layout that was sent into the server's.
         public var window: String?
@@ -195,6 +200,29 @@ public enum Cx {
         public var name: String?
         public init(panes: [String]? = nil, group: String?, name: String?) {
             id = ""; self.panes = panes; self.group = group; self.name = name
+        }
+    }
+
+    /// Something that happened in a session, from `timeline`.
+    public struct Moment: Codable, Sendable, Equatable {
+        /// In seconds since 1970.
+        public var at: Double
+        /// The number of the layout from then on.
+        public var number: UInt64
+        /// What was changed in the layout. Otherwise `event` says what it was:
+        /// `command`, a command that finished; `agent`, one that is done or
+        /// waits; `exited`, a program that ended.
+        public var change: LayoutChange?
+        public var event: String?
+        public var pane: String?
+        public var text: String?
+        public var status: Int32?
+        /// How long a command took.
+        public var seconds: Double?
+        public init(at: Double = Date().timeIntervalSince1970, number: UInt64 = 0, change: LayoutChange? = nil, event: String? = nil, pane: String? = nil,
+                    text: String? = nil, status: Int32? = nil, seconds: Double? = nil) {
+            self.at = at; self.number = number; self.change = change; self.event = event; self.pane = pane
+            self.text = text; self.status = status; self.seconds = seconds
         }
     }
 
@@ -459,6 +487,9 @@ public enum Cx {
         public var node: NodeInfo?
         public var pairing: PairInfo?
         public var devices: [DeviceInfo]?
+        /// `timeline`: the oldest first.
+        public var timeline: [Moment]?
+        /// `undo`: what was done to the layout.
         /// `put`: changes that the layout sent didn't have. The server has added
         /// them; the window has yet to.
         public var changes: [LayoutChange]?

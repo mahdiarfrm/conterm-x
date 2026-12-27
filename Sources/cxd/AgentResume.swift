@@ -5,7 +5,7 @@ enum AgentResume {
     /// The line that brings an agent back to its conversation, from what its
     /// hooks or plugin report; nil when that names none. Agents that say
     /// themselves how to bring them back come first, see `ResumeReport`.
-    static func line(_ a: Cx.Agent?) -> String? {
+    static func line(_ a: Cx.Agent?, forks: Bool = false) -> String? {
         guard let a, let named = a.transcript else { return nil }
         // What is typed into a shell must be an ID and nothing else.
         let file = ((named as NSString).lastPathComponent as NSString).deletingPathExtension
@@ -14,7 +14,7 @@ enum AgentResume {
             guard UUID(uuidString: file) != nil, let lines = head(of: named) else { return nil }
             // Claude finds a conversation only from the folder it was held
             // in, which the transcript records near its start.
-            return go(to: lines.lazy.compactMap(\.cwd).first) + "claude --resume " + file
+            return go(to: lines.lazy.compactMap(\.cwd).first) + "claude --resume " + file + (forks ? " --fork-session" : "")
         case "codex":
             // rollout-<time>-<ID>.jsonl
             let id = String(file.suffix(36))

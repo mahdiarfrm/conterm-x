@@ -80,5 +80,9 @@ with it and connects when it can.
 
 In a folder beside the server's socket, readable only by you. It holds what was
 on your screens, passwords printed there included. [Files and environment](paths.md)
-says where, and [Security and privacy](security.md) what else is stored. A pane's
-file is deleted when the pane ends.
+says where, and [Security and privacy](security.md) what else is stored.
+
+What a pane had is kept for a day after it was closed, so that
+[`cx undo`](commands.md#cx-undo) can bring it back, for the last 100 of them. It
+is deleted at once when its session ends, and so is the session's timeline, which
+has the commands that were run.

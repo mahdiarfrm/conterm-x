@@ -49,14 +49,21 @@ cx move $P                            <i># into a tab of its own</i>
 cx resize $P right 10                 <i># moves the divider by a tenth</i>
 cx layout build                       <i># prints it all as JSON</i></code></pre></div>
 <p>A window that was closed or out of reach takes over what was changed meanwhile.</p>
+<h2 id="go-back"><a href="#go-back">Go back</a></h2>
+<p>Every change to the layout has a number and is kept, with who made it:</p>
+<div class="code"><pre tabindex="0"><code>cx timeline build                     <i># what happened, and when</i>
+cx undo build                         <i># take back the last change, or cx redo</i>
+cx branch build --at 1h               <i># another session, as this one was then</i></code></pre></div>
+<p>A pane that was closed comes back with its history. See <a href="commands.html#cx-undo"><code class=whole>cx undo</code></a> for what does and doesn't.</p>
 <h2 id="show-it-in-two-places"><a href="#show-it-in-two-places">Show it in two places</a></h2>
 <p>Several terminals can show one pane: two windows, a phone, <code class=whole>cx attach</code> in another terminal. All see the same and all can type. It is as high as the one used last and as wide as the narrowest; a lower one shows the end of the screen.</p>
+<p>Two windows can show one session too, also on two Macs: open it from the palette on the other. Each tells the server only what was changed in it, so both end up the same and neither undoes the other.</p>
 <h2 id="end-it"><a href="#end-it">End it</a></h2>
 <div class="table"><table><thead><tr><th>You</th><th>Its shells</th></tr></thead><tbody><tr><td>Close a pane or tab</td><td>End, after ten seconds in which <code class=whole>⇧⌘T</code> brings them back</td></tr><tr><td>Press <code class=whole>⌘W</code> on a window's last pane</td><td>End, unless you choose to keep them when asked</td></tr><tr><td>Close a window, or quit</td><td>Keep running, unless you turn that off when asked</td></tr><tr><td>Run <code class=whole>cx kill PANE</code></td><td>That one ends</td></tr><tr><td>Run <code class=whole>cx end SESSION</code></td><td>All in it end, on every machine they run on</td></tr><tr><td>Type <code class=whole>exit</code></td><td>That one ends</td></tr></tbody></table></div>
 <p>A session is gone once its last shell has ended. What a restart does is under <a href="restore.html">Restarts and crashes</a>.</p>
 <footer><div class="turn"><a class="before" href="window.html"><span>Before</span>The window</a><a class="after" href="share.html"><span>Next</span>Share a session</a></div><p><a href="https://github.com/mahdiarfrm/conterm-x/blob/main/guide/sessions.md">Source of this page</a></p></footer>
 </main>
-<aside aria-label="On this page"><h2>On this page</h2><ul><li><a href="#start-one">Start one</a></li><li><a href="#find-and-open-one">Find and open one</a></li><li><a href="#name-it">Name it</a></li><li><a href="#change-how-it-is-arranged">Change how it is arranged</a></li><li><a href="#show-it-in-two-places">Show it in two places</a></li><li><a href="#end-it">End it</a></li></ul></aside>
+<aside aria-label="On this page"><h2>On this page</h2><ul><li><a href="#start-one">Start one</a></li><li><a href="#find-and-open-one">Find and open one</a></li><li><a href="#name-it">Name it</a></li><li><a href="#change-how-it-is-arranged">Change how it is arranged</a></li><li><a href="#go-back">Go back</a></li><li><a href="#show-it-in-two-places">Show it in two places</a></li><li><a href="#end-it">End it</a></li></ul></aside>
 </div>
 </body>
 </html>

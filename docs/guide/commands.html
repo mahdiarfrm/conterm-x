@@ -204,6 +204,23 @@ cx open LINK</code></pre></div>
 <h3 id="cx-rename"><a href="#cx-rename">cx rename</a></h3>
 <div class="code"><pre tabindex="0"><code>cx rename SESSION NAME</code></pre></div>
 <p>Names a session. <code class=whole>NAME</code> can be several words; <code class=whole>''</code> takes the name away. Prints nothing.</p>
+<h3 id="cx-timeline"><a href="#cx-timeline">cx timeline</a></h3>
+<div class="code"><pre tabindex="0"><code>cx timeline [SESSION] [--lines N]</code></pre></div>
+<p>What happened in a session, the oldest first: changes to its layout, commands that finished with their status and how long they took, agents that were done or waited, and programs that ended. Without a session, the one this pane is in. <code class=whole>N</code> is 50 unless you say otherwise.</p>
+<div class="code"><pre tabindex="0"><code>$ cx timeline build --lines 3
+    7  Dec 27 14:02  1B4E28BA  $ swift build  (done, 48.0s)
+    8  Dec 27 14:05  resized 1B4E28BA
+    9  Dec 27 14:06  closed 6FA459EA</code></pre></div>
+<p>The number in front is that of the layout from then on. <code class=whole>--json</code> prints a list of objects with <code class=whole>at</code>, <code class=whole>number</code>, <code class=whole>pane</code> and either <code class=whole>change</code> or <code class=whole>event</code> with <code class=whole>text</code>, <code class=whole>status</code> and <code class=whole>seconds</code>. Commands are listed for shells that report them, which zsh, fish and bash 4 or later do, but not one typed after a space.</p>
+<h3 id="cx-undo"><a href="#cx-undo">cx undo</a></h3>
+<div class="code"><pre tabindex="0"><code>cx undo [SESSION]
+cx redo [SESSION]</code></pre></div>
+<p>Takes back the last change to a session's layout, whoever made it: a pane moved or closed, a divider, a name. What a window did at once is one change. <code class=whole>redo</code> makes it again, until something new is done. Prints what was done.</p>
+<p>A closed pane starts again in its place, with its folder, its history and its agent's conversation; the program that ran in it was ended. That is possible for a day after it was closed, for the last 100 of them. Undoing the opening of a pane closes it, but not while a program runs in it.</p>
+<h3 id="cx-branch"><a href="#cx-branch">cx branch</a></h3>
+<div class="code"><pre tabindex="0"><code>cx branch [SESSION] [--at N|TIME]</code></pre></div>
+<p>Starts another session that begins as this one is, or with <code class=whole>--at</code> as it was: at a number from <code class=whole>cx timeline</code>, or some time ago, such as <code class=whole>10m</code>, <code class=whole>2h</code> or <code class=whole>1d</code>. Its panes are new and have what was last in the old ones, not what was in them at that time. A conversation with Claude Code goes on in a copy of its own. Prints the ID of the new session.</p>
+<div class="code"><pre tabindex="0"><code>cx show $(cx branch build --at 1h)</code></pre></div>
 <h3 id="cx-share"><a href="#cx-share">cx share</a></h3>
 <div class="code"><pre tabindex="0"><code>cx share SESSION --with LOGIN [--type] [--for TIME]
 cx share --stop [SESSION] [--with LOGIN] [--all]

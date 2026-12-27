@@ -105,6 +105,18 @@ final class Server {
     }
     private var saving: Set<String> = []
 
+    /// What is worth finding again in the session's timeline.
+    private func remember(_ e: Cx.Event, _ p: Pane) {
+        guard let session = e.session else { return }
+        if e.event == .agent {
+            guard let a = e.agent, a.phase != .working else { return }
+            sessions.note(.init(event: "agent", pane: p.id, text: "\(a.tool) \(a.phase.rawValue)"), in: session)
+        } else if let status = e.exitCode, let c = e.command, !c.isEmpty, !c.hasPrefix(" ") {
+            // One typed after a space isn't to be remembered, as shells have it.
+            sessions.note(.init(event: "command", pane: p.id, text: String(c.prefix(1000)), status: status, seconds: p.activity.began.map { -$0.timeIntervalSinceNow }), in: session)
+        }
+    }
+
     private func ended(_ b: any Block, _ status: Int32?) {
         let session = sessions.session(of: b.id), isAttachable = b.contract.isAttachable
         blocks[b.id] = nil
@@ -112,6 +124,7 @@ final class Server {
             var e = Cx.Event(.exited, pane: b.id, session: session)
             e.exitCode = status
             tell(e)
+            if let session { sessions.note(.init(event: "exited", pane: b.id, status: status), in: session) }
         }
         closed(b, status: status)
         guard isAttachable else {
@@ -133,7 +146,33 @@ final class Server {
     }
     /// While its session is there the layout can be taken back to when it was.
     private func forget(_ id: String, from session: String?) {
-        if let session, sessions.has(session) { store.setAside(id) } else { store.remove(id) }
+        if let session, sessions.has(session) { store.setAside(id, from: session) } else { store.remove(id) }
+    }
+
+    /// Takes back the last change to a session's layout. A pane that was closed
+    /// starts again where it was, with its history; one that was opened is
+    /// closed, unless something runs in it.
+    func undo(_ id: String, again: Bool, who: String?) throws -> [LayoutChange] {
+        let (all, undoes) = try sessions.undoing(id, again: again)
+        for c in all where c.kind == .remove {
+            if let p = c.pane.flatMap({ blocks[$0] })?.terminal, p.running { throw BlockFailure("\(p.activity.command ?? "a program") runs in the pane it would close, \(p.id)") }
+        }
+        try checkRoom()
+        let made = try sessions.make(all, undoes: undoes, in: id, who: who)
+        for c in made {
+            guard let p = c.pane else { continue }
+            if c.kind == .place, c.host == nil, blocks[p] == nil { bringBack(p, in: id, c) }
+            tell(c, in: id)
+        }
+        for c in made where c.kind == .remove { if let p = c.pane { blocks[p]?.close() } }
+        return made
+    }
+    private func bringBack(_ id: String, in session: String, _ c: LayoutChange) {
+        _ = store.takeBack(id)
+        if let r = store.records[id] { return bring(back: r) }
+        guard c.type == nil else { return }
+        do { _ = try open(id: id, size: .init(cols: 100, rows: 30), cwd: c.cwd, env: shellEnvironment(like: nil, in: session, or: nil)) }
+        catch { log("cannot bring back \(id): \(error)") }
     }
 
     /// Tells what happens in a block's terminal, as a pane and as the block.
@@ -146,6 +185,7 @@ final class Server {
             if kind == .agent { e.agent = p.activity.agent }
             else { e.command = p.activity.command; e.exitCode = p.activity.exitCode }
             self.tell(e)
+            self.remember(e, p)
             let data = kind == .agent ? p.activity.agent.map(Pane.json) ?? .object([:])
                 : .object(some: ["command": e.command.map { .text($0) }, "status": e.exitCode.map { .integer(Int($0)) }])
             self.happened(b, kind.rawValue, data)
@@ -464,6 +504,7 @@ final class Server {
             // Whoever changes them isn't done yet.
             DispatchQueue.main.async { [weak self] in self?.checkGuests() }
         }
+        sessions.onGone = { [weak self] in self?.store.forgetEnded(of: $0) }
         sessions.onRemoved = { [weak self] id, c in self?.tell(c, in: id) }
         store.load(sessions: sessions.isWhole ? Set(sessions.list(live: [:]).flatMap(\.panes)) : nil)
         adopt()

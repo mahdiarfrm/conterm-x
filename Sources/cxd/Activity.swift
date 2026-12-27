@@ -44,6 +44,9 @@ final class Activity {
     }
     var agentWorking: Bool { agent.map { $0.phase == .working || settling > Date() } ?? false }
 
+    /// When the command in it was started.
+    private(set) var began: Date?
+
     func submitted() {
         // An agent takes a moment longer to say it has started.
         settling = Date(timeIntervalSinceNow: agent == nil ? 0.7 : 3)
@@ -64,6 +67,7 @@ final class Activity {
                 return
             }
             busy = true
+            began = Date()
             // The last program's "done" has been seen.
             if !status.records.isEmpty { status.reset(); if agent != nil { agent = nil; onChange?(.agent) } }
             command = c ?? typed

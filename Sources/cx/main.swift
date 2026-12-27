@@ -82,6 +82,12 @@ Manage
   attach <pane> [--existing]      attach this terminal (--retry keeps trying a
                                   host that can't be reached)
   rename <session> <name>         name a session
+  undo [session]                  take back the last change to its layout, also
+                                  the closing of a pane; redo makes it again
+  timeline [session] [--lines N]  what happened in it, with a number for each
+                                  layout it had
+  branch [session] [--at N|10m]   another session that begins as it is, or as it
+                                  was at a number or some time ago
   clone <session> --to HOST       have it on another machine too, as it is now;
                                   with -S HOST and no --to, here
   share <session> --with LOGIN [--type] [--for 2h]
@@ -282,7 +288,7 @@ struct Arguments {
 
     /// With `text`, the words from that one on are text: one that begins with a
     /// dash is taken as it is and not for an option nobody knows.
-    static let valued: Set = ["--lines", "--cwd", "-e", "-s", "--timeout", "--text", "--tool", "--to", "--allow", "--label", "--host", "--after", "--beside", "--on", "--with", "--for"]
+    static let valued: Set = ["--lines", "--at", "--cwd", "-e", "-s", "--timeout", "--text", "--tool", "--to", "--allow", "--label", "--host", "--after", "--beside", "--on", "--with", "--for"]
     init(_ a: [String], flags allowed: Set<String>, text: Int? = nil) {
         var i = 0
         while i < a.count {
@@ -779,6 +785,10 @@ do {
         guard let s = try ask(.init(op: .session, id: id)).sessions?.first, let all = s.layout.flatMap(Arrangement.init) else { fail("cannot read the layout of \(id)") }
         try printJSON(all.outline)
     case "clone": try cloneCommand(parse(["--to"]))
+    case "timeline": try timelineCommand(parse(["--lines"]))
+    case "undo": try undoCommand(parse(), again: false)
+    case "redo": try undoCommand(parse(), again: true)
+    case "branch": try branchCommand(parse(["--at"]))
     case "share": try shareCommand(parse(["--with", "--for", "--type", "--stop", "--all"]))
     case "kill": try kill(parse().word(0))
     case "end": try end(parse().word(0))

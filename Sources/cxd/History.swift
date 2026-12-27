@@ -19,6 +19,8 @@ final class History {
         var at: Double
         var start: Moment?
         var change: LayoutChange?
+        /// Something else that happened then.
+        var event: Cx.Moment?
     }
     /// How the session was arranged once.
     struct State {
@@ -34,8 +36,9 @@ final class History {
     /// Each with the number after that of the one before.
     private(set) var changes: [LayoutChange] = []
     var revision: UInt64 { changes.last?.revision ?? start.revision }
+    private var lines = 0
     /// More than anybody will want back, and still read in no time.
-    static let most = 2000
+    static let most = Int(ProcessInfo.processInfo.environment["CX_HISTORY"] ?? "") ?? 4000
 
     init(path: String, revision: UInt64, label: String?, _ all: Arrangement) {
         self.path = path
@@ -51,6 +54,7 @@ final class History {
         let all = Self.lines(path)
         guard let i = all.lastIndex(where: { $0.start != nil }), let s = all[i].start else { return nil }
         start = s
+        lines = all.count
         // Half a line at the end would spoil the next one.
         if disk.contents(path)?.last != 0x0A { disk.append(path, Data([0x0A])) }
         for l in all[(i + 1)...] { if let c = l.change { guard c.revision == revision + 1 else { return nil }; changes.append(c) } }
@@ -59,7 +63,41 @@ final class History {
     func add(_ c: LayoutChange) {
         changes.append(c)
         write(Line(at: c.at ?? Date().timeIntervalSince1970, change: c))
-        if changes.count > Self.most { shorten() }
+    }
+    func note(_ m: Cx.Moment) { write(Line(at: m.at, event: m)) }
+
+    /// The last `n`, the oldest first.
+    func timeline(_ n: Int) -> [Cx.Moment] {
+        var number: UInt64 = 0
+        return Self.lines(path).compactMap { l -> Cx.Moment? in
+            if let s = l.start { number = s.revision; return nil }
+            if let c = l.change { number = c.revision; return Cx.Moment(at: l.at, number: number, change: c, pane: c.pane) }
+            var m = l.event
+            m?.number = number
+            return m
+        }.suffix(n)
+    }
+
+    /// The next to take back, or with `again` the last that was taken back.
+    /// Changes made together go together.
+    func last(again: Bool) -> (batch: UInt64, before: State, after: State)? {
+        var over: Set<UInt64> = [], undoes: [UInt64: UInt64] = [:], order: [UInt64] = []
+        for c in changes {
+            let b = c.batch ?? c.revision
+            guard order.last != b else { continue }
+            order.append(b)
+            if let u = c.undoes {
+                undoes[b] = u
+                over.insert(u)
+                if let was = undoes[u] { over.remove(was) }
+            }
+        }
+        let open = order.filter { !over.contains($0) }
+        // One that was undone can be done again until something new is.
+        let found = again ? open.last { b in undoes[b].map { undoes[$0] == nil } ?? true }.flatMap { undoes[$0] == nil ? nil : $0 } : open.last { undoes[$0] == nil }
+        guard let b = found, let i = changes.firstIndex(where: { ($0.batch ?? $0.revision) == b }), let end = changes[i...].last(where: { ($0.batch ?? $0.revision) == b }),
+              let before = state(at: changes[i].revision - 1), let after = state(at: end.revision) else { return nil }
+        return (b, before, after)
     }
 
     /// Nil if it is longer ago than what is kept.
@@ -72,16 +110,21 @@ final class History {
 
     /// Forgets the older half.
     private func shorten() {
-        let from = changes[changes.count / 2].revision
+        let old = Self.lines(path).filter { $0.start == nil }.suffix(Self.most / 2)
+        let from = old.lazy.compactMap(\.change?.revision).first.map { $0 - 1 } ?? revision
         guard let s = state(at: from) else { return }
-        let old = Self.lines(path).drop { ($0.change?.revision ?? 0) <= from }.filter { $0.start == nil }
         start = Moment(from, s.label, s.layout)
         changes.removeAll { $0.revision <= from }
-        let all = [Line(at: Date().timeIntervalSince1970, start: start)] + old
+        let all = [Line(at: old.first?.at ?? Date().timeIntervalSince1970, start: start)] + old
+        lines = all.count
         disk.write(path) { all.reduce(into: Data()) { $0 += Self.data($1) } }
     }
 
-    private func write(_ l: Line) { disk.append(path, Self.data(l)) }
+    private func write(_ l: Line) {
+        disk.append(path, Self.data(l))
+        lines += 1
+        if lines > Self.most { shorten() }
+    }
     private static func data(_ l: Line) -> Data { ((try? JSONEncoder().encode(l)) ?? Data()) + [0x0A] }
     /// The last may be half of one, when the machine stopped while it was
     /// written.

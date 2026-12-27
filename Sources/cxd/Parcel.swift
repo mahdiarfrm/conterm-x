@@ -74,13 +74,29 @@ extension Server {
     private static var home: String { CxTools.basicEnvironment()["HOME"] ?? NSHomeDirectory() }
 
     func pack(_ id: String) throws -> Data {
-        guard var s = sessions.get(id, live: blocks) else { throw BlockFailure("no such session: \(id)") }
+        guard let s = sessions.get(id, live: blocks) else { throw BlockFailure("no such session: \(id)") }
+        return try pack(s)
+    }
+    /// A session of its own that begins as this one was. Its panes have what was
+    /// last in them; what they had then isn't kept.
+    func branch(_ id: String, at n: UInt64?) throws -> String {
+        var (s, was) = try sessions.state(id, at: n)
+        s.layout = was.layout.data
+        s.panes = was.layout.panes
+        s.hosts = was.layout.hosts.isEmpty ? nil : was.layout.hosts
+        s.tabs = was.layout.tabs.count
+        s.label = "\(was.label ?? s.title), branch"
+        return try unpack(pack(s), foreign: false, forks: true)
+    }
+
+    private func pack(_ record: Cx.SessionInfo) throws -> Data {
+        var s = record
         s.live = nil; s.attached = nil; s.agent = nil
         var out = Parcel(home: Self.home, session: s, panes: [], blocks: [])
         for p in s.panes where s.hosts?[p] == nil {
             blocks[p]?.save(to: self)
-            if let f = blocks[p] as? FileBlock { out.blocks.append(f.record) } else if let r = store.records[p] { out.blocks.append(r) }
-            if let t = store.pane(p) { out.panes.append(t) }
+            if let f = blocks[p] as? FileBlock { out.blocks.append(f.record) } else if let r = store.records[p] ?? store.ended(p)?.block { out.blocks.append(r) }
+            if let t = store.pane(p) ?? store.ended(p)?.pane { out.panes.append(t) }
         }
         let d = try JSONEncoder().encode(out)
         // It goes in one frame, as text.
@@ -90,7 +106,7 @@ extension Server {
 
     /// `foreign`: fetched from another machine, whose word for what to run here
     /// isn't taken. An agent is still brought back, by a line made here.
-    func unpack(_ d: Data, foreign: Bool) throws -> String {
+    func unpack(_ d: Data, foreign: Bool, forks: Bool = false) throws -> String {
         let sent: Parcel
         do { sent = try JSONDecoder().decode(Parcel.self, from: d) } catch { throw BlockFailure("it can't be read; update Conterm X on both machines") }
         let p = try sent.unpacked(home: Self.home)
@@ -98,6 +114,7 @@ extension Server {
         for s in p.panes {
             var s = s
             if foreign { s.resume = nil }
+            if forks { s.forks = true }
             store.save(s)
         }
         _ = try sessions.put(p.session) { _ in false }
