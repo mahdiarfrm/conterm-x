@@ -4,23 +4,23 @@ import Foundation
 final class Client {
     let writer: Writer
     private let fd: Int32
-    private unowned let server: Server
+    unowned let server: Server
     private var parser = Cx.Parser()
     private var reader: DispatchSourceRead?
     private weak var pane: Pane?
     var isAttached: Bool { pane != nil }
     private var closing = false
-    private(set) var watching = false
-    private(set) var watchesOutput = false
+    var watching = false
+    var watchesOutput = false
     /// Told of blocks of every type, and not of panes besides.
-    private(set) var topics: Set<Topic> = [.pane]
-    private(set) var isApp = false
+    var topics: Set<Topic> = [.pane]
+    var isApp = false
     /// The phone or tablet it is.
-    private(set) var device: String?
+    var device: String?
     private var buffer = [UInt8](repeating: 0, count: 65536)
 
     /// Who it is, when it came over the tailnet.
-    private let who: String?
+    let who: String?
     /// The login of one who sees only what is shared with them.
     let guest: String?
     var attachedTo: String? { pane?.id }
@@ -151,382 +151,16 @@ final class Client {
         }
     }
 
-    private func handle(_ asked: Cx.Request) {
-        var r = asked
-        if let guest {
-            switch server.admit(asked, from: guest) {
-            case .success(let cut): r = cut
-            case .failure(let e): return reply(.init(ok: false, error: e.description))
-            }
-        }
-        var ok = Cx.Reply(ok: true)
-        if let d = r.device { device = d }
-        switch r.op {
-        case .ping: ok.serverPID = getpid()
-        case .list: ok.panes = server.panes.map { id, p in
-                var i = p.info
-                i.type = server.blocks[id]?.listedType
-                i.session = server.sessions.session(of: i.id)
-                return i
-            }.sorted { $0.created < $1.created }
-            ok.saved = Array(server.store.panes)
-        case .attach:
-            guard let id = r.id, !id.isEmpty else { return reply(.init(ok: false, error: "attach needs a pane id")) }
-            let size = r.size ?? Cx.Size(cols: 80, rows: 24)
-            do {
-                if let b = server.blocks[id], b.contract.isAttachable, b.terminal == nil {
-                    // Its program is on its way.
-                    return withTerminal(of: b) { [weak self] r in
-                        guard let self else { return }
-                        switch r {
-                        case .success(let p):
-                            ok.created = false
-                            reply(ok)
-                            show(p, size)
-                        case .failure(let e): reply(.init(ok: false, error: e.description))
-                        }
-                    }
-                }
-                // A shell must not take the place of a block of another type.
-                if let b = server.blocks[id], !b.contract.isAttachable {
-                    var no = Cx.Reply(ok: false, error: "\(b.contract.type) is no terminal; update Conterm X here to see it")
-                    no.block = b.contract.type
-                    return reply(no)
-                }
-                let existing = server.pane(id)
-                if existing == nil, r.existingOnly == true { return reply(.init(ok: false, error: "no such pane: \(id)")) }
-                let p = try existing ?? server.open(id: id, size: size, cwd: r.cwd, env: r.env ?? CxTools.basicEnvironment())
-                ok.created = existing == nil
-                reply(ok)
-                show(p, size)
-            } catch { reply(.init(ok: false, error: "\(error)")) }
-            return
-        case .server:
-            return server.tailnet.settled { [weak self] in
-                guard let self else { return }
-                ok.server = self.server.info()
-                self.reply(ok)
-            }
-        case .machines:
-            return server.tailnet.machines { [weak self] in
-                switch $0 {
-                case .success(let all): ok.machines = all; self?.reply(ok)
-                case .failure(let e): self?.reply(.init(ok: false, error: "\(e)"))
-                }
-            }
-        case .pair, .devices:
-            // Who comes over the network can't let others in.
-            if let who { return reply(.init(ok: false, error: "\(who): only at the machine itself")) }
-            let pairing = server.pairing
-            do {
-                switch (r.op, r.text) {
-                case (.pair, "start"): try pairing.begin(hosts: r.allow ?? [])
-                case (.pair, "yes"): try pairing.answer(true)
-                case (.pair, "no"): try pairing.answer(false)
-                case (.pair, "stop"): pairing.cancel()
-                case (.devices, "remove"): try pairing.remove(r.id ?? "")
-                default: break
-                }
-            } catch { return reply(.init(ok: false, error: "\(error)")) }
-            return pairing.settled { [weak self] in
-                ok.pairing = pairing.info
-                ok.devices = pairing.devices
-                self?.reply(ok)
-            }
-        case .node: ok.node = server.tailnet.nodeInfo
-        case .login:
-            do { try server.tailnet.login(r.on ?? true) } catch { return reply(.init(ok: false, error: "\(error)")) }
-            server.checkIdle()
-            ok.node = server.tailnet.nodeInfo
-        case .logout:
-            return server.tailnet.logout { [weak self] why in
-                guard let self else { return }
-                self.server.checkIdle()
-                ok.node = self.server.tailnet.nodeInfo
-                ok.text = why
-                self.reply(ok)
-            }
-        case .clients: ok.clients = server.clientList
-        case .pack, .unpack:
-            do {
-                if r.op == .pack {
-                    if let known = r.known { ok.parcel = try server.pack(r.id ?? "", known: known) } else { ok.parcel = try server.pack(r.id ?? "") }
-                } else { ok.session = try server.unpack(r.parcel ?? Data(), foreign: r.elsewhere == true) }
-            } catch { return reply(.init(ok: false, error: "\(error)")) }
-        case .mirror:
-            let all = server.mirrors, id = r.id ?? ""
-            do {
-                switch r.text {
-                case "start": ok.mirrors = [try all.start(id, to: r.host ?? "")]
-                case "stop": ok.mirrors = try all.stop(id, to: r.host)
-                case "known": ok.known = try all.known(id)
-                case "keep": ok.known = try all.keep(id, r.parcel ?? Data(), from: r.label ?? "another machine")
-                case "open": ok.session = try all.open(id)
-                case "remove": try all.remove(id)
-                default: ok.mirrors = all.all
-                }
-            } catch { return reply(.init(ok: false, error: "\(error)")) }
-        case .timeline:
-            do { ok.timeline = try server.sessions.timeline(r.id ?? "", last: min(max(r.lines ?? 100, 1), History.most)) }
-            catch { return reply(.init(ok: false, error: "\(error)")) }
-        case .undo:
-            do { ok.changes = try server.undo(r.id ?? "", again: r.on == false, who: who) } catch { return reply(.init(ok: false, error: "\(error)")) }
-        case .branch:
-            do { ok.session = try server.branch(r.id ?? "", at: r.number) } catch { return reply(.init(ok: false, error: "\(error)")) }
-        case .share:
-            if let who { return reply(.init(ok: false, error: "\(who): only at the machine itself")) }
-            do { ok.shares = try server.share(r) } catch { return reply(.init(ok: false, error: "\(error)")) }
-        case .stop:
-            let running = server.panes.count
-            guard running == 0 || r.on == true else {
-                return reply(.init(ok: false, error: "\(running) shell\(running == 1 ? "" : "s") would end"))
-            }
-            reply(ok)
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [server] in server.stop() }
-            return
-        case .tailnet:
-            do { if let on = r.on { try server.tailnet.set(on: on, allow: r.allow) } } catch { return reply(.init(ok: false, error: "\(error)")) }
-            server.checkIdle()
-            return server.tailnet.settled { [weak self] in
-                guard let self else { return }
-                ok.server = self.server.info()
-                self.reply(ok)
-            }
-        case .browse:
-            var e = Cx.Event(.browse, pane: r.id)
-            e.text = r.text
-            let phone = server.phone
-            if let what = r.text, what.hasPrefix("/") {
-                var s = stat()
-                let isThere = stat(what, &s) == 0
-                if phone != nil, !isThere || s.st_mode & S_IFMT != S_IFREG {
-                    ok = .init(ok: false, error: "only a file can be sent to the user's phone; pack a folder first")
-                    ok.text = "phone"
-                    break
-                }
-                if isThere { e.bytes = Int64(s.st_size) }
-            }
-            ok.text = phone != nil ? "phone" : server.hasApp ? "app" : nil
-            server.offer(e, to: phone)
-        case .pipe:
-            if let no = Policy.current.refusal(.files) { return reply(.init(ok: false, error: no)) }
-            var env = CxTools.basicEnvironment()
-            env["COPYFILE_DISABLE"] = "1"   // no ._ files in what tar packs
-            let done = server.began()
-            Streams.pipe(handOver(), r.text ?? "", env: env.merging(r.set ?? [:]) { $1 }, then: done)
-            return
-        case .dial:
-            if let no = Policy.current.refusal(.ports) { return reply(.init(ok: false, error: no)) }
-            let done = server.began()
-            Streams.dial(handOver(), r.text ?? "localhost", r.port ?? 0, then: done)
-            return
-        case .lend:
-            if let no = Policy.current.refusal(.ports) { return reply(.init(ok: false, error: no)) }
-            do {
-                let l = try Lent(port: r.port ?? 0) { [weak self] id in
-                    var e = Cx.Event(.connection); e.text = id
-                    if let d = try? JSONEncoder().encode(e) { self?.sendEvent(d) }
-                }
-                server.lent[ObjectIdentifier(self)] = l
-                ok.text = String(l.port)
-            } catch { return reply(.init(ok: false, error: "\(error)")) }
-        case .answer:
-            guard let c = r.id.flatMap(server.takeLent) else {
-                return reply(.init(ok: false, error: "that connection is gone"))
-            }
-            let done = server.began(), s = handOver()
-            s.send(Cx.Reply(ok: true))
-            Thread.detachNewThread { s.join(c); done() }
-            return
-        case .sessions: ok.sessions = server.sessions.list(live: server.blocks)
-        case .session:
-            guard let s = r.id.flatMap({ server.sessions.get($0, live: server.blocks) }) else {
-                return reply(.init(ok: false, error: "no such session: \(r.id ?? "")"))
-            }
-            ok.sessions = [s]
-        case .block:
-            guard let q = r.block else { return reply(.init(ok: false, error: "block needs a request")) }
-            return handle(q)
-        case .put:
-            guard let s = r.session else { return reply(.init(ok: false, error: "put needs a session")) }
-            do {
-                let t = try server.sessions.put(s, window: r.window, elsewhere: r.elsewhere == true, who: who) { server.blocks[$0] != nil }
-                ok.revision = t.revision
-                ok.changes = t.lacks.isEmpty ? nil : t.lacks
-                for c in t.made { server.tell(c, in: s.id) }
-            } catch { return reply(.init(ok: false, error: "\(error)")) }
-        case .end:
-            guard let id = r.id else { return reply(.init(ok: false, error: "end needs a session id")) }
-            let s = server.sessions.get(id, live: server.blocks)
-            if r.onlyIfDead == true, (s?.live ?? 0) > 0 { break }
-            for p in Set((s?.panes ?? []) + (r.panes ?? [])) {
-                if let live = server.blocks[p] { live.close() } else { server.store.remove(p) }
-            }
-            server.sessions.remove(id)
-        case .watch:
-            watching = true
-            watchesOutput = r.on == true
-            topics = r.blocks == true ? [.terminal, .other] : r.others == true ? [.pane, .other] : [.pane]
-            isApp = r.label == "app"
-            server.checkIdle()
-            ok.journal = server.journal.name
-            ok.number = server.journal.last
-            // The journal has what happened to the others too.
-            if guest != nil { ok.missed = r.after != nil ? true : nil; ok.journal = nil; ok.number = nil; break }
-            if let after = r.after {
-                let old = server.journal.since(after, in: r.journal, of: topics)
-                ok.missed = old == nil
-                reply(ok)
-                for d in old ?? [] { send(.event, d) }
-                return
-            }
-        case .new, .tab, .split:
-            do {
-                var beside: (any Block)?
-                var session: String? = r.op == .new && r.elsewhere == true ? nil : UUID().uuidString
-                if r.op == .split {
-                    guard let b = r.id.flatMap({ server.blocks[$0] }) else {
-                        return reply(.init(ok: false, error: "no such pane: \(r.id ?? "")"))
-                    }
-                    beside = b
-                    session = try server.home(of: b)
-                } else if r.op == .tab {
-                    guard let id = r.sessionID, server.sessions.get(id, live: [:]) != nil else {
-                        return reply(.init(ok: false, error: "no such session: \(r.sessionID ?? "")"))
-                    }
-                    session = id
-                }
-                let p = try server.start(r, in: session, beside: beside)
-                ok.pane = p.id
-                ok.session = session
-            } catch { return reply(.init(ok: false, error: "\(error)")) }
-        case .place:
-            guard let p = r.placement else { return reply(.init(ok: false, error: "place needs a placement")) }
-            do { ok.session = try server.place(p, in: r.sessionID, title: r.text) } catch { return reply(.init(ok: false, error: "\(error)")) }
-            ok.pane = p.pane
-        case .show, .focus:
-            // One on another machine is for the app to look up.
-            if let host = r.host {
-                var e = Cx.Event(r.op == .show ? .show : .focus, pane: r.op == .focus ? r.id : nil,
-                                 session: r.op == .show ? r.id : r.sessionID)
-                e.host = host
-                ok.text = server.hasApp ? "app" : nil
-                server.tell(e)
-                break
-            }
-            let id = r.op == .show ? r.id : r.id.flatMap { server.sessions.session(of: $0) }
-            guard let id, server.sessions.get(id, live: [:]) != nil else {
-                return reply(.init(ok: false, error: "no such \(r.op == .show ? "session" : "pane"): \(r.id ?? "")"))
-            }
-            // With no app and no Mac to start one on, none will come to close it.
-            if server.hasApp || CxTools.isMac {
-                do { try server.sessions.setOpen(id) } catch { return reply(.init(ok: false, error: "\(error)")) }
-            }
-            // No text means no app was there to act on it.
-            ok.text = server.hasApp ? "app" : nil
-            ok.session = id
-            server.tell(.init(r.op == .show ? .show : .focus, pane: r.op == .focus ? r.id : nil, session: id))
-        case .act:
-            if let id = r.id, server.blocks[id] == nil, server.sessions.session(of: id) == nil { return reply(.init(ok: false, error: "no such pane: \(id)")) }
-            var e = Cx.Event(.act, pane: r.id)
-            e.command = r.text
-            // A pane in no record yet is one that only its window knows.
-            if let id = r.id, let c = LayoutChange((r.text ?? "").split(separator: " ").map(String.init), of: id),
-               let s = server.sessions.session(of: id) {
-                do {
-                    guard let made = try server.sessions.change(s, c) else { return reply(.init(ok: false, error: Self.cannot(c))) }
-                    e.change = made
-                    e.session = s
-                } catch { return reply(.init(ok: false, error: "\(error)")) }
-                server.tell(e)
-                ok.text = "done"
-                break
-            }
-            ok.text = server.hasApp ? "app" : nil
-            server.tell(e)
-        case .regroup:
-            guard let id = r.id, let change = r.regroup else { return reply(.init(ok: false, error: "regroup needs a session and a change")) }
-            var e = Cx.Event(.regrouped, session: id)
-            do {
-                e.change = try server.sessions.regroup(id, change)
-                e.regroup = e.change?.regroup
-            } catch { return reply(.init(ok: false, error: "\(error)")) }
-            server.tell(e)
-        case .rename:
-            guard let id = r.id, server.sessions.get(id, live: [:]) != nil else {
-                return reply(.init(ok: false, error: "no such session: \(r.id ?? "")"))
-            }
-            let name = r.label?.trimmingCharacters(in: .whitespacesAndNewlines)
-            let label = name?.isEmpty == false ? name : nil
-            var e = Cx.Event(.renamed, session: id)
-            do { e.change = try server.sessions.rename(id, label) } catch { return reply(.init(ok: false, error: "\(error)")) }
-            e.label = label
-            server.tell(e)
-        case .kill:
-            guard let b = r.id.flatMap({ server.blocks[$0] }) else {
-                // Of one on another machine only the place is here to be ended.
-                do { if let id = r.id, try server.sessions.dropElsewhere(id) { break } } catch { return reply(.init(ok: false, error: "\(error)")) }
-                return reply(.init(ok: false, error: "no such pane: \(r.id ?? "")"))
-            }
-            b.close()
-        case .send, .read, .report, .run, .wait, .label: return call(r)
-        }
-        reply(ok)
-    }
-
-    /// The requests of before there were blocks, as calls of whatever has the
-    /// method.
-    private func call(_ r: Cx.Request) {
-        let name = r.op == .label ? "rename" : r.op.rawValue
-        guard let p = r.id.flatMap({ server.blocks[$0] }), p.contract.methods.contains(where: { $0.name == name }) else {
-            // It may have been quicker than the question.
-            if r.op == .wait, r.until == .exit, let code = r.id.flatMap(server.exitCode) {
-                var ok = Cx.Reply(ok: true)
-                ok.exitCode = code
-                return reply(ok)
-            }
-            return reply(.init(ok: false, error: "no such pane: \(r.id ?? "")"))
-        }
-        let text = r.text.map { JSON.text($0) }
-        let args: [String: JSON?] = switch r.op {
-        case .send: ["text": text ?? .text("")]
-        case .run: ["command": text ?? .text("")]
-        case .wait: ["until": .text((r.until ?? .idle).rawValue), "text": text]
-        case .label: ["name": r.label.map { .text($0) }]
-        case .report: ["phase": .text(r.agent?.phase.rawValue ?? "end"), "tool": r.agent.map { .text($0.tool) }]
-        default: ["lines": r.lines.map { .integer($0) }]
-        }
-        call(p, name, .object(some: args)) { [weak self] in
-            switch $0 {
-            case .failure(let e): self?.reply(.init(ok: false, error: e.description))
-            case .success(let v):
-                var ok = Cx.Reply(ok: true)
-                ok.text = v["text"]?.text ?? v["agent"]?.text
-                ok.exitCode = v["status"]?.integer.flatMap(Int32.init(exactly:))
-                self?.reply(ok)
-            }
-        }
-    }
-
     /// One at a time: the one before would go on being sent.
-    private func show(_ p: Pane, _ size: Cx.Size) {
+    func show(_ p: Pane, _ size: Cx.Size) {
         guard !closing else { return }
         if let old = pane, old !== p { old.detach(self) }
         pane = p
         p.attach(self, size: size)
     }
 
-    private static func cannot(_ c: LayoutChange) -> String {
-        switch c.kind {
-        case .resize: "there is no divider to move that way"
-        case .swap: "only two panes in one tab can trade places"
-        case .move where c.other == nil: "it is alone in its tab already"
-        default: "that pane is not in the session"
-        }
-    }
-
     /// The one way to a block's methods.
-    private func call(_ b: any Block, _ method: String, _ args: JSON, _ answer: @escaping BlockAnswer) {
+    func call(_ b: any Block, _ method: String, _ args: JSON, _ answer: @escaping BlockAnswer) {
         do {
             let m = try b.contract.method(method)
             let args = try m.takes.check(args, of: method)
@@ -555,7 +189,7 @@ final class Client {
         }
     }
 
-    private func handle(_ q: BlockRequest) {
+    func handle(_ q: BlockRequest) -> Cx.Reply? {
         func finish<T>(_ r: Result<T, BlockFailure>, _ fill: (inout Cx.Reply, T) -> Void) {
             switch r {
             case .success(let v):
@@ -577,7 +211,7 @@ final class Client {
                 let b = try block()
                 finish(.success(b)) { $0.contract = $1.contract; $0.blocks = [server.info($1)] }
             case .inspect:
-                if let t = builtInBlock(q.type) { return finish(.success(t.contract)) { $0.contract = $1 } }
+                if let t = builtInBlock(q.type) { finish(.success(t.contract)) { $0.contract = $1 }; return nil }
                 FileBlock.inspect(path: try BlockFiles.path(q.type ?? "")) { [weak self] r in
                     guard self != nil else { return }
                     finish(r) { $0.contract = $1 }
@@ -603,7 +237,8 @@ final class Client {
                 try block().close()
                 reply(.init(ok: true))
             }
-        } catch { reply(.init(ok: false, error: "\(error)")) }
+        } catch { return .init(ok: false, error: "\(error)") }
+        return nil
     }
 
     func closeAfterFlush() {
@@ -616,7 +251,7 @@ final class Client {
     }
 
     /// Stops serving the connection and gives it to a stream.
-    private func handOver() -> CxStream {
+    func handOver() -> CxStream {
         fate.givenAway = true
         let s = CxStream(fd, parser: parser, server: true)
         close()
