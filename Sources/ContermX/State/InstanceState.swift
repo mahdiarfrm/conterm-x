@@ -48,6 +48,13 @@ enum InstanceState {
     /// This instance runs beside another one's state rather than on it.
     static var isolated: Bool { home != NSHomeDirectory() }
 
+    /// Whether the hooks and the skill in the user's home are this instance's to
+    /// bring up to date. Beside another Conterm X they are that one's: a build
+    /// under trial would leave its own version behind.
+    static func mayRefreshTools(home: String, userHome: String, realHome: String) -> Bool {
+        home == realHome || userHome != realHome
+    }
+
     /// Where the user's own files are read from: shell history,
     /// `~/.ssh/config`, `~/.claude`, kubeconfigs, the `~/.conterm`
     /// rendezvous. The real home unless `CONTERM_USER_HOME` points

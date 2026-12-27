@@ -134,9 +134,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         // hooks/plugin to the version shipped in THIS build — so a
         // bug-fix update takes effect on next launch without the user
         // having to re-toggle the setting.
-        AgentHooks.refreshIfInstalled()
-        OpenCodeIntegration.refreshIfInstalled()
-        CxSkill.refresh(home: InstanceState.userHome)
+        if InstanceState.mayRefreshTools(home: InstanceState.home, userHome: InstanceState.userHome, realHome: NSHomeDirectory()) {
+            AgentHooks.refreshIfInstalled()
+            OpenCodeIntegration.refreshIfInstalled()
+            CxSkill.refresh(home: InstanceState.userHome)
+        }
 
         MainMenu.install(delegate: self)
         MainMenu.followBackground(prefs)
