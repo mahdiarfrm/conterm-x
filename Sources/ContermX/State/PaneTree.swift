@@ -103,11 +103,11 @@ final class Pane: ObservableObject, Identifiable {
         var label: String
         var phase: Phase
     }
-    /// What `upload` is about, while it runs.
-    var transfer: Transfer?
+    /// Those that run, the latest last. `upload` is about that one.
+    var transfers: [(copy: Transfer, label: String)] = []
     func cancelUpload() {
-        transfer?.cancel()
-        transfer = nil
+        transfers.forEach { $0.copy.cancel() }
+        transfers = []
         upload = nil
     }
     @Published var upload: Upload? {

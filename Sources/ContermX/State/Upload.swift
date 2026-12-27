@@ -43,7 +43,12 @@ struct Upload {
         show(.uploading)
         Task {
             let (status, said) = await Self.scp(arguments, transfer)
-            guard !transfer.isCancelled else { return }
+            guard !transfer.isCancelled else {
+                // `scp` writes to the file itself, also over one that was there.
+                notifications?.post(tool: .generic, title: "Upload cancelled",
+                                    message: "Part of \(names.joined(separator: ", ")) may be in \(folder ?? "the home folder") on \(target).")
+                return
+            }
             guard status == 0 else { return failed(Self.reason(said, status: status, target: target)) }
             arrived(names.map { name in folder.map { $0 + "/" + name } ?? name })
             notifications?.post(tool: .generic, title: "Uploaded to \(target)", message: "\(names.joined(separator: ", ")) → \(folder ?? "~")")
@@ -85,10 +90,14 @@ struct Upload {
     }
 
     private func show(_ phase: Pane.Upload.Phase) {
+        pane.transfers.removeAll { $0.copy === transfer }
+        if phase == .uploading { pane.transfers.append((transfer, label)) }
+        if let runs = pane.transfers.last {
+            pane.upload = Pane.Upload(label: runs.label, phase: .uploading)
+            return
+        }
         let shown = Pane.Upload(label: label, phase: phase)
         pane.upload = shown
-        pane.transfer = phase == .uploading ? transfer : nil
-        guard phase != .uploading else { return }
         // Unless something else was dropped since.
         DispatchQueue.main.asyncAfter(deadline: .now() + (phase == .failed ? 4 : 2.5)) { [pane] in
             if pane.upload == shown { pane.upload = nil }
