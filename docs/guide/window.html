@@ -54,7 +54,15 @@
 <h2 id="closing-a-window"><a href="#closing-a-window">Closing a window</a></h2>
 <p>⇧⌘W or the red button closes the window, and its session runs on. Find it again in the <a href="sessions.html#find-and-open-one">list of sessions</a>. File › Detach Session does the same.</p>
 <p>⌘W on the last pane of a window ends its shell, and the window closes. If something is still running there, or the shell is on another machine, Conterm X asks first.</p>
-<p>⌘Q closes the window you are in while more than one is open, and quits with the last one. To quit at once with several open, choose Quit Conterm X in the menu bar item or in the command palette. Nothing ends by quitting: open Conterm X again, and your sessions are there. The first time, it says so.</p>
+<h3 id="running-in-the-background"><a href="#running-in-the-background">Running in the background</a></h3>
+<p>⌘Q closes all windows, and so does Quit in the Dock icon's menu. Conterm X stays: its icon remains in the Dock with the number of agents that wait for you, and notifications go on. Closing the last window does the same. The first time, it says so.</p>
+<p>Click the icon in the Dock and all windows are back, where they were, with the same tabs and splits. ⌘⇥, a click on a notification, Show Windows in the menu of the Dock icon or of the X in the menu bar, <code class=whole>cx open</code> and links to a session bring them back too. Both menus also list the agents that wait for you.</p>
+<p>Without windows the app frees the memory of its terminals and draws nothing. The shells are not in the app but in <a href="server.html">the server</a>, and run on either way.</p>
+<p>To end the app, choose Quit Completely in the Conterm X menu or press ⌥⌘Q. When it is in the background already, choose Quit in the Dock icon's menu or Quit Completely in the menu bar item. Your sessions run on, and are there when you open Conterm X again, but until then nothing tells you of your agents. A quit that another program asks for, such as an installer, also ends the app.</p>
+<p>From macOS 27 on, the Dock may show "Running in Background" for an app after it has quit, because something it started still runs. After Quit Completely that can be the server. Stop Running in Background in that menu ends such processes, and your shells would end with the server.</p>
+<p>If the last window closes because its shell ended and nothing else is running, the app quits.</p>
+<p>To have ⌘Q quit, turn off Stay in the background in Settings › General. ⌘Q then closes the window you are in while more than one is open, and quits with the last one.</p>
+<h3 id="ending-your-sessions"><a href="#ending-your-sessions">Ending your sessions</a></h3>
 <p>To end everything, choose Quit and End All Sessions in the Conterm X menu. It asks first, and then ends every session of this Mac, also those that no window shows. Sessions on other machines run on.</p>
 <p>Logging out, restarting and shutting down do end your shells. Conterm X asks before that if something is running. <a href="restore.html">Restarts and crashes</a> says what comes back.</p>
 <h2 id="all-tabs-at-a-glance"><a href="#all-tabs-at-a-glance">All tabs at a glance</a></h2>
