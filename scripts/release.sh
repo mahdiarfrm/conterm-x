@@ -135,33 +135,11 @@ if [[ "$WANT_DMG" == "dmg" ]] && command -v hdiutil >/dev/null 2>&1; then
     # Keep the background folder out of the user's view.
     chflags hidden "$MOUNT_DIR/.background"
 
-    # Arrange the Finder window: icon view, no toolbar, custom
-    # background, and explicit icon positions (see dmg-background.swift
-    # for the matching 680x600 layout). The delays give Finder time to
-    # commit the view settings to .DS_Store before we detach.
-    osascript <<OSA
-tell application "Finder"
-    tell disk "$VOLNAME"
-        open
-        delay 1
-        set current view of container window to icon view
-        set toolbar visible of container window to false
-        set statusbar visible of container window to false
-        set the bounds of container window to {220, 120, 900, 748}
-        set opts to the icon view options of container window
-        set arrangement of opts to not arranged
-        set icon size of opts to 112
-        set text size of opts to 12
-        set background picture of opts to file ".background:background.tiff"
-        set position of item "ContermX.app" of container window to {195, 290}
-        set position of item "Applications" of container window to {485, 290}
-        set position of item "README.txt" of container window to {340, 455}
-        update without registering applications
-        delay 3
-        close
-    end tell
-end tell
-OSA
+    # How the window looks: icon view, no toolbar, the background and where the
+    # icons are, for the 680x600 of dmg-background.swift. Finder wrote it, and it
+    # names the background by its place in a volume called Conterm X. To change
+    # it, arrange the window of a writable image and copy its .DS_Store here.
+    cp packaging/dmg-window "$MOUNT_DIR/.DS_Store"
 
     sync
     sleep 2
