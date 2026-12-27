@@ -36,8 +36,11 @@ public enum BlockProse: Equatable, Sendable {
         return out
     }
 
+    #if canImport(Darwin)
+    // Foundation reads Markdown only there, and only the apps need it.
     /// The marks within a line, as a `Text` shows them.
     public static func inline(_ s: String) -> AttributedString {
         (try? AttributedString(markdown: s, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace))) ?? AttributedString(s)
     }
+    #endif
 }
