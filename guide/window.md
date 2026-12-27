@@ -158,18 +158,35 @@ one machine to see alone. Sessions that have ended and can start again are under
 
 ## The machine you are on
 
-Once you have used another machine, the name of the one you are on stands at the
-left of the tabs. Click it to go to another. The window goes over to the session
-you last left there, with the same tabs, splits and proportions. The first time
-it is the one that is open in a window there, or else the one with the most
-panes. A new session is started only if the machine has none.
+Once there is another session or machine to go to, the name of the machine you
+are on stands at the left of the tabs. Click it to see every session under its
+machine, with a small picture of its screens and what goes on in it: which agent
+waits or works and on what, which program runs, or since when it is idle. Those
+that wait for you come first under their machine, with an orange dot. The one in
+this window has a check mark.
+
+Beside the list is a larger picture of the chosen session and of its other tabs,
+if the window has room for it. Click a tab there to go straight to it.
+
+| Key | What it does |
+| --- | --- |
+| Letters | show only sessions and machines with that in their name |
+| ↑ and ↓ | choose another |
+| ↩ | goes to the chosen one, in this window |
+| Esc | clears what you typed, then closes |
+
+The context menu of a session opens it in a new window or ends it. Machines on
+your Tailscale network that you haven't used yet are at the end, with
+**Connect**: it goes to the session that is open in a window there, or else to
+the one with the most panes. A new one is started only if the machine has none.
+The sidebar lists sessions by itself, under the tabs.
 
 A tab says what it is about: an agent's conversation or the folder. It names a
 machine only if that isn't the window's, for example after `ssh` in a pane.
 
 The symbol beside the name shows what the machine is, as its server reports it: a
 laptop, Mac mini, Mac Studio, desktop, server or cloud machine. To choose another,
-use **Icon** in the same menu.
+use **Icon** in the context menu of its name.
 
 ## The command palette
 
