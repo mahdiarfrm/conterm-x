@@ -289,7 +289,7 @@ written is under [Blocks](blocks.md).
 | `clients` | | `clients`, as [`cx clients --json`](commands.md#cx-clients) |
 | `share` | `on`, `share`, or `sessionID` and `text` | `shares`. With `on` true, lets the person in `share` see a session: `session`, `who`, `typing` and `until`. With `on` false, ends those of the session `sessionID` and the login `text`; one left out stands for all. Without `on`, lists them |
 | `pack` | `id` | `parcel`: what is kept of the session `id`, for `unpack` on another machine. What is in it can differ in each version |
-| `unpack` | `parcel` | `session`, the ID of the copy |
+| `unpack` | `parcel`, `elsewhere` | `session`, the ID of the copy. With `elsewhere`, for one fetched from another machine, no command it names is kept |
 
 ## Machines and devices
 

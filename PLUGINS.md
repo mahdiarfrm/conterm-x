@@ -354,7 +354,7 @@ Each part has a `kind`, and a `title` and `detail` if wanted:
 | Kind | Takes |
 | --- | --- |
 | `text` | `text`, shown as it is, in the font of the terminal |
-| `prose` | `text` with the marks of Markdown for headings, lists, code, bold, italics and links |
+| `prose` | `text` with the marks of Markdown for headings, lists, code, bold, italics and links to `http`, `https` and `mailto` |
 | `image` | `file`, the full path of an image on the block's machine, or `data`, the image itself as base64; and `about` |
 | `page` | `url`, an `http` or `https` address, or `html`, the page itself; and `about` |
 | `rows` | `rows`, as in a view |

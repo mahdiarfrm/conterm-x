@@ -193,3 +193,8 @@ agents work. It holds for every program that runs as you.
 What a machine can ask of the Mac that shows its session is little. `cx open`
 there can open `http` and `https` pages, and show or download a file, at most
 once a second. It can't start programs on the Mac.
+
+Fetching a session with `cx -S HOST clone` takes more from that machine: the
+layout, the folders, the history and the state of its blocks, which the types of
+block that you have here go on from. A command it names to take a program up
+again is left out. Fetch from machines that you trust.

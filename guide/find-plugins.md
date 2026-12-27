@@ -26,18 +26,22 @@ ask, and you see this list before it is installed:
 | nothing | Draw, and keep up to a megabyte of state |
 | `look` | See your sessions and what is in their terminals |
 | `read` | Read any file that you can |
-| `web` | Show web pages, which can tell others what it knows |
+| `web` | Show web pages and links, which can tell others what it knows |
 | `run` | Run commands, and so do everything that you can |
 
 Typing in a terminal, writing a file, reaching another machine and starting a
-program each lead to running commands, so all of them take `run`. So does every
+program each lead to running commands, so all of them take `run`. So does a row
+that opens a file, since opening one can start it. So does every
 block that isn't in Lua, since what a program does can't be limited from outside
 of it.
 
 What wasn't allowed fails with an error that names what is missing. It is
-refused by the process that runs the plugin, below Lua: `os.execute`, `io.open`,
-`debug` and compiled code are taken away before the plugin's file is read.
-Without `run`, `require` finds only files beside it.
+refused by the process that runs the plugin: `os.execute`, `io.open`, `debug` and
+compiled code are taken away before the plugin's file is read, and each function
+of `cx` asks outside of Lua whether it is allowed. Without `run`, `require` finds
+only files beside it, and what the plugin prints reaches the terminal as text and
+colours, without the codes that would set the clipboard or the title. Without
+`web`, a link in its text leads nowhere.
 
 Files that you put in `~/.config/conterm-x/blocks` or `plugins` yourself have no
 limits. They count as yours.

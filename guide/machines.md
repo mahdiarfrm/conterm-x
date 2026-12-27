@@ -101,7 +101,8 @@ state of each block. The session it was made from goes on as before; end it with
 **Running programs don't move.** A process can't leave its machine. When you open
 the copy, each terminal starts a new shell in the same folder, and programs that
 can be [taken up again](resume.md) are started again, as after a restart of the
-machine. An agent goes on with its conversation only if its files are on the
+machine. In a session fetched from there to here only agents are, since the other
+machine would otherwise choose a command that runs on this one. An agent goes on with its conversation only if its files are on the
 other machine as well.
 
 Your home folder is translated, so `/Users/ann/shop` becomes `/home/ann/shop`. The
