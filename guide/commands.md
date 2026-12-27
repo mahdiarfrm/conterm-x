@@ -329,8 +329,9 @@ nothing. See [Actions and keys](init.md#check-the-file).
 cx plugin list
 cx plugin run NAME | FILE.lua [ARGUMENT]...
 cx plugin new NAME
-cx plugin install ADDRESS [--ref TAG] [--path FOLDER] [--allow NEEDS]
-cx plugin update [NAME]... [--allow NEEDS]
+cx plugin look ADDRESS | NAME [--ref TAG] [--path FOLDER]
+cx plugin install ADDRESS [--ref TAG] [--path FOLDER] [--allow NEEDS] [--commit HASH]
+cx plugin update [NAME]... [--allow NEEDS] [--commit HASH]
 cx plugin remove NAME
 cx plugin show [NAME]
 ```
@@ -347,7 +348,10 @@ branch or tag, `--path` the folder of the plugin in the repository. `--allow`
 answers beforehand, with any of `look`, `read`, `web` and `run`, separated by
 commas; what it doesn't cover ends the command with status 1. `update` fetches
 what is new for all plugins or those named, and `show` prints where each is from,
-its commit and what it may do. `new` makes the folder of a plugin of your own.
+its commit and what it may do. `look` fetches a plugin, or the newest of an
+installed one, and prints what it is, its commit and what it asks for; nothing is
+installed. With `--commit` an install or update goes ahead only if that is still
+the commit it gets. `new` makes the folder of a plugin of your own.
 All but `run` take `--json`. See [Find and install plugins](find-plugins.md).
 
 ## Blocks

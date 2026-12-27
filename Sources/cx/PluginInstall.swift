@@ -5,7 +5,11 @@ import Foundation
 /// folder in a git repository. What is kept of it is one commit, without the
 /// repository, so that nothing in it changes until the user updates it.
 enum PluginStore {
-    struct Asked { var from: String, ref: String?, folder: String?, allow: Set<PluginNeed>? }
+    struct Asked {
+        var from: String, ref: String?, folder: String?, allow: Set<PluginNeed>?
+        /// The one that was looked at. With another nothing is installed.
+        var commit: String?
+    }
 
     /// The address that git is given. Only ways that show who answers.
     static func address(_ s: String) throws -> String {
@@ -128,17 +132,33 @@ enum PluginStore {
     static func install(_ a: Asked) throws -> InstalledPlugin {
         let f = try fetch(a.from, ref: a.ref, folder: a.folder)
         defer { try? FileManager.default.removeItem(atPath: f.temporary) }
+        try check(f, is: a.commit)
         if InstalledPlugin.get(f.manifest.name) != nil { throw BlockFailure("\(f.manifest.name) is installed; cx plugin update \(f.manifest.name)") }
         if let why = taken(f) { throw BlockFailure(why) }
         try ask(f, had: nil, allow: a.allow)
         return try put(f, a)
     }
 
+    /// What there is to install, or to update to, without doing so. For whoever
+    /// asks the user somewhere else than here.
+    static func look(_ a: Asked, at p: InstalledPlugin?) throws -> PluginOffer {
+        let f = try fetch(a.from, ref: a.ref, folder: a.folder)
+        defer { try? FileManager.default.removeItem(atPath: f.temporary) }
+        if p == nil, InstalledPlugin.get(f.manifest.name) != nil { throw BlockFailure("\(f.manifest.name) is installed already") }
+        if let why = taken(f) { throw BlockFailure(why) }
+        return .init(name: f.manifest.name, about: f.manifest.about, commit: f.commit, needs: PluginNeed.allCases.filter(f.needs.contains),
+                     has: p?.allowed, isNew: f.commit != p?.commit)
+    }
+    private static func check(_ f: Fetched, is commit: String?) throws {
+        guard commit == nil || f.commit == commit else { throw BlockFailure("it has changed since you looked at it; look again") }
+    }
+
     /// Nil when there is nothing new.
-    static func update(_ p: InstalledPlugin, allow: Set<PluginNeed>?) throws -> InstalledPlugin? {
+    static func update(_ p: InstalledPlugin, allow: Set<PluginNeed>?, commit: String? = nil) throws -> InstalledPlugin? {
         let f = try fetch(p.from, ref: p.ref, folder: p.folder)
         defer { try? FileManager.default.removeItem(atPath: f.temporary) }
         guard f.commit != p.commit else { return nil }
+        try check(f, is: commit)
         guard f.manifest.name == p.name else { throw BlockFailure("it is named \(f.manifest.name) now; remove \(p.name) and install it anew") }
         if let why = taken(f) { throw BlockFailure(why) }
         try ask(f, had: Set(p.allowed), allow: allow)
@@ -204,16 +224,17 @@ enum PluginStore {
 /// The commands that change what is installed. False for another command.
 func pluginStore(_ words: [String]) throws -> Bool {
     let verb = words.first ?? ""
-    guard ["install", "update", "remove", "show", "new"].contains(verb) else { return false }
+    guard ["look", "install", "update", "remove", "show", "new"].contains(verb) else { return false }
     if let host { fail("run it there: ssh \(host) cx plugin \(verb)", 64) }
     if verb != "new", let no = Policy.current.refusal(.plugins) { fail(no) }
-    var names: [String] = [], ref: String?, folder: String?, allow: Set<PluginNeed>?, json = false, rest = words.dropFirst()
+    var names: [String] = [], ref: String?, folder: String?, allow: Set<PluginNeed>?, commit: String?, json = false, rest = words.dropFirst()
     while let w = rest.popFirst() {
         func value() -> String { rest.popFirst() ?? { fail("\(w) needs a value", 64) }() }
         switch w {
         case "--json": json = true
-        case "--ref" where verb == "install": ref = value()
-        case "--path" where verb == "install": folder = value()
+        case "--ref" where verb == "install" || verb == "look": ref = value()
+        case "--path" where verb == "install" || verb == "look": folder = value()
+        case "--commit" where verb == "install" || verb == "update": commit = value()
         case "--allow" where verb == "install" || verb == "update":
             allow = Set(value().split(separator: ",").map { s in
                 PluginNeed(rawValue: String(s)) ?? { fail("--allow takes \(PluginNeed.allCases.map(\.rawValue).joined(separator: ", "))", 64) }()
@@ -229,8 +250,17 @@ func pluginStore(_ words: [String]) throws -> Bool {
         case "new":
             let dir = try PluginStore.create(one("a name"))
             try json ? printJSON(["path": dir]) : print("\(dir)\nTry it: cx block check \(names[0])/blocks/\(names[0]).lua")
+        case "look":
+            let what = one("the address of a repository, or the name of an installed plugin"), old = InstalledPlugin.get(what)
+            let at = try old.map { PluginStore.Asked(from: $0.from, ref: $0.ref, folder: $0.folder, allow: nil) }
+                ?? .init(from: PluginStore.address(what), ref: ref, folder: folder, allow: nil)
+            let o = try PluginStore.look(at, at: old)
+            if json { try printJSON(o) } else {
+                print("\(o.name) at \(o.commit.prefix(10))\(o.isNew ? "" : ", which is installed")\n  \(o.about)")
+                for n in o.needs { print("  \(n.rawValue.padding(toLength: 6, withPad: " ", startingAt: 0))\(n.about)") }
+            }
         case "install":
-            let p = try PluginStore.install(.init(from: PluginStore.address(one("the address of a repository")), ref: ref, folder: folder, allow: allow))
+            let p = try PluginStore.install(.init(from: PluginStore.address(one("the address of a repository")), ref: ref, folder: folder, allow: allow, commit: commit))
             if json { try printJSON(p) } else {
                 print("installed \(p.name) at \(p.commit.prefix(10))")
                 for b in p.files("blocks") { print("  cx block open \(b.name)") }
@@ -240,7 +270,7 @@ func pluginStore(_ words: [String]) throws -> Bool {
             var new: [InstalledPlugin] = [], failed = false
             for p in names.isEmpty ? InstalledPlugin.all : names.map(installed) {
                 do {
-                    let n = try PluginStore.update(p, allow: allow)
+                    let n = try PluginStore.update(p, allow: allow, commit: commit)
                     if let n { new.append(n) }
                     if !json { print(n.map { "\(p.name)  \(p.commit.prefix(10)) → \($0.commit.prefix(10))" } ?? "\(p.name)  nothing new") }
                 } catch { failed = true; FileHandle.standardError.write(Data("cx: \(p.name): \(error)\n".utf8)) }

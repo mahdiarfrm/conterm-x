@@ -44,6 +44,7 @@ cx block open todo --beside $CX_PANE</code></pre></div>
 <p>Files that you put in <code>~/.config/conterm-x/blocks</code> or <code class=whole>plugins</code> yourself have no limits. They count as yours.</p>
 <h2 id="update-and-remove"><a href="#update-and-remove">Update and remove</a></h2>
 <div class="code"><pre tabindex="0"><code>cx plugin show            <i># what is installed, from where and what it may do</i>
+cx plugin look todo       <i># what is new, without installing it</i>
 cx plugin update          <i># all of them, or those you name</i>
 cx plugin remove todo</code></pre></div>
 <p>What is installed is one commit. Nothing changes until you update. An update that asks for more than you allowed asks again, and leaves the old one in place if you say no. A block that is open goes on with the old file until its program starts again; close it and open it anew to have the new one at once.</p>

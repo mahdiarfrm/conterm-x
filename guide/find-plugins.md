@@ -50,6 +50,7 @@ limits. They count as yours.
 
 ```sh
 cx plugin show            # what is installed, from where and what it may do
+cx plugin look todo       # what is new, without installing it
 cx plugin update          # all of them, or those you name
 cx plugin remove todo
 ```

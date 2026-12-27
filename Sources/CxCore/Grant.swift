@@ -48,6 +48,22 @@ public struct PluginManifest: Codable, Sendable, Equatable {
     }
 }
 
+/// What `cx plugin look` found: a plugin that could be installed, or the newest
+/// of one that is.
+public struct PluginOffer: Codable, Sendable, Equatable {
+    public var name: String, about: String, commit: String
+    public var needs: [PluginNeed]
+    /// What the installed one was allowed.
+    public var has: [PluginNeed]?
+    /// Not the commit that is installed.
+    public var isNew: Bool
+    public init(name: String, about: String, commit: String, needs: [PluginNeed], has: [PluginNeed]?, isNew: Bool) {
+        self.name = name; self.about = about; self.commit = commit; self.needs = needs; self.has = has; self.isNew = isNew
+    }
+    /// What the user hasn't allowed yet.
+    public var asks: [PluginNeed] { needs.filter { has?.contains($0) != true } }
+}
+
 /// A plugin that was installed: where it came from and what it was allowed.
 /// Kept beside its folder, where the plugin itself has no say.
 public struct InstalledPlugin: Codable, Sendable, Equatable {

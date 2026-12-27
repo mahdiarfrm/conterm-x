@@ -268,6 +268,31 @@ import Testing
         #expect(left.isEmpty, "\(left)")
     }
 
+    /// The app asks the user itself, so what was looked at has to be what is
+    /// installed.
+    @Test func lookingInstallsNothingAndHoldsTheInstallToIt() throws {
+        let h = try Harness(home: true), dir = h.dir.path + "/repo"
+        let one = "return { about = \"One\", view = function() return { title = \"one\" } end }"
+        try write(dir, needs: ["look"], blocks: ["demo.lua": one])
+        func look(_ what: String) throws -> PluginOffer {
+            try JSONDecoder().decode(PluginOffer.self, from: Data(try h.cx(["plugin", "look", what, "--json"]).out.utf8))
+        }
+        let first = try look(dir)
+        #expect(first.name == "demo" && first.needs == [.look] && first.asks == [.look] && first.has == nil && first.isNew)
+        #expect(!(try h.cx(["plugin", "show"]).out.contains("demo")))
+        try write(dir, needs: ["look"], blocks: ["demo.lua": one.replacingOccurrences(of: "One", with: "Two")])
+        #expect(try h.cx(["plugin", "install", dir, "--allow", "look", "--commit", first.commit]).code != 0)
+        #expect(try h.cx(["plugin", "install", dir, "--allow", "look", "--commit", look(dir).commit]).code == 0)
+        #expect(try look("demo").isNew == false)
+        try write(dir, needs: ["look", "web"], blocks: ["demo.lua": one])
+        let next = try look("demo")
+        #expect(next.isNew && next.has == [.look] && next.asks == [.web])
+        #expect(try h.cx(["plugin", "update", "demo", "--allow", "look,web", "--commit", first.commit]).code != 0)
+        #expect(try h.cx(["plugin", "update", "demo", "--allow", "look,web", "--commit", next.commit]).code == 0)
+        let left = try FileManager.default.contentsOfDirectory(atPath: h.dir.path + "/.config/conterm-x/installed")
+        #expect(left.sorted() == ["demo", "demo.json"], "\(left)")
+    }
+
     @Test func whatIsNoPluginIsRefused() throws {
         let h = try Harness(home: true), dir = h.dir.path + "/repo", fm = FileManager.default
         let one = "return { about = \"One\" }"

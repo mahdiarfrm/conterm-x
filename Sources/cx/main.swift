@@ -54,6 +54,8 @@ Script
                                   experimental
   plugin list                     yours and those that came with Conterm X
   plugin new <name>               start one of your own, in a folder here
+  plugin look <address or name>   what it is and what it asks for, before you
+                                  install or update it
   plugin install <address> [--ref TAG] [--path FOLDER] [--allow NEEDS]
                                   fetch one with git; asks before it may do
                                   more than draw
