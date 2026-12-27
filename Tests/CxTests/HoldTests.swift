@@ -54,7 +54,9 @@ import Testing
         #expect(one.range(of: Data("full".utf8)) != nil && one.range(of: Data("red".utf8)) != nil)
         // Leaving the full screen still finds the history behind it.
         #expect(one.count > 200_000, "\(one.count) bytes")
-        #expect(try h.text("P") == h.text("Q"))
+        let p = try h.text("P").components(separatedBy: "\n"), q = try h.text("Q").components(separatedBy: "\n")
+        let other = zip(p, q).enumerated().first { $0.element.0 != $0.element.1 }
+        #expect(p == q, "\(p.count) and \(q.count) lines, first other \(other.debugDescription)")
     }
 
     @Test func programWaitsRatherThanLoseOutput() throws {
@@ -71,7 +73,8 @@ import Testing
     @Test func sizesSinceTheSnapshotAreFollowed() throws {
         let h = try Harness(), a = try h.attach("P", .init(cols: 80, rows: 24))
         a.type("stty -echo; PS1=; clear; printf '%s\\n' \(String(repeating: "x", count: 60)); sleep 60\n")
-        try h.wait("only the line") { try h.text("P") == String(repeating: "x", count: 60) }
+        do { try h.wait("only the line") { try h.text("P") == String(repeating: "x", count: 60) } }
+        catch { Issue.record("it shows \(try h.text("P").debugDescription)"); throw error }
         for cols in [40, 100, 30, 70] as [UInt16] {
             _ = CxSocket.writeAll(a.fd, Cx.frame(.resize, Cx.Size(cols: cols, rows: 20).data))
             try h.wait("\(cols)") { try h.call(.init(op: .list)).panes?.first?.size.cols == cols }
