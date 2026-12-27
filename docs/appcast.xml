@@ -5,18 +5,18 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
         <title>ContermX</title>
         <sparkle:bundleIdentifier>app.conterm.ContermX</sparkle:bundleIdentifier>
         <item>
-            <title>0.19.0</title>
-            <pubDate>Sun, 27 Dec 2026 13:54:16 +0330</pubDate>
-            <link>https://github.com/mahdiarfrm/conterm-x/releases/tag/v0.19.0</link>
-            <sparkle:version>10</sparkle:version>
-            <sparkle:shortVersionString>0.19.0</sparkle:shortVersionString>
+            <title>0.20.0</title>
+            <pubDate>Sun, 27 Dec 2026 15:50:56 +0330</pubDate>
+            <link>https://github.com/mahdiarfrm/conterm-x/releases/tag/v0.20.0</link>
+            <sparkle:version>11</sparkle:version>
+            <sparkle:shortVersionString>0.20.0</sparkle:shortVersionString>
             <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
             <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
-            <description sparkle:format="markdown"><![CDATA[Conterm X 0.19.0, a macOS terminal whose shells outlive its windows. Requires a Mac with Apple silicon and macOS 14 or later; Liquid Glass needs macOS 26. The version number matches the iPhone and iPad app's.
+            <description sparkle:format="markdown"><![CDATA[Conterm X 0.20.0, a macOS terminal whose shells outlive its windows. Requires a Mac with Apple silicon and macOS 14 or later; Liquid Glass needs macOS 26. The version number matches the iPhone and iPad app's.
 
 ### Install
 
-1. Open `ContermX-0.19.0.dmg` and drag ContermX onto Applications.
+1. Open `ContermX-0.20.0.dmg` and drag ContermX onto Applications.
 2. Open it. The app isn't notarized by Apple, so macOS stops it the first time: click **Done**, then choose **Open Anyway** in System Settings → Privacy & Security.
 
 Versions 0.9.0 and later offer this update by themselves. From an older one, quit Conterm X and drag the new app onto Applications. Your shells keep running.
@@ -27,25 +27,24 @@ On Debian and Ubuntu, add the apt repository as described in the [README](https:
 
 ### New
 
-- **Three blocks.** `preview` shows the page of a server on your machine and loads it again when the server comes back. `log` follows a file, narrows it to lines with a text, and tells scripts of lines they look for. `agents` lists the coding agents: which wait for you, which are done and which work. All three are in the command palette, as **Show Preview Beside** and so on. [More about them](https://mahdiarfrm.github.io/conterm-x/guide/blocks.html)
-- **Blocks can be checked.** `cx block check` tries one out away from your sessions and says where it doesn't keep to its contract. The contract has a version now, which a file can name with `api = 1`.
-- **A row of a block can lead to a pane**, and a page in one can be loaded again.
-- **A terminal opens on another machine like any other block**: `cx block open terminal --on HOST`.
-- **Lua** has `cx.label` and `cx.zoom`, and knows panes by their names.
+- **Plugins install from a git address.** `cx plugin install ADDRESS` shows what the plugin asks for before it adds it, and keeps it at one commit until `cx plugin update`. `cx plugin new` starts one of your own. [Find and install plugins](https://mahdiarfrm.github.io/conterm-x/guide/find-plugins.html)
+- **Installed plugins are limited to what you allow.** By itself one can only draw its blocks and keep its own data. Looking at your sessions, reading what terminals show, using the web and running commands each have to be allowed, and an update that asks for more asks you again. Files you put in your own plugins folder have no limits, as before.
+- **A block can be written in any language.** It is a program that reads and writes lines of JSON. Installed ones need to be allowed to run commands, because a program can't be limited as Lua can.
+- **Share a session with somebody else in your tailnet.** `cx share SESSION --with LOGIN` lets them watch it with `cx` on their machine, `--type` lets them type in it, and `--for 2h` ends it by itself. Whoever may type in your shell can do what you can on that machine. [Sharing](https://mahdiarfrm.github.io/conterm-x/guide/share.html)
+- **Copy a session to another of your machines.** `cx clone SESSION --to HOST` takes its layout, its history and the data of its blocks along. Programs start again there, as after a restart.
+- **The policy file** can turn off plugins and sharing.
 
-### Changed
+### Fixed
 
-- The policy file and its folder must belong to root and be writable by nobody else. A file for which that isn't so turns off everything it could.
-- `--json` gives an answer with every command. Those that have none refuse it.
-- An option that a command doesn't have is refused, also one with a single dash.
-- `cx attach` takes the start of an ID or a name without `--existing`.
-- `cx.host(NAME).exec` raises an error when the machine can't be reached.
-- `cx server stop` returns once the server has ended, and the server's log is kept short.
+- Waiting for a block's program that hadn't started yet could end the server. Shells went on, but every window had to connect again.
+- When the record of a session couldn't be read, the kept history of its panes was deleted. It stays now.
+- A connection that went from one pane to another was still sent the first one.
+- Links in a block's text open only web and mail addresses.
 ]]></description>
-            <enclosure url="https://github.com/mahdiarfrm/conterm-x/releases/download/v0.19.0/ContermX-0.19.0.dmg" length="131108039" type="application/octet-stream" sparkle:edSignature="HgOkvRk/gitIzpGLzV+2YJh08obBYmtAs+63kJNbal7AL0AVUSdw1OKwpcuU4lVNW7IDfYdr+1HelQIADEDQDQ=="></enclosure>
+            <enclosure url="https://github.com/mahdiarfrm/conterm-x/releases/download/v0.20.0/ContermX-0.20.0.dmg" length="131611998" type="application/octet-stream" sparkle:edSignature="B0HKfPOJ2MZf+SLoFkBvSLnUJyPPIYTrStMtZIkRpZhDCHHrmdLKMNq/KmRotz6pVYTnofDhMqaCmlx45rQ5AA=="></enclosure>
         </item>
     </channel>
 </rss><!-- sparkle-signatures:
-edSignature: nJU1M/3av2tsdBkDZFk4hePPlYwn24ywVdpQqkS8ZFNvk2rJ2XM51SkW11PbIBt6i8EpJZb//ypzJyx6nHBNBQ==
-length: 3873
+edSignature: vaLJr0N/RQAfPw5bCMtgsplhnknmVTiQ68WlocZjHWAiVhlVSS7UzFsqvsnEDkH0VNlWSg3RBocLYtWwNJPJDw==
+length: 4232
 -->
