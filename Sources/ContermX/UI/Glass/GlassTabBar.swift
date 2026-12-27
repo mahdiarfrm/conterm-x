@@ -398,12 +398,7 @@ struct PlaceTitle: View {
 
     var body: some View {
         Menu {
-            Section("Go to") {
-                ForEach(detached.machines) { m in
-                    Toggle(isOn: .init(get: { state.host == m.host }, set: { _ in go(to: m.host) })) { MachineName(host: m.host) }
-                }
-                ForEach(unused, id: \.self) { host in Button { go(to: host) } label: { MachineName(host: host) } }
-            }
+            MachineChoices(here: state.host, known: detached.machines.map(\.host), others: unused, go: go)
             Divider()
             Button("All Tabs and Sessions") { state.tabOverview.open(state) }
             Button("Rename Session…") { state.beginRenameSession() }
@@ -442,6 +437,25 @@ struct PlaceTitle: View {
     private func go(to host: String?) {
         guard host != state.host else { return }
         (NSApp.delegate as? AppDelegate)?.connect(to: host, instead: state)
+    }
+}
+
+/// The machines in a menu, each with its icon, and a mark at the one shown.
+struct MachineChoices: View {
+    let here: String?
+    let known: [String?]
+    let others: [String]
+    let go: (String?) -> Void
+
+    var body: some View {
+        Section("Go to") {
+            ForEach(known, id: \.self) { host in
+                Toggle(isOn: .init(get: { host == here }, set: { _ in go(host) })) { MachineName(host: host) }
+            }
+            ForEach(others, id: \.self) { host in Button { go(host) } label: { MachineName(host: host) } }
+        }
+        // The toolbar's own style leaves the icons out.
+        .labelStyle(.titleAndIcon)
     }
 }
 
