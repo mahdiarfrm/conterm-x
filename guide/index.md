@@ -63,4 +63,5 @@ Whatever `cx` does, a script, a key of your own or an AI agent can do as well.
 | Write scripts, keys and actions | [Shell recipes](recipes.md), [Actions and keys](init.md) |
 | Add something of your own to a window | [Blocks](blocks.md), [Plugins](plugins.md) |
 | Look something up | [Commands](commands.md), [Settings](settings.md) |
+| Know why the window looks as it does | [Its parts and their reasons](design.md) |
 | Find out why something doesn't work | [Troubleshooting](troubleshooting.md) |

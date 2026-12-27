@@ -1,0 +1,72 @@
+# Why the window looks as it does
+
+Each part of the window is there to answer a question. This page names the
+question, where the answer is, and why it is there and not elsewhere. A part that
+answers none doesn't belong in the window.
+
+## Two kinds of parts
+
+**The frame** is the tab bar or the sidebar. It answers three questions, the same
+for everything that runs: where am I, who needs me, and how do I get somewhere
+else.
+
+**A pane** owns what is in it: its name, what it is doing, and its buttons. A
+terminal is one type of [block](blocks.md) and a list of files is another. The
+frame treats them alike, so a new type of block needs no new place in the window.
+
+## The frame
+
+| Part | The question | Why it is like this |
+| --- | --- | --- |
+| Session or machine, at the left of the bar | Where am I? | You read it first and seldom change it. Its menu holds what concerns the whole session |
+| Tabs | What am I working on? | Named by the work: an agent's task, or else the folder. The machine is in the tooltip, as most tabs of a window are on the same one |
+| A mark on a tab | Does it need me? | It stands for the whole tab. An agent that waits counts before one that works |
+| Numbers on tabs | Which key goes there? | Only while you hold ⌘, which is when you ask |
+| All Tabs, the bell, ⌘K | How do I get somewhere else? | The same three buttons in both layouts, so your hand finds them after a change |
+| The number at the bell | Who needs me? | It counts agents that wait in every session and on every connected machine, and nothing else. Agents at work are no reason to look |
+| The sidebar | What is there, and where? | One tree: machine, session, tab. The same names in the same order as in the switcher |
+
+## An agent's question
+
+An agent that waits stands still until you answer, so its question goes to where
+you are: into the sidebar, into Needs You and to the top of ⌘K. The card shows what
+it asks and what about, because an answer without that is a guess. The answers are
+the agent's own, in its words.
+
+The card doesn't appear for the tab in front of you. The question is on the
+screen there already.
+
+[Answer from anywhere](agent-status.md#answer-from-anywhere) tells how an answer is
+confirmed.
+
+## A pane
+
+| Part | The question | Why it is like this |
+| --- | --- | --- |
+| The pill at the top | Which pane is this? | In the middle, clear of the first words of the text. Its buttons come when you point at it |
+| No pill on a single shell | | Its tab has the same name. Point there and it comes |
+| The agent's pill | What is it doing? | In words, as a colour alone doesn't say it |
+| The amber border | Which pane needs me? | You see it without reading, at the edge of your view |
+
+## ⌘K
+
+Before you type, it answers "where do I go now": agents that wait, then sessions
+that run, then what you use most. Its other lists are in one row above, each with
+its key.
+
+## Colour, shape and movement
+
+- **Colour is a message.** Amber: something waits for you. Red: something failed,
+  or a button ends something. Everything else is black, white and grey, so those
+  two stand out. Tab groups have the colours you give them.
+- **Glass is for what floats** above your work, such as the bar, a panel or a pill.
+  Text you work with stands on a solid ground, unless you choose otherwise.
+- **Movement shows where something came from or that it runs.** It stops when
+  hidden, and gives way to Reduce Motion in macOS.
+
+## Closing
+
+Closing a window or quitting ends no shell, so nothing is asked: nothing is lost.
+⌘W closes a pane and does end its shell. You have ten seconds to
+[undo it](window.md#closing-a-window), and if something still runs there you are
+asked first. The question says what ends.

@@ -16,6 +16,7 @@
 - [Files, ports and links](https://raw.githubusercontent.com/mahdiarfrm/conterm-x/main/guide/files.md)
 - [Agents at work](https://raw.githubusercontent.com/mahdiarfrm/conterm-x/main/guide/agent-status.md)
 - [Keyboard shortcuts](https://raw.githubusercontent.com/mahdiarfrm/conterm-x/main/guide/shortcuts.md)
+- [Why the window looks as it does](https://raw.githubusercontent.com/mahdiarfrm/conterm-x/main/guide/design.md)
 
 ## Other machines
 

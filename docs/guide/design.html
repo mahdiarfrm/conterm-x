@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Why the window looks as it does · Conterm X</title>
+<meta name="description" content="Each part of the window is there to answer a question. This page names the question, where the answer is, and why it is there and not elsewhere. A part that answers none doesn't belong in the window.">
+<meta name="theme-color" content="#000000">
+<meta name="color-scheme" content="dark">
+<link rel="icon" href="../assets/icon.png">
+<link rel="stylesheet" href="guide.css">
+<script>document.documentElement.className = "js"</script>
+<script src="guide.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header>
+<a class="logo" href="../index.html"><img src="../assets/text-logo.png" alt="Conterm X" width="1190" height="380"></a>
+<button id="menu" type="button" aria-expanded="false" aria-controls="pages">Pages</button>
+</header>
+<div class="columns">
+<nav id="pages" aria-label="Guide">
+<div class="search" hidden><input id="find" type="search" placeholder="Search" aria-label="Search the guide" autocomplete="off" spellcheck="false"><ol id="found" hidden></ol></div>
+<div id="all"><h2>Begin</h2><ul><li><a href="index.html">Get started</a></li><li><a href="concepts.html">How it works</a></li></ul><h2>In the app</h2><ul><li><a href="window.html">The window</a></li><li><a href="sessions.html">Sessions</a></li><li><a href="share.html">Share a session</a></li><li><a href="restore.html">Restarts and crashes</a></li><li><a href="files.html">Files, ports and links</a></li><li><a href="agent-status.html">Agents at work</a></li><li><a href="shortcuts.html">Keyboard shortcuts</a></li><li><a href="design.html" aria-current="page">Why the window looks as it does</a></li></ul><h2>Other machines</h2><ul><li><a href="machines.html">Other machines</a></li><li><a href="tailscale.html">Tailscale</a></li><li><a href="ssh.html">SSH</a></li><li><a href="phone.html">iPhone and iPad</a></li><li><a href="linux.html">Linux hosts</a></li><li><a href="server.html">The server</a></li></ul><h2>Automate</h2><ul><li><a href="cx.html">The command line</a></li><li><a href="recipes.html">Shell recipes</a></li><li><a href="agents.html">AI agents</a></li><li><a href="mcp.html">MCP</a></li><li><a href="init.html">Actions and keys</a></li><li><a href="lua.html">Lua scripts</a></li><li><a href="events.html">Events</a></li></ul><h2>Extend</h2><ul><li><a href="find-plugins.html">Find and install plugins</a></li><li><a href="blocks.html">Blocks</a></li><li><a href="plugins.html">Plugins</a></li><li><a href="resume.html">For programs in a terminal</a></li></ul><h2>Look up</h2><ul><li><a href="commands.html">Commands</a></li><li><a href="settings.html">Settings</a></li><li><a href="actions.html">Actions</a></li><li><a href="lua-reference.html">Lua functions</a></li><li><a href="api.html">Server requests</a></li><li><a href="paths.html">Files and environment</a></li></ul><h2>Trust and trouble</h2><ul><li><a href="security.html">Security and privacy</a></li><li><a href="troubleshooting.html">Troubleshooting</a></li></ul></div>
+</nav>
+<main id="main">
+<h1>Why the window looks as it does</h1>
+<p>Each part of the window is there to answer a question. This page names the question, where the answer is, and why it is there and not elsewhere. A part that answers none doesn't belong in the window.</p>
+<h2 id="two-kinds-of-parts"><a href="#two-kinds-of-parts">Two kinds of parts</a></h2>
+<p><strong>The frame</strong> is the tab bar or the sidebar. It answers three questions, the same for everything that runs: where am I, who needs me, and how do I get somewhere else.</p>
+<p><strong>A pane</strong> owns what is in it: its name, what it is doing, and its buttons. A terminal is one type of <a href="blocks.html">block</a> and a list of files is another. The frame treats them alike, so a new type of block needs no new place in the window.</p>
+<h2 id="the-frame"><a href="#the-frame">The frame</a></h2>
+<div class="table"><table><thead><tr><th>Part</th><th>The question</th><th>Why it is like this</th></tr></thead><tbody><tr><td>Session or machine, at the left of the bar</td><td>Where am I?</td><td>You read it first and seldom change it. Its menu holds what concerns the whole session</td></tr><tr><td>Tabs</td><td>What am I working on?</td><td>Named by the work: an agent's task, or else the folder. The machine is in the tooltip, as most tabs of a window are on the same one</td></tr><tr><td>A mark on a tab</td><td>Does it need me?</td><td>It stands for the whole tab. An agent that waits counts before one that works</td></tr><tr><td>Numbers on tabs</td><td>Which key goes there?</td><td>Only while you hold ⌘, which is when you ask</td></tr><tr><td>All Tabs, the bell, ⌘K</td><td>How do I get somewhere else?</td><td>The same three buttons in both layouts, so your hand finds them after a change</td></tr><tr><td>The number at the bell</td><td>Who needs me?</td><td>It counts agents that wait in every session and on every connected machine, and nothing else. Agents at work are no reason to look</td></tr><tr><td>The sidebar</td><td>What is there, and where?</td><td>One tree: machine, session, tab. The same names in the same order as in the switcher</td></tr></tbody></table></div>
+<h2 id="an-agent-s-question"><a href="#an-agent-s-question">An agent's question</a></h2>
+<p>An agent that waits stands still until you answer, so its question goes to where you are: into the sidebar, into Needs You and to the top of ⌘K. The card shows what it asks and what about, because an answer without that is a guess. The answers are the agent's own, in its words.</p>
+<p>The card doesn't appear for the tab in front of you. The question is on the screen there already.</p>
+<p><a href="agent-status.html#answer-from-anywhere">Answer from anywhere</a> tells how an answer is confirmed.</p>
+<h2 id="a-pane"><a href="#a-pane">A pane</a></h2>
+<div class="table"><table><thead><tr><th>Part</th><th>The question</th><th>Why it is like this</th></tr></thead><tbody><tr><td>The pill at the top</td><td>Which pane is this?</td><td>In the middle, clear of the first words of the text. Its buttons come when you point at it</td></tr><tr><td>No pill on a single shell</td><td></td><td>Its tab has the same name. Point there and it comes</td></tr><tr><td>The agent's pill</td><td>What is it doing?</td><td>In words, as a colour alone doesn't say it</td></tr><tr><td>The amber border</td><td>Which pane needs me?</td><td>You see it without reading, at the edge of your view</td></tr></tbody></table></div>
+<h2 id="k"><a href="#k">⌘K</a></h2>
+<p>Before you type, it answers "where do I go now": agents that wait, then sessions that run, then what you use most. Its other lists are in one row above, each with its key.</p>
+<h2 id="colour-shape-and-movement"><a href="#colour-shape-and-movement">Colour, shape and movement</a></h2>
+<ul><li><strong>Colour is a message.</strong> Amber: something waits for you. Red: something failed, or a button ends something. Everything else is black, white and grey, so those two stand out. Tab groups have the colours you give them.</li><li><strong>Glass is for what floats</strong> above your work, such as the bar, a panel or a pill. Text you work with stands on a solid ground, unless you choose otherwise.</li><li><strong>Movement shows where something came from or that it runs.</strong> It stops when hidden, and gives way to Reduce Motion in macOS.</li></ul>
+<h2 id="closing"><a href="#closing">Closing</a></h2>
+<p>Closing a window or quitting ends no shell, so nothing is asked: nothing is lost. ⌘W closes a pane and does end its shell. You have ten seconds to <a href="window.html#closing-a-window">undo it</a>, and if something still runs there you are asked first. The question says what ends.</p>
+<footer><div class="turn"><a class="before" href="shortcuts.html"><span>Before</span>Keyboard shortcuts</a><a class="after" href="machines.html"><span>Next</span>Other machines</a></div><p><a href="https://github.com/mahdiarfrm/conterm-x/blob/main/guide/design.md">Source of this page</a></p></footer>
+</main>
+<aside aria-label="On this page"><h2>On this page</h2><ul><li><a href="#two-kinds-of-parts">Two kinds of parts</a></li><li><a href="#the-frame">The frame</a></li><li><a href="#an-agent-s-question">An agent&#x27;s question</a></li><li><a href="#a-pane">A pane</a></li><li><a href="#k">⌘K</a></li><li><a href="#colour-shape-and-movement">Colour, shape and movement</a></li><li><a href="#closing">Closing</a></li></ul></aside>
+</div>
+</body>
+</html>
