@@ -36,11 +36,15 @@ import SwiftUI
         front = id
         focus = id
         only = .all
-        Elsewhere.shared.look()
+        Elsewhere.shared.look(for: state)
         photograph(state, first: id)
         stage = .zoomed
         Sounds.play(.zoom)
         NSApp.keyWindow?.makeFirstResponder(nil)
+    }
+
+    func pickFar(_ state: AppState) {
+        far.values.max { $0.panes.count < $1.panes.count }.map { pick($0.id, state) }
     }
 
     fileprivate func show(_ rows: [[UUID]], _ far: [UUID: FarTab]) {
@@ -61,8 +65,23 @@ import SwiftUI
     func pick(_ id: UUID, _ state: AppState) {
         guard stage == .grid else { return }
         guard state.tabs.contains(where: { $0.id == id }) else {
+            guard let tab = far[id] else { return }
             // The window goes over to it, and the overview with what it showed.
-            if let far = far[id] { (NSApp.delegate as? AppDelegate)?.openTab(far, instead: state) }
+            run += 1
+            let mine = run
+            front = id
+            focus = id
+            withAnimation(still ? .easeOut(duration: 0.15) : .spring(response: 0.36, dampingFraction: 0.92)) { stage = .zoomed }
+            DispatchQueue.main.asyncAfter(deadline: .now() + (still ? 0.16 : 0.34)) {
+                guard self.run == mine else { return }
+                (NSApp.delegate as? AppDelegate)?.openTab(tab, instead: state)
+            }
+            // Still here: it is shown in another window, or its machine didn't
+            // answer.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 4) {
+                guard self.run == mine, self.stage == .zoomed else { return }
+                withAnimation(Theme.Spring.snappy) { self.stage = .grid }
+            }
             return
         }
         run += 1
@@ -278,9 +297,15 @@ struct TabOverview: View {
         let list = here.isEmpty ? [.init(host: state.host, error: nil, sessions: [])] + rest : here + rest
         return list.filter { model.only == .all || model.only == .machine($0.host) }.flatMap { m -> [Section] in
             var parts = m.host == state.host ? own : []
-            let more = m.error == nil ? others.filter { $0.host == m.host }.flatMap(elsewhere.tabs(of:)) : []
-            if !more.isEmpty || parts.isEmpty {
-                parts.append(Section(id: m.id + "/more", title: parts.isEmpty ? nil : "Other Sessions", cards: more.map(Card.far)))
+            var more = m.error == nil ? others.filter { $0.host == m.host } : []
+            // Where "Go to" leads comes first, as this machine's window does.
+            if parts.isEmpty {
+                let main = DetachedSessions.first(of: more, on: m.host, last: DetachedSessions.last(on: m.host))
+                more.removeAll { $0.id == main?.id }
+                parts.append(Section(id: m.id + "/main", title: main?.label, cards: main.map(elsewhere.tabs(of:))?.map(Card.far) ?? []))
+            }
+            for (title, list) in [("In Other Windows", more.filter(\.open)), ("In the Background", more.filter { !$0.open })] where !list.isEmpty {
+                parts.append(Section(id: m.id + "/" + title, title: title, cards: list.flatMap(elsewhere.tabs(of:)).map(Card.far)))
             }
             if detached.machines.count > 1 { parts[0].machine = m }
             return parts
@@ -347,6 +372,14 @@ struct TabOverview: View {
             .onChange(of: rows.flatMap { $0.map { $0.map(\.id) } }) { _, ids in model.show(ids, far(in: sections)) }
             // A machine that answers late brings sessions of its own.
             .onChange(of: detached.machines) { elsewhere.fetch() }
+            .task {
+                while !Task.isCancelled {
+                    try? await Task.sleep(for: .seconds(2))
+                    guard !Task.isCancelled, NSApp.isActive else { continue }
+                    detached.refresh()
+                    elsewhere.fetch()
+                }
+            }
         }
         .ignoresSafeArea()
         // ⌘1, ⌘T and their like go to a tab: follow. A tab that closed only
@@ -451,22 +484,23 @@ private struct FarCard: View {
     @State private var hovering = false
 
     private var inGrid: Bool { stage == .grid }
-    private var detail: String? { tab.session.label ?? (tab.panes > 1 ? "\(tab.panes) panes" : nil) }
+    private var zooms: Bool { model.front == tab.id && !still }
+    private var detail: String? { tab.session.label ?? (tab.panes.count > 1 ? "\(tab.panes.count) panes" : nil) }
 
     var body: some View {
         VStack(spacing: 0) {
-            let shape = RoundedRectangle(cornerRadius: 14, style: .continuous)
-            let text = tab.pane.flatMap { elsewhere.texts[$0.id] } ?? ""
-            Text(text)
-                .font(.system(size: max(size.height / 34, 4.5), design: .monospaced))
-                .foregroundStyle(.primary.opacity(0.75))
-                .fixedSize()
-                .padding(10)
-                .frame(width: size.width, height: size.height, alignment: text.count { $0 == "\n" } < 28 ? .topLeading : .bottomLeading)
-                .background(.background.opacity(0.6))
+            let shape = RoundedRectangle(cornerRadius: 14, style: .continuous), full = model.paneArea, zoomed = zooms && !inGrid
+            FarScreens(tab: tab, texts: elsewhere.texts, theme: elsewhere.theme)
+                .frame(width: size.width, height: size.height)
                 .clipShape(shape)
-                .overlay { shape.strokeBorder(Color.primary.opacity(focused ? 0.85 : 0.14), lineWidth: focused ? 2 : 0.5) }
-                .shadow(color: .black.opacity(0.3), radius: 12, y: 6)
+                .overlay { shape.strokeBorder(Color.primary.opacity(focused ? 0.85 : 0.14), lineWidth: focused ? 2 : 0.5).opacity(inGrid ? 1 : 0) }
+                .shadow(color: .black.opacity(inGrid ? 0.3 : 0), radius: 12, y: 6)
+                .visualEffect { content, geo in
+                    let at = geo.frame(in: .named(TabOverview.space))
+                    return content
+                        .scaleEffect(zoomed && at.width > 0 ? full.width / at.width : 1)
+                        .offset(x: zoomed ? full.midX - at.midX : 0, y: zoomed ? full.midY - at.midY : 0)
+                }
                 .scaleEffect(hovering && !still ? 1.025 : 1)
                 .animation(Theme.Spring.snappy, value: hovering)
                 .accessibilityHidden(true)
@@ -482,10 +516,12 @@ private struct FarCard: View {
             }
             .padding(.horizontal, 6)
             .frame(height: TabOverviewLayout.caption)
+            .opacity(inGrid ? 1 : 0)
         }
         .frame(width: size.width)
-        .scaleEffect(inGrid || still ? 1 : 0.9)
-        .opacity(inGrid ? 1 : 0)
+        .scaleEffect(inGrid || zooms || still ? 1 : 0.9)
+        .opacity(inGrid || zooms ? 1 : 0)
+        .zIndex(zooms ? 1 : 0)
         .contentShape(Rectangle())
         .onHover { hovering = $0; if $0 { model.focus = tab.id } }
         .onTapGesture { model.pick(tab.id, state) }
@@ -590,5 +626,47 @@ private struct TabCard: View {
             if tab.agentPhase == .working { DotSphere(size: 16) }
         }
         .padding(.horizontal, 6)
+    }
+}
+
+/// The panes of a tab elsewhere, arranged and coloured as they are there.
+private struct FarScreens: View {
+    let tab: FarTab
+    let texts: [String: String]
+    let theme: ThemeCatalog.Theme?
+
+    var body: some View {
+        GeometryReader { geo in
+            let all = CGRect(origin: .zero, size: geo.size)
+            let tiles = tab.tree.map { FarTab.tiles($0, in: all, gap: 3) } ?? tab.panes.first.map { [($0, all)] } ?? []
+            ForEach(tiles, id: \.0) { id, rect in
+                FarScreen(text: texts[id] ?? "", cols: DetachedSessions.shared.pane(id, on: tab.session.host)?.size.cols, size: rect.size, theme: theme)
+                    .offset(x: rect.minX, y: rect.minY)
+            }
+        }
+        .background(Color.primary.opacity(0.12))
+    }
+}
+
+/// One of them, as wide as its terminal is.
+private struct FarScreen: View, Equatable {
+    let text: String
+    let cols: UInt16?
+    let size: CGSize
+    let theme: ThemeCatalog.Theme?
+
+    var body: some View {
+        let inset: CGFloat = 5
+        // A character is about 0.6 as wide as the font is high, a line 1.2.
+        let font = max((size.width - 2 * inset) / (CGFloat(max(cols ?? 80, 20)) * 0.602), 1)
+        let rows = Int((size.height - 2 * inset) / (font * 1.2))
+        let lines = text.split(separator: "\n", omittingEmptySubsequences: false)
+        Text(ScreenText.styled(lines.suffix(max(rows, 1)).joined(separator: "\n"), theme: theme))
+            .font(.system(size: font, design: .monospaced))
+            .fixedSize()
+            .padding(inset)
+            .frame(width: size.width, height: size.height, alignment: .topLeading)
+            .background(theme?.background ?? Color(nsColor: .textBackgroundColor))
+            .clipped()
     }
 }

@@ -10,7 +10,24 @@ struct FarTab: Identifiable {
     let name: String
     /// The one that is looked at: an agent's, before the rest.
     let pane: Cx.PaneInfo?
-    let panes: Int
+    let panes: [String]
+    /// How they are arranged, if its record says so.
+    let tree: SessionStore.PaneTreeSnapshot?
+}
+
+extension FarTab {
+    /// Where each pane is, as `PaneMapThumb` has it for the tabs of a window.
+    static func tiles(_ node: SessionStore.PaneTreeSnapshot, in rect: CGRect, gap: CGFloat) -> [(String, CGRect)] {
+        switch node {
+        case .leaf(_, _, _, let id, _, _): return id.map { [($0, rect)] } ?? []
+        case .split(let axis, let fraction, let first, let second):
+            let f = CGFloat(max(0.18, min(0.82, fraction))), isAcross = axis == "horizontal"
+            let long = (isAcross ? rect.width : rect.height) - gap, at = (long * f).rounded()
+            let (a, b) = rect.divided(atDistance: at, from: isAcross ? .minXEdge : .minYEdge)
+            let rest = isAcross ? b.divided(atDistance: gap, from: .minXEdge).remainder : b.divided(atDistance: gap, from: .minYEdge).remainder
+            return tiles(first, in: a, gap: gap) + tiles(second, in: rest, gap: gap)
+        }
+    }
 }
 
 /// What the servers have for the overview: the tabs of the sessions no window
@@ -19,12 +36,17 @@ struct FarTab: Identifiable {
 final class Elsewhere: ObservableObject {
     static let shared = Elsewhere()
     /// By session: the panes of each of its tabs, with the name one was given.
-    @Published private(set) var tabs: [String: [(name: String?, panes: [String])]] = [:]
+    @Published private(set) var tabs: [String: [(name: String?, tree: SessionStore.PaneTreeSnapshot?)]] = [:]
     @Published private(set) var texts: [String: String] = [:]
-    private var asked: Set<String> = []
+    /// The state in which each session was last asked for.
+    private var asked: [String: String] = [:]
 
-    func look() {
-        asked = []
+    /// What the window that asks is coloured with.
+    private(set) var theme: ThemeCatalog.Theme?
+
+    func look(for state: AppState) {
+        theme = ThemeCatalog.theme(state.theme.shown ?? ThemeCatalog.themeInEffect())
+        asked = [:]
         // Of what is still there; the rest would add up.
         let sessions = DetachedSessions.shared.machines.flatMap(\.sessions)
         let panes = Set(sessions.flatMap(\.panes)), known = Set(sessions.map(\.id))
@@ -34,13 +56,13 @@ final class Elsewhere: ObservableObject {
         fetch()
     }
 
-    /// The records of sessions with more than one tab, and every screen. Each
-    /// only once while the overview is open.
+    /// The records of sessions with more than one pane, and every screen, of
+    /// those where something changed since they were asked for.
     func fetch() {
         for m in DetachedSessions.shared.machines where m.error == nil {
-            let sessions = m.sessions.filter { !Self.isShown($0) && asked.insert($0.id).inserted }
+            let sessions = m.sessions.filter { !Self.isShown($0) && asked.updateValue(state(of: $0), forKey: $0.id) != state(of: $0) }
             guard !sessions.isEmpty else { continue }
-            let several = sessions.filter { $0.tabs > 1 }.map(\.id)
+            let several = sessions.filter { $0.panes.count > 1 }.map(\.id)
             let panes = sessions.flatMap(\.panes)
             let work: @Sendable (Int32) throws -> (records: [Cx.SessionInfo], texts: [String: String]) = { fd in
                 var records: [Cx.SessionInfo] = [], texts: [String: String] = [:]
@@ -58,9 +80,14 @@ final class Elsewhere: ObservableObject {
         }
     }
 
+    private func state(of s: Cx.SessionInfo) -> String {
+        s.panes.map { id in id + String(DetachedSessions.shared.pane(id, on: s.host)?.changed ?? 0) }.joined() + "\(s.revision ?? 0)"
+    }
+
     private nonisolated static func screen(of pane: String) -> Cx.Request {
         var r = Cx.Request(op: .read, id: pane)
         r.lines = 60
+        r.on = true
         return r
     }
 
@@ -70,24 +97,25 @@ final class Elsewhere: ObservableObject {
 
     /// What fits on a card: the last lines with something on them.
     nonisolated static func end(_ text: String) -> String {
-        var lines = text.split(separator: "\n", omittingEmptySubsequences: false).map { $0.prefix(160) }
+        var lines = text.split(separator: "\n", omittingEmptySubsequences: false)
         while lines.last?.allSatisfy(\.isWhitespace) == true { lines.removeLast() }
-        return lines.suffix(40).joined(separator: "\n")
+        return lines.suffix(60).joined(separator: "\n")
     }
 
-    private static func tabs(of s: Cx.SessionInfo) -> [(name: String?, panes: [String])]? {
+    private static func tabs(of s: Cx.SessionInfo) -> [(name: String?, tree: SessionStore.PaneTreeSnapshot?)]? {
         SessionStore.window(from: s)?.tabs.map { t in
-            (t.customTitle && !t.title.isEmpty ? t.title : nil, t.tree?.orderedPanes ?? [])
+            (t.customTitle && !t.title.isEmpty ? t.title : nil, t.tree)
         }
     }
 
     func tabs(of s: Cx.SessionInfo) -> [FarTab] {
-        let split = tabs[s.id].flatMap { $0.contains { !$0.panes.isEmpty } ? $0 : nil } ?? [(nil, s.panes)]
-        return split.compactMap { name, ids in
+        let split = tabs[s.id].flatMap { $0.contains { $0.tree?.orderedPanes.isEmpty == false } ? $0 : nil } ?? [(nil, nil)]
+        return split.compactMap { name, tree in
+            let ids = tree?.orderedPanes ?? s.panes
             guard let id = ids.first.flatMap(UUID.init(uuidString:)) else { return nil }
             let known = ids.compactMap { DetachedSessions.shared.pane($0, on: s.host) }
             let first = Self.foremost(known)
-            return FarTab(id: id, session: s, name: name ?? first.map(Self.about) ?? s.name, pane: first, panes: ids.count)
+            return FarTab(id: id, session: s, name: name ?? first.map(Self.about) ?? s.name, pane: first, panes: ids, tree: tree)
         }
     }
 

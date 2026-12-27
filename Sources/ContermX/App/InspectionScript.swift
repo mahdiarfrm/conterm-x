@@ -13,7 +13,7 @@ import CxCore
 ///   agents, or connecting and connected for that page's scene
 ///   pill  copied  pasted, of the active pane
 ///   type:<text>  layout:<tabs>  light  dark  at:<seconds>
-///   tabs[:<n>, picking one], menu-bar[:open], also in the background
+///   tabs[:<n>, picking one, or :far, the largest elsewhere], menu-bar[:open], also in the background
 /// or a session step: window  tab  split  block[:<type>]  session[:<id>]  label:<name>  detach
 ///   new-on:<host>  connect:<host>  pick-host
 ///   close-window  close-pane  undo-close  zoom  quick  quit  drop:<file>
@@ -71,7 +71,7 @@ struct InspectionScript {
         case "tabs":
             if let n = arg.flatMap(Int.init), state.tabs.indices.contains(n - 1) {
                 state.tabOverview.pick(state.tabs[n - 1].id, state)
-            } else { state.tabOverview.open(state) }
+            } else if arg == "far" { state.tabOverview.pickFar(state) } else { state.tabOverview.open(state) }
         case "menu-bar":  MenuBarItem.shared.inspect(open: arg == "open")
         case "pill":      state.selectedTab?.paneTree.activePane?.pillPinned.toggle()
         case "copied", "pasted":

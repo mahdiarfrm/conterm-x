@@ -17,6 +17,8 @@ final class ThemeCatalog: ObservableObject {
         let accent: Color       // ANSI 4 (blue) — most themes' "accent" register
         let warn: Color         // ANSI 3 (yellow)
         let isDark: Bool
+        /// The first 16, as far as the theme sets them.
+        var palette: [Int: Color] = [:]
 
         // Equatable + Hashable on id alone — name + colors are derived.
         func hash(into hasher: inout Hasher) { hasher.combine(id) }
@@ -197,6 +199,11 @@ final class ThemeCatalog: ObservableObject {
         return found
     }
 
+    /// One theme, without waiting for the list of all.
+    nonisolated static func theme(_ id: String?) -> Theme? {
+        id.flatMap { url(forThemeID: $0) }.flatMap { parse(path: $0.path, name: $0.lastPathComponent) }
+    }
+
     nonisolated private static func parse(path: String, name: String) -> Theme? {
         guard let body = try? String(contentsOfFile: path, encoding: .utf8) else {
             return nil
@@ -234,7 +241,8 @@ final class ThemeCatalog: ObservableObject {
             foreground: fg,
             accent: palette[4] ?? palette[12] ?? fg,
             warn: palette[3] ?? palette[11] ?? fg,
-            isDark: bg.luminance < 0.5
+            isDark: bg.luminance < 0.5,
+            palette: palette.filter { $0.key < 16 }
         )
     }
 
