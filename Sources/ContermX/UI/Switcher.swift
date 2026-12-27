@@ -323,11 +323,14 @@ private struct SessionThumb: View {
     let tab: FarTab?
     let size: CGSize
     @ObservedObject private var elsewhere = Elsewhere.shared
+    /// A whole screen this small is a grey texture. The starts of the last lines,
+    /// larger, tell one session from another.
+    static let letter = 4.5
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: 7, style: .continuous)
         ZStack {
-            if let tab { FarScreens(tab: tab, texts: elsewhere.texts, theme: elsewhere.theme, gap: 1.5, inset: 2.5) }
+            if let tab { FarScreens(tab: tab, texts: elsewhere.texts, theme: elsewhere.theme, font: (nil, Self.letter), gap: 1.5, inset: 3) }
             else { shape.fill(Color.primary.opacity(0.08)) }
         }
         .frame(width: size.width, height: size.height)
@@ -399,7 +402,7 @@ private struct SwitcherPreview: View {
 
     private func card(_ tab: FarTab, _ size: CGSize, corner: CGFloat) -> some View {
         let shape = RoundedRectangle(cornerRadius: corner, style: .continuous)
-        return FarScreens(tab: tab, texts: elsewhere.texts, theme: elsewhere.theme, gap: corner > 10 ? 3 : 1.5, inset: corner > 10 ? 6 : 2.5)
+        return FarScreens(tab: tab, texts: elsewhere.texts, theme: elsewhere.theme, font: corner > 10 ? nil : (nil, SessionThumb.letter), gap: corner > 10 ? 3 : 1.5, inset: corner > 10 ? 6 : 2.5)
             .frame(width: size.width, height: size.height)
             .clipShape(shape)
             .overlay { shape.strokeBorder(Color.primary.opacity(0.14), lineWidth: 0.5) }
