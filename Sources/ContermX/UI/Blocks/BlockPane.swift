@@ -242,7 +242,7 @@ struct BlockPane: View {
     }
 
     @ViewBuilder private func menu(_ r: BlockView.Row) -> some View {
-        if r.call != nil { Button("Open") { model.open(r) } } else if r.file != nil {
+        if r.call != nil { Button("Open") { model.open(r) } } else if r.pane != nil { Button("Go There") { model.open(r) } } else if r.file != nil {
             Button(model.host == nil ? "Open" : "Download") { model.open(r) }
         }
         if let file = r.file {

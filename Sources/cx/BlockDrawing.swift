@@ -85,8 +85,8 @@ list.row = function(r)
 end
 list.open = function(r)
   if r.field then typing, typed = r.field, r.typed or "" return end
-  if r.call then act(r.call) elseif r.file then
-    local ok, e = pcall(far.open, r.file)
+  if r.call then act(r.call) elseif r.file or r.pane then
+    local ok, e = pcall(r.pane and far.focus or far.open, r.pane or r.file)
     why = not ok and tostring(e) or nil
   end
 end
@@ -200,5 +200,5 @@ func newBlock(_ name: String) throws {
     guard access(path, F_OK) != 0 else { fail("\(path) is there already") }
     try FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
     try (starter.replacingOccurrences(of: "NAME", with: name) + "\n").write(toFile: path, atomically: true, encoding: .utf8)
-    print(path)
+    if json { try printJSON(["path": path]) } else { print(path) }
 }

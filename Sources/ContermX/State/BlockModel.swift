@@ -124,11 +124,36 @@ import CxCore
 
     func open(_ row: BlockView.Row) {
         if let c = row.call { return call(c) }
+        if let pane = row.pane { return go(to: pane) }
         guard let file = row.file, file.hasPrefix("/") else { return }
         // One of another machine is copied here and shown, never opened: what
         // it is, only that machine has said.
         guard host == nil else { return FarFiles.open(file, from: host) { [weak self] in self?.problem = "\($0). \($1)" } }
         if !NSWorkspace.shared.open(URL(fileURLWithPath: file)) { Sounds.play(.error) }
+    }
+
+    /// Brings the pane to the front, with its session if no window has it open.
+    private func go(to pane: String) {
+        func focus(_ session: String?) {
+            var r = Cx.Request(op: .focus, id: pane)
+            r.host = host; r.sessionID = session
+            CxServer.send(r) { [weak self] said in
+                switch said {
+                case .success(let reply): if !reply.ok { Sounds.play(.error); self?.problem = reply.error }
+                case .failure(let e): Sounds.play(.error); self?.problem = "\(e)"
+                }
+            }
+        }
+        guard let host else { return focus(nil) }
+        // Only the machine that keeps it knows its session.
+        RemoteHosts.shared.send(.init(op: .sessions), to: host) { [weak self] said in
+            guard case .success(let r) = said, let s = r.sessions?.first(where: { $0.panes.contains(pane) }) else {
+                Sounds.play(.error)
+                self?.problem = "That pane is not there any more"
+                return
+            }
+            focus(s.id)
+        }
     }
 
     private func ask(_ q: BlockRequest, then: @escaping @MainActor (Result<Cx.Reply, any Error>) -> Void) {

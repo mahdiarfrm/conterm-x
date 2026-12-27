@@ -49,7 +49,7 @@ struct BlockParts: View {
     private func rows(_ all: [BlockView.Row]) -> some View {
         VStack(spacing: 0) {
             ForEach(all) { r in
-                let isUsed = r.call != nil || r.file != nil
+                let isUsed = r.isUsed
                 Button { model.open(r) } label: {
                     HStack(spacing: Theme.ui(8)) {
                         if let s = BlockView.symbol(r.icon) { Image(systemName: s).foregroundStyle(.secondary).frame(width: Theme.ui(18)) }
@@ -123,7 +123,7 @@ private struct PagePart: View {
     var body: some View {
         ZStack {
             if let source {
-                BlockPage(source: source, about: part.about ?? "", state: model.state, margin: margin, call: { try await model.result(of: .init($0, $1)) },
+                BlockPage(source: source, about: part.about ?? "", state: model.state, version: part.version, margin: margin, call: { try await model.result(of: .init($0, $1)) },
                           open: { u in FarFiles.open(u.absoluteString, from: model.host) { model.say("\($0). \($1)") } })
             } else if let problem {
                 VStack(spacing: Theme.ui(8)) {

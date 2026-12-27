@@ -13,6 +13,8 @@ import WebKit
 @MainActor struct BlockPage {
     enum Source: Equatable { case address(URL), html(String) }
     let source: Source, about: String, state: JSON
+    /// Another when the page is to be loaded again.
+    let version: String?
     /// Around a page of the block's own, unless it says otherwise.
     let margin: Int
     let call: (String, JSON) async throws -> JSON
@@ -22,6 +24,7 @@ import WebKit
     @MainActor final class Coordinator: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandlerWithReply {
         var page: BlockPage
         fileprivate var shown: Source?
+        private var version: String?
         fileprivate var told: JSON?
         init(_ p: BlockPage) { page = p }
 
@@ -58,8 +61,11 @@ import WebKit
         }
 
         fileprivate func show(in v: WKWebView) {
-            if shown != page.source {
+            if shown != page.source || version != page.version {
+                // The page itself may have gone on to another address.
+                if shown == page.source, case .address = page.source, let now = v.url, now.host() != nil { version = page.version; v.reloadFromOrigin(); return }
                 shown = page.source
+                version = page.version
                 told = nil
                 switch page.source {
                 case .address(let u): v.load(URLRequest(url: u))

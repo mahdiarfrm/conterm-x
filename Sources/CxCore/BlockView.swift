@@ -25,7 +25,12 @@ public struct BlockView: Codable, Equatable, Sendable {
         /// A file on the block's machine, by its full path. Without a `call`,
         /// touching the row opens it.
         public var file: String?
+        /// The ID of a pane on the block's machine. Touching the row goes there,
+        /// on the screen that was touched.
+        public var pane: String?
         public var actions: [Action]?
+        /// Whether touching it does anything.
+        public var isUsed: Bool { call != nil || file != nil || pane != nil }
     }
     /// One of several things that a view shows, one below the other.
     public struct Part: Codable, Equatable, Sendable {
@@ -35,7 +40,8 @@ public struct BlockView: Codable, Equatable, Sendable {
         /// `text`, `prose`: what to read, prose with the marks of Markdown.
         public var text: String?
         /// `image`: a file on the block's machine, by its full path, or the
-        /// image itself as base64. `version` is another when the file is.
+        /// image itself as base64. `version` is another when the file is, or
+        /// when a `page` is to be loaded again.
         public var file: String?, data: String?, version: String?
         /// `image`, `page`: what is to be seen, for who doesn't see it.
         public var about: String?
@@ -73,7 +79,7 @@ public struct BlockView: Codable, Equatable, Sendable {
         .init("icon", .text, "What it is, by one of the names in PLUGINS.md"),
         .init("back", .object, "The call that goes back: method, args"),
         .init("actions", .list, "What can be done: title, icon, call, on, confirm"),
-        .init("rows", .list, "A list to choose from: id, title, detail, icon, call, file, actions"),
+        .init("rows", .list, "A list to choose from: id, title, detail, icon, one of call, file and pane, actions"),
         .init("text", .text, "Instead of rows, text to read"),
         .init("parts", .list, "Instead of both, several things: kind, which is text, prose, image, page, rows, meter or field, and what that takes"),
         .init("note", .text, "Why there is nothing to see"),
@@ -98,6 +104,10 @@ public struct BlockView: Codable, Equatable, Sendable {
         let rows = (rows ?? []) + (parts ?? []).flatMap { $0.rows ?? [] }
         var ids: Set<String> = []
         for r in rows where !ids.insert(r.id).inserted { throw BlockFailure("two rows of the view have the id “\(r.id)”") }
+        for r in rows where [r.call != nil, r.file != nil, r.pane != nil].filter({ $0 }).count > 1 {
+            throw BlockFailure("the row “\(r.title)” can have only one of call, file and pane")
+        }
+        for r in rows { if let p = r.pane, UUID(uuidString: p) == nil { throw BlockFailure("the row “\(r.title)” needs the full ID of its pane") } }
         let calls = [back].compactMap { $0 } + (actions ?? []).map(\.call) + rows.compactMap(\.call) + rows.flatMap { ($0.actions ?? []).map(\.call) }
         for call in calls { _ = try c.method(call.method).takes.check(call.args ?? .null, of: call.method) }
         for p in parts ?? [] {
@@ -164,8 +174,8 @@ extension BlockView.Part {
 }
 
 extension BlockContract {
+    /// What a tab with a new one is called at first. Nil leaves that to the server.
+    public func title(opening args: JSON?) -> String? { type == Self.terminal.type ? args?["command"]?.text : type }
     /// Whether it can be shown, in a pane or elsewhere.
     public var isVisible: Bool { isAttachable || methods.contains { $0.name == BlockView.method.name } }
 }
-    /// What a tab with a new one is called at first. Nil leaves that to the server.
-    public func title(opening args: JSON?) -> String? { type == Self.terminal.type ? args?["command"]?.text : type }
