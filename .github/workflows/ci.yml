@@ -15,9 +15,11 @@ concurrency:
 jobs:
   build-test:
     name: Build & test
-    # macos-26 is the only hosted image with the macOS 26 SDK
-    # (NSGlassEffectView etc.); older images ship Xcode <= 16.
-    runs-on: macos-26
+    # macOS 27, with the Xcode that releases are built with: an older compiler
+    # refuses code that this one takes. There is no `macos-27` label.
+    runs-on: xcode-27
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
