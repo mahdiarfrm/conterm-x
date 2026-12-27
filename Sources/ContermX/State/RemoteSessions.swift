@@ -44,13 +44,14 @@ extension AppDelegate {
             return
         }
         guard CxServer.toolPath != nil, CxRemote.isValid(host) else { return Sounds.play(.error) }
-        RemoteHosts.shared.remember(host)
         RemoteHosts.shared.send(.init(op: .sessions), to: host) { [weak self, weak old] r in
             guard let self else { return }
             switch r {
             case .failure(let e):
                 DropAlert(topic: "Sessions", title: "Can't reach \(CxRemote.display(host))", message: "\(e)", tone: .bad).ask()
             case .success(let r):
+                // Not before it answers: a name typed wrong would stay listed.
+                RemoteHosts.shared.remember(host)
                 RemoteHosts.shared.refresh(host)
                 if let s = DetachedSessions.first(of: r.sessions ?? []) { openRemoteSession(s.id, on: host, instead: old) }
                 else { openNewSession(on: host, instead: old) }
