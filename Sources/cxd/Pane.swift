@@ -396,6 +396,7 @@ final class Pane {
         endings += 1
         pid = -1
         writer.cancel()
+        goOn()
         hold.end()
         if stays?() == true { return stay(Int32(code)) }
         leaveAll()
@@ -558,6 +559,22 @@ final class Pane {
         typedAt = Date()
         if d.contains(0x0D) || d.contains(0x0A) { activity.submitted() }
         writer.write(d)
+    }
+    /// Whether its program has a lot yet to read. Who types waits, as on any
+    /// terminal; `then` is told once there is room again.
+    func isFull(_ then: @escaping () -> Void) -> Bool {
+        guard writer.pending > Self.highWater, !writer.failed else { return false }
+        waiting.append(then)
+        let w = writer
+        w.onRoom = { [weak self, weak w] in if let w, w.pending < Self.lowWater || w.failed { self?.goOn() } }
+        return true
+    }
+    private var waiting: [() -> Void] = []
+    private func goOn() {
+        writer.onRoom = nil
+        let all = waiting
+        waiting = []
+        for then in all { then() }
     }
 
     /// Typed at one of the terminals, or its answer to a program's question.

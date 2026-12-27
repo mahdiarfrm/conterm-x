@@ -13,6 +13,7 @@
 #include <signal.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/resource.h>
 #include <sys/socket.h>
 #include <sys/stat.h>
 #include <sys/un.h>
@@ -132,6 +133,13 @@ int main(int n, char **a) {
     int listener = listen_at(a[1]);
     struct sigaction sa = {.sa_handler = on_child, .sa_flags = SA_RESTART | SA_NOCLDSTOP};
     sigaction(SIGCHLD, &sa, NULL);
+
+    // The server may have more files open than programs are used to. Its shell
+    // starts with what the server started with.
+    struct rlimit files;
+    const char *most = getenv("CX_FILES");
+    if (most && getrlimit(RLIMIT_NOFILE, &files) == 0) { files.rlim_cur = (rlim_t)strtoull(most, NULL, 10); setrlimit(RLIMIT_NOFILE, &files); }
+    unsetenv("CX_FILES");
 
     extern char **environ;
     uint16_t size[4];

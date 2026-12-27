@@ -4,30 +4,38 @@ import Foundation
 /// Non-blocking writes with a queue, so one slow peer never stalls the rest.
 final class Writer {
     private let fd: Int32
-    private var queue = Data()
+    /// In pieces, since a file descriptor takes a little at a time and moving
+    /// all of the rest up each time would cost more than sending it.
+    private var queue: [Data] = []
+    private var first = 0
+    /// How much of the first piece has gone.
+    private var gone = 0
     private var source: DispatchSourceWrite?
     private(set) var failed = false
     var onDrain: (() -> Void)?
     /// The same for who answers requests, besides who shows a pane.
     var onRoom: (() -> Void)?
-    var pending: Int { queue.count }
+    private(set) var pending = 0
 
     init(fd: Int32) { self.fd = fd }
 
     func write(_ data: Data) {
         guard !failed else { return }
-        if queue.isEmpty {
-            let n = push(data)
-            if n < data.count { queue = Data(data.dropFirst(n)) }
-        } else {
-            queue.append(data)
+        var n = 0
+        if pending == 0 {
+            n = push(data, from: 0)
+            guard n < data.count, !failed else { return }
+            queue = []; first = 0; gone = n
         }
-        if !queue.isEmpty && source == nil && !failed { arm() }
+        queue.append(data)
+        pending += data.count - n
+        if source == nil && !failed { arm() }
     }
 
-    private func push(_ data: Data) -> Int {
+    /// How far it got.
+    private func push(_ data: Data, from: Int) -> Int {
         data.withUnsafeBytes { raw in
-            var off = 0
+            var off = from
             while off < raw.count {
                 let n = sysWrite(fd, raw.baseAddress! + off, raw.count - off)
                 if n > 0 { off += n } else if n < 0 && errno == EINTR { continue } else {
@@ -47,12 +55,20 @@ final class Writer {
     }
 
     private func flush() {
-        let n = push(queue)
-        queue = n >= queue.count ? Data() : Data(queue.dropFirst(n))
-        if queue.isEmpty || failed { source?.cancel(); source = nil }
+        while first < queue.count {
+            let n = push(queue[first], from: gone)
+            pending -= n - gone
+            gone = n
+            guard n == queue[first].count else { break }
+            queue[first] = Data()
+            first += 1
+            gone = 0
+        }
+        if first == queue.count { queue = []; first = 0 } else if first > 1024 { queue.removeFirst(first); first = 0 }
+        if pending == 0 || failed { source?.cancel(); source = nil }
         onDrain?()
         onRoom?()
     }
 
-    func cancel() { failed = true; source?.cancel(); source = nil; queue = Data(); onDrain = nil; onRoom = nil }
+    func cancel() { failed = true; source?.cancel(); source = nil; queue = []; pending = 0; onDrain = nil; onRoom = nil }
 }

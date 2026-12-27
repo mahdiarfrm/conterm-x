@@ -37,7 +37,8 @@ final class Hold {
             socket = ""
         }
         let words = [Self.program, socket, cwd ?? "", home] + [size.cols, size.rows, size.xpix, size.ypix].map(String.init) + [shell] + argv
-        var fd: Int32 = -1
+        var fd: Int32 = -1, env = env
+        env["CX_FILES"] = Files.given
         let child = withCStrings(words) { a in withCStrings(env.map { "\($0)=\($1)" }) { e in cx_hold_spawn(Self.program, a, e, &fd) } }
         guard child > 0 else { throw CxSocket.Failure("cannot start \(Self.program): \(String(cString: strerror(errno)))") }
         guard let made = Self.greeting(fd) else {
