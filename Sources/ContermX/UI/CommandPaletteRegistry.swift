@@ -484,10 +484,12 @@ extension CommandPalette {
             Command(id: "quit_and_end_all", icon: "power",
                     title: "Quit and End All Sessions…", shortcut: "",
                     run: { (NSApp.delegate as? AppDelegate)?.quitAndEndAll(nil) }),
-        ] + placedBeside
+        ]
+        // One that is missing there could be neither moved nor hidden.
+        assert(Set(list.map(\.id)).subtracting(scripted.map(\.id)) == Set(Self.catalog.map(\.id)))
         // Hidden commands (Settings → Palette) drop out of the ⌘K list;
         // their keyboard shortcuts / menu items still work.
-        return reordered(list).filter { !prefs.hiddenPaletteCommands.contains($0.id) }
+        return reordered(list + placedBeside).filter { !prefs.hiddenPaletteCommands.contains($0.id) }
     }
 
     /// A shell on each other machine, and a block of each type there is.
@@ -558,6 +560,9 @@ extension CommandPalette {
         ("quick_terminal",   "Quick Terminal",              "rectangle.topthird.inset.filled"),
         ("detach_session",   "Close Window",                "xmark.rectangle"),
         ("rename_session",   "Rename Session",              "character.cursor.ibeam"),
+        ("session_history",  "Session Timeline",            "calendar.day.timeline.left"),
+        ("share_session",    "Share Session",               "person.2"),
+        ("copy_session",     "Copy Session to Another Machine", "macbook.and.iphone"),
         ("rename_tab",       "Rename Tab",                  "pencil"),
         ("tab_window",       "Move Tab to New Window",      "macwindow.on.rectangle"),
         ("copy_session_link", "Copy Session Link",          "link"),
