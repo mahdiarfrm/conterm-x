@@ -115,7 +115,7 @@ import Testing
 
     @Test func aFileMakesAType() throws {
         let h = try harness()
-        #expect(try ask(h, .init(.types)).types?.map(\.type) == ["terminal", "counter"])
+        #expect(try ask(h, .init(.types)).types?.map(\.type).prefix(2) == ["terminal", "counter"])
         let c = try #require(try ask(h, .init(.inspect, type: "counter")).contract)
         #expect(c.methods.map(\.name) == ["add", "crash", "hang", "lies", "note", "slow", "wrong"] && c.methods.last?.effect == .act)
         #expect(try ask(h, .init(.list)).blocks?.isEmpty == true)

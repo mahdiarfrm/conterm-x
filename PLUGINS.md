@@ -124,8 +124,7 @@ methods, a state and events, and says so in a contract. The terminal is one type
 of block, built in. Yours are Lua files in `~/.config/conterm-x/blocks`, one type
 each, named after the file: lower-case letters, digits, `-` and `_`.
 
-A block of your own has no window yet: it is used with `cx block`, from scripts
-and by AI agents.
+`cx block new NAME` writes a file there that works, to be changed into your own.
 
 ```lua
 -- ~/.config/conterm-x/blocks/counter.lua
@@ -158,6 +157,8 @@ cx events --blocks                   # what happens, as it happens
 cx block close $B
 ```
 
+### Fields
+
 `takes`, `gives` and `state` are lists of fields: a name, a kind, what it is, and
 if wanted `required = true` or, for text, `options = { … }`. The kinds are
 `text`, `integer`, `number`, `flag`, `list`, `object` and `any`. Whatever goes in
@@ -171,10 +172,92 @@ or out is held to them, and a mistake is reported with the line it was made on.
 | `effect` | of a method: `"look"` if it changes nothing, `"end"` if it ends something, `"act"` unless given |
 | `self:set { … }`, `self:clear(name, …)` | change the state, which is told as the event `changed` |
 | `self:tell(event, data)` | tells an event of its own |
-| `self.id`, `self.state` | its ID, and its state to read |
+| `self.id`, `self.state`, `self.folder` | its ID, its state to read, and the folder it was opened in |
 
 `ui.exec`, `ui.after`, `ui.every` and `ui.files` work in a block; use `ui.exec`
 rather than `cx.exec`, which holds up its other calls.
+
+### Showing it
+
+A block with a `view` can be put in a tab or a split. The view says what there is
+to see and what can be done, not how it looks: the Mac and iPhone apps draw it
+with their own lists and buttons, and `cx attach` as text in any terminal. No
+Swift is needed.
+
+```lua
+-- ~/.config/conterm-x/blocks/tasks.lua
+return {
+  about = "Things to do.",
+  state = { { "items", "list", "What there is to do", required = true } },
+  open = function(self, args, again)
+    if not again then self:set { items = { "Water the beds", "Buy seeds" } } end
+  end,
+  methods = {
+    done = { "Takes something off the list",
+      takes = { { "number", "integer", "Which one, from 1", required = true } },
+      run = function(self, args)
+        local items = self.state.items
+        table.remove(items, args.number)
+        self:set { items = items }
+      end },
+  },
+  view = function(self)
+    local rows = {}
+    for i, what in ipairs(self.state.items) do
+      rows[i] = { id = what, title = what, icon = "check", call = { method = "done", args = { number = i } } }
+    end
+    return { title = "Tasks", detail = #rows .. " left", rows = rows, note = "Nothing left to do" }
+  end,
+}
+```
+
+```sh
+cx block open tasks --beside "$CX_PANE"   # --down for below, -s SESSION for a new tab
+```
+
+It is also in the Mac app's command palette, as Show Tasks Beside.
+
+A view is a table with a `title`, and any of these:
+
+| | |
+| --- | --- |
+| `detail` | more about it, in a few words |
+| `icon` | what it is |
+| `rows` | a list to choose from |
+| `text` | instead of rows, text to read |
+| `note` | why there is nothing to see, when there are no rows and no text |
+| `back` | the call that goes back to where this was opened from |
+| `actions` | what can be done, as buttons |
+
+A row has an `id` of its own, which stays the same as long as it stands for the
+same thing, and a `title`; and if wanted `detail`, `icon`, `actions`, and one of
+`call`, for what choosing it does, or `file`, the full path of a file to open. On
+another device the file is copied there first.
+
+An action has a `title` and a `call`; and if wanted `icon`, `on` (true or false)
+for something that is switched, and `confirm`, a question to ask before it is
+done.
+
+A call is `{ method = "…", args = { … } }`, one of the block's own methods. It is
+checked when the view is made, so a mistake in one is reported at once and not
+when it is chosen.
+
+The view is asked for again after each change of the state, so keep in the state
+what it depends on. For something outside, such as a folder, look with `ui.every`
+and change the state when it differs. If the state has a text field `folder`, a
+terminal split off the block starts there.
+
+The icons are `add`, `archive`, `branch`, `calendar`, `check`, `clock`, `code`,
+`download`, `edit`, `file`, `folder`, `hide`, `home`, `image`, `link`, `message`, `pause`,
+`person`, `play`, `refresh`, `remove`, `search`, `server`, `settings`, `show`,
+`star`, `stop`, `terminal`, `up`, `upload`, `warning`.
+Another name shows none.
+
+[files.lua](Resources/blocks/files.lua), which shows the files of a folder, comes
+with Conterm X and uses nothing but what is described here. A file of yours with
+the same name replaces it.
+
+### Running
 
 Each block runs in a process of its own. One that crashes or hangs affects no
 other, and is started again by the next call. Its state is kept on disk, up to a
@@ -189,7 +272,7 @@ since. `"missed":true` means that some of it is no longer known, or that the
 server is another, so read the state anew.
 
 From Lua: `cx.block.types()`, `.list()`, `.inspect(block)`, `.open(type, args,
-{ cwd })`, `.call(block, method, args, { timeout })`, `.close(block)`, and
+{ cwd, beside, down, session })`, `.call(block, method, args, { timeout })`, `.close(block)`, and
 `cx.events { blocks = true }`. A block must not call itself this way.
 
 ## Scripts

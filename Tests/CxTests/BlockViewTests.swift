@@ -119,6 +119,19 @@ import Testing
         #expect(try view(h, id).rows?.map(\.title) == ["Change it", "Ship it"])
     }
 
+    /// What PLUGINS.md shows is what works.
+    @Test func theGuideIsRight() throws {
+        let guide = try String(contentsOfFile: URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().appendingPathComponent("PLUGINS.md").path, encoding: .utf8)
+        let code = try #require(guide.components(separatedBy: "blocks/tasks.lua\n").dropFirst().first?.components(separatedBy: "```").first)
+        let h = try harness(["tasks": code])
+        let id = try h.cx(["block", "open", "tasks"]).out
+        #expect(try call(h, id, view(h, id).rows?.first?.call).ok)
+        #expect(try view(h, id).rows?.map(\.title) == ["Buy seeds"] && view(h, id).detail == "1 left")
+        let icons = try #require(guide.components(separatedBy: "\nThe icons are ").last?.components(separatedBy: ".").first)
+        #expect(Set(icons.components(separatedBy: "`").enumerated().filter { $0.offset % 2 == 1 }.map(\.element)) == Set(BlockView.symbols.keys))
+    }
+
     @Test func mistakesInAViewAreExplained() throws {
         let views = [("{}", "needs title"), (#"{ title = "x", rows = { { title = "a" } } }"#, "the view's rows 1 id is missing"),
                      (#"{ title = "x", rows = { { id = "a", title = "a" }, { id = "a", title = "b" } } }"#, "two rows"),

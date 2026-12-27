@@ -259,11 +259,19 @@ between versions.
 Everything the server runs is a block with a contract: the methods it has, the
 state it is in and the events it tells of. A terminal is one type. A Lua file in
 `~/.config/conterm-x/blocks` makes another, which scripts and AI agents can use
-in the same way; it has no window yet.
+in the same way. One that says what there is to see is shown in a tab or a split:
+the Mac and iPhone apps draw it with native controls, and `cx attach` as text.
+
+`files` comes with Conterm X: **File › Show Files Beside** opens the folder of the
+pane you are in. ⌘F filters it, ⌫ goes back, and a file is opened by a double
+click or dragged into a terminal. Files of another machine are copied to
+Downloads.
 
 ```sh
 cx block inspect terminal            # what can be done with one
 cx block call work run command='npm test'
+cx block open files --beside work    # or --down, or -s SESSION for a new tab
+cx block new tasks                   # a file to begin a type of your own with
 cx block types
 cx events --blocks                   # what happens to them, numbered
 ```
