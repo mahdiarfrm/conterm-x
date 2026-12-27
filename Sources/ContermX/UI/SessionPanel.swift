@@ -316,7 +316,10 @@ private struct SessionCopies: View {
                         ForEach(details.mirrors, id: \.id) { m in
                             PanelRow(symbol: "arrow.triangle.2.circlepath", title: CxRemote.display(m.to ?? ""), detail: says(m),
                                      isBad: m.problem != nil) {
-                                DropButton(title: "Stop") { details.stopKeeping(m) }
+                                // One that was opened there stays, so nothing is lost by it.
+                                DropButton(title: m.taken == true ? "Stop" : "Stop…") {
+                                    m.taken == true ? details.stopKeeping(m) : confirmStop(m)
+                                }
                             }
                         }
                     }
@@ -346,6 +349,13 @@ private struct SessionCopies: View {
     }
 
     private var typed: String { other.trimmingCharacters(in: .whitespaces) }
+
+    private func confirmStop(_ m: Cx.Mirror) {
+        let there = CxRemote.display(m.to ?? "")
+        DropAlert(topic: "Copies", title: "Stop and delete the copy?",
+                  message: "The copy on \(there) is removed. This session and what runs in it stay as they are.",
+                  tone: .bad, buttons: ["Stop and Delete", "Cancel"]).ask { if $0 == 0 { details.stopKeeping(m) } }
+    }
 
     @ViewBuilder private func actions(_ host: String) -> some View {
         DropButton(title: "Copy") { details.copy(to: host) }
