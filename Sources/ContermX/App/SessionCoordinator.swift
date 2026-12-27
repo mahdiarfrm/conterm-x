@@ -43,21 +43,21 @@ final class SessionCoordinator {
 
     /// Without "remember windows" the sessions are still recorded, as detached:
     /// their shells run on, and something has to lead back to them.
-    private func save() {
+    private func save(waits: Bool = false) {
         let remember = app.prefs?.rememberWindowState == true
-        if remember || CxServer.toolPath != nil { SessionStore.save(windows: windows, open: remember) }
+        if remember || CxServer.toolPath != nil { SessionStore.save(windows: windows, open: remember, waits: waits) }
     }
 
     /// The app quits as it is.
     func quit() {
-        if !windows.isEmpty { save() }
+        if !windows.isEmpty { save(waits: true) }
         isDecided = true
     }
 
     /// The app quits, and was told what comes back.
     func quit(restore: Bool) {
         if restore {
-            SessionStore.save(windows: windows)
+            SessionStore.save(windows: windows, waits: true)
         } else {
             // Nothing would lead back to the shells either.
             SessionStore.clear()
@@ -68,7 +68,10 @@ final class SessionCoordinator {
     }
 
     /// For a quit that asked nobody.
-    func saveAtTheEnd() { saveIfOpen() }
+    func saveAtTheEnd() {
+        if !isDecided, !windows.isEmpty { save(waits: true) }
+        CxServer.finish()
+    }
 
     // MARK: What servers report
 
@@ -219,7 +222,7 @@ final class SessionCoordinator {
         }
         switch wc.state.closeOutcome {
         case .detach:
-            SessionStore.save(windows: [wc], open: others.isEmpty && remember)
+            SessionStore.save(windows: [wc], open: others.isEmpty && remember, waits: true)
             DetachedSessions.shared.noteReleased(wc.state.sessionID.uuidString)
         case .end: end(wc)
         case .exited:

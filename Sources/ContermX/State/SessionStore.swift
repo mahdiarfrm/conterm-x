@@ -170,18 +170,27 @@ enum SessionStore {
     /// Records each window as a session with the server. `open` sessions come
     /// back with the app; the others wait in the palette. Falls back to the
     /// file when there is no server to tell.
-    static func save(windows: [WindowController], open: Bool = true) {
+    /// `waits` is for the last record of a window or the app; see `CxServer.put`.
+    static func save(windows: [WindowController], open: Bool = true, waits: Bool = false) {
         // A second copy of the app keeps its windows' records apart by ID, but
         // must not have them reopened by the first.
         let open = open && InstanceState.ownsSession
         if CxServer.toolPath != nil {
-            // Every window is tried, whatever became of the one before it.
-            let failed = windows.filter { !put($0, open: open) }
-            if failed.isEmpty {
-                if InstanceState.ownsSession, FileManager.default.fileExists(atPath: path) { clear() }
-                return
+            // Every window is tried, whatever becomes of the one before it.
+            var left = windows.count, failed = false
+            for wc in windows {
+                put(wc, open: open, waits: waits) { taken in
+                    left -= 1
+                    failed = failed || !taken
+                    guard left == 0 else { return }
+                    if failed { saveToFile(windows, open: open) }
+                    else if InstanceState.ownsSession, FileManager.default.fileExists(atPath: path) { clear() }
+                }
             }
-        }
+        } else { saveToFile(windows, open: open) }
+    }
+
+    private static func saveToFile(_ windows: [WindowController], open: Bool) {
         // A second instance restoring these windows would be surprising;
         // a second instance *overwriting* them is the bug. Only the lock
         // holder writes.
@@ -190,17 +199,17 @@ enum SessionStore {
         // snapshot with an empty one when the user closes everything and
         // just quits).
         guard !windows.isEmpty else { return }
-        write(Snapshot(windows: windows.map(window), stateHome: InstanceState.home))
+        write(Snapshot(windows: windows.map { window($0) }, stateHome: InstanceState.home))
     }
 
     /// The last record sent per session, so an unchanged window costs no
     /// write. The date is left out: it alone would make every record new.
     private static var lastPut: [String: Cx.SessionInfo] = [:]
 
-    private static func put(_ wc: WindowController, open: Bool) -> Bool {
+    private static func put(_ wc: WindowController, open: Bool, waits: Bool, then: @escaping @MainActor (_ taken: Bool) -> Void) {
         let enc = JSONEncoder()
         enc.outputFormatting = .sortedKeys
-        guard let layout = try? enc.encode(window(wc)) else { return false }
+        guard let layout = try? enc.encode(window(wc, scrollback: false)) else { return then(false) }
         let state = wc.state
         let tab = state.selectedTab ?? state.tabs.first
         var info = Cx.SessionInfo(
@@ -211,8 +220,8 @@ enum SessionStore {
         info.host = state.host
         info.settled = state.settledRegroups.isEmpty ? nil : state.settledRegroups
         info.revision = state.layoutRevision
-        if lastPut[info.id] == info { return true }
-        let sent = info
+        if lastPut[info.id] == info { return then(true) }
+        lastPut[info.id] = info
         info.updated = Date()
         if let host = state.host {
             RemoteHosts.shared.put(info, from: state.windowID, on: host)
@@ -220,22 +229,23 @@ enum SessionStore {
             // bring its window back.
             if !open {
                 CxServer.end(info.id)
-                lastPut[info.id] = sent
-                return true
+                return then(true)
             }
         }
-        guard let reply = CxServer.put(info, from: state.windowID) else { lastPut[info.id] = nil; return false }
-        lastPut[info.id] = sent
-        if let lacks = reply.changes {
-            // Later, as this may be a window's last record: then the server has
-            // them, and the next window gets them from there.
-            DispatchQueue.main.async { [weak wc] in
-                guard let wc, (NSApp?.delegate as? AppDelegate)?.windows.contains(where: { $0 === wc }) == true else { return }
-                wc.state.take(lacks, upTo: reply.revision)
-            }
-        } else if state.host == nil { nothingLacks(state, upTo: reply.revision) }
-        return true
+        CxServer.put(info, from: state.windowID, waits: waits) { [weak wc] reply in
+            guard let reply else { lastPut[info.id] = nil; return then(false) }
+            then(true)
+            if let lacks = reply.changes {
+                // Later, as this may be a window's last record: then the server
+                // has them, and the next window gets them from there.
+                DispatchQueue.main.async {
+                    guard let wc, (NSApp?.delegate as? AppDelegate)?.windows.contains(where: { $0 === wc }) == true else { return }
+                    wc.state.take(lacks, upTo: reply.revision)
+                }
+            } else if state.host == nil { nothingLacks(state, upTo: reply.revision) }
+        }
     }
+
     /// The server has numbered what was new in the record. It is the same record
     /// for it, and need not be sent again.
     static func nothingLacks(_ state: AppState, upTo number: UInt64?) {
@@ -259,7 +269,7 @@ enum SessionStore {
     /// The open windows as the file would hold them, for a backup.
     static func openWindowsJSON() -> String? {
         guard let windows = (NSApp?.delegate as? AppDelegate)?.windows, !windows.isEmpty else { return nil }
-        let snap = Snapshot(windows: windows.map(window), stateHome: InstanceState.home)
+        let snap = Snapshot(windows: windows.map { window($0) }, stateHome: InstanceState.home)
         return (try? JSONEncoder().encode(snap)).map { String(decoding: $0, as: UTF8.self) }
     }
 
@@ -315,7 +325,7 @@ enum SessionStore {
     static func settleRegroups(of id: String) {
         guard var info = CxServer.session(id), info.regroups != nil, var w = window(from: info) else { return }
         // Then its layout has them. Sending it back says that they were seen.
-        if info.revision != nil { _ = CxServer.put(info); return forgetSent(id) }
+        if info.revision != nil { CxServer.put(info); return forgetSent(id) }
         info.settled = w.settled
         w.settled = nil
         w.groups = groups(of: w.tabs, in: TabGroupStore.shared.groups)
@@ -323,7 +333,7 @@ enum SessionStore {
         info.layout = layout
         info.tabs = w.tabs.count
         info.updated = Date()
-        _ = CxServer.put(info)
+        CxServer.put(info)
         forgetSent(id)
     }
 
@@ -354,7 +364,9 @@ enum SessionStore {
                                             indexLabel: "Terminal 1", tree: tree)], selectedIndex: 0, host: host)
     }
 
-    private static func window(_ wc: WindowController) -> Window {
+    /// `scrollback`: what the terminals show, for a file. The server keeps that
+    /// of its shells itself.
+    private static func window(_ wc: WindowController, scrollback: Bool = true) -> Window {
         // (No `isVisible` guard — by the time AppKit dispatches willClose /
         // willTerminate, our windows may be flagged not-visible even though
         // their state is still meaningful.)
@@ -367,7 +379,7 @@ enum SessionStore {
                 customTitle: tab.customTitle,
                 cwd: tab.paneTree.activePane?.cwd,
                 indexLabel: tab.indexLabel,
-                tree: tab.paneTree.root.toSnapshot(scrollback: wc.state.host == nil),
+                tree: tab.paneTree.root.toSnapshot(scrollback: scrollback && wc.state.host == nil),
                 groupID: tab.groupID?.uuidString,
                 activePaneIndex: activeIdx)
         }

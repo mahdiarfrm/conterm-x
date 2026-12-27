@@ -36,9 +36,12 @@ final class DetachedSessions: ObservableObject {
     private var waiting = false
 
     private func read() {
-        sessions = CxServer.sessions() ?? []
-        panes = CxServer.panes() ?? []
-        update()
+        guard CxServer.toolPath != nil else { return update() }
+        CxServer.tell(.init(op: .sessions)) { [self] in sessions = $0?.sessions ?? [] }
+        CxServer.tell(.init(op: .list)) { [self] in
+            panes = $0?.panes ?? []
+            update()
+        }
     }
 
     func refresh() {

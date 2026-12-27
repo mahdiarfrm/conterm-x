@@ -50,13 +50,13 @@ enum CxServer {
 
     /// nil when the server can't be asked.
     static func sessions() -> [Cx.SessionInfo]? {
-        guard toolPath != nil, let r = call(.init(op: .sessions)), r.ok else { return nil }
+        guard toolPath != nil, let r = call(.init(op: .sessions), timeoutMS: launching), r.ok else { return nil }
         return r.sessions
     }
 
     /// One session with its layout.
     static func session(_ id: String) -> Cx.SessionInfo? {
-        call(.init(op: .session, id: id))?.sessions?.first
+        call(.init(op: .session, id: id), timeoutMS: launching)?.sessions?.first
     }
 
     /// nil when the server can't be asked.
@@ -65,18 +65,21 @@ enum CxServer {
         return call(.init(op: .list))?.panes
     }
 
-    /// nil when it wasn't taken. The reply has what the layout lacks.
-    static func put(_ s: Cx.SessionInfo, from window: String? = nil) -> Cx.Reply? {
+    /// The reply has what the layout lacks; nil when the record wasn't taken.
+    /// With `waits` it is there before this returns, for a window or an app that
+    /// is about to be gone.
+    static func put(_ s: Cx.SessionInfo, from window: String? = nil, waits: Bool = false,
+                    then: @escaping @MainActor (Cx.Reply?) -> Void = { _ in }) {
         var r = Cx.Request(op: .put)
         r.window = window
         r.session = s
-        return call(r, timeoutMS: 2000).flatMap { $0.ok ? $0 : nil }
+        if waits { then(call(r, timeoutMS: 2000).flatMap { $0.ok ? $0 : nil }) } else { tell(r) { then($0.flatMap { $0.ok ? $0 : nil }) } }
     }
 
     static func rename(_ id: String, _ label: String?) {
         var r = Cx.Request(op: .rename, id: id)
         r.label = label
-        _ = call(r)
+        tell(r)
     }
 
     /// End a session: its shells, `panes` besides, and the record.
@@ -84,7 +87,7 @@ enum CxServer {
         guard toolPath != nil else { return }
         var r = Cx.Request(op: .end, id: id)
         r.panes = panes
-        _ = call(r)
+        tell(r)
     }
 
     /// Forget a session whose shells have all exited. One that another copy
@@ -93,21 +96,21 @@ enum CxServer {
         guard toolPath != nil else { return }
         var r = Cx.Request(op: .end, id: id)
         r.onlyIfDead = true
-        _ = call(r)
+        tell(r)
     }
 
     /// Whether attaching brings the pane back as it was: the server has its
     /// shell, or has kept its history from before a restart.
     static func isLive(_ pane: UUID) -> Bool {
         guard toolPath != nil else { return false }
-        guard let r = call(.init(op: .list)) else { return false }
+        guard let r = call(.init(op: .list), timeoutMS: launching) else { return false }
         return (r.panes ?? []).contains { $0.id == pane.uuidString } || r.saved?.contains(pane.uuidString) == true
     }
 
     /// End a pane's shell. For an explicit close only; quitting just detaches.
     static func kill(_ pane: UUID) {
         guard toolPath != nil else { return }
-        _ = call(.init(op: .kill, id: pane.uuidString))
+        tell(.init(op: .kill, id: pane.uuidString))
         layoutChanged()
     }
 
@@ -137,8 +140,37 @@ enum CxServer {
         }
     }
 
+    /// One after the other, in the order they were asked for: a list read after
+    /// an end is without what ended.
+    private static let line = DispatchQueue(label: "app.conterm-x.server", qos: .userInitiated)
+    /// A server that has just come up reads its sessions first. Taken for none,
+    /// it would cost the user's windows their place.
+    private static let launching: Int32 = 5000
+
+    /// Doesn't wait, so that a server that is busy holds up no window.
+    static func tell(_ request: Cx.Request, then: (@MainActor (Cx.Reply?) -> Void)? = nil) {
+        let path = socketPath
+        line.async {
+            let reply = exchange(request, at: path, timeoutMS: 5000)
+            if let then { DispatchQueue.main.async { then(reply) } }
+        }
+    }
+
+    /// Whatever was told has arrived, before the app ends. A server that doesn't
+    /// answer keeps no one from quitting.
+    static func finish() {
+        let done = DispatchSemaphore(value: 0)
+        line.async { done.signal() }
+        _ = done.wait(timeout: .now() + 3)
+    }
+
     private static func call(_ request: Cx.Request, timeoutMS: Int32 = 500) -> Cx.Reply? {
-        guard let fd = try? CxSocket.connect(socketPath) else { return nil }
+        let path = socketPath
+        return line.sync { exchange(request, at: path, timeoutMS: timeoutMS) }
+    }
+
+    private nonisolated static func exchange(_ request: Cx.Request, at path: String, timeoutMS: Int32) -> Cx.Reply? {
+        guard let fd = try? CxSocket.connect(path) else { return nil }
         defer { close(fd) }
         return try? CxSocket.call(fd, request, timeoutMS: timeoutMS)
     }
