@@ -126,6 +126,22 @@ func TestPairing(t *testing.T) {
 	echo(t, c, d, id)
 }
 
+// The yes may be read before the list that goes with it.
+func TestYesBeforeTheList(t *testing.T) {
+	c, s := start(t), seed()
+	id := idOf(t, s)
+	c.Set(State{Code: "x", Seconds: 60})
+	d := c.dial(s, with("x"))
+	d.answer(t)
+	say(c.next(t).c, Answer{OK: true})
+	time.Sleep(100 * time.Millisecond)
+	c.Set(State{Devices: []string{id}})
+	if a := d.answer(t); !a.OK {
+		t.Fatalf("%+v", a)
+	}
+	echo(t, c, d, id)
+}
+
 func echo(t *testing.T, c *computer, d device, id string) call {
 	t.Helper()
 	in := c.next(t)

@@ -231,6 +231,19 @@ func (s *Server) enter(c net.Conn, id string) bool {
 	return true
 }
 
+// await gives a device time to appear in the list. Whether it may enter is for
+// enter to say.
+func (s *Server) await(id string, most time.Duration) {
+	for end := time.Now().Add(most); time.Now().Before(end); time.Sleep(5 * time.Millisecond) {
+		s.mu.Lock()
+		known := s.devices[id]
+		s.mu.Unlock()
+		if known {
+			return
+		}
+	}
+}
+
 func (s *Server) leave(c net.Conn) {
 	s.mu.Lock()
 	delete(s.open, c)
@@ -292,6 +305,8 @@ func (s *Server) meet(raw net.Conn) {
 		if !s.ask(c, r, id, h.Name, until) {
 			return
 		}
+		// The answer and the list with the new device come separately.
+		s.await(id, 2*time.Second)
 	}
 	if !s.enter(c, id) {
 		say(c, Answer{Error: "This device isn't paired with the computer any more."})
