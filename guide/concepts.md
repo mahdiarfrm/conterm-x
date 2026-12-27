@@ -52,7 +52,7 @@ for.
 ## Machines
 
 A machine is a computer that runs a server. You reach another one by its name in
-front of any command, or with **Connect to a Machine…** in the app:
+front of any command, or with `⌘K` **Machines** in the app:
 
 ```sh
 cx -S ts://studio ls          # over Tailscale

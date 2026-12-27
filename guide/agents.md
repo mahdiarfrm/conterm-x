@@ -40,22 +40,28 @@ For each one that is, there are two parts:
 | --- | --- | --- |
 | The guide, a skill named `cx` | `~/.claude/skills/cx/SKILL.md` | `~/.codex/skills/cx/SKILL.md` |
 | A hook for the event `SessionStart` | `~/.claude/settings.json` | `~/.codex/hooks.json` |
+| A hook for the event `PreToolUse`, for the tool `Skill` | `~/.claude/settings.json` | |
 
 The guide is a text that the agent reads when it needs `cx`. `cx skill` prints
 it.
 
-The hook puts a short summary into each session that starts, so that "split
+The first hook puts a short summary into each session that starts, so that "split
 this" works at once. `cx skill --brief` prints that. It is this command:
 
 ```sh
 [ -z "$CX_PANE" ] || cx skill --brief 2>/dev/null; exit 0 # cx skill
 ```
 
-`CX_PANE` is only set in a Conterm X pane, so in other terminals it does
-nothing. The comment at the end is how `cx` finds its own hook again. Your other
+The second refuses a skill that drives another terminal, which could do nothing
+here, and names `cx` instead. So far that is the skill named `rex`. It runs
+`cx skill --check`. A skill you load yourself, with `/` and its name, isn't held
+back.
+
+`CX_PANE` is only set in a Conterm X pane, so in other terminals both do
+nothing. The comment at the end is how `cx` finds its own hooks again. Your other
 hooks and settings are kept.
 
-When the app starts, it brings both parts up to its own version if you have
+When the app starts, it brings all parts up to its own version if you have
 installed them.
 
 To let an agent on another machine use the terminals there, run

@@ -896,13 +896,16 @@ The app starts it. See [MCP](mcp.md).
 ### cx skill
 
 ```
-cx skill [--brief]
+cx skill [--brief | --check]
 cx skill --install | --remove
 ```
 
 Prints the guide for AI agents, or its short form. `--install` adds it to Claude
 Code and Codex and prints each file it wrote; `--remove` takes it away. See [AI
 agents](agents.md).
+
+`--check` is for the hook that `--install` adds to Claude Code: it reads the call of
+a skill and answers only to refuse one that drives another terminal.
 
 ### cx help
 

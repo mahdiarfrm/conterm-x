@@ -29,7 +29,9 @@ more.
 
 ## A session on another machine
 
-In the app, press `⌘K` and choose **Connect to a Machine…**. The window goes over
+In the app, press `⌘K`, choose **Machines** and pick one under **With Conterm X**.
+For a host under **Over SSH**, `↩` runs `ssh` in a new tab and `⌥↩` goes to its
+sessions. One that isn't listed can be typed. The window goes over
 to what is going on there: the session that is open in a window on that machine,
 else the last one used, and a new one only if there is none. The machine and all
 its sessions are then in the [list of sessions](sessions.md#find-and-open-one),

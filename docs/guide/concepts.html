@@ -42,7 +42,7 @@ iPhone app ───┘             └── files (a block)</code></pre></div>
 cx block list                 <i># all that are open here</i></code></pre></div>
 <p>An ID is a UUID that stays the same for as long as the pane exists, over restarts too. The first four characters or more will do wherever one is asked for.</p>
 <h2 id="machines"><a href="#machines">Machines</a></h2>
-<p>A machine is a computer that runs a server. You reach another one by its name in front of any command, or with <strong>Connect to a Machine…</strong> in the app:</p>
+<p>A machine is a computer that runs a server. You reach another one by its name in front of any command, or with <code class=whole>⌘K</code> <strong>Machines</strong> in the app:</p>
 <div class="code"><pre tabindex="0"><code>cx -S ts://studio ls          <i># over Tailscale</i>
 cx -S myhost ls               <i># over SSH</i></code></pre></div>
 <p>Its server does the work there. Your app or your <code class=whole>cx</code> talks to it, as you. A server goes to another by itself only to <a href="machines.html#keep-a-copy-on-another-machine">keep a copy</a> of a session up to date, once you have asked for that.</p>

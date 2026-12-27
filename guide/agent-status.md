@@ -156,7 +156,7 @@ it uses: a shell command, a file, a search, or a program such as `git`,
 `docker`, `kubectl`, `terraform` or `ssh`. A number means several at once, and a
 red dot that the last one failed. Click a bubble for the command and its output.
 
-Tools › Agent History lists all of them for the pane you are in, up to 120, with
+Tools › Agent Calls lists all of them for the pane you are in, up to 120, with
 how long each took. It is there as long as the agent runs. Settings › Agents ›
 Tool bubbles turns the bubbles off.
 

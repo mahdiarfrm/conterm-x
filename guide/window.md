@@ -190,8 +190,8 @@ With the palette open, ⌘1 to ⌘6 choose a list:
 | ⌘1 | Commands | everything the app can do |
 | ⌘2 | Sessions | each pane of each window, and sessions without a window. Goes to it |
 | ⌘3 | Agents | agents that need you, then those that work, then the rest. Goes to it |
-| ⌘4 | History | the last 500 lines of `~/.zsh_history` and `~/.bash_history`. Runs the line in this pane |
-| ⌘5 | Hosts | machines on Tailscale, recent hosts, and those in `~/.ssh/config`. Opens a tab with `ssh`, or a session on a machine that has Conterm X |
+| ⌘4 | Shell History | the last 500 lines of `~/.zsh_history` and `~/.bash_history`. Runs the line in this pane |
+| ⌘5 | Machines | those with Conterm X, on Tailscale or used before: goes to their sessions. Then recent hosts and those in `~/.ssh/config`: runs `ssh` in a new tab, or with ⌥↩ goes to the sessions there |
 | ⌘6 | Clipboard | what you copied in Conterm X. Pastes it |
 
 Three more lists open with a command or a key of their own: Tab Groups,

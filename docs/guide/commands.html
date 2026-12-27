@@ -320,9 +320,10 @@ program    /Applications/ContermX.app/Contents/Helpers/cxd</code></pre></div>
 <div class="code"><pre tabindex="0"><code>cx mcp [--read-only]</code></pre></div>
 <p>Offers these commands as tools to an app that speaks the Model Context Protocol. The app starts it. See <a href="mcp.html">MCP</a>.</p>
 <h3 id="cx-skill"><a href="#cx-skill">cx skill</a></h3>
-<div class="code"><pre tabindex="0"><code>cx skill [--brief]
+<div class="code"><pre tabindex="0"><code>cx skill [--brief | --check]
 cx skill --install | --remove</code></pre></div>
 <p>Prints the guide for AI agents, or its short form. <code class=whole>--install</code> adds it to Claude Code and Codex and prints each file it wrote; <code class=whole>--remove</code> takes it away. See <a href="agents.html">AI agents</a>.</p>
+<p><code class=whole>--check</code> is for the hook that <code class=whole>--install</code> adds to Claude Code: it reads the call of a skill and answers only to refuse one that drives another terminal.</p>
 <h3 id="cx-help"><a href="#cx-help">cx help</a></h3>
 <div class="code"><pre tabindex="0"><code>cx help</code></pre></div>
 <p>Prints the list of commands. So do <code class=whole>cx</code>, <code class=whole>cx -h</code> and <code class=whole>cx --help</code>. An unknown command prints it on standard error and ends with 64.</p>

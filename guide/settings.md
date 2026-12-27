@@ -20,7 +20,6 @@ text file; see [The configuration file](#the-configuration-file) at the end.
 | Volume | how loud, 10 to 100 percent | 100 % |
 | Launch animation | plays the opening animation. Play shows it now | on |
 | Welcome guide | Open goes through the first steps again | |
-| Permissions | Review shows what macOS lets the programs in your terminals do; see [Security and privacy](security.md#what-macos-asks-about) | |
 | Check for updates automatically | looks once a day and offers a new version in the toolbar. It is never installed unasked | on |
 | Check for updates now | looks now | |
 | Back up… | saves your setup in one file | |
@@ -74,7 +73,7 @@ window](window.md#themes).
 | Show tabs as numbers | shows only a number for each tab | off |
 | Fit tabs to titles | makes each tab as wide as its name. Not used with numbers | off |
 | Hide the sidebar automatically | hides it until the pointer is at the left edge. For the Vertical layout | off |
-| Layout switcher | shows the button that changes the layout | on |
+| Layout button | shows a button in the toolbar that changes the layout. It is also under View ▸ Layout | off |
 
 ## Terminal
 
@@ -139,6 +138,12 @@ first. See [Find and install plugins](find-plugins.md).
 | Away for at least | after how long there is a summary, 1 to 24 hours | 3 hours |
 
 With the summary off, nothing is recorded for it either.
+
+## Permissions
+
+Shows whether the programs in your terminals have Full Disk Access and Screen
+Recording. **Open…** helps to allow them; see
+[Security and privacy](security.md#what-macos-asks-about).
 
 ## Command palette
 
