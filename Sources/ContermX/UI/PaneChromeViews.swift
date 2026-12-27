@@ -130,6 +130,9 @@ struct PanePill: View {
 struct PaneNote<Mark: View>: View {
     /// None leaves the mark.
     let text: String?
+    /// A symbol after it, for what a click does.
+    var end: String?
+    var isEndLit = false
     @ViewBuilder let mark: Mark
 
     var body: some View {
@@ -144,6 +147,11 @@ struct PaneNote<Mark: View>: View {
                     .truncationMode(.middle)
                     .contentTransition(.numericText())
             }
+            if let end {
+                Image(systemName: end)
+                    .font(.system(size: Theme.ui(8.5), weight: .bold))
+                    .foregroundStyle(isEndLit ? .primary : .secondary)
+            }
         }
         .padding(.horizontal, Theme.ui(9))
         .frame(height: Glass.chip)
@@ -156,11 +164,19 @@ struct PaneNote<Mark: View>: View {
 struct UploadBadge: View {
     let upload: Pane.Upload
     var compact = false
+    let cancel: () -> Void
+    @State private var hovering = false
 
     var body: some View {
         switch upload.phase {
         case .uploading:
-            PaneNote(text: compact ? nil : "Uploading \(upload.label)…") { ProgressMark(color: .secondary) }
+            Button(action: cancel) {
+                PaneNote(text: compact ? nil : "Uploading \(upload.label)…", end: "xmark", isEndLit: hovering) { ProgressMark(color: .secondary) }
+            }
+            .buttonStyle(.press)
+            .onHover { hovering = $0 }
+            .help("Cancel the upload")
+            .accessibilityLabel("Uploading \(upload.label). Cancel")
         case .done:
             PaneNote(text: compact ? nil : "Uploaded \(upload.label)") { ResultMark(failed: false) }
         case .failed:

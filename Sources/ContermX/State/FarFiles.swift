@@ -1,11 +1,32 @@
 import AppKit
 import CxCore
 
+/// The program that copies something, for calling it off.
+final class Transfer: @unchecked Sendable {
+    private let lock = NSLock()
+    private var process: Process?
+    private var cancelled = false
+
+    var isCancelled: Bool { lock.withLock { cancelled } }
+    func began(_ p: Process) {
+        lock.withLock {
+            process = p
+            if cancelled { p.terminate() }
+        }
+    }
+    func cancel() {
+        lock.withLock {
+            cancelled = true
+            if process?.isRunning == true { process?.terminate() }
+        }
+    }
+}
+
 /// Files and pages between this Mac and the machines sessions are on.
 @MainActor
 enum FarFiles {
     /// Runs our own `cx`; what it printed, or what went wrong.
-    private static func cx(_ arguments: [String], then: @escaping @MainActor (Result<String, CxSocket.Failure>) -> Void) {
+    private static func cx(_ arguments: [String], transfer: Transfer? = nil, then: @escaping @MainActor (Result<String, CxSocket.Failure>) -> Void) {
         guard let tool = CxServer.toolPath else { return then(.failure(.init("cx is missing"))) }
         let env = ProcessInfo.processInfo.environment.merging(["CX_SOCKET": CxServer.socketPath]) { $1 }
         Task.detached(priority: .userInitiated) {
@@ -17,6 +38,7 @@ enum FarFiles {
             let r: Result<String, CxSocket.Failure>
             do {
                 try p.run()
+                transfer?.began(p)
                 let said = String(decoding: out.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
                 let wrong = String(decoding: err.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
                 p.waitUntilExit()
@@ -28,10 +50,10 @@ enum FarFiles {
     }
 
     /// Copies files to the machine and gives where each went, in order.
-    static func upload(_ paths: [String], to host: String, then: @escaping @MainActor (Result<[String], CxSocket.Failure>) -> Void) {
+    static func upload(_ paths: [String], to host: String, transfer: Transfer, then: @escaping @MainActor (Result<[String], CxSocket.Failure>) -> Void) {
         // A folder for each drop: two screenshots of one name both stay.
         let to = "\(host):~/.cache/conterm-x/uploads/\(UUID().uuidString.prefix(8).lowercased())/"
-        cx(["cp", "-r"] + paths + [to]) { r in then(r.map { $0.split(separator: "\n").map(String.init) }) }
+        cx(["cp", "-r"] + paths + [to], transfer: transfer) { r in then(r.map { $0.split(separator: "\n").map(String.init) }) }
     }
 
     /// What an image in a block's view is made of.

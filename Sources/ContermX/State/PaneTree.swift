@@ -101,6 +101,13 @@ final class Pane: ObservableObject, Identifiable {
         var label: String
         var phase: Phase
     }
+    /// What `upload` is about, while it runs.
+    var transfer: Transfer?
+    func cancelUpload() {
+        transfer?.cancel()
+        transfer = nil
+        upload = nil
+    }
     @Published var upload: Upload? {
         didSet {
             guard let phase = upload?.phase, phase != oldValue?.phase else { return }

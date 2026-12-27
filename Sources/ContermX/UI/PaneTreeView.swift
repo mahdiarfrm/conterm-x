@@ -1194,8 +1194,10 @@ struct PaneChrome: View {
                              onToggle: { pane.pillPinned.toggle(); if !pane.pillPinned { pillHovered = false } },
                              act: act)
                 }
+                if let upload = pane.upload {
+                    UploadBadge(upload: upload, compact: compact, cancel: pane.cancelUpload).transition(chipTransition)
+                }
                 Group {
-                    if let upload = pane.upload { UploadBadge(upload: upload, compact: compact).transition(chipTransition) }
                     if let badge = commandBadge { CommandBadge(result: badge, compact: compact).transition(chipTransition) }
                     if let clip { ClipNote(clip: clip, compact: compact).transition(clipTransition(clip)) }
                 }

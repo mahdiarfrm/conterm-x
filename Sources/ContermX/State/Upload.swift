@@ -8,6 +8,11 @@ struct Upload {
     let paths: [String]
     let pane: Pane
     let notifications: NotificationStore?
+    private let transfer = Transfer()
+
+    init(paths: [String], pane: Pane, notifications: NotificationStore?) {
+        self.paths = paths; self.pane = pane; self.notifications = notifications
+    }
 
     private var names: [String] { paths.map { ($0 as NSString).lastPathComponent } }
     private var label: String { names.count == 1 ? names[0] : "\(names.count) files" }
@@ -15,7 +20,8 @@ struct Upload {
     /// To a machine the app has a connection with.
     func overConnection(to host: String) {
         show(.uploading)
-        FarFiles.upload(paths, to: host) { r in
+        FarFiles.upload(paths, to: host, transfer: transfer) { r in
+            guard !transfer.isCancelled else { return }
             switch r {
             case .success(let there): arrived(there)
             case .failure(let e): failed(e.description)
@@ -36,7 +42,8 @@ struct Upload {
             + (paths.contains(where: Self.isFolder) ? ["-r"] : []) + (dial?.scpFlags ?? []) + paths + ["\(target):\(folder.map { $0 + "/" } ?? "")"]
         show(.uploading)
         Task {
-            let (status, said) = await Self.scp(arguments)
+            let (status, said) = await Self.scp(arguments, transfer)
+            guard !transfer.isCancelled else { return }
             guard status == 0 else { return failed(Self.reason(said, status: status, target: target)) }
             arrived(names.map { name in folder.map { $0 + "/" + name } ?? name })
             notifications?.post(tool: .generic, title: "Uploaded to \(target)", message: "\(names.joined(separator: ", ")) → \(folder ?? "~")")
@@ -49,7 +56,7 @@ struct Upload {
         return FileManager.default.fileExists(atPath: path, isDirectory: &yes) && yes.boolValue
     }
 
-    private nonisolated static func scp(_ arguments: [String]) async -> (Int32, String) {
+    private nonisolated static func scp(_ arguments: [String], _ transfer: Transfer) async -> (Int32, String) {
         clog("upload: scp " + arguments.joined(separator: " "))
         let p = Process(), errors = Pipe()
         p.executableURL = URL(fileURLWithPath: "/usr/bin/scp")
@@ -57,6 +64,7 @@ struct Upload {
         p.standardOutput = FileHandle.nullDevice
         p.standardError = errors
         do { try p.run() } catch { return (-1, error.localizedDescription) }
+        transfer.began(p)
         // Before waiting for its end, which wouldn't come with the pipe full.
         let said = String(decoding: errors.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
         p.waitUntilExit()
@@ -79,6 +87,7 @@ struct Upload {
     private func show(_ phase: Pane.Upload.Phase) {
         let shown = Pane.Upload(label: label, phase: phase)
         pane.upload = shown
+        pane.transfer = phase == .uploading ? transfer : nil
         guard phase != .uploading else { return }
         // Unless something else was dropped since.
         DispatchQueue.main.asyncAfter(deadline: .now() + (phase == .failed ? 4 : 2.5)) { [pane] in
