@@ -184,6 +184,7 @@ public enum CxSkill {
     ```sh
     cx tailscale                           # the user's machines; ts://NAME is a host
     cx -S ts://studio run $P 'make'        # any command, on a pane there
+    P=$(cx split --on ts://studio)         # beside your pane, but running there; then use $P without -S
     cx cp report.pdf ts://studio:Desktop/  # prints where it went; -r for folders
     cx open http://localhost:3000          # shows a page or file to the user
     ```

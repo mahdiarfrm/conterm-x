@@ -190,6 +190,13 @@ func blockRequest(_ q: BlockRequest, timeout: Double? = 15) throws -> Cx.Reply {
 func resolveBlock(_ s: String) throws -> BlockInfo {
     let all = try blockRequest(.init(.list)).blocks ?? []
     if let b = all.first(where: { $0.state["name"]?.text == s }) { return b }
+    if !all.contains(where: { $0.id.lowercased().hasPrefix(s.lowercased()) }), s.count >= 4 {
+        let far = try elsewhere().filter { $0.key.lowercased().hasPrefix(s.lowercased()) }
+        if far.count == 1, let one = far.first {
+            host = one.value
+            return try resolveBlock(one.key)
+        }
+    }
     let id = pick(s, from: all.map(\.id), "block")
     return all.first { $0.id == id }!
 }
@@ -247,16 +254,31 @@ func blockCommand(_ a: Arguments, json: Bool) throws {
         print(c.described)
         if let b = r.blocks?.first { print("\nNow"); for (k, v) in b.state.fields.sorted(by: { $0.key < $1.key }) { print("  \(k)  \(plain(v))") } }
     case "open":
+        let beside = try a.values["--beside"]?.last.map(resolvePlace), session = try a.values["-s"]?.last.map(resolveSession)
+        if let there = try Elsewhere(a, beside: beside, session: session) {
+            guard beside != nil || session != nil else { fail("--on needs --beside or -s; for a block of its own use cx -S \(there.machine)", 64) }
+            let t = a.word(1)
+            let id = try on(there.machine) {
+                guard let c = try blockRequest(.init(.inspect, type: t)).contract else { fail("the server gave no contract") }
+                guard c.isVisible || t == "terminal" else { fail("\(t) can't be shown: its file has no view") }
+                // A shell would get a session of its own there.
+                guard t != "terminal" else { fail("use cx split --on or cx tab --on", 64) }
+                return try blockRequest(.init(.open, type: t, args: arguments(words, c.takes, t), folder: a.values["--cwd"]?.last)).block ?? ""
+            }
+            _ = try there.place(id, cwd: a.values["--cwd"]?.last, type: t, title: t)
+            if json { try printJSON(["block": id]) } else { print(id) }
+            return
+        }
         let t = type(a.word(1))
         let c = words.isEmpty ? nil : try blockRequest(.init(.inspect, type: t)).contract
         // On another machine only a folder that was named can be meant.
         let folder = a.values["--cwd"]?.last.map { host == nil ? URL(fileURLWithPath: ($0 as NSString).expandingTildeInPath).standardizedFileURL.path : $0 }
             ?? (host == nil ? FileManager.default.currentDirectoryPath : nil)
         var q = BlockRequest(.open, type: t, args: arguments(words, c?.takes ?? [], t), folder: folder)
-        q.beside = try a.values["--beside"]?.last.map(resolve)
+        q.beside = beside
         if q.beside != nil, a.values["--cwd"] == nil { q.folder = nil }
         q.axis = a.flags.contains("--down") ? .vertical : nil
-        q.session = try a.values["-s"]?.last.map(resolveSession)
+        q.session = session
         let r = try blockRequest(q)
         if json { try printJSON(["block": r.block ?? ""]) } else { print(r.block ?? "") }
     case "call":
@@ -271,7 +293,10 @@ func blockCommand(_ a: Arguments, json: Bool) throws {
         if json { return try printJSON(result) }
         if result.fields.count == 1, let v = result.fields.values.first { print(plain(v)); return }
         for (k, v) in result.fields.sorted(by: { $0.key < $1.key }) { print("\(k): \(plain(v))") }
-    case "close": _ = try blockRequest(.init(.close, id: resolveBlock(a.word(1)).id))
+    case "close":
+        let keeper = host, id = try resolveBlock(a.word(1)).id
+        guard host == keeper else { host = keeper; return try kill(id) }
+        _ = try blockRequest(.init(.close, id: id))
     case "new": try newBlock(a.word(1))
     default: fail("block types | list | inspect | open | call | close | new", 64)
     }

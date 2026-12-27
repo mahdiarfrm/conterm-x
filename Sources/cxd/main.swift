@@ -301,8 +301,38 @@ final class Server {
     func place(_ b: any Block, in session: String, beside: (any Block)?, axis: Cx.Axis?, cwd: String?, label: String? = nil, title: String) throws {
         let place = Cx.Placement(pane: b.id, beside: beside?.id, axis: beside == nil ? nil : axis ?? .horizontal, cwd: cwd,
                                  type: b is Pane ? nil : b.contract.type)
+        try record(place, in: session, label: label, title: title)
+    }
+
+    /// The same for one on another machine, which this server only has a place
+    /// for. Gives the session.
+    func place(_ p: Cx.Placement, in session: String?, title: String?) throws -> String {
+        guard let host = p.host, CxRemote.isValid(host) else { throw BlockFailure("place needs the machine it runs on") }
+        // Panes are told apart by their IDs alone, on every machine.
+        guard let id = UUID(uuidString: p.pane)?.uuidString, blocks[id] == nil, sessions.session(of: id) == nil else {
+            throw BlockFailure("\(p.pane) can't be placed: it is no ID, or has a place already")
+        }
+        var p = p
+        p.pane = id
+        let home: String
+        if let beside = p.beside {
+            if let b = blocks[beside] { home = try self.home(of: b) }
+            else if let s = sessions.session(of: beside) { home = s }
+            else { throw BlockFailure("no such pane: \(beside)") }
+            p.axis = p.axis ?? .horizontal
+        } else {
+            guard let session, sessions.get(session, live: [:]) != nil else { throw BlockFailure("no such session: \(session ?? "")") }
+            home = session
+            p.axis = nil
+        }
+        if let there = sessions.get(home, live: [:])?.host { throw BlockFailure("that session is on \(there)") }
+        try record(p, in: home, label: nil, title: title ?? p.type ?? "Shell")
+        return home
+    }
+
+    private func record(_ place: Cx.Placement, in session: String, label: String?, title: String) throws {
         let change = try sessions.add(place, to: session, label: label, title: title)
-        var e = Cx.Event(.placed, pane: b.id, session: session)
+        var e = Cx.Event(.placed, pane: place.pane, session: session)
         e.placement = place
         e.change = change
         tell(e)
@@ -310,11 +340,12 @@ final class Server {
 
     /// `beside` may be a block of any type; from a terminal the new one takes
     /// its size and settings too.
-    func start(_ r: Cx.Request, in session: String, beside block: (any Block)?) throws -> Pane {
+    /// Without a session it is nowhere to be seen here.
+    func start(_ r: Cx.Request, in session: String?, beside block: (any Block)?) throws -> Pane {
         let beside = block as? Pane
         // The nearest shell the app started knows the app's terminal
         // settings; without one the client's own suggestion has to do.
-        let recorded = sessions.get(session, live: blocks)?.panes ?? []
+        let recorded = session.flatMap { sessions.get($0, live: blocks)?.panes } ?? []
         let like = beside ?? recorded.lazy.compactMap { self.pane($0) }.first
             ?? panes.values.filter { $0.baseEnv["GHOSTTY_RESOURCES_DIR"] != nil }.max { $0.created < $1.created }
         var env = like?.baseEnv ?? r.env ?? CxTools.basicEnvironment()
@@ -323,7 +354,7 @@ final class Server {
         let cwd = r.cwd ?? block?.state["folder"]?.text
         let p = try open(id: UUID().uuidString, size: beside?.size ?? .init(cols: 100, rows: 30), cwd: cwd, env: env)
         let title = r.text ?? cwd.map { ($0 as NSString).lastPathComponent } ?? "Session"
-        do { try place(p, in: session, beside: block, axis: r.axis, cwd: cwd, label: r.label, title: title) } catch { p.kill(); throw error }
+        if let session { do { try place(p, in: session, beside: block, axis: r.axis, cwd: cwd, label: r.label, title: title) } catch { p.kill(); throw error } }
         if let c = r.text, !c.isEmpty { p.typeWhenReady(c) }
         return p
     }

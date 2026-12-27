@@ -24,6 +24,8 @@ Start
   tab [-s session] [-- command]   a new tab in a session
   split [pane] [--down] [-- command]
                                   split a pane: right, or down
+                                  --on HOST, for a tab or split: it runs on that
+                                  machine, in a session kept on this one
     each also takes --cwd DIR and -e NAME=VALUE
 
 Drive
@@ -56,7 +58,7 @@ Blocks
   block types                     what can be opened: terminal, and your files
   block list                      all that are there, terminals too
   block inspect <type or block>   what it can do, what it tells, how it is now
-  block open <type> [name=value]... [--cwd DIR] [--beside PANE [--down] | -s SESSION]
+  block open <type> [name=value]... [--cwd DIR] [--beside PANE [--down] | -s SESSION] [--on HOST]
                                   open one and print its ID; beside a pane or
                                   in a new tab it is shown there
   block call <block> <method> [name=value]... [--timeout S]
@@ -164,17 +166,32 @@ func pick(_ arg: String, from ids: [String], _ what: String) -> String {
     return hit
 }
 
+/// The ID of a pane, wherever it runs: from then on that machine is asked.
 func resolve(_ arg: String) throws -> String {
+    let (id, there) = try find(arg)
+    if let there { host = there }
+    return id
+}
+
+/// The ID of a pane to be arranged, which is up to the machine that keeps its
+/// session.
+func resolvePlace(_ arg: String) throws -> String { try find(arg).id }
+
+private func find(_ arg: String) throws -> (id: String, machine: String?) {
     let all = try request(.init(op: .list)).panes ?? []
-    if let p = all.first(where: { $0.label == arg }) { return p.id }
+    if let p = all.first(where: { $0.label == arg }) { return (p.id, nil) }
     var ids = all.map(\.id)
     if !ids.contains(where: { $0.lowercased().hasPrefix(arg.lowercased()) }) {
         // Shown like a pane, a block of another type can be moved like one.
         var r = Cx.Request(op: .block)
         r.block = .init(.list)
         ids += (try? request(r).blocks)?.map(\.id) ?? []
+        let far = try elsewhere()
+        ids += far.keys
+        let id = pick(arg, from: ids, "pane")
+        return (id, far[id])
     }
-    return pick(arg, from: ids, "pane")
+    return (pick(arg, from: ids, "pane"), nil)
 }
 
 /// Without an argument, to the pane this runs in.
@@ -222,7 +239,7 @@ struct Arguments {
     var values: [String: [String]] = [:]
     var command: String?
 
-    static let valued: Set = ["--lines", "--cwd", "-e", "-s", "--timeout", "--text", "--tool", "--to", "--allow", "--label", "--host", "--after", "--beside"]
+    static let valued: Set = ["--lines", "--cwd", "-e", "-s", "--timeout", "--text", "--tool", "--to", "--allow", "--label", "--host", "--after", "--beside", "--on"]
     init(_ a: [String], flags allowed: Set<String>) {
         var i = 0
         while i < a.count {
@@ -431,8 +448,28 @@ func status(_ p: Cx.PaneInfo) -> String {
 }
 
 /// Asks for a new pane, starting the server if need be, and says which.
-func start(_ op: Cx.Request.Op, _ a: Arguments, json: Bool, _ fill: (inout Cx.Request) throws -> Void) throws {
+func start(_ op: Cx.Request.Op, _ a: Arguments, json: Bool, elsewhere: Elsewhere? = nil, _ fill: (inout Cx.Request) throws -> Void) throws {
     close(try connectOrStart())
+    if let there = elsewhere {
+        let r = try on(there.machine) {
+            var r = try opening(.new, a)
+            r.elsewhere = true
+            return (reply: try ask(r, timeout: 15), cwd: r.cwd)
+        }
+        let session = try there.place(r.reply.pane ?? "", cwd: r.cwd, title: a.command)
+        return try opened(r.reply.pane, session, json: json)
+    }
+    var r = try opening(op, a)
+    try fill(&r)
+    let reply = try ask(r)
+    try opened(reply.pane, reply.session, json: json)
+}
+
+private func opened(_ pane: String?, _ session: String?, json: Bool) throws {
+    if json { try printJSON(["pane": pane, "session": session]) } else { print(pane ?? "") }
+}
+
+private func opening(_ op: Cx.Request.Op, _ a: Arguments) throws -> Cx.Request {
     var r = Cx.Request(op: op)
     // A split starts where its neighbour is; the rest where cx was run.
     if let host {
@@ -453,9 +490,7 @@ func start(_ op: Cx.Request.Op, _ a: Arguments, json: Bool, _ fill: (inout Cx.Re
         guard let eq = pair.firstIndex(of: "="), eq != pair.startIndex else { fail("-e needs NAME=VALUE", 64) }
         r.set = (r.set ?? [:]).merging([String(pair[..<eq]): String(pair[pair.index(after: eq)...])]) { $1 }
     }
-    try fill(&r)
-    let reply = try ask(r)
-    if json { try printJSON(["pane": reply.pane, "session": reply.session]) } else { print(reply.pane ?? "") }
+    return r
 }
 
 /// `open` and `focus`: the app acts on the server's word, and is started
@@ -564,7 +599,7 @@ do {
     case "block" where args.first == "host":
         guard args.count == 3 else { fail("block host is for the server", 64) }
         BlockPipe.host(args[1], folder: args[2])
-    case "block": try blockCommand(parse(["--cwd", "--timeout", "--beside", "--down", "-s"]), json: json)
+    case "block": try blockCommand(parse(["--cwd", "--timeout", "--beside", "--down", "-s", "--on"]), json: json)
     case "read":
         let a = parse(["--lines"])
         var r = try ask(.init(op: .read, id: a.words.isEmpty ? here() : resolve(a.word(0))))
@@ -578,19 +613,20 @@ do {
         let a = parse(["--cwd", "-e"])
         try start(.new, a, json: json) { $0.label = a.words.isEmpty ? nil : a.words.joined(separator: " ") }
     case "tab":
-        let a = parse(["--cwd", "-e", "-s"])
-        try start(.tab, a, json: json) { r in
-            if let s = a.values["-s"]?.last { r.sessionID = try resolveSession(s); return }
+        let a = parse(["--cwd", "-e", "-s", "--on"])
+        let session = try a.values["-s"]?.last.map(resolveSession) ?? {
             let me = here()
             guard let s = try ask(.init(op: .list)).panes?.first(where: { $0.id == me })?.session else {
                 fail("this pane is in no session; use -s")
             }
-            r.sessionID = s
-        }
+            return s
+        }()
+        try start(.tab, a, json: json, elsewhere: .init(a, beside: nil, session: session)) { $0.sessionID = session }
     case "split":
-        let a = parse(["--cwd", "-e", "--down", "--right"])
-        try start(.split, a, json: json) {
-            $0.id = a.words.isEmpty ? here() : try resolve(a.word(0))
+        let a = parse(["--cwd", "-e", "--down", "--right", "--on"])
+        let beside = a.words.isEmpty ? here() : try resolvePlace(a.word(0))
+        try start(.split, a, json: json, elsewhere: .init(a, beside: beside)) {
+            $0.id = beside
             $0.axis = a.flags.contains("--down") ? .vertical : .horizontal
         }
     case "run":
@@ -653,11 +689,11 @@ do {
         try done(ask(r))
     case "zoom", "resize", "swap", "move":
         let a = parse(["--off", "--down"])
-        var r = Cx.Request(op: .act, id: try resolve(a.word(0)))
+        var r = Cx.Request(op: .act, id: try resolvePlace(a.word(0)))
         switch verb {
         case "zoom": r.text = a.flags.contains("--off") ? "unzoom" : "zoom"
-        case "swap": r.text = "swap " + (try resolve(a.word(1)))
-        case "move": r.text = "move" + (a.words.count > 1 ? " " + (try resolve(a.word(1))) : "") + (a.flags.contains("--down") ? " down" : "")
+        case "swap": r.text = "swap " + (try resolvePlace(a.word(1)))
+        case "move": r.text = "move" + (a.words.count > 1 ? " " + (try resolvePlace(a.word(1))) : "") + (a.flags.contains("--down") ? " down" : "")
         default:
             guard ["left", "right", "up", "down"].contains(a.word(1)) else { fail("say which way: left, right, up or down", 64) }
             guard let n = Double(a.words.count > 2 ? a.words[2] : "10"), n > 0, n < 100 else { fail("not a percentage: \(a.words[2])", 64) }
@@ -677,7 +713,7 @@ do {
         guard host == nil else { fail("each tool names its machine; start cx mcp without -S", 64) }
         if let no = Policy.current.refusal(.mcp) { fail(no) }
         MCP(readOnly: a.flags.contains("--read-only")).serve()
-    case "focus": try show(.focus, resolve(parse().word(0)))
+    case "focus": try show(.focus, resolvePlace(parse().word(0)))
     case "rename":
         let a = parse()
         _ = a.word(1)
@@ -688,8 +724,8 @@ do {
         let id = try resolveSession(parse().word(0))
         guard let s = try ask(.init(op: .session, id: id)).sessions?.first, let all = s.layout.flatMap(Arrangement.init) else { fail("cannot read the layout of \(id)") }
         try printJSON(all.outline)
-    case "kill": try done(ask(.init(op: .kill, id: resolve(parse().word(0)))))
-    case "end": try done(ask(.init(op: .end, id: resolveSession(parse().word(0)))))
+    case "kill": try kill(parse().word(0))
+    case "end": try end(parse().word(0))
     case "skill":
         let a = parse(["--install", "--remove", "--brief"])
         if a.flags.contains("--install") { for p in try CxSkill.install() { print("installed \(p)") } }

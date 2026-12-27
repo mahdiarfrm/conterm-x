@@ -257,7 +257,7 @@ final class Client {
         case .new, .tab, .split:
             do {
                 var beside: (any Block)?
-                var session = UUID().uuidString
+                var session: String? = r.op == .new && r.elsewhere == true ? nil : UUID().uuidString
                 if r.op == .split {
                     guard let b = r.id.flatMap({ server.blocks[$0] }) else {
                         return reply(.init(ok: false, error: "no such pane: \(r.id ?? "")"))
@@ -274,6 +274,10 @@ final class Client {
                 ok.pane = p.id
                 ok.session = session
             } catch { return reply(.init(ok: false, error: "\(error)")) }
+        case .place:
+            guard let p = r.placement else { return reply(.init(ok: false, error: "place needs a placement")) }
+            do { ok.session = try server.place(p, in: r.sessionID, title: r.text) } catch { return reply(.init(ok: false, error: "\(error)")) }
+            ok.pane = p.pane
         case .show, .focus:
             // One on another machine is for the app to look up.
             if let host = r.host {
@@ -297,7 +301,7 @@ final class Client {
             ok.session = id
             server.tell(.init(r.op == .show ? .show : .focus, pane: r.op == .focus ? r.id : nil, session: id))
         case .act:
-            if let id = r.id, server.blocks[id] == nil { return reply(.init(ok: false, error: "no such pane: \(id)")) }
+            if let id = r.id, server.blocks[id] == nil, server.sessions.session(of: id) == nil { return reply(.init(ok: false, error: "no such pane: \(id)")) }
             var e = Cx.Event(.act, pane: r.id)
             e.command = r.text
             // A pane in no record yet is one that only its window knows.
@@ -333,7 +337,11 @@ final class Client {
             e.label = label
             server.tell(e)
         case .kill:
-            guard let b = r.id.flatMap({ server.blocks[$0] }) else { return reply(.init(ok: false, error: "no such pane: \(r.id ?? "")")) }
+            guard let b = r.id.flatMap({ server.blocks[$0] }) else {
+                // Of one on another machine only the place is here to be ended.
+                do { if let id = r.id, try server.sessions.dropElsewhere(id) { break } } catch { return reply(.init(ok: false, error: "\(error)")) }
+                return reply(.init(ok: false, error: "no such pane: \(r.id ?? "")"))
+            }
             b.close()
         case .send, .read, .report, .run, .wait, .label: return call(r)
         }

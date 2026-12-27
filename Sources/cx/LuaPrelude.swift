@@ -38,14 +38,14 @@ local function make(host)
   function cx.tab(session, o)
     if type(session) == "table" then session, o = session.session, session end
     o = options(o)
-    local v = call("tab", { session = session, command = o.command, cwd = o.cwd, env = o.env })
+    local v = call("tab", { session = session, command = o.command, cwd = o.cwd, env = o.env, on = o.on })
     return v.pane, v.session
   end
 
   function cx.split(pane, o)
     if type(pane) == "table" then pane, o = pane.pane, pane end
     o = options(o)
-    local v = call("split", { pane = pane, down = o.down, command = o.command, cwd = o.cwd, env = o.env })
+    local v = call("split", { pane = pane, down = o.down, command = o.command, cwd = o.cwd, env = o.env, on = o.on })
     return v.pane, v.session
   end
 

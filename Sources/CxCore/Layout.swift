@@ -10,11 +10,13 @@ public struct Arrangement: Equatable, Sendable {
         /// `fraction` is the share of the first, which is at the left or top.
         case split(Cx.Axis, fraction: Double, Node, Node, rest: [String: JSON])
 
-        /// `type` is that of a block that is no terminal.
-        public static func pane(_ id: String, cwd: String? = nil, type: String? = nil) -> Node {
+        /// `type` is that of a block that is no terminal; `host` the machine it
+        /// runs on, when not the one that keeps the session.
+        public static func pane(_ id: String, cwd: String? = nil, type: String? = nil, host: String? = nil) -> Node {
             var rest: [String: JSON] = [:]
             rest["cwd"] = cwd.map { .text($0) }
             rest["type"] = type.map { .text($0) }
+            rest["host"] = host.map { .text($0) }
             return .leaf(id, rest: rest)
         }
     }
@@ -38,6 +40,8 @@ public struct Arrangement: Equatable, Sendable {
 
     public init() {}
     public var panes: [String] { tabs.flatMap(\.panes) }
+    /// The machines of the panes that run on another than the session is kept on.
+    public var hosts: [String: String] { tabs.reduce(into: [:]) { $1.tree?.addHosts(to: &$0) } }
 }
 
 extension Arrangement.Tab {
@@ -54,6 +58,12 @@ extension Arrangement.Node {
     }
     public var panes: [String] { leaves.compactMap { $0 } }
     func has(_ id: String) -> Bool { leaves.contains(id) }
+    fileprivate func addHosts(to all: inout [String: String]) {
+        switch self {
+        case .leaf(let id, let its): if let id, let h = its["host"]?.text { all[id] = h }
+        case .split(_, _, let a, let b, _): a.addHosts(to: &all); b.addHosts(to: &all)
+        }
+    }
 
     /// With every leaf replaced by what `change` makes of it; without those it
     /// makes nothing of. Nil when none is left.
@@ -129,6 +139,8 @@ public struct LayoutChange: Codable, Equatable, Sendable {
     public var cwd: String?
     /// Of a new pane that is no terminal.
     public var type: String?
+    /// See `Placement.host`.
+    public var host: String?
     /// Of the tab it gets.
     public var title: String?
     public var direction: Direction?
@@ -138,10 +150,10 @@ public struct LayoutChange: Codable, Equatable, Sendable {
     /// again.
     public var settled: Bool?
 
-    public init(_ kind: Kind, _ pane: String? = nil, other: String? = nil, axis: Cx.Axis? = nil, cwd: String? = nil, type: String? = nil,
+    public init(_ kind: Kind, _ pane: String? = nil, other: String? = nil, axis: Cx.Axis? = nil, cwd: String? = nil, type: String? = nil, host: String? = nil,
                 title: String? = nil, direction: Direction? = nil, step: Double? = nil, regroup: Cx.Regroup? = nil) {
         revision = 0
-        self.kind = kind; self.pane = pane; self.other = other; self.axis = axis; self.cwd = cwd; self.type = type
+        self.kind = kind; self.pane = pane; self.other = other; self.axis = axis; self.cwd = cwd; self.type = type; self.host = host
         self.title = title; self.direction = direction; self.step = step; self.regroup = regroup
     }
 
@@ -162,7 +174,7 @@ public struct LayoutChange: Codable, Equatable, Sendable {
         }
     }
 
-    public var placement: Cx.Placement? { pane.map { .init(pane: $0, beside: other, axis: axis, cwd: cwd, type: type) } }
+    public var placement: Cx.Placement? { pane.map { .init(pane: $0, beside: other, axis: axis, cwd: cwd, type: type, host: host) } }
 }
 
 extension Arrangement {
@@ -173,7 +185,7 @@ extension Arrangement {
         switch c.kind {
         case .place:
             guard let id = c.pane, index(of: id) == nil else { return false }
-            put(.pane(id, cwd: c.cwd, type: c.type), id, c)
+            put(.pane(id, cwd: c.cwd, type: c.type, host: c.host), id, c)
         case .move:
             guard let id = c.pane, id != c.other, let i = index(of: id), let leaf = tabs[i].tree?.leaf(id) else { return false }
             if let other = c.other { guard index(of: other) != nil else { return false } } else if tabs[i].tree?.leaves.count == 1 { return false }
@@ -278,7 +290,7 @@ extension Arrangement {
     public var outline: JSON {
         func node(_ n: Node) -> JSON {
             switch n {
-            case .leaf(let id, let its): .object(some: ["pane": id.map { .text($0) }, "type": its["type"]])
+            case .leaf(let id, let its): .object(some: ["pane": id.map { .text($0) }, "type": its["type"], "host": its["host"]])
             case .split(let axis, let f, let a, let b, _):
                 .object(["split": .text(axis.rawValue), "fraction": .number(f), "first": node(a), "second": node(b)])
             }

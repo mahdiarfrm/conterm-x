@@ -66,6 +66,8 @@ public enum Cx {
                                                       pair, devices,
                                                       // Blocks of every type.
                                                       block,
+                                                      // Puts what runs on another machine in a session here.
+                                                      place,
                                                       // The connection becomes a CxStream.
                                                       pipe, dial, lend, answer }
         public var v = Cx.protocolVersion
@@ -112,6 +114,10 @@ public enum Cx {
         /// `regroup`: the change, to the session `id`.
         public var regroup: Regroup?
         public var block: BlockRequest?
+        /// `place`: where, beside a pane or else in the session `sessionID`.
+        public var placement: Placement?
+        /// `new`: its session is kept on another machine, so it gets none here.
+        public var elsewhere: Bool?
         /// `watch`: tells of blocks of every type, by `block` events, instead of
         /// panes.
         public var blocks: Bool?
@@ -157,8 +163,11 @@ public enum Cx {
         public var cwd: String?
         /// The type of block, when it is no terminal.
         public var type: String?
-        public init(pane: String, beside: String? = nil, axis: Axis? = nil, cwd: String? = nil, type: String? = nil) {
-            self.pane = pane; self.beside = beside; self.axis = axis; self.cwd = cwd; self.type = type
+        /// The machine it runs on, when not the one that keeps the session. As
+        /// `cx -S` takes it, from where the session is looked at.
+        public var host: String?
+        public init(pane: String, beside: String? = nil, axis: Axis? = nil, cwd: String? = nil, type: String? = nil, host: String? = nil) {
+            self.pane = pane; self.beside = beside; self.axis = axis; self.cwd = cwd; self.type = type; self.host = host
         }
     }
 
@@ -269,6 +278,9 @@ public enum Cx {
         public var cwd: String?
         public var tabs: Int
         public var panes: [String]
+        /// The machines of those that run elsewhere. The server knows only
+        /// their places, and counts them as running.
+        public var hosts: [String: String]?
         /// Shown in a window, or was when the app last went away; such a
         /// session reopens with the app. False once detached.
         public var open: Bool

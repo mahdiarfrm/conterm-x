@@ -102,7 +102,8 @@ final class MCP: @unchecked Sendable {
                           "pane": string("The pane to open it beside, below, or in whose session"),
                           "name": string("A name for a new session"),
                           "folder": string("Where the shell starts"),
-                          "command": string("A command to run in it at once")]) {
+                          "command": string("A command to run in it at once"),
+                          "on": string("Beside, below or in a tab: another machine to run it on, such as ts://NAME. It is then used by its ID like any other")]) {
             let place = try $0.some("where") ?? "session"
             var a: [String]
             switch place {
@@ -114,9 +115,13 @@ final class MCP: @unchecked Sendable {
             }
             if let f = try $0.some("folder") {
                 a += ["--cwd", f]
-            } else if place == "session" || place == "tab", try $0.some("host") == nil {
+            } else if place == "session" || place == "tab", try $0.some("host") == nil, try $0.some("on") == nil {
                 // Where an app was started says nothing; it is often /.
                 a += ["--cwd", NSHomeDirectory()]
+            }
+            if try $0.some("on") != nil {
+                guard place != "session" else { throw Bad(why: "on needs a pane to be shown with; for a session of its own use host") }
+                a += ["--on", try $0.id("on")]
             }
             if let c = try $0.some("command") { a += ["--", c] }
             return a
@@ -152,10 +157,12 @@ final class MCP: @unchecked Sendable {
              properties: ["type": string("One that list_blocks gives with types: true"),
                           "arguments": ["type": "object", "description": "What the type takes, by name"] as [String: Any],
                           "folder": string("Where it starts"), "beside": string("A pane to show it beside"),
-                          "session": string("A session to show it in, in a new tab")], required: ["type"]) {
-            let beside = try $0.some("beside"), folder = try $0.some("folder") ?? (beside == nil ? NSHomeDirectory() : nil)
+                          "session": string("A session to show it in, in a new tab"),
+                          "on": string("Another machine to open it on, such as ts://NAME")], required: ["type"]) {
+            let beside = try $0.some("beside"), on = try $0.some("on") == nil ? [] : ["--on", $0.id("on")]
+            let folder = try $0.some("folder") ?? (beside == nil && on.isEmpty ? NSHomeDirectory() : nil)
             return ["block", "open", try $0.id("type")] + (try $0.object("arguments")) + (folder.map { ["--cwd", $0] } ?? [])
-                + (beside.map { ["--beside", $0] } ?? []) + (try $0.some("session").map { ["-s", $0] } ?? []) + ["--json"]
+                + (beside.map { ["--beside", $0] } ?? []) + (try $0.some("session").map { ["-s", $0] } ?? []) + on + ["--json"]
         },
         Tool(name: "call_block", title: "Use a block", about: "Calls a method of a block and gives its result.", kind: .act,
              properties: ["block": string("The block's ID, or its first four characters or more"), "method": string("One that describe_block names"),

@@ -103,7 +103,7 @@ final class Sessions {
     private static func counted(_ s: Cx.SessionInfo, _ live: [String: any Block]) -> Cx.SessionInfo {
         var s = s
         let mine = s.panes.compactMap { live[$0] }
-        s.live = mine.count
+        s.live = mine.count + (s.hosts?.keys.filter { live[$0] == nil }.count ?? 0)
         s.attached = mine.filter { $0.isShown }.count
         let agents = mine.compactMap(\.agent)
         s.agent = agents.first { $0.phase == .attention } ?? agents.first { $0.phase == .working } ?? agents.first
@@ -160,7 +160,7 @@ final class Sessions {
     func add(_ p: Cx.Placement, to id: String, label: String?, title: String) throws -> LayoutChange? {
         var s = records[id] ?? Cx.SessionInfo(id: id, label: label, title: title, cwd: p.cwd, tabs: 0, panes: [], open: false)
         var all = layout(of: s)
-        make(.init(.place, p.pane, other: p.beside, axis: p.axis, cwd: p.cwd, type: p.type, title: title), &s, &all)
+        make(.init(.place, p.pane, other: p.beside, axis: p.axis, cwd: p.cwd, type: p.type, host: p.host, title: title), &s, &all)
         s.updated = Date()
         try store(s, all)
         return s.changes?.last
@@ -197,12 +197,22 @@ final class Sessions {
         try store(s)
     }
 
+    /// Takes a pane that runs on another machine out of its session. False if
+    /// there is none.
+    func dropElsewhere(_ pane: String) throws -> Bool {
+        guard let s = records.values.first(where: { $0.host == nil && $0.hosts?[pane] != nil }) else { return false }
+        if s.panes == [pane], !s.open { remove(s.id) }
+        else if let c = try change(s.id, .init(.remove, pane)) { onRemoved?(s.id, c) }
+        return true
+    }
+
     func session(of pane: String) -> String? { records.values.first { $0.panes.contains(pane) }?.id }
 
     private func store(_ s: Cx.SessionInfo, _ all: Arrangement, changed: Bool = true) throws {
         var s = s
         if changed { s.layout = all.data }
         s.panes = all.panes
+        s.hosts = all.hosts.isEmpty ? nil : all.hosts
         s.tabs = all.tabs.count
         try store(s)
     }
@@ -231,7 +241,7 @@ final class Sessions {
         for s in records.values where s.panes.contains(pane) {
             let shown = s.changes?.contains { $0.kind == .place && $0.pane == pane && $0.settled != true } != true
             if s.open && shown && isTerminal { continue }
-            if !s.panes.contains(where: { live[$0] != nil }), !s.open || s.panes == [pane] { log("session \(s.id) finished"); remove(s.id); continue }
+            if !s.panes.contains(where: { live[$0] != nil || s.hosts?[$0] != nil }), !s.open || s.panes == [pane] { log("session \(s.id) finished"); remove(s.id); continue }
             do { if let c = try change(s.id, .init(.remove, pane)) { onRemoved?(s.id, c) } } catch { log("cannot save session \(s.id): \(error)") }
         }
     }

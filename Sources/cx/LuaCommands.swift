@@ -84,7 +84,39 @@ final class LuaCommands {
         return here
     }
     private func pane(_ s: String, _ a: Asked, _ host: String?) throws -> String {
-        UUID(uuidString: s) != nil ? s : try match(s, (ask(.init(op: .list), host).panes ?? []).map(\.id), "pane", a)
+        UUID(uuidString: s) != nil ? s : try match(s, (ask(.init(op: .list), host).panes ?? []).map(\.id) + elsewhere(host).keys, "pane", a)
+    }
+
+    /// The machines of the panes that run on another than their session is kept on.
+    private func elsewhere(_ host: String?) throws -> [String: String] {
+        (try ask(.init(op: .sessions), host).sessions ?? []).reduce(into: [:]) { all, s in
+            if s.host == nil { all.merge(s.hosts ?? [:]) { a, _ in a } }
+        }
+    }
+    /// Asks a pane, on whichever machine it runs. Most run where their session
+    /// is, so only a pane unknown there is looked for.
+    private func reach(_ r: Cx.Request, _ host: String?, timeout: Double? = 5) throws -> Cx.Reply {
+        do { return try ask(r, host, timeout: timeout) } catch let e as LuaFailure {
+            guard e.text.contains("no such pane"), let id = r.id, let there = try elsewhere(host)[id] else { throw e }
+            return try ask(r, there, timeout: timeout)
+        }
+    }
+    /// Opens a pane on the machine `on` with its place in a session kept here.
+    /// Nil when it is to run here like any other.
+    private func startElsewhere(_ a: Asked, _ host: String?, beside: String?, session: String?) throws -> LuaValue? {
+        guard let there = try a.some("on") ?? beside.flatMap({ try elsewhere(host)[$0] }), there != host else { return nil }
+        guard CxRemote.isValid(there) else { throw a.failure("on must be the name of a machine") }
+        let made = try start(.new, a, there) { $0.elsewhere = true }
+        guard let id = made["pane"]?.string else { throw a.failure("the machine gave no pane") }
+        var r = Cx.Request(op: .place)
+        r.placement = .init(pane: id, beside: beside, axis: beside == nil ? nil : a.flag("down") ? .vertical : .horizontal,
+                            cwd: try a.some("cwd"), host: there)
+        r.sessionID = session
+        r.text = try a.some("command")
+        do { return .table(["pane": .string(id), "session": .string(try ask(r, host).session ?? "")]) } catch {
+            _ = try? ask(.init(op: .kill, id: id), there)
+            throw error
+        }
     }
 
     private func session(_ a: Asked, _ host: String?) throws -> String {
@@ -139,9 +171,11 @@ final class LuaCommands {
             return try start(.new, a, host) { $0.label = label }
         case "tab":
             let s = try session(a, host)
+            if let v = try startElsewhere(a, host, beside: nil, session: s) { return v }
             return try start(.tab, a, host) { $0.sessionID = s }
         case "split":
             let p = try pane(a, host)
+            if let v = try startElsewhere(a, host, beside: p, session: nil) { return v }
             return try start(.split, a, host) { $0.id = p; $0.axis = a.flag("down") ? .vertical : .horizontal }
         case "plugin":
             let p = try pane(a, host), words = try [a.text("name")] + (a.all["args"]?.list ?? []).compactMap(\.string)
@@ -153,12 +187,12 @@ final class LuaCommands {
         case "run":
             var r = Cx.Request(op: .run, id: try pane(a, host))
             r.text = try a.text("command")
-            let reply = try ask(r, host, timeout: a.seconds("timeout"))
+            let reply = try reach(r, host, timeout: a.seconds("timeout"))
             return .table(["status": reply.exitCode.map { .int(Int($0)) } ?? .null, "output": .string(reply.text ?? "")])
         case "send":
             var r = Cx.Request(op: .send, id: try pane(a, host))
             r.text = try a.text("text") + (a.flag("enter") ? "\r" : "")
-            _ = try ask(r, host)
+            _ = try reach(r, host)
         case "key":
             var r = Cx.Request(op: .send, id: try pane(a, host))
             r.text = try (a.all["keys"]?.list ?? []).map { k in
@@ -166,9 +200,9 @@ final class LuaCommands {
                 return b
             }.joined()
             guard r.text?.isEmpty == false else { throw a.failure("name a key") }
-            _ = try ask(r, host)
+            _ = try reach(r, host)
         case "read":
-            let text = try ask(.init(op: .read, id: pane(a, host)), host).text ?? ""
+            let text = try reach(.init(op: .read, id: pane(a, host)), host).text ?? ""
             guard let n = a.all["lines"]?.number else { return .string(text) }
             var lines = text.components(separatedBy: "\n")
             while lines.last?.isEmpty == true { lines.removeLast() }
@@ -178,18 +212,28 @@ final class LuaCommands {
             r.text = try a.some("text")
             r.until = r.text != nil ? .text : a.flag("agent") ? .agent : a.flag("exit") ? .exit : .idle
             // One that is gone already has ended.
-            if r.until == .exit, try ask(.init(op: .list), host).panes?.contains(where: { $0.id == r.id }) != true { return .bool(true) }
+            if r.until == .exit, try ask(.init(op: .list), host).panes?.contains(where: { $0.id == r.id }) != true,
+               try elsewhere(host)[r.id ?? ""] == nil { return .bool(true) }
             do {
-                let reply = try ask(r, host, timeout: a.seconds("timeout"))
+                let reply = try reach(r, host, timeout: a.seconds("timeout"))
                 return r.until == .agent ? .string(reply.text ?? "ended") : .bool(true)
             } catch is CxSocket.TimedOut { return .bool(false) }
         case "sessions": return try .init(encoding: ask(.init(op: .sessions), host).sessions ?? [])
         case "panes": return try .init(encoding: ask(.init(op: .list), host).panes ?? [])
-        case "kill": _ = try ask(.init(op: .kill, id: pane(a, host)), host)
+        case "kill":
+            let id = try pane(a, host)
+            if let there = try elsewhere(host)[id] {
+                do { _ = try ask(.init(op: .kill, id: id), there) } catch let e as LuaFailure where e.text.contains("no such pane") {}
+                // An app that shows it may have been quicker to take it away.
+                do { _ = try ask(.init(op: .kill, id: id), host) } catch is LuaFailure {}
+            } else { _ = try ask(.init(op: .kill, id: id), host) }
         case "finish":
             // Which one is not to be guessed at.
             _ = try a.text("session")
-            _ = try ask(.init(op: .end, id: session(a, host)), host)
+            let id = try session(a, host)
+            let far = try ask(.init(op: .sessions), host).sessions?.first { $0.id == id }?.hosts ?? [:]
+            _ = try ask(.init(op: .end, id: id), host)
+            for (pane, there) in far { do { _ = try ask(.init(op: .kill, id: pane), there) } catch let e as LuaFailure where e.text.contains("no such pane") {} }
         case "blocks":
             var q = BlockRequest(BlockRequest.Verb(rawValue: try a.text("verb")) ?? .list)
             q.type = try a.some("type"); q.id = try a.some("block"); q.method = try a.some("method"); q.folder = try a.some("cwd")
@@ -236,7 +280,7 @@ final class LuaCommands {
                 guard let phase = Cx.Agent.Phase(rawValue: state) else { throw a.failure("report working, attention, ready or end") }
                 r.agent = .init(tool: try a.some("tool") ?? "generic", phase: phase)
             }
-            _ = try ask(r, host)
+            _ = try reach(r, host)
         case "focus", "open":
             // These may have to start the app, which the command knows how to do.
             let what = try name == "focus" ? pane(a, host) : a.text("what")

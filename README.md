@@ -166,6 +166,24 @@ in Conterm X then know the commands: ask for "a split with the tests running" or
 hook to their settings; the hook does nothing in other terminals. Codex runs it
 once you trust it under `/hooks`.
 
+#### Several machines in one session
+
+```sh
+P=$(cx split --on ts://studio)       # beside this pane, a shell on `studio`
+cx run $P 'uname -n'                 # by its ID it is used like any other
+cx block open files --beside $P      # the files over there: beside it, also there
+cx tab -s work --on ts://studio
+```
+
+In the app, **Split Right on** a machine is in the command palette for each one
+used before, and ⌘D beside such a pane stays on its machine.
+
+The session is kept on one machine, which knows the places of its panes; each
+shell runs on its own and goes on when the others are out of reach. Closing a
+pane or ending the session ends its shells everywhere, and says which it could
+not reach. A shell that ends over there while no window shows the session keeps
+its place, and is started anew when the session is opened.
+
 ### The server
 
 ```sh

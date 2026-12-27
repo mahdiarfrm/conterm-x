@@ -10,8 +10,8 @@ import Testing
     struct Pair {
         let here = try! Harness(), there: Harness
         let ssh: String
-        init() throws {
-            there = try Harness()
+        init(home: Bool = false) throws {
+            there = try Harness(home: home)
             ssh = there.dir.path + "/ssh"
             // The last argument is the command, as sshd would get it. A login
             // that greets, and a network that can be down.
