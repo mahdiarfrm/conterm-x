@@ -1,6 +1,7 @@
 #define _GNU_SOURCE
 #include "cxsys.h"
 #include <errno.h>
+#include <sys/wait.h>
 #include <fcntl.h>
 #include <signal.h>
 #include <spawn.h>
@@ -215,4 +216,25 @@ void cx_unblock_signals(void) {
     sigset_t none;
     sigemptyset(&none);
     sigprocmask(SIG_SETMASK, &none, NULL);
+}
+
+int cx_run_quietly(const char *path, char *const argv[]) {
+    extern char **environ;
+    posix_spawn_file_actions_t fa;
+    posix_spawnattr_t at;
+    posix_spawn_file_actions_init(&fa);
+    posix_spawnattr_init(&at);
+    posix_spawn_file_actions_addopen(&fa, 0, "/dev/null", O_RDONLY, 0);
+    posix_spawn_file_actions_addopen(&fa, 1, "/dev/null", O_WRONLY, 0);
+    posix_spawn_file_actions_addopen(&fa, 2, "/dev/null", O_WRONLY, 0);
+    posix_spawnattr_setflags(&at, CX_CLOEXEC_DEFAULT);
+    cloexec_all();
+    pid_t pid;
+    int rc = posix_spawn(&pid, path, &fa, &at, argv, environ), status = 0;
+    posix_spawn_file_actions_destroy(&fa);
+    posix_spawnattr_destroy(&at);
+    if (rc != 0) return -1;
+    while (waitpid(pid, &status, 0) < 0)
+        if (errno != EINTR) return -1;
+    return WIFEXITED(status) ? WEXITSTATUS(status) : -1;
 }

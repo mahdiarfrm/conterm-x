@@ -18,7 +18,7 @@ public enum CxSocket {
         if let p = ProcessInfo.processInfo.environment["CX_SOCKET"], !p.isEmpty { return p }
         return usual
     }
-    private static var usual: String {
+    static var usual: String {
         #if os(macOS)
         return NSHomeDirectory() + "/Library/Application Support/ContermX/cx.sock"
         #else
@@ -58,6 +58,9 @@ public enum CxSocket {
         let dir = (path as NSString).deletingLastPathComponent
         try FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true,
                                                 attributes: [.posixPermissions: 0o700])
+        #if os(macOS)
+        if CxLaunchd.start(server, socket: path, log: dir + "/cxd.log"), let fd = try waitFor(path) { return fd }
+        #endif
         var env = ProcessInfo.processInfo.environment
         env["CX_SOCKET"] = path
         let rc = withCStrings([server]) { argv in
@@ -66,11 +69,17 @@ public enum CxSocket {
             }
         }
         guard rc == 0 else { throw Failure("cannot start \(server): \(String(cString: strerror(rc)))") }
+        if let fd = try waitFor(path) { return fd }
+        throw Failure("cxd did not start; see \(dir)/cxd.log")
+    }
+
+    /// Three seconds for a server to come up.
+    private static func waitFor(_ path: String) throws -> Int32? {
         for _ in 0..<300 {
             if let fd = try connect(path) { return fd }
             usleep(10_000)
         }
-        throw Failure("cxd did not start; see \(dir)/cxd.log")
+        return nil
     }
 
     /// Writes to standard error. A `FileHandle` ends the program when nobody

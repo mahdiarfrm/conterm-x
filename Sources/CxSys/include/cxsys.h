@@ -30,6 +30,8 @@ int cx_get_winsize(int fd, uint16_t *cols, uint16_t *rows, uint16_t *xpix, uint1
 /// (stderr on `log_path` when given). Returns 0, or an errno value.
 int cx_spawn_detached(const char *path, char *const argv[], char *const envp[],
                       const char *log_path);
+/// Run `path` with nothing to read or say. Returns its exit status, or -1.
+int cx_run_quietly(const char *path, char *const argv[]);
 /// TCP, for machines on the tailnet and forwarded ports.
 void cx_tcp_tune(int fd);
 int cx_tcp_listen(const char *address, uint16_t port);

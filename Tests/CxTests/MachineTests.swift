@@ -334,6 +334,25 @@ import Testing
         try? Data("oops".utf8).write(to: URL(fileURLWithPath: f))
         #expect(Policy.read(f, owner: me).forbids(.tailscale) && Policy.read(f, owner: me).forbids(.ports))
     }
+    #if os(macOS)
+    /// What launchd is given to start a server with.
+    @Test func launchdGetsNoSecretsAndNoPane() {
+        let env = CxLaunchd.environment(["CX_PANE": "a", "CX_SESSION": "b", "CX_IDLE_EXIT": "5", "LANG": "en_US.UTF-8", "LC_ALL": "C",
+                                         "PATH": "/x", "API_TOKEN": "t", "HTTPS_PROXY": "p", "CX_SOCKET": "/old"], socket: "/new")
+        #expect(env == ["CX_IDLE_EXIT": "5", "LANG": "en_US.UTF-8", "LC_ALL": "C", "HTTPS_PROXY": "p", "CX_SOCKET": "/new"])
+    }
+
+    @Test func eachSocketHasAJobOfItsOwn() {
+        #expect(CxLaunchd.label("/a/cxd", socket: CxSocket.usual) == "app.conterm-x.cxd")
+        #expect(CxLaunchd.label("/a/cxd", socket: "/t/a") != CxLaunchd.label("/a/cxd", socket: "/t/b"))
+        // Not the one that starts at login.
+        #expect(CxLaunchd.label("/a/cxd", socket: CxSocket.usual) != CxService.label)
+    }
+
+    /// Tests have a socket of their own, and must leave no job behind.
+    @Test func aPrivateServerIsNotLaunchds() { #expect(!CxLaunchd.isWanted(NSTemporaryDirectory() + "cx.sock")) }
+    #endif
+
     @Test func startsAtLoginOnBothSystems() throws {
         let mac = try PropertyListSerialization.propertyList(from: CxService.contents(server: "/a b/cxd", log: "/l", isMac: true), format: nil) as? [String: Any]
         #expect(mac?["ProgramArguments"] as? [String] == ["/a b/cxd"])
