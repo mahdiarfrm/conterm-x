@@ -1,3 +1,4 @@
+import CxCore
 import Testing
 import Foundation
 @testable import ContermX
@@ -75,6 +76,21 @@ struct FavoritesTests {
                 == .busy("an unknown program"))
         #expect(RunAllTerminals.disposition(live: false, foreground: "zsh", agent: nil)
                 == .noShell)
+    }
+
+    @Test func aPaneOfTheServerGoesByWhatRunsInIt() throws {
+        func pane(_ more: String) throws -> Cx.PaneInfo {
+            try JSONDecoder().decode(Cx.PaneInfo.self, from: Data(#"{"id":"a","pid":1,"size":{"cols":80,"rows":24,"xpix":0,"ypix":0},"attached":true,"created":0\#(more)}"#.utf8))
+        }
+        func of(_ more: String, agent: String? = nil) throws -> RunAllTerminals.Disposition { RunAllTerminals.disposition(try pane(more), agent: agent) }
+        #expect(try of(#","running":false,"command":"ls""#) == .run)
+        #expect(try of(#","running":true,"command":"ssh box""#) == .run)
+        #expect(try of(#","running":true,"command":"/usr/bin/vim a""#) == .busy("vim"))
+        #expect(try of(#","running":true,"command":"KEY='a b' ./x""#) == .busy("a program"))
+        #expect(try of("") == .busy("an unknown program"))
+        #expect(try of(#","running":false,"type":"files""#) == .noShell)
+        #expect(try of(#","running":false"#, agent: "Claude") == .busy("Claude"))
+        #expect(try of(#","running":false,"agent":{"tool":"claude","phase":"ready"}"#) != .run)
     }
 
     @Test func scopeLineCountsTabsAndWindows() {

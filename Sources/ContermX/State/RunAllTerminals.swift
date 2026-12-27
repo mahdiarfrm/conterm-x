@@ -1,3 +1,4 @@
+import CxCore
 import AppKit
 
 /// "Run in All Terminals": one command typed into every pane of every tab,
@@ -36,6 +37,21 @@ enum RunAllTerminals {
         return .busy(name)
     }
 
+    /// What the server says of a pane it keeps: the program in front there is
+    /// not the one the app sees, which is only the line to it.
+    nonisolated static func disposition(_ info: Cx.PaneInfo, agent: String?) -> Disposition {
+        if let agent { return .busy(agent) }
+        if let agent = info.agent { return .busy((AgentTool(rawValue: agent.tool) ?? .generic).displayName) }
+        guard info.type == nil else { return .noShell }
+        switch info.running {
+        case false?: return .run
+        case true?:
+            let name = info.command.flatMap(Running.name(of:))
+            return name.map(remoteClients.contains) == true ? .run : .busy(name ?? "a program")
+        case nil: return .busy("an unknown program")
+        }
+    }
+
     struct Target: Identifiable {
         let id: UUID
         weak var pane: Pane?
@@ -50,6 +66,7 @@ enum RunAllTerminals {
     @MainActor
     static func survey() -> [Target] {
         guard let app = NSApp.delegate as? AppDelegate else { return [] }
+        let known = CxServer.panes() ?? []
         var targets: [Target] = []
         for (wi, wc) in app.windows.enumerated() {
             for tab in wc.state.tabs {
@@ -58,33 +75,45 @@ enum RunAllTerminals {
                     let ctrl = pane.controller
                     let agent = pane.agent.phase == .idle
                         ? nil : pane.agent.tool.displayName
+                    let info = pane.host == nil ? known.first { $0.id == pane.id.uuidString }
+                        : DetachedSessions.shared.pane(pane.id.uuidString, on: pane.host)
+                    let name = TabName(tab).main
                     targets.append(Target(
                         id: pane.id, pane: pane,
-                        label: leaves.count > 1 ? "\(tab.title) · pane \(pi + 1)" : tab.title,
+                        label: leaves.count > 1 ? "\(name) · pane \(pi + 1)" : name,
                         windowIndex: wi, tabID: tab.id,
-                        disposition: disposition(live: ctrl?.hasLiveProcess == true,
-                                                 foreground: ctrl?.foregroundProcessName,
-                                                 agent: agent)))
+                        disposition: info.map { disposition($0, agent: agent) }
+                            ?? disposition(live: ctrl?.hasLiveProcess == true,
+                                           foreground: ctrl?.foregroundProcessName, agent: agent)))
                 }
             }
         }
         return targets
     }
 
-    /// Types `command` and Return into each pane that takes it, surveyed
-    /// afresh so a program started since the preview is left alone.
-    /// Returns how many panes it reached.
-    @MainActor @discardableResult
-    static func run(_ command: String) -> Int {
+    /// Types `command` and Return into each pane that takes it. Asked afresh, on
+    /// other machines too, so a program started since the preview is left alone.
+    @MainActor
+    static func run(_ command: String) {
         let line = command.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !line.isEmpty else { return 0 }
-        var sent = 0
-        for target in survey() where target.disposition == .run {
-            guard let ctrl = target.pane?.controller else { continue }
+        guard !line.isEmpty else { return }
+        func type(into pane: Pane?) {
+            guard let ctrl = pane?.controller else { return }
             ctrl.typeText(line)
             ctrl.sendReturn()
-            sent += 1
         }
-        return sent
+        var away: [String: [Pane]] = [:]
+        for target in survey() where target.disposition == .run {
+            guard let pane = target.pane else { continue }
+            if let host = pane.host { away[host, default: []].append(pane) } else { type(into: pane) }
+        }
+        for (host, panes) in away {
+            RemoteHosts.shared.ask(host, { try CxSocket.call($0, .init(op: .list)).panes ?? [] }) { reply in
+                guard case .success(let now) = reply else { return Sounds.play(.error) }
+                for pane in panes where now.contains(where: { $0.id == pane.id.uuidString && disposition($0, agent: nil) == .run }) {
+                    type(into: pane)
+                }
+            }
+        }
     }
 }
