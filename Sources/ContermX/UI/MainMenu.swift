@@ -119,7 +119,7 @@ enum MainMenu {
                           key: "t", modifiers: [.command, .shift], target: delegate))
         menu.addItem(item("Rename Session…",
                           action: #selector(AppDelegate.renameSession(_:)), target: delegate))
-        menu.addItem(item("Session History…",
+        menu.addItem(item("Session Timeline…",
                           action: #selector(AppDelegate.showSessionHistory(_:)), target: delegate))
         menu.addItem(item("Share Session…",
                           action: #selector(AppDelegate.shareSession(_:)), target: delegate))
@@ -241,7 +241,7 @@ enum MainMenu {
         menu.addItem(item("While You Were Away",
                           action: #selector(AppDelegate.showBriefing(_:)), target: delegate))
         menu.addItem(.separator())
-        menu.addItem(item("Agent History",
+        menu.addItem(item("Agent Calls",
                           action: #selector(AppDelegate.showAgentHistory(_:)), target: delegate))
         menu.addItem(item("Review Changes",
                           action: #selector(AppDelegate.showWorktreeReview(_:)), target: delegate))

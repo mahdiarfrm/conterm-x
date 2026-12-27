@@ -454,7 +454,7 @@ struct SessionMenu: ViewModifier {
             .contextMenu {
                 Button("All Sessions…") { state.openSessions() }
                 Button("Rename Session…") { state.beginRenameSession() }
-                Button("Session History…") { state.openSessionPanel(.history) }
+                Button("Session Timeline…") { state.openSessionPanel(.timeline) }
                 Button("Share Session…") { state.openSessionPanel(.sharing) }
                 Button("Copy to Another Machine…") { state.openSessionPanel(.copies) }
                 Button("Copy Session Link") { (NSApp.delegate as? AppDelegate)?.copyLink(to: state) }

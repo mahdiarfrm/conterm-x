@@ -3,7 +3,7 @@ import Foundation
 
 /// The pages of the panel about a session.
 enum SessionPage: String, CaseIterable, Identifiable {
-    case history, sharing, copies
+    case timeline, sharing, copies
     var id: String { rawValue }
     var title: String { rawValue.capitalized }
 }

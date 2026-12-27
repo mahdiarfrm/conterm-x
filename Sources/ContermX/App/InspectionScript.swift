@@ -93,7 +93,7 @@ struct InspectionScript {
             case let address?: plugins.look(at: address, path: words.dropFirst().first)
             case nil: break
             }
-        case "session-panel": state.openSessionPanel(arg.flatMap(SessionPage.init) ?? .history)
+        case "session-panel": state.openSessionPanel(arg.flatMap(SessionPage.init) ?? .timeline)
         case "review":    state.openWorktreeReviewForActivePane()
         case "sessions":
             state.paletteOpen = true

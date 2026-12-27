@@ -211,7 +211,7 @@ extension CommandPalette {
     func historyResultRow(_ entry: HistoryEntry) -> Command {
         Command(id: "hist.\(entry.command)", icon: "clock.arrow.circlepath",
                 title: entry.command,
-                subtitle: "History · run in this pane",
+                subtitle: "Shell history · run in this pane",
                 shortcut: "",
                 run: { runHistory(entry) })
     }
@@ -360,7 +360,7 @@ extension CommandPalette {
                     shortcut: "",
                     run: { state.openWorktreeReviewForActivePane() }),
             Command(id: "agent_tools", icon: "circle.hexagongrid",
-                    title: "Agent Tools",
+                    title: "Agent Calls",
                     subtitle: "What the agent in this pane ran: terraform, kubectl, docker, ssh…",
                     shortcut: "",
                     run: { state.openAgentToolsForActivePane() }),
@@ -425,9 +425,9 @@ extension CommandPalette {
                     title: "Rename Session", shortcut: "",
                     run: { state.beginRenameSession() }),
             Command(id: "session_history", icon: "clock.arrow.circlepath",
-                    title: "Session History", subtitle: "What happened here. Undo, redo or branch from any moment",
+                    title: "Session Timeline", subtitle: "What happened here. Undo, redo or branch from any moment",
                     shortcut: "",
-                    run: { state.openSessionPanel(.history) }),
+                    run: { state.openSessionPanel(.timeline) }),
             Command(id: "share_session", icon: "person.2",
                     title: "Share Session", subtitle: "Let somebody on your Tailscale network watch or type",
                     shortcut: "",
@@ -547,7 +547,7 @@ extension CommandPalette {
         ("agents",           "Agents",                      RobotGlyph.iconName),
         ("agent_next",       "Next Blocked Agent",          "bell.badge"),
         ("agent_changes",    "Review Changes",              "arrow.triangle.pull"),
-        ("agent_tools",      "Agent Tools",                 "circle.hexagongrid"),
+        ("agent_tools",      "Agent Calls",                 "circle.hexagongrid"),
         ("briefing",         "While You Were Away",         "sun.horizon"),
         ("new_tab",          "New Tab",                     "plus.square.on.square"),
         ("close_tab",        "Close Tab or Pane",           "xmark.square"),

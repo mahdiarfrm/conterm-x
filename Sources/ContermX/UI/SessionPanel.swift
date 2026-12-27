@@ -19,7 +19,7 @@ struct SessionPanel: View {
                 DropHeader(title: state.sessionLabel ?? "Session", onClose: { state.closeSessionPanel() }) {
                     DropContext(line)
                 } controls: {
-                    if page == .history {
+                    if page == .timeline {
                         DropButton(title: "Undo", symbol: "arrow.uturn.backward") { details.undo() }
                             .help("Take back the last change to the layout")
                         DropButton(title: "Redo", symbol: "arrow.uturn.forward") { details.undo(again: true) }
@@ -30,7 +30,7 @@ struct SessionPanel: View {
                     .padding(.bottom, 14)
                 Group {
                     switch page {
-                    case .history: SessionHistory(details: details)
+                    case .timeline: SessionTimeline(details: details)
                     case .sharing: SessionSharing(details: details)
                     case .copies: SessionCopies(details: details)
                     }
@@ -66,9 +66,9 @@ struct SessionPanel: View {
     }
 }
 
-// MARK: - History
+// MARK: - Timeline
 
-private struct SessionHistory: View {
+private struct SessionTimeline: View {
     @EnvironmentObject private var state: AppState
     @ObservedObject var details: SessionDetails
 
