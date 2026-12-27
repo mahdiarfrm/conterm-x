@@ -24,6 +24,7 @@ final class SessionCoordinator {
             CxServer.layoutChanged()
             BlockModel.reconnected(to: nil)
             BlockModel.learnTypes(of: nil)
+            Transfers.shared.connect()
         }
         ServerEvents.shared.start()
         app.startRemoteHosts()

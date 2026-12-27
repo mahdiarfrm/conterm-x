@@ -540,6 +540,7 @@ struct BarActions: View {
                     NSApp.keyWindow?.makeFirstResponder(nil)
                 }
             }
+            TransfersButton()
             GlassButton(symbol: "bell", help: "Notifications",
                         count: min(notifications.unreadCount, 99)) {
                 withAnimation(Theme.Spring.snappy) { state.notificationsOpen.toggle() }

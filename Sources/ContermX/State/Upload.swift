@@ -24,6 +24,8 @@ struct Upload {
             guard !transfer.isCancelled else { return }
             switch r {
             case .success(let there): arrived(there)
+            // Among the transfers, where it says so.
+            case .failure(let e) where e.description == FarFiles.stopped: show(nil)
             case .failure(let e): failed(e.description)
             }
         }
@@ -41,9 +43,12 @@ struct Upload {
         let arguments = InstanceState.sshArguments + ["-o", "BatchMode=yes", "-o", "ConnectTimeout=10", "-q"]
             + (paths.contains(where: Self.isFolder) ? ["-r"] : []) + (dial?.scpFlags ?? []) + paths + ["\(target):\(folder.map { $0 + "/" } ?? "")"]
         show(.uploading)
+        let id = Transfers.shared.began(label, to: target, by: transfer)
         Task {
             let (status, said) = await Self.scp(arguments, transfer)
+            Transfers.shared.ended(id, status == 0 ? nil : Self.reason(said, status: status, target: target))
             guard !transfer.isCancelled else {
+                show(nil)
                 // `scp` writes to the file itself, also over one that was there.
                 notifications?.post(tool: .generic, title: "Upload cancelled",
                                     message: "Part of \(names.joined(separator: ", ")) may be in \(folder ?? "the home folder") on \(target).")
@@ -89,13 +94,15 @@ struct Upload {
         notifications?.post(tool: .generic, title: "Upload failed", message: why)
     }
 
-    private func show(_ phase: Pane.Upload.Phase) {
+    /// Nil once it was called off.
+    private func show(_ phase: Pane.Upload.Phase?) {
         pane.transfers.removeAll { $0.copy === transfer }
         if phase == .uploading { pane.transfers.append((transfer, label)) }
         if let runs = pane.transfers.last {
             pane.upload = Pane.Upload(label: runs.label, phase: .uploading)
             return
         }
+        guard let phase else { pane.upload = nil; return }
         let shown = Pane.Upload(label: label, phase: phase)
         pane.upload = shown
         // Unless something else was dropped since.

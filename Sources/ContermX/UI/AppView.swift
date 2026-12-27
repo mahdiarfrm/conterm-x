@@ -60,6 +60,7 @@ struct AppView: View {
                 searchOverlay.windowBound().id("overlay.search").zIndex(10)
                 UndoNote(closes: state.undoClose, isOurs: state.wasClosedHere, isFront: state.isFrontWindow) { state.reopenClosed() }
                     .windowBound().id("overlay.undo").zIndex(9)
+                TransfersOverlay().windowBound().id("overlay.transfers").zIndex(8)
                 notificationsOverlay.windowBound().id("overlay.notifications").zIndex(11)
                 // Opened from the agent center (14) and the briefing (15),
                 // so it sits above both — a review that appears behind the

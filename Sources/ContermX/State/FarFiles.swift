@@ -14,10 +14,18 @@ final class Transfer: @unchecked Sendable {
             if cancelled { p.terminate() }
         }
     }
+    /// Stops it where it is, or lets it go on.
+    func hold(_ on: Bool) {
+        lock.withLock { if let process, process.isRunning { kill(process.processIdentifier, on ? SIGSTOP : SIGCONT) } }
+    }
     func cancel() {
         lock.withLock {
             cancelled = true
-            if process?.isRunning == true { process?.terminate() }
+            if let process, process.isRunning {
+                process.terminate()
+                // One that is held hears of nothing until it goes on.
+                kill(process.processIdentifier, SIGCONT)
+            }
         }
     }
 }
@@ -49,11 +57,14 @@ enum FarFiles {
         }
     }
 
+    /// What `cx cp` says of a copy that the user has stopped.
+    static let stopped = "stopped"
+
     /// Copies files to the machine and gives where each went, in order.
     static func upload(_ paths: [String], to host: String, transfer: Transfer, then: @escaping @MainActor (Result<[String], CxSocket.Failure>) -> Void) {
         // A folder for each drop: two screenshots of one name both stay.
         let to = "\(host):~/.cache/conterm-x/uploads/\(UUID().uuidString.prefix(8).lowercased())/"
-        cx(["cp", "-r"] + paths + [to], transfer: transfer) { r in then(r.map { $0.split(separator: "\n").map(String.init) }) }
+        cx(["cp", "-r", "--wait"] + paths + [to], transfer: transfer) { r in then(r.map { $0.split(separator: "\n").map(String.init) }) }
     }
 
     /// What an image in a block's view is made of.
@@ -70,7 +81,7 @@ enum FarFiles {
         let to = FileManager.default.temporaryDirectory.appendingPathComponent("block-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: to) }
         try await withCheckedThrowingContinuation { (c: CheckedContinuation<Void, any Error>) in
-            cx(["cp", "\(host):\(file)", to.path]) { r in c.resume(with: r.map { _ in }.mapError { $0 }) }
+            cx(["cp", "--hidden", "\(host):\(file)", to.path]) { r in c.resume(with: r.map { _ in }.mapError { $0 }) }
         }
         return try Data(contentsOf: to)
     }
@@ -93,9 +104,10 @@ enum FarFiles {
             let dir = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask)[0]
             // Never over a file that is there.
             let to = freeName((what as NSString).lastPathComponent, in: dir.path)
-            cx(["cp", "\(host):\(what)", to]) { r in
+            cx(["cp", "--wait", "\(host):\(what)", to]) { r in
                 switch r {
                 case .success(let path): NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: path)])
+                case .failure(let e) where e.description == stopped: break
                 case .failure(let e): notify("Couldn't copy the file", e.description)
                 }
             }
