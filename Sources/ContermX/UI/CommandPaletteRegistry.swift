@@ -126,7 +126,7 @@ extension CommandPalette {
         var rows: [(cmd: Command, recency: Date?)] = []
 
         rows += commands
-            .filter { $0.title.lowercased().contains(ql) }
+            .filter { $0.matches(ql) }
             .map { (cmd: $0, recency: frec.entries[$0.id]?.last) }
 
         // SSH hosts are a small set — show every match. History and
@@ -463,7 +463,8 @@ extension CommandPalette {
                     title: "Settings", shortcut: "⌘,",
                     run: { state.toggleSettings() }),
             Command(id: "tabs_orientation", icon: "rectangle.lefthalf.inset.filled",
-                    title: "Cycle Layout: Horizontal / Vertical / Agents", shortcut: "",
+                    title: "Next Layout", subtitle: "Tabs on top, tabs in sidebar, agents in sidebar",
+                    also: "cycle layout horizontal vertical", shortcut: "",
                     run: {
                         withAnimation(Theme.Spring.soft) {
                             state.prefs.cycleTabOrientation()
@@ -563,7 +564,7 @@ extension CommandPalette {
         ("split_h",          "Split Down",                  "rectangle.split.1x2"),
         ("files",            "Show Files Beside",           "folder"),
         ("settings",         "Settings",                    "slider.horizontal.3"),
-        ("tabs_orientation", "Cycle Layout",                "rectangle.lefthalf.inset.filled"),
+        ("tabs_orientation", "Next Layout",                 "rectangle.lefthalf.inset.filled"),
         ("permissions",      "Permissions",                 "hand.raised"),
         ("quit",             "Quit",                        "power"),
         ("quit_completely",  "Quit Completely",             "power"),

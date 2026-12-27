@@ -233,9 +233,7 @@ private struct LayoutMenu: View {
     var body: some View {
         Menu {
             Picker("Layout", selection: $prefs.tabOrientation) {
-                Label("Horizontal", systemImage: "rectangle.topthird.inset.filled").tag(Preferences.TabOrientation.horizontal)
-                Label("Vertical", systemImage: "sidebar.left").tag(Preferences.TabOrientation.vertical)
-                Label("Agents", systemImage: "sparkles").tag(Preferences.TabOrientation.agents)
+                ForEach(Preferences.TabOrientation.allCases) { Label($0.title, systemImage: $0.symbol).tag($0) }
             }
             .pickerStyle(.inline)
         } label: {

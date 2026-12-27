@@ -162,7 +162,7 @@ struct SettingsEntry: Identifiable {
         .init(.followSystemAppearance, "Match macOS light and dark", .theme,
               "follow system appearance auto theme", toggle: \.followSystemAppearance),
 
-        .init(.tabLayout, "Tab layout", .tabs, "horizontal vertical sidebar agents orientation"),
+        .init(.tabLayout, "Layout", .tabs, "tab layout tabs on top in sidebar horizontal vertical agents orientation"),
         .init(.tabNumbersOnly, "Show tabs as numbers", .tabs, "horizontal compact title",
               toggle: \.tabNumbersOnly),
         .init(.fitTabsToTitles, "Fit tabs to titles", .tabs, "horizontal width compact",

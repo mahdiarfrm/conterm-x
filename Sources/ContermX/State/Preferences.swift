@@ -23,12 +23,19 @@ final class Preferences: ObservableObject {
     enum TabOrientation: String, CaseIterable, Identifiable {
         case horizontal, vertical, agents
         var id: String { rawValue }
-        var label: String { rawValue.capitalized }
+        /// What it is called everywhere; `title` is the same for a menu.
+        var label: String {
+            switch self {
+            case .horizontal: "Tabs on top"
+            case .vertical: "Tabs in sidebar"
+            case .agents: "Agents in sidebar"
+            }
+        }
         var title: String {
             switch self {
             case .horizontal: "Tabs on Top"
-            case .vertical: "Tabs in a Sidebar"
-            case .agents: "Agents"
+            case .vertical: "Tabs in Sidebar"
+            case .agents: "Agents in Sidebar"
             }
         }
         /// Stands for the choice itself, wherever the layouts are offered.
@@ -42,7 +49,7 @@ final class Preferences: ObservableObject {
         }
     }
 
-    /// Advance the layout: Horizontal → Vertical → Agents → Horizontal.
+    /// Goes to the next layout, and from the last to the first.
     func cycleTabOrientation() {
         let all = TabOrientation.allCases
         let i = all.firstIndex(of: tabOrientation) ?? 0

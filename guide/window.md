@@ -39,11 +39,11 @@ View › Layout chooses one of three layouts, and so does Settings › Tabs:
 | --- | --- |
 | Tabs on Top | a row of tabs above the panes. This is the default |
 | Tabs in Sidebar | tabs in a column on the left, each with a small map of its panes |
-| Agents Sidebar | the agents that are running in place of tabs; see [Agents at work](agent-status.md#the-agents-layout) |
+| Agents in Sidebar | the agents that are running, in place of tabs; see [Agents at work](agent-status.md#agents-in-sidebar) |
 
 Drag the edge of the sidebar to make it 260 to 360 points wide. With View ›
-Layout › Auto-hide Sidebar the column of tabs goes away, and comes back when
-you move the pointer to the left edge of the window.
+Layout › Hide Sidebar Automatically the column of tabs goes away, and comes back
+when you move the pointer to the left edge of the window.
 
 ### Tab groups
 

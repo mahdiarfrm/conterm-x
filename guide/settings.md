@@ -70,10 +70,10 @@ window](window.md#themes).
 
 | Setting | What it does | Default |
 | --- | --- | --- |
-| Tab layout | Horizontal, Vertical or Agents; see [The window](window.md#where-tabs-are-shown) | Horizontal |
+| Layout | Tabs on top, Tabs in sidebar or Agents in sidebar; see [The window](window.md#where-tabs-are-shown) | Tabs on top |
 | Show tabs as numbers | shows only a number for each tab | off |
 | Fit tabs to titles | makes each tab as wide as its name. Not used with numbers | off |
-| Hide the sidebar automatically | hides it until the pointer is at the left edge. For the Vertical layout | off |
+| Hide the sidebar automatically | hides it until the pointer is at the left edge. For Tabs in sidebar | off |
 | Layout button | shows a button in the toolbar that changes the layout. It is also under View ▸ Layout | off |
 
 ## Terminal

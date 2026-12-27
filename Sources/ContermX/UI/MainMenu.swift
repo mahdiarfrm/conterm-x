@@ -208,15 +208,15 @@ enum MainMenu {
 
         // Checked by `AppDelegate.validateMenuItem`, keyed on the tag.
         let layout = NSMenu(title: "Layout")
-        for (title, mode) in [("Tabs on Top", MenuTag.layoutHorizontal),
-                              ("Tabs in Sidebar", MenuTag.layoutVertical),
-                              ("Agents Sidebar", MenuTag.layoutAgents)] {
+        for (title, mode) in [(Preferences.TabOrientation.horizontal.title, MenuTag.layoutHorizontal),
+                              (Preferences.TabOrientation.vertical.title, MenuTag.layoutVertical),
+                              (Preferences.TabOrientation.agents.title, MenuTag.layoutAgents)] {
             let mi = item(title, action: #selector(AppDelegate.setLayout(_:)), target: delegate)
             mi.tag = mode.rawValue
             layout.addItem(mi)
         }
         layout.addItem(.separator())
-        let autoHide = item("Auto-hide Sidebar",
+        let autoHide = item("Hide Sidebar Automatically",
                             action: #selector(AppDelegate.toggleAutoHideSidebar(_:)),
                             target: delegate)
         autoHide.tag = MenuTag.autoHideSidebar.rawValue

@@ -240,3 +240,13 @@ extension UIScaleSuites {
         }
     }
 }
+
+struct LayoutNameTests {
+    /// The value is what is stored; the names may only differ in their capitals.
+    @Test func eachLayoutHasOneNameAndKeepsItsStoredValue() {
+        let all = Preferences.TabOrientation.allCases
+        #expect(all.map(\.rawValue) == ["horizontal", "vertical", "agents"])
+        for l in all { #expect(l.label.lowercased() == l.title.lowercased()) }
+        #expect(Set(all.map(\.label)).count == all.count)
+    }
+}
