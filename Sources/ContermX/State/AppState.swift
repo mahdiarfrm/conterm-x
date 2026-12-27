@@ -48,6 +48,9 @@ final class AppState: ObservableObject {
     @Published var layoutsOpen = false
     let tabOverview = TabOverviewModel()
     let switcher = SwitcherModel()
+    let searchStops = PanelStops()
+    /// Those of the session panel's timeline.
+    let moments = PanelStops()
 
     /// Agent command center (this window): a roster of every running agent
     /// across all windows, with jump + inline control. Toggled by ⌘⇧A or

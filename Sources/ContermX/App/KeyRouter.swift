@@ -135,7 +135,12 @@ final class KeyRouter {
     /// Its text field has the keyboard and would keep the arrows and Return to
     /// itself, so that `.onMoveCommand` around it never fires.
     private func palette(_ event: NSEvent, _ state: AppState) -> Answer {
-        guard state.paletteOpen else { return .next }
+        guard state.paletteOpen else {
+            // The terminal beside the search field can have the keyboard too, and Tab is its own then.
+            return state.searchOpen && state.ownWindow?.firstResponder is NSText && state.searchStops.key(event) ? .taken : .next
+        }
+        // The tab groups have fields of their own, and Tab goes from one to the next.
+        if state.paletteMode != .groups, state.palette.stops.key(event) { return .taken }
         if event.has([.command]) {
             // ⌘⌫ deletes the focused favorite.
             if event.keyCode == 51 { state.palette.deletes &+= 1; return .taken }

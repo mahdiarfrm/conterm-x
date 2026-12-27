@@ -235,6 +235,7 @@ if the window has room for it. Click a tab there to go straight to it.
 | Letters | show only sessions and machines with that in their name |
 | ↑ and ↓ | choose another |
 | ↩ | goes to the chosen one, in this window |
+| Tab | marks one of its tabs beside the list, if it has several; ↩ or Space goes there |
 | Esc | clears what you typed, then closes |
 
 The context menu of a session opens it in a new window or ends it. Machines on
@@ -328,6 +329,7 @@ are at, as "3 of 12".
 | ↩, ↓ or ⌘G | next match |
 | ↑ or ⇧⌘G | previous match |
 | ⌘E, in the pane | searches for the selected text |
+| Tab | in a pane with an agent, marks a side of the switch below; Space chooses it |
 | Esc | closes the field |
 
 In a pane with an agent whose conversation Conterm X can read, a switch in the

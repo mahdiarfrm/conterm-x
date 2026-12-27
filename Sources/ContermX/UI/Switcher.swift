@@ -15,6 +15,9 @@ final class SwitcherModel: ObservableObject {
     /// As listed, for the arrow keys.
     var order: [String] = [] { didSet { if order != oldValue { settle() } } }
 
+    /// The tabs beside the list, and a machine to try again.
+    let stops = PanelStops()
+
     /// Where the pointer was at the last key.
     private var rest = NSEvent.mouseLocation
 
@@ -30,6 +33,7 @@ final class SwitcherModel: ObservableObject {
 
     private func open(_ state: AppState) {
         query = ""
+        stops.reset()
         rests()
         focus = state.sessionID.uuidString
         Elsewhere.shared.look(for: state, shown: true)
@@ -45,6 +49,7 @@ final class SwitcherModel: ObservableObject {
 
     func key(_ event: NSEvent, _ state: AppState) -> Bool {
         rests()
+        if stops.key(event) { return true }
         switch event.keyCode {
         case 53: query.isEmpty ? close() : (query = "")
         case 125, 126:
@@ -188,6 +193,7 @@ struct Switcher: View {
                 .transition(.opacity)
             }
         }
+        .panelStops(model.stops)
         .animation(Theme.Spring.snappy, value: model.focus)
         .onAppear { model.order = order(groups, unused) }
         .onChange(of: model.focus) { _, id in
@@ -226,6 +232,7 @@ struct Switcher: View {
             if m.error != nil {
                 Text("Can't be reached").foregroundStyle(.tertiary)
                 Button("Try Again") { m.host.map(RemoteHosts.shared.refresh) }.buttonStyle(.press).foregroundStyle(.secondary)
+                    .panelStop("again " + m.id, "Try \(MachineName.text(m.host)) again", in: Capsule()) { m.host.map(RemoteHosts.shared.refresh) }
             }
         }
         .font(Drop.display(11.5, .regular))
@@ -303,6 +310,7 @@ private struct SwitcherPreview: View {
     let width: CGFloat
     let open: (FarTab) -> Void
     @ObservedObject private var elsewhere = Elsewhere.shared
+    @Environment(PanelStops.self) private var stops: PanelStops?
     @State private var over: UUID?
 
     var body: some View {
@@ -325,11 +333,12 @@ private struct SwitcherPreview: View {
                             card(t, CGSize(width: 81, height: 51), corner: 7)
                                 .overlay {
                                     RoundedRectangle(cornerRadius: 7, style: .continuous)
-                                        .strokeBorder(Color.primary.opacity(t.id == big?.id ? 0.7 : 0), lineWidth: 1.5)
+                                        .strokeBorder(Color.primary.opacity(t.id == big?.id && stops?.at == nil ? 0.7 : 0), lineWidth: 1.5)
                                 }
                         }
                         .buttonStyle(.press)
                         .onHover { if $0 { over = t.id } }
+                        .panelStop(t.id.uuidString, t.name, in: RoundedRectangle(cornerRadius: 7, style: .continuous)) { open(t) }
                         .help(t.name)
                         .accessibilityLabel(t.name)
                     }
@@ -340,6 +349,7 @@ private struct SwitcherPreview: View {
         .padding(12)
         .glassPanel()
         .onChange(of: session.id) { over = nil }
+        .onChange(of: stops?.at) { _, at in if let t = tabs.first(where: { $0.id.uuidString == at }) { over = t.id } }
     }
 
     private var counts: String {

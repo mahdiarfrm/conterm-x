@@ -24,4 +24,5 @@ final class PaletteList {
     var escapes = 0
     /// ⌘⌫. What it deletes is up to the list that shows.
     var deletes = 0
+    let stops = PanelStops()
 }

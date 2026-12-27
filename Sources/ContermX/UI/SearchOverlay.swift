@@ -69,7 +69,9 @@ private struct SearchBar: View {
             }
         }
         .frame(width: transcriptAvailable ? 480 : 380)
+        .panelStops(state.searchStops)
         .onAppear {
+            state.searchStops.reset()
             // Defer + re-assert: a synchronous @FocusState set in
             // onAppear is unreliable — the field may not be mounted and
             // the window may not be key yet (⌘F clears first responder
@@ -159,6 +161,8 @@ private struct SearchBar: View {
                 .contentShape(Capsule())
         }
         .buttonStyle(.press)
+        .accessibilityAddTraits(scope == value ? .isSelected : [])
+        .panelStop("in " + label, "Search in \(label)", in: Capsule()) { state.searchScope = value }
     }
 
     @ViewBuilder
@@ -335,6 +339,7 @@ private struct SearchBar: View {
         }
         .buttonStyle(.press)
         .help("Open Claude Code's transcript mode and run this search there (n/N step matches)")
+        .panelStop("reveal", "Search inside Claude Code", in: Capsule().inset(by: 6), press: revealInClaude)
     }
 
     /// Drive Claude Code's own transcript search: ^O enters transcript
@@ -392,6 +397,12 @@ private struct TranscriptHitRow: View {
                     .foregroundStyle(.secondary)
                     .opacity(hovering || isSelected ? 1 : 0)
             }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("\(hit.message.role == .user ? "You" : "Reply"): \(hit.snippet)"
+                + (hit.message.date.map { ", " + Self.relative.localizedString(for: $0, relativeTo: Date()) } ?? ""))
+            .accessibilityValue(isExpanded ? "Expanded" : "Collapsed")
+            .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
+            .accessibilityAction(.default, onTap)
             if isExpanded {
                 ScrollView {
                     highlighted(hit.message.text, query: query)

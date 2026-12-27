@@ -88,6 +88,7 @@ In the command palette:
 | ↩ | runs or opens the choice |
 | ⌘1 to ⌘6 | commands, sessions, agents, history, hosts, clipboard |
 | ⌘⌫ | removes a favorite |
+| Tab | on to the buttons beside the list, such as Clear History; Space or ↩ presses the marked one. Whatever you type still goes to the field |
 | Esc | back a level, then closes |
 
 In the view of all tabs, the arrows choose, ↩ or Space goes to a tab, ⌘W closes
