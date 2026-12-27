@@ -284,7 +284,7 @@ import Testing
         let panes = try Watch(h, blocks: false, after: first.number, journal: first.journal)
         #expect(try #require(try panes.next()).event == .exited)
         // One that was killed may have told of more than it left word of.
-        try h.replaceServer(SIGKILL)
+        try h.replaceServer(SIGKILL, abrupt: true)
         #expect(try Watch(h, after: first.number, journal: first.journal).first?.missed == true)
     }
 

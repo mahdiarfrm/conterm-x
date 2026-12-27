@@ -38,8 +38,30 @@ import Testing
                 return text.isEmpty || s.contains(text)
             }
         }
-        /// Ends only the server and brings up another.
-        func replaceServer(_ how: Int32 = SIGKILL, meanwhile: () throws -> Void = {}) throws {
+        /// The records as they are on disk, until they rest.
+        private func settle() {
+            func records() -> [String: Date] {
+                var all: [String: Date] = [:]
+                for kind in ["sessions", "panes", "blocks"] {
+                    let d = "\(socket)-\(kind)"
+                    for f in (try? FileManager.default.contentsOfDirectory(atPath: d)) ?? [] {
+                        all[d + "/" + f] = (try? FileManager.default.attributesOfItem(atPath: d + "/" + f))?[.modificationDate] as? Date
+                    }
+                }
+                return all
+            }
+            var was = records(), since = Date()
+            let end = Date(timeIntervalSinceNow: 3)
+            while since.timeIntervalSinceNow > -0.25, Date() < end {
+                usleep(30_000)
+                let now = records()
+                if now != was { was = now; since = Date() }
+            }
+        }
+        /// Ends only the server and brings up another. One that is killed may
+        /// lose what it did a moment ago, which is waited for unless `abrupt`.
+        func replaceServer(_ how: Int32 = SIGKILL, abrupt: Bool = false, meanwhile: () throws -> Void = {}) throws {
+            if how == SIGKILL, !abrupt { settle() }
             sysKill(process.processIdentifier, how); process.waitUntilExit()
             try meanwhile()
             process = Process()
