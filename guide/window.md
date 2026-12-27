@@ -145,8 +145,7 @@ and are in the list of sessions.
 ## Closing a window
 
 ⇧⌘W or the red button closes the window, and its session runs on. Find it again
-in the [list of sessions](sessions.md#find-and-open-one). File › Detach Session
-does the same.
+in the [list of sessions](sessions.md#find-and-open-one).
 
 ⌘W on the last pane of a window closes the window and, after ten seconds, ends its shell. If
 something is still running there, or the shell is on another machine, Conterm X

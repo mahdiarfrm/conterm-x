@@ -86,13 +86,6 @@ extension AppDelegate {
         AgentCenter.shared.jump(to: entry)
     }
 
-    /// Close a window and leave its shells running, without asking: nothing
-    /// is lost by it.
-    @objc func detachSession(_ sender: Any?) {
-        guard let wc = windows.first(where: { $0.window === NSApp.keyWindow }) ?? controller(of: tabWindow(NSApp.keyWindow)?.state.home) else { return }
-        wc.state.closeOutcome = .detach
-        wc.window.close()
-    }
 
     @objc func renameSession(_ sender: Any?) { state.beginRenameSession() }
     @objc func showSessionHistory(_ sender: Any?) { state.openSessionPanel(.timeline) }

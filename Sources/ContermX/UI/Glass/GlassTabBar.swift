@@ -449,7 +449,7 @@ struct SessionMenu: ViewModifier {
                 Button("Share Session…") { state.openSessionPanel(.sharing) }
                 Button("Copy to Another Machine…") { state.openSessionPanel(.copies) }
                 Button("Copy Session Link") { (NSApp.delegate as? AppDelegate)?.copyLink(to: state) }
-                Button("Detach Session") { (NSApp.delegate as? AppDelegate)?.detachSession(nil) }
+                Button("Close Window") { (NSApp.delegate as? AppDelegate)?.closeWindow(nil) }
             }
     }
 }
