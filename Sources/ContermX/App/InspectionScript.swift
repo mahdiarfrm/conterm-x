@@ -20,6 +20,8 @@ import CxCore
 /// or a look for updates, with a feed in CONTERM_UPDATE_FEED:  update
 /// or a key press in the key window, ⇧⌘ first if held: key:⌘w  key:esc
 /// or as init.lua writes it: key:ctrl+a  key:n
+/// or press:<title>, the first button of the window that is called that, and
+/// fill:<text>, its first text field
 /// Several, separated by commas, run 1.5 s apart.
 /// CONTERM_OPEN_DELAY overrides the wait (seconds, default 6), and
 /// CONTERM_BACKGROUND keeps the app from taking the keyboard.
@@ -149,6 +151,8 @@ struct InspectionScript {
         case "undo-close": state.reopenClosed()
         case "quick":     QuickTerminal.shared.toggle()
         case "key":       arg.map(press)
+        case "press":     arg.map { pressButton($0, in: wc.window) }
+        case "fill":      arg.map { fillField(with: $0, in: wc.window) }
         case "type":
             // A letter at a time, as a hand would.
             for (i, c) in (arg ?? "").enumerated() {
@@ -172,6 +176,43 @@ struct InspectionScript {
         case "update":    UpdateChecker.shared.check()
         default: break
         }
+    }
+
+    /// Synthesised, so that it needs neither the pointer nor the front.
+    private func pressButton(_ title: String, in window: NSWindow) {
+        // SwiftUI makes its elements only once somebody asks for them this way.
+        NSApp.accessibilitySetValue(true, forAttribute: .init(rawValue: "AXEnhancedUserInterface"))
+        var next: [NSObject] = window.contentView.map { [$0] } ?? []
+        while !next.isEmpty {
+            let e = next.removeFirst()
+            guard let a = e as? NSAccessibilityElementProtocol & NSObject else { continue }
+            let names = ["accessibilityLabel", "accessibilityTitle"].map { a.responds(to: Selector(($0))) ? a.value(forKey: $0) as? String : nil }
+            if names.contains(title) {
+                let frame = a.accessibilityFrame(), at = window.convertPoint(fromScreen: .init(x: frame.midX, y: frame.midY))
+                for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+                    NSEvent.mouseEvent(with: type, location: at, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                                       windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)
+                        .map(window.sendEvent)
+                }
+                return
+            }
+            next += (a.responds(to: Selector(("accessibilityChildren"))) ? a.value(forKey: "accessibilityChildren") as? [NSObject] : nil) ?? []
+        }
+        NSLog("inspection: no button called %@", title)
+    }
+
+    private func fillField(with text: String, in window: NSWindow) {
+        var next: [NSView] = window.contentView.map { [$0] } ?? []
+        while !next.isEmpty {
+            let v = next.removeFirst()
+            if let field = v as? NSTextField, field.isEditable {
+                window.makeFirstResponder(field)
+                field.currentEditor()?.insertText(text)
+                return
+            }
+            next += v.subviews
+        }
+        NSLog("inspection: no field to fill")
     }
 
     /// Queued like a real press, so it meets the key monitor and the menus.
