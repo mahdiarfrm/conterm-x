@@ -15,7 +15,7 @@ enum BlockFiles {
         for dir in folders {
             for f in ((try? FileManager.default.contentsOfDirectory(atPath: dir)) ?? []).sorted() where f.hasSuffix(".lua") {
                 let name = String(f.dropLast(4))
-                guard BlockContract.isName(name), name != Pane.contract.type, !out.contains(where: { $0.type == name }) else { continue }
+                guard BlockContract.isName(name), builtInBlock(name) == nil, !out.contains(where: { $0.type == name }) else { continue }
                 out.append(.init(type: name, path: dir + "/" + f))
             }
         }
@@ -29,7 +29,7 @@ enum BlockFiles {
             return type
         }
         guard let t = all.first(where: { $0.type == type }), let p = t.path else {
-            throw BlockFailure("there is no type of block “\(type)”; there are \(([Pane.contract.type] + all.map(\.type)).joined(separator: ", "))")
+            throw BlockFailure("there is no type of block “\(type)”; there are \((builtInBlocks.map { $0.contract.type } + all.map(\.type)).joined(separator: ", "))")
         }
         return p
     }
@@ -152,10 +152,29 @@ final class FileBlock: Block {
     }
     let id: String
     let created: Date
+    /// What the file says, and that with what the terminal brings.
+    private var own: BlockContract { didSet { contract = own.completed } }
     private(set) var contract: BlockContract
-    private(set) var state: JSON
+    private var kept: JSON
+    var state: JSON {
+        guard own.isAttachable else { return kept }
+        return .object(kept.fields.merging((terminal?.state ?? Self.noTerminal).fields) { a, _ in a })
+    }
+    /// Before its program has started.
+    private static let noTerminal = JSON.object(["running": .flag(false), "viewers": .integer(0), "pid": .integer(0),
+                                                 "size": .object(["cols": .integer(0), "rows": .integer(0)])])
     private(set) var problem: String?
-    private let path: String, args: JSON, folder: String?
+    private(set) var terminal: Pane?
+    /// Gives it a terminal with a program in it.
+    var makeTerminal: ((BlockHost.Program, FileBlock) throws -> Pane)?
+    /// The line that would take up again what ran before the machine went down.
+    var resume: String?
+    private var hears: Set<String> = []
+    /// To run once the program that is there has ended.
+    private var next: BlockHost.Program?
+    private var isClosing = false
+    let folder: String?
+    private let path: String, args: JSON
     private var program: BlockProgram?
     private var isReady = false
     private var opened: ((Result<FileBlock, BlockFailure>) -> Void)?
@@ -167,22 +186,27 @@ final class FileBlock: Block {
 
     var onState: (() -> Void)?
     var onEvent: ((String, JSON) -> Void)?
-    var onClosed: (() -> Void)?
+    var onClosed: ((Int32?) -> Void)?
 
     /// Opens a new one, which is there once `opened` is told so.
     init(path: String, args: JSON, folder: String?, opened: @escaping (Result<FileBlock, BlockFailure>) -> Void) {
         id = UUID().uuidString
         created = Date()
-        contract = BlockContract(type: "", about: "")
-        state = .object([:])
+        own = BlockContract(type: "", about: "")
+        contract = own
+        kept = .object([:])
         self.path = path; self.args = args; self.folder = folder; self.opened = opened
         start()
     }
-    init(_ r: Record) {
-        id = r.id; created = r.created; args = r.args; folder = r.folder; state = r.state; contract = r.contract
+    /// One from before, with its terminal if that has gone on without a server.
+    init(_ r: Record, terminal: Pane?) {
+        id = r.id; created = r.created; args = r.args; folder = r.folder; kept = r.state; own = r.contract
+        contract = r.contract.completed
+        self.terminal = terminal
         // The app may have been moved, and its files with it.
         path = access(r.path, R_OK) == 0 ? r.path : (try? BlockFiles.path(r.contract.type)) ?? r.path
         isSaved = true
+        if let terminal { follow(terminal) }
         start()
     }
 
@@ -192,7 +216,7 @@ final class FileBlock: Block {
             let p = try BlockProgram(path: path, folder: nil, id: "")
             var answer: ((Result<BlockContract, BlockFailure>) -> Void)? = done
             func give(_ r: Result<BlockContract, BlockFailure>) { p.close(asking: false); answer?(r); answer = nil }
-            p.onSay = { give($0.contract.map { .success($0) } ?? .failure(.init($0.error ?? "it is no block"))) }
+            p.onSay = { give($0.contract.map { .success($0.completed) } ?? .failure(.init($0.error ?? "it is no block"))) }
             p.onEnd = { give(.failure(.init("its program ended"))) }
             DispatchQueue.main.asyncAfter(deadline: .now() + patience) { give(.failure(.init("it did not say what it is"))) }
         } catch { done(.failure(error as? BlockFailure ?? .init("\(error)"))) }
@@ -214,14 +238,17 @@ final class FileBlock: Block {
 
     private func said(_ s: BlockHost.Say) {
         if let c = s.contract {
-            contract = c
+            own = c
+            hears = Set(s.hears ?? [])
             do {
                 var a = BlockHost.Ask()
                 // A file that has changed may not know all of the old state.
-                let kept = JSON.object(state.fields.filter { k, v in c.state.first { $0.name == k }?.fit(v) != nil })
+                let old = JSON.object(kept.fields.filter { k, v in c.state.first { $0.name == k }?.fit(v) != nil })
                 let args = try c.takes.check(args, of: "opening a \(c.type)")
-                a.open = .init(id: id, args: args, state: isSaved ? kept : nil)
-                if isSaved { state = kept }
+                a.open = .init(id: id, args: args, state: isSaved ? old : nil)
+                a.open?.running = terminal.map { $0.pid > 0 }
+                a.open?.resume = resume
+                if isSaved { kept = old }
                 program?.ask(a)
             } catch { broke("\(error)") }
         }
@@ -239,13 +266,66 @@ final class FileBlock: Block {
             answer(s.error.map { .failure(.init($0)) } ?? .success(s.result ?? .object([:])))
         } else if s.answer == nil, let e = s.error { broke(e) }
         if let e = s.event { onEvent?(e, s.data ?? .object([:])) }
+        if let p = s.start { run(p) }
+        if let t = s.type, let terminal, terminal.pid > 0 { terminal.input(Data(t.utf8)) }
+        if s.stop == true { next = nil; terminal?.kill() }
+        if s.close == true { close() }
+    }
+
+    // MARK: Its program
+
+    private func run(_ p: BlockHost.Program) {
+        guard !isClosing else { return }
+        do {
+            guard let terminal else {
+                let t = try makeTerminal?(p, self)
+                terminal = t
+                resume = nil
+                t.map(follow)
+                onState?()
+                return
+            }
+            guard terminal.pid <= 0 else { next = p; terminal.kill(); return }
+            try terminal.restart(p.command ?? "", cwd: p.folder, env: terminal.baseEnv.merging(p.env ?? [:]) { $1 })
+            terminal.call(it: contract.type)
+        } catch {
+            problem = "\(error)"
+            log("\(contract.type) \(id): \(error)")
+            onState?()
+        }
+    }
+    private func follow(_ t: Pane) {
+        t.stays = { [weak self] in self.map { !$0.isClosing && ($0.next != nil || $0.hears.contains(BlockContract.ended.name)) } ?? false }
+        t.onEnded = { [weak self] code in
+            guard let self else { return }
+            let data = JSON.object(["status": .integer(Int(code))])
+            onEvent?(BlockContract.ended.name, data)
+            if let p = next { next = nil; run(p) } else { heard(BlockContract.ended.name, data) }
+        }
+    }
+    /// Something happened in its terminal, which its file may want to know.
+    func heard(_ event: String, _ data: JSON) {
+        guard hears.contains(event), !isClosing else { return }
+        var a = BlockHost.Ask()
+        a.heard = event; a.data = data
+        tell(a)
+    }
+    private func tell(_ a: BlockHost.Ask) {
+        if program == nil { start() }
+        if isReady { program?.ask(a) } else if program != nil { queue.append(a) }
+    }
+    /// Its terminal is gone, and it with it.
+    func terminalClosed(_ status: Int32?) {
+        isClosing = true
+        endProgram()
+        onClosed?(status)
     }
 
     private func change(_ new: JSON) {
-        var all = state.fields
+        var all = kept.fields
         for (k, v) in new.fields { all[k] = v == .null ? nil : v }
-        guard .object(all) != state else { return }
-        state = .object(all)
+        guard .object(all) != kept else { return }
+        kept = .object(all)
         unsaved = true
         onState?()
     }
@@ -274,6 +354,16 @@ final class FileBlock: Block {
     }
 
     func call(_ method: String, _ args: JSON, for client: Client, _ answer: @escaping BlockAnswer) {
+        guard !isClosing else { return answer(.failure(.init("the block was closed"))) }
+        guard own.methods.contains(where: { $0.name == method }) else {
+            // The contract has it, so it is the terminal's.
+            return client.withTerminal(of: self) { r in
+                switch r {
+                case .success(let t): t.call(method, args, for: client, answer)
+                case .failure(let e): answer(.failure(e))
+                }
+            }
+        }
         last += 1
         var a = BlockHost.Ask()
         a.call = last; a.method = method; a.args = args
@@ -284,14 +374,20 @@ final class FileBlock: Block {
     }
 
     func close() {
+        guard !isClosing else { terminal?.kill(); return }
+        isClosing = true
+        endProgram()
+        // It is gone when its shell is, as a terminal would be.
+        if let terminal, terminal.pid > 0 { terminal.kill() } else { terminal?.leaveAll(); onClosed?(nil) }
+    }
+    private func endProgram() {
         program?.close(asking: isReady)
         program = nil
         for answer in calls.values { answer(.failure(.init("the block was closed"))) }
         calls = [:]
-        onClosed?()
     }
 
-    var isQuiet: Bool { calls.isEmpty && (isReady || problem != nil) }
+    var isQuiet: Bool { calls.isEmpty && (isReady || problem != nil) && terminal?.isQuiet != false }
     /// Before the server goes: nothing it does from here on would be kept.
     func leave() {
         program?.onSay = nil
@@ -303,9 +399,10 @@ final class FileBlock: Block {
 
     private var unsaved = true
     func save(to server: Server) {
-        guard unsaved, isSaved else { return }
+        terminal?.save(to: server)
+        guard unsaved, isSaved, !isClosing else { return }
         unsaved = false
-        server.savedBlocks.save(.init(id: id, created: created, path: path, args: args, folder: folder, state: state, contract: contract))
+        server.savedBlocks.save(.init(id: id, created: created, path: path, args: args, folder: folder, state: kept, contract: own))
     }
 }
 

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Blocks · Conterm X</title>
-<meta name="description" content="A plugin draws in a pane. A block is the part that others can use: it has methods, a state and events, and says so in a contract. The terminal is one type of block, built in. Yours are Lua files in ~/.config/conterm-x/blocks, one type each, named after the file: lower-case letters, digits, - and _.">
+<meta name="description" content="A plugin draws in a pane. A block is the part that others can use: it has methods, a state and events, and says so in a contract. The terminal is one type of block, built in, and what it can do any other type can have too: see A program on its screen. Yours are Lua files in ~/.config/conterm-x/blocks, one type each, named after the file: lower-case letters, digits, - and _.">
 <meta name="theme-color" content="#000000">
 <meta name="color-scheme" content="dark">
 <link rel="icon" href="../assets/icon.png">
@@ -25,7 +25,7 @@
 </nav>
 <main id="main">
 <h1>Blocks</h1>
-<p>A plugin draws in a pane. A block is the part that others can use: it has methods, a state and events, and says so in a contract. The terminal is one type of block, built in. Yours are Lua files in <code>~/.config/conterm-x/blocks</code>, one type each, named after the file: lower-case letters, digits, <code class=whole>-</code> and <code class=whole>_</code>.</p>
+<p>A plugin draws in a pane. A block is the part that others can use: it has methods, a state and events, and says so in a contract. The terminal is one type of block, built in, and what it can do any other type can have too: see <a href="#a-program-on-its-screen">A program on its screen</a>. Yours are Lua files in <code>~/.config/conterm-x/blocks</code>, one type each, named after the file: lower-case letters, digits, <code class=whole>-</code> and <code class=whole>_</code>.</p>
 <p><code class=whole>cx block new NAME</code> writes a file there that works, to be changed into your own.</p>
 <div class="code"><pre tabindex="0"><code><i>-- ~/.config/conterm-x/blocks/counter.lua</i>
 return {
@@ -54,7 +54,7 @@ cx events --blocks                   <i># what happens, as it happens</i>
 cx block close $B</code></pre></div>
 <h2 id="fields"><a href="#fields">Fields</a></h2>
 <p><code class=whole>takes</code>, <code class=whole>gives</code> and <code class=whole>state</code> are lists of fields: a name, a kind, what it is, and if wanted <code class=whole>required = true</code> or, for text, <code class=whole>options = { … }</code>. The kinds are <code class=whole>text</code>, <code class=whole>integer</code>, <code class=whole>number</code>, <code class=whole>flag</code>, <code class=whole>list</code>, <code class=whole>object</code> and <code class=whole>any</code>. Whatever goes in or out is held to them, and a mistake is reported with the line it was made on.</p>
-<div class="table"><table><tbody><tr><td><code>open(self, args, again)</code></td><td>runs first. <code class=whole>again</code> is true when the block comes back with the state it had</td></tr><tr><td><code class=whole>close(self)</code></td><td>runs when it is closed for good</td></tr><tr><td><code>run(self, args, done)</code></td><td>a method. It returns its result, or <code class=whole>self.later</code> and calls <code class=whole>done(result)</code> or <code>done(nil, "why not")</code> afterwards</td></tr><tr><td><code class=whole>effect</code></td><td>of a method: <code class=whole>"look"</code> if it changes nothing, <code class=whole>"end"</code> if it ends something, <code class=whole>"act"</code> unless given</td></tr><tr><td><code class=whole>self:set { … }</code>, <code>self:clear(name, …)</code></td><td>change the state, which is told as the event <code class=whole>changed</code></td></tr><tr><td><code>self:tell(event, data)</code></td><td>tells an event of its own</td></tr><tr><td><code class=whole>self.id</code>, <code class=whole>self.state</code>, <code class=whole>self.folder</code></td><td>its ID, its state to read, and the folder it was opened in</td></tr></tbody></table></div>
+<div class="table"><table><tbody><tr><td><code>open(self, args, again)</code></td><td>runs first. <code class=whole>again</code> is true when the block comes back with the state it had</td></tr><tr><td><code class=whole>close(self)</code></td><td>runs when it is closed for good</td></tr><tr><td><code>run(self, args, done)</code></td><td>a method. It returns its result, or <code class=whole>self.later</code> and calls <code class=whole>done(result)</code> or <code>done(nil, "why not")</code> afterwards</td></tr><tr><td><code class=whole>effect</code></td><td>of a method: <code class=whole>"look"</code> if it changes nothing, <code class=whole>"end"</code> if it ends something, <code class=whole>"act"</code> unless given</td></tr><tr><td><code class=whole>self:set { … }</code>, <code>self:clear(name, …)</code></td><td>change the state, which is told as the event <code class=whole>changed</code></td></tr><tr><td><code>self:tell(event, data)</code></td><td>tells an event of its own</td></tr><tr><td><code class=whole>self.id</code>, <code class=whole>self.args</code>, <code class=whole>self.state</code>, <code class=whole>self.folder</code></td><td>its ID, what it was opened with, its state to read, and the folder it was opened in</td></tr><tr><td><code class=whole>self:finish()</code></td><td>ends the block for good</td></tr></tbody></table></div>
 <p><code class=whole>ui.exec</code>, <code class=whole>ui.after</code>, <code class=whole>ui.every</code> and <code class=whole>ui.files</code> work in a block; use <code class=whole>ui.exec</code> rather than <code class=whole>cx.exec</code>, which holds up its other calls.</p>
 <h2 id="showing-it"><a href="#showing-it">Showing it</a></h2>
 <p>A block with a <code class=whole>view</code> can be put in a tab or a split. The view says what there is to see and what can be done, not how it looks: the Mac and iPhone apps draw it with their own lists and buttons, and <code class=whole>cx attach</code> as text in any terminal. No Swift is needed.</p>
@@ -92,13 +92,49 @@ return {
 <p>The view is asked for again after each change of the state, so keep in the state what it depends on. For something outside, such as a folder, look with <code class=whole>ui.every</code> and change the state when it differs. If the state has a text field <code class=whole>folder</code>, a terminal split off the block starts there.</p>
 <p>The icons are <code class=whole>add</code>, <code class=whole>archive</code>, <code class=whole>branch</code>, <code class=whole>calendar</code>, <code class=whole>check</code>, <code class=whole>clock</code>, <code class=whole>code</code>, <code class=whole>download</code>, <code class=whole>edit</code>, <code class=whole>file</code>, <code class=whole>folder</code>, <code class=whole>hide</code>, <code class=whole>home</code>, <code class=whole>image</code>, <code class=whole>link</code>, <code class=whole>message</code>, <code class=whole>pause</code>, <code class=whole>person</code>, <code class=whole>play</code>, <code class=whole>refresh</code>, <code class=whole>remove</code>, <code class=whole>search</code>, <code class=whole>server</code>, <code class=whole>settings</code>, <code class=whole>show</code>, <code class=whole>star</code>, <code class=whole>stop</code>, <code class=whole>terminal</code>, <code class=whole>up</code>, <code class=whole>upload</code>, <code class=whole>warning</code>. Another name shows none.</p>
 <p><a href="https://github.com/mahdiarfrm/conterm-x/blob/main/Resources/blocks/files.lua">files.lua</a>, which shows the files of a folder, comes with Conterm X and uses nothing but what is described here. A file of yours with the same name replaces it.</p>
+<h2 id="a-program-on-its-screen"><a href="#a-program-on-its-screen">A program on its screen</a></h2>
+<p>A block with a <code class=whole>terminal</code> runs a program, and has all that a terminal has: a screen with its history, any number of viewers, <code class=whole>cx attach</code>, <code class=whole>read</code>, <code class=whole>send</code> and <code class=whole>wait</code>, a place in tabs and splits on the Mac and the iPhone, and an agent's state if one runs in it. The file adds what it knows about the program.</p>
+<div class="code"><pre tabindex="0"><code><i>-- ~/.config/conterm-x/blocks/service.lua</i>
+return {
+  about = "Keeps a command running.",
+  takes = { { "command", "text", "The command line", required = true } },
+  state = {
+    { "starts", "integer", "How often it has been started", required = true },
+    { "failed", "integer", "The status it last failed with" },
+  },
+  open = function(self, args, again)
+    if not again then self:set { starts = 0 } end
+  end,
+  terminal = function(self)
+    self:set { starts = self.state.starts + 1 }
+    return self.args.command
+  end,
+  on = {
+    ended = function(self, e)
+      if e.status == 0 then return self:finish() end
+      self:set { failed = e.status }
+      cx.ui.after(1, function() self:start() end)
+    end,
+  },
+  methods = {
+    restart = { "Starts it anew", run = function(self) self:start() end },
+  },
+}</code></pre></div>
+<div class="code"><pre tabindex="0"><code>B=$(cx block open service command='npm run dev' --beside "$CX_PANE")
+cx wait $B --text 'ready'
+cx block call $B restart
+cx attach $B</code></pre></div>
+<p><code class=whole>terminal</code> is a command line, a table with <code class=whole>command</code>, and if wanted <code class=whole>folder</code> and <code class=whole>env</code>, or a function that returns one of these. Your login shell runs it, so it finds the programs that you find.</p>
+<div class="table"><table><tbody><tr><td><code>on.ended(self, { status })</code></td><td>the program ended. The block stays, with its screen and whoever looks at it. Without this function the block ends with its program</td></tr><tr><td><code>on.agent(self, { tool, phase })</code></td><td>an agent in it does something else. Both are missing when it is gone</td></tr><tr><td><code>on.command(self, { command, status })</code></td><td>a shell in it began or ended a command</td></tr><tr><td><code>self:start(program)</code></td><td>runs <code class=whole>terminal</code> again, or what is given instead. A program that still runs is ended first</td></tr><tr><td><code>self:type(text, enter)</code></td><td>types into it</td></tr><tr><td><code class=whole>self:stop()</code></td><td>ends the program</td></tr><tr><td><code class=whole>self.resume</code></td><td>in <code class=whole>terminal</code>, after a restart of the machine: the command that takes up the conversation of the agent that was in it, if there was one</td></tr></tbody></table></div>
+<p>Its contract is that of the terminal and what the file says. A method of the file goes before the terminal's of the same name, also for <code class=whole>cx send</code> and the like. A field of the state or an event can't have a name that the terminal uses.</p>
+<p>The program goes on when the server ends or is updated, and when the block's own process does. After a restart of the machine the block is there again with its history, and <code class=whole>terminal</code> is asked anew.</p>
 <h2 id="running"><a href="#running">Running</a></h2>
 <p>Each block runs in a process of its own. One that crashes or hangs affects no other, and is started again by the next call. Its state is kept on disk, up to a megabyte, and is there again after a restart of the server or the machine; what it only holds in Lua variables is not. A file is run when its type is inspected or opened and when the server starts with such a block open, never just for being in the folder. What it prints goes to <code class=whole>cx server logs</code>.</p>
 <p>Every event has a number. <code>cx events --blocks</code> first prints the name of the journal and its last number; <code>--after JOURNAL:NUMBER</code> starts with what happened since. <code class=whole>"missed":true</code> means that some of it is no longer known, or that the server is another, so read the state anew.</p>
 <p>From Lua: <code class=whole>cx.block.types()</code>, <code class=whole>.list()</code>, <code class=whole>.inspect(block)</code>, <code>.open(type, args, { cwd, beside, down, session })</code>, <code>.call(block, method, args, { timeout })</code>, <code class=whole>.close(block)</code>, and <code>cx.events { blocks = true }</code>. A block must not call itself this way.</p>
 <footer><div class="turn"><a class="before" href="events.html"><span>Before</span>Events</a><a class="after" href="plugins.html"><span>Next</span>Plugins</a></div><p><a href="https://github.com/mahdiarfrm/conterm-x/blob/main/PLUGINS.md">Source of this page</a></p></footer>
 </main>
-<aside aria-label="On this page"><h2>On this page</h2><ul><li><a href="#fields">Fields</a></li><li><a href="#showing-it">Showing it</a></li><li><a href="#running">Running</a></li></ul></aside>
+<aside aria-label="On this page"><h2>On this page</h2><ul><li><a href="#fields">Fields</a></li><li><a href="#showing-it">Showing it</a></li><li><a href="#a-program-on-its-screen">A program on its screen</a></li><li><a href="#running">Running</a></li></ul></aside>
 </div>
 </body>
 </html>

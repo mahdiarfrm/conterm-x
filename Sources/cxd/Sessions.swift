@@ -236,11 +236,11 @@ final class Sessions {
     /// has no place for one that ended. One that is open belongs to the app,
     /// which decides for itself, but for a pane that it never showed and one
     /// that is no terminal, whose end nothing there could notice.
-    func dropFinished(after pane: String, live: [String: any Block], isTerminal: Bool = true) {
+    func dropFinished(after pane: String, live: [String: any Block], isAttachable: Bool = true) {
         guard live[pane] == nil else { return }
         for s in records.values where s.panes.contains(pane) {
             let shown = s.changes?.contains { $0.kind == .place && $0.pane == pane && $0.settled != true } != true
-            if s.open && shown && isTerminal { continue }
+            if s.open && shown && isAttachable { continue }
             if !s.panes.contains(where: { live[$0] != nil || s.hosts?[$0] != nil }), !s.open || s.panes == [pane] { log("session \(s.id) finished"); remove(s.id); continue }
             do { if let c = try change(s.id, .init(.remove, pane)) { onRemoved?(s.id, c) } } catch { log("cannot save session \(s.id): \(error)") }
         }

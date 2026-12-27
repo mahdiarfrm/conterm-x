@@ -85,5 +85,5 @@ public struct BlockView: Codable, Equatable, Sendable {
 
 extension BlockContract {
     /// Whether it can be shown, in a pane or elsewhere.
-    public var isVisible: Bool { methods.contains { $0.name == BlockView.method.name } }
+    public var isVisible: Bool { isAttachable || methods.contains { $0.name == BlockView.method.name } }
 }

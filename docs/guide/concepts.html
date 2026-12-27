@@ -37,7 +37,7 @@ iPhone app ───┘             └── files (a block)</code></pre></div>
 <p>A session is <strong>open</strong> while a window shows it, and <strong>detached</strong> otherwise. Open ones come back with the app. Detached ones wait until you open or end them.</p>
 <p>The server keeps the arrangement as well as the shells. When <code class=whole>cx split</code> or a phone changes it while no window is there, the next window has the change.</p>
 <h2 id="panes-and-blocks"><a href="#panes-and-blocks">Panes and blocks</a></h2>
-<p>A pane is one part of a tab. What is in it is a block. A terminal is one type of block; a list of files is another; and you can <a href="blocks.html">write your own</a>. Every block has an ID, a state, and methods that anyone with access can call:</p>
+<p>A pane is one part of a tab. What is in it is a block. A terminal is one type of block; a list of files is another; and you can <a href="blocks.html">write your own</a>. Every block has an ID, a state, and methods that anyone with access can call. One that runs a program can also be attached to and typed into, whatever its type:</p>
 <div class="code"><pre tabindex="0"><code>cx block inspect terminal     <i># what a terminal can do</i>
 cx block list                 <i># all that are open here</i></code></pre></div>
 <p>An ID is a UUID that stays the same for as long as the pane exists, over restarts too. The first four characters or more will do wherever one is asked for.</p>

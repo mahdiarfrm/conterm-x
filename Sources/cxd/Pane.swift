@@ -2,7 +2,8 @@ import CxCore
 import CxSys
 import Foundation
 
-/// One shell, its pty and its screen. Everything runs on the main queue.
+/// A program, its pty and its screen: a shell, or what a block of another type
+/// runs. Everything runs on the main queue.
 final class Pane {
     let id: String
     let created: Date
@@ -32,11 +33,15 @@ final class Pane {
     var onOutput: (() -> Void)?
     /// Something in its state is another, besides what `activity` tells.
     var onState: (() -> Void)?
+    var onEvent: ((String, JSON) -> Void)?
+    var onClosed: ((Int32?) -> Void)?
     /// Another pane with that name.
     var sharesName: ((String) -> String?)?
     private(set) var printedAt: Date?
     var line: String? { screen.lastLine(prompt: !running && (activity.atInput || !activity.reports)) }
     private(set) var exitStatus: Int32?
+    /// How the last program to end did, also once another runs.
+    private(set) var lastStatus: Int32 = 0
     let activity: Activity
     /// Counts reads, so a search of the screen is repeated only when it changed.
     private(set) var outputs = 0
@@ -44,18 +49,27 @@ final class Pane {
     let baseEnv: [String: String]
 
     /// Keeps the shell and its pty, also without this server.
-    private let hold: Hold
+    private var hold: Hold
     private var fd: Int32 { hold.pty }
-    private let writer: Writer
+    private var writer: Writer
     /// How much of the output has been dealt with.
     private var at: UInt64
     private var readerPaused = false
     private var ending = false
-    private let startDir: String?
+    private var startDir: String?
+    /// Runs one program rather than a shell to type commands into.
+    let isProgram: Bool
+    /// Whether it stays, screen and viewers and all, when its program ends.
+    var stays: (() -> Bool)?
+    /// Its program ended and it stayed.
+    var onEnded: ((Int32) -> Void)?
+    /// How often it has ended, for who waits for the next time.
+    private(set) var endings = 0
+    private var startedAt = Date()
 
     static let highWater = 1 << 20, lowWater = 1 << 18
 
-    init(id: String, size: Cx.Size, cwd: String?, env: [String: String], history: Data? = nil) throws {
+    init(id: String, size: Cx.Size, cwd: String?, env: [String: String], history: Data? = nil, command: String? = nil) throws {
         self.id = id
         self.size = size
         self.startDir = cwd
@@ -66,22 +80,8 @@ final class Pane {
         screen = Screen(size: size)
         at = 0
 
-        let pw = getpwuid(getuid())
-        let home = pw.map { String(cString: $0.pointee.pw_dir) } ?? NSHomeDirectory()
-        let login = pw.map { String(cString: $0.pointee.pw_shell) } ?? (CxTools.isMac ? "/bin/zsh" : "/bin/sh")
-        let shell = env["SHELL"].flatMap { access($0, X_OK) == 0 ? $0 : nil } ?? login
-        let name = (shell as NSString).lastPathComponent
-        var full = Self.environment(env, id: id, shell: shell, home: home)
-        full["OSC7577_TOKEN"] = token
-        announces = switch name {
-        case "zsh": full["ZDOTDIR"]?.hasSuffix("/shell-integration/zsh") == true
-        case "bash": full["GHOSTTY_BASH_INJECT"] != nil
-        case "fish": full["GHOSTTY_SHELL_INTEGRATION_XDG_DIR"] != nil
-        default: false
-        }
-        // A leading dash is how a shell learns it is a login shell.
-        hold = try Hold(shell: shell, argv: ["-" + name] + (full["GHOSTTY_BASH_INJECT"] == nil ? [] : ["--posix"]),
-                        env: full, cwd: cwd, home: home, size: size)
+        isProgram = command != nil
+        (hold, announces) = try Self.start(command, id: id, token: token, cwd: cwd, env: env, size: size)
         pid = hold.pid
         writer = Writer(fd: hold.pty)
         if let history, !history.isEmpty {
@@ -93,6 +93,53 @@ final class Pane {
         noteSize()
         keepNow()
         begin()
+    }
+
+    private static func start(_ command: String?, id: String, token: String, cwd: String?, env: [String: String], size: Cx.Size) throws -> (Hold, announces: Bool) {
+        let pw = getpwuid(getuid())
+        let home = pw.map { String(cString: $0.pointee.pw_dir) } ?? NSHomeDirectory()
+        let login = pw.map { String(cString: $0.pointee.pw_shell) } ?? (CxTools.isMac ? "/bin/zsh" : "/bin/sh")
+        let shell = env["SHELL"].flatMap { access($0, X_OK) == 0 ? $0 : nil } ?? login
+        let name = (shell as NSString).lastPathComponent
+        var full = environment(env, id: id, shell: shell, home: home, integrates: command == nil)
+        full["OSC7577_TOKEN"] = token
+        // A leading dash is how a shell learns it is a login shell, which
+        // finds the programs that the user finds.
+        guard command == nil else {
+            return (try Hold(shell: shell, argv: ["-" + name, "-c", command!], env: full, cwd: cwd, home: home, size: size), false)
+        }
+        let announces = switch name {
+        case "zsh": full["ZDOTDIR"]?.hasSuffix("/shell-integration/zsh") == true
+        case "bash": full["GHOSTTY_BASH_INJECT"] != nil
+        case "fish": full["GHOSTTY_SHELL_INTEGRATION_XDG_DIR"] != nil
+        default: false
+        }
+        return (try Hold(shell: shell, argv: ["-" + name] + (full["GHOSTTY_BASH_INJECT"] == nil ? [] : ["--posix"]),
+                         env: full, cwd: cwd, home: home, size: size), announces)
+    }
+
+    /// Runs another program where the last one ended. Who looks on goes on
+    /// doing so.
+    func restart(_ command: String, cwd: String?, env: [String: String]) throws {
+        guard pid <= 0 else { return }
+        let (new, _) = try Self.start(command, id: id, token: token, cwd: cwd ?? startDir, env: env, size: size)
+        hold = new
+        writer = Writer(fd: new.pty)
+        pid = new.pid
+        at = 0
+        exitStatus = nil
+        ending = false
+        readerPaused = false
+        startDir = cwd ?? startDir
+        startedAt = Date()
+        scanner = OSCScanner()
+        lastKept = nil
+        // The new holder has none of what is on the screen.
+        snapshot()
+        noteSize()
+        keepNow()
+        listen()
+        onState?()
     }
 
     /// Takes over a shell that an earlier server started. Its screen comes from
@@ -107,6 +154,8 @@ final class Pane {
         baseEnv = kept.baseEnv
         token = kept.token
         announces = kept.announces
+        isProgram = kept.isProgram ?? false
+        startedAt = kept.created
         activity = Activity(kept.activity)
         writer = Writer(fd: hold.pty)
         let from = cx_ring_base(hold.ring), seen = cx_ring_seen(hold.ring)
@@ -139,6 +188,7 @@ final class Pane {
     /// What the next server is told of the pane besides its output.
     private struct Kept: Codable, Equatable {
         var id: String, created: Date, startDir: String?, baseEnv: [String: String], token: String, announces: Bool
+        var isProgram: Bool?
         var size: Cx.Size, label: String?, resume: ResumeReport?, pendingCommand: String?, activity: Activity.State
     }
     private var lastKept: Kept?
@@ -154,7 +204,7 @@ final class Pane {
     }
     private func keepNow() {
         guard pid > 0 else { return }
-        let k = Kept(id: id, created: created, startDir: startDir, baseEnv: baseEnv, token: token, announces: announces,
+        let k = Kept(id: id, created: created, startDir: startDir, baseEnv: baseEnv, token: token, announces: announces, isProgram: isProgram,
                      size: size, label: label, resume: resume, pendingCommand: pendingCommand, activity: activity.state)
         guard k != lastKept, let d = try? JSONEncoder().encode(k) else { return }
         lastKept = k
@@ -185,13 +235,16 @@ final class Pane {
         screen.listen()
         screen.onMark = { [weak self] in self?.marked($0) }
         screen.onNotify = { [weak self] in self?.activity.notified($0) }
+        listen()
+    }
+    private func listen() {
         hold.onNews = { [weak self] in self?.consume() }
         hold.listen()
     }
 
     /// Ghostty injects its shell integration into shells it starts itself.
     /// It started `cx` here, so the injection is repeated for the real shell.
-    static func environment(_ base: [String: String], id: String, shell path: String, home: String) -> [String: String] {
+    static func environment(_ base: [String: String], id: String, shell path: String, home: String, integrates: Bool = true) -> [String: String] {
         var env = base
         env["CX_PANE"] = id
         // Agent hooks find the pane by this one.
@@ -202,7 +255,7 @@ final class Pane {
         env["CX_SOCKET"] = CxSocket.path
         env["TERM"] = env["TERM"] ?? "xterm-256color"
         env["SHLVL"] = nil
-        guard let res = env["GHOSTTY_RESOURCES_DIR"] else { return env }
+        guard integrates, let res = env["GHOSTTY_RESOURCES_DIR"] else { return env }
         switch (path as NSString).lastPathComponent {
         case "zsh":
             let dir = res + "/shell-integration/zsh"
@@ -339,20 +392,40 @@ final class Pane {
         guard pid > 0 else { return }
         let code = (status & 0x7f) == 0 ? (status >> 8) & 0xff : 128 + (status & 0x7f)
         exitStatus = Int32(code)
+        lastStatus = Int32(code)
+        endings += 1
         pid = -1
         writer.cancel()
         hold.end()
+        if stays?() == true { return stay(Int32(code)) }
+        leaveAll()
+        onExit?(self)
+    }
+    /// Tells who looks on that there will be no more to see.
+    func leaveAll() {
         for c in clients {
             if behind.remove(ObjectIdentifier(c)) != nil, follows(c) { redraw(c) }
-            c.send(.exit, withUnsafeBytes(of: Int32(code).littleEndian) { Data($0) })
+            c.send(.exit, withUnsafeBytes(of: lastStatus.littleEndian) { Data($0) })
             c.closeAfterFlush()
         }
         clients = []
-        onExit?(self)
+    }
+
+    private func stay(_ code: Int32) {
+        // What the program had switched on would spoil what comes after it. Only
+        // from the alternate screen: that also puts the cursor back to where it
+        // was before, over what was printed since.
+        if screen.onAlternate { inject("\u{1b}[?1049l") }
+        inject("\u{1b}[?1000l\u{1b}[?1002l\u{1b}[?1003l\u{1b}[?1006l\u{1b}[?1004l\u{1b}[?2004l\u{1b}[?1l\u{1b}>\u{1b}[<u\u{1b}[?25h\u{1b}[0m\r\n")
+        if activity.agent != nil { tell(nil) }
+        onState?()
+        onEnded?(code)
     }
 
     /// As the program in it last set it.
     var title: String? { screen.title }
+    /// Until the program says what it is.
+    func call(it name: String) { inject("\u{1b}]2;\(name)\u{07}") }
 
     /// Adds a terminal. All show the same, as wide as the narrowest and as high
     /// as the one in use.
@@ -444,8 +517,11 @@ final class Pane {
         guard s != size else { return }
         size = s
         screen.resize(s)
-        noteSize()
-        _ = cx_set_winsize(fd, s.cols, s.rows, s.xpix, s.ypix)
+        // Between two programs there is no pty, and its number may be another's.
+        if pid > 0 {
+            noteSize()
+            _ = cx_set_winsize(fd, s.cols, s.rows, s.xpix, s.ypix)
+        }
         onState?()
     }
 
@@ -531,15 +607,15 @@ final class Pane {
     // MARK: Commands
 
     /// Whether a program other than the shell holds the terminal.
-    private var foreground: Bool { let g = tcgetpgrp(fd); return g > 0 && g != pid }
-    var running: Bool { activity.running(foreground: foreground) }
+    private var foreground: Bool { guard pid > 0 else { return false }; let g = tcgetpgrp(fd); return g > 0 && g != pid }
+    var running: Bool { isProgram ? pid > 0 : activity.running(foreground: foreground) }
 
     /// Types a command as soon as the shell is ready for one: at its first
     /// prompt, or after a moment for a shell that doesn't announce it. One set
     /// up to announce it may have much to load first.
     func typeWhenReady(_ command: String) {
         pendingCommand = command
-        let left = created.timeIntervalSinceNow + (announces && !activity.reports ? 15 : 2)
+        let left = startedAt.timeIntervalSinceNow + (announces && !activity.reports ? 15 : 2)
         if activity.atInput || left <= 0 { return typePending() }
         DispatchQueue.main.asyncAfter(deadline: .now() + left) { [weak self] in self?.typePending() }
     }
@@ -693,7 +769,7 @@ final class Pane {
     }
 
     /// Ends the shell the way a restart of the machine does.
-    func hangUp() { hold.end() }
+    func hangUp() { if pid > 0 { hold.end() } }
 
     var cwd: String? { screen.pwd.flatMap(Self.localPath) ?? startDir }
 

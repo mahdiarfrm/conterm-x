@@ -4,9 +4,9 @@ import Foundation
 
 final class Server {
     private(set) var blocks: [String: any Block] = [:]
-    /// Those that are terminals, for what only makes sense for one.
-    var panes: [String: Pane] { blocks.compactMapValues { $0 as? Pane } }
-    func pane(_ id: String?) -> Pane? { id.flatMap { blocks[$0] } as? Pane }
+    /// Those with a screen to attach to, by the block's ID, which is the same.
+    var panes: [String: Pane] { blocks.compactMapValues(\.terminal) }
+    func pane(_ id: String?) -> Pane? { id.flatMap { blocks[$0]?.terminal } }
     let sessions = Sessions()
     let waiters = Waiters()
     let saved = SavedPanes()
@@ -67,49 +67,107 @@ final class Server {
         let before = saved.get(id)
         // Asked for from another machine: the user's basics are to be had here.
         let env = env["HOME"] == nil ? CxTools.basicEnvironment().merging(env) { $1 } : env
-        let cwd = cwd.map { $0 == "~" || $0.hasPrefix("~/") ? (env["HOME"] ?? NSHomeDirectory()) + $0.dropFirst() : $0 }
+        let cwd = Self.folder(cwd, env)
         let p = try Pane(id: id, size: size, cwd: before?.cwd ?? cwd, env: env, history: before?.history)
         p.label = before?.label
-        if let line = before?.resume?.line ?? SavedPanes.resume(before?.agent) { p.typeWhenReady(line) }
+        if let line = before?.resumeLine { p.typeWhenReady(line) }
         take(p)
-        tell(Cx.Event(.opened, pane: id))
         opened(p)
         log("open \(id) pid \(p.pid)")
         return p
     }
 
-    private func take(_ p: Pane) {
-        p.onExit = { [weak self] p in
-            guard let self else { return }
-            var e = Cx.Event(.exited, pane: p.id, session: self.sessions.session(of: p.id))
-            e.exitCode = p.exitStatus
-            self.ended = self.ended.suffix(199) + [(p.id, p.exitStatus ?? -1)]
-            self.blocks[p.id] = nil
-            self.tell(e)
-            self.closed(p, status: p.exitStatus)
-            if let s = p.changesToSave() { self.saved.save(s) }
-            self.checkIdle()
-            // At a restart every shell ends moments before the server does.
-            // The wait keeps that from looking like the user finishing.
-            DispatchQueue.main.asyncAfter(deadline: .now() + self.finishDelay) {
-                self.sessions.dropFinished(after: p.id, live: self.blocks)
-                if self.blocks[p.id] == nil { self.saved.remove(p.id) }
+    /// Tells of a block of any type, and lets go of it once it has ended.
+    private func take(_ b: any Block) {
+        b.onState = { [weak self, weak b] in
+            guard let self, let b else { return }
+            self.stateChanged(b)
+            // The whole screen of a terminal is too much to write each time.
+            guard !(b is Pane), self.saving.insert(b.id).inserted else { return }
+            // Several changes make one write.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self, weak b] in
+                guard let self, let b else { return }
+                self.saving.remove(b.id)
+                if self.blocks[b.id] === b { b.save(to: self) }
             }
         }
-        p.activity.onChange = { [weak self, weak p] kind in
-            guard let self, let p else { return }
+        b.onEvent = { [weak self, weak b] in if let self, let b { self.happened(b, $0, $1) } }
+        b.onClosed = { [weak self, weak b] in if let self, let b, self.blocks[b.id] === b { self.ended(b, $0) } }
+        blocks[b.id] = b
+        if let p = b.terminal { follow(p, of: b) }
+        if let f = b as? FileBlock {
+            f.makeTerminal = { [weak self] program, f in
+                guard let self else { throw BlockFailure("the server is gone") }
+                return try self.terminal(for: f, program)
+            }
+        }
+    }
+    private var saving: Set<String> = []
+
+    private func ended(_ b: any Block, _ status: Int32?) {
+        let session = sessions.session(of: b.id), isAttachable = b.contract.isAttachable
+        blocks[b.id] = nil
+        savedBlocks.remove(b.id)
+        if isAttachable || session != nil {
+            var e = Cx.Event(.exited, pane: b.id, session: session)
+            e.exitCode = status
+            tell(e)
+        }
+        closed(b, status: status)
+        guard isAttachable else {
+            if session != nil { sessions.dropFinished(after: b.id, live: blocks, isAttachable: false) }
+            return checkIdle()
+        }
+        ended = ended.suffix(199) + [(b.id, status ?? -1)]
+        if let s = b.terminal?.changesToSave() { saved.save(s) }
+        checkIdle()
+        // At a restart every shell ends moments before the server does.
+        // The wait keeps that from looking like the user finishing.
+        DispatchQueue.main.asyncAfter(deadline: .now() + finishDelay) {
+            self.sessions.dropFinished(after: b.id, live: self.blocks)
+            if self.blocks[b.id] == nil { self.saved.remove(b.id) }
+        }
+    }
+
+    /// Tells what happens in a block's terminal, as a pane and as the block.
+    private func follow(_ p: Pane, of b: any Block) {
+        let file = b as? FileBlock
+        p.onExit = { [weak b, weak file] p in if let file { file.terminalClosed(p.exitStatus) } else { b?.onClosed?(p.exitStatus) } }
+        p.activity.onChange = { [weak self, weak p, weak b, weak file] kind in
+            guard let self, let p, let b else { return }
             var e = Cx.Event(kind, pane: p.id, session: self.sessions.session(of: p.id))
             if kind == .agent { e.agent = p.activity.agent }
             else { e.command = p.activity.command; e.exitCode = p.activity.exitCode }
             self.tell(e)
-            self.happened(p, kind.rawValue, kind == .agent ? p.activity.agent.map(Pane.json) ?? .object([:])
-                : .object(some: ["command": e.command.map { .text($0) }, "status": e.exitCode.map { .integer(Int($0)) }]))
-            self.stateChanged(p)
+            let data = kind == .agent ? p.activity.agent.map(Pane.json) ?? .object([:])
+                : .object(some: ["command": e.command.map { .text($0) }, "status": e.exitCode.map { .integer(Int($0)) }])
+            self.happened(b, kind.rawValue, data)
+            self.stateChanged(b)
+            file?.heard(kind.rawValue, data)
         }
-        p.onOutput = { [weak self, weak p] in if let self, let p { self.printed(p) } }
-        p.onState = { [weak self, weak p] in if let self, let p { self.stateChanged(p) } }
+        p.onOutput = { [weak self, weak b] in if let self, let b { self.printed(b) } }
+        if file != nil { p.onState = { [weak b] in b?.onState?() } }
         p.sharesName = { [weak self, weak p] name in self?.panes.values.first { $0.label == name && $0 !== p }?.id }
-        blocks[p.id] = p
+    }
+
+    /// The first program of a block's terminal, with what was on its screen
+    /// before the machine went down.
+    private func terminal(for f: FileBlock, _ program: BlockHost.Program) throws -> Pane {
+        let before = saved.get(f.id), size = opening[f.id]
+        let env = shellEnvironment(like: nil, in: sessions.session(of: f.id), or: nil)
+        let p = try Pane(id: f.id, size: size ?? .init(cols: 100, rows: 30), cwd: Self.folder(program.folder ?? f.folder, env),
+                         env: env.merging(program.env ?? [:]) { $1 }, history: before?.history, command: program.command ?? "")
+        opening[f.id] = nil
+        p.label = before?.label
+        p.call(it: f.contract.type)
+        follow(p, of: f)
+        log("\(f.contract.type) \(f.id) runs pid \(p.pid)")
+        return p
+    }
+    /// The size of what a new block is beside, until its program starts.
+    private var opening: [String: Cx.Size] = [:]
+    private static func folder(_ f: String?, _ env: [String: String]) -> String? {
+        f.map { $0 == "~" || $0.hasPrefix("~/") ? (env["HOME"] ?? NSHomeDirectory()) + $0.dropFirst() : $0 }
     }
 
     // MARK: Blocks
@@ -124,12 +182,9 @@ final class Server {
     func open(type: String, args: JSON, folder: String?, in spot: Spot?, _ done: @escaping (Result<String, BlockFailure>) -> Void) {
         do {
             try checkRoom()
-            if type == Pane.contract.type {
-                let args = try Pane.contract.takes.check(args, of: "opening a \(type)")
-                var r = Cx.Request(op: .new)
-                r.cwd = folder; r.text = args["command"]?.text; r.label = args["name"]?.text
-                r.axis = spot?.axis
-                return done(.success(try start(r, in: spot?.session ?? UUID().uuidString, beside: spot?.beside).id))
+            if let builtIn = builtInBlock(type) {
+                let args = try builtIn.contract.takes.check(args, of: "opening a \(type)")
+                return done(.success(try builtIn.open(args, folder: folder, in: spot, on: self).id))
             }
             let path = try BlockFiles.path(type)
             var b: FileBlock?
@@ -144,6 +199,7 @@ final class Server {
                     }
                     self.take(b)
                     b.save(to: self)
+                    self.opening[b.id] = spot?.beside?.terminal?.size
                     self.opened(b)
                     log("open \(b.contract.type) \(b.id)")
                     guard let spot else { return .success(b.id) }
@@ -158,39 +214,11 @@ final class Server {
         } catch { done(.failure(error as? BlockFailure ?? .init("\(error)"))) }
     }
 
-    private func take(_ b: FileBlock) {
-        b.onState = { [weak self, weak b] in
-            guard let self, let b else { return }
-            self.stateChanged(b)
-            // Several changes make one write.
-            guard self.saving.insert(b.id).inserted else { return }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self, weak b] in
-                guard let self, let b else { return }
-                self.saving.remove(b.id)
-                if self.blocks[b.id] === b { b.save(to: self) }
-            }
-        }
-        b.onEvent = { [weak self, weak b] in if let self, let b { self.happened(b, $0, $1) } }
-        b.onClosed = { [weak self, weak b] in
-            guard let self, let b, self.blocks[b.id] === b else { return }
-            let session = self.sessions.session(of: b.id)
-            self.blocks[b.id] = nil
-            self.savedBlocks.remove(b.id)
-            self.closed(b, status: nil)
-            if session != nil {
-                self.tell(Cx.Event(.exited, pane: b.id, session: session))
-                self.sessions.dropFinished(after: b.id, live: self.blocks, isTerminal: false)
-            }
-            self.checkIdle()
-        }
-        blocks[b.id] = b
-    }
-    private var saving: Set<String> = []
-
     /// What was last told of each block's state.
     private var told: [String: JSON] = [:]
     private func opened(_ b: any Block) {
         told[b.id] = b.state
+        if b.contract.isAttachable { tell(Cx.Event(.opened, pane: b.id)) }
         happened(b, "opened", .object(["type": .text(b.contract.type)]))
     }
     private func closed(_ b: any Block, status: Int32?) {
@@ -210,22 +238,29 @@ final class Server {
     private func happened(_ b: any Block, _ name: String, _ data: JSON) {
         var e = Cx.Event(.block, session: sessions.session(of: b.id))
         e.block = b.id; e.name = name; e.data = data
-        tell(e, aboutTerminal: b is Pane)
+        tell(e, aboutTerminal: b.contract.isAttachable)
     }
     func info(_ b: any Block) -> BlockInfo {
-        .init(id: b.id, type: b.contract.type, created: b.created, session: sessions.session(of: b.id), state: b.state, problem: b.problem)
+        .init(id: b.id, type: b.contract.type, created: b.created, session: sessions.session(of: b.id), state: b.state, problem: b.problem,
+              terminal: b.contract.isAttachable ? true : nil)
     }
 
     /// The shells of a server that crashed or was replaced.
     private func adopt() {
+        var found: [String: Pane] = [:]
         for h in Hold.all() {
             guard let p = Pane(h) else { log("a shell with pid \(h.pid) can't be taken over"); continue }
-            take(p)
-            told[p.id] = p.state
+            found[p.id] = p
             log("took over \(p.id) pid \(p.pid)")
         }
-        for r in savedBlocks.load() {
-            let b = FileBlock(r)
+        var all: [any Block] = savedBlocks.load().map { r in
+            let b = FileBlock(r, terminal: found.removeValue(forKey: r.id))
+            if b.terminal == nil { b.resume = saved.get(r.id)?.resumeLine }
+            return b
+        }
+        // A program whose block is gone is of no use to anyone.
+        for p in found.values { if p.isProgram { p.kill() } else { all.append(p) } }
+        for b in all {
             take(b)
             told[b.id] = b.state
         }
@@ -243,14 +278,14 @@ final class Server {
 
     /// Panes with output that hasn't been told yet.
     private var printing: Set<String> = []
-    private func printed(_ p: Pane) {
-        guard !printing.contains(p.id), clients.values.contains(where: { $0.watchesOutput || $0.topics.contains(.terminal) }) else { return }
+    private func printed(_ b: any Block) {
+        guard let p = b.terminal, !printing.contains(p.id), clients.values.contains(where: { $0.watchesOutput || $0.topics.contains(.terminal) }) else { return }
         printing.insert(p.id)
-        DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self, weak p] in
-            guard let self, let p else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self, weak p, weak b] in
+            guard let self, let p, let b else { return }
             self.printing.remove(p.id)
-            guard self.blocks[p.id] === p else { return }
-            self.stateChanged(p)
+            guard self.blocks[p.id] === b else { return }
+            self.stateChanged(b)
             var e = Cx.Event(.output, pane: p.id, session: self.sessions.session(of: p.id))
             e.line = p.line
             e.title = p.title
@@ -291,16 +326,15 @@ final class Server {
         guard !b.isShown else { throw BlockFailure("that pane is not in a session") }
         // One on its own becomes a session to be split.
         let session = UUID().uuidString
-        let isTerminal = b is Pane
-        _ = try sessions.add(.init(pane: b.id, cwd: b.state["folder"]?.text, type: isTerminal ? nil : b.contract.type), to: session, label: nil,
-                             title: b.state["title"]?.text ?? (isTerminal ? "Shell" : b.contract.type))
+        _ = try sessions.add(.init(pane: b.id, cwd: b.state["folder"]?.text, type: b.placedType), to: session, label: nil,
+                             title: b.state["title"]?.text ?? (b is Pane ? "Shell" : b.contract.type))
         return session
     }
 
     /// Shows a block in a session, beside a pane or in a tab of its own.
     func place(_ b: any Block, in session: String, beside: (any Block)?, axis: Cx.Axis?, cwd: String?, label: String? = nil, title: String) throws {
         let place = Cx.Placement(pane: b.id, beside: beside?.id, axis: beside == nil ? nil : axis ?? .horizontal, cwd: cwd,
-                                 type: b is Pane ? nil : b.contract.type)
+                                 type: b.placedType)
         try record(place, in: session, label: label, title: title)
     }
 
@@ -338,18 +372,23 @@ final class Server {
         tell(e)
     }
 
-    /// `beside` may be a block of any type; from a terminal the new one takes
-    /// its size and settings too.
-    /// Without a session it is nowhere to be seen here.
-    func start(_ r: Cx.Request, in session: String?, beside block: (any Block)?) throws -> Pane {
-        let beside = block as? Pane
-        // The nearest shell the app started knows the app's terminal
-        // settings; without one the client's own suggestion has to do.
+    /// The nearest shell the app started knows the app's terminal settings;
+    /// without one the client's own suggestion has to do.
+    private func shellEnvironment(like beside: Pane?, in session: String?, or given: [String: String]?) -> [String: String] {
         let recorded = session.flatMap { sessions.get($0, live: blocks)?.panes } ?? []
         let like = beside ?? recorded.lazy.compactMap { self.pane($0) }.first
             ?? panes.values.filter { $0.baseEnv["GHOSTTY_RESOURCES_DIR"] != nil }.max { $0.created < $1.created }
-        var env = like?.baseEnv ?? r.env ?? CxTools.basicEnvironment()
+        var env = like?.baseEnv ?? given ?? CxTools.basicEnvironment()
         for k in ["CONTERM_RESTORE_COMMAND", "CONTERM_RESTORE_SCROLLBACK"] { env[k] = nil }
+        return env
+    }
+
+    /// `beside` may be a block of any type; from one with a terminal the new one
+    /// takes its size and settings too.
+    /// Without a session it is nowhere to be seen here.
+    func start(_ r: Cx.Request, in session: String?, beside block: (any Block)?) throws -> Pane {
+        let beside = block?.terminal
+        var env = shellEnvironment(like: beside, in: session, or: r.env)
         env.merge(r.set ?? [:]) { $1 }
         let cwd = r.cwd ?? block?.state["folder"]?.text
         let p = try open(id: UUID().uuidString, size: beside?.size ?? .init(cols: 100, rows: 30), cwd: cwd, env: env)
@@ -394,7 +433,7 @@ final class Server {
             e.change = c
             self?.tell(e)
         }
-        saved.load(keeping: Set(sessions.list(live: [:]).flatMap(\.panes)))
+        saved.load(keeping: Set(sessions.list(live: [:]).flatMap(\.panes) + savedBlocks.load().map(\.id)))
         adopt()
         startSaving()
         cleanUploads()

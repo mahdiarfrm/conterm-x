@@ -21,8 +21,8 @@ such a command prints `{"ok": true, "v": 1}`, except where noted.
 cx ls
 ```
 
-One line for each running pane, the oldest first: its ID, its name if it has
-one, whether a terminal shows it, its size, the shell's process, what it does,
+One line for each pane with a program in it, the oldest first: its ID, its name if
+it has one, its type if that is not `terminal`, whether a terminal shows it, its size, the shell's process, what it does,
 and its title or folder.
 
 ```
@@ -105,7 +105,7 @@ cx layout SESSION
 ```
 
 Prints the tabs of a session and how each is split, always as JSON. A pane is
-`{"pane": ID}`, with `type` if it is no terminal and `host` if it runs on
+`{"pane": ID}`, with `type` if it can't be attached to and `host` if it runs on
 another machine. A split has its direction, `horizontal` for side by side and
 `vertical` for one below the other, the share of the first part, and the two
 parts. A tab in a group has the group's name in `group`.
@@ -382,7 +382,7 @@ cx block open TYPE [NAME=VALUE]... [--cwd DIR] [--beside PANE [--down] | -s SESS
 Opens a block and prints its ID; with `--json` in `block`. The values are those
 that the type takes; one argument that begins with `{` is read as JSON instead.
 With `--beside` it is shown beside a pane, or below it with `--down`; with `-s`
-in a new tab. Only a type that has a view can be shown. `--on` opens it on
+in a new tab. Only a type that has a view or runs a program can be shown. `--on` opens it on
 another machine and needs one of those two.
 
 ```sh

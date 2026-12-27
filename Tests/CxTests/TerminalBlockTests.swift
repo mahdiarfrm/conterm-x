@@ -1,0 +1,248 @@
+import CxCore
+import Foundation
+import Testing
+
+/// Blocks from files with a program on a screen: all that can be done with a
+/// terminal can be done with them, and what the file adds besides.
+@Suite struct TerminalBlockTests {
+    typealias Harness = ServerTests.Harness
+
+    /// Runs `cat`, or what it is told to, as often as it is told to.
+    static let job = #"""
+    return {
+      about = "Runs a program.",
+      takes = { { "command", "text", "What runs" }, { "times", "integer", "How often" } },
+      state = { { "ran", "integer", "How often it has run", required = true }, { "last", "integer", "How it ended last" },
+                { "heard", "text", "What an agent in it does" }, { "resume", "text", "What would take it up again" } },
+      open = function(self, args, again)
+        if not again then self:set { ran = 0 } end
+      end,
+      terminal = function(self)
+        self:set { ran = self.state.ran + 1, resume = self.resume }
+        return { command = self.args.command or "echo ready; cat", env = { NUMBER = tostring(self.state.ran) } }
+      end,
+      on = {
+        ended = function(self, e)
+          self:set { last = e.status }
+          if self.state.ran < (self.args.times or 1) then self:start() elseif not self.args.times then self:finish() end
+        end,
+        agent = function(self, e) self:set { heard = e.phase or "gone" } end,
+      },
+      methods = {
+        greet = { "Types a greeting", run = function(self) self:type("hello from lua", true) end },
+        again = { "Starts it anew", run = function(self) self:start() end },
+        other = { "Runs something else", run = function(self) self:start("echo another; cat") end },
+        halt = { "Ends its program", effect = "end", run = function(self) self:stop() end },
+        send = { "Types in capitals", takes = { { "text", "text", "What", required = true } },
+          run = function(self, a) self:type(a.text:upper(), true) end },
+      },
+    }
+    """#
+    static let plain = #"return { about = "A program.", terminal = "echo up; read x; exit 7" }"#
+
+    private func harness(_ files: [String: String] = ["job": job, "plain": plain]) throws -> Harness {
+        let h = try Harness(home: true)
+        let dir = h.dir.path + "/.config/conterm-x/blocks"
+        try FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
+        for (name, code) in files { try code.write(toFile: "\(dir)/\(name).lua", atomically: true, encoding: .utf8) }
+        return h
+    }
+    private func ask(_ h: Harness, _ q: BlockRequest) throws -> Cx.Reply {
+        var r = Cx.Request(op: .block)
+        r.block = q
+        return try h.call(r)
+    }
+    private func open(_ h: Harness, _ type: String = "job", _ args: [String: JSON] = [:], beside: String? = nil) throws -> String {
+        let r = try ask(h, .init(.open, type: type, args: .object(args), beside: beside))
+        #expect(r.ok && r.contract?.isAttachable == true, "\(r.error ?? "")")
+        return try #require(r.block)
+    }
+    private func call(_ h: Harness, _ id: String, _ method: String, _ args: [String: JSON] = [:]) throws -> Cx.Reply {
+        try ask(h, .init(.call, id: id, method: method, args: .object(args)))
+    }
+    private func state(_ h: Harness, _ id: String) throws -> JSON? { try ask(h, .init(.list)).blocks?.first { $0.id == id }?.state }
+
+    @Test func theContractHasBoth() throws {
+        let h = try harness()
+        let c = try #require(try ask(h, .init(.inspect, type: "job")).contract)
+        #expect(c.isAttachable && c.isVisible)
+        #expect(Set(["ran", "folder", "running", "pid"]).isSubset(of: c.state.map(\.name)))
+        #expect(c.methods.filter { $0.name == "send" }.map(\.about) == ["Types in capitals"])
+        #expect(Set(["greet", "read", "wait", "resize"]).isSubset(of: c.methods.map(\.name)))
+        #expect(Set(["agent", "ended"]).isSubset(of: c.events.map(\.name)))
+    }
+
+    /// What PLUGINS.md shows is what works.
+    @Test func theDocumentedServiceKeepsRunning() throws {
+        let text = try String(contentsOfFile: URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().appendingPathComponent("PLUGINS.md").path, encoding: .utf8)
+        let from = try #require(text.range(of: "-- ~/.config/conterm-x/blocks/service.lua\n")), to = try #require(text.range(of: "```", range: from.upperBound..<text.endIndex))
+        let h = try harness(["service": String(text[from.upperBound..<to.lowerBound])])
+        let id = try open(h, "service", ["command": .text("echo up; read x; exit $x")])
+        try h.waitText(id, "up")
+        #expect(try call(h, id, "send", ["text": .text("3"), "enter": .flag(true)]).ok)
+        try h.wait("it to start again") { try state(h, id)?["starts"]?.integer == 2 && state(h, id)?["failed"]?.integer == 3 }
+        try h.wait("the second run") { try h.text(id).components(separatedBy: "up").count == 3 }
+        #expect(try call(h, id, "restart").ok)
+        try h.wait("the third") { try h.text(id).components(separatedBy: "up").count == 4 }
+        #expect(try call(h, id, "send", ["text": .text("0"), "enter": .flag(true)]).ok)
+        try h.wait("it to end") { try state(h, id) == nil }
+    }
+
+    @Test func whatTheTerminalHasCantBeSaidAnew() throws {
+        let h = try harness([
+            "state": #"return { about = "x", terminal = "cat", state = { { "pid", "integer", "x" } } }"#,
+            "event": #"return { about = "x", terminal = "cat", events = { agent = { "x" } } }"#,
+            "ears": #"return { about = "x", terminal = "cat", on = { sneeze = function() end } }"#,
+            "none": #"return { about = "x", on = { ended = function() end } }"#,
+        ])
+        for (type, why) in [("state", "the state “pid” already"), ("event", "the event “agent” already"), ("ears", "no sneeze"), ("none", "add terminal")] {
+            let r = try ask(h, .init(.inspect, type: type))
+            #expect(!r.ok && r.error?.contains(why) == true, "\(r.error ?? "no error")")
+        }
+    }
+
+    @Test func itIsUsedLikeATerminal() throws {
+        let h = try harness()
+        let first = try h.start().pane, id = try open(h, beside: first)
+        let a = try h.attach(id)
+        _ = try a.until("ready")
+        a.type("typed\r")
+        _ = try a.until("typed")
+        #expect(try call(h, id, "greet").ok)
+        _ = try a.until("hello from lua")
+        // Its own method goes before the terminal's, also for `cx send`.
+        try h.send(id, "loud")
+        try h.waitText(id, "LOUD")
+        #expect(try call(h, id, "keys", ["keys": .list([.text("enter")])]).ok)
+        let s = try #require(try state(h, id))
+        #expect(s["ran"]?.integer == 1 && s["running"]?.flag == true && s["viewers"]?.integer == 1 && (s["pid"]?.integer ?? 0) > 0)
+
+        let panes = try #require(try h.call(.init(op: .list)).panes)
+        #expect(panes.contains { $0.id == id && $0.attached && $0.running == true && $0.type == "job" && $0.title == "job" })
+        // Any app can show it as it would a terminal, without knowing its type.
+        let all = try #require(try h.call(.init(op: .sessions)).sessions?.first { $0.panes.contains(first) })
+        let session = try #require(try h.call(.init(op: .session, id: all.id)).sessions?.first)
+        #expect(session.panes == [first, id])
+        #expect(!String(decoding: session.layout ?? Data(), as: UTF8.self).contains("job"))
+        #expect(try h.cx(["read", id]).out.contains("LOUD"))
+    }
+
+    @Test func anAgentInItIsHeard() throws {
+        let h = try harness()
+        let id = try open(h)
+        try h.waitText(id, "ready")
+        var r = Cx.Request(op: .report, id: id)
+        r.agent = .init(tool: "claude", phase: .attention)
+        #expect(try h.call(r).ok)
+        try h.wait("the file to hear of it") { try state(h, id)?["heard"]?.text == "attention" }
+        #expect(try state(h, id)?["agent"]?["tool"]?.text == "claude")
+    }
+
+    @Test func whoLooksOnStaysWhenItStartsAgain() throws {
+        let h = try harness()
+        let id = try open(h, "job", ["command": .text("echo run $NUMBER; read x; exit 4"), "times": .integer(2)])
+        let a = try h.attach(id)
+        _ = try a.until("run 1")
+        a.type("\r")
+        _ = try a.until("run 2")
+        #expect(try state(h, id)?["last"]?.integer == 4)
+        a.type("\r")
+        // The last time it stays, with what was on its screen.
+        try h.wait("the end") { try state(h, id)?["running"]?.flag == false }
+        #expect(try h.text(id).contains("run 1") && h.text(id).contains("run 2"))
+        #expect(try call(h, id, "keys", ["keys": .list([.text("enter")])]).error == "its program has ended")
+        #expect(try call(h, id, "other").ok)
+        _ = try a.until("another")
+        a.type("still here\r")
+        _ = try a.until("still here")
+    }
+
+    /// One that is killed can't leave the screen as it found it.
+    @Test func aFullScreenProgramLeavesNothingOn() throws {
+        let h = try harness()
+        let full = #"echo run $NUMBER; [ $NUMBER = 1 ] && printf '\033[?1049h\033[?1003h\033[?25lfull'; read x; exit 1"#
+        let id = try open(h, "job", ["command": .text(full), "times": .integer(2)])
+        let a = try h.attach(id)
+        _ = try a.until("full")
+        a.type("\r")
+        let after = String(decoding: try a.until("run 2"), as: UTF8.self)
+        #expect(after.contains("\u{1b}[?1049l") && after.contains("\u{1b}[?1003l") && after.contains("\u{1b}[?25h"))
+        try h.wait("both runs, one after the other") {
+            let t = try h.text(id)
+            return !t.contains("full") && t.range(of: "run 1").map { t[$0.upperBound...].contains("run 2") } == true
+        }
+    }
+
+    @Test func startingAnewEndsWhatRuns() throws {
+        let h = try harness()
+        let id = try open(h)
+        try h.waitText(id, "ready")
+        let before = try state(h, id)?["pid"]?.integer
+        #expect(try call(h, id, "again").ok)
+        try h.wait("another program") { let p = try state(h, id)?["pid"]?.integer; return p != before && (p ?? 0) > 0 }
+        #expect(try state(h, id)?["ran"]?.integer == 2 && state(h, id)?["last"] == nil)
+    }
+
+    @Test func withoutMoreToSayItEndsWithItsProgram() throws {
+        let h = try harness()
+        let first = try h.start().pane, id = try open(h, "plain", beside: first)
+        let a = try h.attach(id)
+        _ = try a.until("up")
+        a.type("\r")
+        var code: Int32?
+        while let (k, d) = try a.next() { if k == .exit { code = Int32(d[d.startIndex]); break } }
+        #expect(code == 7)
+        try h.wait("it to be gone") { try state(h, id) == nil }
+        var r = Cx.Request(op: .wait, id: id)
+        r.until = .exit
+        #expect(try h.call(r).exitCode == 7)
+        try h.wait("its place to be gone") { try h.call(.init(op: .sessions)).sessions?.first?.panes == [first] }
+    }
+
+    @Test func itsFileCanEndIt() throws {
+        let h = try harness()
+        let id = try open(h)
+        try h.waitText(id, "ready")
+        // Its program ends, and with nothing left to run the file ends it.
+        #expect(try call(h, id, "halt").ok)
+        try h.wait("it to be gone") { try state(h, id) == nil }
+        let other = try open(h)
+        try h.waitText(other, "ready")
+        #expect(try ask(h, .init(.close, id: other)).ok)
+        try h.wait("the other too") { try state(h, other) == nil }
+    }
+
+    @Test func itsProgramOutlivesTheServer() throws {
+        let h = try harness()
+        let id = try open(h)
+        try h.send(id, "before")
+        try h.waitText(id, "BEFORE")
+        let pid = try state(h, id)?["pid"]?.integer
+        // Changes of the state are written half a second after the first.
+        usleep(800_000)
+        try h.replaceServer()
+        try h.waitText(id, "BEFORE")
+        #expect(try state(h, id)?["pid"]?.integer == pid)
+        #expect(try call(h, id, "greet").ok)
+        try h.waitText(id, "hello from lua")
+        #expect(try state(h, id)?["ran"]?.integer == 1)
+    }
+
+    @Test func afterARestartItRunsAgainUnderItsHistory() throws {
+        let h = try harness()
+        let id = try open(h, beside: try h.start().pane)
+        try h.waitText(id, "ready")
+        try h.send(id, "before")
+        try h.waitText(id, "BEFORE")
+        try h.restart()
+        let a = try h.attach(id)
+        _ = try a.until("ready")
+        try h.wait("its second run") { try state(h, id)?["ran"]?.integer == 2 }
+        // The first is from before, and there as soon as it is attached.
+        try h.wait("both runs on its screen") {
+            let text = try h.text(id)
+            return text.contains("BEFORE") && text.components(separatedBy: "ready").count == 3
+        }
+    }
+}

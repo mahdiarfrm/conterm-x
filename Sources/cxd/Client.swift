@@ -82,8 +82,9 @@ final class Client {
         if let d = r.device { device = d }
         switch r.op {
         case .ping: ok.serverPID = getpid()
-        case .list: ok.panes = server.panes.values.map {
-                var i = $0.info
+        case .list: ok.panes = server.panes.map { id, p in
+                var i = p.info
+                if let b = server.blocks[id], !(b is Pane) { i.type = b.contract.type }
                 i.session = server.sessions.session(of: i.id)
                 return i
             }.sorted { $0.created < $1.created }
@@ -92,8 +93,22 @@ final class Client {
             guard let id = r.id, !id.isEmpty else { return reply(.init(ok: false, error: "attach needs a pane id")) }
             let size = r.size ?? Cx.Size(cols: 80, rows: 24)
             do {
+                if let b = server.blocks[id], b.contract.isAttachable, b.terminal == nil {
+                    // Its program is on its way.
+                    return withTerminal(of: b) { [weak self] r in
+                        guard let self else { return }
+                        switch r {
+                        case .success(let p):
+                            ok.created = false
+                            reply(ok)
+                            pane = p
+                            p.attach(self, size: size)
+                        case .failure(let e): reply(.init(ok: false, error: e.description))
+                        }
+                    }
+                }
                 // A shell must not take the place of a block of another type.
-                if let b = server.blocks[id], !(b is Pane) {
+                if let b = server.blocks[id], !b.contract.isAttachable {
                     var no = Cx.Reply(ok: false, error: "\(b.contract.type) is no terminal; update Conterm X here to see it")
                     no.block = b.contract.type
                     return reply(no)
@@ -348,9 +363,11 @@ final class Client {
         reply(ok)
     }
 
-    /// The requests of before there were blocks, as calls of a terminal.
+    /// The requests of before there were blocks, as calls of whatever has the
+    /// method.
     private func call(_ r: Cx.Request) {
-        guard let p = server.pane(r.id) else {
+        let name = r.op == .label ? "rename" : r.op.rawValue
+        guard let p = r.id.flatMap({ server.blocks[$0] }), p.contract.methods.contains(where: { $0.name == name }) else {
             // It may have been quicker than the question.
             if r.op == .wait, r.until == .exit, let code = r.id.flatMap(server.exitCode) {
                 var ok = Cx.Reply(ok: true)
@@ -360,15 +377,15 @@ final class Client {
             return reply(.init(ok: false, error: "no such pane: \(r.id ?? "")"))
         }
         let text = r.text.map { JSON.text($0) }
-        let (method, args): (String, [String: JSON?]) = switch r.op {
-        case .send: ("send", ["text": text ?? .text("")])
-        case .run: ("run", ["command": text ?? .text("")])
-        case .wait: ("wait", ["until": .text((r.until ?? .idle).rawValue), "text": text])
-        case .label: ("rename", ["name": r.label.map { .text($0) }])
-        case .report: ("report", ["phase": .text(r.agent?.phase.rawValue ?? "end"), "tool": r.agent.map { .text($0.tool) }])
-        default: ("read", ["lines": r.lines.map { .integer($0) }])
+        let args: [String: JSON?] = switch r.op {
+        case .send: ["text": text ?? .text("")]
+        case .run: ["command": text ?? .text("")]
+        case .wait: ["until": .text((r.until ?? .idle).rawValue), "text": text]
+        case .label: ["name": r.label.map { .text($0) }]
+        case .report: ["phase": .text(r.agent?.phase.rawValue ?? "end"), "tool": r.agent.map { .text($0.tool) }]
+        default: ["lines": r.lines.map { .integer($0) }]
         }
-        call(p, method, .object(some: args)) { [weak self] in
+        call(p, name, .object(some: args)) { [weak self] in
             switch $0 {
             case .failure(let e): self?.reply(.init(ok: false, error: e.description))
             case .success(let v):
@@ -404,6 +421,19 @@ final class Client {
         server.waiters.add(self, check, answer)
     }
 
+    /// A block's terminal, once its program has started.
+    func withTerminal(of b: any Block, _ done: @escaping (Result<Pane, BlockFailure>) -> Void) {
+        later({ [weak b] in
+            guard let b else { return .failure(.init("the block was closed")) }
+            return b.terminal != nil ? .success(.null) : b.problem.map { .failure(.init($0)) }
+        }) { [weak b] r in
+            switch r {
+            case .success: done(b?.terminal.map { .success($0) } ?? .failure(.init("the block was closed")))
+            case .failure(let e): done(.failure(e))
+            }
+        }
+    }
+
     private func handle(_ q: BlockRequest) {
         func finish<T>(_ r: Result<T, BlockFailure>, _ fill: (inout Cx.Reply, T) -> Void) {
             switch r {
@@ -420,13 +450,13 @@ final class Client {
         }
         do {
             switch q.verb {
-            case .types: finish(.success([BlockTypeInfo(type: Pane.contract.type)] + BlockFiles.all)) { $0.types = $1 }
+            case .types: finish(.success(builtInBlocks.map { BlockTypeInfo(type: $0.contract.type) } + BlockFiles.all)) { $0.types = $1 }
             case .list: finish(.success(server.blocks.values.map(server.info).sorted { $0.created < $1.created })) { $0.blocks = $1 }
             case .inspect where q.id != nil:
                 let b = try block()
                 finish(.success(b)) { $0.contract = $1.contract; $0.blocks = [server.info($1)] }
-            case .inspect where q.type == Pane.contract.type: finish(.success(Pane.contract)) { $0.contract = $1 }
             case .inspect:
+                if let t = builtInBlock(q.type) { return finish(.success(t.contract)) { $0.contract = $1 } }
                 FileBlock.inspect(path: try BlockFiles.path(q.type ?? "")) { [weak self] r in
                     guard self != nil else { return }
                     finish(r) { $0.contract = $1 }
@@ -441,7 +471,7 @@ final class Client {
                 server.open(type: q.type ?? "", args: q.args ?? .null, folder: q.folder ?? beside?.state["folder"]?.text,
                             in: session.map { .init(session: $0, beside: beside, axis: q.axis) }) { [weak self] r in
                     guard self != nil else { return }
-                    finish(r) { $0.block = $1; $0.session = session }
+                    finish(r) { $0.block = $1; $0.session = session; $0.contract = self?.server.blocks[$1]?.contract }
                 }
             case .call:
                 call(try block(), q.method ?? "", q.args ?? .null) { [weak self] r in

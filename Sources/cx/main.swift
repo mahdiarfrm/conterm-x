@@ -597,7 +597,7 @@ do {
         let panes = try request(.init(op: .list)).panes ?? []
         if json { try printJSON(panes); break }
         for p in panes {
-            print("\(p.id)\(p.label.map { "  \($0)" } ?? "")  \(p.attached ? "attached" : "detached")  \(p.size.cols)x\(p.size.rows)  pid \(p.pid)  [\(status(p))]  \(p.title ?? p.cwd ?? "")")
+            print("\(p.id)\(p.label.map { "  \($0)" } ?? "")\(p.type.map { "  \($0)" } ?? "")  \(p.attached ? "attached" : "detached")  \(p.size.cols)x\(p.size.rows)  pid \(p.pid)  [\(status(p))]  \(p.title ?? p.cwd ?? "")")
         }
     case "sessions":
         _ = parse()

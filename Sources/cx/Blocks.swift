@@ -84,6 +84,7 @@ final class BlockPipe {
             let c = try Self.contract(a)
             contract = c
             s.contract = c
+            s.hears = (a["hears"]?.list ?? []).compactMap(\.string)
         case "block-opened":
             _ = try checked("the state") { try $0.state.check(a["state"]?.json ?? .null, of: "the state") }
             s.opened = true
@@ -95,6 +96,16 @@ final class BlockPipe {
         case "block-clear":
             let names = (a["names"]?.list ?? []).compactMap(\.string)
             s.state = try checked("the state") { try $0.state.check(.object(Dictionary(names.map { ($0, .null) }) { $1 }), of: "the state", partly: true) }
+        case "block-start-program", "block-type", "block-stop":
+            guard contract?.isAttachable == true else { throw LuaFailure(text: "the block has no terminal: say what runs in it with terminal = …") }
+            switch name {
+            case "block-type": s.type = (a["text"]?.string ?? "") + (a["enter"]?.isTrue == true ? "\r" : "")
+            case "block-stop": s.stop = true
+            default:
+                guard let command = a["command"]?.string, !command.isEmpty else { throw LuaFailure(text: "say what runs in the terminal, as a command line") }
+                s.start = .init(command: command, folder: a["folder"]?.string, env: a["env"]?.json.fields.compactMapValues(\.text))
+            }
+        case "block-close": s.close = true
         case "block-tell":
             let event = a["name"]?.string ?? ""
             s.event = event
@@ -154,6 +165,7 @@ final class BlockPipe {
             guard let about = e["about"]?.string else { throw LuaFailure(text: "say what \(name) means: \(name) = { \"What happened\" }") }
             return try .init(name, about, gives: fields(e["gives"], "what \(name) gives"))
         }
+        if d["terminal"]?.isTrue == true { c.streams = [BlockContract.terminalStream] }
         if let p = c.problem { throw LuaFailure(text: p) }
         return c
     }
@@ -258,14 +270,15 @@ func blockCommand(_ a: Arguments, json: Bool) throws {
         if let there = try Elsewhere(a, beside: beside, session: session) {
             guard beside != nil || session != nil else { fail("--on needs --beside or -s; for a block of its own use cx -S \(there.machine)", 64) }
             let t = a.word(1)
-            let id = try on(there.machine) {
+            let (id, placed) = try on(there.machine) {
                 guard let c = try blockRequest(.init(.inspect, type: t)).contract else { fail("the server gave no contract") }
-                guard c.isVisible || t == "terminal" else { fail("\(t) can't be shown: its file has no view") }
+                guard c.isVisible else { fail("\(t) can't be shown: its file has no view") }
                 // A shell would get a session of its own there.
                 guard t != "terminal" else { fail("use cx split --on or cx tab --on", 64) }
-                return try blockRequest(.init(.open, type: t, args: arguments(words, c.takes, t), folder: a.values["--cwd"]?.last)).block ?? ""
+                let made = try blockRequest(.init(.open, type: t, args: arguments(words, c.takes, t), folder: a.values["--cwd"]?.last)).block ?? ""
+                return (made, c.isAttachable ? nil : t)
             }
-            _ = try there.place(id, cwd: a.values["--cwd"]?.last, type: t, title: t)
+            _ = try there.place(id, cwd: a.values["--cwd"]?.last, type: placed, title: t)
             if json { try printJSON(["block": id]) } else { print(id) }
             return
         }

@@ -31,7 +31,7 @@
 <h2 id="look"><a href="#look">Look</a></h2>
 <h3 id="cx-ls"><a href="#cx-ls">cx ls</a></h3>
 <div class="code"><pre tabindex="0"><code>cx ls</code></pre></div>
-<p>One line for each running pane, the oldest first: its ID, its name if it has one, whether a terminal shows it, its size, the shell's process, what it does, and its title or folder.</p>
+<p>One line for each pane with a program in it, the oldest first: its ID, its name if it has one, its type if that is not <code class=whole>terminal</code>, whether a terminal shows it, its size, the shell's process, what it does, and its title or folder.</p>
 <div class="code"><pre tabindex="0"><code>3F2A9C10-6B1E-4D27-9A55-0C7E81D4B2F6  attached  120x40  pid 6719  [idle]  /Users/you/app
 7C1D52E8-04AB-4B0E-8F33-D2A96E17C5B4  web  detached  100x30  pid 6731  [running npm run dev]  /Users/you/app
 A94E0B67-5D3C-4F81-B2C8-613FD7E09A25  attached  120x40  pid 6750  [claude working]  /Users/you/site</code></pre></div>
@@ -53,7 +53,7 @@ cx read $P | grep -i error</code></pre></div>
 <p>Prints a JSON object a line for what happens, as it happens, until it is stopped or the server leaves. It opens nothing itself: with no server it ends with 1 and <code>no server is running</code>. The options and every event are under <a href="events.html">Events</a>.</p>
 <h3 id="cx-layout"><a href="#cx-layout">cx layout</a></h3>
 <div class="code"><pre tabindex="0"><code>cx layout SESSION</code></pre></div>
-<p>Prints the tabs of a session and how each is split, always as JSON. A pane is <code class=whole>{"pane": ID}</code>, with <code class=whole>type</code> if it is no terminal and <code class=whole>host</code> if it runs on another machine. A split has its direction, <code class=whole>horizontal</code> for side by side and <code class=whole>vertical</code> for one below the other, the share of the first part, and the two parts. A tab in a group has the group's name in <code class=whole>group</code>.</p>
+<p>Prints the tabs of a session and how each is split, always as JSON. A pane is <code class=whole>{"pane": ID}</code>, with <code class=whole>type</code> if it can't be attached to and <code class=whole>host</code> if it runs on another machine. A split has its direction, <code class=whole>horizontal</code> for side by side and <code class=whole>vertical</code> for one below the other, the share of the first part, and the two parts. A tab in a group has the group's name in <code class=whole>group</code>.</p>
 <div class="code"><pre tabindex="0"><code>[
   {
     "title" : "app",
@@ -144,7 +144,7 @@ cx plugin run NAME | FILE.lua [ARGUMENT]...</code></pre></div>
 <div class="code"><pre tabindex="0"><code>cx block inspect terminal</code></pre></div>
 <h3 id="cx-block-open"><a href="#cx-block-open">cx block open</a></h3>
 <div class="code"><pre tabindex="0"><code>cx block open TYPE [NAME=VALUE]... [--cwd DIR] [--beside PANE [--down] | -s SESSION] [--on HOST]</code></pre></div>
-<p>Opens a block and prints its ID; with <code class=whole>--json</code> in <code class=whole>block</code>. The values are those that the type takes; one argument that begins with <code class=whole>{</code> is read as JSON instead. With <code class=whole>--beside</code> it is shown beside a pane, or below it with <code class=whole>--down</code>; with <code class=whole>-s</code> in a new tab. Only a type that has a view can be shown. <code class=whole>--on</code> opens it on another machine and needs one of those two.</p>
+<p>Opens a block and prints its ID; with <code class=whole>--json</code> in <code class=whole>block</code>. The values are those that the type takes; one argument that begins with <code class=whole>{</code> is read as JSON instead. With <code class=whole>--beside</code> it is shown beside a pane, or below it with <code class=whole>--down</code>; with <code class=whole>-s</code> in a new tab. Only a type that has a view or runs a program can be shown. <code class=whole>--on</code> opens it on another machine and needs one of those two.</p>
 <div class="code"><pre tabindex="0"><code>cx block open files --beside "$CX_PANE"
 cx block open terminal name=logs command='tail -f build.log'</code></pre></div>
 <h3 id="cx-block-call"><a href="#cx-block-call">cx block call</a></h3>

@@ -245,13 +245,16 @@ There is one `op`, `block`, with a request of its own in the field `block`. Its
 | `types` | | `types` |
 | `list` | | `blocks` |
 | `inspect` | `type` or `id` | `contract` |
-| `open` | `type`, `args`, `folder`, `beside`, `axis`, `session` | `block`, `session` |
+| `open` | `type`, `args`, `folder`, `beside`, `axis`, `session` | `block`, `session`, `contract` |
 | `call` | `id`, `method`, `args` | `result` |
 | `close` | `id` | |
 
 `type` is a name or the full path of a file. `args` is an object with the values
-that the type or the method takes. A terminal is a block too, so this reads the
-last line of one:
+that the type or the method takes. A block whose contract has the stream
+`terminal` runs a program: `attach`, `send`, `read`, `run`, `wait`, `label` and
+`report` work with its ID, `list` has it among the panes, and in the list of
+blocks it has `terminal` set to true. That is not only so for the type `terminal`,
+so ask for the stream and not for the type. This reads the last line of one:
 
 ```sh
 cx api '{"v":1,"op":"block","block":{"verb":"call","id":"'$P'","method":"read","args":{"lines":1}}}'

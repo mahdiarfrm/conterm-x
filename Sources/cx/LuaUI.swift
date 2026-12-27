@@ -436,6 +436,21 @@ function block:clear(...)
   for _, k in ipairs { ... } do self.state[k] = nil end
 end
 function block:tell(name, data) call("block-tell", { name = name, data = data }) end
+--- Starts the program of its terminal, in place of the one that runs: what
+--- `terminal` says, or another.
+function block:start(program)
+  program = program or self.program
+  if type(program) == "function" then program = program(self) end
+  if type(program) == "string" then program = { command = program } end
+  if type(program) ~= "table" then error('say what runs in the terminal: terminal = "htop", or a function that returns that', 2) end
+  call("block-start-program", { command = program.command or program[1], folder = program.folder, env = program.env })
+end
+--- Types into its terminal.
+function block:type(text, enter) call("block-type", { text = text, enter = enter == true }) end
+--- Ends the program in its terminal.
+function block:stop() call("block-stop", {}) end
+--- Ends the block for good.
+function block:finish() call("block-close", {}) end
 --- Returned by a method whose answer comes later, by its third argument.
 block.later = setmetatable({}, { __name = "later" })
 
@@ -448,22 +463,39 @@ local function serve(d, kind)
     -- What it is said to take and give is the same for all.
     d.methods.view = { "view", effect = "look", run = d.view }
   end
+  if d.on and not d.terminal then error("on is for what happens in the terminal, and there is none: add terminal = …", 0) end
+  local hears = {}
+  for name, f in pairs(d.on or {}) do
+    if name ~= "ended" and name ~= "command" and name ~= "agent" then error("on has ended, command and agent, and no " .. tostring(name), 0) end
+    if type(f) ~= "function" then error("on." .. name .. " must be a function", 0) end
+    hears[#hears + 1] = name
+  end
   call("block-contract", {
+    terminal = d.terminal ~= nil, hears = hears,
     type = kind, about = d.about, takes = fields(d.takes), state = fields(d.state), events = named(d.events),
     methods = named(d.methods, function(v, m)
       if type(m.run) ~= "function" then error(v.name .. " has no run = function(self, args) … end", 0) end
       v.effect, v.takes = m.effect, fields(m.takes)
     end),
   })
-  local self = setmetatable({ state = {} }, block)
+  local self = setmetatable({ state = {}, program = d.terminal }, block)
 
   local function ask(e)
     if e.open then
-      self.id = e.open.id
+      self.id, self.args = e.open.id, e.open.args or {}
       -- Checked and kept already, so there is nobody to tell.
       self.state = e.open.state or {}
-      if d.open then d.open(self, e.open.args or {}, e.open.state ~= nil) end
+      if d.open then d.open(self, self.args, e.open.state ~= nil) end
       call("block-opened", { state = self.state })
+      -- After a restart of the server its program may still be there.
+      if d.terminal and not e.open.running then
+        self.resume = e.open.resume
+        self:start()
+        self.resume = nil
+      end
+    elseif e.heard then
+      local ok, why = pcall(d.on[e.heard], self, e.data or {})
+      if not ok then print(tostring(why)) end
     elseif e.call then
       local answered = false
       local function done(result, why)

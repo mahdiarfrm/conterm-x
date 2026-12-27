@@ -255,6 +255,8 @@ public enum Cx {
         public var agent: Agent?
         /// The name it was given.
         public var label: String?
+        /// The type of its block, when that is another than the terminal.
+        public var type: String?
         /// How many terminals show it.
         public var viewers: Int?
         /// The last line of output on its screen, without the waiting prompt.

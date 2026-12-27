@@ -11,6 +11,9 @@ struct SavedPane: Codable {
     /// What a program in it said would bring it back.
     var resume: ResumeReport?
     var label: String?
+
+    /// What takes up again the program that was in it.
+    var resumeLine: String? { resume?.line ?? SavedPanes.resume(agent) }
 }
 
 /// One file per pane, beside the sessions. Only the user can read them.

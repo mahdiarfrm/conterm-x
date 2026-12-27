@@ -15,6 +15,9 @@ protocol Block: AnyObject {
     /// Why it can't be used just now.
     var problem: String? { get }
     var agent: Cx.Agent? { get }
+    /// The screen of its program, for one whose contract says that it can be
+    /// attached to. Nil until the program has started.
+    var terminal: Pane? { get }
     /// Whether someone looks at it.
     var isShown: Bool { get }
     /// Whether the server can be replaced now without anything being lost.
@@ -26,15 +29,34 @@ protocol Block: AnyObject {
     func close()
     /// Writes down what has changed.
     func save(to server: Server)
+
+    // Set by the server, which tells the world.
+    var onState: (() -> Void)? { get set }
+    var onEvent: ((String, JSON) -> Void)? { get set }
+    /// Once, with how it ended where that can be said.
+    var onClosed: ((Int32?) -> Void)? { get set }
 }
 
 extension Block {
     var problem: String? { nil }
-    var agent: Cx.Agent? { nil }
-    var isShown: Bool { false }
+    var agent: Cx.Agent? { terminal?.activity.agent }
+    var isShown: Bool { terminal?.client != nil }
+    /// What a layout calls it. What can be attached to needs no name there: any
+    /// terminal can show it.
+    var placedType: String? { contract.isAttachable ? nil : contract.type }
 }
 
-/// What an event is about. A terminal has events both as a pane and as a block.
+/// A type that is compiled in. All others are Lua files.
+protocol BuiltInBlock: Block {
+    static var contract: BlockContract { get }
+    /// `args` have been checked.
+    static func open(_ args: JSON, folder: String?, in spot: Server.Spot?, on server: Server) throws -> any Block
+}
+let builtInBlocks: [any BuiltInBlock.Type] = [Pane.self]
+func builtInBlock(_ type: String?) -> (any BuiltInBlock.Type)? { builtInBlocks.first { $0.contract.type == type } }
+
+/// What an event is about. One that can be attached to has events both as a pane
+/// and as a block.
 enum Topic { case pane, terminal, other }
 
 /// What has happened, by number, so that one who was away can be told of it.

@@ -130,7 +130,7 @@ public struct BlockContract: Codable, Sendable, Equatable {
             if Self.common.contains(where: { $0.name == e.name }) { return "every block has the event “\(e.name)” already" }
             if let p = fields(e.gives, "what \(e.name) gives") { return p }
         }
-        return nil
+        return clash
     }
 }
 
@@ -260,8 +260,11 @@ public struct BlockInfo: Codable, Sendable {
     public var state: JSON
     /// Why it can't be used just now.
     public var problem: String?
-    public init(id: String, type: String, created: Date, session: String?, state: JSON, problem: String?) {
+    /// Whether it has a screen to attach to.
+    public var terminal: Bool?
+    public init(id: String, type: String, created: Date, session: String?, state: JSON, problem: String?, terminal: Bool? = nil) {
         self.id = id; self.type = type; self.created = created; self.session = session; self.state = state; self.problem = problem
+        self.terminal = terminal
     }
 }
 
@@ -293,17 +296,35 @@ public enum BlockHost {
     public struct Ask: Codable, Sendable {
         public struct Open: Codable, Sendable {
             public var id: String, args: JSON, state: JSON?
+            /// The program it had goes on, so there is none to start.
+            public var running: Bool?
+            /// Of a program that is gone: the line that would take it up again.
+            public var resume: String?
             public init(id: String, args: JSON, state: JSON?) { self.id = id; self.args = args; self.state = state }
         }
+        /// Something that happened in its terminal.
+        public var heard: String?, data: JSON?
         public var open: Open?
         public var call: Int?, method: String?, args: JSON?
         public var close: Bool?
         public init() {}
     }
+    /// A program to run in the block's terminal.
+    public struct Program: Codable, Sendable {
+        public var command: String?, folder: String?, env: [String: String]?
+        public init(command: String?, folder: String?, env: [String: String]?) { self.command = command; self.folder = folder; self.env = env }
+    }
     public struct Say: Codable, Sendable {
         /// The first thing said, or `error` when the file is no block.
         public var contract: BlockContract?
+        /// With the contract: what it wants to hear of its terminal.
+        public var hears: [String]?
         public var opened: Bool?
+        /// In place of the program that is there, if one is.
+        public var start: Program?
+        public var type: String?
+        /// Ends the program, or the block with it.
+        public var stop: Bool?, close: Bool?
         public var answer: Int?, result: JSON?, error: String?
         /// What is new in the state.
         public var state: JSON?

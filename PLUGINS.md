@@ -121,7 +121,8 @@ and a click move the focus.
 
 A plugin draws in a pane. A block is the part that others can use: it has
 methods, a state and events, and says so in a contract. The terminal is one type
-of block, built in. Yours are Lua files in `~/.config/conterm-x/blocks`, one type
+of block, built in, and what it can do any other type can have too: see [A
+program on its screen](#a-program-on-its-screen). Yours are Lua files in `~/.config/conterm-x/blocks`, one type
 each, named after the file: lower-case letters, digits, `-` and `_`.
 
 `cx block new NAME` writes a file there that works, to be changed into your own.
@@ -172,7 +173,8 @@ or out is held to them, and a mistake is reported with the line it was made on.
 | `effect` | of a method: `"look"` if it changes nothing, `"end"` if it ends something, `"act"` unless given |
 | `self:set { … }`, `self:clear(name, …)` | change the state, which is told as the event `changed` |
 | `self:tell(event, data)` | tells an event of its own |
-| `self.id`, `self.state`, `self.folder` | its ID, its state to read, and the folder it was opened in |
+| `self.id`, `self.args`, `self.state`, `self.folder` | its ID, what it was opened with, its state to read, and the folder it was opened in |
+| `self:finish()` | ends the block for good |
 
 `ui.exec`, `ui.after`, `ui.every` and `ui.files` work in a block; use `ui.exec`
 rather than `cx.exec`, which holds up its other calls.
@@ -256,6 +258,71 @@ Another name shows none.
 [files.lua](Resources/blocks/files.lua), which shows the files of a folder, comes
 with Conterm X and uses nothing but what is described here. A file of yours with
 the same name replaces it.
+
+### A program on its screen
+
+A block with a `terminal` runs a program, and has all that a terminal has: a
+screen with its history, any number of viewers, `cx attach`, `read`, `send` and
+`wait`, a place in tabs and splits on the Mac and the iPhone, and an agent's state
+if one runs in it. The file adds what it knows about the program.
+
+```lua
+-- ~/.config/conterm-x/blocks/service.lua
+return {
+  about = "Keeps a command running.",
+  takes = { { "command", "text", "The command line", required = true } },
+  state = {
+    { "starts", "integer", "How often it has been started", required = true },
+    { "failed", "integer", "The status it last failed with" },
+  },
+  open = function(self, args, again)
+    if not again then self:set { starts = 0 } end
+  end,
+  terminal = function(self)
+    self:set { starts = self.state.starts + 1 }
+    return self.args.command
+  end,
+  on = {
+    ended = function(self, e)
+      if e.status == 0 then return self:finish() end
+      self:set { failed = e.status }
+      cx.ui.after(1, function() self:start() end)
+    end,
+  },
+  methods = {
+    restart = { "Starts it anew", run = function(self) self:start() end },
+  },
+}
+```
+
+```sh
+B=$(cx block open service command='npm run dev' --beside "$CX_PANE")
+cx wait $B --text 'ready'
+cx block call $B restart
+cx attach $B
+```
+
+`terminal` is a command line, a table with `command`, and if wanted `folder` and
+`env`, or a function that returns one of these. Your login shell runs it, so it
+finds the programs that you find.
+
+| | |
+| --- | --- |
+| `on.ended(self, { status })` | the program ended. The block stays, with its screen and whoever looks at it. Without this function the block ends with its program |
+| `on.agent(self, { tool, phase })` | an agent in it does something else. Both are missing when it is gone |
+| `on.command(self, { command, status })` | a shell in it began or ended a command |
+| `self:start(program)` | runs `terminal` again, or what is given instead. A program that still runs is ended first |
+| `self:type(text, enter)` | types into it |
+| `self:stop()` | ends the program |
+| `self.resume` | in `terminal`, after a restart of the machine: the command that takes up the conversation of the agent that was in it, if there was one |
+
+Its contract is that of the terminal and what the file says. A method of the file
+goes before the terminal's of the same name, also for `cx send` and the like. A
+field of the state or an event can't have a name that the terminal uses.
+
+The program goes on when the server ends or is updated, and when the block's own
+process does. After a restart of the machine the block is there again with its
+history, and `terminal` is asked anew.
 
 ### Running
 

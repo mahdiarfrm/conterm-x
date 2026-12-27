@@ -148,7 +148,7 @@ final class Screen {
         return Self.text(s)
     }
 
-    private var onAlternate: Bool { Self.onAlternate(term) }
+    var onAlternate: Bool { Self.onAlternate(term) }
     private static func onAlternate(_ t: GhosttyTerminal?) -> Bool {
         var s = GHOSTTY_TERMINAL_SCREEN_PRIMARY
         ghostty_terminal_get(t, GHOSTTY_TERMINAL_DATA_ACTIVE_SCREEN, &s)
