@@ -160,6 +160,7 @@ import Testing
     @Test func endedPanesAreNotKept() throws {
         let h = try Harness(), p = try h.start(), q = try h.cx(["split", p.pane]).out
         try h.wait("both saved") { try h.call(.init(op: .list)).saved?.count == 2 }
+        try h.wait("the file") { FileManager.default.fileExists(atPath: h.dir.path + "/s-panes/\(q).json") }
         let mode = try FileManager.default.attributesOfItem(atPath: h.dir.path + "/s-panes/\(q).json")[.posixPermissions] as? Int
         #expect(mode == 0o600)
         #expect(try h.cx(["run", q, "exit"]).code == 1)
@@ -167,6 +168,6 @@ import Testing
         try h.restart()
         #expect(try h.call(.init(op: .end, id: p.session)).ok)
         #expect(try h.call(.init(op: .list)).saved == [])
-        #expect(try FileManager.default.contentsOfDirectory(atPath: h.dir.path + "/s-panes").isEmpty)
+        try h.wait("the files to go") { try FileManager.default.contentsOfDirectory(atPath: h.dir.path + "/s-panes").isEmpty }
     }
 }
