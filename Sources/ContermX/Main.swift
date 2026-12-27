@@ -1331,7 +1331,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
             e.pane.map { hiddenAgents[$0] = nil }
             // A shell's own surface says when it ends; a block has none.
             if let id = e.pane.flatMap(UUID.init(uuidString:)),
-               window(with: id, on: host)?.pane(id: id)?.type != nil { closeEnded(id, on: host) }
+               window(with: id, on: host)?.pane(id: id)?.content?.seesItsEnd != true { closeEnded(id, on: host) }
         case .block:
             BlockModel.take(e, from: host)
             // One in a session of another machine: its own knows of no pane that ends.

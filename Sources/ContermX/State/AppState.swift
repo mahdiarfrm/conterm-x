@@ -479,7 +479,7 @@ final class AppState: ObservableObject {
             searchQuery = ""
         }
         let pane = selectedTab?.paneTree.activePane
-        if let block = pane?.block { block.filter = block.filter ?? ""; return }
+        if pane?.content?.find() == true { return }
         searchPane = pane
         if prefill == nil, let pane, pane.agent.phase != .idle,
            pane.noScrollback, pane.agentTranscriptPath != nil {
@@ -1555,7 +1555,7 @@ final class AppState: ObservableObject {
         guard let closed = undoClose.takeLast() else { return false }
         for pane in closed.panes {
             // Its old terminal is freed. A new one attaches to the same shell.
-            pane.controller = nil
+            pane.content = nil
             if host(of: pane) != nil || !pane.cwdIsRemote { pane.startingDir = pane.cwd }
         }
         switch closed.what {
@@ -1640,15 +1640,7 @@ final class AppState: ObservableObject {
               // fight against legitimate focus changes.
               tab.paneTree.activePaneID == targetPaneID,
               let pane = tab.paneTree.activePane else { return }
-        if let block = pane.blockHost {
-            if block.window?.isKeyWindow == true || AppDelegate.inBackground { block.takeFocus() }
-            return
-        }
-        guard let view = pane.controller?.view,
-              let window = view.window,
-              window.isKeyWindow
-        else { return }
-        if window.firstResponder === view { return }
-        window.makeFirstResponder(view)
+        guard let content = pane.content, content.paneView.window?.isKeyWindow == true || AppDelegate.inBackground else { return }
+        content.takeFocus()
     }
 }

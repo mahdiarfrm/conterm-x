@@ -2,7 +2,7 @@ import CxCore
 import Foundation
 import SwiftUI
 
-/// A leaf in the pane tree — owns one libghostty surface.
+/// A leaf in the pane tree: a place on screen, and what is shown there.
 @MainActor
 final class Pane: ObservableObject, Identifiable {
     /// Stable across launches: it names this pane's shell in the server.
@@ -15,9 +15,14 @@ final class Pane: ObservableObject, Identifiable {
     /// The machine it runs on, when not the one that keeps its session. What
     /// it is to be asked on is `AppState.host(of:)`.
     let host: String?
-    /// Of a pane that is no terminal, once it is on screen.
-    var block: BlockModel?
-    weak var blockHost: BlockHost?
+    /// Once it is on screen. Not published: nothing observes it, and the
+    /// subject behind `@Published` can hold a value longer than the pane lives,
+    /// which kept surfaces from being freed.
+    var content: (any PaneContent)?
+    /// The content, if it is a terminal.
+    var controller: Ghostty.SurfaceController? { content as? Ghostty.SurfaceController }
+    /// What a block that describes itself says, if it is one.
+    var block: BlockModel? { (content as? BlockHost)?.model }
     /// What that says it shows, and its symbol.
     @Published var blockTitle: String?
     @Published var blockSymbol: String?
@@ -29,15 +34,6 @@ final class Pane: ObservableObject, Identifiable {
         self.host = host
         self.type = type == Self.terminal ? nil : type
     }
-
-    /// NOT @Published — nothing observes this property changing, and
-    /// @Published's internal CurrentValueSubject can retain the
-    /// value through subscriber lifetimes that outlive the Pane.
-    /// That was holding SurfaceController alive after Pane deinit,
-    /// preventing ghostty_surface_free from running and leaking
-    /// libghostty resources across close/re-open cycles.
-    var controller: Ghostty.SurfaceController?
-
 
     /// Last-known working directory of this pane's shell, kept up to
     /// date by libghostty's OSC 7 pwd callback. Used to seed sibling
@@ -746,7 +742,7 @@ final class PaneTree: ObservableObject {
         // that get created during a rapid close→re-open cycle, which
         // is what causes the "blank pane" bug.
         if case .leaf(let closingPane) = leafNode.kind {
-            closingPane.controller?.forceFreeSurface()
+            closingPane.content?.close()
         }
         // Rapid sequential closes (≥2 within 300ms) skip the animation
         // entirely — stacking several overlapping spring re-layouts of

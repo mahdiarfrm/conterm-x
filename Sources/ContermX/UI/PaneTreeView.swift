@@ -25,7 +25,7 @@ func makePaneSurface(pane: Pane,
     controller.surfaceContext = pane.surfaceContext
     controller.paneID = pane.id
     controller.fontSize = fontSize
-    pane.controller = controller
+    pane.content = controller
     let machine = state.host(of: pane)
     if let host = machine {
         controller.host = host
@@ -582,23 +582,14 @@ final class PaneTreeView: NSView {
         for (i, pane) in leaves.enumerated() {
             let box: PaneBox
             // A pane that was closed and put back has a new surface.
-            if let stale = boxes[pane.id], pane.controller == nil, pane.type == nil {
+            if let stale = boxes[pane.id], pane.content == nil {
                 stale.removeFromSuperview()
                 boxes[pane.id] = nil
             }
             if let existing = boxes[pane.id] {
                 box = existing
             } else {
-                let host: NSView
-                if let type = pane.type {
-                    host = makeBlock(pane, type: type, in: tree)
-                } else {
-                    let controller = makePaneSurface(pane: pane, app: app, state: state,
-                                                     notifications: notifications, prefs: prefs)
-                    guard let surface = controller.hostView else { continue }
-                    host = surface
-                }
-                box = PaneBox(pane: pane, host: host, prefs: prefs, tab: tab, quick: state.isQuick)
+                box = PaneBox(pane: pane, host: content(of: pane, in: tree).paneView, prefs: prefs, tab: tab, quick: state.isQuick)
                 box.onPaneDrop = { [weak self] dragged in
                     self?.swapPanes(dragged, with: pane.id) ?? false
                 }
@@ -619,15 +610,17 @@ final class PaneTreeView: NSView {
         if tab?.id == state.selectedID, let id = activeID, let box = boxes[id] {
             DispatchQueue.main.async { [weak box] in
                 guard let box, let w = box.window, w.isKeyWindow else { return }
-                if let block = box.host as? BlockHost { return block.takeFocus() }
-                w.makeFirstResponder((box.host as? Ghostty.SurfaceHostView)?.surfaceView)
+                box.pane.content?.takeFocus()
             }
         }
     }
 
-    private func makeBlock(_ pane: Pane, type: String, in tree: PaneTree) -> BlockHost {
+    /// The one place where it matters what a pane shows.
+    private func content(of pane: Pane, in tree: PaneTree) -> any PaneContent {
+        guard let type = pane.type else {
+            return makePaneSurface(pane: pane, app: app, state: state, notifications: notifications, prefs: prefs)
+        }
         let model = pane.block ?? BlockModel(id: pane.id, type: type, host: state.host(of: pane))
-        pane.block = model
         model.onFolder = { [weak pane] in if pane?.cwd != $0 { pane?.cwd = $0 } }
         model.onView = { [weak pane] v in
             guard let pane else { return }
@@ -638,7 +631,7 @@ final class PaneTreeView: NSView {
         let host = BlockHost(model: model, prefs: prefs) { [weak pane, weak tree] in
             if let pane, tree?.activePaneID != pane.id { tree?.focus(pane) }
         }
-        pane.blockHost = host
+        pane.content = host
         return host
     }
 
