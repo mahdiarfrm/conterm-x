@@ -124,6 +124,7 @@ if [[ -d Resources/terminfo ]]; then
 fi
 
 cp -R Resources/plugins "$APP/Contents/Resources/plugins"
+cp -R Resources/blocks "$APP/Contents/Resources/blocks"
 
 # Bundle app resources FLAT into Contents/Resources/ so they load via
 # Bundle.main with a plain path lookup. We deliberately do NOT rely on
