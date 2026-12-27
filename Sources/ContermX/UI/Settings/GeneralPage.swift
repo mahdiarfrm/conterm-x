@@ -10,8 +10,10 @@ struct GeneralPage: View {
                 SettingToggle(.rememberWindowState, "Open them again with their tabs and panes, where they were.")
                 SettingToggle(.staysInBackground, "⌘Q closes the windows, and you still hear from your agents.")
             }
-            Section("Menu bar") {
+            Section("From other apps") {
                 SettingToggle(.menuBarItem, "The X, with your agents and windows a click away.")
+                SettingToggle(.quickTerminal, "One terminal that slides down over any app. Its shell runs on while it is hidden.")
+                QuickTerminalKeyRow()
             }
             Section("Sound") {
                 SettingToggle(.soundEffects, "Tabs, panes, copying, panels and agents each have their own.")

@@ -347,7 +347,7 @@ a new one.
 It is one terminal, so it has no tabs, splits, find or palette, and their keys
 do nothing in it.
 
-Settings › Terminal changes the key or turns it off. If macOS or another app has
+Settings › General changes the key or turns it off. If macOS or another app has
 the key you choose, Settings says "Another app or macOS has this key. Pick a
 different one."
 
@@ -397,6 +397,6 @@ are read. The folder is read each time you open Settings › Theme.
 | No badge and no notification after a long command | the same, or Command alerts is off in Settings › Notifications |
 | ⇧⌘T does nothing | ten seconds have passed, or you closed a window, whose session runs on |
 | Zoom Pane is dimmed | the tab has one pane |
-| The quick terminal's key does nothing | the quick terminal is off, or its key is taken: see Settings › Terminal |
+| The quick terminal's key does nothing | the quick terminal is off, or its key is taken: see Settings › General |
 | A theme of yours isn't listed | it lacks `background` or `foreground`, or they aren't `#RRGGBB` |
 | A new command isn't in the palette's history | the history was read before it. Relaunch the app, or use the shell's own search |

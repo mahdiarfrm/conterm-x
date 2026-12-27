@@ -187,9 +187,9 @@ struct SettingsEntry: Identifiable {
         .init(.lowPowerRendering, "Efficient rendering", .terminal, "low power vsync battery performance idle",
               toggle: \.lowPowerRendering, reloads: true),
 
-        .init(.quickTerminal, "Quick terminal", .terminal, "hotkey global shortcut dropdown quake slide drop down top anywhere",
+        .init(.quickTerminal, "Quick terminal", .general, "hotkey global shortcut dropdown quake slide drop down top anywhere",
               toggle: \.quickTerminal),
-        .init(.quickTerminalKey, "Quick terminal shortcut", .terminal, "hotkey global key record change"),
+        .init(.quickTerminalKey, "Quick terminal shortcut", .general, "hotkey global key record change"),
 
         .init(.claude, "Claude Code", .agents, "integration hooks status"),
         .init(.codex, "Codex", .agents, "integration hooks status trust"),

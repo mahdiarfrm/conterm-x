@@ -17,6 +17,8 @@ text file; see [The configuration file](#the-configuration-file) at the end.
 | Restore windows | opens your windows again at the next launch, with their tabs and panes, where they were | on |
 | Stay in the background | ⌘Q closes the windows, and the app [stays in the Dock](window.md#running-in-the-background) and tells you when an agent needs you. Off: ⌘Q quits | on |
 | Show in the menu bar | shows the X in the menu bar, with the agents that wait for you | on |
+| Quick terminal | lets a key open [the quick terminal](window.md#the-quick-terminal) from any app | on |
+| Quick terminal shortcut | that key. Click it and press another; Esc keeps the old one, and Reset brings back the default | ⌃ and backtick |
 | Sound effects | plays a sound for things you do and for agents that need you | on |
 | Volume | how loud, 10 to 100 percent | 100 % |
 | Permissions | opens a panel with what the programs in your terminals may do on this Mac, and helps to allow it; see [Security and privacy](security.md#what-macos-asks-about) | |
@@ -85,8 +87,6 @@ window](window.md#themes).
 | Font | the font of the terminals. Written to the configuration file as `font-family` | System default |
 | Font size | 8 to 32 points. Written as `font-size` | 13 pt |
 | Pane title | shows a pill with the folder or machine at the top of each pane | on |
-| Quick terminal | lets a key open [the quick terminal](window.md#the-quick-terminal) from any app | on |
-| Quick terminal shortcut | that key. Click it and press another; Esc keeps the old one, and Reset brings back the default | ⌃ and backtick |
 | Remote arrow keys | sends arrow keys with ⇧, ⌥ or ⌃ to programs, for those on other machines that use them. ⇧ and an arrow then no longer selects text | off |
 | Launch command delay | how long to wait before a command is typed into a new shell, 0 to 3 seconds. Raise it if a slow shell misses the command | 0.6 s |
 | Efficient rendering | draws only when the output changes. Fast scrolling may tear. Relaunch the app to apply it fully | on |
