@@ -36,7 +36,7 @@ import SwiftUI
         front = id
         focus = id
         only = .all
-        Elsewhere.shared.look(for: state)
+        Elsewhere.shared.look(for: state, shown: true)
         photograph(state, first: id)
         stage = .zoomed
         Sounds.play(.zoom)
@@ -205,9 +205,12 @@ import SwiftUI
         defer { IOSurfaceUnlock(surface, .readOnly, nil) }
         let base = IOSurfaceGetBaseAddress(surface), row = IOSurfaceGetBytesPerRow(surface)
         let width = IOSurfaceGetWidth(surface), height = IOSurfaceGetHeight(surface)
+        // One colour all over: a terminal that has only just woken draws its
+        // background before its text.
+        let first = base.assumingMemoryBound(to: UInt32.self)[0]
         for y in stride(from: 0, to: height, by: 4) {
             let line = base.advanced(by: y * row).assumingMemoryBound(to: UInt32.self)
-            for x in stride(from: 0, to: width, by: 4) where line[x] != 0 { return false }
+            for x in stride(from: 0, to: width, by: 4) where line[x] != first { return false }
         }
         return true
     }
@@ -379,13 +382,13 @@ struct TabOverview: View {
             }
             .onChange(of: rows.flatMap { $0.map { $0.map(\.id) } }) { _, ids in model.show(ids, far(in: sections)) }
             // A machine that answers late brings sessions of its own.
-            .onChange(of: detached.machines) { elsewhere.fetch() }
+            .onChange(of: detached.machines) { elsewhere.fetch(shown: true) }
             .task {
                 while !Task.isCancelled {
                     try? await Task.sleep(for: .seconds(2))
                     guard !Task.isCancelled, NSApp.isActive else { continue }
                     detached.refreshReachable()
-                    elsewhere.fetch()
+                    elsewhere.fetch(shown: true)
                 }
             }
         }
@@ -550,6 +553,7 @@ private struct TabCard: View {
     @ObservedObject var tab: Tab
     @ObservedObject var tree: PaneTree
     @ObservedObject var model: TabOverviewModel
+    @ObservedObject private var elsewhere = Elsewhere.shared
     let stage: TabOverviewModel.Stage
     let focused: Bool
     let size: CGSize
@@ -621,6 +625,12 @@ private struct TabCard: View {
     @ViewBuilder private func pane(_ pane: Pane) -> some View {
         if let image = model.pictures[pane.id] {
             Image(decorative: image, scale: 1).resizable().interpolation(.high)
+        } else if let text = elsewhere.texts[pane.id.uuidString] {
+            // A tab nobody has looked at yet has drawn nothing here.
+            GeometryReader { geo in
+                FarScreen(text: text, cols: DetachedSessions.shared.pane(pane.id.uuidString, on: state.host)?.size.cols,
+                          size: geo.size, theme: elsewhere.theme, inset: 5)
+            }
         } else {
             Rectangle().fill(.background.opacity(0.6))
         }
