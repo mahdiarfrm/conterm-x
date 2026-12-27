@@ -169,11 +169,16 @@ final class DetachedSessions: ObservableObject {
     /// shell somebody opened for a moment is newer than any, and not what is
     /// meant. `host`: as whoever lists them calls the machine, nil if it is
     /// their own.
-    nonisolated static func first(of all: [Cx.SessionInfo], on host: String? = nil, last: String? = nil) -> Cx.SessionInfo? {
+    nonisolated static func first(of all: [Cx.SessionInfo], on host: String? = nil, last: String? = nil, gone: Set<String> = []) -> Cx.SessionInfo? {
         // One whose shells have ended is only gone back to if there is no other.
         func rank(_ s: Cx.SessionInfo) -> (Int, Int, Int, Int, Date) { ((s.live ?? 0) > 0 ? 1 : 0, s.id == last ? 1 : 0, s.open ? 1 : 0, s.panes.count, s.updated) }
-        return all.filter { $0.host == host }.max { rank($0) < rank($1) }
+        return all.filter { $0.host == host && !gone.contains($0.id) }.max { rank($0) < rank($1) }
     }
+
+    /// Those that are about to end, unless a window opens one again.
+    static var unused: Set<String> = []
+    /// Those that were ended for it. A list that was on its way may have them.
+    private(set) static var ended: Set<String> = []
 
     /// At its first prompt. What isn't known counts as
     /// used. A shell that doesn't report its commands still shows by what it
@@ -211,7 +216,10 @@ final class DetachedSessions: ObservableObject {
     /// somebody looks at it: a window lets go of its shells only some time
     /// after it closed.
     static func endIfUnused(_ id: String, pane: UUID, on host: String?, tries: Int = 4) {
+        unused.insert(id)
         let answered: @MainActor (Cx.Reply?) -> Void = { r in
+            // Gone back to meanwhile.
+            guard unused.remove(id) != nil else { return }
             // Ending a session ends all in it, also what was added meanwhile.
             guard let all = r?.panes, let p = all.first(where: { $0.id == pane.uuidString }), isUnused(p),
                   p.session == id, all.count(where: { $0.session == id }) == 1 else { return }
@@ -219,6 +227,7 @@ final class DetachedSessions: ObservableObject {
                 if tries > 1 { endIfUnused(id, pane: pane, on: host, tries: tries - 1) }
                 return
             }
+            ended.insert(id)
             if let host { return RemoteHosts.shared.end(id, panes: [pane.uuidString], on: host) }
             CxServer.end(id, panes: [pane.uuidString])
             SessionStore.forgetSent(id)

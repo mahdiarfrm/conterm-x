@@ -239,7 +239,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
             insteadOf: old?.state,
             in: old?.window
         )
-        wc.state.isFresh = restore?.sessionID == nil
+        // Gone back to before anything was done in it, it still counts as new.
+        wc.state.isFresh = restore?.sessionID.map { DetachedSessions.unused.remove($0) != nil } ?? true
         windows.append(wc)
         Sounds.play(old == nil ? .open : .tabSwitch)
         DetachedSessions.shared.refreshSoon()

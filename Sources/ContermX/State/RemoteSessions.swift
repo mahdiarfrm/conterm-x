@@ -52,9 +52,10 @@ extension AppDelegate {
             CxServer.tell(.init(op: .sessions)) { [weak self, weak old] r in
                 guard let self, isWanted() else { return }
                 let last = DetachedSessions.last(on: nil)
-                // A shell that no session has is only in the list.
-                let listed = DetachedSessions.shared.machines.first { $0.host == nil }?.sessions ?? []
-                if let s = DetachedSessions.first(of: r?.sessions ?? [], last: last) ?? DetachedSessions.first(of: listed, last: last) { openSession(s, instead: old) }
+                // A shell that no session has is only in the list, which goes by
+                // the shell's own ID. The rest of the list may be out of date.
+                let listed = (DetachedSessions.shared.machines.first { $0.host == nil }?.sessions ?? []).filter { $0.panes == [$0.id] }
+                if let s = DetachedSessions.first(of: r?.sessions ?? [], last: last, gone: DetachedSessions.ended) ?? DetachedSessions.first(of: listed, last: last, gone: DetachedSessions.ended) { openSession(s, instead: old) }
                 else { openNewWindow(instead: controller(of: old)) }
             }
             return
@@ -69,7 +70,7 @@ extension AppDelegate {
                 // Not before it answers: a name typed wrong would stay listed.
                 RemoteHosts.shared.remember(host)
                 RemoteHosts.shared.refresh(host)
-                if let s = DetachedSessions.first(of: r.sessions ?? [], last: DetachedSessions.last(on: host)) { openRemoteSession(s.id, on: host, instead: old) }
+                if let s = DetachedSessions.first(of: r.sessions ?? [], last: DetachedSessions.last(on: host), gone: DetachedSessions.ended) { openRemoteSession(s.id, on: host, instead: old) }
                 else { openNewSession(on: host, instead: old) }
             }
         }
