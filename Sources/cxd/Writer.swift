@@ -8,6 +8,8 @@ final class Writer {
     private var source: DispatchSourceWrite?
     private(set) var failed = false
     var onDrain: (() -> Void)?
+    /// The same for who answers requests, besides who shows a pane.
+    var onRoom: (() -> Void)?
     var pending: Int { queue.count }
 
     init(fd: Int32) { self.fd = fd }
@@ -49,7 +51,8 @@ final class Writer {
         queue = n >= queue.count ? Data() : Data(queue.dropFirst(n))
         if queue.isEmpty || failed { source?.cancel(); source = nil }
         onDrain?()
+        onRoom?()
     }
 
-    func cancel() { failed = true; source?.cancel(); source = nil; queue = Data(); onDrain = nil }
+    func cancel() { failed = true; source?.cancel(); source = nil; queue = Data(); onDrain = nil; onRoom = nil }
 }

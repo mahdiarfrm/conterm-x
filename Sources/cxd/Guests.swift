@@ -80,7 +80,7 @@ extension Server {
                 // One that only looks may still look at any file, so who
                 // watches gets what is shown and no more.
                 guard s.typing else { return .failure(.init("this session is shared with you to watch")) }
-                return b.contract.methods.contains { $0.name == q.method && $0.effect != .end } ? .success(r) : .failure(no)
+                return b.contract.methods.contains { $0.name == q.method && $0.effect != .end && $0.name != "rename" } ? .success(r) : .failure(no)
             default: return .failure(no)
             }
         default: return .failure(no)

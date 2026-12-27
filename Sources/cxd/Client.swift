@@ -25,10 +25,16 @@ final class Client {
     let guest: String?
     var attachedTo: String? { pane?.id }
     func hears(_ e: Cx.Event) -> Bool { guest.map { server.tells($0, of: e) } ?? true }
-    /// Tells a guest that it is over.
+    /// Tells a guest that it is over. What they are yet to read is from before;
+    /// nothing is added to it, and reading slowly doesn't keep them here.
     func sendAway() {
+        guard !closing else { return }
         send(.json, (try? JSONEncoder().encode(Cx.Reply(ok: false, error: "it is no longer shared with you"))) ?? Data())
+        pane?.detach(self)
+        pane = nil
+        watching = false
         closeAfterFlush()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in self?.close() }
     }
     private let since = Date()
     var info: Cx.ClientInfo { .init(who: who, app: isApp, pane: pane?.id, since: since) }
@@ -55,6 +61,29 @@ final class Client {
         if writer.pending > 1 << 20 { close() } else { send(.event, d) }
     }
 
+    /// How much may wait to be read before no more is answered. One of the
+    /// user's own is only kept from using up the machine by mistake.
+    private var most: Int { guest == nil ? 64 << 20 : 4 << 20 }
+    private var isHeld = false
+    private func hold() {
+        guard !isHeld, !closing, writer.pending > most else { return }
+        isHeld = true
+        reader?.suspend()
+        writer.onRoom = { [weak self] in
+            guard let self else { return }
+            if writer.failed { return close() }
+            guard writer.pending <= most / 2 else { return }
+            release()
+            DispatchQueue.main.async { [weak self] in self?.goOn() }
+        }
+    }
+    private func release() {
+        guard isHeld else { return }
+        isHeld = false
+        writer.onRoom = nil
+        reader?.resume()
+    }
+
     func send(_ kind: Cx.Kind, _ data: Data) { writer.write(Cx.frame(kind, data)) }
 
     func reply(_ r: Cx.Reply) {
@@ -66,9 +95,13 @@ final class Client {
         let n = read(fd, &buffer, buffer.count)
         if n < 0 && (errno == EAGAIN || errno == EINTR) { return }
         guard n > 0 else { close(); return }
+        guard !closing else { return }
         parser.push(Data(buffer[0..<n]))
+        goOn()
+    }
+    private func goOn() {
         do {
-            while !closing, let (kind, payload) = try parser.next() { handle(kind, payload) }
+            while !closing, !isHeld, let (kind, payload) = try parser.next() { handle(kind, payload); hold() }
         } catch { close() }
     }
 
@@ -126,8 +159,7 @@ final class Client {
                         case .success(let p):
                             ok.created = false
                             reply(ok)
-                            pane = p
-                            p.attach(self, size: size)
+                            show(p, size)
                         case .failure(let e): reply(.init(ok: false, error: e.description))
                         }
                     }
@@ -143,8 +175,7 @@ final class Client {
                 let p = try existing ?? server.open(id: id, size: size, cwd: r.cwd, env: r.env ?? CxTools.basicEnvironment())
                 ok.created = existing == nil
                 reply(ok)
-                pane = p
-                p.attach(self, size: size)
+                show(p, size)
             } catch { reply(.init(ok: false, error: "\(error)")) }
             return
         case .server:
@@ -195,7 +226,7 @@ final class Client {
         case .clients: ok.clients = server.clientList
         case .pack, .unpack:
             do {
-                if r.op == .pack { ok.parcel = try server.pack(r.id ?? "") } else { ok.session = try server.unpack(r.parcel ?? Data()) }
+                if r.op == .pack { ok.parcel = try server.pack(r.id ?? "") } else { ok.session = try server.unpack(r.parcel ?? Data(), foreign: r.elsewhere == true) }
             } catch { return reply(.init(ok: false, error: "\(error)")) }
         case .share:
             if let who { return reply(.init(ok: false, error: "\(who): only at the machine itself")) }
@@ -431,6 +462,14 @@ final class Client {
         }
     }
 
+    /// One at a time: the one before would go on being sent.
+    private func show(_ p: Pane, _ size: Cx.Size) {
+        guard !closing else { return }
+        if let old = pane, old !== p { old.detach(self) }
+        pane = p
+        p.attach(self, size: size)
+    }
+
     private static func cannot(_ c: LayoutChange) -> String {
         switch c.kind {
         case .resize: "there is no divider to move that way"
@@ -452,6 +491,7 @@ final class Client {
 
     /// Answers a call once `check` has something to say.
     func later(_ check: @escaping () -> Result<JSON, BlockFailure>?, _ answer: @escaping BlockAnswer) {
+        guard guest == nil || server.waiters.count(self) < 16 else { return answer(.failure(.init("too much is being waited for"))) }
         server.waiters.add(self, check, answer)
     }
 
@@ -540,6 +580,8 @@ final class Client {
         closing = true
         pane?.detach(self)
         pane = nil
+        // One that is held can't be let go of.
+        release()
         writer.cancel()
         reader?.cancel()
         reader = nil

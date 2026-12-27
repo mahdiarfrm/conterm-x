@@ -154,6 +154,66 @@ import Testing
         #expect(try t.guest("ls").out.contains("doesn't let Ann@test in"))
     }
 
+    @Test func whoReadsSlowlyIsSentAwayToo() throws {
+        let t = try Two()
+        #expect(try t.n.cx("share", t.shown.session, "--with", "ann@test").code == 0)
+        let a = try t.attach(t.shown.pane, .init(cols: 300, rows: 100))
+        _ = try a.until("SHOWN")
+        // More answers than the sockets hold, so something is always yet to
+        // be read. In a smaller window they would be sent pictures instead.
+        var r = Cx.Request(op: .block)
+        r.block = .init(.inspect, id: t.shown.pane)
+        let ask = try Cx.frame(json: r)
+        for _ in 0..<150 { _ = CxSocket.writeAll(a.fd, ask) }
+        usleep(300_000)
+        #expect(try t.n.cx("share", "--stop", t.shown.session).code == 0)
+        try t.h.send(t.shown.pane, "echo AFTER''WARDS\r")
+        try t.h.waitText(t.shown.pane, "AFTERWARDS")
+        var all = Data()
+        while let (_, d) = try a.next(timeoutMS: 1500) { all.append(d) }
+        #expect(all.range(of: Data("AFTERWARDS".utf8)) == nil)
+    }
+
+    @Test func onlyThePaneAttachedLastIsSent() throws {
+        let t = try Two()
+        #expect(try t.n.cx("share", t.shown.session, "--with", "ann@test").code == 0)
+        #expect(try t.n.cx("share", t.hidden.session, "--with", "ann@test").code == 0)
+        let a = try t.attach(t.shown.pane)
+        _ = try a.until("SHOWN")
+        var r = Cx.Request(op: .attach, id: t.hidden.pane)
+        r.size = .init(cols: 80, rows: 24)
+        _ = CxSocket.writeAll(a.fd, try Cx.frame(json: r))
+        _ = try a.until("HIDDEN")
+        try t.h.send(t.shown.pane, "echo FIRST''ONE\r"); try t.h.waitText(t.shown.pane, "FIRSTONE")
+        try t.h.send(t.hidden.pane, "echo SECOND''ONE\r")
+        #expect(try a.until("SECONDONE").range(of: Data("FIRSTONE".utf8)) == nil)
+    }
+
+    @Test func aGuestWhoNeverReadsCostsLittle() throws {
+        let t = try Two()
+        #expect(try t.n.cx("share", t.shown.session, "--with", "ann@test").code == 0)
+        try t.h.send(t.shown.pane, "for i in $(seq 1 20000); do echo a-line-to-be-asked-for-again-$i; done; echo FILL''ED\r")
+        try t.h.waitText(t.shown.pane, "FILLED")
+        let fd = try t.line()
+        defer { close(fd) }
+        _ = fcntl(fd, F_SETFL, O_NONBLOCK)
+        let ask = try Cx.frame(json: Cx.Request(op: .attach, id: t.shown.pane))
+        var sent = 0
+        let end = Date() + 2
+        while Date() < end { if ask.withUnsafeBytes({ write(fd, $0.baseAddress!, $0.count) }) == ask.count { sent += 1 } else { usleep(2000) } }
+        let pid = try #require(try t.h.call(.init(op: .server)).server?.pid)
+        let p = Process(), out = Pipe()
+        p.executableURL = URL(fileURLWithPath: "/bin/ps"); p.arguments = ["-o", "rss=", "-p", "\(pid)"]; p.standardOutput = out
+        try p.run(); p.waitUntilExit()
+        let kb = Int(String(decoding: out.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)) ?? .max
+        #expect(kb < 300_000, "\(kb) KB after \(sent) requests")
+        // One line is not all they may have, and there is an end to that too.
+        var more: [Int32] = []
+        defer { for l in more { close(l) } }
+        for _ in 0..<20 { if let l = try? t.line() { more.append(l) } }
+        #expect(try t.h.call(.init(op: .clients)).clients?.count ?? 0 <= 18)
+    }
+
     @Test func eventsTellOnlyOfWhatIsShared() throws {
         let t = try Two()
         #expect(try t.n.cx("share", t.shown.session, "--with", "ann@test").code == 0)
