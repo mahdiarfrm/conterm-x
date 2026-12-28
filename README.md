@@ -1,9 +1,10 @@
 <img src="docs/assets/banner.png" alt="Conterm X, a modern way to connect">
 
-A terminal for macOS whose shells outlive its windows. Shells run in a small
-background server, on this Mac or on any Mac or Linux machine you can reach, and
-windows show them. Conterm X is derived from
-[Conterm](https://github.com/mahdiarfrm/conterm) and draws with
+A session server for terminals and agents, with apps for the Mac, iPhone and
+iPad. Shells run in a small background server, on this Mac or on any Mac or Linux
+machine you can reach, and outlive the windows that show them. A pane is a
+terminal, a list of files, or a block you write in Lua. Conterm X is derived from
+[Conterm](https://github.com/mahdiarfrm/conterm) and draws its terminals with
 [libghostty](https://ghostty.org), the core of Ghostty.
 
 [Install](#install) the disk image, or [build it](#build) from source. The iPhone
@@ -23,6 +24,9 @@ and iPad app is in [conterm-x-ios](https://github.com/mahdiarfrm/conterm-x-ios).
   Tailscale, which is built in, or over SSH. Copy files both ways and open the
   other machine's ports in your browser. One window can have panes from several
   machines.
+- **Transfers.** Files on their way to and from other machines are in a list with
+  their progress, in the app and with `cx transfers`. Pause, resume or stop them.
+  After a lost connection a copy goes on from what has arrived.
 - **History.** The server keeps what happened in each session: changes to its
   tabs and splits, commands that finished and how. Take changes back, or branch
   another session from any moment. This also works for a session on another machine.
@@ -45,8 +49,8 @@ and iPad app is in [conterm-x-ios](https://github.com/mahdiarfrm/conterm-x-ios).
 
 | | |
 |---|---|
-| <img src="docs/assets/screens/x-palette.png" alt="The command palette"> | <img src="docs/assets/screens/x-agents.png" alt="An agent at work beside a shell"> |
-| <img src="docs/assets/screens/x-overview.png" alt="The overview of all tabs"> | <img src="docs/assets/screens/x-machines.png" alt="Machines in Settings"> |
+| <img src="docs/assets/screens/x-palette.png" alt="The command palette"> | <img src="docs/assets/screens/x-agents.png" alt="The agents that wait for an answer, with their questions, and those at work"> |
+| <img src="docs/assets/screens/x-overview.png" alt="All tabs and sessions, by machine"> | <img src="docs/assets/screens/x-transfers.png" alt="A file on its way to another machine, with its progress"> |
 
 The [guide](https://mahdiarfrm.github.io/conterm-x/guide/) describes all of it; its
 pages are in [`guide`](guide).
