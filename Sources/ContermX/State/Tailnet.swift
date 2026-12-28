@@ -196,6 +196,8 @@ final class TailnetModel: ObservableObject {
         Publishers.MergeMany(
             pathChanged.eraseToAnyPublisher(),
             center.publisher(for: NSApplication.didBecomeActiveNotification).map { _ in }.eraseToAnyPublisher(),
+            // Out of sight nothing was asked.
+            center.publisher(for: NSWindow.didChangeOcclusionStateNotification).map { _ in }.eraseToAnyPublisher(),
             NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didWakeNotification).map { _ in }.eraseToAnyPublisher(),
             Timer.publish(every: 60, tolerance: 10, on: .main, in: .common).autoconnect().map { _ in }.eraseToAnyPublisher())
             // One change of the network is several here, and takes a moment.
@@ -205,9 +207,10 @@ final class TailnetModel: ObservableObject {
     }
 
     /// Asks only for the network, and for the machines on it once it has come
-    /// or gone.
+    /// or gone. Not for a window that can't be seen, but once in any case: what
+    /// isn't known is no better than what is off.
     private func look() {
-        guard !looking, !isTurningOn, (NSApp.delegate as? AppDelegate)?.allWindows.contains(where: { $0.window.occlusionState.contains(.visible) }) == true else { return }
+        guard !looking, !isTurningOn, !wasAsked || (NSApp.delegate as? AppDelegate)?.allWindows.contains(where: { $0.window.occlusionState.contains(.visible) }) == true else { return }
         looking = true
         let path = CxServer.socketPath, tools = (CxServer.toolPath as NSString?)?.deletingLastPathComponent
         Task.detached {
