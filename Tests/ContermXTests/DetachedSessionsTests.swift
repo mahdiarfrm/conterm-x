@@ -125,4 +125,15 @@ import Testing
         #expect(tree.activePaneID == first && tree.root.leaves().map(\.id) == [first, new.id])
         #expect(!tree.insert(Pane(), beside: UUID(), axis: .horizontal))
     }
+
+    /// Nothing else may change for long after a machine is first heard of.
+    @Test func anAgentThatWaitsAlreadyIsNoticedWithItsSession() {
+        let hosts = RemoteHosts.shared, before = hosts.automatic, id = UUID()
+        hosts.setAutomatic(before.union(["waits.invalid"]))
+        defer { hosts.setAutomatic(before) }
+        var asks = pane(id.uuidString)
+        asks.agent = .init(tool: "claude", phase: .attention)
+        hosts.heard(from: "waits.invalid", [session(UUID().uuidString, [id.uuidString], live: 1)], [asks])
+        #expect(NeedsYou.shared.waiting.map(\.id).contains(id))
+    }
 }

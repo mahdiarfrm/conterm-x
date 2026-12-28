@@ -132,11 +132,15 @@ final class RemoteHosts: ObservableObject {
         }) { [self] r in
             refreshing.remove(host)
             if stale.remove(host) != nil { refreshSoon(host) }
-            guard case .success(let (sessions, panes)) = r, hosts[host] != nil else { return }
-            hosts[host]?.sessions = sessions
-            hosts[host]?.panes = panes
-            DetachedSessions.shared.update()
+            if case .success(let (sessions, panes)) = r { heard(from: host, sessions, panes) }
         }
+    }
+
+    func heard(from host: String, _ sessions: [Cx.SessionInfo], _ panes: [Cx.PaneInfo]) {
+        guard hosts[host] != nil else { return }
+        hosts[host]?.sessions = sessions
+        hosts[host]?.panes = panes
+        DetachedSessions.shared.update()
     }
 
     /// A session with its layout, or the shell `pane` when no session has it;
