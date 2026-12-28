@@ -106,7 +106,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
                 linkAtLaunch = nil
             }
         }
-        LiquidDropPipeline.prewarm()
         // Before anything reads a preference or a state file: an isolated
         // instance copies the real profile in on its first run, so a build
         // under test opens looking like the Conterm X it was launched beside.

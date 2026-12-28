@@ -178,7 +178,7 @@ import SwiftUI
         for tab in state.tabs {
             for pane in tab.paneTree.root.leaves() {
                 if tab.id == first {
-                    if let surface = LiquidDropView.surface(of: pane.controller?.view?.layer) {
+                    if let surface = TerminalPicture.surface(of: pane.controller?.view?.layer) {
                         pictures[pane.id] = Self.picture(surface, scale: 1)
                     }
                     continue
@@ -189,7 +189,7 @@ import SwiftUI
                 waiting.append(Task { [weak self] in
                     for _ in 0..<12 {
                         guard let self, self.run == mine else { return }
-                        if let surface = LiquidDropView.surface(of: pane.controller?.view?.layer) {
+                        if let surface = TerminalPicture.surface(of: pane.controller?.view?.layer) {
                             nonisolated(unsafe) let surface = surface
                             let image = await Task.detached(priority: .userInitiated) {
                                 Self.isBlank(surface) ? nil : Self.picture(surface, scale: 0.5)

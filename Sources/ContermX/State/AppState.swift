@@ -544,7 +544,7 @@ final class AppState: ObservableObject {
         return tree.root.leaves().allSatisfy { pane in
             // A block draws itself, and has no surface to look at.
             guard pane.type == nil else { return true }
-            return LiquidDropView.surface(of: pane.controller?.view?.layer).map { !TabOverviewModel.isBlank($0) } ?? false
+            return TerminalPicture.surface(of: pane.controller?.view?.layer).map { !TabOverviewModel.isBlank($0) } ?? false
         }
     }
 

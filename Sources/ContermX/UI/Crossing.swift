@@ -23,7 +23,7 @@ final class CrossingModel: ObservableObject {
 
     func start(to host: String, _ tab: FarTab? = nil, from: CGRect = .zero, in state: AppState) {
         let shown = state.selectedTab?.paneTree.activePane?.controller?.view?.layer
-        way = Way(host: host, tab: tab, from: from, ground: LiquidDropView.surface(of: shown).flatMap(Self.corner))
+        way = Way(host: host, tab: tab, from: from, ground: TerminalPicture.surface(of: shown).flatMap(Self.corner))
         NSApp.keyWindow?.makeFirstResponder(nil)
     }
 

@@ -375,14 +375,14 @@ struct AppView: View {
     }
 
     private var briefingOverlay: some View {
-        PanelPresenter(item: state.briefingOpen ? true : nil, calm: false,
+        PanelPresenter(item: state.briefingOpen ? true : nil,
                        onDismiss: { state.closeBriefing() }) { _ in
             BriefingOverlay()
         }
     }
 
     private var settingsOverlay: some View {
-        PanelPresenter(item: state.settingsOpen ? true : nil, calm: false,
+        PanelPresenter(item: state.settingsOpen ? true : nil,
                        onDismiss: { state.settingsOpen = false }) { _ in
             SettingsView(model: .shared)
         }
