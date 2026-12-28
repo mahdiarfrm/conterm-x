@@ -111,7 +111,13 @@ Manage
   end <session>                   end a session and its shells
 
 Machines
-  cp [-r] FROM... TO              copy files; either side can be HOST:PATH
+  cp [-r] FROM... TO              copy files; either side can be HOST:PATH.
+                                  --wait: when the connection is lost, wait to be
+                                  resumed and don't fail
+  transfers                       files on their way to or from other machines
+  transfers pause|resume|stop|remove [ID]
+                                  hold one, go on, or give it up; clear takes all
+                                  that are over off the list
   -S HOST forward [NAME:]PORT [--to PORT] [--open]
                                   use a port of that machine here
   -S HOST forward PORT --share [--to PORT]
@@ -293,7 +299,7 @@ struct Arguments {
 
     /// With `text`, the words from that one on are text: one that begins with a
     /// dash is taken as it is and not for an option nobody knows.
-    static let valued: Set = ["--lines", "--at", "--cwd", "-e", "-s", "--timeout", "--text", "--tool", "--to", "--allow", "--label", "--host", "--after", "--beside", "--on", "--with", "--for"]
+    static let valued: Set = ["--lines", "--at", "--cwd", "-e", "-s", "--timeout", "--text", "--tool", "--to", "--allow", "--label", "--host", "--after", "--beside", "--on", "--with", "--for", "--continue"]
     init(_ a: [String], flags allowed: Set<String>, text: Int? = nil) {
         var i = 0
         while i < a.count {
@@ -763,7 +769,8 @@ do {
         }
         guard try ask(r).text != nil else { fail("no app is showing this machine") }
         try finished()
-    case "cp": try copy(parse(["-r", "--progress"]))
+    case "cp": try copy(parse(["-r", "--progress", "--wait", "--hidden", "--continue"]))
+    case "transfers": try transfersCommand(parse())
     case "forward": try forward(parse(["--to", "--share", "--open"]))
     case "server": try serverCommand(parse(["--force", "--lines"]))
     case "pair": try pairCommand(parse(["--host"]))

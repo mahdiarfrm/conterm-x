@@ -579,6 +579,7 @@ struct BarActions: View {
 
     var body: some View {
         HStack(spacing: 0) {
+            TransfersButton()
             GlassButton(symbol: "bell", help: "Needs You", count: min(needs.waiting.count, 99)) {
                 withAnimation(Theme.Spring.snappy) { state.notificationsOpen.toggle() }
                 NSApp.keyWindow?.makeFirstResponder(nil)

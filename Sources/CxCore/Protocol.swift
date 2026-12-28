@@ -75,7 +75,9 @@ public enum Cx {
                                                       // What happened in a session, and going back in it.
                                                       timeline, undo, branch,
                                                       // A copy kept up to date on another machine.
-                                                      mirror }
+                                                      mirror,
+                                                      // Files on their way to or from another machine.
+                                                      transfers }
         public var v = Cx.protocolVersion
         public var op: Op
         public var id: String?
@@ -149,6 +151,9 @@ public enum Cx {
         /// `watch`: first what happened after this number in this journal.
         public var after: UInt64?
         public var journal: String?
+        /// `transfers`: what `cx` tells of one, and which end it tells.
+        public var transfer: Transfer?
+        public var teller: TransferTeller?
         public init(op: Op, id: String? = nil) { self.op = op; self.id = id }
     }
 
@@ -558,6 +563,8 @@ public enum Cx {
         public var number: UInt64?
         /// `watch`: not everything since `after` is known any more, so look anew.
         public var missed: Bool?
+        /// The oldest first.
+        public var transfers: [Transfer]?
         public init(ok: Bool, error: String? = nil) { self.ok = ok; self.error = error }
     }
 

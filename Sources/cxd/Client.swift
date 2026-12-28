@@ -11,6 +11,10 @@ final class Client {
     var isAttached: Bool { pane != nil }
     private var closing = false
     var watching = false
+    /// Told of transfers, and of nothing else.
+    var followsTransfers = false
+    /// The transfers it has told of.
+    var toldTransfers: Set<String> = []
     var watchesOutput = false
     /// Told of blocks of every type, and not of panes besides.
     var topics: Set<Topic> = [.pane]

@@ -215,6 +215,7 @@ public enum CxSkill {
     cx -S ts://studio run $P 'make'        # any command, on a pane there
     P=$(cx split --on ts://studio)         # beside your pane, but running there; then use $P without -S
     cx cp report.pdf ts://studio:Desktop/  # prints where it went; -r for folders
+    cx transfers                           # copies that take a while; pause, resume or stop ID
     cx open http://localhost:3000          # shows a page or file to the user
     ```
 
@@ -222,6 +223,11 @@ public enum CxSkill {
     it to their phone, run `cx open FILE`. It goes to the device they typed on
     last: a phone offers it for download, a Mac shows it in the Finder. It takes
     one file at a time; pack a folder first.
+
+    The user sees a longer copy in the app, with a progress bar, and may pause it: then
+    `cx cp` waits. If it fails because the connection was lost, don't copy again: what has
+    arrived is kept, and `cx transfers resume ID` goes on from there. If it was stopped, the
+    user stopped it.
 
     Don't run `cx tailscale on`, `login` or `logout`, `cx server install` or `cx server stop` unless
     the user asked for it.
