@@ -13,7 +13,8 @@ final class News: ObservableObject {
     struct Word: Identifiable, Equatable {
         /// By what it matters to the user.
         enum Tone: Int { case done, failed, asks }
-        let id = UUID(), date = Date()
+        let id = UUID()
+        var date = Date()
         let place: PanePlace?
         let tool: AgentTool
         /// "Claude needs you", and what it was asked for.

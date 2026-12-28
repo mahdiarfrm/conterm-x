@@ -10,7 +10,9 @@ import Testing
     }
 
     @Test func aQuestionMattersMostAndThenWhatIsNew() {
-        let a = word(UUID(), .asks), b = word(UUID(), .done), c = word(UUID(), .failed), d = word(UUID(), .done)
+        let a = word(UUID(), .asks), c = word(UUID(), .failed)
+        var b = word(UUID(), .done), d = word(UUID(), .done)
+        (b.date, d.date) = (Date(timeIntervalSince1970: 1), Date(timeIntervalSince1970: 2))
         #expect(News.first([b, a, c, d]) == a)
         #expect(News.first([b, c, d]) == c)
         #expect(News.first([b, d]) == d)
