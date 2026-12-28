@@ -351,6 +351,11 @@ nonisolated(unsafe) var winchPipe: [Int32] = [-1, -1]
 
 /// Tells the app how this pane stands with another machine.
 func report(_ link: Cx.Link) { if host != nil { tellApp(link.rawValue) } }
+/// Not a command typed in a pane, whose title it would become.
+private var isPaneItself: Bool {
+    let env = ProcessInfo.processInfo.environment
+    return env["CX_PANE"] == nil || env["CX_PANE"] != env["CONTERM_PANE_ID"]
+}
 private func tellApp(_ word: String) {
     guard isatty(STDOUT_FILENO) == 1, ProcessInfo.processInfo.environment["CONTERM_PANE_ID"] != nil else { return }
     _ = CxSocket.writeAll(STDOUT_FILENO, Data("\u{1b}]2;\(word)\u{7}".utf8))
@@ -497,7 +502,7 @@ func attach(_ id: String, existingOnly: Bool, retry: Bool, cwd: String?) throws 
                     isHeld = isHeld || payload.starts(with: hold)
                     if !isHeld || payload.range(of: release) != nil {
                         isDrawn = true
-                        tellApp(Cx.drawn)
+                        if isPaneItself { tellApp(Cx.drawn) }
                     }
                 case .exit: leave(payload.withUnsafeBytes { Int32(littleEndian: $0.loadUnaligned(as: Int32.self)) })
                 case .detach: leave(0, "attached elsewhere")
