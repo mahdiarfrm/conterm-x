@@ -115,7 +115,9 @@ extension Arrangement {
     public mutating func use(_ pane: String) {
         guard let i = index(of: pane) else { return }
         selected = i
-        tabs[i].active = tabs[i].panes.firstIndex(of: pane)
+        // Without one it is the first, and stays as it was written.
+        let at = tabs[i].panes.firstIndex(of: pane)
+        if at != tabs[i].active ?? 0 { tabs[i].active = at }
     }
 
     /// Without histories and what belongs to a window: as much as is kept of
