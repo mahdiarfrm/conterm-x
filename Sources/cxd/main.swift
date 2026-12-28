@@ -79,6 +79,7 @@ final class Server {
         p.label = before?.label
         if let line = before?.resumeLine { p.typeWhenReady(line) }
         take(p)
+        store.dropEnded(id)
         opened(p)
         log("open \(id) pid \(p.pid)")
         return p
@@ -100,6 +101,7 @@ final class Server {
         b.onEvent = { [weak self, weak b] in if let self, let b { self.happened(b, $0, $1) } }
         b.onClosed = { [weak self, weak b] in if let self, let b, self.blocks[b.id] === b { self.ended(b, $0) } }
         blocks[b.id] = b
+        noteRunning()
         if let p = b.terminal { follow(p, of: b) }
         if let f = b as? FileBlock {
             f.makeTerminal = { [weak self] program, f in
@@ -147,8 +149,22 @@ final class Server {
         DispatchQueue.main.asyncAfter(deadline: .now() + finishDelay) {
             self.sessions.dropFinished(after: b.id, live: self.blocks)
             if self.blocks[b.id] == nil { self.forget(b.id, from: session) }
+            self.noteRunning()
         }
     }
+    /// For a restart of the machine: what starts again then.
+    private func noteRunning() {
+        guard !isNoting else { return }
+        isNoting = true
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            isNoting = false
+            store.note(running: Set(blocks.values.lazy.filter { $0.terminal != nil }.map(\.id)).union(toStart))
+        }
+    }
+    private var isNoting = false
+    /// Those that are still to be started again.
+    private var toStart: Set<String> = []
     /// While its session is there the layout can be taken back to when it was.
     private func forget(_ id: String, from session: String?) {
         if let session, sessions.has(session) { store.setAside(id, from: session) } else { store.remove(id) }
@@ -173,31 +189,38 @@ final class Server {
         return made
     }
     private func bringBack(_ id: String, in session: String, folder: String?, type: String? = nil) {
-        _ = store.takeBack(id)
+        // What is kept of it is newer than what was put away when it ended.
+        if store.pane(id) == nil, store.records[id] == nil { _ = store.takeBack(id) }
         if let r = store.records[id] { return bring(back: r) }
         guard type == nil else { return }
         do { _ = try open(id: id, size: store.pane(id)?.size ?? .init(cols: 100, rows: 30), cwd: folder, env: shellEnvironment(like: nil, in: session, or: nil)) }
         catch { log("cannot bring back \(id): \(error)") }
     }
 
-    /// After a restart of the machine every shell starts again, with its history
-    /// and the agent that was in it, whether or not a window comes to show it.
-    private func startAgain() {
+    /// After a restart of the machine every shell that ran starts again, with its
+    /// history and the agent that was in it, whether or not a window comes to
+    /// show it.
+    private func startAgain(_ ran: Set<String>) {
         sessions.reopen()
+        toStart = ran
         // It says what every shell starts with.
         TerminalFile.shared.read { [weak self] in
             guard let self else { return }
-            startAgain(sessions.terminals[...])
+            startAgain(sessions.terminals.map { s in (s.session, s.panes.filter { ran.contains($0.id) }) }[...])
         }
     }
     /// One session after the other: all agents at once would hold up a login.
     /// The shells of one start together, or it would seem finished should the
     /// first of them end at once.
     private func startAgain(_ left: ArraySlice<(session: String, panes: [(id: String, folder: String?)])>) {
-        guard let next = left.first else { return }
+        guard let next = left.first else {
+            toStart = []
+            return noteRunning()
+        }
         // A window may have been faster, or have closed it.
         let missing = next.panes.filter { blocks[$0.id] == nil && !store.unreadable.contains($0.id) && sessions.session(of: $0.id) == next.session }
         for p in missing { bringBack(p.id, in: next.session, folder: p.folder) }
+        toStart.subtract(next.panes.map(\.id))
         DispatchQueue.main.asyncAfter(deadline: .now() + (missing.isEmpty ? 0 : 0.3)) { [weak self] in self?.startAgain(left.dropFirst()) }
     }
 
@@ -575,8 +598,9 @@ final class Server {
         sessions.onRemoved = { [weak self] id, c in self?.tell(c, in: id) }
         let were = journal.takeOver()
         store.load(sessions: sessions.isWhole ? Set(sessions.list(live: [:]).flatMap(\.panes)) : nil)
+        let ran = store.ran()
         adopt()
-        if Journal.machineRestarted() { startAgain() }
+        if Journal.machineRestarted() { startAgain(ran) }
         // Ended while no server was there to tell.
         for id in were where blocks[id] == nil { tell(.init(.exited, pane: id, session: sessions.session(of: id))) }
         startSaving()

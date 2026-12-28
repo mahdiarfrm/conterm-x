@@ -101,6 +101,29 @@ import Testing
         #expect(try h.call(.init(op: .sessions)).sessions?.map(\.live).sorted { $0! < $1! } == [1, 2])
     }
 
+    /// Ended before the restart, by whomever, and still in the layout of a
+    /// session that is open. And what a pane has now isn't lost to what was put
+    /// away when it ended once.
+    @Test func afterARebootOnlyWhatRanStarts() throws {
+        let h = try Harness(), one = try h.start(), ended = try h.cx(["split", one.pane]).out, again = try h.cx(["split", one.pane]).out
+        // As an app has it whose window is open.
+        var r = Cx.Request(op: .put)
+        r.session = try #require(try h.call(.init(op: .session, id: one.session)).sessions?.first)
+        r.session?.open = true
+        #expect(try h.call(r).ok)
+        #expect(try h.cx(["run", again, "echo BEFORE-$((40+2))"]).code == 0)
+        #expect(try h.cx(["kill", ended]).code == 0 && h.cx(["kill", again]).code == 0)
+        try h.waitForDisk("ended", again)
+        let back = try reattach(h, again), said = try h.cx(["run", again, "echo AFTER-$((40+3))"])
+        #expect(said.code == 0, "\(said.out)")
+        try h.wait("list") { (try? String(contentsOfFile: "\(h.socket)-running.json", encoding: .utf8)).map { $0.contains(again) && !$0.contains(ended) } ?? false }
+        _ = back
+        try h.reboot()
+        try h.wait("panes") { Set(try h.call(.init(op: .list)).panes?.map(\.id) ?? []) == [one.pane, again] }
+        try h.waitText(again, "AFTER-43")
+        #expect(try !h.text(again).contains("BEFORE-42"))
+    }
+
     /// Its windows close and open there without a word to the app here.
     @Test func aSessionShownElsewhereOpensHereAfterAReboot() throws {
         let h = try Harness(), left = try h.start().session, shown = try h.start().session

@@ -174,7 +174,8 @@ final class Sessions {
         }
         s.shown = max(old?.shown ?? 0, seen)
         if elsewhere, let old { s.open = old.open }
-        s.openElsewhere = (elsewhere ? s.openElsewhere : nil) ?? old?.openElsewhere
+        // Closed here, it is not to come back here for a window elsewhere.
+        s.openElsewhere = elsewhere ? s.openElsewhere ?? old?.openElsewhere : old?.open == true && !s.open ? nil : old?.openElsewhere
         let sentRevision = max(old?.revision ?? 0, seen)
         s.revision = sentRevision
         let given = s.layout.map(Arrangement.init)
@@ -352,8 +353,9 @@ final class Sessions {
     }
 
     /// The machine has restarted: a session that had a window anywhere is to
-    /// have one here.
+    /// have one here. Only a Mac has windows, and an app to close them.
     func reopen() {
+        guard CxTools.isMac else { return }
         for var s in records.values where s.host == nil && !s.open && s.openElsewhere == true {
             s.open = true
             do { try store(s) } catch { cxd.log("cannot save session \(s.id): \(error)") }

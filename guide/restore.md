@@ -14,8 +14,8 @@ What you get back depends on what went away.
 
 A restart ends every program. For each pane the server has written down its
 folder, its history and what was in it. As soon as the server runs again it does
-this for all of them, one session after the other, whether or not a window shows
-them:
+this for every pane that was running, one session after the other, whether or not
+a window shows them:
 
 1. It starts a new shell in the same folder.
 2. It puts the old history above the prompt. A full-screen program's screen isn't

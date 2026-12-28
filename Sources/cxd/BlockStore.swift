@@ -102,6 +102,8 @@ final class BlockStore {
         guard UUID(uuidString: id) != nil else { return nil }
         return disk.contents(file(endedDir, id)).flatMap { try? JSONDecoder().decode(Ended.self, from: $0) }
     }
+    /// Another has begun in its place.
+    func dropEnded(_ id: String) { if UUID(uuidString: id) != nil { disk.remove(file(endedDir, id)) } }
     /// Of a session that is gone nothing can be taken back.
     func forgetEnded(of session: String) {
         for name in disk.names(in: endedDir) where name.hasSuffix(".json") && ended(String(name.dropLast(5)))?.session == session { disk.remove(endedDir + "/" + name) }
@@ -113,6 +115,21 @@ final class BlockStore {
             return (path, (try? FileManager.default.attributesOfItem(atPath: path))?[.modificationDate] as? Date ?? Date())
         }.sorted { $0.1 > $1.1 }
         for (i, f) in files.enumerated() where i >= Self.keepsEnded.count || f.1.timeIntervalSinceNow < -Self.keepsEnded.days * 86400 { disk.remove(f.0) }
+    }
+
+    // MARK: What runs
+
+    private var runningPath: String { base + "-running.json" }
+    /// The terminals that ran when the last server wrote them down: at the end
+    /// of the machine a few seconds before, so without what was closed earlier.
+    func ran() -> Set<String> {
+        disk.contents(runningPath).flatMap { try? JSONDecoder().decode(Set<String>.self, from: $0) } ?? []
+    }
+    private var noted: Set<String>?
+    func note(running: Set<String>) {
+        guard running != noted else { return }
+        noted = running
+        disk.write(runningPath, json: running.sorted())
     }
 
     private func file(_ dir: String, _ id: String) -> String { dir + "/" + id + ".json" }
