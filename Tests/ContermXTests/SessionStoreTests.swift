@@ -174,4 +174,16 @@ import Foundation
             #expect(SessionStore.load() == nil)
         }
     }
+
+    /// Opened at another tab first, that one is seen before the right one.
+    @Test func aSessionIsAimedAtAPaneBeforeItsWindowOpens() {
+        let ids = (0..<3).map { _ in UUID() }
+        func leaf(_ i: Int) -> SessionStore.PaneTreeSnapshot { .leaf(cwd: nil, scrollback: nil, agentSession: nil, paneID: ids[i].uuidString) }
+        func tab(_ tree: SessionStore.PaneTreeSnapshot) -> SessionStore.Tab { .init(title: "", customTitle: false, cwd: nil, indexLabel: "", tree: tree) }
+        let w = SessionStore.Window(frame: "", tabs: [tab(leaf(0)), tab(.split(axis: "horizontal", fraction: 0.5, first: leaf(1), second: leaf(2)))], selectedIndex: 0)
+        let aimed = SessionStore.aim(w, at: ids[2])
+        #expect(aimed.selectedIndex == 1 && aimed.tabs[1].activePaneIndex == 1)
+        // One that has gone meanwhile, or none: as it was left.
+        #expect(SessionStore.aim(w, at: UUID()).selectedIndex == 0 && SessionStore.aim(w, at: nil).selectedIndex == 0)
+    }
 }
