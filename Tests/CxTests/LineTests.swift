@@ -30,9 +30,9 @@ import Testing
     /// A file goes to the device that was typed on last, and to no other.
     @Test func filesGoWhereTheUserIs() throws {
         let h = try Harness(), p = try h.start().pane
-        func watch(app: Bool = false, device: String? = nil) throws -> ServerTests.Attached {
+        func watch(app: Bool = false, device: String? = nil, confirms: Bool = false) throws -> ServerTests.Attached {
             let fd = try #require(try CxSocket.connect(h.socket)), a = ServerTests.Attached(fd: fd)
-            var r = Cx.Request(op: .watch); r.device = device; r.label = app ? "app" : nil
+            var r = Cx.Request(op: .watch); r.device = device; r.label = app ? "app" : nil; r.confirms = confirms
             _ = CxSocket.writeAll(fd, try Cx.frame(json: r))
             _ = try a.next()
             return a
@@ -79,14 +79,16 @@ import Testing
         func lates(_ a: ServerTests.Attached) throws -> Int { try offered(a).filter { $0.bytes == 77 }.count }
         let other = try watch(device: "phone")
         #expect(try lates(other) == 0, "it is for the one that was typed on")
-        let again = try watch(device: "pad")
+        let again = try watch(device: "pad", confirms: true)
         #expect(try lates(again) == 1)
-        // Read, as it was heard from since; so it isn't offered twice.
-        _ = CxSocket.writeAll(again.fd, try Cx.frame(json: Cx.Request(op: .ping)))
-        _ = try again.next()
-        shutdown(again.fd, Int32(SHUT_RDWR))
-        let third = try watch(device: "pad")
-        #expect(try lates(third) == 0)
+        // It never said that it has it, and is back before that one is missed.
+        let third = try watch(device: "pad", confirms: true)
+        #expect(try lates(third) == 1)
+        _ = CxSocket.writeAll(third.fd, try Cx.frame(json: Cx.Request(op: .ping)))
+        _ = try third.next()
+        shutdown(third.fd, Int32(SHUT_RDWR)); shutdown(again.fd, Int32(SHUT_RDWR))
+        let fourth = try watch(device: "pad", confirms: true)
+        #expect(try lates(fourth) == 0, "it has it")
 
         // Typed at the computer again.
         let a = try h.attach(p)

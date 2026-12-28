@@ -332,7 +332,7 @@ final class Server {
 
     func drop(_ c: Client) {
         clients[ObjectIdentifier(c)] = nil
-        for s in sent where s.client == ObjectIdentifier(c) && s.offer.at > c.heard && s.offer.at.timeIntervalSinceNow > -120 { keep(s.offer) }
+        for s in sent where s.client == ObjectIdentifier(c) { keep(s.offer) }
         sent.removeAll { $0.client == ObjectIdentifier(c) }
         waiters.drop(c)
         transfers.drop(c)
@@ -393,8 +393,8 @@ final class Server {
         if let typedOn, typedAt.timeIntervalSinceNow > -1800 { return .later(typedOn) }
         return hasApp ? .computer : all.first.map(Recipient.phone) ?? .computer
     }
-    /// Offers for a phone: those it isn't there for, and those just sent, which
-    /// one that was falling asleep may never have read.
+    /// Offers for a phone: those it isn't there for, and those sent to one that
+    /// has yet to say that they arrived. It may have been falling asleep.
     private struct Offer { var event: Cx.Event, device: String?, at = Date() }
     private var waiting: [Offer] = [], sent: [(client: ObjectIdentifier, offer: Offer)] = []
     /// A page or file, only to the device it is for.
@@ -406,19 +406,26 @@ final class Server {
         case .computer: break
         }
         guard let d = try? JSONEncoder().encode(e) else { return }
-        sent.removeAll { $0.offer.at.timeIntervalSinceNow < -120 }
         for c in clients.values where c.watching && c.device == phone && c.guest == nil {
             c.sendEvent(d)
-            if phone != nil { sent.append((ObjectIdentifier(c), .init(event: e, device: phone))) }
+            if phone != nil, c.confirms { sent.append((ObjectIdentifier(c), .init(event: e, device: phone))) }
         }
     }
     private func keep(_ o: Offer) {
         waiting.removeAll { $0.event.text == o.event.text && $0.device == o.device || $0.at.timeIntervalSinceNow < -86400 }
         waiting = waiting.suffix(9) + [o]
     }
-    /// A phone looks on again.
+    /// One ping for each, in their order. A phone that has it has it, by
+    /// whichever of its connections.
+    func confirmed(by c: Client) {
+        guard let o = sent.first(where: { $0.client == ObjectIdentifier(c) })?.offer else { return }
+        sent.removeAll { $0.offer.device == o.device && $0.offer.event.text == o.event.text }
+    }
+    /// A phone looks on again. Its connection of before may not be missed yet.
     func offerWaiting(to c: Client) {
         guard let device = c.device, c.guest == nil else { return }
+        for s in sent where s.offer.device == device && s.client != ObjectIdentifier(c) { keep(s.offer) }
+        sent.removeAll { $0.offer.device == device && $0.client != ObjectIdentifier(c) }
         let its = waiting.filter { $0.device == nil || $0.device == device }
         waiting.removeAll { $0.device == nil || $0.device == device }
         for o in its where o.at.timeIntervalSinceNow > -86400 { offer(o.event, to: .phone(device)) }

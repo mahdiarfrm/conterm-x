@@ -150,6 +150,9 @@ public enum Cx {
         /// `watch`: tells of blocks of every type, by `block` events, instead of
         /// panes.
         public var blocks: Bool?
+        /// `watch`: a `ping` follows each `browse` event that arrives. What got
+        /// none is offered again to the phone that was falling asleep.
+        public var confirms: Bool?
         /// `watch`: tells of blocks that are no terminals too, besides panes.
         public var others: Bool?
         /// `watch`: first what happened after this number in this journal.

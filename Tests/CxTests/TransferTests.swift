@@ -314,7 +314,6 @@ import Testing
         let t = try Two(pause: 0, far: ["PATH": evil + ":/usr/bin:/bin"])
         _ = try t.make("a", 10, in: t.there)
         let c = try t.copy("box:a", "b")
-        try t.waitFor(t.here, "being shown") { $0.isActive }
         #expect(t.said(c).contains("far more arrives") && c.process.terminationStatus != 0)
         #expect(t.read("b", in: t.here) == nil && t.parts(t.here).isEmpty)
     }

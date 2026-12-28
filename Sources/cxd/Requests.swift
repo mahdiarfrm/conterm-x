@@ -16,7 +16,9 @@ extension Client {
     /// Nil when it is answered elsewhere: later, or by a block.
     private func answer(_ r: Cx.Request) throws -> Cx.Reply? {
         switch r.op {
-        case .ping: return with { $0.serverPID = getpid() }
+        case .ping:
+            server.confirmed(by: self)
+            return with { $0.serverPID = getpid() }
         case .clients: return with { $0.clients = server.clientList }
         case .watch: return watch(r)
         case .stop: return try stop(r)
@@ -53,6 +55,7 @@ extension Client {
         topics = r.blocks == true ? [.terminal, .other] : r.others == true ? [.pane, .other] : [.pane]
         isApp = r.label == "app"
         server.checkIdle()
+        confirms = r.confirms == true
         // Once it has its answer.
         if device != nil { DispatchQueue.main.async { [weak self] in if let self { server.offerWaiting(to: self) } } }
         var ok = Cx.Reply(ok: true)
