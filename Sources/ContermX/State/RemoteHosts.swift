@@ -37,6 +37,9 @@ final class RemoteHosts: ObservableObject {
     private var known: Set<String>
     /// Those that were found; see `AutoConnect`.
     private(set) var automatic: Set<String> = []
+    /// Those that had a window since the app was started. What was left running
+    /// there still has news when the window has gone elsewhere.
+    private(set) var visited: Set<String> = []
 
     private init() {
         known = Set(InstanceState.defaults.stringArray(forKey: Self.key) ?? []).filter(CxRemote.isValid)
@@ -54,6 +57,7 @@ final class RemoteHosts: ObservableObject {
         if AutoConnect.shared.isOn { AutoConnect.shared.hide(host) }
         known.remove(host)
         automatic.remove(host)
+        visited.remove(host)
         hosts[host] = nil
         saveKnown()
         rewatch?()
@@ -287,9 +291,11 @@ final class RemoteHosts: ObservableObject {
 
     // MARK: Watching
 
-    /// Follows the machines that have a window open, those that were found by
+    /// Follows the machines that have or had a window, those that were found by
     /// themselves, and no others.
-    func watch(_ wanted: Set<String>) {
+    func watch(_ inWindows: Set<String>) {
+        visited.formUnion(inWindows)
+        let wanted = visited.union(automatic)
         for (host, w) in watches where !wanted.contains(host) {
             w.stop()
             watches[host] = nil

@@ -34,8 +34,7 @@ extension AppDelegate {
 
     /// Also those of windows that are only away: their agents still have news.
     func watchRemoteHosts() {
-        let all = RemoteHosts.shared.automatic.union(away?.machines ?? [])
-        RemoteHosts.shared.watch(windows.reduce(into: all) { $0.formUnion($1.state.machines) })
+        RemoteHosts.shared.watch(windows.reduce(into: away?.machines ?? []) { $0.formUnion($1.state.machines) })
     }
 
     /// For a window that asked a machine for a session and waits: whether it
