@@ -12,6 +12,8 @@ public enum Cx {
     public enum Link: String, Sendable {
         case connecting = "cx:connecting", connected = "cx:connected", lost = "cx:lost"
     }
+    /// In the same way: the terminal has all of what was on the pane's screen.
+    public static let drawn = "cx:drawn"
 
     /// Bumped only for changes an older peer would misread. New optional
     /// JSON fields do not count: the server outlives app updates, so an old

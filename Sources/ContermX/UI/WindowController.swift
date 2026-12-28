@@ -76,9 +76,9 @@ final class WindowController {
         if let old {
             let picture = leaving?.crossing.way != nil
             state.isArriving = picture
-            Self.fade(to: host, in: old, leaving: leaving, within: picture ? 6 : 0.8) { [weak state] in
+            Self.fade(to: host, in: old, leaving: leaving, within: !picture ? 0.8 : state.host == nil ? 1.5 : 6) { [weak state, weak leaving] in
                 guard let state else { return true }
-                return state.hasDrawn && (!picture || state.hasJoined)
+                return state.hasDrawn && (!picture || state.hasJoined && leaving?.crossing.hasLanded != false)
             } then: { [weak state] in state?.isArriving = false }
         } else { win.contentView = host }
         FrameHitchMonitor.shared.start(in: host)

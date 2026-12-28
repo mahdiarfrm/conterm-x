@@ -350,9 +350,10 @@ func printJSON<T: Encodable>(_ v: T) throws {
 nonisolated(unsafe) var winchPipe: [Int32] = [-1, -1]
 
 /// Tells the app how this pane stands with another machine.
-func report(_ link: Cx.Link) {
-    guard host != nil, isatty(STDOUT_FILENO) == 1, ProcessInfo.processInfo.environment["CONTERM_PANE_ID"] != nil else { return }
-    _ = CxSocket.writeAll(STDOUT_FILENO, Data("\u{1b}]2;\(link.rawValue)\u{7}".utf8))
+func report(_ link: Cx.Link) { if host != nil { tellApp(link.rawValue) } }
+private func tellApp(_ word: String) {
+    guard isatty(STDOUT_FILENO) == 1, ProcessInfo.processInfo.environment["CONTERM_PANE_ID"] != nil else { return }
+    _ = CxSocket.writeAll(STDOUT_FILENO, Data("\u{1b}]2;\(word)\u{7}".utf8))
 }
 
 /// The first connection of an attached terminal. With `retry` a machine that
@@ -455,6 +456,11 @@ func attach(_ id: String, existingOnly: Bool, retry: Bool, cwd: String?) throws 
         leave(1, "lost the server")
     }
 
+    // The server holds the first picture back until it is whole. One from before
+    // it did that sends it all in the first piece.
+    var isDrawn = false, isHeld = false
+    let hold = Data("\u{1b}[?2026h".utf8), release = Data("\u{1b}[?2026l".utf8)
+
     var parser = Cx.Parser()
     var buf = [UInt8](repeating: 0, count: 65536)
     var fds = [pollfd(fd: fd, events: Int16(POLLIN), revents: 0),
@@ -485,7 +491,14 @@ func attach(_ id: String, existingOnly: Bool, retry: Bool, cwd: String?) throws 
             parser.push(Data(buf[0..<n]))
             while let (kind, payload) = try parser.next() {
                 switch kind {
-                case .output: if !CxSocket.writeAll(STDOUT_FILENO, payload) { leave(0) }
+                case .output:
+                    if !CxSocket.writeAll(STDOUT_FILENO, payload) { leave(0) }
+                    guard !isDrawn else { break }
+                    isHeld = isHeld || payload.starts(with: hold)
+                    if !isHeld || payload.range(of: release) != nil {
+                        isDrawn = true
+                        tellApp(Cx.drawn)
+                    }
                 case .exit: leave(payload.withUnsafeBytes { Int32(littleEndian: $0.loadUnaligned(as: Int32.self)) })
                 case .detach: leave(0, "attached elsewhere")
                 case .json:

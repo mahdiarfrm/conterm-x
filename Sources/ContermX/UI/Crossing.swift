@@ -2,14 +2,15 @@ import CxCore
 import IOSurface
 import SwiftUI
 
-/// The way of a window to a session on another machine. What was last seen of it
-/// fills the window at once, and stays until its terminals have something to
-/// show: the answer takes a few trips over the network.
+/// The way of a window to another session. What was last seen of it fills the
+/// window at once, and stays until its terminals have something to show: from
+/// another machine the answer takes a few trips over the network.
 @MainActor
 final class CrossingModel: ObservableObject {
     struct Way: Equatable {
-        let id = UUID()
-        let host: String
+        let id = UUID(), since = Date()
+        /// Where it goes: the machine, or the session on this one.
+        let name: String
         /// Nil when nothing has been seen of it yet.
         let tab: FarTab?
         /// Where its picture is now, in the window.
@@ -21,9 +22,13 @@ final class CrossingModel: ObservableObject {
 
     @Published private(set) var way: Way?
 
-    func start(to host: String, _ tab: FarTab? = nil, from: CGRect = .zero, in state: AppState) {
+    /// Whether the picture has come to rest, and may give way to the terminals.
+    var hasLanded: Bool { way.map { $0.since.timeIntervalSinceNow < -Self.travel } ?? true }
+    static let travel = 0.3
+
+    func start(to name: String, _ tab: FarTab? = nil, from: CGRect = .zero, in state: AppState) {
         let shown = state.selectedTab?.paneTree.activePane?.controller?.view?.layer
-        way = Way(host: host, tab: tab, from: from, ground: TerminalPicture.surface(of: shown).flatMap(Self.corner))
+        way = Way(name: name, tab: tab, from: from, ground: TerminalPicture.surface(of: shown).flatMap(Self.corner))
         NSApp.keyWindow?.makeFirstResponder(nil)
     }
 
@@ -68,7 +73,8 @@ struct CrossingPresenter: View {
     }
 }
 
-/// The terminals the window had, out of sight while a picture lies over them.
+/// What the window had, out of sight while the picture of another session lies
+/// over its terminals.
 struct FadesForCrossing: ViewModifier {
     @ObservedObject var model: CrossingModel
     func body(content: Content) -> some View {
@@ -85,6 +91,9 @@ private struct Crossing: View {
     @EnvironmentObject private var state: AppState
     @Environment(\.accessibilityReduceMotion) private var still
     @State private var isThere = false
+    /// Out of focus once it has come to rest: what it shows is not live yet. The
+    /// terminals come into focus in its place, and no line is seen twice.
+    @State private var isWaiting = false
     @State private var takesLong = false
     @State private var light = false
 
@@ -110,7 +119,10 @@ private struct Crossing: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .contentShape(Rectangle())
-        .onAppear { withAnimation(still ? .easeOut(duration: 0.15) : .spring(response: 0.42, dampingFraction: 0.86)) { isThere = true } }
+        .onAppear {
+            withAnimation(still ? .easeOut(duration: 0.15) : .spring(response: 0.36, dampingFraction: 0.88)) { isThere = true }
+            withAnimation(.easeInOut(duration: 0.3).delay(still ? 0 : 0.12)) { isWaiting = true }
+        }
         .task {
             // Said only when there is time to read it.
             try? await Task.sleep(for: .milliseconds(500))
@@ -119,13 +131,13 @@ private struct Crossing: View {
             light = true
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Connecting to \(CxRemote.display(way.host))")
+        .accessibilityLabel("Going to \(way.name)")
     }
 
     @ViewBuilder private var picture: some View {
         if let tab = way.tab {
             FarScreens(tab: tab, texts: elsewhere.texts, theme: elsewhere.theme, ground: way.ground,
-                       font: (fonts.currentFamily, fonts.currentSize), gap: Glass.gap, inset: 8, top: CGFloat(Glass.paneTop) - 8)
+                       font: (fonts.currentFamily, fonts.currentSize), gap: Glass.gap, inset: 8, top: CGFloat(Glass.paneTop) - 8, blur: isWaiting ? 5 : 0)
         } else {
             (way.ground ?? elsewhere.theme?.background ?? Color(nsColor: .textBackgroundColor)).opacity(isThere ? 0.7 : 0)
         }
@@ -145,7 +157,7 @@ private struct Crossing: View {
     private var label: some View {
         HStack(spacing: Theme.ui(8)) {
             DotMotion(.loop, size: Theme.ui(20))
-            Text(CxRemote.display(way.host)).foregroundStyle(.primary)
+            Text(way.name).foregroundStyle(.primary)
             if !state.isLeaving { Text("esc").foregroundStyle(.secondary) }
         }
         .font(.system(size: Theme.ui(12), weight: .medium))

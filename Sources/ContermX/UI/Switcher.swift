@@ -79,10 +79,9 @@ final class SwitcherModel: ObservableObject {
         close()
         if let s = DetachedSessions.shared.machines.flatMap(\.sessions).first(where: { $0.id == id }) {
             guard s.id != state.sessionID.uuidString else { return }
-            if let host = s.host { state.crossing.start(to: host, Elsewhere.shared.tabs(of: s).first, from: preview, in: state) }
-            app.openSession(s, instead: state)
+            app.openSession(s, from: preview, instead: state)
         } else {
-            state.crossing.start(to: id, in: state)
+            state.crossing.start(to: CxRemote.display(id), in: state)
             app.connect(to: id, instead: state)
         }
     }
@@ -211,12 +210,9 @@ struct Switcher: View {
             if let s = groups.flatMap(\.sessions).first(where: { $0.id == model.focus }) {
                 let tabs = elsewhere.tabs(of: s)
                 // As large as the window has room for beside the list.
-                ViewThatFits(in: .horizontal) {
-                    preview(s, tabs, 440)
-                    preview(s, tabs, 300)
-                    Color.clear.frame(width: 0, height: 0)
+                if let width = [440.0, 300].first(where: { Theme.ui(350) + Glass.gap + $0 + 24 <= state.tabOverview.paneArea.width }) {
+                    preview(s, tabs, width).transition(.opacity)
                 }
-                .transition(.opacity)
             }
         }
         .panelStops(model.stops)
@@ -243,8 +239,7 @@ struct Switcher: View {
     private func preview(_ s: Cx.SessionInfo, _ tabs: [FarTab], _ width: CGFloat) -> some View {
         SwitcherPreview(session: s, tabs: tabs, width: width) { tab in
             model.close()
-            if let host = s.host { state.crossing.start(to: host, tab, from: model.preview, in: state) }
-            (NSApp.delegate as? AppDelegate)?.show(PanePlace(pane: tab.id, session: s.id, host: s.host), instead: state)
+            (NSApp.delegate as? AppDelegate)?.openTab(tab, from: model.preview, instead: state)
         } placed: { model.preview = $0 }
     }
 
@@ -273,7 +268,7 @@ struct Switcher: View {
         let news = SessionNews(s, panes(s)), isHere = s.id == state.sessionID.uuidString, focused = model.focus == s.id
         return Button { model.go(s.id, state) } label: {
             HStack(spacing: 11) {
-                SessionThumb(session: s, tab: elsewhere.tabs(of: s).first, size: CGSize(width: 74, height: 46))
+                SessionThumb(session: s, tab: elsewhere.opening(s), size: CGSize(width: 74, height: 46))
                 VStack(alignment: .leading, spacing: 2) {
                     HStack(spacing: 5) {
                         Text(news.title).font(Drop.display(13)).lineLimit(1)
@@ -317,7 +312,7 @@ struct Switcher: View {
     }
 }
 
-/// The first tab of a session, small.
+/// The tab a session opens with, small.
 private struct SessionThumb: View {
     let session: Cx.SessionInfo
     let tab: FarTab?
@@ -340,7 +335,7 @@ private struct SessionThumb: View {
     }
 }
 
-/// Its tabs, large enough to read, the first above the rest.
+/// Its tabs, large enough to read, the one it opens with above the rest.
 private struct SwitcherPreview: View {
     let session: Cx.SessionInfo
     let tabs: [FarTab]
@@ -353,7 +348,7 @@ private struct SwitcherPreview: View {
     @State private var over: UUID?
 
     var body: some View {
-        let big = tabs.first { $0.id == over } ?? tabs.first
+        let big = tabs.first { $0.id == over } ?? elsewhere.opening(session)
         VStack(alignment: .leading, spacing: 10) {
             if let big {
                 card(big, CGSize(width: width, height: (width * 0.625).rounded()), corner: 12)

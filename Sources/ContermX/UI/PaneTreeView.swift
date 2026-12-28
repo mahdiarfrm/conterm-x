@@ -105,6 +105,7 @@ func makePaneSurface(pane: Pane,
                 if pane?.link != link { pane?.link = link }
                 return
             }
+            if newTitle == Cx.drawn { pane?.drawn = Date(); return }
             if let dial = extractSshDial(from: newTitle) {
                 if pane?.remoteHost != dial.host { pane?.remoteHost = dial.host }
                 if pane?.remoteDial != dial { pane?.remoteDial = dial }

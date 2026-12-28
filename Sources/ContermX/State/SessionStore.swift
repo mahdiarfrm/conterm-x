@@ -302,6 +302,15 @@ enum SessionStore {
         return w
     }
 
+    /// To open at that pane. Gone to only afterwards, another tab is seen first.
+    static func aim(_ w: Window, at pane: UUID?) -> Window {
+        guard let id = pane?.uuidString, let i = w.tabs.firstIndex(where: { $0.tree?.orderedPanes.contains(id) == true }) else { return w }
+        var w = w
+        w.selectedIndex = i
+        w.tabs[i].activePaneIndex = w.tabs[i].tree?.orderedPanes.firstIndex(of: id)
+        return w
+    }
+
     /// The layout has its tabs in their groups. The names are the app's, for
     /// all its windows.
     static func takeGroups(of w: Window, changed: [Cx.Regroup], in store: TabGroupStore) {

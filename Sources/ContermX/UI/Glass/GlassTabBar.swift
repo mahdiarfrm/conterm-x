@@ -18,7 +18,7 @@ struct GlassTabBar: View {
     var body: some View {
         GlassGroup {
             HStack(spacing: Glass.gap) {
-                SessionBubble()
+                SessionBubble().modifier(FadesForCrossing(model: state.crossing))
                 // What is left between the two ends, measured, so tabs never
                 // push the window wider.
                 GeometryReader { p in
@@ -28,6 +28,7 @@ struct GlassTabBar: View {
                             .glassBubble()
                     }
                 }
+                .modifier(FadesForCrossing(model: state.crossing))
                 if updates.wantsAttention { UpdateButton().glassBubble() }
                 AllTabsButton().glassBubble()
                 HStack(spacing: 0) {

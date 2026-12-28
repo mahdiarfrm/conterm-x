@@ -49,7 +49,13 @@ extension AppDelegate {
     }
 
     /// The window stays where it is.
-    private func turnBack(_ old: AppState?) { if let old { old.crossing.stop(old) } }
+    func turnBack(_ old: AppState?) { if let old { old.crossing.stop(old) } }
+
+    /// The window is on its way: what was last seen of the session fills it.
+    func cross(_ old: AppState?, to s: Cx.SessionInfo?, on host: String?, at pane: UUID?, from: CGRect) {
+        guard let old, controller(of: old) != nil, old.crossing.way == nil else { return }
+        old.crossing.start(to: host.map(CxRemote.display) ?? s.map { $0.label ?? $0.title } ?? "", s.flatMap { Elsewhere.shared.opening($0, at: pane) }, from: from, in: old)
+    }
 
     /// Shows what is going on over there: see `DetachedSessions.first`. A new
     /// session only if there is none. Nil is this Mac.
@@ -134,7 +140,7 @@ extension AppDelegate {
 
     /// Shows a session on `host`, or the shell `pane` when no session has it,
     /// once that machine has said what is in it.
-    func openRemoteSession(_ id: String?, pane: String? = nil, on host: String, activate: Bool = false, instead old: AppState? = nil) {
+    func openRemoteSession(_ id: String?, pane: String? = nil, on host: String, activate: Bool = false, from: CGRect = .zero, instead old: AppState? = nil) {
         comeBack(orNew: false)
         guard CxRemote.isValid(host) else { turnBack(old); return Sounds.play(.error) }
         // Closed a moment ago, it would end while it is on its way back.
@@ -150,6 +156,7 @@ extension AppDelegate {
             return true
         }
         if show() { return turnBack(old) }
+        cross(old, to: DetachedSessions.shared.machines.first { $0.host == host }?.sessions.first { $0.id == id }, on: host, at: pane.flatMap(UUID.init(uuidString:)), from: from)
         let isWanted = trip(of: old)
         RemoteHosts.shared.session(id, pane: pane, on: host) { [weak self, weak old] r in
             // It may have been opened while this was on its way.
@@ -173,7 +180,7 @@ extension AppDelegate {
                               message: "\(CxRemote.display(host)) no longer has it, or its record can't be read.", tone: .bad).ask()
                     return
                 }
-                openNewWindow(restore: window, instead: controller(of: old))
+                openNewWindow(restore: SessionStore.aim(window, at: pane.flatMap(UUID.init(uuidString:))), instead: controller(of: old))
                 CxServer.layoutChanged()
                 _ = show()
             }

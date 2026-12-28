@@ -75,6 +75,8 @@ final class Pane: ObservableObject, Identifiable {
     /// When its shell last came within reach. What an agent is found doing
     /// then is no news.
     var joined = Date()
+    /// When its terminal was first given all of what is on its shell's screen.
+    var drawn: Date?
 
     /// How that session was dialled, when the pane saw the `ssh` command
     /// line go by. `remoteHost` follows the far end's self-reported
@@ -493,7 +495,11 @@ final class PaneNode: ObservableObject, Identifiable {
 final class PaneTree: ObservableObject {
     @Published var root: PaneNode
     @Published var activePaneID: UUID {
-        didSet { if zoomed != nil, zoomed != activePaneID { zoomed = nil } }
+        didSet {
+            if zoomed != nil, zoomed != activePaneID { zoomed = nil }
+            // The session opens there next time, wherever that is.
+            if activePaneID != oldValue { CxServer.layoutChanged() }
+        }
     }
     /// The pane that fills the tab. The others keep their places under it,
     /// and moving to one of them brings them back.

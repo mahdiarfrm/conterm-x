@@ -420,23 +420,28 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
 
     /// Show a session: its window if it has one, else a new window attached
     /// to its shells.
-    /// `instead`: the window that goes over to it. Without one it gets its own.
-    func openSession(_ info: Cx.SessionInfo, instead old: AppState? = nil) {
+    /// `pane`: the one to go to, else where it was left. `instead`: the window
+    /// that goes over to it. Without one it gets its own. `from`: where its
+    /// picture is in that window.
+    func openSession(_ info: Cx.SessionInfo, pane: UUID? = nil, from: CGRect = .zero, instead old: AppState? = nil) {
         comeBack(orNew: false)
-        if let host = info.host { return openRemoteSession(info.id, on: host, instead: old) }
+        if let host = info.host { return openRemoteSession(info.id, pane: pane?.uuidString, on: host, from: from, instead: old) }
         if let wc = windows.first(where: { $0.state.sessionID.uuidString == info.id }) {
             wc.window.makeKeyAndOrderFront(nil)
-            return
+            if let pane { wc.state.jumpToPane(pane) }
+            return turnBack(old)
         }
         let stored = CxServer.session(info.id)
         guard let window = stored.flatMap(SessionStore.window(from:))
                 ?? (stored == nil && info.panes == [info.id] ? SessionStore.window(forLooseShell: info) : nil)
         else {
+            turnBack(old)
             DropAlert(topic: "Sessions", title: "Can't open this session",
                       message: "Its record is gone or can't be read.", tone: .bad).ask()
             return
         }
-        openNewWindow(restore: window, instead: controller(of: old))
+        cross(old, to: info, on: nil, at: pane, from: from)
+        openNewWindow(restore: SessionStore.aim(window, at: pane), instead: controller(of: old))
         CxServer.layoutChanged()
     }
 
@@ -450,15 +455,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         guard let session = place.session else { return old.crossing.stop(old) }
         if let host = place.host { return openRemoteSession(session, pane: place.pane.uuidString, on: host, instead: old) }
         guard let info = CxServer.session(session) else { return Sounds.play(.error) }
-        openSession(info, instead: old)
-        windows.first { $0.state.pane(id: place.pane) != nil }?.state.jumpToPane(place.pane)
+        openSession(info, pane: place.pane, instead: old)
     }
 
     /// The tab of another session, which the window goes over to.
-    func openTab(_ tab: FarTab, instead old: AppState? = nil) {
-        if let host = tab.session.host { return openRemoteSession(tab.session.id, pane: tab.id.uuidString, on: host, instead: old) }
-        openSession(tab.session, instead: old)
-        windows.first { $0.state.pane(id: tab.id) != nil }?.state.jumpToPane(tab.id)
+    func openTab(_ tab: FarTab, from: CGRect = .zero, instead old: AppState? = nil) {
+        openSession(tab.session, pane: tab.id, from: from, instead: old)
     }
 
     /// Nil for the quick terminal, which stays what it is.

@@ -11,7 +11,11 @@ final class AppState: ObservableObject {
     @Published var tabs: [Tab] = [] { didSet { followTabs() } }
     @Published var selectedID: UUID? {
         didSet {
-            if let oldValue, oldValue != selectedID { selectedBefore = oldValue }
+            if let oldValue, oldValue != selectedID {
+                selectedBefore = oldValue
+                // The session opens there next time, wherever that is.
+                CxServer.layoutChanged()
+            }
             syncSurfaceOcclusion()
             // The page of a tab that is out takes no typing, and the terminal
             // it covers must not get it either.
@@ -538,17 +542,19 @@ final class AppState: ObservableObject {
     /// one of them can't.
     var hasJoined: Bool {
         (selectedTab?.paneTree.root.leaves() ?? []).allSatisfy {
-            // The first of what the shell has comes a moment after the link.
-            host(of: $0) == nil || $0.link == .lost || $0.link == .connected && Date().timeIntervalSince($0.joined) > 0.12
+            host(of: $0) == nil || $0.link == .lost || $0.link == .connected
         }
     }
 
-    /// Every terminal of the tab in front has something on it.
+    /// Every terminal of the tab in front shows what is on its shell's screen.
     var hasDrawn: Bool {
         guard let tree = selectedTab?.paneTree else { return true }
         return tree.root.leaves().allSatisfy { pane in
             // A block draws itself, and has no surface to look at.
             guard pane.type == nil else { return true }
+            // Its cursor is there before anything else. Two frames, and what it was
+            // given is there too.
+            if CxServer.toolPath != nil { return pane.link == .lost || pane.drawn.map { $0.timeIntervalSinceNow < -0.035 } ?? false }
             return TerminalPicture.surface(of: pane.controller?.view?.layer).map { !TabOverviewModel.isBlank($0) } ?? false
         }
     }
