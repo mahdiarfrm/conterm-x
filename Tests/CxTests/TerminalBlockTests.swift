@@ -325,20 +325,25 @@ import Testing
         try says(new, "< />")
     }
 
-    /// What one was given stays with it, also when the next takes over the rest.
+    /// A terminal opened beside a program takes over its environment, without
+    /// what the program was given for itself.
     @Test func whatWasMeantForOneTerminalStaysThere() throws {
-        let h = try harness([:])
+        let h = try harness()
+        let program = try open(h, "job", ["command": .text("echo \"<$NUMBER>\"; cat")], beside: try h.start().pane)
+        try h.waitText(program, "<1>")
         var new = Cx.Request(op: .new)
-        new.cwd = "/"; new.set = ["FROM": "asked"]
-        let first = try #require(try h.call(new).pane)
-        var split = Cx.Request(op: .split, id: first)
-        split.cwd = "/"
-        let second = try #require(try h.call(split).pane)
-        for (id, text) in [(first, "<asked>"), (second, "<>")] {
-            var send = Cx.Request(op: .send)
-            send.id = id; send.text = "echo \"<$FROM>\"\r"
-            #expect(try h.call(send).ok)
-            try h.waitText(id, text)
+        new.cwd = "/"; new.set = ["NUMBER": "2"]
+        let given = try #require(try h.call(new).pane)
+        for (beside, own) in [(program, nil), (given, "2")] {
+            if let own {
+                try h.send(beside, "echo \"<$NUMBER>\"\r")
+                try h.waitText(beside, "<\(own)>")
+            }
+            var split = Cx.Request(op: .split, id: beside)
+            split.cwd = "/"
+            let shell = try #require(try h.call(split).pane)
+            try h.send(shell, "echo \"<$NUMBER>\"\r")
+            try h.waitText(shell, "<>")
         }
     }
 

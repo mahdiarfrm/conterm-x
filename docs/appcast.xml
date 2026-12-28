@@ -5,18 +5,18 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
         <title>ContermX</title>
         <sparkle:bundleIdentifier>app.conterm.ContermX</sparkle:bundleIdentifier>
         <item>
-            <title>0.24.0</title>
-            <pubDate>Mon, 28 Dec 2026 05:54:03 +0330</pubDate>
-            <link>https://github.com/mahdiarfrm/conterm-x/releases/tag/v0.24.0</link>
-            <sparkle:version>15</sparkle:version>
-            <sparkle:shortVersionString>0.24.0</sparkle:shortVersionString>
+            <title>0.24.1</title>
+            <pubDate>Mon, 28 Dec 2026 12:21:18 +0330</pubDate>
+            <link>https://github.com/mahdiarfrm/conterm-x/releases/tag/v0.24.1</link>
+            <sparkle:version>16</sparkle:version>
+            <sparkle:shortVersionString>0.24.1</sparkle:shortVersionString>
             <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
             <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
-            <description sparkle:format="markdown"><![CDATA[Conterm X 0.24.0, a macOS terminal whose shells outlive its windows. Requires a Mac with Apple silicon and macOS 14 or later; Liquid Glass needs macOS 26. The version number matches the iPhone and iPad app's.
+            <description sparkle:format="markdown"><![CDATA[Conterm X 0.24.1, a macOS terminal whose shells outlive its windows. Requires a Mac with Apple silicon and macOS 14 or later; Liquid Glass needs macOS 26. It goes with version 0.24.0 of the iPhone and iPad app, which has no changes.
 
 ### Install
 
-1. Open `ContermX-0.24.0.dmg` and drag ContermX onto Applications.
+1. Open `ContermX-0.24.1.dmg` and drag ContermX onto Applications.
 2. Open it. The app isn't notarized by Apple, so macOS stops it the first time: click **Done**, then choose **Open Anyway** in System Settings → Privacy & Security.
 
 Versions 0.9.0 and later offer this update by themselves. From an older one, quit Conterm X and drag the new app onto Applications. Your shells keep running.
@@ -27,55 +27,18 @@ On Debian and Ubuntu, add the apt repository as described in the [README](https:
 
 An update keeps the running server, and macOS goes on counting it as part of the Conterm X that started it. The Dock can therefore still offer to stop it, which would end your shells, until you have logged in again once.
 
-### New
-
-- **A new look.** The bar and the sidebar show the session you are in, its tabs and four buttons, and the same ones in both layouts. Tabs are named by the work in them. Colour is kept for what waits for you and what failed. Panels stand on the system's Liquid Glass.
-- **Needs You.** The bell lists every agent that waits, in all sessions and on all connected machines, with its question.
-- **⌘K, laid out anew.** Suggestions come first, and one field finds commands, sessions, hosts, files and settings.
-- **File transfers you can follow.** What goes to and from other machines has a progress bar and can be paused, resumed and stopped, in the window and with `cx transfers`.
-- **Agent Calls.** What an agent runs now is on top, each with its clock; finished calls open to the whole command and its output. The arrows and Return work the list.
-- **Your choice of app icon**, one of seven, in Settings › Appearance.
-- **Sessions in one place.** ⇧⌘O, or a click on the machine at the left of the tabs, lists every session by its machine, with what goes on in it and its screen beside it. It replaces the lists that were in the palette and the machine menu. Sessions that ended with a restart are at the end, and start again when you open them.
-- **Running in the background.** ⌘Q closes the windows, and Conterm X stays in the Dock with the number of agents that wait for you. A click brings all windows back with their tabs and splits. ⌥⌘Q ends the app. To have ⌘Q quit as before, turn off **Stay in the background** in Settings › General.
-- **A tab in a window of its own.** Drag it out of the tab bar, and back in. It stays part of its session.
-- **Going to another machine.** The session's last screen fills the window at once, and its terminals take over when they are connected. Esc calls it off.
-- **Undo for the last tab.** ⇧⌘T, within ten seconds of ⌘W, also brings back a window that closed with its last tab.
-- **VoiceOver.** It can read a terminal: its text, selection and cursor. Buttons that are only a symbol have names. Increase Contrast is followed.
-- **Permissions in the welcome.** A page shows what macOS allows your terminals to do, with a way to each list.
-
-- **Send it to the device you name.** `cx open --on phone FILE` and `--on mac`. For a phone that is locked or away, the file waits and is offered once the app is open there.
-- **Copies that replace nothing.** `cx cp --keep` gives the copy a number in its name when there is a file of that name.
-
-### Changed
-
-- ⌘Q no longer ends the app; see above.
-- Settings are named by what they do, and say when to change them. A search still finds the old names. Light, Dark and Match macOS are one choice under Appearance, and the quick terminal is under General.
-- Detach Session is gone. Close Window does the same.
-- Restoring a backup, and ending a copy of a session on another machine, ask first.
-- The overview gets the screens of another machine in one trip instead of one for each pane.
-- Tab reaches the buttons of a question and those beside a search field, and Space presses them.
-- Panels follow the interface size.
-- The button for the other layout is shown by default; Settings › Tabs hides it.
-- What runs is drawn with moving dots, a figure for each sort of work. They stop with Reduce Motion.
-- macOS starts the server, so the Dock no longer lists it as the app running in the background.
-
 ### Fixed
 
-- Long commands of an agent on another machine were shown as "Shell" only.
-- Settings take the arrow keys as soon as they open, and ⌘K works from there.
-- The keyboard goes to the pane a file was dropped on.
-- A branch of an earlier moment of a session can be opened. It said that its record is gone.
-- Typing no longer reaches the terminal under an open panel.
-- A click on a notification goes to the pane it is about.
-- The memory of a closed window is freed.
-- The palette's settings list has every command.
-- The arrow keys bring a session further down the list into view.
-- A file meant for a locked phone went to the Mac instead.
+- The tab bar could highlight the tab you had left instead of the one you went to.
+- Needs You missed an agent that was already waiting when its session appeared.
+- The Transfers list came back after another panel had been opened.
+- `cx block check` rejected every block that runs a program.
+- A new terminal took over variables that were meant only for the one beside it, given with `cx new --env` or by a block.
 ]]></description>
-            <enclosure url="https://github.com/mahdiarfrm/conterm-x/releases/download/v0.24.0/ContermX-0.24.0.dmg" length="135339349" type="application/octet-stream" sparkle:edSignature="qcXIqTadXbcwz6F6PvVbB6/NnwIbQpulS30OjyvLIyXOLjijjB/AWqriAsI8SsuZ4IbggMX15yW9xXHBRcflDg=="></enclosure>
+            <enclosure url="https://github.com/mahdiarfrm/conterm-x/releases/download/v0.24.1/ContermX-0.24.1.dmg" length="135359118" type="application/octet-stream" sparkle:edSignature="1IzxRFacqQHu04Mc3Iv+9q28pENBk0u9oa7bLwiE9LvEHMzZMZb1pJhb/9vFxtOv9idXEKXBcgg95YuQPO4eAQ=="></enclosure>
         </item>
     </channel>
 </rss><!-- sparkle-signatures:
-edSignature: BtZWK1HWDTH3LCHLULvl9AXHzLjGVr9f75j6nE5cEcs3o0wjFiDbhUTO5hJ861A5w2owKv1Dj02LmJwb8ifuCw==
-length: 6682
+edSignature: YFeo0QOXAhSwLgd/Xdf5gQyX2JiUqbmqSicswcE3chHNhMvo8w/B9buVG1j5CPXOvKrCFtmM3IzxyVBUGt7NCg==
+length: 3069
 -->
