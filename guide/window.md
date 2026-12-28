@@ -91,7 +91,8 @@ In the tab's own window:
 | End the tab | Close Tab in its context menu |
 
 ⌘W closes a pane as long as there are several, and puts the tab back with the
-last one. Closing this window never ends a shell.
+last one, as ⌘Q does at once: the window shrinks into its tab. Closing this
+window never ends a shell.
 
 Close the window it came from, and the tab's window goes with it. Open the
 session again, also after quitting, and both are where they were. Which tabs are
@@ -163,13 +164,14 @@ asks first.
 
 ### Running in the background
 
-⌘Q closes all windows, and so does Quit in the Dock icon's menu. Conterm X stays:
-its icon remains in the Dock with the number of agents that wait for you, and
-notifications go on. Closing the last window does the same. The first time, it
-says so.
+⌘Q closes the window you are in, and its session runs on. With the last window
+Conterm X stays: its icon remains in the Dock with the number of agents that wait
+for you, and notifications go on. The first time, it says so. Quit in the Dock
+icon's menu closes all windows at once.
 
-Click the icon in the Dock and all windows are back, where they were, with the
-same tabs and splits. ⌘⇥, a click on a notification, Show Windows in the menu of
+Click the icon in the Dock and the windows that closed last, one or all at once,
+are back where they were, with the same tabs and splits. Those you closed before
+are in the [list of sessions](sessions.md#find-and-open-one). ⌘⇥, a click on a notification, Show Windows in the menu of
 the Dock icon or of the X in the menu bar, `cx open` and links to a session bring
 them back too. Both menus also list the agents that wait for you.
 
@@ -186,9 +188,8 @@ The app also stays when the last window closes because its shell ended or you
 closed its last tab. A click on its Dock icon opens a new window, or within ten
 seconds the tab you closed.
 
-To have ⌘Q quit, turn off Stay in the background in Settings › General. ⌘Q then
-closes the window you are in while more than one is open, and quits with the last
-one. In a [tab's own window](#a-tab-in-its-own-window) it then puts the tab back.
+To have ⌘Q quit with the last window, turn off Stay in the background in
+Settings › General.
 
 ### Ending your sessions
 

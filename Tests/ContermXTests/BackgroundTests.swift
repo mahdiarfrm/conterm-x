@@ -87,4 +87,11 @@ struct BackgroundTests {
         let away = Away(windows: [.init(record: window("a"), machines: ["box"]), .init(record: window("b"), machines: ["box", "nas"])])
         #expect(away.machines == ["box", "nas"])
     }
+
+    @Test func commandQClosesTheWindowInFront() {
+        #expect(Quitting.closesOnly(.session, sessions: 2))
+        #expect(!Quitting.closesOnly(.session, sessions: 1))
+        #expect(Quitting.closesOnly(.tab, sessions: 1) && Quitting.closesOnly(.panel, sessions: 1))
+        #expect(!Quitting.closesOnly(.none, sessions: 3))
+    }
 }

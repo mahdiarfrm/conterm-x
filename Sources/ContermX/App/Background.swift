@@ -36,6 +36,19 @@ enum Quitting: Equatable {
         return staysInBackground && !completely ? .stay : .sayAndQuit
     }
 
+    /// The window in front when ⌘Q is pressed.
+    enum Front { case session, tab, panel, none }
+
+    /// Whether ⌘Q closes just that window. The last one with a session takes the
+    /// app to the background, or ends it.
+    static func closesOnly(_ front: Front, sessions: Int) -> Bool {
+        switch front {
+        case .session: sessions > 1
+        case .tab, .panel: true
+        case .none: false
+        }
+    }
+
     /// Who sent the quit that is being handled. Without an event it came from
     /// this app's own menus. The Dock sends one for its menu and for ⌘Q in the
     /// app switcher.

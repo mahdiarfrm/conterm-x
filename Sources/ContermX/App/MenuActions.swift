@@ -97,6 +97,7 @@ extension AppDelegate {
     /// Checks the View menu's mode items against the state they mirror, and
     /// greys out what needs a window when none is open.
     func validateMenuItem(_ item: NSMenuItem) -> Bool {
+        if item.action == #selector(quitOrCloseWindow(_:)) { item.title = closesOnlyFront ? "Close This Window" : "Quit Conterm X" }
         let windowless: Set<Selector> = [
             #selector(newWindow(_:)), #selector(showAboutPanel(_:)),
             #selector(checkForUpdates(_:)), #selector(quitOrCloseWindow(_:)),
@@ -182,22 +183,20 @@ extension AppDelegate {
     /// `windowShouldClose` has its say; never quits the app.
     @objc func closeWindow(_ sender: Any?)       { NSApp.keyWindow?.performClose(nil) }
 
-    /// ⌘Q sends the app to the background. Where it doesn't stay there, ⌘Q
-    /// closes just the focused window while more than one is open, and only
-    /// quits the app when closing the last one.
+    /// ⌘Q closes the window in front, a panel like Settings too. The window of
+    /// a tab gives the tab back. With the last window the app goes to the
+    /// background, or quits where it doesn't stay there.
     @objc func quitOrCloseWindow(_ sender: Any?) {
         // Pressed twice, the second one comes before the next app is in front.
         // There is no third state to go to.
         if away != nil { return }
-        // The window of a tab gives the tab back, and is never the last one.
-        if !staysInBackground, let wc = tabWindow(NSApp.keyWindow) { return wc.window.performClose(nil) }
-        if !staysInBackground, windows.count > 1,
-           let key = NSApp.keyWindow,
-           windows.contains(where: { $0.window === key }) {
-            key.performClose(nil)
-        } else {
-            NSApp.terminate(sender)
-        }
+        if closesOnlyFront { NSApp.keyWindow?.performClose(nil) } else { NSApp.terminate(sender) }
+    }
+    private var closesOnlyFront: Bool {
+        let key = NSApp.keyWindow
+        let front: Quitting.Front = if key is UtilityWindow || key is QuickPanel { .panel } else if tabWindow(key) != nil { .tab }
+            else if windows.contains(where: { $0.window === key }) { .session } else { .none }
+        return Quitting.closesOnly(front, sessions: windows.count)
     }
     @objc func quitCompletely(_ sender: Any?) {
         quitsCompletely = true

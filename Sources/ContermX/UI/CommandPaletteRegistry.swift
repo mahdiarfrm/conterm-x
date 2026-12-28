@@ -546,7 +546,7 @@ extension CommandPalette {
                     title: "Permissions…", shortcut: "",
                     run: { PermissionsPanel.shared.show() }),
             Command(id: "quit", icon: "power",
-                    title: "Quit Conterm X", shortcut: "⌘Q",
+                    title: "Quit Conterm X", shortcut: "",
                     run: { NSApp.terminate(nil) }),
             Command(id: "quit_completely", icon: "power",
                     title: "Quit Completely", shortcut: "⌥⌘Q",

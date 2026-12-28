@@ -15,7 +15,7 @@ text file; see [The configuration file](#the-configuration-file) at the end.
 | Setting | What it does | Default |
 | --- | --- | --- |
 | Restore windows | opens your windows again at the next launch, with their tabs and panes, where they were | on |
-| Stay in the background | ⌘Q closes the windows, and the app [stays in the Dock](window.md#running-in-the-background) and tells you when an agent needs you. Off: ⌘Q quits | on |
+| Stay in the background | With its last window closed the app [stays in the Dock](window.md#running-in-the-background) and tells you when an agent needs you. Off: it quits | on |
 | Show in the menu bar | shows the X in the menu bar, with the agents that wait for you | on |
 | Quick terminal | lets a key open [the quick terminal](window.md#the-quick-terminal) from any app | on |
 | Quick terminal shortcut | that key. Click it and press another; Esc keeps the old one, and Reset brings back the default | ⌃ and backtick |
