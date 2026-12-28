@@ -2,29 +2,42 @@ import Foundation
 
 /// What an agent asks on its screen: the question, what it is about, and the
 /// answers with the one its cursor is on.
-struct AgentQuestion: Equatable, Sendable {
+public struct AgentQuestion: Equatable, Sendable {
     /// The lines over the question: the command to run, or the file to change.
-    var about: [String]
+    public var about: [String]
     /// More lines stood over it than `about` has.
-    var isCut = false
-    var title: String
-    var options: [String]
-    var marked: Int
+    public var isCut = false
+    public var title: String
+    public var options: [String]
+    public var marked: Int
+    /// The agent says under it which keys answer. Something typed over several
+    /// lines after the same mark looks like a list as well.
+    public var isAsked = false
 
     private static let cursors: Set<Character> = ["❯", "›", ">", "▸", "●"]
     private static let most = 9, aboutLines = 4
 
     /// The last list on the screen with a cursor in it. Nil when there is none,
     /// so that nothing offers an answer the agent didn't.
-    init?(screen: String) {
+    public init?(screen: String) {
         let lines = screen.split(separator: "\n", omittingEmptySubsequences: false).map(Self.unframed)
+        let width = lines.map(\.count).max() ?? 0
         // The prompt of a shell or of the agent has the same mark, and is one line.
         for i in lines.indices.reversed() {
             guard let mark = Self.mark(lines[i]) else { continue }
-            var first = i, last = i
-            while first > 0, Self.option(lines[first - 1], at: mark.column) != nil { first -= 1 }
-            while last + 1 < lines.count, Self.option(lines[last + 1], at: mark.column) != nil { last += 1 }
-            let found = (first...last).compactMap { $0 == i ? mark.text : Self.option(lines[$0], at: mark.column) }
+            // An answer goes on in the next line, or has a few words under it.
+            var first = i, last = i, at = i
+            while at > 0 {
+                at -= 1
+                if Self.option(lines[at], at: mark.column) != nil { first = at } else if !Self.isUnder(lines[at], mark.column) { break }
+            }
+            while last + 1 < lines.count, Self.option(lines[last + 1], at: mark.column) != nil || Self.isUnder(lines[last + 1], mark.column) { last += 1 }
+            var found: [String] = [], marked = 0
+            for n in first...last {
+                if n == i { marked = found.count }
+                if let text = n == i ? mark.text : Self.option(lines[n], at: mark.column) { found.append(text) }
+                else if Self.goesOn(lines[n - 1], in: lines[n], width: width) { found[found.count - 1] += " " + lines[n].trimmingCharacters(in: .whitespaces) }
+            }
             guard found.count > 1, found.count <= Self.most else { continue }
             let above = Self.above(lines[..<first])
             guard let title = above.last else { continue }
@@ -32,7 +45,9 @@ struct AgentQuestion: Equatable, Sendable {
             about = Array(above.dropLast().suffix(Self.aboutLines))
             isCut = above.count - 1 > Self.aboutLines
             options = found.map(Self.unnumbered)
-            marked = i - first
+            self.marked = marked
+            let hint = lines[(last + 1)...].lazy.map { $0.trimmingCharacters(in: .whitespaces) }.first { !$0.isEmpty && !Self.isRule($0) }?.lowercased() ?? ""
+            isAsked = ["to cancel", "to confirm", "to select"].contains(where: hint.contains)
             return
         }
         return nil
@@ -40,12 +55,12 @@ struct AgentQuestion: Equatable, Sendable {
 
     /// The keys that take the cursor to an answer. The agent draws in between,
     /// so each is sent by itself, and Return after them all.
-    func keys(to option: Int) -> [String] {
+    public func keys(to option: Int) -> [String] {
         Array(repeating: option > marked ? "\u{1b}[B" : "\u{1b}[A", count: abs(option - marked)) + ["\r"]
     }
 
     /// The same question, wherever its cursor is by now.
-    func isSame(as other: AgentQuestion) -> Bool {
+    public func isSame(as other: AgentQuestion) -> Bool {
         title == other.title && about == other.about && options == other.options
     }
 
@@ -86,6 +101,16 @@ struct AgentQuestion: Equatable, Sendable {
     private static func option(_ line: String, at column: Int) -> String? {
         guard let i = line.firstIndex(where: { !$0.isWhitespace }), line.distance(from: line.startIndex, to: i) == column else { return nil }
         return String(line[i...])
+    }
+
+    /// Further in than the answers are.
+    private static func isUnder(_ line: String, _ column: Int) -> Bool {
+        line.firstIndex { !$0.isWhitespace }.map { line.distance(from: line.startIndex, to: $0) > column } ?? false
+    }
+
+    /// The first word of `next` had no room left in `line`.
+    private static func goesOn(_ line: String, in next: String, width: Int) -> Bool {
+        line.count + 2 + (next.split(separator: " ").first?.count ?? 0) > width
     }
 
     private static func unnumbered(_ s: String) -> String {

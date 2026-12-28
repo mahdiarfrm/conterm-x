@@ -251,6 +251,7 @@ final class Pane {
         screen.listen()
         screen.onMark = { [weak self] in self?.marked($0) }
         screen.onNotify = { [weak self] in self?.activity.notified($0) }
+        activity.screen = { [weak self] in self?.screen.shown ?? "" }
         listen()
     }
     private func listen() {
@@ -337,6 +338,7 @@ final class Pane {
         feed(part)
         if !ending { viewers.show(part) }
         for r in scanner.push(part) { reported(r) }
+        activity.printed(title: screen.title)
         flushInjected()
         outputs += 1
     }
@@ -411,9 +413,17 @@ final class Pane {
     var isQuiet: Bool { typedAt.timeIntervalSinceNow < -2 && writer.pending == 0 && pendingCommand == nil && !capture.isOn }
     private var typedAt = Date.distantPast
 
+    /// Esc or ⌃C, as sent to a program with or without the keyboard protocol of
+    /// Kitty. More than that may be the start of an arrow key.
+    private static func breaksOff(_ d: Data) -> Bool {
+        if d == Data([0x1B]) || d == Data([0x03]) { return true }
+        guard d.count < 16, d.last == UInt8(ascii: "u") else { return false }
+        return ["\u{1b}[27u", "\u{1b}[27;", "\u{1b}[99;5"].contains { d.starts(with: Data($0.utf8)) }
+    }
     func input(_ d: Data) {
         typedAt = Date()
         if d.contains(0x0D) || d.contains(0x0A) { activity.submitted() }
+        if Self.breaksOff(d) { activity.escaped() }
         writer.write(d)
     }
     /// Whether its program has a lot yet to read. Who types waits, as on any

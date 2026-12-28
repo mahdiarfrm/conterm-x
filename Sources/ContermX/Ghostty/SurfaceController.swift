@@ -89,6 +89,9 @@ extension Ghostty {
         var onAgentProgress: ((Int, Int) -> Void)?
         /// OSC 9/777/99 notification (title, body) — Claude needs you / done.
         var onAgentNotify:   ((String, String) -> Void)?
+        /// What the pane's server says its agent is doing, and whether it was
+        /// stopped.
+        var onAgentPhase:    ((AgentTool, AgentStatus.Phase, Bool) -> Void)?
         /// OSC 133 command-end mark (exitCode, durationNs). exitCode is
         /// -1 when the shell didn't report one. Drives the per-pane
         /// command-result badge and the away-from-keyboard "long command

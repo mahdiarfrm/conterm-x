@@ -151,7 +151,7 @@ final class SessionCoordinator {
             if let wc, wc.state.sessionLabel != e.label { wc.state.sessionLabel = e.label }
         case .agent: agentReported(e, from: host)
         case .exited:
-            e.pane.map { hiddenAgents[Self.key($0, host)] = nil }
+            e.pane.map { hiddenAgents[Self.key($0, host)] = nil; UUID(uuidString: $0).map { heard[$0] = nil } }
             // A shell's own surface says when it ends; a block has none.
             if let id = e.pane.flatMap(UUID.init(uuidString:)),
                window(with: id, on: host)?.pane(id: id)?.content?.seesItsEnd != true { closeEnded(id, on: host) }
@@ -184,16 +184,8 @@ final class SessionCoordinator {
         guard let id = e.pane else { return }
         let shown = UUID(uuidString: id).flatMap { window(with: $0, on: host)?.pane(id: $0) }
         if let shown {
-            // The terminal passes these on too, but only one a second for the
-            // whole app; what it drops arrives here.
-            let word = switch e.agent?.phase {
-            case .working: "prompt"
-            case .attention: "attention"
-            case .ready: "idle"
-            case nil: "end"
-            }
-            let tool = e.agent?.tool ?? shown.agent.tool.rawValue
-            shown.controller?.onAgentNotify?("", "conterm-agent:\(tool):\(word):\(e.agent?.transcript ?? "")")
+            heard[shown.id] = Date()
+            tell(shown, e.agent)
             hiddenAgents[Self.key(id, host)] = nil
             return
         }
@@ -213,7 +205,39 @@ final class SessionCoordinator {
         if agent.phase == .attention {
             notifications.post(tool: tool, title: "\(tool.displayName) needs you", message: topic ?? "Waiting for your input", place: place, pane: pane, sound: .attention)
         } else if agent.phase == .ready, before == .working {
-            notifications.post(tool: tool, title: "\(tool.displayName) finished", message: topic ?? "Its answer is there to read", place: place, pane: pane)
+            let stopped = agent.stopped == true
+            notifications.post(tool: tool, title: "\(tool.displayName) \(stopped ? "stopped" : "finished")",
+                               message: topic ?? (stopped ? "Before it was done" : "Its answer is there to read"), place: place, pane: pane)
+        }
+    }
+
+    private func tell(_ pane: Pane, _ agent: Cx.Agent?) {
+        if let path = agent?.transcript, !path.isEmpty { pane.agentTranscriptPath = path }
+        pane.controller?.onAgentPhase?(agent.map { AgentTool(rawValue: $0.tool) ?? .generic } ?? pane.agent.tool, Self.phase(agent), agent?.stopped == true)
+    }
+    private static func phase(_ agent: Cx.Agent?) -> AgentStatus.Phase {
+        switch agent?.phase {
+        case .working: .working
+        case .attention: .attention
+        case .ready: .ready
+        case nil: .idle
+        }
+    }
+
+    /// When an agent in a window was last heard of.
+    private var heard: [UUID: Date] = [:]
+
+    /// The lists of all panes are asked for after each change, and again once a
+    /// lost connection is back. What was missed meanwhile is in them.
+    func catchUp() {
+        for state in windows.map(\.state) {
+            for pane in state.tabs.flatMap({ $0.paneTree.root.leaves() }) where pane.controller != nil {
+                guard let info = DetachedSessions.shared.pane(pane.id.uuidString, on: state.host(of: pane)) else { continue }
+                // A list on its way as something was said is older than that.
+                let new = Self.phase(info.agent), isNews = heard[pane.id].map { $0.timeIntervalSinceNow < -3 } ?? true
+                guard isNews, new != pane.agent.phase, pane.agent.phase != .interrupted else { continue }
+                tell(pane, info.agent)
+            }
         }
     }
 

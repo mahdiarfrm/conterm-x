@@ -32,8 +32,8 @@ struct AgentHookSpec {
 ///   • PostToolUse           → tool:end:ok   → the bubble retires to History
 ///   • PostToolUseFailure    → tool:end:fail   (Claude only)
 ///   • Stop                  → idle       → back to "<Agent> is Ready."
-///   • Notification /
-///     PermissionRequest     → attention  → "<Agent> needs you"
+///   • PermissionRequest     → ask (Claude) or attention → "<Agent> needs you"
+///   • Notification          → attention  (of a question only)
 ///   • SessionEnd            → end        → pill disappears
 ///
 /// libghostty passes on at most one desktop notification per second for
@@ -50,7 +50,7 @@ enum AgentHooks {
     static let claude = AgentHookSpec(
         identity: "claude",
         settingsPath: "\(InstanceState.userHome)/.claude/settings.json",
-        events: ["SessionStart", "UserPromptSubmit", "PreToolUse", "PostToolUse",
+        events: ["SessionStart", "UserPromptSubmit", "PreToolUse", "PermissionRequest", "PostToolUse",
                  "PostToolUseFailure", "Stop", "Notification", "SessionEnd"])
 
     /// Codex raises the same events under the same payload field names,
@@ -108,7 +108,7 @@ enum AgentHooks {
     # the agent process, which is how the pane learns what the agent is
     # doing:
     #
-    #   conterm-agent:<agent>:<start|prompt|idle|attention|end>:<transcript_path>
+    #   conterm-agent:<agent>:<start|prompt|idle|waiting|ask|attention|end>:<transcript_path>
     #   conterm-agent:<agent>:tool:start:<tool_use_id>:<tool_name>:<excerpt, base64>
     #   conterm-agent:<agent>:tool:end:<tool_use_id>:<ok|fail>
     #
@@ -236,9 +236,29 @@ enum AgentHooks {
             tid=$(jfield tool_use_id "$idpos")
             [ -n "$tid" ] && send "tool:end:$tid:fail"
             ;;
-        Stop)             send "idle:$(jfield transcript_path first)" ;;
-        Notification|PermissionRequest)
-                          send "attention:$(jfield transcript_path first)" ;;
+        Stop)
+            # Agents it left at work wake it when they are done, so its turn isn't
+            # over. A command left running, such as a server, may never end. The
+            # quotes of a text that names one of these are escaped.
+            case $input in
+                *'"background_tasks":['*'"type":"subagent"'*|*'"background_tasks":['*'"type":"workflow"'*|*'"background_tasks":['*'"type":"teammate"'*)
+                    send "waiting:$(jfield transcript_path first)" ;;
+                *)  send "idle:$(jfield transcript_path first)" ;;
+            esac ;;
+        PermissionRequest)
+            # Claude raises it as it asks, and its title tells the server whether
+            # the question came. Its Notification follows six seconds later.
+            case $agent in claude) word=ask ;; *) word=attention ;; esac
+            send "$word:$(jfield transcript_path first)" ;;
+        Notification)
+            # Claude also raises it a minute after it has finished, and as an
+            # agent in the background is done.
+            case "$agent:$(jfield notification_type last)" in
+                claude:|claude:permission_prompt|claude:elicitation_dialog|claude:elicitation_url_dialog) ;;
+                claude:*) exit 0 ;;
+            esac
+            case "$agent:$input" in claude:*'is waiting for your input"'*) exit 0 ;; esac
+            send "attention:$(jfield transcript_path first)" ;;
         SessionEnd)       send "end:" ;;
     esac
     exit 0

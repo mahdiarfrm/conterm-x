@@ -163,20 +163,17 @@ func makePaneSurface(pane: Pane,
             }
         }
     }
-    controller.onInterrupt = { [weak pane, weak owningTab] in
+    // The server sees whether Esc stopped it or only closed a list.
+    controller.onInterrupt = { [weak pane, weak controller] in
         DispatchQueue.main.async {
-            guard let pane, pane.agent.phase == .working else { return }
-            let tool = pane.agent.tool
-            pane.agent = AgentStatus(phase: .interrupted, tool: tool)
-            owningTab?.recomputeAgentPhase()
-            DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) {
-                guard pane.agent.phase == .interrupted, pane.agent.tool == tool else { return }
-                pane.agent = AgentStatus(phase: .ready, tool: tool)
-                owningTab?.recomputeAgentPhase()
-            }
+            guard CxServer.toolPath == nil, let pane, pane.agent.phase == .working else { return }
+            controller?.onAgentPhase?(pane.agent.tool, .ready, true)
         }
     }
-    controller.onAgentNotify = { [weak pane, weak owningTab, weak state, notifications] title, body in
+    // The terminal passes on one report a second for the whole app, and what
+    // hooks say isn't all there is to know. So the phase is the server's word, and
+    // only an app without one goes by this.
+    controller.onAgentNotify = { [weak pane, weak controller] title, body in
         DispatchQueue.main.async {
             guard let pane else { return }
             let msg = body.isEmpty ? title : body
@@ -195,9 +192,8 @@ func makePaneSurface(pane: Pane,
             if stateStr == "tool" {
                 guard pane.agent.phase != .idle, parts.count > 2,
                       let event = AgentToolEvent.parse(parts[2]) else { return }
-                if case .start = event, pane.agent.phase != .working {
-                    pane.agent = AgentStatus(phase: .working, tool: tool, progress: nil)
-                    owningTab?.recomputeAgentPhase()
+                if case .start = event, CxServer.toolPath == nil, pane.agent.phase != .working {
+                    controller?.onAgentPhase?(tool, .working, false)
                 }
                 pane.applyToolEvent(event)
                 AgentCenter.shared.scheduleToolEnrichment()
@@ -207,33 +203,46 @@ func makePaneSurface(pane: Pane,
             let phase: AgentStatus.Phase
             switch stateStr {
             case "start", "idle", "stop": phase = .ready
-            case "prompt", "working":     phase = .working
-            case "attention", "notify":   phase = .attention
+            case "prompt", "working", "waiting": phase = .working
+            case "attention", "notify", "ask": phase = .attention
             case "end", "exit":           phase = .idle
             default:                      return
             }
-            if phase == .idle { pane.agentTranscriptPath = nil; pane.agentTopic = nil }
-            let prev = pane.agent.phase
-            // The title can come before the agent does.
-            if phase != .idle, pane.agentTopic == nil, let title = pane.programTitle,
-               case .some(let topic) = AgentTopic.inTitle(title) { pane.agentTopic = topic }
-            AgentTopic.fill(pane)
-            let next = AgentStatus(phase: phase, tool: tool, progress: nil)
-            guard pane.agent != next else { return }
-            pane.agent = next
-            owningTab?.recomputeAgentPhase()
-            // Joining a shell tells what its agent has been doing all along.
-            if prev == .idle, Date().timeIntervalSince(pane.joined) < 4 { return }
-            let name = tool.displayName
-            if phase == .attention, prev != .attention {
-                notifications.post(tool: tool, title: "\(name) needs you",
-                                   message: pane.agentTopic ?? "Waiting for your input",
-                                   place: state?.place(of: pane), pane: state?.panePlace(pane), sound: .attention)
-            } else if phase == .ready, prev == .working {
-                notifications.post(tool: tool, title: "\(name) finished",
-                                   message: pane.agentTopic ?? "Its answer is there to read",
-                                   place: state?.place(of: pane), pane: state?.panePlace(pane))
+            if CxServer.toolPath == nil { controller?.onAgentPhase?(tool, phase, false) }
+        }
+    }
+    controller.onAgentPhase = { [weak pane, weak owningTab, weak state, notifications] tool, phase, stopped in
+        guard let pane else { return }
+        if phase == .idle { pane.agentTranscriptPath = nil; pane.agentTopic = nil }
+        let prev = pane.agent.phase
+        // The title can come before the agent does.
+        if phase != .idle, pane.agentTopic == nil, let title = pane.programTitle,
+           case .some(let topic) = AgentTopic.inTitle(title) { pane.agentTopic = topic }
+        AgentTopic.fill(pane)
+        let breaks = stopped && phase == .ready && (prev == .working || prev == .attention)
+        let next = AgentStatus(phase: breaks ? .interrupted : phase, tool: tool, progress: nil)
+        // Broken off a moment ago, it says so before it is ready again.
+        guard pane.agent != next, !(prev == .interrupted && phase == .ready) else { return }
+        pane.agent = next
+        owningTab?.recomputeAgentPhase()
+        if breaks {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
+                guard pane.agent.phase == .interrupted, pane.agent.tool == tool else { return }
+                pane.agent = AgentStatus(phase: .ready, tool: tool)
+                owningTab?.recomputeAgentPhase()
             }
+        }
+        // Joining a shell tells what its agent has been doing all along.
+        if prev == .idle, Date().timeIntervalSince(pane.joined) < 4 { return }
+        let name = tool.displayName
+        if phase == .attention, prev != .attention {
+            notifications.post(tool: tool, title: "\(name) needs you",
+                               message: pane.agentTopic ?? "Waiting for your input",
+                               place: state?.place(of: pane), pane: state?.panePlace(pane), sound: .attention)
+        } else if phase == .ready, prev == .working, !(stopped && News.shared.isOnShow(pane.id)) {
+            notifications.post(tool: tool, title: "\(name) \(stopped ? "stopped" : "finished")",
+                               message: pane.agentTopic ?? (stopped ? "Before it was done" : "Its answer is there to read"),
+                               place: state?.place(of: pane), pane: state?.panePlace(pane))
         }
     }
     // Search callbacks run on the main actor already (SurfaceRegistry
@@ -1071,7 +1080,6 @@ struct PaneChrome: View {
     @State private var flash = 0.0
     @State private var ring = 0.0
     @State private var born = Date()
-    @State private var attentionGen = 0
     @State private var pillHovered = false
     /// Counts the pointer coming and going, so a late close can tell it is stale.
     @State private var left = 0
@@ -1142,10 +1150,10 @@ struct PaneChrome: View {
     }
 
     /// "Needs you", readable from across the room: a line that
-    /// breathes only while it can be seen and
+    /// breathes only while it can be seen, the keys go elsewhere and
     /// the Mac isn't asking for less motion; otherwise it stays lit.
     private var attentionEdge: some View {
-        let breathes = activeState == .key && !reduceMotion && !systemLite
+        let breathes = activeState == .key && !isActive && !reduceMotion && !systemLite
         return AttentionPulse(layers: [
             .init(shape: .roundedRect(cornerRadius: Theme.paneCorner), color: NSColor(Glass.attention),
                   lineWidth: 2, opacity: breathes ? 0.45...1 : 1...1),
@@ -1314,30 +1322,6 @@ struct PaneChrome: View {
                 try? await Task.sleep(nanoseconds: 5_000_000_000)
                 if commandBadge?.at == result.at {
                     withAnimation(motion(Theme.Spring.snappy)) { commandBadge = nil }
-                }
-            }
-        }
-        .onChange(of: isActive) { _, now in
-            guard now, pane.agent.phase == .attention else { return }
-            // onChange runs inside SwiftUI's update transaction, and this
-            // fans out to @Published writes (pane.agent, Tab.agentPhase,
-            // the AgentCenter counters) — publishing there is undefined
-            // behavior. Clear the attention state on the next turn.
-            Task { @MainActor in
-                guard pane.agent.phase == .attention else { return }
-                pane.agent = AgentStatus(phase: .ready, tool: pane.agent.tool)
-                recomputeAgentPhase()
-            }
-        }
-        .onChange(of: pane.agent.phase) { _, phase in
-            guard phase == .attention else { return }
-            attentionGen &+= 1
-            let gen = attentionGen
-            Task { @MainActor in
-                try? await Task.sleep(nanoseconds: 30_000_000_000)
-                if attentionGen == gen, pane.agent.phase == .attention {
-                    pane.agent = AgentStatus(phase: .ready, tool: pane.agent.tool)
-                    recomputeAgentPhase()
                 }
             }
         }

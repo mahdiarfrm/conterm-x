@@ -107,6 +107,7 @@ final class DetachedSessions: ObservableObject {
         // Asked for after every event, and most change nothing.
         if rows != self.rows { withAnimation(Theme.Spring.snappy) { self.rows = rows } }
         Elsewhere.shared.fetchNew()
+        (NSApp?.delegate as? AppDelegate)?.sessions.catchUp()
         // Reads the lists above: an agent may wait already when its session is
         // first heard of, and nothing else might change for long.
         WaitingAgents.shared.refresh()

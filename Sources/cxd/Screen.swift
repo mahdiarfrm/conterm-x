@@ -232,6 +232,8 @@ final class Screen {
         return out
     }
 
+    /// Without the history.
+    var shown: String { screenText() ?? "" }
     var plainText: String { String(decoding: Self.format(term, GHOSTTY_FORMATTER_FORMAT_PLAIN), as: UTF8.self) }
 
     /// The shell's history, coloured, and nothing of the terminal's state: for

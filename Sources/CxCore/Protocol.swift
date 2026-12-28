@@ -186,6 +186,8 @@ public enum Cx {
         public var tool: String
         public var phase: Phase
         public var transcript: String?
+        /// It is ready because its turn was broken off, not because it is done.
+        public var stopped: Bool?
         public init(tool: String, phase: Phase, transcript: String? = nil) {
             self.tool = tool; self.phase = phase; self.transcript = transcript
         }

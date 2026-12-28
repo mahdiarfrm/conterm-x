@@ -157,6 +157,120 @@ import Testing
         try h.wait("cleared") { try agent() == nil }
     }
 
+    /// A stand-in for Claude Code: it does what a line of the file `do` says. The
+    /// order and the words are those of version 2.1.358.
+    private struct Actor {
+        let h: ServerTests.Harness, pane: String
+        init(_ h: ServerTests.Harness) throws {
+            self.h = h
+            pane = try h.start().pane
+            let file = h.dir.path + "/actor.sh"
+            try "while IFS= read -r l; do printf \"$l\"; done\n".write(toFile: file, atomically: true, encoding: .utf8)
+            try h.send(pane, "stty -echo; sh \(file)\r")
+            try say(hook("start") + title("✳"))
+            try h.wait("agent") { try phase == .ready }
+        }
+        func hook(_ word: String) -> String { "\\033]9;conterm-agent:claude:\(word):/t.jsonl\\a" }
+        func title(_ mark: String) -> String { "\\033]2;\(mark) Fix the login\\a" }
+        func say(_ s: String) throws { try h.send(pane, s + "\r") }
+        var agent: Cx.Agent? { get throws { try h.call(.init(op: .list)).panes?.first { $0.id == pane }?.agent } }
+        var phase: Cx.Agent.Phase? { get throws { try agent?.phase } }
+        static let question = "\\033[H\\033[2J Do you want to proceed?\\n ❯ 1. Yes\\n   2. No\\n\\n esc to cancel\\n"
+        static let clear = "\\033[H\\033[2J"
+        func begin() throws {
+            try say(title("◐") + hook("prompt"))
+            try h.wait("working") { try phase == .working }
+        }
+        func ask() throws {
+            try say(title("✳") + Self.question + hook("ask"))
+            try h.wait("asks") { try phase == .attention }
+            // For the server to have read it.
+            usleep(600_000)
+        }
+    }
+
+    @Test func anAnswerPutsAnAgentBackToWork() throws {
+        let h = try Harness(), a = try Actor(h)
+        try a.begin()
+        try a.ask()
+        // An agent of its own goes on meanwhile.
+        try a.say("\\033]9;conterm-agent:claude:tool:start:t1:Bash:\\a")
+        usleep(400_000)
+        #expect(try a.phase == .attention)
+        try a.say(Actor.clear + a.title("◑"))
+        try h.wait("works on") { try a.phase == .working }
+        try a.say(a.hook("idle") + a.title("✳"))
+        try h.wait("is done") { try a.phase == .ready }
+        usleep(1_500_000)
+        #expect(try a.agent?.stopped == nil)
+    }
+
+    /// Of which no hook tells.
+    @Test func aRefusalAndEscStopAnAgent() throws {
+        let h = try Harness(), a = try Actor(h)
+        try a.begin()
+        try a.ask()
+        try a.say(Actor.clear + "Interrupted")
+        try h.wait("refused") { try a.phase == .ready && a.agent?.stopped == true }
+        try a.begin()
+        #expect(try a.agent?.stopped == nil)
+        try a.say(a.title("✳"))
+        try h.wait("stopped") { try a.phase == .ready && a.agent?.stopped == true }
+    }
+
+    /// Another hook answered: the title never came to rest.
+    @Test func whatIsAllowedAtOnceIsNoQuestion() throws {
+        let h = try Harness(), a = try Actor(h)
+        try a.begin()
+        try a.say(a.hook("ask"))
+        usleep(500_000)
+        #expect(try a.phase == .working)
+        // Two at once: the second comes up with no word of its own.
+        try a.ask()
+        try a.say(Actor.clear + a.title("◐") + a.title("✳") + Actor.question)
+        usleep(700_000)
+        #expect(try a.phase == .attention)
+    }
+
+    /// Some turn the mark in their title while they ask, too.
+    @Test func anAgentThatNeverRestsIsAnsweredAsWell() throws {
+        let h = try Harness(), a = try Actor(h)
+        try a.begin()
+        try a.say(Actor.question + a.hook("attention"))
+        try h.wait("asks") { try a.phase == .attention }
+        usleep(600_000)
+        #expect(try a.phase == .attention)
+        try a.say(Actor.clear + "on it")
+        try h.wait("works on") { try a.phase == .working }
+        try a.say(a.hook("attention"))
+        try h.wait("asks again") { try a.phase == .attention }
+        try a.say("\\033]9;conterm-agent:claude:tool:start:t2:Bash:\\a")
+        try h.wait("runs it") { try a.phase == .working }
+    }
+
+    /// Claude Code says that it starts after it has shortened a conversation.
+    @Test func startingAnewInATurnEndsNothing() throws {
+        let h = try Harness(), a = try Actor(h)
+        try a.begin()
+        try a.say(a.hook("start"))
+        usleep(500_000)
+        #expect(try a.phase == .working)
+        try a.say(a.title("✳"))
+        try h.wait("is done") { try a.phase == .ready }
+        #expect(try a.agent?.stopped == nil)
+    }
+
+    @Test func anAgentWithOthersAtWorkIsNotDone() throws {
+        let h = try Harness(), a = try Actor(h)
+        try a.begin()
+        try a.say(a.hook("waiting") + a.title("✳"))
+        usleep(1_800_000)
+        #expect(try a.phase == .working)
+        try a.say(a.title("◐") + a.hook("idle") + a.title("✳"))
+        try h.wait("is done") { try a.phase == .ready }
+        #expect(try a.agent?.stopped == nil)
+    }
+
     @Test func reportsCannotCarryEscapes() throws {
         let h = try Harness(), p = try h.start().pane
         #expect(try h.cx(["report", "working", p, "--tool", "x\u{07}\u{1b}]2;owned\u{07}"]).code == 0)

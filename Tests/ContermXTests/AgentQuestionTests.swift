@@ -1,3 +1,4 @@
+import CxCore
 import Testing
 @testable import ContermX
 
@@ -25,6 +26,48 @@ struct AgentQuestionTests {
         #expect(q.marked == 0 && !q.isCut)
         #expect(q.keys(to: 0) == ["\r"])
         #expect(q.keys(to: 2) == ["\u{1b}[B", "\u{1b}[B", "\r"])
+    }
+
+    /// As Claude Code 2.1.358 draws them.
+    @Test func answersWithWordsUnderThemOrOverTwoLines() throws {
+        let q = try #require(AgentQuestion(screen: """
+        ────────────────────────────────────────────────────────────────
+          Ask · Drink
+
+          Tea or coffee?
+            1. Tea
+               A cup of tea
+          ❯ 2. Coffee
+               A cup of coffee
+            3. Type something else
+
+          ↑/↓ to navigate · enter to select · esc to cancel
+        """))
+        #expect(q.title == "Tea or coffee?" && q.options == ["Tea", "Coffee", "Type something else"])
+        #expect(q.marked == 1 && q.isAsked)
+        let p = try #require(AgentQuestion(screen: """
+        ────────────────────────────────────────────────────────────────
+         Do you want to proceed?
+         ❯ 1. Yes
+           2. Yes, and always allow access to /private/tmp/a/folder/work
+              from this project
+           3. No
+
+         tab to amend · esc to cancel
+        """))
+        #expect(p.options == ["Yes", "Yes, and always allow access to /private/tmp/a/folder/work from this project", "No"])
+        #expect(p.keys(to: 2) == ["\u{1b}[B", "\u{1b}[B", "\r"])
+    }
+
+    @Test func whatTheUserTypedIsNotAsked() {
+        let q = AgentQuestion(screen: """
+        earlier
+        ❯ first do this
+          and then that
+
+          Interrupted
+        """)
+        #expect(q?.isAsked != true)
     }
 
     /// Return alone would refuse here.

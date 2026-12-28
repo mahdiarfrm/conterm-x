@@ -530,4 +530,29 @@ struct AgentToolActivityTests {
         #expect(try runHook("Notification", #"{"transcript_path":"/t.jsonl"}"#) == ["attention:/t.jsonl"])
         #expect(try runHook("SessionEnd", "{}") == ["end:"])
     }
+
+    @Test func hookTellsAQuestionFromANoticeOfBeingIdle() throws {
+        func notice(_ type: String, _ message: String) throws -> [String] {
+            try runHook("Notification", #"{"transcript_path":"/t.jsonl","hook_event_name":"Notification","message":"\#(message)","notification_type":"\#(type)"}"#)
+        }
+        #expect(try notice("permission_prompt", "Claude needs your permission") == ["attention:/t.jsonl"])
+        #expect(try notice("elicitation_dialog", "Name?") == ["attention:/t.jsonl"])
+        #expect(try notice("idle_prompt", "Claude is waiting for your input") == [])
+        #expect(try notice("agent_completed", "done") == [])
+        // From before it had types.
+        #expect(try runHook("Notification", #"{"transcript_path":"/t.jsonl","message":"Claude is waiting for your input"}"#) == [])
+        #expect(try runHook("PermissionRequest", #"{"transcript_path":"/t.jsonl","tool_name":"AskUserQuestion"}"#) == ["ask:/t.jsonl"])
+        #expect(try runHook("Notification", #"{"transcript_path":"/t.jsonl","notification_type":"ToolPermission"}"#, agent: "gemini") == ["attention:/t.jsonl"])
+    }
+
+    @Test func hookSaysWhenAgentsGoOnInTheBackground() throws {
+        func stop(_ tasks: String, says: String = "ok") throws -> [String] {
+            try runHook("Stop", #"{"transcript_path":"/t.jsonl","last_assistant_message":"\#(says)","background_tasks":[\#(tasks)],"session_crons":[]}"#)
+        }
+        #expect(try stop("") == ["idle:/t.jsonl"])
+        #expect(try stop(#"{"id":"a","type":"subagent","status":"running","description":"Count"}"#) == ["waiting:/t.jsonl"])
+        // A server that is left running has no end to wait for.
+        #expect(try stop(#"{"id":"b","type":"shell","status":"running","command":"npm run dev"}"#) == ["idle:/t.jsonl"])
+        #expect(try stop("", says: #"\"background_tasks\":[{\"type\":\"subagent\"}]"#) == ["idle:/t.jsonl"])
+    }
 }

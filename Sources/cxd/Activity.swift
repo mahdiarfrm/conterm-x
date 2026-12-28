@@ -20,6 +20,9 @@ final class Activity {
         fileprivate(set) var reports = false
         fileprivate(set) var atInput = false
         fileprivate var busy = false
+        /// The agent's turn is over, and agents of its own go on in the
+        /// background. They wake it when they are done.
+        fileprivate var waits: Bool?
     }
     private(set) var state: State
     init(_ state: State = State()) { self.state = state }
@@ -38,6 +41,8 @@ final class Activity {
     /// A command `cx` is about to type, for a shell that won't name it.
     var typed: String?
     var onChange: ((Cx.Event.Kind) -> Void)?
+    /// What is on its screen now.
+    var screen: (() -> String)?
 
     func running(foreground: Bool) -> Bool {
         settling > Date() || (reports ? busy : foreground)
@@ -116,15 +121,31 @@ final class Activity {
         guard parts.count > 1 else { return }
         let phase: Cx.Agent.Phase?
         switch parts[1] {
+        // It starts anew after it has shortened its conversation, also in the
+        // middle of a turn.
+        case "start" where mark == .works && agent?.phase == .working: return isEnding = true
         case "start", "idle", "stop": phase = .ready
-        case "prompt", "working": phase = .working
+        case "prompt", "working", "waiting": phase = .working
         case "attention", "notify": phase = .attention
-        // A tool call starting means it is at work, whatever it said before.
-        case "tool" where parts.count > 2 && parts[2].hasPrefix("start"): phase = .working
+        // It is about to ask. Another hook may answer, and then its title goes on
+        // as before.
+        case "ask":
+            if mark == .works { return isAsking = true }
+            phase = .attention
+        // A tool call starting means it is at work, whatever it said before. But
+        // agents of its own may work while it asks.
+        case "tool" where parts.count > 2 && (parts[2].hasPrefix("start") || agent?.phase == .attention):
+            if agent?.phase == .attention, mark == .rests { return }
+            phase = .working
         case "end", "exit": phase = nil
         default: return
         }
         let old = agent
+        (isAsking, isEnding, isGone) = (false, false, false)
+        isWaiting = parts[1] == "waiting"
+        said = Date()
+        if phase != .attention { asked = nil }
+        defer { if phase == .attention { lookSoon() } }
         if let phase {
             var a = Cx.Agent(tool: parts[0], phase: phase)
             a.transcript = parts[1] != "tool" && parts.count > 2 ? parts[2] : (old?.tool == parts[0] ? old?.transcript : nil)
@@ -132,5 +153,103 @@ final class Activity {
             if phase == .working || phase == .attention { settling = .distantPast }
         } else { agent = nil }
         if agent != old { onChange?(.agent) }
+    }
+
+    // MARK: What can be seen of an agent
+
+    /// Hooks tell when a turn begins and ends, and when something is asked. That
+    /// it was answered, or that the turn was broken off, shows in the title and
+    /// on the screen only.
+    private var mark: AgentTitle.Mark?
+    /// When its title came to rest, or a hook last spoke.
+    private var said = Date.distantPast
+    /// A hook announced a question, and the title has yet to stop turning.
+    private var isAsking = false
+    /// It said that it is ready while its title still turned.
+    private var isEnding = false
+    private var isWaiting: Bool { get { state.waits == true } set { state.waits = newValue ? true : nil } }
+    /// Its question, once it has been on the screen.
+    private var asked: AgentQuestion?
+    /// The question wasn't there at the last look. Once can be in the middle of
+    /// drawing it again.
+    private var isGone = false
+    private var isLooking = false
+
+    /// How long the hook for the end of a turn may take to come after the title
+    /// has come to rest.
+    private static let patience = 1.0
+
+    /// Esc or ⌃C was pressed in it: what stops now was stopped.
+    func escaped() {
+        guard let phase = agent?.phase, phase != .ready else { return }
+        escape = Date()
+        // One whose question can't be read is asked no longer either.
+        if phase == .attention { DispatchQueue.main.asyncAfter(deadline: .now() + 0.75) { [weak self] in self?.lookSoon() } }
+    }
+    private var escape = Date.distantPast
+
+    /// Called with all that is printed.
+    func printed(title: @autoclosure () -> String?) {
+        // What reports by itself needs no guessing.
+        guard let phase = agent?.phase, status.records.isEmpty else { return }
+        let was = mark
+        mark = title().flatMap(AgentTitle.mark)
+        if mark != was {
+            switch mark {
+            case .works:
+                (isAsking, isWaiting, isEnding, isGone, asked) = (false, false, false, false, nil)
+                turn(to: .working)
+            case .rests:
+                said = Date()
+                if isAsking { isAsking = false; turn(to: .attention) }
+                lookSoon()
+            case nil: break
+            }
+        }
+        if phase == .attention || agent?.stopped == true { lookSoon() }
+    }
+
+    private func turn(to phase: Cx.Agent.Phase, stopped: Bool = false) {
+        guard var a = agent else { return }
+        a.phase = phase
+        a.stopped = stopped ? true : nil
+        if phase != .ready { settling = .distantPast }
+        guard a != agent else { return }
+        agent = a
+        onChange?(.agent)
+    }
+
+    /// Not at every line it prints, and only once the picture is whole.
+    private func lookSoon() {
+        guard !isLooking else { return }
+        isLooking = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { [weak self] in
+            self?.isLooking = false
+            self?.look()
+        }
+    }
+    private func look() {
+        guard let agent, status.records.isEmpty, let text = screen?() else { return }
+        let question = AgentQuestion(screen: text).flatMap { $0.isAsked ? $0 : nil }
+        switch agent.phase {
+        case .working:
+            guard mark == .rests, !isWaiting else { return }
+            if question != nil { asked = question; turn(to: .attention) }
+            else if -said.timeIntervalSinceNow >= (escape > said - 3 ? 0.2 : Self.patience) { turn(to: .ready, stopped: !isEnding) }
+            else { lookSoon() }
+        case .attention:
+            if question != nil { return (asked, isGone) = (question, false) }
+            guard asked != nil || escape > said else { return }
+            guard isGone || escape > said else { isGone = true; return lookSoon() }
+            isGone = false
+            // The title of some turns while they ask, too. One without a mark says
+            // how to stop it while it works.
+            if mark == .works || mark == nil && text.contains("esc to ") { asked = nil; return turn(to: .working) }
+            turn(to: .ready, stopped: true)
+        case .ready:
+            // Out of sight for a while, as under the agent's own list of all it did.
+            guard agent.stopped == true, mark != .works, let asked, let question, question.isSame(as: asked) else { return }
+            turn(to: .attention)
+        }
     }
 }

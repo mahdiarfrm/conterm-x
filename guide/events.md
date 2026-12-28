@@ -82,8 +82,9 @@ didn't say which it was.
 ### agent
 
 An agent in the pane does something else now. `agent` has its `tool` and its
-`phase`: `working`, `attention` or `ready`. When there is no agent any more, the
-field `agent` is missing.
+`phase`: `working`, `attention` or `ready`. If it is `ready` because its turn was
+broken off, `stopped` is `true`. When there is no agent any more, the field
+`agent` is missing.
 
 ```json
 {"event":"agent","number":209,"pane":"7C1D52E8","session":"B81D07E4","agent":{"tool":"claude","phase":"attention"}}

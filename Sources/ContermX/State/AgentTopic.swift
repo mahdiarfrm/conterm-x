@@ -1,3 +1,4 @@
+import CxCore
 import Foundation
 
 /// What an agent's chat is about, for the name of its tab.
@@ -15,9 +16,9 @@ enum AgentTopic {
         return .some(clipped(name))
     }
 
-    /// Claude's stars, and the braille cells of a spinner.
+    /// Claude's stars, and the parts of a spinner.
     private static func isMark(_ s: Unicode.Scalar) -> Bool {
-        (0x2720...0x274B).contains(s.value) || (0x2800...0x28FF).contains(s.value) || s == "·" || s == "✢"
+        (0x2720...0x274B).contains(s.value) || AgentTitle.isSpinner(s) || s == "·" || s == "✢"
     }
 
     /// Reads the topic of the pane's chat from its transcript, off the main

@@ -31,6 +31,10 @@ Your own hooks and plugins are kept. Before the first change to a settings file,
 a copy is put beside it, with `.conterm-backup` at the end of its name. If the
 file can't be read as JSON, it is left alone and the switch stays off.
 
+A hook tells when a turn begins and ends and when something is asked. For Claude
+Code the server also reads its title and the question on its screen, so it knows
+at once when you have answered or pressed Esc, which no hook reports.
+
 The three agents with hooks share one script, `~/.conterm/agent-hook.sh`. The
 app brings the script, the hooks and the plugin up to its own version at each
 launch, so changes you make to them don't last.
@@ -44,9 +48,12 @@ Other agents and programs can report too: with
 | State | In the pane | When |
 | --- | --- | --- |
 | Ready | "Claude is ready" | it has started, or has finished its turn |
-| Working | "Claude is thinking…" with a moving mark | from your message until the turn ends. If the agent reports progress, a percentage is shown |
-| Needs you | "Claude needs you", filled with colour | it asks for permission or has a question |
-| Interrupted | "Claude interrupted" | you pressed Esc while it worked. After two seconds it is shown as ready |
+| Working | "Claude is thinking…" with a moving mark | from your message until the turn ends, and while agents it left in the background go on. If the agent reports progress, a percentage is shown |
+| Needs you | "Claude needs you", filled with colour | it asks for permission or has a question, from the moment the question is there until it is gone |
+| Interrupted | "Claude interrupted" | its turn was broken off, by Esc or by refusing what it asked. After two seconds it is shown as ready |
+
+An agent that has finished and waits for your next message is ready. It doesn't
+need you, however long ago that was.
 
 When the agent ends, the pill goes. That is so too when it is killed, once the
 shell is back at its prompt.
@@ -64,7 +71,8 @@ cx ls
 ## Where you see it
 
 - **The pane** has the pill. While the agent waits for you, the pane's border is
-  amber.
+  amber. It breathes if you are typing in another pane, and is steady in the one
+  you are in.
 - **The tab** shows a mark while an agent works and when one needs you. If a tab
   has several agents, the one that needs you counts first, then one that works.
   A tab with news [glows](#where-a-sound-came-from) until you look at it.
@@ -90,7 +98,8 @@ cx.bind("cmd+shift+n", "next-agent")
 | When | You get |
 | --- | --- |
 | An agent begins to wait for you | "Claude needs you" |
-| It goes from working to ready | "Claude finished" |
+| It has finished its turn | "Claude finished" |
+| Its turn was broken off in a pane you don't see | "Claude stopped" |
 | The same in a session without a window | the same |
 
 Under it stand what the agent was asked for, if it is known, and the
@@ -287,7 +296,8 @@ time, so changes you made since aren't in it.
 | No pill for an agent that was already running | quit it and start it again |
 | The switch goes back to off | the settings file isn't valid JSON. Correct it, then turn the switch on again |
 | It worked and has stopped | see whether another tool has rewritten the file. The switch shows what is in it; turn it on again |
-| "needs you" stays after you answered | it goes with the agent's next step. Until then the agent has reported nothing new |
+| "needs you" stays after you answered | for Claude Code it goes at once. Another agent has to report something new first, which it does with its next step |
+| "needs you" comes though Claude Code only waits for a message | the machine it runs on has an older Conterm X, whose hook took that for a question. Update it there |
 | The state is right but no macOS notification comes | they come only while another app is in front. Then look in System Settings › Notifications |
 | No cost and no task on a card | it isn't Claude Code, it is on another machine, or you haven't asked it anything yet |
 
