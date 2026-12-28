@@ -48,6 +48,27 @@ import Testing
         #expect(news.unseen.isEmpty)
     }
 
+    /// It ended, or was answered, before any list had it.
+    @Test func whatNoListEverBearsOutIsForgotten() {
+        let news = News(), pane = UUID()
+        news.keep(word(pane, .asks))
+        news.settle(known: [pane], waits: [], works: [], now: Date(timeIntervalSinceNow: News.patience - 1))
+        #expect(news.unseen[pane] != nil)
+        news.settle(known: [pane], waits: [], works: [], now: Date(timeIntervalSinceNow: News.patience + 1))
+        #expect(news.unseen.isEmpty)
+    }
+
+    /// A Mac that wakes up finds its network a moment later.
+    @Test func aMachineThatCantBeReachedKeepsItsNews() {
+        let news = News(), pane = UUID()
+        news.keep(.init(place: .init(pane: pane, session: "S", host: "box"), tool: .claude, title: "", about: "", tone: .done))
+        news.settle(known: [pane], waits: [], works: [])
+        news.settle(known: [], waits: [], works: [], silent: ["box"])
+        #expect(news.unseen[pane] != nil)
+        news.settle(known: [], waits: [], works: [], silent: ["other"])
+        #expect(news.unseen.isEmpty)
+    }
+
     /// Found at the start, or as a session is gone to. Nothing is told twice.
     @Test func whoWaitedAlreadyIsShownToo() {
         let news = News(), pane = UUID()

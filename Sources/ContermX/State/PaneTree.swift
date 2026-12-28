@@ -510,7 +510,7 @@ final class PaneTree: ObservableObject {
     }
     /// The pane that fills the tab. The others keep their places under it,
     /// and moving to one of them brings them back.
-    @Published private(set) var zoomed: UUID?
+    @Published private(set) var zoomed: UUID? { didSet { if zoomed != oldValue { News.shared.look() } } }
     /// Bumped on every structural change (split/close) so the AppKit
     /// PaneTreeView — which subscribes to objectWillChange — re-applies even
     /// when only a nested PaneNode (not this object) was mutated.

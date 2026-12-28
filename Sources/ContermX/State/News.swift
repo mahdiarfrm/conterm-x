@@ -29,6 +29,9 @@ final class News: ObservableObject {
     /// Those the lists of agents have caught up with. Until then these show what
     /// was before, which would take a word back as soon as it is said.
     private var confirmed: Set<UUID> = []
+    /// How long they may take for it. What they don't bear out by then has ended or
+    /// was answered at once.
+    nonisolated static let patience = 6.0
     private var watch: Set<AnyCancellable> = []
     private var glance: Task<Void, Never>?
 
@@ -68,6 +71,11 @@ final class News: ObservableObject {
         guard let pane = word.place?.pane else { return }
         unseen[pane] = word
         confirmed.remove(pane)
+        // Nothing else may change for long.
+        Task { [weak self] in
+            try? await Task.sleep(for: .seconds(Self.patience))
+            if let self, unseen[pane] == word, !confirmed.contains(pane) { NeedsYou.shared.refresh() }
+        }
     }
 
     func arrived(_ word: Word) {
@@ -99,11 +107,12 @@ final class News: ObservableObject {
     }
 
     /// Takes back what no longer holds: the question was answered somewhere else,
-    /// the agent works again, or the pane has ended.
-    func settle(known: Set<UUID>, waits: Set<UUID>, works: Set<UUID>) {
-        for (pane, word) in unseen {
+    /// the agent works again, or the pane has ended. Of `silent` machines, which
+    /// can't be reached now, nothing is known.
+    func settle(known: Set<UUID>, waits: Set<UUID>, works: Set<UUID>, silent: Set<String> = [], now: Date = Date()) {
+        for (pane, word) in unseen where word.place?.host.map(silent.contains) != true {
             if known.contains(pane) && (word.tone == .asks ? waits.contains(pane) : !works.contains(pane)) { confirmed.insert(pane) }
-            else if confirmed.contains(pane) { forget(pane) }
+            else if confirmed.contains(pane) || now.timeIntervalSince(word.date) >= Self.patience { forget(pane) }
         }
     }
 

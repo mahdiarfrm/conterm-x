@@ -27,7 +27,7 @@ final class NeedsYou: ObservableObject {
     @Published private(set) var working: [Agent] = []
     @Published private(set) var questions: [UUID: AgentQuestion] = [:]
     @Published private(set) var answers: [UUID: Answer] = [:]
-    private var order: [UUID] = [], since: [UUID: Date] = [:]
+    private var order: [UUID] = [], since: [UUID: (date: Date, host: String?)] = [:]
     private var reader: Task<Void, Never>?
 
     /// Called as agents start, stop and ask, and as sessions come and go.
@@ -57,18 +57,25 @@ final class NeedsYou: ObservableObject {
             default: break
             }
         }
-        order = Self.ordered(waits.map(\.id), before: order)
-        waits.sort { order.firstIndex(of: $0.id)! < order.firstIndex(of: $1.id)! }
+        // A machine known by two names has its panes twice.
+        var once = Set<UUID>()
+        waits.removeAll { !once.insert($0.id).inserted }
+        works.removeAll { !once.insert($0.id).inserted }
+        let silent = Set(RemoteHosts.shared.hosts.filter { $0.value.error != nil }.keys)
         let now = Date(), new = waits.filter { since[$0.id] == nil }
-        since = Dictionary(uniqueKeysWithValues: order.map { ($0, since[$0] ?? now) })
-        for i in waits.indices { waits[i].since = since[waits[i].id] ?? now }
+        // One on a machine that can't be reached for a while doesn't begin anew.
+        since = since.filter { id, s in waits.contains { $0.id == id } || s.host.map(silent.contains) == true }
+        for a in waits { since[a.id] = since[a.id] ?? (now, a.place.host) }
+        for i in waits.indices { waits[i].since = since[waits[i].id]?.date ?? now }
+        order = Self.ordered(waits.map(\.id), before: order)
+        waits.sort { a, b in a.since != b.since ? a.since > b.since : order.firstIndex(of: a.id)! < order.firstIndex(of: b.id)! }
         if waits != waiting || works != working {
             withMotion { waiting = waits; working = works }
         }
         let ids = Set(waits.map(\.id))
         News.shared.found(waiting: new)
         News.shared.settle(known: known.subtracting(UndoClose.waiting.keys).union(DetachedSessions.shared.allPanes.compactMap { UUID(uuidString: $0.id) }),
-                           waits: ids, works: Set(works.map(\.id)))
+                           waits: ids, works: Set(works.map(\.id)), silent: silent)
         if questions.keys.contains(where: { !ids.contains($0) }) { questions = questions.filter { ids.contains($0.key) } }
         if answers.keys.contains(where: { !ids.contains($0) }) { answers = answers.filter { ids.contains($0.key) } }
         read()

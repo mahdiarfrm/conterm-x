@@ -115,7 +115,11 @@ struct AppView: View {
         // leaves vertical, so it can't get stuck open.
         .onChange(of: prefs.autoHideSidebar)  { _, _ in sidebarRevealed = false; sidebarSurfaceMounted = false }
         .onChange(of: prefs.tabOrientation)   { _, _ in sidebarRevealed = false; sidebarSurfaceMounted = false }
-        .onChange(of: state.launchOverlayVisible) { _, vis in if !vis { state.focusActiveSurface() } }
+        .onChange(of: state.launchOverlayVisible) { _, vis in
+            guard !vis else { return }
+            state.focusActiveSurface()
+            News.shared.look()
+        }
         .onChange(of: state.setupWizardVisible) { _, vis in if !vis { state.focusActiveSurface() } }
     }
 
