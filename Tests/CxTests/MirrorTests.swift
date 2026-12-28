@@ -31,7 +31,8 @@ import Testing
         try t.here.send(q, "echo SEC''OND\r")
         try t.here.waitText(q, "SECOND")
         let id = try #require(try mirrors(t.here).first?.id), dir = t.there.socket + "-mirrored/"
-        try t.there.wait("the second pane") { try !(t.there.kept(dir + id + "." + q + ".json")?.history.isEmpty ?? true) }
+        // It may have been sent before anything was typed in it.
+        try t.there.wait("the second pane") { try t.there.kept(dir + id + "." + q + ".json").map { String(decoding: $0.history, as: UTF8.self).contains("SECOND") } ?? false }
         try t.here.wait("word of it") { try mirrors(t.here).first?.at != nil && mirrors(t.here).first?.problem == nil }
 
         // This machine goes; the other goes on.
@@ -40,9 +41,9 @@ import Testing
         #expect(new.code == 0, "\(new)")
         let there = try SharedLayoutTests.stored(t.there, new.out)
         #expect(there.label == "work" && there.panes.count == 2 && Set(there.panes).isDisjoint(with: [s.pane, q]))
-        var texts: [String] = []
-        for p in there.panes { _ = try t.there.attach(p); usleep(300_000); texts.append(try t.there.text(p)) }
-        #expect(texts.contains { $0.contains("FIRST") } && texts.contains { $0.contains("SECOND") })
+        let shown = try there.panes.map { try t.there.attach($0) }
+        for word in ["FIRST", "SECOND"] { try t.there.wait(word) { try there.panes.contains { try t.there.text($0).contains(word) } } }
+        withExtendedLifetime(shown) {}
         #expect(try t.there.cx(["mirror", "--open", "work"]).code == 3)
 
         // The server that came after sends on, and is told.
