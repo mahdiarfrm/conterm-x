@@ -65,22 +65,29 @@ struct TransferRow: View {
                 .frame(width: Theme.ui(22), height: Theme.ui(24))
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 5) {
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(transfer.name).font(Drop.display(13, .medium)).lineLimit(1).truncationMode(.middle).help(transfer.name)
-                    Text(place).font(Drop.display(11, .regular)).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+                HStack(alignment: .top, spacing: 12) {
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(transfer.name).font(Drop.display(13, .medium)).lineLimit(1).truncationMode(.middle).help(transfer.name)
+                        Text(place).font(Drop.display(11, .regular)).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel("\(transfer.name), \(place)")
+                    .accessibilityValue([transfer.fraction.map { "\(Int($0 * 100)) percent" }, TransferDetail.text(transfer)].compactMap { $0 }.joined(separator: ", "))
+                    HStack(spacing: 6) { actions }
                 }
-                if transfer.isActive { TransferBar(transfer: transfer).padding(.vertical, 2) }
-                Text(TransferDetail.text(transfer))
-                    .font(Drop.display(11, .regular)).monospacedDigit()
-                    .foregroundStyle(transfer.state == .failed ? AnyShapeStyle(Drop.bad) : AnyShapeStyle(.secondary))
-                    .lineLimit(transfer.isActive ? 1 : 3)
-                    .fixedSize(horizontal: false, vertical: true)
+                // Under the buttons too: beside them there is no room for how
+                // long it still takes.
+                Group {
+                    if transfer.isActive { TransferBar(transfer: transfer).padding(.vertical, 2) }
+                    Text(TransferDetail.text(transfer))
+                        .font(Drop.display(11, .regular)).monospacedDigit()
+                        .foregroundStyle(transfer.state == .failed ? AnyShapeStyle(Drop.bad) : AnyShapeStyle(.secondary))
+                        .lineLimit(transfer.isActive ? 1 : 3)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .accessibilityHidden(true)
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel("\(transfer.name), \(place)")
-            .accessibilityValue([transfer.fraction.map { "\(Int($0 * 100)) percent" }, TransferDetail.text(transfer)].compactMap { $0 }.joined(separator: ", "))
-            HStack(spacing: 6) { actions }
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 9)
