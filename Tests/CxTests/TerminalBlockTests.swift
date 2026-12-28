@@ -319,4 +319,70 @@ import Testing
         try FileManager.default.removeItem(atPath: path)
         try says(new, "< />")
     }
+
+    // MARK: Neovim
+
+    /// `CX_TEST_NVIM` names one that isn't in the PATH.
+    static let nvim: String? = {
+        let env = ProcessInfo.processInfo.environment
+        let all = [env["CX_TEST_NVIM"]].compactMap { $0 } + (env["PATH"] ?? "").split(separator: ":").map { $0 + "/nvim" }
+        return all.first { FileManager.default.isExecutableFile(atPath: $0) }
+    }()
+
+    /// The block that comes with Conterm X, with another program in it.
+    private func editor(_ program: String) throws -> Harness {
+        let file = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Resources/blocks/nvim.lua")
+        let code = try String(contentsOf: file, encoding: .utf8), run = "\"nvim --cmd"
+        #expect(code.contains(run))
+        return try harness(["nvim": code.replacingOccurrences(of: run, with: "\"\(program) --cmd")])
+    }
+
+    private func soon(_ what: String, _ body: () throws -> Bool) throws {
+        for _ in 0..<100 {
+            if try body() { return }
+            usleep(100_000)
+        }
+        Issue.record("never: \(what)")
+    }
+
+    @Test(.enabled(if: nvim != nil)) func neovimSaysWhatItHasOpenAndIsTold() throws {
+        let h = try editor("\(#require(Self.nvim)) --clean"), file = h.dir.path + "/it's.txt"
+        try "one\ntwo\nthrée four\n".write(toFile: file, atomically: true, encoding: .utf8)
+        let id = try open(h, "nvim", ["file": .text(file), "line": .integer(2)])
+        try soon("the file it began with") {
+            let s = try state(h, id)
+            return s?["file"]?.text?.hasSuffix("/it's.txt") == true && s?["line"]?.integer == 2 && s?["modified"]?.flag == false
+        }
+        #expect(try call(h, id, "open", ["line": .integer(3), "column": .integer(4)]).ok)
+        try soon("the place") { try state(h, id)?["line"]?.integer == 3 && state(h, id)?["column"]?.integer == 4 }
+
+        #expect(try call(h, id, "command", ["line": .text("call setline(1, 'new')")]).ok)
+        try soon("a change") { try state(h, id)?["modified"]?.flag == true && state(h, id)?["unsaved"]?.integer == 1 }
+        #expect(try call(h, id, "lines", ["to": .integer(2)]).result?["text"]?.text == "new\ntwo")
+        #expect(try String(contentsOfFile: file, encoding: .utf8).hasPrefix("one"))
+        #expect(try call(h, id, "save", [:]).ok)
+        #expect(try String(contentsOfFile: file, encoding: .utf8).hasPrefix("new"))
+        try soon("nothing left to save") { try state(h, id)?["unsaved"]?.integer == 0 }
+
+        let wrong = try call(h, id, "command", ["line": .text("nosuch")])
+        #expect(!wrong.ok && wrong.error?.contains("E492") == true, "\(wrong)")
+        _ = try? call(h, id, "command", ["line": .text("qa")])
+        try soon("its end") { try state(h, id) == nil }
+    }
+
+    @Test(.enabled(if: nvim != nil)) func theNeovimBlockKeepsToTheContract() throws {
+        let h = try editor("\(#require(Self.nvim)) --clean")
+        let r = try h.cx(["block", "check", h.dir.path + "/.config/conterm-x/blocks/nvim.lua"])
+        #expect(r.code == 0, "\(r.out)")
+    }
+
+    /// What the shell says of it stays to be read.
+    @Test func aMachineWithoutNeovimSaysSo() throws {
+        let h = try editor("no-such-nvim"), id = try open(h, "nvim")
+        try h.waitText(id, "no-such-nvim")
+        try soon("its end") { try state(h, id)?["status"] != nil || state(h, id)?["running"]?.flag == false }
+        let r = try call(h, id, "lines", [:])
+        #expect(!r.ok && r.error?.contains("no nvim") == true, "\(r)")
+    }
 }

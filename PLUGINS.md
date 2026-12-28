@@ -168,12 +168,16 @@ cx block close $B
 | [`preview`](Resources/blocks/preview.lua) | `address`, or only a port | the page of a server on the machine, loaded again when the server comes back. Without an address it lists the servers to choose from |
 | [`log`](Resources/blocks/log.lua) | `file`, and `mark` if wanted | follows a file that grows. It can be narrowed to lines with a text, and tells the event `marked` for each new line that has `mark` in it |
 | [`agents`](Resources/blocks/agents.lua) | nothing | the coding agents on the machine: which wait for you, which are done and which work. A touch goes to the agent's pane. The events are `waiting` and `done` |
+| [`nvim`](Resources/blocks/nvim.lua) | `file` and `line` if wanted | Neovim, which has to be on the machine. Its state is the file in front, the cursor, the mode and what isn't saved; its methods are `open`, `save`, `command` and `lines`, and it tells the event `saved` |
 
 ```sh
 cx block open preview address=5173 --beside "$CX_PANE"
 L=$(cx block open log file=server.log mark=ERROR --beside "$CX_PANE" --down)
 cx block call $L lines count=20 with=timeout
 cx block open agents -s work
+N=$(cx block open nvim file=main.go --beside "$CX_PANE")
+cx block call $N open file=main_test.go line=40
+cx block call $N lines from=30 to=50     # with what isn't saved yet
 ```
 
 They use nothing but what is described here, so each is an example too. A file of
