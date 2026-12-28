@@ -7,7 +7,10 @@ cd "$(dirname "$0")/.."
 
 CONFIG="${CONFIG:-release}"
 # Elsewhere when the one here is open: replacing a running app breaks it.
-APP="${APP:-ContermX.app}"
+OUT="${APP:-ContermX.app}"
+# Put together under a name that is no app's: macOS guards the contents of apps
+# that have run from a place against changes, and refuses some of the steps.
+APP=".build/ContermX.staged"
 
 bash scripts/setup.sh
 bash scripts/build-vt.sh
@@ -24,7 +27,7 @@ if [[ ! -x "$EXE" ]]; then
     exit 1
 fi
 
-echo "==> assembling $APP"
+echo "==> assembling $OUT"
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$EXE" "$APP/Contents/MacOS/ContermX"
@@ -232,5 +235,8 @@ else
     fi
 fi
 
-echo "OK: ./$APP"
-echo "Run with: open ./$APP   (or ./$APP/Contents/MacOS/ContermX for console logs)"
+rm -rf "$OUT"
+mv "$APP" "$OUT"
+
+echo "OK: ./$OUT"
+echo "Run with: open ./$OUT   (or ./$OUT/Contents/MacOS/ContermX for console logs)"
