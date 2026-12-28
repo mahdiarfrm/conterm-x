@@ -28,6 +28,10 @@ local function soon()
   if timer then timer:stop() else timer = vim.uv.new_timer() end
   timer:start(120, 0, vim.schedule_wrap(report))
 end
+-- Names its tab after the file. What the user's own configuration says of the
+-- title comes later and stays.
+vim.o.title = true
+vim.o.titlestring = "%{expand('%:t') == '' ? 'Neovim' : expand('%:t')}"
 local group = vim.api.nvim_create_augroup("conterm-x", {})
 for _, event in ipairs { "VimEnter", "BufEnter", "BufFilePost", "BufDelete", "CursorMoved", "CursorMovedI", "ModeChanged" } do
   vim.api.nvim_create_autocmd(event, { group = group, callback = soon })
