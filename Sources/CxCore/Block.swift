@@ -326,7 +326,7 @@ public enum BlockHost {
         public var close: Bool?
         public init() {}
     }
-    /// A program to run in the block's terminal.
+    /// A program to run in the block's terminal. Without a command it is the shell.
     public struct Program: Codable, Sendable {
         public var command: String?, folder: String?, env: [String: String]?
         public init(command: String?, folder: String?, env: [String: String]?) { self.command = command; self.folder = folder; self.env = env }
@@ -334,6 +334,9 @@ public enum BlockHost {
     public struct Say: Codable, Sendable {
         /// The first thing said, or `error` when the file is no block.
         public var contract: BlockContract?
+        /// With the contract, when there is nothing to the block but a program:
+        /// the server runs that itself and lets go of the block's own process.
+        public var declares: Program?
         /// With the contract: what it wants to hear of its terminal.
         public var hears: [String]?
         public var opened: Bool?

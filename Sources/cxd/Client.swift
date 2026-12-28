@@ -126,6 +126,19 @@ final class Client {
         parser.push(Data(buffer[0..<n]))
         goOn()
     }
+    /// Whether what a new terminal is to be like has been read. If not it is
+    /// now, and only then come the request and all that this client says after it.
+    func knowsTerminals(again: @escaping () throws -> Cx.Reply?) -> Bool {
+        guard !TerminalFile.shared.isCurrent else { return true }
+        if !isHeld { stopReading() }
+        TerminalFile.shared.read { [weak self] in
+            guard let self, !closing else { return }
+            do { if let r = try again() { reply(r) } } catch { reply(.init(ok: false, error: "\(error)")) }
+            release()
+            goOnSoon()
+        }
+        return false
+    }
     private func goOn() {
         do {
             while !closing, !isHeld, let (kind, payload) = try parser.next() { handle(kind, payload); hold() }
@@ -211,18 +224,21 @@ final class Client {
         }
         do {
             switch q.verb {
-            case .types: finish(.success(builtInBlocks.map { BlockTypeInfo(type: $0.contract.type) } + BlockFiles.all)) { $0.types = $1 }
+            case .types: finish(.success(BlockFiles.types)) { $0.types = $1 }
             case .list: finish(.success(server.blocks.values.map(server.info).sorted { $0.created < $1.created })) { $0.blocks = $1 }
             case .inspect where q.id != nil:
                 let b = try block()
                 finish(.success(b)) { $0.contract = $1.contract; $0.blocks = [server.info($1)] }
             case .inspect:
-                if let t = builtInBlock(q.type) { finish(.success(t.contract)) { $0.contract = $1 }; return nil }
-                FileBlock.inspect(path: try BlockFiles.path(q.type ?? "")) { [weak self] r in
+                let builtIn = builtInBlock(q.type)?.contract, own = q.type.map(BlockFiles.own) ?? ""
+                // The user's file for it may be wrong, and this is how they learn why.
+                if let builtIn, access(own, F_OK) != 0 { finish(.success(builtIn)) { $0.contract = $1 }; return nil }
+                FileBlock.inspect(path: builtIn != nil ? own : try BlockFiles.path(q.type ?? "")) { [weak self] r in
                     guard self != nil else { return }
-                    finish(r) { $0.contract = $1 }
+                    finish(r.map { builtIn ?? $0.contract }) { $0.contract = $1 }
                 }
             case .open:
+                guard q.type != TerminalFile.type || knowsTerminals(again: { [weak self] in self?.handle(q) }) else { return nil }
                 let beside = try q.beside.map { id in
                     guard let b = server.blocks[id] else { throw BlockFailure("no such pane: \(id)") }
                     return b

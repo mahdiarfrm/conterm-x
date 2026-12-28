@@ -430,7 +430,18 @@ cx attach $B
 
 `terminal` is a command line, a table with `command`, and if wanted `folder` and
 `env`, or a function that returns one of these. Your login shell runs it, so it
-finds the programs that you find.
+finds the programs that you find. A table without a `command` is the shell itself,
+or the one that `shell` names.
+
+A block that is only a program, with no function in its file, needs nothing else:
+
+```lua
+-- ~/.config/conterm-x/blocks/logs.lua
+return { about = "The logs of the shop.", terminal = "tail -f ~/shop/log/*.log" }
+```
+
+The server runs that program itself. The file's own process ends as soon as it has
+been read, so such a block weighs no more than a terminal.
 
 | | |
 | --- | --- |
@@ -449,6 +460,26 @@ field of the state or an event can't have a name that the terminal uses.
 The program goes on when the server ends or is updated, and when the block's own
 process does. After a restart of the machine the block is there again with its
 history, and `terminal` is asked anew.
+
+### The terminal itself
+
+The terminal is such a file too, `terminal.lua`. One of yours in
+`~/.config/conterm-x/blocks` takes its place in every new tab and split and with
+`cx new`:
+
+```lua
+return {
+  about = "A shell and its screen.",
+  terminal = { shell = "/opt/homebrew/bin/fish", folder = "~/Projects", env = { EDITOR = "nvim" } },
+}
+```
+
+All three are optional. `folder` is for one that is opened beside nothing. What a
+command asks for by name, as with `cx new --cwd`, goes first. The next terminal is
+as the file says then; those that are open stay as they are. It can't have a
+`command` or functions, because a mistake there would leave you without a
+terminal, and with one that can't be used you get your login shell. `cx block
+check terminal` tells you what is wrong. A plugin can't replace it.
 
 ### In another language
 

@@ -255,4 +255,68 @@ import Testing
             return text.contains("BEFORE") && text.components(separatedBy: "ready").count == 3
         }
     }
+
+    // MARK: What needs no process of its own
+
+    private func hosts(_ h: Harness) throws -> Int {
+        let p = Process(), out = Pipe()
+        p.executableURL = URL(fileURLWithPath: "/bin/ps"); p.arguments = ["-axww", "-o", "args"]; p.standardOutput = out
+        try p.run()
+        let text = String(decoding: out.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+        p.waitUntilExit()
+        return text.split(separator: "\n").filter { $0.contains("block host \(h.dir.path)") }.count
+    }
+
+    @Test func aProgramThatIsOnlyDeclaredKeepsNoProcess() throws {
+        let h = try harness()
+        let id = try open(h, "plain")
+        try h.waitText(id, "up")
+        try h.wait("its file to be let go") { try hosts(h) == 0 }
+        #expect(try state(h, id)?["running"] == .flag(true))
+        // One that has something to do stays.
+        _ = try open(h, "job")
+        #expect(try hosts(h) == 1)
+        #expect(try call(h, id, "send", ["text": .text("x"), "enter": .flag(true)]).ok)
+        try h.wait("it to end with its program") { try state(h, id) == nil }
+    }
+
+    @Test func aDeclaredShellIsOneToTypeIn() throws {
+        let h = try harness(["mine": #"return { about = "x", terminal = { shell = "/bin/sh", folder = "/usr", env = { FROM = "file" } } }"#])
+        let id = try open(h, "mine")
+        #expect(try call(h, id, "send", ["text": .text("echo \"<$FROM $PWD>\""), "enter": .flag(true)]).ok)
+        try h.waitText(id, "<file /usr>")
+    }
+
+    /// `terminal.lua` in the user's folder, from the next terminal on.
+    @Test func aNewTerminalIsAsTheUsersFileSays() throws {
+        let h = try harness([:]), path = h.dir.path + "/.config/conterm-x/blocks/terminal.lua"
+        func says(_ r: Cx.Request, _ text: String) throws {
+            let id = try #require(try h.call(r).pane)
+            var send = Cx.Request(op: .send)
+            send.id = id; send.text = "echo \"<$FROM $PWD>\"\r"
+            #expect(try h.call(send).ok)
+            try h.waitText(id, text)
+        }
+        var new = Cx.Request(op: .new)
+        new.cwd = "/"
+        try says(new, "< />")
+        try #"return { about = "x", terminal = { folder = "/usr", env = { FROM = "file" } } }"#.write(toFile: path, atomically: true, encoding: .utf8)
+        try says(new, "<file />")
+        new.cwd = nil
+        try says(new, "<file /usr>")
+        // What was asked for by name goes first.
+        new.set = ["FROM": "asked"]
+        try says(new, "<asked /usr>")
+        #expect(try ask(h, .init(.inspect, type: "terminal")).contract?.type == "terminal")
+        // Nobody is left without a terminal.
+        for wrong in ["return {", #"return { about = "x", terminal = "true" }"#, #"return { about = "x", terminal = { shell = "/no/such" } }"#,
+                      #"return { about = "x", terminal = {}, view = function() return {} end }"#] {
+            try wrong.write(toFile: path, atomically: true, encoding: .utf8)
+            new.set = nil; new.cwd = "/"
+            try says(new, "< />")
+            #expect(try ask(h, .init(.inspect, type: "terminal")).ok == false)
+        }
+        try FileManager.default.removeItem(atPath: path)
+        try says(new, "< />")
+    }
 }

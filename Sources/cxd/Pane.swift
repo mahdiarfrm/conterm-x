@@ -110,7 +110,7 @@ final class Pane {
 
     /// Runs another program where the last one ended. Who looks on goes on
     /// doing so.
-    func restart(_ command: String, cwd: String?, env: [String: String]) throws {
+    func restart(_ command: String?, cwd: String?, env: [String: String]) throws {
         guard pid <= 0 else { return }
         let (new, _) = try Self.start(command, id: id, token: token, cwd: cwd ?? startDir, env: env, size: size)
         hold = new

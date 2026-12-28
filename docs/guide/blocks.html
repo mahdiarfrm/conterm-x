@@ -192,10 +192,21 @@ return {
 cx wait $B --text 'ready'
 cx block call $B restart
 cx attach $B</code></pre></div>
-<p><code class=whole>terminal</code> is a command line, a table with <code class=whole>command</code>, and if wanted <code class=whole>folder</code> and <code class=whole>env</code>, or a function that returns one of these. Your login shell runs it, so it finds the programs that you find.</p>
+<p><code class=whole>terminal</code> is a command line, a table with <code class=whole>command</code>, and if wanted <code class=whole>folder</code> and <code class=whole>env</code>, or a function that returns one of these. Your login shell runs it, so it finds the programs that you find. A table without a <code class=whole>command</code> is the shell itself, or the one that <code class=whole>shell</code> names.</p>
+<p>A block that is only a program, with no function in its file, needs nothing else:</p>
+<div class="code"><pre tabindex="0"><code><i>-- ~/.config/conterm-x/blocks/logs.lua</i>
+return { about = "The logs of the shop.", terminal = "tail -f ~/shop/log/*.log" }</code></pre></div>
+<p>The server runs that program itself. The file's own process ends as soon as it has been read, so such a block weighs no more than a terminal.</p>
 <div class="table"><table><tbody><tr><td><code>on.ended(self, { status })</code></td><td>the program ended. The block stays, with its screen and whoever looks at it. Without this function the block ends with its program</td></tr><tr><td><code>on.agent(self, { tool, phase })</code></td><td>an agent in it does something else. Both are missing when it is gone</td></tr><tr><td><code>on.command(self, { command, status })</code></td><td>a shell in it began or ended a command</td></tr><tr><td><code>self:start(program)</code></td><td>runs <code class=whole>terminal</code> again, or what is given instead. A program that still runs is ended first</td></tr><tr><td><code>self:type(text, enter)</code></td><td>types into it</td></tr><tr><td><code class=whole>self:stop()</code></td><td>ends the program</td></tr><tr><td><code class=whole>self.resume</code></td><td>in <code class=whole>terminal</code>, after a restart of the machine: the command that takes up the conversation of the agent that was in it, if there was one</td></tr></tbody></table></div>
 <p>Its contract is that of the terminal and what the file says. A method of the file goes before the terminal's of the same name, also for <code class=whole>cx send</code> and the like. A field of the state or an event can't have a name that the terminal uses.</p>
 <p>The program goes on when the server ends or is updated, and when the block's own process does. After a restart of the machine the block is there again with its history, and <code class=whole>terminal</code> is asked anew.</p>
+<h2 id="the-terminal-itself"><a href="#the-terminal-itself">The terminal itself</a></h2>
+<p>The terminal is such a file too, <code class=whole>terminal.lua</code>. One of yours in <code>~/.config/conterm-x/blocks</code> takes its place in every new tab and split and with <code class=whole>cx new</code>:</p>
+<div class="code"><pre tabindex="0"><code>return {
+  about = "A shell and its screen.",
+  terminal = { shell = "/opt/homebrew/bin/fish", folder = "~/Projects", env = { EDITOR = "nvim" } },
+}</code></pre></div>
+<p>All three are optional. <code class=whole>folder</code> is for one that is opened beside nothing. What a command asks for by name, as with <code class=whole>cx new --cwd</code>, goes first. The next terminal is as the file says then; those that are open stay as they are. It can't have a <code class=whole>command</code> or functions, because a mistake there would leave you without a terminal, and with one that can't be used you get your login shell. <code>cx block check terminal</code> tells you what is wrong. A plugin can't replace it.</p>
 <h2 id="in-another-language"><a href="#in-another-language">In another language</a></h2>
 <p>A block can be a program in any language. Put it in the same folder and make it executable; its type is the name of the file without what follows the dot. The program reads a line of JSON from its input for each thing it is asked, and writes a line of JSON to its output for each answer. What it writes to its error output goes to <code class=whole>cx server logs</code>.</p>
 <p>It speaks first, and says what it is:</p>
@@ -213,7 +224,7 @@ cx attach $B</code></pre></div>
 <p>From Lua: <code class=whole>cx.block.types()</code>, <code class=whole>.list()</code>, <code class=whole>.inspect(block)</code>, <code>.open(type, args, { cwd, beside, down, session, on })</code>, <code>.call(block, method, args, { timeout })</code>, <code class=whole>.close(block)</code>, and <code>cx.events { blocks = true }</code>. A block must not call itself this way.</p>
 <footer><div class="turn"><a class="before" href="find-plugins.html"><span>Before</span>Find and install plugins</a><a class="after" href="plugins.html"><span>Next</span>Plugins</a></div><p><a href="https://github.com/mahdiarfrm/conterm-x/blob/main/PLUGINS.md">Source of this page</a></p></footer>
 </main>
-<aside aria-label="On this page"><h2>On this page</h2><ul><li><a href="#those-that-come-with-it">Those that come with it</a></li><li><a href="#versions">Versions</a></li><li><a href="#fields">Fields</a></li><li><a href="#showing-it">Showing it</a></li><li><a href="#several-things-in-a-view">Several things in a view</a></li><li><a href="#a-program-on-its-screen">A program on its screen</a></li><li><a href="#in-another-language">In another language</a></li><li><a href="#running">Running</a></li></ul></aside>
+<aside aria-label="On this page"><h2>On this page</h2><ul><li><a href="#those-that-come-with-it">Those that come with it</a></li><li><a href="#versions">Versions</a></li><li><a href="#fields">Fields</a></li><li><a href="#showing-it">Showing it</a></li><li><a href="#several-things-in-a-view">Several things in a view</a></li><li><a href="#a-program-on-its-screen">A program on its screen</a></li><li><a href="#the-terminal-itself">The terminal itself</a></li><li><a href="#in-another-language">In another language</a></li><li><a href="#running">Running</a></li></ul></aside>
 </div>
 </body>
 </html>

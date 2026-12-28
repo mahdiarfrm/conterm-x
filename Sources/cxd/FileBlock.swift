@@ -15,11 +15,19 @@ enum BlockFiles {
     static var all: [BlockTypeInfo] {
         var out: [BlockTypeInfo] = []
         // Those of installed plugins last, so that none takes the place of another.
-        for (name, path) in folders.flatMap({ PluginFiles.list($0, programs: true) }) + InstalledPlugin.all.flatMap({ $0.files("blocks") }) {
-            guard BlockContract.isName(name), builtInBlock(name) == nil, !out.contains(where: { $0.type == name }) else { continue }
+        let ours = folders.flatMap { PluginFiles.list($0, programs: true) }
+        // A plugin may not say what every terminal is.
+        for (name, path) in ours + InstalledPlugin.all.flatMap({ $0.files("blocks") }).filter({ $0.name != TerminalFile.type }) {
+            guard BlockContract.isName(name), !out.contains(where: { $0.type == name }) else { continue }
             out.append(.init(type: name, path: path))
         }
         return out
+    }
+
+    /// With the terminal first, which is there without a file too.
+    static var types: [BlockTypeInfo] {
+        let all = all
+        return [all.first { $0.type == TerminalFile.type } ?? .init(type: TerminalFile.type)] + all.filter { $0.type != TerminalFile.type }
     }
 
     /// A type by its name, or the full path of a file.
@@ -29,7 +37,7 @@ enum BlockFiles {
             return type
         }
         guard let t = all.first(where: { $0.type == type }), let p = t.path else {
-            throw BlockFailure("there is no type of block “\(type)”; there are \((builtInBlocks.map { $0.contract.type } + all.map(\.type)).joined(separator: ", "))")
+            throw BlockFailure("there is no type of block “\(type)”; there are \(types.map(\.type).joined(separator: ", "))")
         }
         return p
     }
@@ -87,6 +95,8 @@ final class FileBlock: Block {
         /// Its program isn't ready for what is asked of it already.
         case starting(BlockProgram, asked: [BlockHost.Ask])
         case ready(BlockProgram)
+        /// Its file has nothing more to do, so it needs no process.
+        case declared
         /// Its shell may still be on its way out.
         case closed
     }
@@ -94,7 +104,7 @@ final class FileBlock: Block {
     private var program: BlockProgram? {
         switch life {
         case .starting(let p, _), .ready(let p): p
-        case .down, .closed: nil
+        case .down, .declared, .closed: nil
         }
     }
     private var isReady: Bool { if case .ready = life { true } else { false } }
@@ -131,12 +141,12 @@ final class FileBlock: Block {
     }
 
     /// What a file promises, without a block of it.
-    static func inspect(path: String, _ done: @escaping (Result<BlockContract, BlockFailure>) -> Void) {
+    static func inspect(path: String, patience: Double = patience, _ done: @escaping (Result<(contract: BlockContract, declares: BlockHost.Program?), BlockFailure>) -> Void) {
         do {
             let p = try BlockProgram(path: path, folder: nil, id: "")
-            var answer: ((Result<BlockContract, BlockFailure>) -> Void)? = done
-            func give(_ r: Result<BlockContract, BlockFailure>) { p.close(asking: false); answer?(r); answer = nil }
-            p.onSay = { give($0.contract.map { .success($0.completed) } ?? .failure(.init($0.error ?? "it is no block"))) }
+            var answer: ((Result<(contract: BlockContract, declares: BlockHost.Program?), BlockFailure>) -> Void)? = done
+            func give(_ r: Result<(contract: BlockContract, declares: BlockHost.Program?), BlockFailure>) { p.close(asking: false); answer?(r); answer = nil }
+            p.onSay = { s in give(s.contract.map { .success(($0.completed, s.declares)) } ?? .failure(.init(s.error ?? "it is no block"))) }
             p.onEnd = { give(.failure(.init("its program ended"))) }
             DispatchQueue.main.asyncAfter(deadline: .now() + patience) { give(.failure(.init("it did not say what it is"))) }
         } catch { done(.failure(error as? BlockFailure ?? .init("\(error)"))) }
@@ -159,6 +169,7 @@ final class FileBlock: Block {
         if let c = s.contract {
             own = c
             hears = Set(s.hears ?? [])
+            if let p = s.declares { return declared(p) }
             do {
                 var a = BlockHost.Ask()
                 // A file that has changed may not know all of the old state.
@@ -193,6 +204,23 @@ final class FileBlock: Block {
 
     // MARK: Its program
 
+    private func declared(_ p: BlockHost.Program) {
+        do { _ = try own.takes.check(args, of: "opening a \(own.type)") } catch { return broke("\(error)") }
+        program?.close(asking: false)
+        life = .declared
+        problem = nil
+        isSaved = true
+        if let opened { self.opened = nil; opened(.success(self)) }
+        // It may have gone on without a server.
+        if terminal == nil {
+            let line = resume
+            run(p)
+            // A command begins anew; a shell can go on with what was in it.
+            if p.command == nil, let line { terminal?.typeWhenReady(line) }
+        }
+        onState?()
+    }
+
     private func run(_ p: BlockHost.Program) {
         guard !isClosed else { return }
         do {
@@ -205,7 +233,7 @@ final class FileBlock: Block {
                 return
             }
             guard terminal.pid <= 0 else { next = p; terminal.kill(); return }
-            try terminal.restart(p.command ?? "", cwd: p.folder, env: terminal.baseEnv.merging(p.env ?? [:]) { $1 })
+            try terminal.restart(p.command, cwd: p.folder, env: terminal.baseEnv.merging(p.env ?? [:]) { $1 })
             terminal.call(it: contract.type)
         } catch {
             problem = "\(error)"
@@ -234,7 +262,7 @@ final class FileBlock: Block {
         switch life {
         case .ready(let p): p.ask(a)
         case .starting(let p, let asked): life = .starting(p, asked: asked + [a])
-        case .down, .closed: break
+        case .down, .declared, .closed: break
         }
     }
     /// Its terminal is gone, and it with it.

@@ -96,6 +96,7 @@ extension Client {
             else if try r.id.map(server.sessions.dropElsewhere) != true { throw noPane(r.id) }
             return Cx.Reply(ok: true)
         case .new, .tab, .split:
+            guard knowsTerminals(again: { [weak self] in try self?.aboutPanes(r) }) else { return nil }
             var beside: (any Block)?
             var session: String? = r.op == .new && r.elsewhere == true ? nil : UUID().uuidString
             if r.op == .split {
@@ -146,6 +147,7 @@ extension Client {
         }
         let there = server.pane(id)
         if there == nil, r.existingOnly == true { throw noPane(id) }
+        guard there != nil || knowsTerminals(again: { [weak self] in try self?.attach(r) }) else { return nil }
         let p = try there ?? server.open(id: id, size: size, cwd: r.cwd, env: r.env ?? CxTools.basicEnvironment())
         reply(with { $0.created = there == nil })
         show(p, size)

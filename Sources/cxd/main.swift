@@ -64,14 +64,17 @@ final class Server {
 
     private let finishDelay = Double(ProcessInfo.processInfo.environment["CX_FINISH_DELAY"] ?? "") ?? 5
 
-    func open(id: String, size: Cx.Size, cwd: String?, env: [String: String]) throws -> Pane {
+    /// `set` was asked for by name, so it goes before what the user's file says.
+    func open(id: String, size: Cx.Size, cwd: String?, env: [String: String], set: [String: String] = [:]) throws -> Pane {
         // A pane that was running when the Mac went down comes back where it
         // was, with its history and its conversation.
         try checkRoom()
         let before = store.pane(id)
         // Asked for from another machine: the user's basics are to be had here.
-        let env = env["HOME"] == nil ? CxTools.basicEnvironment().merging(env) { $1 } : env
-        let cwd = Self.folder(cwd, env)
+        let theirs = TerminalFile.shared.program
+        let env = (env["HOME"] == nil ? CxTools.basicEnvironment().merging(env) { $1 } : env)
+            .merging(theirs.env ?? [:]) { $1 }.merging(set) { $1 }
+        let cwd = Self.folder(cwd ?? theirs.folder, env)
         let p = try Pane(id: id, size: size, cwd: before?.cwd ?? cwd, env: env, history: before?.history)
         p.label = before?.label
         if let line = before?.resumeLine { p.typeWhenReady(line) }
@@ -205,7 +208,7 @@ final class Server {
         let before = store.pane(f.id), size = opening[f.id]
         let env = shellEnvironment(like: nil, in: sessions.session(of: f.id), or: nil)
         let p = try Pane(id: f.id, size: size ?? .init(cols: 100, rows: 30), cwd: Self.folder(program.folder ?? f.folder, env),
-                         env: env.merging(program.env ?? [:]) { $1 }, history: before?.history, command: program.command ?? "")
+                         env: env.merging(program.env ?? [:]) { $1 }, history: before?.history, command: program.command)
         opening[f.id] = nil
         p.label = before?.label
         p.call(it: f.contract.type)
@@ -502,10 +505,9 @@ final class Server {
     /// Without a session it is nowhere to be seen here.
     func start(_ r: Cx.Request, in session: String?, beside block: (any Block)?) throws -> Pane {
         let beside = block?.terminal
-        var env = shellEnvironment(like: beside, in: session, or: r.env)
-        env.merge(r.set ?? [:]) { $1 }
+        let env = shellEnvironment(like: beside, in: session, or: r.env)
         let cwd = r.cwd ?? block?.state["folder"]?.text
-        let p = try open(id: UUID().uuidString, size: beside?.size ?? .init(cols: 100, rows: 30), cwd: cwd, env: env)
+        let p = try open(id: UUID().uuidString, size: beside?.size ?? .init(cols: 100, rows: 30), cwd: cwd, env: env, set: r.set ?? [:])
         let title = r.text ?? cwd.map { ($0 as NSString).lastPathComponent } ?? "Session"
         if let session { do { try place(p, in: session, beside: block, axis: r.axis, cwd: cwd, label: r.label, title: title) } catch { p.kill(); throw error } }
         if let c = r.text, !c.isEmpty { p.typeWhenReady(c) }

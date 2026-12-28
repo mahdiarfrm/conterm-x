@@ -436,14 +436,23 @@ function block:clear(...)
   for _, k in ipairs { ... } do self.state[k] = nil end
 end
 function block:tell(name, data) call("block-tell", { name = name, data = data }) end
+--- A program as the server wants it. A table without a command is the shell.
+local function declared(program, level)
+  if type(program) == "string" then program = { command = program } end
+  if type(program) ~= "table" then error('say what runs in the terminal: terminal = "htop", or a function that returns that', level) end
+  local command, env = program.command or program[1], {}
+  if program.shell and command then error("a program in the terminal has a command or a shell, not both", level) end
+  for k, v in pairs(program.env or {}) do env[k] = v end
+  if program.shell then env.SHELL = program.shell end
+  return { command = command, folder = program.folder, env = env }
+end
 --- Starts the program of its terminal, in place of the one that runs: what
 --- `terminal` says, or another.
 function block:start(program)
   program = program or self.program
   if type(program) == "function" then program = program(self) end
   if type(program) == "string" then program = { command = program } end
-  if type(program) ~= "table" then error('say what runs in the terminal: terminal = "htop", or a function that returns that', 2) end
-  call("block-start-program", { command = program.command or program[1], folder = program.folder, env = program.env })
+  call("block-start-program", declared(program, 3))
 end
 --- Types into its terminal.
 function block:type(text, enter) call("block-type", { text = text, enter = enter == true }) end
@@ -453,6 +462,15 @@ function block:stop() call("block-stop", {}) end
 function block:finish() call("block-close", {}) end
 --- Returned by a method whose answer comes later, by its third argument.
 block.later = setmetatable({}, { __name = "later" })
+
+--- There is nothing to do for the file once it has been read, so its block
+--- needs no process of its own.
+local function isDeclared(d)
+  local kind = type(d.terminal)
+  if kind ~= "string" and kind ~= "table" or #timers > 0 then return false end
+  for _, k in ipairs { "state", "methods", "events" } do if next(d[k] or {}) ~= nil then return false end end
+  return not (d.view or d.open or d.close or next(d.on or {}))
+end
 
 local function serve(d, kind)
   if type(d) ~= "table" then error("the file must return a table that says what the block is", 0) end
@@ -476,6 +494,7 @@ local function serve(d, kind)
   table.sort(unknown)
   call("block-contract", {
     api = d.api, unknown = unknown, terminal = d.terminal ~= nil, hears = hears,
+    declares = isDeclared(d) and declared(d.terminal, 0) or nil,
     type = kind, about = d.about, takes = fields(d.takes), state = fields(d.state), events = named(d.events),
     methods = named(d.methods, function(v, m)
       if type(m.run) ~= "function" then error(v.name .. " has no run = function(self, args) … end", 0) end

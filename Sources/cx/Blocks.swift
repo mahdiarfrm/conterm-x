@@ -87,6 +87,8 @@ final class BlockPipe {
             contract = c
             s.contract = c
             s.hears = (a["hears"]?.list ?? []).compactMap(\.string)
+            s.declares = try a["declares"].map(Self.program)
+            if c.type == BlockContract.terminal.type { try Self.checkTerminal(s.declares) }
         case "block-opened":
             _ = try checked("the state") { try $0.state.check(a["state"]?.json ?? .null, of: "the state") }
             s.opened = true
@@ -104,8 +106,7 @@ final class BlockPipe {
             case "block-type": s.type = (a["text"]?.string ?? "") + (a["enter"]?.isTrue == true ? "\r" : "")
             case "block-stop": s.stop = true
             default:
-                guard let command = a["command"]?.string, !command.isEmpty else { throw LuaFailure(text: "say what runs in the terminal, as a command line") }
-                s.start = .init(command: command, folder: a["folder"]?.string, env: a["env"]?.json.fields.compactMapValues(\.text))
+                s.start = try Self.program(a)
             }
         case "block-close": s.close = true
         case "block-tell":
@@ -144,6 +145,20 @@ final class BlockPipe {
         }
         say(s)
         return .null
+    }
+
+    /// Every new tab waits for this one, so there is nothing in it to go wrong later.
+    private static func checkTerminal(_ p: BlockHost.Program?) throws {
+        guard let p else { throw LuaFailure(text: "terminal.lua has about and terminal = { shell, folder, env }, and nothing else; a type of another name can do more") }
+        guard p.command == nil else { throw LuaFailure(text: "a terminal has a shell and no command; a type of another name can have one") }
+        if let shell = p.env?["SHELL"], access(shell, X_OK) != 0 { throw LuaFailure(text: "there is no shell at \(shell)") }
+    }
+
+    /// Without a command it is the shell.
+    private static func program(_ a: LuaValue) throws -> BlockHost.Program {
+        let command = a["command"]?.string
+        guard command?.isEmpty != true else { throw LuaFailure(text: "say what runs in the terminal, as a command line") }
+        return .init(command: command, folder: a["folder"]?.string, env: a["env"]?.json.fields.compactMapValues(\.text))
     }
 
     private static func contract(_ d: LuaValue) throws -> BlockContract {
