@@ -209,6 +209,24 @@ final class Activity {
         if phase == .attention || agent?.stopped == true { lookSoon() }
     }
 
+    /// Taken over from the last server, which may have known less. What it says is
+    /// looked at once, as an agent that waits may print nothing for hours.
+    func resumed(title: String?) {
+        guard let phase = agent?.phase, status.records.isEmpty else { return }
+        mark = title.flatMap(AgentTitle.mark)
+        switch mark {
+        case .works: turn(to: .working)
+        case .rests:
+            asked = question(in: screen?() ?? "")
+            if asked != nil { turn(to: .attention) } else if phase != .ready, !isWaiting { turn(to: .ready) }
+        case nil: break
+        }
+    }
+
+    private func question(in text: String) -> AgentQuestion? {
+        AgentQuestion(screen: text).flatMap { $0.isAsked ? $0 : nil }
+    }
+
     private func turn(to phase: Cx.Agent.Phase, stopped: Bool = false) {
         guard var a = agent else { return }
         a.phase = phase
@@ -230,7 +248,7 @@ final class Activity {
     }
     private func look() {
         guard let agent, status.records.isEmpty, let text = screen?() else { return }
-        let question = AgentQuestion(screen: text).flatMap { $0.isAsked ? $0 : nil }
+        let question = question(in: text)
         switch agent.phase {
         case .working:
             guard mark == .rests, !isWaiting else { return }

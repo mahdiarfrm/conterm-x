@@ -180,6 +180,7 @@ final class Pane {
         sizes.forEach { screen.resize(size($0)) }
         savedAt = -1
         begin()
+        activity.resumed(title: screen.title)
         if let c = pendingCommand { typeWhenReady(c) }
     }
 

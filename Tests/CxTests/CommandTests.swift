@@ -232,6 +232,29 @@ import Testing
         #expect(try a.phase == .attention)
     }
 
+    /// An earlier version took waiting for a message for a question.
+    @Test func theNextServerLooksAtWhatItTakesOver() throws {
+        let h = try Harness(), a = try Actor(h)
+        try a.say(a.hook("attention"))
+        try h.wait("as told") { try a.phase == .attention }
+        try h.replaceServer(SIGTERM)
+        try h.wait("asks nothing") { try a.phase == .ready }
+        #expect(try a.agent?.stopped == nil)
+        try a.begin()
+        try a.say(a.hook("waiting") + a.title("✳"))
+        usleep(300_000)
+        try h.replaceServer(SIGTERM)
+        usleep(1_500_000)
+        #expect(try a.phase == .working)
+        try a.say(a.title("◐"))
+        usleep(300_000)
+        try a.ask()
+        try h.replaceServer(SIGTERM)
+        #expect(try a.phase == .attention)
+        try a.say(Actor.clear + a.title("◑"))
+        try h.wait("works on") { try a.phase == .working }
+    }
+
     /// Some turn the mark in their title while they ask, too.
     @Test func anAgentThatNeverRestsIsAnsweredAsWell() throws {
         let h = try Harness(), a = try Actor(h)
