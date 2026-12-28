@@ -645,7 +645,7 @@ private struct TabCard: View {
         } else if let text = elsewhere.texts[pane.id.uuidString] {
             // A tab nobody has looked at yet has drawn nothing here.
             GeometryReader { geo in
-                FarScreen(text: text, cols: DetachedSessions.shared.pane(pane.id.uuidString, on: state.host)?.size.cols,
+                FarScreen(text: text, cols: DetachedSessions.shared.pane(pane.id.uuidString, on: state.host)?.size.cols, isList: pane.type != nil,
                           size: geo.size, theme: elsewhere.theme, inset: 5, top: 0)
             }
         } else {
@@ -683,7 +683,8 @@ struct FarScreens: View {
             let all = CGRect(origin: .zero, size: geo.size)
             let tiles = tab.tree.map { FarTab.tiles($0, in: all, gap: gap) } ?? tab.panes.first.map { [($0, all)] } ?? []
             ForEach(tiles, id: \.0) { id, rect in
-                FarScreen(text: texts[id] ?? "", cols: DetachedSessions.shared.pane(id, on: tab.session.host)?.size.cols, size: rect.size, theme: theme, inset: inset, top: top, ground: ground, family: font?.family, fixed: font?.size)
+                let pane = DetachedSessions.shared.pane(id, on: tab.session.host)
+                FarScreen(text: texts[id] ?? "", cols: pane?.size.cols, isList: pane?.type != nil, size: rect.size, theme: theme, inset: inset, top: top, ground: ground, family: font?.family, fixed: font?.size)
                     .offset(x: rect.minX, y: rect.minY)
             }
         }
@@ -695,6 +696,8 @@ struct FarScreens: View {
 private struct FarScreen: View, Equatable {
     let text: String
     let cols: UInt16?
+    /// Read from the top, unlike a terminal, where the last lines count.
+    let isList: Bool
     let size: CGSize
     let theme: ThemeCatalog.Theme?
     let inset: CGFloat
@@ -708,7 +711,7 @@ private struct FarScreen: View, Equatable {
         let font = fixed.map { CGFloat($0) } ?? max((size.width - 2 * inset) / (CGFloat(max(cols ?? 80, 20)) * 0.602), 1)
         let rows = Int((size.height - top - 2 * inset) / (font * 1.2))
         let lines = text.split(separator: "\n", omittingEmptySubsequences: false)
-        Text(ScreenText.styled(lines.suffix(max(rows, 1)).joined(separator: "\n"), theme: theme))
+        Text(ScreenText.styled((isList ? lines.prefix(max(rows, 1)) : lines.suffix(max(rows, 1))).joined(separator: "\n"), theme: theme))
             .font(FontCatalog.font(family, size: font))
             .fixedSize()
             .padding(inset)

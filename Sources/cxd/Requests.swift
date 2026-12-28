@@ -419,6 +419,7 @@ extension Client {
         guard let p = r.id.flatMap({ server.blocks[$0] }), p.contract.methods.contains(where: { $0.name == name }) else {
             // It may have been quicker than the question.
             if r.op == .wait, r.until == .exit, let code = r.id.flatMap(server.exitCode) { return with { $0.exitCode = code } }
+            if r.op == .read, let b = r.id.flatMap({ server.blocks[$0] }), b.contract.isVisible { return readView(of: b, r) }
             return Cx.Reply(ok: false, error: noPane(r.id).description)
         }
         let text = r.text.map { JSON.text($0) }
@@ -440,6 +441,19 @@ extension Client {
                     $0.exitCode = v["status"]?.integer.flatMap(Int32.init(exactly:))
                 })
             }
+        }
+        return nil
+    }
+
+    /// Of a block without a terminal: what it shows, in words.
+    private func readView(of b: any Block, _ r: Cx.Request) -> Cx.Reply? {
+        call(b, BlockView.method.name, .null) { [weak self] in
+            guard let self else { return }
+            do {
+                var lines = try BlockView(BlockView.tidy($0.get()), of: b.contract).words.split(separator: "\n", omittingEmptySubsequences: false)
+                if let n = r.lines { lines = Array(lines.prefix(max(n, 0))) }
+                reply(with { $0.text = lines.joined(separator: "\n") })
+            } catch { reply(.init(ok: false, error: "\(error)")) }
         }
         return nil
     }

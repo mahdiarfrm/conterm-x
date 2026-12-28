@@ -81,6 +81,8 @@ cx read [PANE] [--lines N]
 Prints the screen of a pane with its history, as plain text. `--lines` keeps the
 last `N` lines, not counting empty ones at the end. With `--json` the text is in
 `text`. In a pane where a full-screen program runs, you get what that shows.
+A pane without a terminal, such as Files, gives what it shows in words; there
+`--lines` keeps the first `N` lines.
 
 ```sh
 cx read web --lines 20

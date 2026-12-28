@@ -198,7 +198,7 @@ private struct TabSymbol: View {
     @ObservedObject var tree: PaneTree
 
     var body: some View {
-        Image(systemName: tree.activePane?.blockSymbol ?? "terminal")
+        Image(systemName: tree.activePane.map { $0.blockSymbol ?? ($0.type == nil ? "terminal" : "square.dashed") } ?? "terminal")
             .font(.system(size: Theme.ui(11.5), weight: .medium)).foregroundStyle(.secondary)
             .accessibilityHidden(true)
     }

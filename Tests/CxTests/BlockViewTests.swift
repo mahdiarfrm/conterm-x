@@ -36,6 +36,28 @@ import Testing
         return try ask(h, .init(.call, id: id, method: c.method, args: c.args))
     }
 
+    @Test func aBlockCanBeReadLikeATerminal() throws {
+        let h = try harness(), work = h.real + "/work"
+        let id = try #require(try ask(h, .init(.open, type: "files", folder: work)).block)
+        var read = Cx.Request(op: .read, id: id)
+        let lines = try #require(try h.call(read).text).split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
+        #expect(lines.first?.hasPrefix("work") == true && lines.contains("  sub"))
+        #expect(lines.contains { $0.hasPrefix("  note.txt ") && $0.hasSuffix("  5 bytes") }, "\(lines)")
+        read.lines = 1
+        #expect(try h.call(read).text == lines[0])
+    }
+
+    @Test func aViewInWords() throws {
+        let v = try JSONDecoder().decode(BlockView.self, from: Data(#"""
+        {"title":"Disk","detail":"2 volumes","parts":[
+          {"kind":"meter","title":"Main","value":0.254},
+          {"kind":"image","about":"A chart","data":""},
+          {"kind":"later","text":"not known"},
+          {"kind":"rows","rows":[{"id":"a","title":"Data","detail":"10 GB"},{"id":"b","title":"System","detail":"2 GB"},{"id":"c","title":"More"}]}]}
+        """#.utf8))
+        #expect(v.words == "Disk  2 volumes\n\nMain\n25 %\n\nA chart\n\n  Data    10 GB\n  System  2 GB\n  More")
+    }
+
     @Test func filesShowsAFolder() throws {
         let h = try harness(), work = h.real + "/work"
         let id = try #require(try ask(h, .init(.open, type: "files", folder: work)).block)

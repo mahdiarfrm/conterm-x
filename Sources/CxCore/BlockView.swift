@@ -196,3 +196,36 @@ extension BlockContract {
     /// Whether it can be shown, in a pane or elsewhere.
     public var isVisible: Bool { isAttachable || methods.contains { $0.name == BlockView.method.name } }
 }
+
+extension BlockView {
+    /// What it shows, as plain text: for `cx read`, and wherever there is no
+    /// room for its controls.
+    public var words: String {
+        var lines = [Self.line(title, detail)]
+        if let note { lines += ["", note] }
+        if let text { lines += ["", text] }
+        if let rows, !rows.isEmpty { lines.append(""); lines += Self.lines(of: rows) }
+        for p in known {
+            lines.append("")
+            if let title = p.title { lines.append(Self.line(title, p.detail)) }
+            if let text = p.text { lines.append(text) }
+            if let value = p.value { lines.append("\(Int((min(max(value, 0), 1) * 100).rounded())) %") }
+            if let about = p.about { lines.append(about) }
+            if let rows = p.rows { lines += Self.lines(of: rows) }
+        }
+        return lines.joined(separator: "\n")
+    }
+
+    private static func line(_ title: String, _ detail: String?) -> String {
+        detail.map { $0.isEmpty ? title : "\(title)  \($0)" } ?? title
+    }
+
+    /// The details under each other, as far as the names let them.
+    private static func lines(of rows: [Row]) -> [String] {
+        let width = min(rows.filter { $0.detail != nil }.map(\.title.count).max() ?? 0, 40)
+        return rows.map { r in
+            guard let detail = r.detail, !detail.isEmpty else { return "  " + r.title }
+            return "  " + r.title + String(repeating: " ", count: max(width - r.title.count, 0) + 2) + detail
+        }
+    }
+}
