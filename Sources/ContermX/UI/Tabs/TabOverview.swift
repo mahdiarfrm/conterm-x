@@ -645,8 +645,7 @@ private struct TabCard: View {
         } else if let text = elsewhere.texts[pane.id.uuidString] {
             // A tab nobody has looked at yet has drawn nothing here.
             GeometryReader { geo in
-                FarScreen(text: text, cols: DetachedSessions.shared.pane(pane.id.uuidString, on: state.host)?.size.cols, isList: pane.type != nil,
-                          size: geo.size, theme: elsewhere.theme, inset: 5, top: 0)
+                FarScreen(id: pane.id.uuidString, text: text, pane: DetachedSessions.shared.pane(pane.id.uuidString, on: state.host), size: geo.size, theme: elsewhere.theme)
             }
         } else {
             Rectangle().fill(.background.opacity(0.6))
@@ -677,6 +676,8 @@ struct FarScreens: View {
     var inset: CGFloat = 5
     /// Left free above the text, as a terminal does for its pill.
     var top: CGFloat = 0
+    /// Of the text alone.
+    var blur: CGFloat = 0
 
     var body: some View {
         GeometryReader { geo in
@@ -684,7 +685,7 @@ struct FarScreens: View {
             let tiles = tab.tree.map { FarTab.tiles($0, in: all, gap: gap) } ?? tab.panes.first.map { [($0, all)] } ?? []
             ForEach(tiles, id: \.0) { id, rect in
                 let pane = DetachedSessions.shared.pane(id, on: tab.session.host)
-                FarScreen(text: texts[id] ?? "", cols: pane?.size.cols, isList: pane?.type != nil, size: rect.size, theme: theme, inset: inset, top: top, ground: ground, family: font?.family, fixed: font?.size)
+                FarScreen(id: id, text: texts[id] ?? "", pane: pane, size: rect.size, theme: theme, inset: inset, top: top, ground: ground, font: font, blur: blur)
                     .offset(x: rect.minX, y: rect.minY)
             }
         }
@@ -693,31 +694,49 @@ struct FarScreens: View {
 }
 
 /// One of them, as wide as its terminal is.
-private struct FarScreen: View, Equatable {
-    let text: String
-    let cols: UInt16?
-    /// Read from the top, unlike a terminal, where the last lines count.
-    let isList: Bool
+private struct FarScreen: View {
+    let id: String, text: String
+    let pane: Cx.PaneInfo?
     let size: CGSize
     let theme: ThemeCatalog.Theme?
-    let inset: CGFloat
-    let top: CGFloat
+    var inset: CGFloat = 5, top: CGFloat = 0
     var ground: Color?
-    var family: String?
-    var fixed: Double?
+    var font: (family: String?, size: Double)?
+    var blur: CGFloat = 0
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.displayScale) private var scale
 
     var body: some View {
-        // A character is about 0.6 as wide as the font is high, a line 1.2.
-        let font = fixed.map { CGFloat($0) } ?? max((size.width - 2 * inset) / (CGFloat(max(cols ?? 80, 20)) * 0.602), 1)
-        let rows = Int((size.height - top - 2 * inset) / (font * 1.2))
-        let lines = text.split(separator: "\n", omittingEmptySubsequences: false)
-        Text(ScreenText.styled((isList ? lines.prefix(max(rows, 1)) : lines.suffix(max(rows, 1))).joined(separator: "\n"), theme: theme))
-            .font(FontCatalog.font(family, size: font))
-            .fixedSize()
-            .padding(inset)
-            .padding(.top, top)
-            .frame(width: size.width, height: size.height, alignment: .topLeading)
-            .background(ground ?? theme?.background ?? Color(nsColor: .textBackgroundColor))
+        Drawn(key: .init(pane: id, text: text, cols: Int(pane?.size.cols ?? 80), isList: pane?.type != nil, width: size.width, height: size.height,
+                         inset: inset, top: top, font: font.map { CGFloat($0.size) }, family: font?.family, theme: theme, isDark: scheme == .dark, scale: scale),
+              ground: ground ?? theme?.background ?? Color(nsColor: .textBackgroundColor), blur: blur)
+    }
+}
+
+/// The picture of its text, once there is one.
+private struct Drawn: View {
+    let key: ScreenPictures.Key
+    let ground: Color, blur: CGFloat
+    /// The last there was: of the text before, or at the size before.
+    @State private var last: CGImage?
+
+    var body: some View {
+        let pictures = ScreenPictures.shared
+        ground
+            .overlay(alignment: .topLeading) {
+                if let image = pictures.picture(key) ?? last ?? pictures.standIn(key) {
+                    Image(decorative: image, scale: 1).resizable()
+                        .frame(width: key.width, height: key.width * CGFloat(image.height) / CGFloat(max(image.width, 1)))
+                        .blur(radius: blur)
+                }
+            }
+            .frame(width: key.width, height: key.height, alignment: .topLeading)
             .clipped()
+            .task(id: key) {
+                // While its size changes, only the one it comes to rest at.
+                if last != nil, pictures.picture(key) == nil { try? await Task.sleep(for: .milliseconds(50)) }
+                guard !Task.isCancelled, let image = await pictures.draw(key), !Task.isCancelled else { return }
+                last = image
+            }
     }
 }

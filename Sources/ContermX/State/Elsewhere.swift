@@ -57,6 +57,8 @@ final class Elsewhere: ObservableObject {
     /// By session: the panes of each of its tabs, with the name one was given.
     @Published private(set) var tabs: [String: [(name: String?, tree: SessionStore.PaneTreeSnapshot?)]] = [:]
     @Published private(set) var texts: [String: String] = [:]
+    /// By session: the first pane of the tab that is worked in.
+    private var used: [String: String] = [:]
     /// The state in which each session was last asked for.
     private var asked: [String: String] = [:]
 
@@ -71,16 +73,23 @@ final class Elsewhere: ObservableObject {
         let panes = Set(sessions.flatMap(\.panes)), known = Set(sessions.map(\.id))
         texts = texts.filter { panes.contains($0.key) }
         tabs = tabs.filter { known.contains($0.key) }
+        used = used.filter { known.contains($0.key) }
         DetachedSessions.shared.refresh()
         fetch(shown: shown)
+    }
+
+    /// The sessions nothing is known of yet, for the first look at them to find
+    /// something. On another machine asking takes a while.
+    func fetchNew() {
+        if DetachedSessions.shared.machines.contains(where: { m in m.error == nil && m.sessions.contains { asked[$0.id] == nil } }) { fetch(shown: true, onlyNew: true) }
     }
 
     /// The records of sessions with more than one pane, and every screen, of
     /// those where something changed since they were asked for.
     /// `shown`: also of the sessions in windows here.
-    func fetch(shown: Bool = false) {
+    func fetch(shown: Bool = false, onlyNew: Bool = false) {
         for m in DetachedSessions.shared.machines where m.error == nil {
-            let sessions = m.sessions.filter { (shown || !Self.isShown($0)) && asked.updateValue(state(of: $0), forKey: $0.id) != state(of: $0) }
+            let sessions = m.sessions.filter { (shown || !Self.isShown($0)) && !(onlyNew && asked[$0.id] != nil) && asked.updateValue(state(of: $0), forKey: $0.id) != state(of: $0) }
             guard !sessions.isEmpty else { continue }
             let several = sessions.filter { $0.panes.count > 1 }.map(\.id)
             let panes = sessions.flatMap(\.panes)
@@ -97,8 +106,10 @@ final class Elsewhere: ObservableObject {
             }
             let take: @MainActor ((records: [Cx.SessionInfo], texts: [String: String])?) -> Void = { [self] r in
                 guard let r else { return sessions.forEach { asked[$0.id] = nil } }
-                for s in r.records { tabs[s.id] = Self.tabs(of: s) }
-                texts.merge(r.texts) { $1 }
+                for s in r.records { take(s) }
+                // Most are as they were, and every picture hangs on this.
+                let new = r.texts.filter { texts[$0.key] != $0.value }
+                if !new.isEmpty { texts.merge(new) { $1 } }
             }
             if let host = m.host { RemoteHosts.shared.ask(host, work) { take(try? $0.get()) } }
             else { CxServer.ask(work, then: take) }
@@ -129,10 +140,16 @@ final class Elsewhere: ObservableObject {
         return lines.suffix(60).joined(separator: "\n")
     }
 
-    private static func tabs(of s: Cx.SessionInfo) -> [(name: String?, tree: SessionStore.PaneTreeSnapshot?)]? {
-        SessionStore.window(from: s)?.tabs.map { t in
-            (t.customTitle && !t.title.isEmpty ? t.title : nil, t.tree)
-        }
+    private func take(_ s: Cx.SessionInfo) {
+        guard let window = SessionStore.window(from: s) else { return tabs[s.id] = nil }
+        tabs[s.id] = window.tabs.map { t in (t.customTitle && !t.title.isEmpty ? t.title : nil, t.tree) }
+        used[s.id] = window.tabs.indices.contains(window.selectedIndex) ? window.tabs[window.selectedIndex].tree?.orderedPanes.first : nil
+    }
+
+    /// The tab a session opens with: the one with `pane`, or that was worked in last.
+    func opening(_ s: Cx.SessionInfo, at pane: UUID? = nil) -> FarTab? {
+        let all = tabs(of: s)
+        return pane.flatMap { p in all.first { $0.panes.contains(p.uuidString) } } ?? all.first { $0.id.uuidString == used[s.id] } ?? all.first
     }
 
     func tabs(of s: Cx.SessionInfo) -> [FarTab] {
