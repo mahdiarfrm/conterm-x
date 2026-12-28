@@ -52,6 +52,24 @@ extension Cx {
         /// The name of what is still being written, beside where it goes.
         public static func partName(_ id: String) -> String { ".part-" + id.prefix(8).lowercased() }
 
+        /// More than any disk holds, and little enough to be added up.
+        public static let most: Int64 = 1 << 50
+        /// With numbers that can be counted with: they come from another machine.
+        public var counted: Transfer {
+            var t = self
+            t.bytes = bytes.map { min(max(0, $0), Self.most) }
+            t.moved = min(max(0, moved), Self.most)
+            t.speed = speed.flatMap { $0.isFinite ? min(max(0, $0), Double(Self.most)) : nil }
+            return t
+        }
+        /// Whether a path that another machine lists in a folder is in that
+        /// folder: `.`, or `./` and names, none of which leads out again.
+        public static func isInside(_ path: String) -> Bool {
+            if path == "." { return true }
+            let names = path.split(separator: "/", omittingEmptySubsequences: false)
+            return names.count > 1 && names[0] == "." && names.dropFirst().allSatisfy { !["", ".", ".."].contains($0) } && !path.contains("\0")
+        }
+
         /// A copy as it was asked for, with full paths and places as `cx cp`
         /// takes them.
         public struct Job: Codable, Sendable, Equatable {
@@ -64,6 +82,10 @@ extension Cx {
             public var landed: [String] = []
             /// Which file the unfinished part is of, and in what state it was.
             public var stamp: String?
+            /// The folder that part is in, as the shell there has it.
+            public var folder: String?
+            /// Takes another name rather than the place of a file that is there.
+            public var keeps: Bool?
             public init(from: [String], names: [String], to: String, recursive: Bool) {
                 self.from = from; self.names = names; self.to = to; self.recursive = recursive
             }

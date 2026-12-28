@@ -15,11 +15,11 @@ import Testing
         var there: Harness { pair.there }
 
         /// `pause`: between two pieces of 16 KB, in seconds.
-        init(pause: Double = 0.004) throws {
+        init(pause: Double = 0.004, far: [String: String] = [:]) throws {
             // The grace is short, and the server here goes the slow way too.
             let slow = "/tmp/cxt-slow-\(UUID().uuidString.prefix(8))"
             ssh = slow
-            pair = try RemoteTests.Pair(env: ["CX_SSH": slow, "CX_TRANSFER_GRACE": "0.3", "CX_STALL": "2", "CX_LARGE_FILE": "3000000"])
+            pair = try RemoteTests.Pair(env: ["CX_SSH": slow, "CX_TRANSFER_GRACE": "0.3", "CX_STALL": "2", "CX_LARGE_FILE": "3000000"], far: far)
             let step = "while (sysread STDIN, $b, 16384) { syswrite STDOUT, $b or exit; select undef, undef, undef, \(pause) }"
             try Harness.script("""
             #!/bin/sh
@@ -281,6 +281,45 @@ import Testing
         try t.order(t.here, .resume)
         #expect(t.said(c).split(separator: "\n").count == 2)
         #expect(t.read("in/a", in: t.there) == a && t.read("in/b", in: t.there) == b)
+    }
+
+    /// A machine that lists files outside of the folder it was asked for, which
+    /// large ones would be written to by name.
+    @Test func aFolderCantLeadOutOfItself() throws {
+        let evil = "/tmp/cxt-evil-\(UUID().uuidString.prefix(8))"
+        try FileManager.default.createDirectory(atPath: evil, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(atPath: evil) }
+        try Harness.script("""
+        #!/bin/sh
+        /usr/bin/stat "$@" || exit 1
+        case "$PWD" in */d) echo "81a4 4000000 1600000000 1600000000 ./../../pwned" ;; esac
+        """, at: evil + "/stat")
+        let t = try Two(pause: 0, far: ["PATH": evil + ":/usr/bin:/bin"])
+        _ = try t.make("d/a", 10, in: t.there)
+        _ = try t.make("pwned", 4_000_000, in: t.there)
+        try FileManager.default.createDirectory(atPath: t.here.dir.path + "/x/y", withIntermediateDirectories: true)
+        let c = try t.copy("-r", "box:d", "x/y/")
+        #expect(t.said(c).contains("not in it") && c.process.terminationStatus != 0)
+        #expect(t.read("pwned", in: t.here) == nil && t.read("x/pwned", in: t.here) == nil && t.parts(t.here, "x/y").isEmpty)
+    }
+
+    @Test func pathsInAFolder() {
+        for good in [".", "./a", "./a/b c", "./..a", "./a../b"] { #expect(Cx.Transfer.isInside(good), "\(good)") }
+        for bad in ["", "/", "/etc/x", "a", "..", "../a", "./..", "./../a", "./a/../../b", "./a/..", "./a//b", "./", "././a"] { #expect(!Cx.Transfer.isInside(bad), "\(bad)") }
+        var t = Cx.Transfer(name: "x")
+        t.bytes = .max; t.moved = .min; t.speed = 1e300; t.state = .running
+        #expect(t.counted.bytes == Cx.Transfer.most && t.counted.moved == 0 && t.counted.secondsLeft != nil)
+    }
+
+    @Test func keptApartNothingIsReplaced() throws {
+        let t = try Two(pause: 0)
+        let new = try t.make("a b.txt", 70_000, in: t.there), old = try t.make("in/a b.txt", 20, in: t.here)
+        for n in ["a b 2.txt", "a b 3.txt"] {
+            #expect(t.said(try t.copy("--keep", "box:a b.txt", "in/a b.txt")) == t.here.dir.path + "/in/\(n)\n")
+            #expect(t.read("in/" + n, in: t.here) == new)
+        }
+        #expect(t.read("in/a b.txt", in: t.here) == old && t.parts(t.here, "in").isEmpty)
+        #expect(t.said(try t.copy("--keep", "box:a b.txt", "in/new")).hasSuffix("/in/new\n") && t.read("in/new", in: t.here) == new)
     }
 
     /// A machine may name any file as the part of its transfer.

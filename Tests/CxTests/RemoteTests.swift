@@ -11,8 +11,8 @@ import Testing
         let here: Harness, there: Harness
         let ssh: String
         /// `env` is for the server here, which reaches the other by itself.
-        init(home: Bool = false, env: [String: String] = [:]) throws {
-            there = try Harness(home: home)
+        init(home: Bool = false, env: [String: String] = [:], far: [String: String] = [:]) throws {
+            there = try Harness(home: home, env: far)
             ssh = there.dir.path + "/ssh"
             here = try Harness(env: ["CX_SSH": ssh].merging(env) { $1 })
             // The last argument is the command, as sshd would get it. A login

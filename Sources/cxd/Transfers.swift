@@ -61,7 +61,7 @@ final class Transfers {
     /// Whether it was new to us from this client.
     func tell(_ told: Cx.Transfer, by: Cx.TransferTeller, from c: Client) throws -> Bool {
         guard told.id.utf8.count <= 64, told.name.utf8.count <= 4096 else { throw BlockFailure("that is no transfer") }
-        var t = told
+        var t = told.counted
         // A machine can only say what became of its own copy.
         if by.end != .home { t.job = nil }
         let old = all[t.id]
@@ -180,7 +180,10 @@ final class Transfers {
     /// Another machine may name the file, so it has to be one of ours by name.
     private func tidy(_ t: Cx.Transfer) {
         guard let p = t.part, p.hasPrefix("/"), (p as NSString).lastPathComponent == Cx.Transfer.partName(t.id) else { return }
-        DispatchQueue.global(qos: .utility).async { try? FileManager.default.removeItem(atPath: p) }
+        // Out of the way first: started again, it uses the same name.
+        let gone = p + "-" + UUID().uuidString.prefix(8)
+        guard rename(p, gone) == 0 else { return }
+        DispatchQueue.global(qos: .utility).async { try? FileManager.default.removeItem(atPath: gone) }
     }
 
     private func forget(_ id: String) {

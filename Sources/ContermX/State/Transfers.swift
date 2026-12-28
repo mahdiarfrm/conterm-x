@@ -28,8 +28,8 @@ final class Transfers: ObservableObject {
     var fraction: Double? { Self.fraction(unfinished) }
     static func fraction(_ some: [Cx.Transfer]) -> Double? {
         guard !some.isEmpty, some.allSatisfy({ $0.bytes != nil }) else { return nil }
-        let total = some.reduce(0) { $0 + ($1.bytes ?? 0) }
-        return total > 0 ? min(1, Double(some.reduce(0) { $0 + $1.moved }) / Double(total)) : 0
+        let total = some.reduce(0) { $0 + Double($1.bytes ?? 0) }
+        return total > 0 ? min(1, some.reduce(0) { $0 + Double($1.moved) } / total) : 0
     }
     /// Something runs, waits for the user, or has just come to its end.
     var isWorthAButton: Bool { listed != nil || !unfinished.isEmpty || all.contains { lately($0) } }
