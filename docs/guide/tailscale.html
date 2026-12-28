@@ -31,7 +31,8 @@ cx tailscale on                      <i># on the one to be reached</i>
 cx -S ts://studio ls                 <i># from the other</i></code></pre></div>
 <h2 id="the-built-in-node"><a href="#the-built-in-node">The built-in node</a></h2>
 <p>Conterm X joins your tailnet as a device of its own. It needs no Tailscale app, no administrator rights and no VPN setting, and it doesn't touch the traffic of other programs. Only Conterm X uses it.</p>
-<p>The device is named after the machine with <code class=whole>-cx</code> at the end, so the Mac <code class=whole>studio</code> is <code class=whole>studio-cx</code> in Tailscale's list. Conterm X leaves the ending out: you write <code class=whole>ts://studio</code>. If the name is taken, Tailscale adds a number.</p>
+<p>The device is named after the machine with <code class=whole>-cx</code> at the end, so the Mac <code class=whole>studio</code> is <code class=whole>studio-cx</code> in Tailscale's list. Conterm X leaves the ending out: you write <code class=whole>ts://studio</code>. If the name is taken, Tailscale adds a number, as after signing in again.</p>
+<p>A machine can be in Tailscale's list more than once: with this device, with the Tailscale app, by an earlier sign-in or by Rex. Conterm X shows it once, and never the machine you are on.</p>
 <p>The program is <code class=whole>cx-tailnet</code>, which the <a href="server.html">server</a> starts and watches. If it stops, the server starts it again.</p>
 <h2 id="sign-in"><a href="#sign-in">Sign in</a></h2>
 <p>In the app: Settings › Machines, <strong>Sign in with Tailscale</strong>. Finish on the page that opens in your browser. <strong>Open Page Again</strong> brings it back.</p>

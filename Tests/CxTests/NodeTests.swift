@@ -322,6 +322,9 @@ import Testing
         // Nor is it when that is switched off, or when only that is in use.
         #expect(names([m("here", "2", online: false), m("b", "3")]) == ["b1"])
         #expect(names([m("here-cx-1", "2", online: false), m("b", "3")], me: m("here", "1", node: false)) == ["b1"])
+        // What Rex adds to a machine is no machine, here or elsewhere.
+        #expect(names([m("here-rex", "2"), m("b-cx", "3"), m("b-rex-1", "4", online: false)]) == ["b1"])
+        #expect(names([m("c-rex", "2"), m("b-rex", "3", user: 8), m("b", "4")]) == ["c-rex1", "b-rex1", "b1"])
         // Two machines can have one name, and people the same one.
         #expect(names([m("here", "2")]) == ["here1"])
         #expect(names([m("here", "2", user: 8, online: false)]) == ["here1"])

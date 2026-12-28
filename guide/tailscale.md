@@ -18,7 +18,12 @@ other programs. Only Conterm X uses it.
 
 The device is named after the machine with `-cx` at the end, so the Mac `studio`
 is `studio-cx` in Tailscale's list. Conterm X leaves the ending out: you write
-`ts://studio`. If the name is taken, Tailscale adds a number.
+`ts://studio`. If the name is taken, Tailscale adds a number, as after signing in
+again.
+
+A machine can be in Tailscale's list more than once: with this device, with the
+Tailscale app, by an earlier sign-in or by Rex. Conterm X shows it once, and
+never the machine you are on.
 
 The program is `cx-tailnet`, which the [server](server.md) starts and watches.
 If it stops, the server starts it again.

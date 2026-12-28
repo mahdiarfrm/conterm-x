@@ -53,7 +53,8 @@ public enum Tailscale {
 
         func computers(isHere: (String) -> Bool) -> [Computer] {
             var all: [Computer] = [], at: [String: Int] = [:]
-            for p in peers where !isMe(p, isHere: isHere) {
+            let own = Set(([me] + peers).filter { $0.user == me.user && $0.tags.isEmpty }.map { plain($0.name).lowercased() })
+            for p in peers where !isMe(p, isHere: isHere) && !isRex(p, on: own) {
                 // Only one person's own are known to be the same machine.
                 let key = p.tags.isEmpty ? "\(p.user)/\(plain(p.name).lowercased())" : p.id
                 if let i = at[key], p.tags.isEmpty { all[i].nodes.append(p); continue }
@@ -67,6 +68,14 @@ public enum Tailscale {
                 if full.lowercased() != short, real.contains(short) || all.filter({ $0.name.lowercased() == short }).count > 1 { all[i].name = full }
             }
             return all
+        }
+
+        /// Rex puts a node of its own on a machine, `studio-rex`. It answers to Rex
+        /// only, so beside the machine itself it is one more that can't be reached.
+        private func isRex(_ p: Machine, on own: Set<String>) -> Bool {
+            guard p.user == me.user, p.tags.isEmpty,
+                  let r = p.name.range(of: "-rex(-[0-9]+)?$", options: [.regularExpression, .caseInsensitive]) else { return false }
+            return own.contains(p.name[..<r.lowerBound].lowercased())
         }
 
         /// This machine's other node: the Tailscale app beside the built-in one, or
