@@ -101,9 +101,11 @@ private struct SearchBar: View {
     private var bar: some View {
         HStack(spacing: 8) {
             if transcriptAvailable { scopePicker }
-            Image(systemName: "magnifyingglass")
-                .foregroundStyle(.secondary)
-                .font(.system(size: 13, weight: .medium))
+            Group {
+                if transcript.searching { DotMotion(.radar, size: 18) }
+                else { Image(systemName: "magnifyingglass").foregroundStyle(.secondary).font(.system(size: 13, weight: .medium)) }
+            }
+            .frame(width: 18, height: 18)
             TextField(scope == .terminal ? "Find in scrollback"
                                          : "Find in conversation",
                       text: Binding(

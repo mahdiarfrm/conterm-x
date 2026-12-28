@@ -57,8 +57,10 @@ struct TransferRow: View {
 
     var body: some View {
         HStack(alignment: .top, spacing: 12) {
-            Image(systemName: TransferDetail.symbol(transfer))
-                .font(.system(size: Theme.ui(15), weight: .regular))
+            Group {
+                if transfer.state == .running { DotMotion(.loop, size: Theme.ui(22)) }
+                else { Image(systemName: TransferDetail.symbol(transfer)).font(.system(size: Theme.ui(15), weight: .regular)) }
+            }
                 .foregroundStyle(.secondary)
                 .frame(width: Theme.ui(22), height: Theme.ui(24))
                 .accessibilityHidden(true)

@@ -144,7 +144,7 @@ private struct Crossing: View {
 
     private var label: some View {
         HStack(spacing: Theme.ui(8)) {
-            DotSphere(size: Theme.ui(16))
+            DotMotion(.loop, size: Theme.ui(20))
             Text(CxRemote.display(way.host)).foregroundStyle(.primary)
             if !state.isLeaving { Text("esc").foregroundStyle(.secondary) }
         }

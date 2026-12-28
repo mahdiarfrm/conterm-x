@@ -565,7 +565,7 @@ struct UpdateButton: View {
         if updates.phase == .available {
             GlassButton(symbol: "arrow.down.circle.fill", help: "Update Conterm X", tint: .accentColor) { updates.promptInstall() }
         } else {
-            DotSphere(size: Glass.bar * 0.5)
+            DotMotion(.rain, size: Glass.bar * 0.5)
                 .frame(width: Glass.bar, height: Glass.bar)
                 .help("Updating…")
                 .accessibilityElement()

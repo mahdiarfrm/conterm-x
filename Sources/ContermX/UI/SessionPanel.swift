@@ -112,7 +112,7 @@ private struct SessionTimeline: View {
                 .onDisappear { state.moments.order = [] }
             }
         } else if details.problem == nil {
-            DotSphere(size: 28).frame(maxWidth: .infinity, maxHeight: .infinity)
+            DotMotion(.ripple, size: 30).frame(maxWidth: .infinity, maxHeight: .infinity)
         }
     }
 

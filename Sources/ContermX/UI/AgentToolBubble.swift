@@ -52,6 +52,20 @@ struct AgentToolGlyph: View {
     }
 }
 
+extension AgentToolKind {
+    /// How a call of it moves while it runs.
+    var figure: DotFigure {
+        switch self {
+        case .agent: .sphere
+        case .read, .todo: .ripple
+        case .search, .webSearch: .radar
+        case .edit, .skill, .docker, .kubernetes, .helm: .tiles
+        case .webFetch, .ssh, .github, .mcp: .loop
+        case .shell, .git, .terraform, .ansible: .helix
+        }
+    }
+}
+
 /// One kind of call in flight, as a round chip: its mark, how many of them
 /// run at once, and a red dot when the last one failed.
 struct AgentToolBubble: View {

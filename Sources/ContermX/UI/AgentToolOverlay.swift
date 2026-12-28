@@ -200,7 +200,7 @@ private struct RunningCall: View {
 
     var body: some View {
         HStack(alignment: .center, spacing: 12) {
-            DotSphere(size: Theme.ui(18)).frame(width: 24)
+            DotMotion(run.kind.figure, size: Theme.ui(22)).frame(width: 24)
             VStack(alignment: .leading, spacing: 3) {
                 if let line = run.headline(in: folder) {
                     Text(line)
