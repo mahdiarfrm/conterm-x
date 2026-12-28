@@ -82,7 +82,11 @@ final class SwitcherModel: ObservableObject {
         guard let app = NSApp.delegate as? AppDelegate else { return }
         close()
         if let s = DetachedSessions.shared.machines.flatMap(\.sessions).first(where: { $0.id == id }) {
-            guard s.id != state.sessionID.uuidString else { return }
+            guard s.id != state.sessionID.uuidString else {
+                // In sight already, but for the tab its row speaks of.
+                News.shared.word(of: s.panes)?.place.map { state.jumpToPane($0.pane) }
+                return
+            }
             app.openSession(s, from: preview, instead: state)
         } else {
             state.crossing.start(to: CxRemote.display(id), in: state)
