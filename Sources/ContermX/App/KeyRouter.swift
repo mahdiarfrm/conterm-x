@@ -123,6 +123,8 @@ final class KeyRouter {
         guard event.modifierFlags.contains(.command) else { return .passed }
         switch event.charactersIgnoringModifiers?.lowercased() {
         case "w", ",": state.settingsOpen = false; return .taken
+        // The palette is the way to everything else, so also out of here.
+        case "k": state.settingsOpen = false; return .next
         case "q", "h", "m": return .passed
         default: return .taken
         }

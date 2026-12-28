@@ -48,24 +48,20 @@ private struct SettingsSidebar: View {
     private enum Row: Hashable {
         case page(SettingsPage), setting(SettingsEntry.ID)
     }
-    @State private var found: SettingsEntry.ID?
+    /// The list's own: it sets its selection while views update, when nothing
+    /// may be published.
+    @State private var selected: Row?
 
     private var results: [SettingsEntry] {
         SettingsEntry.search(model.query, in: SettingsEntry.available)
     }
 
-    private var selection: Binding<Row?> {
-        Binding(
-            get: { model.query.isEmpty ? .page(model.page) : found.map(Row.setting) },
-            set: { row in
-                switch row {
-                case .page(let page): model.page = page
-                case .setting(let id):
-                    found = id
-                    model.open(.entry(id))
-                case nil: break
-                }
-            })
+    private func open(_ row: Row?) {
+        switch row {
+        case .page(let page): if model.page != page { model.page = page }
+        case .setting(let id): model.open(.entry(id))
+        case nil: break
+        }
     }
 
     var body: some View {
@@ -75,7 +71,7 @@ private struct SettingsSidebar: View {
                 TextField("Search", text: $model.query)
                     .textFieldStyle(.plain)
                     .onSubmit {
-                        if let first = results.first { selection.wrappedValue = .setting(first.id) }
+                        if let first = results.first { selected = .setting(first.id) }
                     }
             }
             .padding(.horizontal, 10)
@@ -86,11 +82,13 @@ private struct SettingsSidebar: View {
             .padding(.bottom, 6)
             list
         }
-        .onChange(of: model.query) { _, _ in found = nil }
+        .onChange(of: model.query, initial: true) { _, query in selected = query.isEmpty ? .page(model.page) : nil }
+        .onChange(of: model.page) { _, page in if model.query.isEmpty { selected = .page(page) } }
+        .onChange(of: selected) { _, row in open(row) }
     }
 
     private var list: some View {
-        List(selection: selection) {
+        List(selection: $selected) {
             if model.query.isEmpty {
                 ForEach(SettingsPage.groups, id: \.self) { group in
                     Section {
@@ -120,7 +118,7 @@ private struct SettingsSidebar: View {
             }
         }
         .listStyle(.sidebar)
-        .background(PlainSelection())
+        .background(SidebarTable())
         .scrollContentBackground(.hidden)
         .overlay {
             if !model.query.isEmpty, results.isEmpty {
@@ -130,22 +128,43 @@ private struct SettingsSidebar: View {
     }
 }
 
-/// Turns off the list's own selection, whose corners can't be set; the rows
-/// draw theirs.
-private struct PlainSelection: NSViewRepresentable {
-    func makeNSView(context: Context) -> NSView { NSView() }
+/// Turns off the list's own selection, whose corners can't be set (the rows
+/// draw theirs), and gives the list the keyboard when settings open, so the
+/// arrows go through the pages at once.
+private struct SidebarTable: NSViewRepresentable {
+    func makeNSView(context: Context) -> Finder { Finder() }
+    func updateNSView(_ view: Finder, context: Context) {}
 
-    func updateNSView(_ view: NSView, context: Context) {
-        DispatchQueue.main.async {
-            var above = view.superview
-            while let next = above {
-                if let table = Self.table(in: next) { return table.selectionHighlightStyle = .none }
-                above = next.superview
+    final class Finder: NSView {
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            guard window != nil else { return }
+            // The table comes a moment later than this, and the field of a
+            // palette that settings were opened from takes the keyboard back
+            // until it is gone.
+            for delay in [0, 0.05, 0.15, 0.3, 0.5] {
+                DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in self?.settle() }
             }
         }
-    }
 
-    private static func table(in view: NSView) -> NSTableView? {
-        view as? NSTableView ?? view.subviews.lazy.compactMap { table(in: $0) }.first
+        private func settle() {
+            guard let window, let table = nearestTable() else { return }
+            table.selectionHighlightStyle = .none
+            // A field of the settings that was clicked meanwhile keeps it.
+            let has = window.firstResponder
+            if has !== table, !(has is NSText) || has is PrismCaretTextView { window.makeFirstResponder(table) }
+        }
+
+        private func nearestTable() -> NSTableView? {
+            var above = superview
+            while let next = above {
+                if let table = Self.table(in: next) { return table }
+                above = next.superview
+            }
+            return nil
+        }
+        private static func table(in view: NSView) -> NSTableView? {
+            view as? NSTableView ?? view.subviews.lazy.compactMap { table(in: $0) }.first
+        }
     }
 }
