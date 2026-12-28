@@ -306,8 +306,8 @@ import Testing
     }
 
     @Test func namesAreMergedOnlyForOneOwner() {
-        func m(_ name: String, _ a: String, user: Int = 7, tags: [String] = [], node: Bool = true) -> Tailscale.Machine {
-            .init(name: name, dnsName: name + ".t", addresses: [a], os: "linux", online: true, user: user, tags: tags, login: "", isNode: node)
+        func m(_ name: String, _ a: String, user: Int = 7, tags: [String] = [], node: Bool = true, online: Bool = true) -> Tailscale.Machine {
+            .init(name: name, dnsName: name + ".t", addresses: [a], os: "linux", online: online, user: user, tags: tags, login: "", isNode: node)
         }
         func names(_ peers: [Tailscale.Machine], me: Tailscale.Machine? = nil) -> [String] {
             Tailscale.Status(me: me ?? m("here-cx", "1"), peers: peers).computers { $0 == "9" }.map { "\($0.name)\($0.nodes.count)" }
@@ -319,7 +319,12 @@ import Testing
         #expect(names([m("a", "2", tags: ["tag:x"]), m("a-cx", "3", tags: ["tag:x"])]) == ["a1", "a-cx1"])
         // The Tailscale app on this same machine is not another one.
         #expect(names([m("here", "9"), m("b", "2")]) == ["b1"])
-        #expect(names([m("here", "9")], me: m("here", "1", node: false)) == ["here1"])
+        // Nor is it when that is switched off, or when only that is in use.
+        #expect(names([m("here", "2", online: false), m("b", "3")]) == ["b1"])
+        #expect(names([m("here-cx-1", "2", online: false), m("b", "3")], me: m("here", "1", node: false)) == ["b1"])
+        // Two machines can have one name, and people the same one.
+        #expect(names([m("here", "2")]) == ["here1"])
+        #expect(names([m("here", "2", user: 8, online: false)]) == ["here1"])
         #expect(names([m("a", "2"), m("a-cx-1", "3")]) == ["a2"])
         // What is connected without being chosen has to be the user's, all of it.
         func own(_ me: Tailscale.Machine, _ all: Tailscale.Machine...) -> Bool {

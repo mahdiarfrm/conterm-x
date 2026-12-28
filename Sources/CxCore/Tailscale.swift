@@ -53,7 +53,7 @@ public enum Tailscale {
 
         func computers(isHere: (String) -> Bool) -> [Computer] {
             var all: [Computer] = [], at: [String: Int] = [:]
-            for p in peers where !(isNode && p.user == me.user && p.addresses.contains(where: isHere)) {
+            for p in peers where !isMe(p, isHere: isHere) {
                 // Only one person's own are known to be the same machine.
                 let key = p.tags.isEmpty ? "\(p.user)/\(plain(p.name).lowercased())" : p.id
                 if let i = at[key], p.tags.isEmpty { all[i].nodes.append(p); continue }
@@ -67,6 +67,15 @@ public enum Tailscale {
                 if full.lowercased() != short, real.contains(short) || all.filter({ $0.name.lowercased() == short }).count > 1 { all[i].name = full }
             }
             return all
+        }
+
+        /// This machine's other node: the Tailscale app beside the built-in one, or
+        /// a built-in one signed in to before. Switched off, its address is
+        /// nowhere, and only the name is left to tell by. A namesake that is
+        /// online with an address elsewhere is another machine.
+        private func isMe(_ p: Machine, isHere: (String) -> Bool) -> Bool {
+            guard p.user == me.user, p.tags.isEmpty, me.tags.isEmpty else { return false }
+            return p.addresses.contains(where: isHere) || !p.online && plain(p.name).lowercased() == plain(me.name).lowercased()
         }
 
         /// Signed in as the user of this machine. One with a tag is nobody's.
@@ -98,8 +107,13 @@ public enum Tailscale {
     /// Whether an address is one of this machine's own. Tests have but one
     /// machine to call from.
     public static func isHere(_ address: String) -> Bool {
-        ProcessInfo.processInfo.environment["CX_TAILNET_SELF"] != "1" && cx_is_own_address(address) == 1
+        guard ProcessInfo.processInfo.environment["CX_TAILNET_SELF"] != "1" else { return false }
+        let isNow = cx_is_own_address(address) == 1
+        // As Tailscale is switched off, the others hear of it a minute later.
+        return ownLock.withLock { if isNow { own.insert(address) }; return own.contains(address) }
     }
+    private static let ownLock = NSLock()
+    nonisolated(unsafe) private static var own: Set<String> = []
 
     public struct Caller: Sendable, Equatable {
         public var user: Int
