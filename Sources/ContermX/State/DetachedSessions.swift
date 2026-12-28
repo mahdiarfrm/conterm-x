@@ -71,7 +71,7 @@ final class DetachedSessions: ObservableObject {
 
     /// Lists again from what is already known.
     func update() {
-        let states = (NSApp.delegate as? AppDelegate)?.windows.map(\.state) ?? []
+        let states = (NSApp?.delegate as? AppDelegate)?.windows.map(\.state) ?? []
         let shown = Set(states.map(\.sessionID.uuidString))
         let shownPanes = Set(states.flatMap(\.tabs).flatMap { $0.paneTree.root.leaves() }.map(\.id.uuidString))
             .union(UndoClose.waiting.keys.map(\.uuidString))
@@ -101,12 +101,14 @@ final class DetachedSessions: ObservableObject {
         for i in machines.indices {
             for j in machines[i].sessions.indices { machines[i].sessions[j].title = title(of: machines[i].sessions[j]) }
         }
-        WaitingAgents.shared.refresh()
         MachineIcons.shared.learn(nil)
         for m in machines where m.error == nil { m.host.map(MachineIcons.shared.learn) }
         if machines != self.machines { withAnimation(Theme.Spring.snappy) { self.machines = machines } }
         // Asked for after every event, and most change nothing.
         if rows != self.rows { withAnimation(Theme.Spring.snappy) { self.rows = rows } }
+        // Reads the lists above: an agent may wait already when its session is
+        // first heard of, and nothing else might change for long.
+        WaitingAgents.shared.refresh()
     }
 
     /// On this Mac, and on each machine that can be reached.
