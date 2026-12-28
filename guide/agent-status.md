@@ -111,9 +111,10 @@ window for a moment, and then flies to its place:
 | in another session, on this machine or another | the session's name at the left of the bar. With the tabs at the side, the session in the list |
 | in the tab in front of you | nowhere: the edge of the pane lights up |
 
-The place keeps a glow until you look at the pane: amber if an agent needs you,
-red if a command failed, and white, or black in the light look, if something is
-finished. The [switcher](sessions.md#find-and-open-one) opens with that session
+The place keeps a glow until you look at the pane. In the bar it is white, or
+black in the light look, and breathes while an agent needs you. In the sidebar and
+the switcher it has a colour: amber if an agent needs you, red if a command
+failed. The [switcher](sessions.md#find-and-open-one) opens with that session
 chosen, so Return goes to it. Click the note at the top to go there at once; it
 waits while the pointer is on it.
 

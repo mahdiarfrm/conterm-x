@@ -247,6 +247,8 @@ struct NewsGlow<S: InsettableShape>: ViewModifier {
     let shape: S
     let pulse: AttentionPulse.Layer.Shape
     let part: GlowPart
+    /// The bar has no colour of its own: there it is by the light alone.
+    let isPlain: Bool
     @Environment(\.colorScheme) private var scheme
     @Environment(\.accessibilityReduceMotion) private var still
     @Environment(\.controlActiveState) private var active
@@ -257,11 +259,12 @@ struct NewsGlow<S: InsettableShape>: ViewModifier {
         content
             .overlay {
                 if let word {
-                    let color = word.tone.color(scheme), breathes = word.tone == .asks && prefs.blinkOnAttention && !still && active == .key
+                    let isQuiet = word.tone == .done || isPlain && word.tone != .asks
+                    let color = (isPlain ? News.Word.Tone.done : word.tone).color(scheme), breathes = word.tone == .asks && prefs.blinkOnAttention && !still && active == .key
                     ZStack {
                         if part != .rim { AttentionPulse(layers: [.init(shape: pulse, color: NSColor(color), lineWidth: 1.5, glow: 7,
-                                                      opacity: breathes ? 0.35...1 : word.tone == .done ? 0.6...0.6 : 1...1)], period: 2.4) }
-                        if part != .light { shape.strokeBorder(color.opacity(word.tone == .done ? 0.7 : 0.95), lineWidth: 1.5) }
+                                                      opacity: breathes ? 0.35...1 : isQuiet ? 0.5...0.5 : 1...1)], period: 2.4) }
+                        if part != .light { shape.strokeBorder(color.opacity(isQuiet ? 0.55 : 0.95), lineWidth: 1.5) }
                         if part != .rim { shape.stroke(color, lineWidth: 2).scaleEffect(x: 1 + 0.14 * ring, y: 1 + 0.5 * ring).opacity(1 - ring) }
                     }
                     .allowsHitTesting(false)
@@ -278,11 +281,12 @@ struct NewsGlow<S: InsettableShape>: ViewModifier {
 }
 
 extension NewsGlow where S == Capsule {
-    init(_ word: News.Word?, _ part: GlowPart = .both) { self.init(word: word, shape: Capsule(style: .continuous), pulse: .capsule, part: part) }
+    /// For the bubbles of the bar.
+    init(_ word: News.Word?, _ part: GlowPart = .both) { self.init(word: word, shape: Capsule(style: .continuous), pulse: .capsule, part: part, isPlain: true) }
 }
 extension NewsGlow where S == RoundedRectangle {
     init(_ word: News.Word?, corner: CGFloat) {
-        self.init(word: word, shape: RoundedRectangle(cornerRadius: corner, style: .continuous), pulse: .roundedRect(cornerRadius: corner), part: .both)
+        self.init(word: word, shape: RoundedRectangle(cornerRadius: corner, style: .continuous), pulse: .roundedRect(cornerRadius: corner), part: .both, isPlain: false)
     }
 }
 
@@ -304,13 +308,11 @@ struct TabNews: ViewModifier {
 /// That of the tabs folded away in a group.
 struct FoldedNews: ViewModifier {
     let tabs: [Tab]
-    /// Nil is a capsule.
-    var corner: CGFloat?
+    let corner: CGFloat
     @ObservedObject private var news = News.shared
 
     func body(content: Content) -> some View {
-        let word = news.unseen.isEmpty ? nil : news.word(of: tabs.flatMap { $0.paneTree.root.leaves().map(\.id) })
-        if let corner { content.modifier(NewsGlow(word, corner: corner)) } else { content.modifier(NewsGlow(word)) }
+        content.modifier(NewsGlow(news.unseen.isEmpty ? nil : news.word(of: tabs.flatMap { $0.paneTree.root.leaves().map(\.id) }), corner: corner))
     }
 }
 

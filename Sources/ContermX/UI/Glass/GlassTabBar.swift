@@ -425,16 +425,15 @@ struct TabMark: View {
     }
 }
 
-/// Whose news it is, and by its dot of what kind.
-struct NewsMark: View {
+/// Whose news it is.
+private struct NewsMark: View {
     let word: News.Word
     let size: CGFloat
-    @Environment(\.colorScheme) private var scheme
 
     var body: some View {
         AgentMark(tool: word.tool, size: size)
             .overlay(alignment: .bottomTrailing) {
-                Circle().fill(word.tone.color(scheme)).frame(width: size * 0.5, height: size * 0.5).offset(x: size * 0.2, y: size * 0.12)
+                Circle().fill(.primary).frame(width: size * 0.4, height: size * 0.4).offset(x: size * 0.24, y: size * 0.12)
             }
             .accessibilityHidden(true)
     }
