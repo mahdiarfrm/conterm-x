@@ -559,10 +559,14 @@ struct UpdateButton: View {
     @ObservedObject private var updates = UpdateChecker.shared
 
     var body: some View {
-        let ready = updates.phase == .available
-        GlassButton(symbol: ready ? "arrow.down.circle.fill" : "arrow.triangle.2.circlepath",
-                    help: ready ? "Update Conterm X" : "Updating…", tint: ready ? .accentColor : nil) {
-            if ready { updates.promptInstall() }
+        if updates.phase == .available {
+            GlassButton(symbol: "arrow.down.circle.fill", help: "Update Conterm X", tint: .accentColor) { updates.promptInstall() }
+        } else {
+            DotSphere(size: Glass.bar * 0.5)
+                .frame(width: Glass.bar, height: Glass.bar)
+                .help("Updating…")
+                .accessibilityElement()
+                .accessibilityLabel("Updating")
         }
     }
 }

@@ -304,7 +304,7 @@ struct DropIconButton: View {
         Button(action: action) {
             Group {
                 if spinning {
-                    ProgressView().controlSize(.small)
+                    DotSphere(size: 16)
                 } else {
                     Image(systemName: symbol)
                         .font(.system(size: Theme.ui(11), weight: .medium))

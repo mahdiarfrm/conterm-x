@@ -54,7 +54,7 @@ private struct ThemeForm: View {
                     TextField("Filter", text: $filter, prompt: Text("Filter \(themes.themes.count) themes"))
                         .labelsHidden()
                     if themes.isLoading {
-                        ProgressView().controlSize(.small).frame(maxWidth: .infinity, minHeight: 120)
+                        DotSphere(size: 28).frame(maxWidth: .infinity, minHeight: 120)
                     } else {
                         ThemeGrid(themes: shown, selected: selected, pick: pick)
                     }

@@ -1,7 +1,7 @@
 import AppKit
 import SwiftUI
 
-/// An agent at work: a sphere of dots whose layers turn like a Rubik's cube,
+/// Something is at work, an agent above all: a sphere of dots whose layers turn like a Rubik's cube,
 /// that falls into a line for a moment and gathers again.
 ///
 /// Every frame is drawn once and shared, and the render server plays them, so

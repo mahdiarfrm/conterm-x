@@ -63,8 +63,10 @@ keyboard starts, so Return alone often does it.
   two stand out. Tab groups have the colours you give them.
 - **Glass is for what floats** above your work, such as the bar, a panel or a pill.
   Text you work with stands on a solid ground, unless you choose otherwise.
-- **Movement shows where something came from or that it runs.** It stops when
-  hidden, and gives way to Reduce Motion in macOS.
+- **Movement shows where something came from or that it runs.** What runs has one
+  sign: the turning sphere of dots, for an agent, a call of its, a list that loads
+  or an update. Movement stops when hidden, and gives way to Reduce Motion in
+  macOS.
 
 ## Closing
 

@@ -27,7 +27,7 @@ struct PluginsPage: View {
         Section {
             LabeledContent {
                 HStack(spacing: 8) {
-                    if plugins.doing != nil { ProgressView().controlSize(.small) }
+                    if plugins.doing != nil { DotSphere(size: 16) }
                     Button("Look…") { plugins.look(at: words(address), path: words(path).isEmpty ? nil : words(path)) }
                         .disabled(words(address).isEmpty || plugins.doing != nil)
                 }

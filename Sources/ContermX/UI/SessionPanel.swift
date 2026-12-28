@@ -112,7 +112,7 @@ private struct SessionTimeline: View {
                 .onDisappear { state.moments.order = [] }
             }
         } else if details.problem == nil {
-            ProgressView().controlSize(.small).frame(maxWidth: .infinity, maxHeight: .infinity)
+            DotSphere(size: 28).frame(maxWidth: .infinity, maxHeight: .infinity)
         }
     }
 
