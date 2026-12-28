@@ -42,7 +42,7 @@ final class Briefing: ObservableObject {
 
         var glyph: String {
             switch self {
-            case .agent:   return "sparkle"
+            case .agent:   return "ellipsis.bubble"
             case .run:     return "play.circle"
             case .alert:   return "exclamationmark.triangle"
             case .command: return "terminal"
@@ -57,6 +57,8 @@ final class Briefing: ObservableObject {
         var title: String
         var message: String
         var at: Date
+        /// An agent's own mark goes with what it did.
+        var tool: String?
     }
 
     /// Events the user has not been shown yet, oldest first.
@@ -127,9 +129,9 @@ final class Briefing: ObservableObject {
     /// Append one event. Called from `NotificationStore.post`, which every
     /// notifying subsystem already funnels through — so a new source that
     /// notifies is in the briefing without knowing this type exists.
-    func record(kind: Kind, title: String, message: String) {
+    func record(kind: Kind, title: String, message: String, tool: AgentTool? = nil) {
         guard enabled else { return }
-        let event = Event(kind: kind, title: title, message: message, at: Date())
+        let event = Event(kind: kind, title: title, message: message, at: Date(), tool: tool?.rawValue)
         pending.append(event)
         append(event)
     }

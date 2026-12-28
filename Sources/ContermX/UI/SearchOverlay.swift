@@ -289,7 +289,7 @@ private struct SearchBar: View {
                     VStack(alignment: .leading, spacing: 0) {
                         ForEach(transcript.hits) { hit in
                             TranscriptHitRow(
-                                hit: hit,
+                                hit: hit, tool: pane.agent.tool,
                                 query: state.searchQuery,
                                 isSelected: hit.id == effectiveHit,
                                 isExpanded: hit.id == expandedHit,
@@ -369,6 +369,7 @@ private struct SearchBar: View {
 
 private struct TranscriptHitRow: View {
     let hit: TranscriptHit
+    let tool: AgentTool
     let query: String
     let isSelected: Bool
     let isExpanded: Bool
@@ -379,11 +380,12 @@ private struct TranscriptHitRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(alignment: .center, spacing: 8) {
-                Image(systemName: hit.message.role == .user
-                      ? "person" : "sparkle")
-                    .font(.system(size: 11, weight: .medium))
-                    .foregroundStyle(.secondary)
-                    .frame(width: 14)
+                Group {
+                    if hit.message.role == .user { Image(systemName: "person").font(.system(size: 11, weight: .medium)) }
+                    else { AgentMark(tool: tool, size: 12) }
+                }
+                .foregroundStyle(.secondary)
+                .frame(width: 14)
                 highlighted(hit.snippet, query: query)
                     .font(Drop.display(12, .regular))
                     .lineLimit(1)

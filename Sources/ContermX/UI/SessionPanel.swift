@@ -148,7 +148,7 @@ private struct MomentRow: View {
 
     var body: some View {
         HStack(spacing: 10) {
-            Image(systemName: symbol)
+            mark
                 .font(.system(size: 11, weight: .medium))
                 .foregroundStyle(isBad ? AnyShapeStyle(Drop.bad) : AnyShapeStyle(.secondary))
                 .frame(width: 16)
@@ -206,10 +206,18 @@ private struct MomentRow: View {
         guard moment.event == "command" else { return nil }
         return [moment.status == 0 ? nil : "status \(moment.status ?? -1)", moment.took].compactMap { $0 }.joined(separator: ", ")
     }
+    /// The server records an agent as its name and what it did.
+    @ViewBuilder private var mark: some View {
+        if moment.event == "agent", let tool = moment.text?.split(separator: " ").first.flatMap({ AgentTool(rawValue: String($0)) }), tool != .generic {
+            AgentMark(tool: tool, size: 13)
+        } else {
+            Image(systemName: symbol)
+        }
+    }
     private var symbol: String {
         switch moment.event {
         case "command": isBad ? "xmark" : "checkmark"
-        case "agent": "sparkles"
+        case "agent": "ellipsis.bubble"
         case "exited": "stop.circle"
         default: isRedo ? "arrow.uturn.forward" : moment.change?.undoes != nil ? "arrow.uturn.backward" : "rectangle.split.2x1"
         }

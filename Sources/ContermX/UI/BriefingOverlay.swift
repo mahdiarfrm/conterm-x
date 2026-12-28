@@ -76,10 +76,11 @@ struct BriefingOverlay: View {
 
     private func eventRow(_ event: Briefing.Event, kind: Briefing.Kind) -> some View {
         HStack(alignment: .center, spacing: 12) {
-            Image(systemName: kind.glyph)
-                .font(.system(size: 13, weight: .medium))
-                .foregroundStyle(color(kind))
-                .frame(width: 20)
+            Group {
+                if let tool = event.tool.flatMap(AgentTool.init(rawValue:)) { AgentMark(tool: tool, size: 16) }
+                else { Image(systemName: kind.glyph).font(.system(size: 13, weight: .medium)).foregroundStyle(color(kind)) }
+            }
+            .frame(width: 20)
             VStack(alignment: .leading, spacing: 2) {
                 Text(event.title)
                     .font(Drop.display(13, .medium))

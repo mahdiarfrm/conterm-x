@@ -92,7 +92,7 @@ final class NotificationStore: ObservableObject {
         let n = AppNotification(tool: tool, title: title, message: message, place: place, pane: pane, asks: sound == .attention)
         items.insert(n, at: 0)
         Briefing.shared.record(kind: kind ?? (tool == .generic ? .run : .agent),
-                               title: title, message: message)
+                               title: title, message: message, tool: tool == .generic ? nil : tool)
         if items.count > cap { items.removeLast(items.count - cap) }
         Sounds.play(sound)
         News.shared.tell(n, sound == .attention ? .asks : sound == .error ? .failed : .done)

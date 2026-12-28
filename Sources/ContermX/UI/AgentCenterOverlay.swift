@@ -148,7 +148,7 @@ struct AddAgentMenu: View {
     var body: some View {
         Menu {
             Button { open("claude") } label: {
-                if let mark = Self.menuMark("claude-mark") {
+                if let mark = AgentTool.claude.menuMark {
                     Label { Text("New Claude agent…") } icon: { Image(nsImage: mark) }
                 } else {
                     Label("New Claude agent…", systemImage: "sparkle")
@@ -204,16 +204,17 @@ struct AddAgentMenu: View {
         .named("Open Claude Code, Codex or opencode in a directory")
     }
 
-    /// Bundled agent mark scaled for a menu row and template-rendered:
-    /// menu glyphs are monochrome by convention, and templating keeps
-    /// both marks legible on light and dark menus. Pre-sizing matters —
+    /// Bundled agent mark scaled for a menu row and template-rendered, unless
+    /// it has a colour of its own: menu glyphs are monochrome by convention,
+    /// and templating keeps marks legible on light and dark menus. Pre-sizing
+    /// matters —
     /// the bridged NSMenuItem draws the NSImage at its point size.
     /// `luminanceMask` handles artwork with an opaque background (the
     /// opencode mark is a white glyph on a solid dark tile, so its alpha
     /// is a full square): the glyph's brightness becomes the alpha the
     /// template renders.
-    private static func menuMark(_ asset: String,
-                                 luminanceMask: Bool = false) -> NSImage? {
+    fileprivate static func menuMark(_ asset: String,
+                                     luminanceMask: Bool = false, color: NSColor? = nil) -> NSImage? {
         guard var src = MarkImage.load(asset, template: !luminanceMask),
               src.size.height > 0 else { return nil }
         if luminanceMask, let masked = luminanceGlyph(src) { src = masked }
@@ -221,9 +222,13 @@ struct AddAgentMenu: View {
         let w = src.size.width / src.size.height * h
         let sized = NSImage(size: NSSize(width: w, height: h), flipped: false) { rect in
             src.draw(in: rect)
+            if let color {
+                color.set()
+                rect.fill(using: .sourceAtop)
+            }
             return true
         }
-        sized.isTemplate = true
+        sized.isTemplate = color == nil
         return sized
     }
 
@@ -795,11 +800,14 @@ private func agentVisual(_ p: AgentStatus.Phase) -> (label: String, color: Color
 
 // MARK: - Tool mark (per-agent logo)
 
-/// The agent's own logo — bundled `claude-mark` / `opencode-mark` png
-/// (template-tinted), matching the in-pane status pill.
+/// The agent's own logo, the same one wherever it is named.
 struct AgentMark: View {
     let tool: AgentTool
     var size: CGFloat = 16
+    /// On a fill of a status colour its own could not be told from it.
+    var onFill = false
+
+    private var style: Color { onFill ? .primary : tool.markColor.map { Color(nsColor: $0) } ?? .primary }
 
     var body: some View {
         let templated = tool.markIsTemplate
@@ -809,13 +817,20 @@ struct AgentMark: View {
                 .resizable().interpolation(.high)
                 .aspectRatio(contentMode: .fit)
                 .frame(width: size, height: size)
-                .foregroundStyle(Color.primary)
+                .foregroundStyle(style)
         } else {
             Image(systemName: tool.fallbackSymbol)
                 .font(.system(size: size * 0.85, weight: .semibold))
-                .foregroundStyle(Color.primary)
+                .foregroundStyle(style)
                 .frame(width: size, height: size)
         }
+    }
+}
+
+extension AgentTool {
+    /// Its mark for a menu.
+    @MainActor var menuMark: NSImage? {
+        markAsset.flatMap { AddAgentMenu.menuMark($0, luminanceMask: !markIsTemplate, color: markColor) }
     }
 }
 

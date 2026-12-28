@@ -79,12 +79,11 @@ import Combine
         if !agents.isEmpty || !unseen.isEmpty {
             menu.addItem(.sectionHeader(title: "Agents"))
             for place in agents {
-                let waits = place.pane.agent.phase == .attention
-                add(to: menu, place.pane.agent.label, waits ? "exclamationmark.bubble" : "sparkles",
+                add(to: menu, place.pane.agent.label, mark: place.pane.agent.tool.menuMark,
                     subtitle: TabName(place.tab).full) { [weak self] in self?.go(to: place) }
             }
             for agent in unseen {
-                add(to: menu, agent.status.label, agent.status.phase == .attention ? "exclamationmark.bubble" : "sparkles",
+                add(to: menu, agent.status.label, mark: agent.status.tool.menuMark,
                     subtitle: agent.about) { [weak self] in self?.app?.show(agent.place) }
             }
             menu.addItem(.separator())
@@ -119,12 +118,12 @@ import Combine
         }
     }
 
-    private func add(to menu: NSMenu, _ title: String, _ symbol: String?, subtitle: String? = nil,
+    private func add(to menu: NSMenu, _ title: String, _ symbol: String? = nil, mark: NSImage? = nil, subtitle: String? = nil,
                      run: @escaping @MainActor () -> Void) {
         let row = NSMenuItem(title: title, action: #selector(pick(_:)), keyEquivalent: "")
         row.target = self
         row.representedObject = Action(run: run)
-        row.image = symbol.flatMap { NSImage(systemSymbolName: $0, accessibilityDescription: nil) }
+        row.image = mark ?? symbol.flatMap { NSImage(systemSymbolName: $0, accessibilityDescription: nil) }
         if #available(macOS 14.4, *) { row.subtitle = subtitle }
         menu.addItem(row)
     }
