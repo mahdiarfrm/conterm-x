@@ -420,11 +420,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
 
     /// Show a session: its window if it has one, else a new window attached
     /// to its shells.
-    /// `pane`: the one to go to, else where it was left. `instead`: the window
+    /// `pane`: the one to go to, else one with news, else where it was left. `instead`: the window
     /// that goes over to it. Without one it gets its own. `from`: where its
     /// picture is in that window.
     func openSession(_ info: Cx.SessionInfo, pane: UUID? = nil, from: CGRect = .zero, instead old: AppState? = nil) {
         comeBack(orNew: false)
+        let pane = pane ?? News.shared.word(of: info.panes)?.place?.pane
         if let host = info.host { return openRemoteSession(info.id, pane: pane?.uuidString, on: host, from: from, instead: old) }
         if let wc = windows.first(where: { $0.state.sessionID.uuidString == info.id }) {
             wc.window.makeKeyAndOrderFront(nil)

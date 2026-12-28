@@ -83,7 +83,7 @@ struct NotificationsOverlay: View {
                         HStack {
                             caption("Earlier")
                             Spacer()
-                            Button("Clear") { notifications.clearAll() }.buttonStyle(.drop).padding(.top, 8)
+                            Button("Clear") { notifications.clearEarlier() }.buttonStyle(.drop).padding(.top, 8)
                         }
                         ForEach(list.earlier.prefix(showsAll ? .max : Self.most)) { entry($0, isNew: false) }
                         if !showsAll, list.earlier.count > Self.most {

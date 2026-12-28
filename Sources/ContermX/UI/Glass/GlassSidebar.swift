@@ -241,7 +241,7 @@ private struct GroupHeader: View {
         .modifier(FoldedNews(tabs: group.collapsed ? tabs : [], corner: SidebarTab.corner))
         .padding(.top, Theme.ui(8))
         .accessibilityLabel("Group \(group.name), \(tabs.count) tabs")
-        .accessibilityValue(group.collapsed ? "Collapsed" : "Expanded")
+        .modifier(SaysNews(tabs: group.collapsed ? tabs : [], state: group.collapsed ? "Collapsed" : "Expanded"))
         .contextMenu {
             Button("Add Current Tab") { state.chosenTab.map { tabGroups.assign($0, to: group.id) } }
                 .disabled(state.chosenTab?.groupID == group.id)

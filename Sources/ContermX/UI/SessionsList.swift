@@ -180,7 +180,7 @@ private struct SessionListRow: View {
         done()
         guard !isCurrent else { return }
         // One that has a window comes to the front instead.
-        (NSApp.delegate as? AppDelegate)?.openSession(session, pane: word?.place?.pane, instead: instead ? state : nil)
+        (NSApp.delegate as? AppDelegate)?.openSession(session, instead: instead ? state : nil)
     }
 
     private var detail: String {

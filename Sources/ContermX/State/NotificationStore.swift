@@ -153,8 +153,9 @@ final class NotificationStore: ObservableObject {
         News.shared.hasRead()
     }
 
-    func clearAll() {
-        items.removeAll()
+    /// What is new stays: it stands above what is cleared.
+    func clearEarlier() {
+        items.removeAll { $0.date <= looked }
         UNUserNotificationCenter.current().removeAllDeliveredNotifications()
         (LegacyBanner.self as LegacyBannerPosting.Type).clearDelivered()
     }

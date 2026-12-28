@@ -114,7 +114,8 @@ window for a moment, and then flies to its place:
 The place keeps a glow until you look at the pane. In the bar it is white, or
 black in the light look, and breathes while an agent needs you. In the sidebar and
 the switcher it has a colour: amber if an agent needs you, red if a command
-failed. The [switcher](sessions.md#find-and-open-one) opens with that session
+failed. What is finished also counts as seen once you have opened the bell. The
+[switcher](sessions.md#find-and-open-one) opens with that session
 chosen, so Return goes to it. Click the note at the top to go there at once; it
 waits while the pointer is on it.
 

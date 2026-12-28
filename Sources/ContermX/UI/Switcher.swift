@@ -83,7 +83,7 @@ final class SwitcherModel: ObservableObject {
         close()
         if let s = DetachedSessions.shared.machines.flatMap(\.sessions).first(where: { $0.id == id }) {
             guard s.id != state.sessionID.uuidString else { return }
-            app.openSession(s, pane: News.shared.word(of: s.panes)?.place?.pane, from: preview, instead: state)
+            app.openSession(s, from: preview, instead: state)
         } else {
             state.crossing.start(to: CxRemote.display(id), in: state)
             app.connect(to: id, instead: state)

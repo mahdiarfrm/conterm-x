@@ -313,6 +313,7 @@ struct TabActions: ViewModifier {
             .help(name)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(name + (tab.agentPhase == .attention ? ", an agent needs you" : "") + (state.isAway(tab) ? ", in its own window" : ""))
+            .modifier(SaysNews(tabs: [tab]))
             .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
             .accessibilityAction { press.map { $0() } ?? state.select(tab.id) }
             .accessibilityAction(named: "Close") { state.closeTab(tab) }

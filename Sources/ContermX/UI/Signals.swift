@@ -28,7 +28,9 @@ final class SignalModel: ObservableObject {
         guard signals.count < 4 else { return News.shared.arrived(word) }
         signals.append(.init(word: word))
         Task {
-            repeat { try? await Task.sleep(for: .seconds(Self.rest)) } while held == word.id
+            // A view that goes away under the pointer doesn't always say so.
+            var turns = 0
+            repeat { try? await Task.sleep(for: .seconds(Self.rest)); turns += 1 } while held == word.id && turns < 20 && state.ownWindow != nil
             off(word.id, state)
         }
     }
@@ -313,6 +315,19 @@ struct FoldedNews: ViewModifier {
 
     func body(content: Content) -> some View {
         content.modifier(NewsGlow(news.unseen.isEmpty ? nil : news.word(of: tabs.flatMap { $0.paneTree.root.leaves().map(\.id) }), corner: corner))
+    }
+}
+
+/// The same for who doesn't see it. After the label of a tab or a group.
+struct SaysNews: ViewModifier {
+    let tabs: [Tab]
+    /// What there is to say besides.
+    var state: String?
+    @ObservedObject private var news = News.shared
+
+    func body(content: Content) -> some View {
+        let word = news.unseen.isEmpty ? nil : news.word(of: tabs.flatMap { $0.paneTree.root.leaves().map(\.id) })
+        content.accessibilityValue([state, word?.title].compactMap { $0 }.joined(separator: ", "))
     }
 }
 
