@@ -29,6 +29,30 @@ import Testing
         #expect(all.fresh.isEmpty && all.fraction == nil)
     }
 
+    /// The list may be open where nobody looks, or have gone with its window.
+    @Test func oneThatBeginsShowsItselfWhereverTheListIs() {
+        let all = Transfers(), window = AppState(prefs: Preferences(), ghostty: nil, showLaunchOverlay: false)
+        all.open(in: window)
+        all.take(.init(transfer: transfer("a")))
+        #expect(all.fresh == ["a"] && all.isOpen(in: window))
+        all.take(.init(transfer: transfer("a", .stopped)))
+        all.closed(window)
+        #expect(!all.isOpen(in: window))
+        all.take(.init(transfer: transfer("b")))
+        #expect(all.fresh == ["b"], "in the next window")
+        all.open(in: window)
+        #expect(all.fresh.isEmpty, "they are in the list")
+        all.take(.init(transfer: transfer("c")))
+        all.close()
+        #expect(all.fresh.isEmpty, "and were seen there")
+    }
+
+    @Test func aWindowTakesItsListAlong() {
+        let all = Transfers()
+        autoreleasepool { all.open(in: AppState(prefs: Preferences(), ghostty: nil, showLaunchOverlay: false)) }
+        #expect(!all.isWorthAButton)
+    }
+
     /// What was over before the app looked is only in the list.
     @Test func thePastStaysInTheList() {
         let all = Transfers()

@@ -290,6 +290,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         // An alert asked here is answered as cancelled, or what awaits it would
         // wait for good.
         wc.state.answerDropAlert()
+        Transfers.shared.closed(wc.state)
         if wc.state.closeOutcome == .detach { wc.state.rememberTabWindows() } else { TabWindows.forget(wc.state.sessionID) }
         closeTabWindows(of: wc.state)
         let panes = wc.state.tabs.flatMap { $0.paneTree.root.leaves() }

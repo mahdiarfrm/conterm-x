@@ -14,8 +14,9 @@ final class Transfers: ObservableObject {
     @Published private(set) var all: [Cx.Transfer] = []
     /// Those that show themselves, until they are through or sent away.
     @Published private(set) var fresh: [String] = []
-    /// The window with the whole list open.
-    @Published private(set) var listed: ObjectIdentifier?
+    /// The window with the whole list open. Weak, as it may close with the list.
+    private struct Place { weak var window: AppState? }
+    @Published private var list = Place()
     /// The pointer is over them, so they stay for now.
     var isHovered = false
 
@@ -32,19 +33,21 @@ final class Transfers: ObservableObject {
         return total > 0 ? min(1, some.reduce(0) { $0 + Double($1.moved) } / total) : 0
     }
     /// Something runs, waits for the user, or has just come to its end.
-    var isWorthAButton: Bool { listed != nil || !unfinished.isEmpty || all.contains { lately($0) } }
+    var isWorthAButton: Bool { list.window != nil || !unfinished.isEmpty || all.contains { lately($0) } }
     private func lately(_ t: Cx.Transfer) -> Bool { !t.isActive && Date().timeIntervalSince1970 - t.changed < 60 }
 
     // MARK: The list
 
-    func isOpen(in w: AppState) -> Bool { listed == ObjectIdentifier(w) }
+    func isOpen(in w: AppState) -> Bool { list.window === w }
     func toggle(in w: AppState) { isOpen(in: w) ? close() : open(in: w) }
     func open(in w: AppState) {
         w.makeWay(for: .transfers)
-        listed = ObjectIdentifier(w)
+        list.window = w
         fresh = []
     }
-    func close() { listed = nil; fresh = [] }
+    func close() { list.window = nil; fresh = [] }
+    /// What has begun meanwhile shows itself in the next window.
+    func closed(_ w: AppState) { if isOpen(in: w) { list.window = nil } }
     /// Off the terminal; it goes on, and stays in the list.
     func dismiss(_ id: String) { fresh.removeAll { $0 == id } }
 
@@ -54,9 +57,11 @@ final class Transfers: ObservableObject {
         let was = all.first { $0.id == t.id }
         if let i = all.firstIndex(where: { $0.id == t.id }) { all[i] = t } else { all.insert(t, at: 0) }
         guard was?.state != t.state else { return }
-        if t.state == .running, was == nil || was?.isActive == false, listed == nil { fresh.insert(t.id, at: 0) }
+        // Also with the list open, which may be in another window. In the same one
+        // it covers them, and they go when it closes.
+        if t.state == .running, was == nil || was?.isActive == false { fresh.removeAll { $0 == t.id }; fresh.insert(t.id, at: 0) }
         // One that waits or failed has something to ask.
-        if t.state == .failed || t.state == .paused && t.reason != nil, was != nil, listed == nil, !fresh.contains(t.id) { fresh.insert(t.id, at: 0) }
+        if t.state == .failed || t.state == .paused && t.reason != nil, was != nil, !fresh.contains(t.id) { fresh.insert(t.id, at: 0) }
         fresh = Array(fresh.prefix(3))
         if t.state == .stopped { dismiss(t.id) }
         if t.state == .done { retire(t.id, after: 6) }
