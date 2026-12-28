@@ -48,7 +48,7 @@
 <p>A command began, or ended if there is an <code class=whole>exitCode</code>. It comes from shells that <a href="cx.html#shells-that-can-t-report">can report</a>. <code class=whole>command</code> is missing if the shell didn't say which it was.</p>
 <div class="code"><pre tabindex="0"><code>{"event":"command","command":"false","number":200,"exitCode":1,"session":"B81D07E4","pane":"3F2A9C10"}</code></pre></div>
 <h3 id="agent"><a href="#agent">agent</a></h3>
-<p>An agent in the pane does something else now. <code class=whole>agent</code> has its <code class=whole>tool</code> and its <code class=whole>phase</code>: <code class=whole>working</code>, <code class=whole>attention</code> or <code class=whole>ready</code>. When there is no agent any more, the field <code class=whole>agent</code> is missing.</p>
+<p>An agent in the pane does something else now. <code class=whole>agent</code> has its <code class=whole>tool</code> and its <code class=whole>phase</code>: <code class=whole>working</code>, <code class=whole>attention</code> or <code class=whole>ready</code>. If it is <code class=whole>ready</code> because its turn was broken off, <code class=whole>stopped</code> is <code class=whole>true</code>. When there is no agent any more, the field <code class=whole>agent</code> is missing.</p>
 <div class="code"><pre tabindex="0"><code>{"event":"agent","number":209,"pane":"7C1D52E8","session":"B81D07E4","agent":{"tool":"claude","phase":"attention"}}
 {"event":"agent","number":212,"pane":"7C1D52E8","session":"B81D07E4"}</code></pre></div>
 <h3 id="exited"><a href="#exited">exited</a></h3>
