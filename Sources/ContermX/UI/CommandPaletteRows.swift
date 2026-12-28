@@ -54,6 +54,8 @@ struct PaletteSuggestion: View {
                 CommandIcon(command: command, size: 12).frame(width: 16, height: 16)
                 Text(command.title).font(.system(size: 12, weight: .medium)).lineLimit(1)
             }
+            // The robot is cut out of its own shape, and goes dim as one.
+            .compositingGroup()
             .opacity(isFocused ? 1 : 0.65)
             .padding(.leading, 11)
             .padding(.trailing, 14)
