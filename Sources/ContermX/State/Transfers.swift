@@ -39,7 +39,11 @@ final class Transfers: ObservableObject {
 
     func isOpen(in w: AppState) -> Bool { listed == ObjectIdentifier(w) }
     func toggle(in w: AppState) { isOpen(in: w) ? close() : open(in: w) }
-    func open(in w: AppState) { listed = ObjectIdentifier(w); fresh = [] }
+    func open(in w: AppState) {
+        w.makeWay(for: .transfers)
+        listed = ObjectIdentifier(w)
+        fresh = []
+    }
     func close() { listed = nil; fresh = [] }
     /// Off the terminal; it goes on, and stays in the list.
     func dismiss(_ id: String) { fresh.removeAll { $0 == id } }

@@ -73,4 +73,14 @@ import Testing
         t.state = .done
         #expect(TransferDetail.text(t) == "14.2 MB · Received")
     }
+
+    @Test @MainActor func theListMakesWayAndIsMadeWayFor() {
+        let state = AppState(prefs: Preferences(), ghostty: nil, showLaunchOverlay: false), list = Transfers.shared
+        defer { list.close() }
+        list.open(in: state)
+        state.notificationsOpen = true
+        #expect(!list.isOpen(in: state))
+        list.open(in: state)
+        #expect(list.isOpen(in: state) && !state.notificationsOpen)
+    }
 }
