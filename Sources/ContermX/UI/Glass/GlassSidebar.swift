@@ -168,6 +168,7 @@ private struct SidebarTab: View {
             TabEnd(tab: tab, number: number, hovering: hovering).frame(width: Self.end)
         }
         .glassFill(selected, hovering: hovering, in: RoundedRectangle(cornerRadius: Self.corner, style: .continuous))
+        .modifier(Landing(landed: state.landed == tab.id, shape: RoundedRectangle(cornerRadius: Self.corner, style: .continuous), grows: false))
         .contentShape(Rectangle())
         // Selects on the press itself, and starts a drag if it travels.
         .overlay {

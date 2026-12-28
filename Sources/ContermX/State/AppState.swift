@@ -30,6 +30,8 @@ final class AppState: ObservableObject {
     let home: AppState?
     /// The tabs of this window that are out in windows of their own.
     @Published var away: [UUID: Away] = [:] { didSet { syncSurfaceOcclusion() } }
+    /// The tab that has just come back from a window of its own.
+    @Published var landed: UUID?
 
     @Published var paletteOpen: Bool = false {
         didSet {

@@ -220,6 +220,7 @@ struct TabBubble: View {
             if selected, let tint { Capsule().fill(tint).frame(width: Theme.ui(16), height: 2).padding(.bottom, 3) }
         }
         .background { WantedWidth(tab: tab, tree: tab.paneTree) }
+        .modifier(Landing(landed: state.landed == tab.id, shape: Capsule()))
         .contentShape(Capsule())
         // Selects on the press itself, and starts a drag if it travels.
         .overlay {
@@ -233,6 +234,23 @@ struct TabBubble: View {
         .animation(still ? nil : Theme.Spring.snappy, value: hovering)
         .modifier(TabActions(tab: tab, selected: selected))
         .transition(still ? .opacity : .scale(scale: 0.8).combined(with: .opacity))
+    }
+}
+
+/// A tab that comes back from its own window gives a little as it arrives, and
+/// has a rim for a moment.
+struct Landing<S: InsettableShape>: ViewModifier {
+    let landed: Bool
+    let shape: S
+    /// Not where it would be cut off at the sides.
+    var grows = true
+    @Environment(\.accessibilityReduceMotion) private var still
+
+    func body(content: Content) -> some View {
+        content
+            .overlay { shape.strokeBorder(.primary.opacity(landed ? 0.55 : 0), lineWidth: 1.5).allowsHitTesting(false) }
+            .scaleEffect(landed && grows && !still ? 1.05 : 1)
+            .animation(landed ? .spring(response: 0.2, dampingFraction: 0.6) : .easeOut(duration: 0.35), value: landed)
     }
 }
 

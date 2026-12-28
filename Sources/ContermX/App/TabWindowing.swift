@@ -11,6 +11,7 @@ extension AppDelegate {
     @discardableResult
     func moveOut(_ tab: Tab, of home: AppState, droppedAt point: CGPoint? = nil) -> WindowController? {
         guard home.canMoveOut(tab), let window = home.ownWindow else { return nil }
+        TabFlight.cancel()
         // The terminals keep their size, and the shells don't notice.
         let area = home.tabOverview.paneArea.size, isFull = window.styleMask.contains(.fullScreen)
         let size = isFull || area.width < 100 || area.height < 100 ? CGSize(width: 1100, height: 700) : TabWindowBar.windowSize(panes: area)
@@ -55,9 +56,13 @@ extension AppDelegate {
     func settleTabWindow(_ wc: WindowController) {
         tabWindows.removeAll { $0 === wc }
         guard let home = wc.state.home, let tab = wc.state.tabs.first, home.isAway(tab), !home.isClosed else { return }
+        // Before its terminals move over.
+        let departure = TabFlight.Departure(wc, tab)
         home.takeBack(tab)
         home.ownWindow?.contentView?.layoutSubtreeIfNeeded()
         home.comeForward()
+        let land = { [weak home] in home?.land(tab) }
+        if let departure, let place = home.placeInList(of: tab) { TabFlight.start(departure, to: place) { _ = land() } } else { _ = land() }
         home.focusActiveSurface()
         home.rememberTabWindows()
     }

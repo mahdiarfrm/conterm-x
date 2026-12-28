@@ -81,6 +81,14 @@ extension AppState {
         selectedID = tab.id
     }
 
+    /// Marks the tab for a moment as the one that has just come back.
+    func land(_ tab: Tab) {
+        landed = tab.id
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
+            if self?.landed == tab.id { self?.landed = nil }
+        }
+    }
+
     /// Closes the windows of tabs that are no longer here. Later, as a tab that
     /// changes places is gone for a moment.
     func followTabs() {
