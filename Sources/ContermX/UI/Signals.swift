@@ -238,57 +238,37 @@ extension News.Word.Tone {
     }
 }
 
-/// The bar draws the glass of all its bubbles over what they are drawn on: there
-/// the rim goes on the bubble's content, and the light around the bubble.
-enum GlowPart { case rim, light, both }
-
-/// A rim and its light around what leads to a pane with news, until that is
-/// looked at. The light breathes while an agent asks something.
-struct NewsGlow<S: InsettableShape>: ViewModifier {
+/// A dim light that wanders behind what leads to a pane with news, until that is
+/// looked at.
+struct NewsGlow: ViewModifier {
     let word: News.Word?
-    let shape: S
-    let pulse: AttentionPulse.Layer.Shape
-    let part: GlowPart
-    /// The bar has no colour of its own: there it is by the light alone.
-    let isPlain: Bool
+    /// Nil is a capsule: a bubble of the bar, which has no colour of its own.
+    var corner: CGFloat?
     @Environment(\.colorScheme) private var scheme
     @Environment(\.accessibilityReduceMotion) private var still
     @Environment(\.controlActiveState) private var active
-    @EnvironmentObject private var prefs: Preferences
-    @State private var ring = 1.0
+    /// It comes brighter than it stays.
+    @State private var flare = 0.0
 
     func body(content: Content) -> some View {
         content
-            .overlay {
+            .background {
                 if let word {
-                    let isQuiet = word.tone == .done || isPlain && word.tone != .asks
-                    let color = (isPlain ? News.Word.Tone.done : word.tone).color(scheme), breathes = word.tone == .asks && prefs.blinkOnAttention && !still && active == .key
-                    ZStack {
-                        if part != .rim { AttentionPulse(layers: [.init(shape: pulse, color: NSColor(color), lineWidth: 1.5, glow: 7,
-                                                      opacity: breathes ? 0.35...1 : isQuiet ? 0.5...0.5 : 1...1)], period: 2.4) }
-                        if part != .light { shape.strokeBorder(color.opacity(isQuiet ? 0.55 : 0.95), lineWidth: 1.5) }
-                        if part != .rim { shape.stroke(color, lineWidth: 2).scaleEffect(x: 1 + 0.14 * ring, y: 1 + 0.5 * ring).opacity(1 - ring) }
-                    }
-                    .allowsHitTesting(false)
-                    .transition(.opacity)
+                    let asks = word.tone == .asks
+                    DriftingLight(color: NSColor((corner == nil ? .done : word.tone).color(scheme)), corner: corner,
+                                  strength: asks ? 0.6 : 0.42, moves: !still && active == .key)
+                        .opacity(0.75 + 0.25 * flare)
+                        .scaleEffect(1 + 0.08 * flare)
+                        .allowsHitTesting(false)
+                        .transition(.opacity)
                 }
             }
-            .animation(.easeOut(duration: 0.25), value: word?.id)
+            .animation(.easeOut(duration: 0.4), value: word?.id)
             .onChange(of: word?.id) { _, id in
                 guard id != nil, !still else { return }
-                ring = 0
-                withAnimation(.easeOut(duration: 0.6)) { ring = 1 }
+                flare = 1
+                withAnimation(.easeOut(duration: 1.2)) { flare = 0 }
             }
-    }
-}
-
-extension NewsGlow where S == Capsule {
-    /// For the bubbles of the bar.
-    init(_ word: News.Word?, _ part: GlowPart = .both) { self.init(word: word, shape: Capsule(style: .continuous), pulse: .capsule, part: part, isPlain: true) }
-}
-extension NewsGlow where S == RoundedRectangle {
-    init(_ word: News.Word?, corner: CGFloat) {
-        self.init(word: word, shape: RoundedRectangle(cornerRadius: corner, style: .continuous), pulse: .roundedRect(cornerRadius: corner), part: .both, isPlain: false)
     }
 }
 
@@ -296,14 +276,13 @@ extension NewsGlow where S == RoundedRectangle {
 struct TabNews: ViewModifier {
     @ObservedObject var tree: PaneTree
     var corner: CGFloat?
-    var part: GlowPart
     @ObservedObject private var news = News.shared
 
-    init(_ tree: PaneTree, corner: CGFloat? = nil, _ part: GlowPart = .both) { (self.tree, self.corner, self.part) = (tree, corner, part) }
+    init(_ tree: PaneTree, corner: CGFloat? = nil) { (self.tree, self.corner) = (tree, corner) }
 
     func body(content: Content) -> some View {
         let word = news.unseen.isEmpty ? nil : news.word(of: tree.root.leaves().map(\.id).filter { !news.arriving.contains($0) })
-        if let corner { content.modifier(NewsGlow(word, corner: corner)) } else { content.modifier(NewsGlow(word, part)) }
+        content.modifier(NewsGlow(word: word, corner: corner))
     }
 }
 
@@ -314,7 +293,7 @@ struct FoldedNews: ViewModifier {
     @ObservedObject private var news = News.shared
 
     func body(content: Content) -> some View {
-        content.modifier(NewsGlow(news.unseen.isEmpty ? nil : news.word(of: tabs.flatMap { $0.paneTree.root.leaves().map(\.id) }), corner: corner))
+        content.modifier(NewsGlow(word: news.unseen.isEmpty ? nil : news.word(of: tabs.flatMap { $0.paneTree.root.leaves().map(\.id) }), corner: corner))
     }
 }
 

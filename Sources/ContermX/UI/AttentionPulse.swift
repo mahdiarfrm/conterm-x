@@ -14,15 +14,12 @@ struct AttentionPulse: NSViewRepresentable {
     struct Layer: Equatable {
         enum Shape: Equatable {
             case roundedRect(cornerRadius: CGFloat)
-            case capsule
             case circle
         }
         var shape: Shape
         var color: NSColor
         /// Outline width, drawn inside the bounds; 0 fills the shape.
         var lineWidth: CGFloat = 0
-        /// How far its light reaches to both sides of it.
-        var glow: CGFloat = 0
         /// The layer's opacity at the dim and bright ends of the cycle.
         var opacity: ClosedRange<Float>
     }
@@ -96,8 +93,6 @@ final class AttentionPulseView: NSView {
         case .roundedRect(let radius):
             path = RoundedRectangle(cornerRadius: max(0, radius - inset), style: .continuous)
                 .path(in: rect).cgPath
-        case .capsule:
-            path = Capsule(style: .continuous).path(in: rect).cgPath
         case .circle:
             path = Circle().path(in: rect).cgPath
         }
@@ -110,10 +105,6 @@ final class AttentionPulseView: NSView {
             shape.fillColor = spec.color.cgColor
             shape.strokeColor = nil
         }
-        shape.shadowColor = spec.color.cgColor
-        shape.shadowOffset = .zero
-        shape.shadowRadius = spec.glow
-        shape.shadowOpacity = spec.glow > 0 ? 1 : 0
         // Model values at the dim end; the animation swings from there.
         shape.opacity = spec.opacity.lowerBound
     }

@@ -215,7 +215,6 @@ struct TabBubble: View {
         // Glass loses its tint in a window behind others; the fill keeps the
         // selection readable there.
         .glassFill(selected && active == .inactive, hovering: hovering && !selected)
-        .modifier(TabNews(tab.paneTree, .rim))
         .glassBubble(selected ? .selected : tint.map { .tinted($0.opacity(0.5)) } ?? .plain)
         .overlay(alignment: .bottom) {
             // A selected tab keeps its group's colour as a line.
@@ -223,7 +222,7 @@ struct TabBubble: View {
         }
         .background { WantedWidth(tab: tab, tree: tab.paneTree) }
         .modifier(Landing(landed: state.landed == tab.id, shape: Capsule()))
-        .modifier(TabNews(tab.paneTree, .light))
+        .modifier(TabNews(tab.paneTree))
         .contentShape(Capsule())
         // Selects on the press itself, and starts a drag if it travels.
         .overlay {
@@ -523,7 +522,7 @@ struct PlaceTitle: View {
             .padding(.trailing, Theme.ui(7))
             .frame(height: Glass.bar)
             .contentShape(Rectangle())
-            .background { Color.clear.modifier(NewsGlow(word)).padding(.leading, Theme.ui(-7)).padding(.trailing, Theme.ui(-3)) }
+            .background { Color.clear.modifier(NewsGlow(word: word)).padding(.leading, Theme.ui(-7)).padding(.trailing, Theme.ui(-3)) }
         }
         .buttonStyle(.press)
         .fixedSize()

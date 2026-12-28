@@ -162,7 +162,7 @@ private struct SessionListRow: View {
             .frame(height: SidebarRow.tall)
             .glassFill(isCurrent, hovering: hovering, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
             .contentShape(Rectangle())
-            .modifier(NewsGlow(word.flatMap { w in w.place.map { news.arriving.contains($0.pane) } == true ? nil : w }, corner: 10))
+            .modifier(NewsGlow(word: word.flatMap { w in w.place.map { news.arriving.contains($0.pane) } == true ? nil : w }, corner: 10))
         }
         .buttonStyle(.press)
         .signalSpot(.session(session.id))

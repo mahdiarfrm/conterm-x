@@ -308,7 +308,7 @@ struct Switcher: View {
             .padding(7)
             .padding(.trailing, 5)
             .glassFill(focused, hovering: false, in: Self.shape)
-            .modifier(NewsGlow(word, corner: Drop.wellRadius))
+            .modifier(NewsGlow(word: word, corner: Drop.wellRadius))
             .contentShape(Rectangle())
         }
         .buttonStyle(.press)
