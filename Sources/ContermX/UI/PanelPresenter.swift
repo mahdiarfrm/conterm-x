@@ -51,7 +51,8 @@ struct PanelPresenter<Item: Equatable, Panel: View>: View {
                            value: open)
             }
         }
-        .onAppear { if let item { present(item) } }
+        // It comes again with each panel, which is presented already.
+        .onAppear { if let item, shown == nil { present(item) } }
         .onChange(of: item) { _, new in
             if let new { present(new) } else { dismiss() }
         }
