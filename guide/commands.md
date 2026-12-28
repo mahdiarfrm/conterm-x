@@ -734,7 +734,7 @@ can't be reached, the status is 1 and it is named after
 ### cx cp
 
 ```
-cx cp [-r] [--wait] FROM... TO
+cx cp [-r] [--wait] [--keep] FROM... TO
 ```
 
 Copies files. Each side is a path here, or `HOST:PATH` on another machine, also
@@ -745,11 +745,12 @@ there is counted from the home folder unless it is a full one.
 | --- | --- |
 | `-r` | copy folders too. Without it a folder is refused |
 | `--wait` | when the connection is lost, wait to be resumed instead of failing |
+| `--keep` | never replace a file that is there: the copy gets a number in its name. Not with `-r` |
 
 If `TO` ends with `/`, or there are several files, it is a folder and is made if
 needed. Prints the full path of each copy; with `--json` a list of them. A file
 takes its place only once it is whole. It replaces one of the same name without
-asking. A path here with a colon in it needs `./` in front.
+asking, unless `--keep` is given. A path here with a colon in it needs `./` in front.
 
 Standard error, if it is a terminal, shows how far a longer copy is. If the
 connection is lost, the status is 1 and `cx transfers resume` goes on with what

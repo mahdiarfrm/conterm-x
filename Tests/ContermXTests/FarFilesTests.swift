@@ -14,12 +14,4 @@ import Testing
         #expect(FarFiles.localPort(URL(string: "https://127.0.0.1")!)?.1 == 443)
         #expect(FarFiles.localPort(URL(string: "http://example.com:3000")!) == nil)
     }
-    @Test func neverWritesOverAFile() throws {
-        let dir = NSTemporaryDirectory() + "cxt-\(UUID().uuidString)"
-        try FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(atPath: dir) }
-        #expect(FarFiles.freeName("a.txt", in: dir) == dir + "/a.txt")
-        for n in ["a.txt", "a 2.txt"] { FileManager.default.createFile(atPath: dir + "/" + n, contents: nil) }
-        #expect(FarFiles.freeName("a.txt", in: dir) == dir + "/a 3.txt")
-    }
 }

@@ -101,10 +101,12 @@ enum FarFiles {
         lastOpened = Date()
         if what.hasPrefix("/") {
             guard let host else { return NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: what)]) }
+            let name = (what as NSString).lastPathComponent
+            guard !["/", ".", ".."].contains(name) else { return }
             let dir = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask)[0]
-            // Never over a file that is there.
-            let to = freeName((what as NSString).lastPathComponent, in: dir.path)
-            cx(["cp", "--wait", "\(host):\(what)", to]) { r in
+            // Never over a file that is there, nor over one that comes while this
+            // is on its way.
+            cx(["cp", "--wait", "--keep", "\(host):\(what)", dir.path + "/" + name]) { r in
                 switch r {
                 case .success(let path): NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: path)])
                 case .failure(let e) where e.description == stopped: break
@@ -126,15 +128,6 @@ enum FarFiles {
         }
     }
 
-    nonisolated static func freeName(_ name: String, in dir: String) -> String {
-        let stem = (name as NSString).deletingPathExtension, ext = (name as NSString).pathExtension
-        var path = dir + "/" + name, n = 2
-        while FileManager.default.fileExists(atPath: path) {
-            path = dir + "/\(stem) \(n)" + (ext.isEmpty ? "" : ".\(ext)")
-            n += 1
-        }
-        return path
-    }
     nonisolated static func webPage(_ s: String) -> URL? {
         guard let u = URL(string: s), let scheme = u.scheme?.lowercased(), scheme == "http" || scheme == "https", u.host?.isEmpty == false else { return nil }
         return u

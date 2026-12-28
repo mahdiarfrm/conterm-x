@@ -769,7 +769,7 @@ do {
         }
         guard try ask(r).text != nil else { fail("no app is showing this machine") }
         try finished()
-    case "cp": try copy(parse(["-r", "--progress", "--wait", "--hidden", "--continue"]))
+    case "cp": try copy(parse(["-r", "--progress", "--wait", "--keep", "--hidden", "--continue"]))
     case "transfers": try transfersCommand(parse())
     case "forward": try forward(parse(["--to", "--share", "--open"]))
     case "server": try serverCommand(parse(["--force", "--lines"]))
