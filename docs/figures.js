@@ -174,9 +174,39 @@ const Figure = (() => {
     sphere: t => sphere(t).map(d => ({ x: d.x * 0.9, y: d.y * 0.9, near: d.near, size: 1.5 })),
   };
 
+  // How the app moves while something goes on, one for each sort of work. The
+  // same as in its DotFigure.swift. `dot` is a radius, or half of a side.
+  const part = x => x - Math.floor(x), turn = 2 * Math.PI, dim = 0.16;
+  const MOVES = {
+    orbit: { period: 0, spots: t => sphere(t).map(d => ({ x: d.x, y: d.y, dot: 0.065 * (0.5 + 0.5 * d.near), light: 0.18 + 0.77 * d.near })) },
+    helix: { period: 2.4, spots: t => [...Array(14).keys()].map(n => {
+      const i = n >> 1, angle = turn * t + i * 0.8 + (n % 2) * Math.PI, near = (Math.cos(angle) + 1) / 2;
+      return { near, x: i / 3 - 1, y: 0.7 * Math.sin(angle), dot: 0.04 + 0.035 * near, light: 0.22 + 0.75 * near };
+    }).sort((a, b) => a.near - b.near) },
+    radar: { period: 2, spots: t => [{ x: 0, y: 0, dot: 0.065, light: 0.95 }, ...[[6, 0.5], [12, 1]].flatMap(([count, reach]) => [...Array(count).keys()].map(i => {
+      const at = i / count, glow = (1 - part(t - at)) ** 2.4;
+      return { x: reach * Math.sin(at * turn), y: reach * Math.cos(at * turn), dot: 0.045 + 0.025 * glow, light: dim + 0.8 * glow };
+    }))] },
+    ripple: { period: 1.8, spots: t => [...Array(25).keys()].map(i => {
+      const x = (i % 5 - 2) / 2, y = (Math.floor(i / 5) - 2) / 2, crest = ((1 + Math.cos(turn * (t - Math.hypot(x, y) * 0.6))) / 2) ** 2;
+      return { x, y, dot: 0.04 + 0.045 * crest, light: dim + 0.8 * crest };
+    }) },
+    tiles: { period: 3.2, spots: t => {
+      const ring = [[-1, 1], [0, 1], [1, 1], [1, 0], [1, -1], [0, -1], [-1, -1], [-1, 0]].map(p => p.map(v => v * 0.85));
+      const step = Math.min(7, Math.floor(t * 8)), p = Math.min(1, (t * 8 - step) / 0.7), moved = p * p * (3 - 2 * p), gap = (8 - step) % 8, moving = (gap + 7) % 8;
+      return ring.flatMap(([x, y], i) => i === gap ? [] : i !== moving ? [{ x, y, dot: 0.22, light: 0.45, square: true }]
+        : [{ x: x + (ring[gap][0] - x) * moved, y: y + (ring[gap][1] - y) * moved, dot: 0.22, light: 0.45 + 0.5 * Math.sin(Math.PI * p), square: true }]);
+    } },
+    loop: { period: 2.2, spots: t => {
+      const place = a => ({ x: Math.sin(turn * a), y: 0.55 * Math.sin(2 * turn * a) });
+      return [...[...Array(16).keys()].map(i => ({ ...place(i / 16), dot: 0.03, light: dim })),
+        ...[...Array(9).keys()].reverse().map(i => ({ ...place(part(t - i * 0.022)), dot: 0.025 + 0.055 * (1 - i / 9), light: 0.95 * (1 - i / 9) }))];
+    } },
+  };
+
   return class Figure {
     constructor(canvas, { calm = false } = {}) {
-      Object.assign(this, { canvas, calm, form: FORMS[canvas.dataset.figure], object: OBJECTS[canvas.dataset.figure], time: 1.2, age: calm ? 60 : 0, links: [1, 1, 1, 1], wanted: [1, 1, 1, 1] });
+      Object.assign(this, { canvas, calm, form: FORMS[canvas.dataset.figure], object: OBJECTS[canvas.dataset.figure], move: MOVES[canvas.dataset.figure], time: 1.2, age: calm ? 60 : 0, links: [1, 1, 1, 1], wanted: [1, 1, 1, 1] });
       this.context = canvas.getContext("2d");
       if (canvas.dataset.picture) { this.picture = new Image(); this.picture.onload = () => { if (calm) this.frame(0); }; this.picture.src = canvas.dataset.picture; }
       this.fit();
@@ -199,6 +229,16 @@ const Figure = (() => {
         const q = 1 - (1 - clamp(this.age / 0.9)) ** 3, size = room * 0.9 * (0.8 + 0.2 * q);
         g.save(); g.scale(size, size); g.translate(0, (1 - q) * 0.25 - 0.04); this.canvas.style.opacity = q;
         this.object(g, this.time, this); g.restore(); return;
+      }
+      if (this.move) {
+        const reach = k * 0.86, { period, spots } = this.move;
+        for (const { x, y, dot, light, square } of spots(period ? part(this.time / period) : this.time)) {
+          const r = dot * k;
+          g.globalAlpha = light; g.beginPath();
+          if (square) g.roundRect(x * reach - r, -y * reach - r, 2 * r, 2 * r, r * 0.5); else g.arc(x * reach, -y * reach, r, 0, 7);
+          g.fill();
+        }
+        g.globalAlpha = 1; return;
       }
       this.form(this.time, this).forEach(({ x, y, near, light = 1, size = 1 }, i) => {
         const q = ease(clamp((this.age - noise(i) * 0.4) / 0.8)), out = 1 + (1 - q) * (0.5 + noise(i * 7)), shown = (0.22 + 0.78 * near) * light * q;

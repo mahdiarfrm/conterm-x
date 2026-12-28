@@ -199,7 +199,7 @@ function pick(button) {
   film.classList.add("changing");
   setTimeout(() => {
     if (button.getAttribute("aria-selected") !== "true") return;
-    video.poster = `assets/film/${name}.jpg`; video.src = `assets/film/${name}.mp4`;
+    video.poster = `assets/film/${name}.jpg?v=0.24.0`; video.src = `assets/film/${name}.mp4?v=0.24.0`;
     video.style.setProperty("--at", FILMS[name][1]);
     find("caption").textContent = FILMS[name][0];
     film.classList.remove("changing");

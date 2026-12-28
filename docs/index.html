@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Conterm X, a terminal whose shells outlive its windows</title>
-<meta name="description" content="A terminal for Mac, iPhone and iPad. Its shells run in a small server on your own machine, so closing a window doesn't end them and any of your devices can pick them up.">
+<title>Conterm X, a session server for your terminals and agents</title>
+<meta name="description" content="A session server with apps for Mac, iPhone and iPad. Terminals and agents run in it, on your own machine, so closing a window doesn't end them and any of your devices can pick them up.">
 <meta name="theme-color" content="#000000">
 <meta name="color-scheme" content="dark">
 <meta property="og:title" content="Conterm X">
@@ -13,11 +13,11 @@
 <meta property="og:image" content="https://mahdiarfrm.github.io/conterm-x/assets/banner.png">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="assets/icon.png">
-<link rel="stylesheet" href="site.css?v=0.24.0">
+<link rel="stylesheet" href="site.css?v=0.24.0b">
 <noscript><style>.try { display: none; }</style></noscript>
-<script src="dots.js?v=0.14.1g" defer></script>
-<script src="figures.js?v=0.19.0" defer></script>
-<script src="site.js?v=0.14.1g" defer></script>
+<script src="dots.js?v=0.24.0b" defer></script>
+<script src="figures.js?v=0.24.0b" defer></script>
+<script src="site.js?v=0.24.0b" defer></script>
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
@@ -26,6 +26,7 @@
   <a class="home" href="#top" aria-label="Conterm X, back to the top"><canvas id="corner" width="36" height="36"></canvas><span id="glass"></span></a>
   <nav class="glass" aria-label="Page">
     <a href="#film">Film</a>
+    <a href="#parts">Parts</a>
     <a href="#agents">Agents</a>
     <a href="#phone">iPhone</a>
     <a href="#window">Mac</a>
@@ -46,7 +47,7 @@
       <noscript><img class="still" src="assets/wordmark-x.png" alt=""></noscript>
     </div>
     <h1>Close the window.<br>The shell keeps running.</h1>
-    <p>A terminal for Mac, iPhone and iPad whose shells run on your own machine. Start something at your desk, answer it from the train, and find it all in place the next morning.</p>
+    <p>Conterm X is a session server with apps for Mac, iPhone and iPad. Your terminals and agents run in it, on your own machine. Start something at your desk, answer it from the train, and find it all in place the next morning.</p>
     <div class="actions">
       <a class="button" href="https://github.com/mahdiarfrm/conterm-x/releases/latest">Download for Mac</a>
       <a class="button quiet" href="#get">iPhone, iPad and Linux</a>
@@ -92,6 +93,21 @@
         <p><strong>Every screen is live.</strong> The same terminals on all of them, at the same time.</p>
         <p><strong>Only your machines.</strong> They reach each other directly. There is no Conterm account.</p>
       </div>
+    </div>
+  </section>
+
+  <section class="parts room night" id="parts" aria-labelledby="parts-title">
+    <div class="wide">
+      <h2 id="parts-title">A session server, and its parts</h2>
+      <p class="lead">Conterm X is built around sessions, and a terminal is one of the things that a session can hold.</p>
+      <ul>
+        <li><canvas class="move" data-figure="ripple" aria-hidden="true"></canvas><h3><a href="guide/sessions.html">Sessions</a></h3><p>Tabs and splits under one name, kept by the server. Each has a history you can go back in.</p></li>
+        <li><canvas class="move" data-figure="tiles" aria-hidden="true"></canvas><h3><a href="guide/blocks.html">Blocks</a></h3><p>What a pane can be: a terminal, a list of files, or something you write in Lua.</p></li>
+        <li><canvas class="move" data-figure="orbit" aria-hidden="true"></canvas><h3><a href="guide/agent-status.html">Needs You</a></h3><p>The agents that wait for an answer, from every machine you are connected to, in one list.</p></li>
+        <li><canvas class="move" data-figure="radar" aria-hidden="true"></canvas><h3><a href="guide/sessions.html">Switcher</a></h3><p>Every session on every machine, with its screen as it is now.</p></li>
+        <li><canvas class="move" data-figure="loop" aria-hidden="true"></canvas><h3><a href="guide/files.html">Transfers</a></h3><p>Files on their way between machines. Pause one and go on later, also after a lost connection.</p></li>
+        <li><canvas class="move" data-figure="helix" aria-hidden="true"></canvas><h3><a href="guide/commands.html">cx</a></h3><p>All of it from the command line, for your scripts and your agents.</p></li>
+      </ul>
     </div>
   </section>
 
@@ -143,7 +159,7 @@
       <p class="lead">An agent that waits stands still until you answer. So you see what it asks wherever you are, and answer it there.</p>
     </div>
     <div class="pair alone">
-      <img class="on-mac left" src="assets/screens/needs-you.png" width="1280" height="760" loading="lazy" alt="A Conterm X window. At the top of its sidebar, an agent on another machine asks whether to run npm test, with a button for each of its three answers. Below are the sessions of both machines">
+      <img class="on-mac left" src="assets/screens/needs-you.png?v=0.24.0" width="1200" height="750" loading="lazy" alt="A Conterm X window. At the top of its sidebar, an agent on another machine asks whether to run npm test, with a button for each of its three answers. Below are the sessions of both machines">
     </div>
     <div class="wide three">
       <p><strong>The whole question.</strong> What it wants to do and the answers it offers, in its own words. From any session, on any machine you are connected to.</p>
@@ -178,7 +194,7 @@
       </div>
     </div>
     <div class="film" id="reel" role="tabpanel" aria-labelledby="t-panes">
-      <video id="video" muted loop playsinline preload="none" width="1440" height="900" poster="assets/film/panes.jpg" src="assets/film/panes.mp4"></video>
+      <video id="video" muted loop playsinline preload="none" width="1200" height="750" poster="assets/film/panes.jpg?v=0.24.0" src="assets/film/panes.mp4?v=0.24.0"></video>
       <div class="controls">
         <button id="pause" class="glass" type="button">Pause</button>
         <button id="film-full" class="glass" type="button">Full screen</button>
@@ -186,7 +202,7 @@
     </div>
     <p class="caption" id="caption" aria-live="polite">Tabs sit along the top or in a sidebar. A window is a session with a name, and reopens with its tabs and splits.</p>
     <div class="pair alone">
-      <img class="on-mac left" src="assets/screens/switcher.png" width="1280" height="760" loading="lazy" alt="The switcher over a window: sessions by machine with small pictures of their screens, and a large picture of the chosen one with its tabs">
+      <img class="on-mac left" src="assets/screens/switcher.png?v=0.24.0" width="1200" height="750" loading="lazy" alt="The switcher over a window: sessions by machine with small pictures of their screens, and a large picture of the chosen one with its tabs">
     </div>
     <div class="wide three">
       <p><strong>See it before you go.</strong> The switcher shows every session on every machine with its screen as it is now. <a href="guide/sessions.html">Sessions</a></p>
@@ -229,7 +245,7 @@ cx -S myhost open api</code></pre></div><figcaption><strong>Put it on a server.<
       <p class="lead">Write a block in one Lua file, and it takes its place between your shells, on the Mac and on the iPhone.</p>
     </div>
     <div class="pair">
-      <img class="on-mac" src="assets/screens/x-block.png" width="1440" height="800" loading="lazy" alt="A window split in two: the Lua file of a block in an editor, and the block itself with a chart, a meter, a list and a field">
+      <img class="on-mac" src="assets/screens/x-block.png?v=0.24.0" width="1200" height="750" loading="lazy" alt="A window split in two: the Lua file of a block in an editor, and the block itself with a chart, a meter, a list and a field">
       <img class="on-phone" src="assets/devices/iphone-block.jpg" width="484" height="1050" loading="lazy" alt="The same block on an iPhone">
     </div>
     <div class="wide three">
