@@ -201,7 +201,11 @@ private final class Teller: @unchecked Sendable {
             if n < 0, errno == EINTR { continue }
             guard n > 0 else { return .lost }
             parser.push(Data(buf[0..<n]))
-            while let (kind, d) = try? parser.next() {
+            while true {
+                let next: (Cx.Kind, Data)?
+                // What comes after something unreadable would only pile up.
+                do { next = try parser.next() } catch { return .lost }
+                guard let (kind, d) = next else { break }
                 if kind == .event, let o = try? JSONDecoder().decode(Cx.TransferOrder.self, from: d) { copier.order(o) }
                 guard kind == .json, let r = try? JSONDecoder().decode(Cx.Reply.self, from: d) else { continue }
                 if r.ok {
@@ -302,7 +306,7 @@ final class Copier: @unchecked Sendable {
             guard toldAt.timeIntervalSinceNow < -0.2 else { return (false, false) }
             toldAt = Date()
             version += 1
-            return (true, moving!.timeIntervalSinceNow < -0.8 && n < transfer.bytes ?? .max)
+            return (true, moving!.timeIntervalSinceNow < -0.8 && n != transfer.bytes)
         }
         guard tells else { return }
         if tellers.isEmpty, isSlow { startTelling() }
@@ -485,7 +489,7 @@ final class Copier: @unchecked Sendable {
         do { return try Far(host, line).stream } catch { if hasBegun { throw Lost(description: "\(error)") }; throw error }
     }
     /// Runs a line to its end with nothing to read, and gives its output.
-    private func output(_ host: String?, _ line: String) throws -> String {
+    private func output(_ host: String?, _ line: String, most: Int = Far.most) throws -> String {
         let s = try open(host, line + "\n")
         return try control.with([s]) {
             _ = s.send(Data())
@@ -493,7 +497,7 @@ final class Copier: @unchecked Sendable {
             while let (kind, d) = s.next() {
                 if kind == .json { try Far.check(JSONDecoder().decode(Cx.Reply.self, from: d)); return String(decoding: all, as: UTF8.self) }
                 all += d
-                guard all.count <= Far.most else { throw CxSocket.Failure("the other machine answers with too much") }
+                guard all.count <= most else { throw CxSocket.Failure("the other machine answers with too much") }
             }
             throw Lost()
         }
@@ -507,6 +511,8 @@ final class Copier: @unchecked Sendable {
     }
     private struct Source {
         var isFolder = false, isProgram = false, size: Int64 = 0
+        /// How many there are in a folder.
+        var count: Int64 = 0
         /// Size, date and number of a file: whether it is still the same.
         var stamp = ""
         /// What is in a folder; nil when its names or its `tar` are such that it
@@ -534,8 +540,8 @@ final class Copier: @unchecked Sendable {
           if [ -x "$s" ]; then echo x; else echo f; fi
           stat -L -c '%s %Y %i' "$s" 2>/dev/null || stat -L -f '%z %m %i' "$s"
         fi
-        """)
-        let lines = said.split(separator: "\n", omittingEmptySubsequences: false)
+        """, most: job.recursive ? Far.most : 1 << 16)
+        let lines = said.split(separator: "\n")
         guard let kind = lines.first, lines.count > 1 else { throw CxSocket.Failure("\(job.names[i]) can't be read") }
         // What it says decides where things are written, so none of it is
         // taken on trust.
@@ -546,7 +552,7 @@ final class Copier: @unchecked Sendable {
         guard kind == "d" || kind == "D", job.recursive else { throw CxSocket.Failure("\(job.names[i]) can't be read") }
         let nodes = Self.nodes(lines.dropFirst())
         guard kind == "D" || nodes.allSatisfy({ Cx.Transfer.isInside($0.path) }) else { throw CxSocket.Failure("\(job.names[i]) lists files that are not in it") }
-        return Source(isFolder: true, size: try Self.sum(nodes.filter(\.isFile).map(\.size)), nodes: kind == "d" ? nodes : nil)
+        return Source(isFolder: true, size: try Self.sum(nodes.filter(\.isFile).map(\.size)), count: Int64(nodes.count), nodes: kind == "d" ? nodes : nil)
     }
     private static func sum(_ sizes: [Int64]) throws -> Int64 {
         var all: Int64 = 0
@@ -589,7 +595,7 @@ final class Copier: @unchecked Sendable {
         \(target.path.hasSuffix("/") || sources.count > 1 ? "mkdir -p \"$d\" || exit 1" : isFolder ? "mkdir -p \"$(dirname \"$d\")\" || exit 1" : "")
         if [ -d "$d" ]; then cd "$d" || exit 1; else n=$(basename "$d"); cd "$(dirname "$d")" || exit 1; fi
         \(isFolder ? "[ ! -e \"./$n\" ] || [ -d \"./$n\" ] || { echo \"$PWD/$n is no folder\" >&2; exit 1; }"
-            : "[ ! -d \"./$n\" ] || { echo \"$PWD/$n is a folder\" >&2; exit 1; }")
+            : job.keeps == true ? "" : "[ ! -d \"./$n\" ] || { echo \"$PWD/$n is a folder\" >&2; exit 1; }")
         s=0; [ ! -f "$p" ] || s=$(wc -c < "$p")
         printf '%s\\0%s\\0%s\\0' "$PWD" "$n" "$((s))"
         """).split(separator: "\0", omittingEmptySubsequences: false)
@@ -602,7 +608,7 @@ final class Copier: @unchecked Sendable {
 
     private func copyFile(_ i: Int, _ s: Source, _ before: Int64) throws -> String {
         let (name, there) = try place(i, isFolder: false)
-        let size = try send(from: sources[i], sources[i].quoted, to: quote(part), stamp: s.stamp, there: there, before)
+        let size = try send(from: sources[i], sources[i].quoted, to: quote(part), stamp: s.stamp, size: s.size, there: there, before)
         _ = try output(target.host, inFolder + """
         [ "$(wc -c < \(part))" -eq \(size) ] || { echo "not all of it has arrived" >&2; exit 1; }
         \(s.isProgram ? "chmod +x \(part) || exit 1" : "")
@@ -631,7 +637,7 @@ final class Copier: @unchecked Sendable {
 
     /// Writes one file's content to `path` in the folder there, from where that
     /// ends, if it is of the same file. Gives its size.
-    private func send(from: Place, _ source: String, to path: String, stamp: String, there: Int64, _ before: Int64) throws -> Int64 {
+    private func send(from: Place, _ source: String, to path: String, stamp: String, size: Int64, there: Int64, _ before: Int64) throws -> Int64 {
         let same = lock.withLock { job.stamp == stamp }
         // Whole blocks: `dd` finds its place by these. Written at their place
         // and not at the end, they are right even if the one that was cut off
@@ -651,7 +657,7 @@ final class Copier: @unchecked Sendable {
             """)
         } catch { close(input.fd); throw error }
         moved(to: before + start)
-        return try start + pump(input, output!, held: false) { self.moved(to: before + start + $0) }
+        return try start + pump(input, output!, most: Self.leeway + 2 * max(0, size - start), held: false) { self.moved(to: before + start + $0) }
     }
 
     private func copyFolder(_ i: Int, _ s: Source, _ before: Int64) throws -> String {
@@ -678,7 +684,7 @@ final class Copier: @unchecked Sendable {
                 for p in \(steps.map(quote).joined(separator: " ")); do [ ! -L "$p" ] || { echo "$p is a link" >&2; exit 1; }; done
                 mkdir -p \(quote(dir))
                 """)
-                let sent = try send(from: sources[i], "\(sources[i].quoted)/\(quote(String(n.path.dropFirst(2))))", to: quote(to), stamp: "\(n.size) \(n.date) \(n.path)", there: there[n.path]?.size ?? 0, done)
+                let sent = try send(from: sources[i], "\(sources[i].quoted)/\(quote(String(n.path.dropFirst(2))))", to: quote(to), stamp: "\(n.size) \(n.date) \(n.path)", size: n.size, there: there[n.path]?.size ?? 0, done)
                 _ = try self.output(target.host, inFolder + "chmod \(String(n.mode & 0o777, radix: 8)) \(quote(to)) && TZ=UTC0 touch -t \(Self.stamp(n.date)) \(quote(to))")
                 guard sent >= n.size else { throw CxSocket.Failure("\(n.path.dropFirst(2)) got shorter while it was copied") }
                 done += n.size
@@ -687,9 +693,14 @@ final class Copier: @unchecked Sendable {
             let rest = nodes.filter { !isLarge.contains($0.path) && !($0.isFile && isThere($0)) }
             try stream(from + "exec tar cf - --null --no-recursion -T -\n", sources[i].host, list: Data(rest.map { $0.path + "\0" }.joined().utf8),
                        weight: rest.reduce(0) { $0 + 512 + ($1.isFile ? ($1.size + 511) / 512 * 512 : 0) }, bytes: rest.filter(\.isFile).reduce(0) { $0 + $1.size }, done)
+            // What a copy that was stopped still takes away may have been these.
+            for from in stride(from: 0, to: large.count, by: 200) {
+                let all = large[from..<min(from + 200, large.count)].map { "\(quote(part + "/" + $0.path.dropFirst(2)))" }
+                _ = try self.output(target.host, inFolder + "for p in \(all.joined(separator: " ")); do [ -f \"$p\" ] || { echo \"not all of it has arrived\" >&2; exit 1; }; done")
+            }
         } else {
             if !had.isEmpty { _ = try output(target.host, inFolder + "chmod -R u+w \(part); rm -rf \(part)") }
-            try stream(from + "exec tar cf - .\n", sources[i].host, list: nil, weight: s.size, bytes: s.size, before)
+            try stream(from + "exec tar cf - .\n", sources[i].host, list: nil, weight: s.size + s.count * 512, bytes: s.size, before)
         }
         // Into one that is there already, as `tar` puts it.
         let to = quote("./" + name)
@@ -707,7 +718,7 @@ final class Copier: @unchecked Sendable {
         do { output = try open(target.host, inFolder + "mkdir -p \(part) && cd \(part) && exec tar xf -\n") } catch { close(input.fd); throw error }
         // How much of the files is in what has gone by can only be told about.
         let share = weight > 0 ? min(1, Double(bytes) / Double(weight)) : 0
-        _ = try pump(input, output, list: list, held: true) { self.moved(to: before + min(bytes, Int64(Double($0) * share))) }
+        _ = try pump(input, output, list: list, most: Self.leeway + 8 * weight, held: true) { self.moved(to: before + min(bytes, Int64(Double($0) * share))) }
     }
     private static func stamp(_ t: Int64) -> String {
         var c = Calendar(identifier: .gregorian)
@@ -725,8 +736,11 @@ final class Copier: @unchecked Sendable {
         var isGood: Bool { value.map { $0.ok && $0.exitCode ?? 0 == 0 } ?? false }
         func wait(_ s: Double) { if done.wait(timeout: .now() + s) == .success { done.signal() } }
     }
+    /// A file may grow while it is copied, and `tar` adds to a name what it
+    /// needs. Beyond that somebody is only filling the disk.
+    private static let leeway: Int64 = 256 << 20
     /// What the one puts out into the other, both to their ends.
-    private func pump(_ input: CxStream, _ output: CxStream, list: Data? = nil, held: Bool, _ each: @escaping (Int64) -> Void) throws -> Int64 {
+    private func pump(_ input: CxStream, _ output: CxStream, list: Data? = nil, most: Int64, held: Bool, _ each: @escaping (Int64) -> Void) throws -> Int64 {
         try control.with([input, output], held: held) {
             // Beside the reading: it takes the list as it goes.
             let listed = DispatchSemaphore(value: 0)
@@ -758,6 +772,7 @@ final class Copier: @unchecked Sendable {
                 if answer.isEarly, !answer.isGood { break }
                 hasBegun = true
                 n += Int64(d.count)
+                guard n <= most else { throw CxSocket.Failure("far more arrives than there was to copy") }
                 each(n)
             }
             // The one that writes ended first: it says why, or its machine is gone.

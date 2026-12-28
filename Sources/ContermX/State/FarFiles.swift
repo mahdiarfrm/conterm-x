@@ -106,7 +106,7 @@ enum FarFiles {
             let dir = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask)[0]
             // Never over a file that is there, nor over one that comes while this
             // is on its way.
-            cx(["cp", "--wait", "--keep", "\(host):\(what)", dir.path + "/" + name]) { r in
+            cx(["cp", "--wait", "--keep", "\(host):\(what)", dir.path + "/"]) { r in
                 switch r {
                 case .success(let path): NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: path)])
                 case .failure(let e) where e.description == stopped: break

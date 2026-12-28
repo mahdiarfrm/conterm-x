@@ -303,6 +303,20 @@ import Testing
         #expect(t.read("pwned", in: t.here) == nil && t.read("x/pwned", in: t.here) == nil && t.parts(t.here, "x/y").isEmpty)
     }
 
+    /// One that says it is small and then never ends: it is seen, and is over.
+    @Test func moreThanWasSaidIsNotTakenForever() throws {
+        let evil = "/tmp/cxt-evil-\(UUID().uuidString.prefix(8))"
+        try FileManager.default.createDirectory(atPath: evil, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(atPath: evil) }
+        try Harness.script("#!/bin/sh\nexec /bin/cat /dev/zero\n", at: evil + "/cat")
+        let t = try Two(pause: 0, far: ["PATH": evil + ":/usr/bin:/bin"])
+        _ = try t.make("a", 10, in: t.there)
+        let c = try t.copy("box:a", "b")
+        try t.waitFor(t.here, "being shown") { $0.isActive }
+        #expect(t.said(c).contains("far more arrives") && c.process.terminationStatus != 0)
+        #expect(t.read("b", in: t.here) == nil && t.parts(t.here).isEmpty)
+    }
+
     @Test func pathsInAFolder() {
         for good in [".", "./a", "./a/b c", "./..a", "./a../b"] { #expect(Cx.Transfer.isInside(good), "\(good)") }
         for bad in ["", "/", "/etc/x", "a", "..", "../a", "./..", "./../a", "./a/../../b", "./a/..", "./a//b", "./", "././a"] { #expect(!Cx.Transfer.isInside(bad), "\(bad)") }
@@ -319,6 +333,9 @@ import Testing
             #expect(t.read("in/" + n, in: t.here) == new)
         }
         #expect(t.read("in/a b.txt", in: t.here) == old && t.parts(t.here, "in").isEmpty)
+        // A folder of that name isn't gone into.
+        try FileManager.default.createDirectory(atPath: t.here.dir.path + "/to/a b.txt", withIntermediateDirectories: true)
+        #expect(t.said(try t.copy("--keep", "box:a b.txt", "to/")).hasSuffix("/to/a b 2.txt\n") && t.read("to/a b 2.txt", in: t.here) == new)
         #expect(t.said(try t.copy("--keep", "box:a b.txt", "in/new")).hasSuffix("/in/new\n") && t.read("in/new", in: t.here) == new)
     }
 
