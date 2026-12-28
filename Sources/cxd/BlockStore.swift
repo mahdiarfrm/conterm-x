@@ -122,8 +122,9 @@ final class BlockStore {
     private var runningPath: String { base + "-running.json" }
     /// The terminals that ran when the last server wrote them down: at the end
     /// of the machine a few seconds before, so without what was closed earlier.
-    func ran() -> Set<String> {
-        disk.contents(runningPath).flatMap { try? JSONDecoder().decode(Set<String>.self, from: $0) } ?? []
+    /// Nil if it wrote no list, as those before 0.25.0 did.
+    func ran() -> Set<String>? {
+        disk.contents(runningPath).flatMap { try? JSONDecoder().decode(Set<String>.self, from: $0) }
     }
     private var noted: Set<String>?
     func note(running: Set<String>) {

@@ -127,6 +127,15 @@ import Testing
         #expect(try !h.text(again).contains("BEFORE-42"))
     }
 
+    /// The server from before an update runs until the machine restarts, and one
+    /// older than 0.25.0 leaves no list of what ran.
+    @Test func afterARebootAllStartIfNobodyWroteDownWhatRan() throws {
+        let h = try Harness(), one = try h.start(), beside = try h.cx(["split", one.pane]).out
+        try h.waitForDisk("panes", beside)
+        try h.reboot { try FileManager.default.removeItem(atPath: "\(h.socket)-running.json") }
+        try h.wait("panes") { Set(try h.call(.init(op: .list)).panes?.map(\.id) ?? []) == [one.pane, beside] }
+    }
+
     /// Its windows close and open there without a word to the app here.
     @Test func aSessionShownElsewhereOpensHereAfterAReboot() throws {
         let h = try Harness(), left = try h.start().session, shown = try h.start().session

@@ -27,14 +27,14 @@ import Testing
         }
         /// Ends the server and every shell as a restart of the Mac would and
         /// brings up another server.
-        func restart(_ how: Int32 = SIGTERM) throws {
-            try replaceServer(how) { self.endShells() }
+        func restart(_ how: Int32 = SIGTERM, meanwhile: () throws -> Void = {}) throws {
+            try replaceServer(how) { self.endShells(); try meanwhile() }
         }
         /// The same, and the next server finds that the machine has restarted.
-        func reboot(_ how: Int32 = SIGKILL) throws {
+        func reboot(_ how: Int32 = SIGKILL, meanwhile: () throws -> Void = {}) throws {
             if how == SIGKILL { settle() }
             boots += 1
-            try restart(how)
+            try restart(how, meanwhile: meanwhile)
         }
         private var boots = 1
         /// A server that is killed keeps what it has written, which it does a

@@ -199,9 +199,10 @@ final class Server {
 
     /// After a restart of the machine every shell that ran starts again, with its
     /// history and the agent that was in it, whether or not a window comes to
-    /// show it.
-    private func startAgain(_ ran: Set<String>) {
+    /// show it. When it isn't known what ran, all that have a place do.
+    private func startAgain(_ known: Set<String>?) {
         sessions.reopen()
+        let ran = known ?? Set(sessions.terminals.flatMap { $0.panes.map(\.id) })
         toStart = ran
         // It says what every shell starts with.
         TerminalFile.shared.read { [weak self] in
