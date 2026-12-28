@@ -244,9 +244,10 @@ import Testing
             if held {
                 try t.order(t.here, .pause)
                 try t.waitFor(t.here, "pause") { $0.state == .paused }
-                let was = try t.only(t.here)?.moved
+                // The piece that was under way when it was paused still counts.
+                let was = try #require(try t.only(t.here)).moved
                 usleep(600_000)
-                #expect(try t.only(t.here)?.moved == was)
+                #expect(try #require(try t.only(t.here)).moved <= was + 1 << 17)
                 try t.order(t.here, .resume)
                 try t.waitFor(t.here, "more") { $0.moved > n + 300_000 }
             }
