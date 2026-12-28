@@ -45,7 +45,7 @@ final class QuickTerminal: ObservableObject {
         let prefs = app.prefs!
         prefs.$quickTerminal.combineLatest(prefs.$quickTerminalKey)
             .removeDuplicates { $0 == $1 }
-            // The values are set after this fires.
+            // Once for both, when they are set together.
             .receive(on: RunLoop.main)
             .sink { [weak self] _ in self?.register() }
             .store(in: &watch)

@@ -12,9 +12,6 @@ final class AppState: ObservableObject {
     @Published var selectedID: UUID? {
         didSet {
             if let oldValue, oldValue != selectedID { selectedBefore = oldValue }
-            // SwiftUI may draw while the change is only being announced, when it
-            // has other work waiting: the tab bar would keep the old tab.
-            if oldValue != selectedID { objectWillChange.send() }
             syncSurfaceOcclusion()
             // The page of a tab that is out takes no typing, and the terminal
             // it covers must not get it either.

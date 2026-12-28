@@ -521,9 +521,7 @@ final class PaneTreeView: NSView {
         wantsLayer = true
         layer?.backgroundColor = .clear   // the window shows through the gaps
         // Re-apply the opaque/clear pane backing to live panes whenever
-        // `opaquePanes` flips, so the setting reaches existing panes. The
-        // publisher fires before the value commits, so re-apply on the
-        // next runloop turn.
+        // `opaquePanes` flips, so the setting reaches existing panes.
         prefsCancellable = prefs.$opaquePanes
             .removeDuplicates()
             .sink { [weak self] _ in
@@ -571,14 +569,16 @@ final class PaneTreeView: NSView {
     func bind(to tree: PaneTree) {
         self.tree = tree
         cancellable = tree.objectWillChange.sink { [weak self] _ in
-            // The publisher fires BEFORE the mutation commits; apply after.
+            // Later, so that several changes at once make one layout.
             DispatchQueue.main.async { self?.apply() }
         }
+        var last = state?.selectedID
         shownCancellable = state?.$selectedID.removeDuplicates().dropFirst().sink { [weak self] id in
+            let before = last
+            last = id
             guard let self, let state = self.state, let id, let tab = state.tabs.first(where: { $0.id == id }), tab.paneTree === self.tree, !state.isAway(tab) else { return }
             let tabs = state.tabs.map(\.id)
-            // It is still the old one while the change is announced.
-            let old = state.selectedID.flatMap { tabs.firstIndex(of: $0) }, new = tabs.firstIndex(of: id)
+            let old = before.flatMap { tabs.firstIndex(of: $0) }, new = tabs.firstIndex(of: id)
             let forward = old.flatMap { o in new.map { $0 > o } }
             PaneMotion.surface(self, forward: forward, down: self.prefs.tabOrientation != .horizontal)
         }
