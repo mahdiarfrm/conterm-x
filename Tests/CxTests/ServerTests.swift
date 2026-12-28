@@ -30,6 +30,13 @@ import Testing
         func restart(_ how: Int32 = SIGTERM) throws {
             try replaceServer(how) { self.endShells() }
         }
+        /// The same, and the next server finds that the machine has restarted.
+        func reboot(_ how: Int32 = SIGKILL) throws {
+            if how == SIGKILL { settle() }
+            boots += 1
+            try restart(how)
+        }
+        private var boots = 1
         /// A server that is killed keeps what it has written, which it does a
         /// moment after it has answered.
         func waitForDisk(_ kind: String, _ id: String, has text: String = "") throws {
@@ -76,7 +83,7 @@ import Testing
                 process.executableURL = URL(fileURLWithPath: "/bin/sh")
                 process.arguments = ["-c", "\"$0\"; exit", tools + "/cxd"]
             }
-            process.environment = ["HOME": dir.path, "SWIFT_BACKTRACE": ProcessInfo.processInfo.environment["SWIFT_BACKTRACE"] ?? "", "CX_SOCKET": socket, "CX_IDLE_EXIT": idle, "CX_FINISH_DELAY": finish, "CX_SAVE_EVERY": "0.3", "PATH": "/usr/bin:/bin"].merging(more) { $1 }
+            process.environment = ["HOME": dir.path, "SWIFT_BACKTRACE": ProcessInfo.processInfo.environment["SWIFT_BACKTRACE"] ?? "", "CX_SOCKET": socket, "CX_IDLE_EXIT": idle, "CX_FINISH_DELAY": finish, "CX_SAVE_EVERY": "0.3", "CX_BOOT": "\(boots)", "PATH": "/usr/bin:/bin"].merging(more) { $1 }
             process.standardError = FileHandle(forUpdatingAtPath: log ?? says)
             try process.run()
             try wait("server up") { (try? CxSocket.connect(self.socket)).flatMap { $0 }.map { close($0); return true } ?? false }

@@ -79,8 +79,9 @@ cx server stop
 cx: 9 shells would end; they come back as new shells in their folders. To stop it anyway: cx server stop --force
 ```
 
-With `--force` every shell ends. The next server brings the panes back as after
-a [restart of the machine](restore.md#when-the-machine-restarts).
+With `--force` every shell ends. The next server brings each pane back when it is
+shown, the way it does after a
+[restart of the machine](restore.md#when-the-machine-restarts).
 
 ## Start at login
 

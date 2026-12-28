@@ -42,6 +42,9 @@ public struct Arrangement: Equatable, Sendable {
     public var panes: [String] { tabs.flatMap(\.panes) }
     /// The machines of the panes that run on another than the session is kept on.
     public var hosts: [String: String] { tabs.reduce(into: [:]) { $1.tree?.addHosts(to: &$0) } }
+    /// The terminals on the machine that keeps the session, and the folder each
+    /// was in.
+    public var terminals: [(id: String, folder: String?)] { tabs.flatMap { $0.tree?.terminals ?? [] } }
 }
 
 extension Arrangement.Tab {
@@ -58,6 +61,12 @@ extension Arrangement.Node {
     }
     public var panes: [String] { leaves.compactMap { $0 } }
     func has(_ id: String) -> Bool { leaves.contains(id) }
+    fileprivate var terminals: [(id: String, folder: String?)] {
+        switch self {
+        case .leaf(let id, let its): if let id, its["type"]?.text == nil, its["host"]?.text == nil { [(id, its["cwd"]?.text)] } else { [] }
+        case .split(_, _, let a, let b, _): a.terminals + b.terminals
+        }
+    }
     fileprivate func addHosts(to all: inout [String: String]) {
         switch self {
         case .leaf(let id, let its): if let id, let h = its["host"]?.text { all[id] = h }

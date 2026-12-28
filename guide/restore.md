@@ -13,14 +13,18 @@ What you get back depends on what went away.
 ## When the machine restarts
 
 A restart ends every program. For each pane the server has written down its
-folder, its history and what was in it, and does this when the pane is next
-shown:
+folder, its history and what was in it. As soon as the server runs again it does
+this for all of them, one session after the other, whether or not a window shows
+them:
 
 1. It starts a new shell in the same folder.
 2. It puts the old history above the prompt. A full-screen program's screen isn't
    history, so an editor leaves nothing behind.
 3. If a program can be resumed, it types the command that does it. You see the
    command at the prompt, like one of your own.
+
+The server starts with the app. To have the shells back before anyone opens it,
+let the server [start at login](server.md#start-at-login).
 
 The server writes every 30 seconds, and once more when the machine says that it
 is shutting down. After a power cut the last half minute can be missing.
@@ -72,6 +76,10 @@ The app opens the windows again that were there when it quit. With **Restore
 windows** off in Settings › General it starts with a new one, and the sessions
 wait under [Sessions](sessions.md#find-and-open-one), as those of windows you
 closed do.
+
+After a restart of the machine this includes the sessions that were last open in a
+window of another Mac: they open here as well, and over there the window connects
+again. The other Mac needs Conterm X 0.25 or later.
 
 If a pane was on another machine that can't be reached, the window comes back
 with it and connects when it can.

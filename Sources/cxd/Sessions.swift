@@ -174,6 +174,7 @@ final class Sessions {
         }
         s.shown = max(old?.shown ?? 0, seen)
         if elsewhere, let old { s.open = old.open }
+        s.openElsewhere = (elsewhere ? s.openElsewhere : nil) ?? old?.openElsewhere
         let sentRevision = max(old?.revision ?? 0, seen)
         s.revision = sentRevision
         let given = s.layout.map(Arrangement.init)
@@ -343,6 +344,20 @@ final class Sessions {
         guard var s = records[id], !s.open else { return }
         s.open = true
         try store(s)
+    }
+
+    /// The machine has restarted: a session that had a window anywhere is to
+    /// have one here.
+    func reopen() {
+        for var s in records.values where s.host == nil && !s.open && s.openElsewhere == true {
+            s.open = true
+            do { try store(s) } catch { cxd.log("cannot save session \(s.id): \(error)") }
+        }
+    }
+
+    /// The terminals of each session, the one used last first.
+    var terminals: [(session: String, panes: [(id: String, folder: String?)])] {
+        records.values.filter { $0.host == nil }.sorted { $0.updated > $1.updated }.map { ($0.id, layout(of: $0).terminals) }
     }
 
     /// Takes a pane that runs on another machine out of its session. False if

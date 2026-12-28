@@ -166,18 +166,39 @@ final class Server {
         let made = try sessions.make(all, undoes: undoes, in: id, who: who)
         for c in made {
             guard let p = c.pane else { continue }
-            if c.kind == .place, c.host == nil, blocks[p] == nil { bringBack(p, in: id, c) }
+            if c.kind == .place, c.host == nil, blocks[p] == nil { bringBack(p, in: id, folder: c.cwd, type: c.type) }
             tell(c, in: id)
         }
         for c in made where c.kind == .remove { if let p = c.pane { blocks[p]?.close() } }
         return made
     }
-    private func bringBack(_ id: String, in session: String, _ c: LayoutChange) {
+    private func bringBack(_ id: String, in session: String, folder: String?, type: String? = nil) {
         _ = store.takeBack(id)
         if let r = store.records[id] { return bring(back: r) }
-        guard c.type == nil else { return }
-        do { _ = try open(id: id, size: .init(cols: 100, rows: 30), cwd: c.cwd, env: shellEnvironment(like: nil, in: session, or: nil)) }
+        guard type == nil else { return }
+        do { _ = try open(id: id, size: store.pane(id)?.size ?? .init(cols: 100, rows: 30), cwd: folder, env: shellEnvironment(like: nil, in: session, or: nil)) }
         catch { log("cannot bring back \(id): \(error)") }
+    }
+
+    /// After a restart of the machine every shell starts again, with its history
+    /// and the agent that was in it, whether or not a window comes to show it.
+    private func startAgain() {
+        sessions.reopen()
+        // It says what every shell starts with.
+        TerminalFile.shared.read { [weak self] in
+            guard let self else { return }
+            startAgain(sessions.terminals[...])
+        }
+    }
+    /// One session after the other: all agents at once would hold up a login.
+    /// The shells of one start together, or it would seem finished should the
+    /// first of them end at once.
+    private func startAgain(_ left: ArraySlice<(session: String, panes: [(id: String, folder: String?)])>) {
+        guard let next = left.first else { return }
+        // A window may have been faster, or have closed it.
+        let missing = next.panes.filter { blocks[$0.id] == nil && !store.unreadable.contains($0.id) && sessions.session(of: $0.id) == next.session }
+        for p in missing { bringBack(p.id, in: next.session, folder: p.folder) }
+        DispatchQueue.main.asyncAfter(deadline: .now() + (missing.isEmpty ? 0 : 0.3)) { [weak self] in self?.startAgain(left.dropFirst()) }
     }
 
     /// Tells what happens in a block's terminal, as a pane and as the block.
@@ -555,6 +576,7 @@ final class Server {
         let were = journal.takeOver()
         store.load(sessions: sessions.isWhole ? Set(sessions.list(live: [:]).flatMap(\.panes)) : nil)
         adopt()
+        if Journal.machineRestarted() { startAgain() }
         // Ended while no server was there to tell.
         for id in were where blocks[id] == nil { tell(.init(.exited, pane: id, session: sessions.session(of: id))) }
         startSaving()

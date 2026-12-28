@@ -555,7 +555,7 @@ final class Pane {
             h = Data(h.suffix(2 << 20))
             if let nl = h.firstIndex(of: 0x0A) { h = Data(h[(nl + 1)...]) }
         }
-        return SavedPane(id: id, cwd: cwd, history: h, agent: activity.agent, resume: resume, label: label)
+        return SavedPane(id: id, cwd: cwd, history: h, agent: activity.agent, resume: resume, label: label, size: size)
     }
     private var savedAt = 0
     var changed = false

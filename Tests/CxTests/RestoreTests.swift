@@ -79,6 +79,51 @@ import Testing
         _ = a
     }
 
+    /// Nobody attaches here: the panes are to be back without a window.
+    @Test func afterARebootEveryPaneStartsByItself() throws {
+        let h = try Harness(), one = try h.start(), two = try h.start()
+        let beside = try h.cx(["split", one.pane]).out
+        let id = UUID().uuidString.lowercased(), t = h.dir.path + "/\(id).jsonl"
+        try "{\"cwd\":\"\(h.dir.path)\"}\n".write(toFile: t, atomically: true, encoding: .utf8)
+        try "claude() { echo \"RESUMED $*\"; }\n".write(toFile: h.dir.path + "/.zshrc", atomically: true, encoding: .utf8)
+        #expect(try h.cx(["run", two.pane, "echo KEPT-$((40+2))"]).code == 0)
+        try h.send(beside, "printf '\\e]9;conterm-agent:claude:idle:\(t)\\a'; sleep 30\r")
+        try h.wait("agent") { try h.call(.init(op: .list)).panes?.first { $0.id == beside }?.agent?.transcript == t }
+        let wide = try h.attach(two.pane, .init(cols: 133, rows: 41))
+        try h.waitForDisk("panes", two.pane, has: "133")
+        try h.waitForDisk("panes", beside, has: id)
+        _ = wide
+        try h.reboot()
+        try h.wait("panes") { Set(try h.call(.init(op: .list)).panes?.map(\.id) ?? []) == [one.pane, beside, two.pane] }
+        #expect(try h.call(.init(op: .list)).panes?.first { $0.id == two.pane }?.size == .init(cols: 133, rows: 41))
+        try h.waitText(two.pane, "KEPT-42")
+        try h.wait("resume") { try h.text(beside).replacingOccurrences(of: "\n", with: "").contains("RESUMED --resume \(id)") }
+        #expect(try h.call(.init(op: .sessions)).sessions?.map(\.live).sorted { $0! < $1! } == [1, 2])
+    }
+
+    /// Its windows close and open there without a word to the app here.
+    @Test func aSessionShownElsewhereOpensHereAfterAReboot() throws {
+        let h = try Harness(), left = try h.start().session, shown = try h.start().session
+        func put(_ id: String, _ open: Bool?) throws {
+            var r = Cx.Request(op: .put)
+            r.session = try #require(try h.call(.init(op: .session, id: id)).sessions?.first)
+            r.session?.openElsewhere = open
+            r.elsewhere = true
+            #expect(try h.call(r).ok)
+        }
+        func open() throws -> Set<String> { Set(try h.call(.init(op: .sessions)).sessions?.filter(\.open).map(\.id) ?? []) }
+        try put(shown, true)
+        // A phone shows no windows and says nothing of them.
+        try put(shown, nil)
+        try put(left, true)
+        try put(left, false)
+        #expect(try open().isEmpty)
+        try h.restart()
+        #expect(try open().isEmpty)
+        try h.reboot()
+        #expect(try open() == [shown])
+    }
+
     /// Anything that isn't an ID would be typed into the shell.
     @Test func whatIsNotAnIDIsNotTyped() throws {
         let h = try Harness(), p = try h.start().pane

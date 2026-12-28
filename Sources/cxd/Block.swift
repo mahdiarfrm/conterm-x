@@ -108,8 +108,19 @@ struct Journal {
         var boot: String, name: String, last: UInt64, events: [Event], blocks: [String]
     }
     private static let path = (CxSocket.path as NSString).deletingPathExtension + "-journal.json"
+    private static let startPath = (CxSocket.path as NSString).deletingPathExtension + "-boot.json"
+    /// Whether the machine has started anew since the last server did. Not when
+    /// that can't be told: what ended meanwhile may have been ended on purpose.
+    static func machineRestarted() -> Bool {
+        let was = Disk.shared.contents(startPath).flatMap { try? JSONDecoder().decode([String].self, from: $0) }?.first
+        guard !boot.isEmpty, was != boot else { return false }
+        Disk.shared.write(startPath, json: [boot])
+        return was != nil
+    }
     /// Changes with each start of the machine.
-    private static var boot: String {
+    private static let boot: String = {
+        // Tests can't restart it.
+        if let b = ProcessInfo.processInfo.environment["CX_BOOT"] { return b }
         #if canImport(Darwin)
         var n = 0
         guard sysctlbyname("kern.bootsessionuuid", nil, &n, nil, 0) == 0, n > 1 else { return "" }
@@ -119,7 +130,7 @@ struct Journal {
         #else
         return ((try? String(contentsOfFile: "/proc/sys/kernel/random/boot_id", encoding: .utf8)) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         #endif
-    }
+    }()
     func leave(blocks: [String]) {
         guard !Self.boot.isEmpty else { return }
         Disk.shared.write(Self.path, json: Left(boot: Self.boot, name: name, last: last,

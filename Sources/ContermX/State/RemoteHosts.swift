@@ -184,6 +184,7 @@ final class RemoteHosts: ObservableObject {
             var mine = s
             mine.host = nil
             mine.open = false
+            mine.openElsewhere = s.open
             if let theirs = there { mine.label = Self.label(ours: s.label, theirs: theirs.label, agreed: known) }
             var r = Cx.Request(op: .put)
             r.session = mine

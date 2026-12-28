@@ -11,6 +11,8 @@ struct SavedPane: Codable {
     /// What a program in it said would bring it back.
     var resume: ResumeReport?
     var label: String?
+    /// What its history was laid out for.
+    var size: Cx.Size?
 
     /// The conversation that was in it goes on somewhere else too, so this one
     /// takes a copy of it where the agent can.

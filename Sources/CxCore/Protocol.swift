@@ -374,6 +374,10 @@ public enum Cx {
         /// Shown in a window, or was when the app last went away; such a
         /// session reopens with the app. False once detached.
         public var open: Bool
+        /// The same of a window on another machine. It makes no difference to
+        /// the app here until this machine restarts: then the session is to be
+        /// found where its shells are. Left out by what shows no windows.
+        public var openElsewhere: Bool?
         public var updated: Date
         /// The app's own description of tabs, splits and history.
         public var layout: Data?

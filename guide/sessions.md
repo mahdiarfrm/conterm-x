@@ -22,8 +22,7 @@ glance](window.md#all-tabs-at-a-glance). With the tabs at the side, they are
 listed under the tabs too. Click one, and the window goes over to it. What the
 window showed before runs on. To have both, right-click and choose **Open in New
 Window**. **Sessions** in `⌘K` leads to the switcher as well. That also has those
-in which nothing runs any more, after a restart for example. Those start again
-when you open them.
+in which nothing runs any more. Those start again when you open them.
 
 A session on another machine takes a moment to answer. What was last seen of it
 fills the window at once, and its terminals take over when they are connected.
