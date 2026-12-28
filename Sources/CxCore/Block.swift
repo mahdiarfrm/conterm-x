@@ -121,8 +121,12 @@ public struct BlockContract: Codable, Sendable, Equatable {
             && s.utf8.allSatisfy { (0x61...0x7A).contains($0) || (0x30...0x39).contains($0) || $0 == 0x2D || $0 == 0x5F }
     }
 
-    /// What is wrong with the contract itself.
-    public var problem: String? {
+    /// What is wrong with the contract as a file gives it.
+    public var problem: String? { flaw ?? clash }
+
+    /// What is wrong with it by itself, also when the terminal's part has been
+    /// added: a name that both have is then there twice.
+    public var flaw: String? {
         if let api, api < 1 { return "api is the version of the contract the file was written for, from 1" }
         if let api, api > Self.version {
             return "it needs version \(api) of the block contract, and this Conterm X has \(Self.version); update Conterm X"
@@ -141,7 +145,7 @@ public struct BlockContract: Codable, Sendable, Equatable {
             if Self.common.contains(where: { $0.name == e.name }) { return "every block has the event “\(e.name)” already" }
             if let p = fields(e.gives, "what \(e.name) gives") { return p }
         }
-        return clash
+        return nil
     }
 }
 

@@ -62,7 +62,7 @@ private final class Checker {
         guard check("contract", {
             let c = try ask(.init(.inspect, type: type)).contract
             contract = c
-            if let p = c?.problem { throw BlockFailure(p) }
+            if let p = c?.flaw { throw BlockFailure(p) }
             return "version \(c?.api ?? 0)"
         }), let contract else { return }
 
