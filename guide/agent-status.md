@@ -31,9 +31,11 @@ Your own hooks and plugins are kept. Before the first change to a settings file,
 a copy is put beside it, with `.conterm-backup` at the end of its name. If the
 file can't be read as JSON, it is left alone and the switch stays off.
 
-A hook tells when a turn begins and ends and when something is asked. For Claude
-Code the server also reads its title and the question on its screen, so it knows
-at once when you have answered or pressed Esc, which no hook reports.
+A hook tells when a turn begins and ends and when something is asked, but not
+that you have answered or pressed Esc. Claude Code reports that to the terminal
+itself. Its own reports then decide the state, and the hooks only name the
+conversation. Where it doesn't report, the server reads its title and the
+question on its screen, so it knows at once there too.
 
 The three agents with hooks share one script, `~/.conterm/agent-hook.sh`. The
 app brings the script, the hooks and the plugin up to its own version at each
@@ -120,10 +122,11 @@ window for a moment, and then flies to its place:
 | in another session, on this machine or another | the session's name at the left of the bar. With the tabs at the side, the session in the list |
 | in the tab in front of you | nowhere: the edge of the pane lights up |
 
-The place keeps a glow until you look at the pane. In the bar it is white, or
-black in the light look, and breathes while an agent needs you. In the sidebar and
-the switcher it has a colour: amber if an agent needs you, red if a command
-failed. What is finished also counts as seen once you have opened the bell. The
+The place keeps a glow until you look at the pane: a dim, blurred light that
+wanders slowly behind it. In the bar it is white, or black in the light look, and
+brighter while an agent needs you. In the sidebar and the switcher it has a
+colour: amber if an agent needs you, red if a command failed. The light stands
+still while you type in another window. What is finished also counts as seen once you have opened the bell. The
 [switcher](sessions.md#find-and-open-one) opens with that session
 chosen, so Return goes to it. Click the note at the top to go there at once; it
 waits while the pointer is on it.
@@ -131,7 +134,7 @@ waits while the pointer is on it.
 An agent that was waiting already when you opened its session has the glow
 without a sound. The glow ends when the question is answered elsewhere, for
 example on the phone. With Reduce Motion nothing flies, and the glow appears in
-its place.
+its place and doesn't move.
 
 The Dock icon and the X in the menu bar show how many agents wait for you, in
 windows and in sessions without one, on every machine that can be reached.

@@ -61,8 +61,7 @@ keyboard starts, so Return alone often does it.
 
 - **Colour is a message.** Amber: something waits for you. Red: something failed,
   or a button ends something. Everything else is black, white and grey, so those
-  two stand out. Tab groups have the colours you give them, and Claude's mark has
-  its own, as it is told from a plain star by it.
+  two stand out. Tab groups have the colours you give them.
 - **Glass is for what floats** above your work, such as the bar, a panel or a pill.
   Text you work with stands on a solid ground, unless you choose otherwise.
 - **Movement shows where something came from or that it runs.** What runs has
