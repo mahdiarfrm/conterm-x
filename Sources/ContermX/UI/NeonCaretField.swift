@@ -1,5 +1,4 @@
 import AppKit
-import CoreImage
 import SwiftUI
 
 /// AppKit-backed single-line text field with a custom insertion point.
@@ -27,8 +26,8 @@ struct NeonCaretField: NSViewRepresentable {
 
     func makeNSView(context: Context) -> PrismCaretTextView {
         let tv = PrismCaretTextView()
-        // Force TextKit 1 so the layout manager (used to position the caret
-        // layer) is the classic one.
+        // Force TextKit 1 so the layout manager (used to centre the line) is
+        // the classic one.
         _ = tv.layoutManager
         tv.wantsLayer = true
 
@@ -121,11 +120,10 @@ struct NeonCaretField: NSViewRepresentable {
 }
 
 /// Single-line `NSTextView` whose insertion point is a thick, grey,
-/// prism-tinted bar with a big soft bloom. The caret is its own `CALayer`
-/// (the system caret is suppressed) — drawing it via `drawInsertionPoint`
-/// clipped both the thickness and the glow to the system's ~1pt caret rect.
-/// As a layer it can be as thick and as bloomed as we like, and the bloom is
-/// a real layer shadow (Gaussian) rather than a clipped CG shadow.
+/// prism-tinted bar with a big soft bloom. The caret is a view of its own
+/// (the system caret is suppressed): `drawInsertionPoint` clips to the
+/// system's ~1pt caret rect. No Core Image filter softens it, as one draws the
+/// layer some points off, and how many differs between versions of macOS.
 final class PrismCaretTextView: NSTextView {
     var onSubmit: () -> Void = {}
     var onUp: () -> Void = {}
@@ -133,7 +131,7 @@ final class PrismCaretTextView: NSTextView {
     var placeholder: String = "" { didSet { if placeholder != oldValue { needsDisplay = true } } }
     var lightBackground = false { didSet { if lightBackground != oldValue { applyCaretColors() } } }
 
-    private let caretHost = CALayer()      // geometry-flipped → top-left coords
+    private let caretView = CaretView()
     private let caretLayer = CALayer()
     private let prismLayer = CAGradientLayer()
     private var isFocused = false
@@ -163,12 +161,9 @@ final class PrismCaretTextView: NSTextView {
     // MARK: - Caret layer
 
     private func setupCaretLayer() {
-        guard caretHost.superlayer == nil, let host = layer else { return }
-        // Flip the host's geometry so the caret is placed in plain top-left
-        // view coordinates (y grows downward, same as the drawn text) —
-        // the backing layer's own vertical convention is otherwise ambiguous.
-        caretHost.isGeometryFlipped = true
-        caretHost.zPosition = 1                   // ride above the drawn text
+        guard caretView.superview == nil else { return }
+        caretView.wantsLayer = true
+        caretView.clipsToBounds = false
         caretLayer.cornerRadius = Self.caretWidth / 2
         caretLayer.masksToBounds = false        // don't clip the bloom
         caretLayer.shadowOffset = .zero
@@ -182,14 +177,8 @@ final class PrismCaretTextView: NSTextView {
         prismLayer.cornerRadius = Self.caretWidth / 2
         prismLayer.masksToBounds = true
         caretLayer.addSublayer(prismLayer)
-        // Blur the bar itself so it reads as a soft glowing cursor, not a
-        // hard rectangle (the bloom shadow stays separate).
-        if let blur = CIFilter(name: "CIGaussianBlur") {
-            blur.setValue(1.6, forKey: "inputRadius")
-            caretLayer.filters = [blur]
-        }
-        caretHost.addSublayer(caretLayer)
-        host.addSublayer(caretHost)
+        caretView.layer?.addSublayer(caretLayer)
+        addSubview(caretView)
         applyCaretColors()
     }
 
@@ -263,19 +252,13 @@ final class PrismCaretTextView: NSTextView {
         caretLayer.isHidden = !show
         guard show else { return }
         caretX = caretXPosition(at: sel.location) + 1      // a touch right
-        let inset = (bounds.height - lm.defaultLineHeight(for: f)) / 2
-        let baseline = inset + f.ascender                  // from the top
-        let textCenter = baseline - f.capHeight / 2        // glyph visual centre
+        let inset = max(0, (bounds.height - lm.defaultLineHeight(for: f)) / 2)
+        let textCenter = inset + f.ascender - f.capHeight / 2   // glyph visual centre
         let height = f.capHeight + 7                        // a tall, present bar
-        // The geometry-flipped host renders y-UP, so centre the caret on the
-        // glyphs from the bottom; positive `caretRaise` moves it UP.
-        let caretRaise: CGFloat = 7
-        let centerY = bounds.height - textCenter + caretRaise
-        let y = centerY - height / 2
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        caretHost.frame = bounds
-        caretLayer.frame = CGRect(x: caretX, y: y, width: Self.caretWidth, height: height)
+        caretView.frame = CGRect(x: caretX, y: textCenter - height / 2, width: Self.caretWidth, height: height)
+        caretLayer.frame = CGRect(x: 0, y: 0, width: Self.caretWidth, height: height)
         prismLayer.frame = caretLayer.bounds
         CATransaction.commit()
         needsDisplay = true   // keep the placeholder glued to the caret
@@ -290,7 +273,13 @@ final class PrismCaretTextView: NSTextView {
         let x = textContainerOrigin.x + CTLineGetOffsetForStringIndex(line, min(location, storage.length), nil)
         return min(x, max(0, bounds.width - Self.caretWidth - 1))
     }
-    var caretFrame: CGRect { caretLayer.frame }
+    var caretFrame: CGRect { caretView.frame }
+
+    /// Above the text, but never in the way of a click on it.
+    private final class CaretView: NSView {
+        override var isFlipped: Bool { true }
+        override func hitTest(_ point: NSPoint) -> NSView? { nil }
+    }
 
     private func restartBlink() {
         guard isFocused else { return }
@@ -313,8 +302,8 @@ final class PrismCaretTextView: NSTextView {
             .foregroundColor: NSColor(Theme.textSecondary),
         ]
         // Anchor the placeholder to the actual caret x so the caret sits
-        // right against the text — "▌Search" — touching, never floating.
-        placeholder.draw(at: NSPoint(x: caretX + Self.caretWidth,
+        // right against the text, "▌Search", never floating.
+        placeholder.draw(at: NSPoint(x: caretX + Self.caretWidth + 2,
                                      y: textContainerInset.height),
                          withAttributes: attrs)
     }

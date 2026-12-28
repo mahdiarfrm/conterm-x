@@ -22,6 +22,9 @@ import Testing
         func expected(_ s: String) -> CGFloat { (s as NSString).size(withAttributes: [.font: font]).width + tv.textContainerOrigin.x + 1 }
         for c in "open in new tab " { tv.insertText(String(c), replacementRange: tv.selectedRange()) }
         #expect(abs(tv.caretFrame.minX - expected("open in new tab ")) < 1)
+        // As high as the letters are, from the same edge the text is drawn from.
+        let letters = tv.textContainerInset.height + font.ascender - font.capHeight / 2
+        #expect(tv.isFlipped && abs(tv.caretFrame.midY - letters) < 1)
         for s in ["split right", "a", "close the window now"] {
             box.text = s
             host.rootView = field()
