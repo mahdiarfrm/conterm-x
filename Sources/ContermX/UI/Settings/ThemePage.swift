@@ -54,7 +54,7 @@ private struct ThemeForm: View {
                     TextField("Filter", text: $filter, prompt: Text("Filter \(themes.themes.count) themes"))
                         .labelsHidden()
                     if themes.isLoading {
-                        DotMotion(.ripple, size: 30).frame(maxWidth: .infinity, minHeight: 120)
+                        DotMotion(.columns, size: 44).frame(maxWidth: .infinity, minHeight: 120)
                     } else {
                         ThemeGrid(themes: shown, selected: selected, pick: pick)
                     }

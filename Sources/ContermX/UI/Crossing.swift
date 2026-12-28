@@ -156,7 +156,7 @@ private struct Crossing: View {
 
     private var label: some View {
         HStack(spacing: Theme.ui(8)) {
-            DotMotion(.loop, size: Theme.ui(20))
+            DotMotion(.twist, size: Theme.ui(24))
             Text(way.name).foregroundStyle(.primary)
             if !state.isLeaving { Text("esc").foregroundStyle(.secondary) }
         }

@@ -65,12 +65,14 @@ keyboard starts, so Return alone often does it.
   its own, as it is told from a plain star by it.
 - **Glass is for what floats** above your work, such as the bar, a panel or a pill.
   Text you work with stands on a solid ground, unless you choose otherwise.
-- **Movement shows where something came from or that it runs.** What runs is
-  drawn with dots, and each sort of work has a figure of its own: a turning sphere
-  is an agent, a helix a command, a radar a search, a ripple something that loads,
-  sliding tiles something put together, a comet on a loop the way to another
-  machine, falling drops an update. Movement stops when hidden, and gives way to
-  Reduce Motion in macOS.
+- **Movement shows where something came from or that it runs.** What runs has
+  a small solid figure that does what the work does. A turning sphere of dots is an
+  agent. All else is a cube of blocks: they fly together where something is built,
+  cross over to a second cube while files are copied, turn in layers on the way to
+  another machine, rise and sink while something loads, and land from above in an
+  update. A light goes through the cube floor by floor for a search, and from block
+  to block for a command. Movement stops when hidden, and gives way to Reduce Motion
+  in macOS.
 
 ## Closing
 

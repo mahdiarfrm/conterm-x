@@ -57,11 +57,11 @@ extension AgentToolKind {
     var figure: DotFigure {
         switch self {
         case .agent: .sphere
-        case .read, .todo: .ripple
-        case .search, .webSearch: .radar
-        case .edit, .skill, .docker, .kubernetes, .helm: .tiles
-        case .webFetch, .ssh, .github, .mcp: .loop
-        case .shell, .git, .terraform, .ansible: .helix
+        case .read, .todo: .columns
+        case .search, .webSearch: .scan
+        case .edit, .skill, .docker, .kubernetes, .helm: .build
+        case .webFetch, .ssh, .github, .mcp: .twist
+        case .shell, .git, .terraform, .ansible: .path
         }
     }
 }

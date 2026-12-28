@@ -74,16 +74,19 @@ struct DotMotion: View {
     @MainActor private static func frames(_ look: Look) -> [CGImage] {
         if let frames = drawn[look] { return frames }
         let count = Int(look.figure.period * rate), side = Int((look.size * look.scale).rounded())
-        let frames = (0..<count).compactMap { draw(look.figure.spots(at: Double($0) / Double(count)), side, look.dark) }
+        let spots = (0..<count).map { look.figure.spots(at: Double($0) / Double(count)) }
+        // Of all of them, or the figure would swell and shrink with its dots.
+        let widest = spots.joined().map(\.size).max() ?? 0
+        let frames = spots.compactMap { draw($0, side, widest, look.dark) }
         drawn[look] = frames
         return frames
     }
 
-    private static func draw(_ spots: [DotFigure.Spot], _ side: Int, _ dark: Bool) -> CGImage? {
+    private static func draw(_ spots: [DotFigure.Spot], _ side: Int, _ widest: CGFloat, _ dark: Bool) -> CGImage? {
         guard let c = CGContext(data: nil, width: side, height: side, bitsPerComponent: 8, bytesPerRow: 0,
                                 space: CGColorSpaceCreateDeviceRGB(),
                                 bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
-        let whole = CGFloat(side), widest = whole * (spots.map(\.size).max() ?? 0), reach = (whole - widest) / 2
+        let whole = CGFloat(side), reach = whole * (1 - widest) / 2
         for spot in spots {
             let d = whole * spot.size
             c.setFillColor(gray: dark ? 1 : 0, alpha: spot.light)

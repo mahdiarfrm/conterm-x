@@ -102,7 +102,7 @@ private struct SearchBar: View {
         HStack(spacing: 8) {
             if transcriptAvailable { scopePicker }
             Group {
-                if transcript.searching { DotMotion(.radar, size: 18) }
+                if transcript.searching { DotMotion(.scan, size: 18) }
                 else { Image(systemName: "magnifyingglass").foregroundStyle(.secondary).font(.system(size: 13, weight: .medium)) }
             }
             .frame(width: 18, height: 18)

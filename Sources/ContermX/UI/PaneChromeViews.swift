@@ -171,7 +171,7 @@ struct UploadBadge: View {
         switch upload.phase {
         case .uploading:
             Button(action: cancel) {
-                PaneNote(text: compact ? nil : "Uploading \(upload.label)…", end: "xmark", isEndLit: hovering) { DotMotion(.loop, size: Theme.ui(16)) }
+                PaneNote(text: compact ? nil : "Uploading \(upload.label)…", end: "xmark", isEndLit: hovering) { DotMotion(.handover, size: Theme.ui(16)) }
             }
             .buttonStyle(.press)
             .onHover { hovering = $0 }
