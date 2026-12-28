@@ -294,6 +294,45 @@ import Testing
         #expect(try a.agent?.stopped == nil)
     }
 
+    /// In a terminal that asks for it, Claude Code tells its state itself
+    /// (OSC 7501), and its title has no mark. The hooks come beside it, some late.
+    @Test func whatAnAgentSaysItselfGoesBeforeItsHooks() throws {
+        let h = try Harness(), a = try Actor(h)
+        func own(_ state: String) -> String { "\\033]7501;state=\(state):app=claude-code\\a" }
+        let tool = "\\033]9;conterm-agent:claude:tool:start:t1:Bash:\\a"
+        try a.say(own("idle") + own("working") + a.hook("prompt"))
+        try h.wait("working") { try a.phase == .working }
+        #expect(try a.agent?.transcript == "/t.jsonl")
+        try a.say(own("blocked:kind=question") + tool + a.hook("ask"))
+        try h.wait("asks") { try a.phase == .attention }
+        try a.say(tool)
+        usleep(400_000)
+        #expect(try a.phase == .attention)
+        try a.say(own("working") + a.hook("ask"))
+        try h.wait("works on") { try a.phase == .working }
+        usleep(400_000)
+        #expect(try a.phase == .working)
+        try a.say(a.hook("idle") + own("done"))
+        try h.wait("is done") { try a.phase == .ready }
+        #expect(try a.agent?.stopped == nil)
+        // An earlier version's hook says so of one that has nothing to do.
+        try a.say(a.hook("attention"))
+        usleep(400_000)
+        #expect(try a.phase == .ready)
+        try a.say(own("working") + own("blocked"))
+        try h.wait("asks again") { try a.phase == .attention }
+        try h.replaceServer(SIGTERM)
+        #expect(try a.phase == .attention)
+        try a.say(own("idle"))
+        try h.wait("refused") { try a.phase == .ready && a.agent?.stopped == true }
+        // It ends one conversation and begins the next.
+        try a.say(a.hook("end") + "\\033]9;conterm-agent:claude:start:/u.jsonl\\a")
+        try h.wait("the next one") { try a.agent?.transcript == "/u.jsonl" }
+        #expect(try a.phase == .ready)
+        try a.say(own("working") + "\\033]7501;state=clear\\a")
+        try h.wait("gone") { try a.agent == nil }
+    }
+
     @Test func reportsCannotCarryEscapes() throws {
         let h = try Harness(), p = try h.start().pane
         #expect(try h.cx(["report", "working", p, "--tool", "x\u{07}\u{1b}]2;owned\u{07}"]).code == 0)

@@ -100,9 +100,15 @@ final class Activity {
         guard status.take(body) else { return false }
         let old = agent
         agent = Self.agent(status)
+        isWaiting = false
         // Only hooks name the conversation.
         if agent?.tool == old?.tool { agent?.transcript = old?.transcript }
         if agent?.phase == .working || agent?.phase == .attention { settling = .distantPast }
+        // Idle, where a turn that ran to its end is done: a question was refused, or
+        // the turn broken off. A conversation that was shortened ends so, too.
+        if agent?.phase == .ready, status.foremost?.state == .idle {
+            agent?.stopped = old?.phase == .attention || old?.phase == .working && -escape.timeIntervalSinceNow < 3 ? true : old?.phase == .ready ? old?.stopped : nil
+        }
         guard agent != old else { return false }
         onChange?(.agent)
         return true
@@ -119,6 +125,16 @@ final class Activity {
         guard let r = body.range(of: "conterm-agent:") else { return }
         let parts = body[r.upperBound...].split(separator: ":", maxSplits: 2).map(String.init)
         guard parts.count > 1 else { return }
+        // One that reports by itself (OSC 7501) says more, and says it in order: a
+        // hook is a program of its own and may be late. It only names the
+        // conversation.
+        if Self.agent(status)?.tool == parts[0] {
+            guard var a = agent, a.tool == parts[0], parts[1] != "tool", parts.count > 2, a.transcript != parts[2] else { return }
+            a.transcript = parts[2]
+            agent = a
+            onChange?(.agent)
+            return
+        }
         let phase: Cx.Agent.Phase?
         switch parts[1] {
         // It starts anew after it has shortened its conversation, also in the
@@ -212,7 +228,11 @@ final class Activity {
     /// Taken over from the last server, which may have known less. What it says is
     /// looked at once, as an agent that waits may print nothing for hours.
     func resumed(title: String?) {
-        guard let phase = agent?.phase, status.records.isEmpty else { return }
+        guard let phase = agent?.phase else { return }
+        if let own = Self.agent(status), own.tool == agent?.tool {
+            if own.phase != phase { turn(to: own.phase) }
+            return
+        }
         mark = title.flatMap(AgentTitle.mark)
         switch mark {
         case .works: turn(to: .working)
