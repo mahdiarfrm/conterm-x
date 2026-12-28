@@ -47,6 +47,7 @@ final class Viewers {
         all.removeAll { $0.client === new }
         // The last is the one in use, which a guest never is.
         all.insert(Viewer(client: new, size: size), at: new.guest == nil ? all.count : 0)
+        let before = self.size()
         fit()
         new.writer.onDrain = { [weak self, weak new] in
             guard let self else { return }
@@ -57,7 +58,27 @@ final class Viewers {
             if !all.contains(where: { $0.follows && $0.pending >= Pane.lowWater }) { letGo() }
         }
         letGo()
-        new.send(.output, screen.replay(rows: size.rows))
+        let replay = screen.replay(rows: size.rows)
+        // Half a sequence can't be closed: its end comes with the next output.
+        guard !screen.midSequence else { return new.send(.output, replay) }
+        // Shown in one go. Else the terminal is seen to fill, and then, if the
+        // pane has another size now, to be drawn anew by the program.
+        new.send(.output, Self.hold + replay)
+        if self.size() == before { new.send(.output, Self.release) } else { settle(new) }
+    }
+    private static let hold = Data("\u{1b}[?2026h".utf8), release = Data("\u{1b}[?2026l".utf8)
+
+    /// Lets one that has just come show what it has, once the program has drawn
+    /// itself at the new size: quiet after that, or with nothing to draw. Not
+    /// later than a terminal would by itself.
+    private func settle(_ c: Client, since: Date = Date(), hasDrawn: Bool = false) {
+        let before = shown
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.04) { [weak self, weak c] in
+            guard let self, let c, index(c) != nil else { return }
+            let waited = Date().timeIntervalSince(since), isQuiet = shown == before
+            if !screen.midSequence, isQuiet && (hasDrawn || waited > 0.14) || waited > 0.35 { c.send(.output, Self.release) }
+            else if waited < 0.9 { settle(c, since: since, hasDrawn: hasDrawn || !isQuiet) }
+        }
     }
 
     func remove(_ c: Client) {

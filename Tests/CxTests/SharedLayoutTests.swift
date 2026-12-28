@@ -137,6 +137,20 @@ import Testing
         #expect(try now(h, s.id).inUse == s.b)
     }
 
+    /// Nobody is to see a terminal fill, nor its program draw itself anew for the
+    /// window it has come to.
+    @Test func aTerminalThatJoinsShowsItselfWhole() throws {
+        let h = try Harness(), hold = Data("\u{1b}[?2026h".utf8), release = "\u{1b}[?2026l"
+        let id = try h.cx(["new", "box", "--", "/bin/sh", "-c", "trap 'sleep 0.05; echo DREW' WINCH; echo UP; while :; do sleep 0.02; done"]).out
+        let first = try h.attach(id, .init(cols: 80, rows: 24))
+        _ = try first.until("UP")
+        let narrow = try h.attach(id, .init(cols: 60, rows: 24)), seen = try narrow.until(release)
+        #expect(seen.starts(with: hold) && seen.range(of: Data("DREW".utf8)) != nil)
+        // As wide as the pane is by now: there is nothing to wait for.
+        let began = Date(), same = try h.attach(id, .init(cols: 60, rows: 24)), whole = try same.until(release)
+        #expect(whole.starts(with: hold) && whole.range(of: Data("UP".utf8)) != nil && Date().timeIntervalSince(began) < 0.1)
+    }
+
     /// The change was on the disk, its record not yet.
     @Test func whatTheRecordLacksComesFromItsHistory() throws {
         let h = try Harness(), s = try session(h), file = h.socket + "-sessions/" + s.id
