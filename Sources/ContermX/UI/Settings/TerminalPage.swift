@@ -24,7 +24,7 @@ struct TerminalPage: View {
                     Text("$ echo \"hello, world\"  → 1234567890")
                     Text("for i in 1 2 3; do echo $i; done    # AaBbCc").foregroundStyle(.secondary)
                 }
-                .font(.custom(fonts.currentFamily ?? "Menlo", size: fonts.currentSize))
+                .font(FontCatalog.font(fonts.currentFamily, size: fonts.currentSize))
                 .lineLimit(1)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .accessibilityLabel("Font preview")

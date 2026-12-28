@@ -1,4 +1,5 @@
 import AppKit
+import SwiftUI
 import Foundation
 
 /// Enumerates monospaced font families installed on the system. Used by
@@ -24,6 +25,13 @@ final class FontCatalog: ObservableObject {
     init() {
         currentFamily = UserConfigStore.read(key: "font-family")
         currentSize = UserConfigStore.read(key: "font-size").flatMap(Double.init) ?? 13
+    }
+
+    /// `family` for a view. Ghostty carries fonts of its own that the system
+    /// doesn't know, and for those SwiftUI would take a proportional one.
+    nonisolated static func font(_ family: String?, size: CGFloat) -> Font {
+        guard let family, NSFont(name: family, size: size) != nil else { return .system(size: size, design: .monospaced) }
+        return .custom(family, fixedSize: size)
     }
 
     /// After the config was changed by something else.

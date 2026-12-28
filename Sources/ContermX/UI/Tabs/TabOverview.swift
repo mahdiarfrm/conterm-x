@@ -709,7 +709,7 @@ private struct FarScreen: View, Equatable {
         let rows = Int((size.height - top - 2 * inset) / (font * 1.2))
         let lines = text.split(separator: "\n", omittingEmptySubsequences: false)
         Text(ScreenText.styled(lines.suffix(max(rows, 1)).joined(separator: "\n"), theme: theme))
-            .font(family.map { .custom($0, fixedSize: font) } ?? .system(size: font, design: .monospaced))
+            .font(FontCatalog.font(family, size: font))
             .fixedSize()
             .padding(inset)
             .padding(.top, top)
