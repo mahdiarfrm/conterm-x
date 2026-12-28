@@ -473,6 +473,50 @@ struct AgentToolActivityTests {
         #expect(live.items.map(\.id) == ["webSearch"])
     }
 
+    @Test func headlineTellsCallsApart() {
+        func line(_ command: String?, in folder: String? = "/w/shop") -> String? {
+            var run = AgentToolRun(id: "a", kind: .shell, startedAt: Date())
+            run.command = command
+            return run.headline(in: folder)
+        }
+        #expect(line(nil) == nil && line("  \n") == nil)
+        #expect(line("cd /w/shop && npm test") == "npm test")
+        #expect(line("cd \"/w/my shop\"; S=/tmp/x; swift build\necho done") == "swift build")
+        #expect(line("cd /w/shop\nls") == "ls")
+        // Nothing but what is left out elsewhere.
+        #expect(line("cd /w/shop") == "cd /w/shop" && line("cd /w/shop; ") == "cd /w/shop;")
+        // What a variable is set to can be the work itself.
+        #expect(line("H=$(git log -1); echo $H") == "H=$(git log -1); echo $H")
+        #expect(line("cdk deploy") == "cdk deploy")
+        #expect(line("/w/shop/src/cart.ts") == "src/cart.ts" && line("/w/shops/a") == "/w/shops/a")
+        #expect(line("mcp__kubernetes__list_pods default") == "list pods (kubernetes) default")
+    }
+
+    @Test @MainActor func arrowsGoThroughFinishedCalls() {
+        let t0 = Date()
+        func run(_ id: String, _ at: Double, done: Bool = true, failed: Bool = false) -> AgentToolRun {
+            var r = AgentToolRun(id: id, kind: .shell, startedAt: t0.addingTimeInterval(at))
+            if done { r.endedAt = t0.addingTimeInterval(at + 1) }
+            r.failed = failed
+            return r
+        }
+        let runs = [run("old", 0, failed: true), run("new", 5), run("now", 9, done: false), run("before", 8, done: false)]
+        let b = AgentToolBrowser()
+        #expect(b.running(runs).map(\.id) == ["before", "now"] && b.finished(runs).map(\.id) == ["new", "old"])
+        #expect(b.key(36, in: runs) && b.opened.isEmpty)
+        #expect(b.key(125, in: runs) && b.picked == "new")
+        _ = b.key(125, in: runs); _ = b.key(125, in: runs)
+        #expect(b.picked == "old")
+        #expect(b.key(36, in: runs) && b.opened == ["old"])
+        #expect(b.key(49, in: runs) && b.opened.isEmpty)
+        #expect(!b.key(0, in: runs))
+        b.filter = .failed
+        #expect(b.picked == nil && b.finished(runs).map(\.id) == ["old"] && b.running(runs).isEmpty)
+        #expect(b.key(126, in: []) && b.picked == nil)
+        b.begin(at: "new")
+        #expect(b.filter == .all && b.opened == ["new"] && b.picked == "new")
+    }
+
     @Test func hookTakesTheOuterToolUseIdOverOneInTheResponse() throws {
         let json = #"{"transcript_path":"/t.jsonl","hook_event_name":"PostToolUse","tool_name":"Bash","tool_input":{"command":"cat x"},"tool_response":{"stdout":"{\"tool_use_id\":\"toolu_FAKE\"}","stderr":""},"tool_use_id":"toolu_01DEF","duration_ms":12}"#
         #expect(try runHook("PostToolUse", json) == ["tool:end:toolu_01DEF:ok"])

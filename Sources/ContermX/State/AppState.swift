@@ -448,9 +448,11 @@ final class AppState: ObservableObject {
         var runID: String?
     }
     @Published var agentTools: AgentToolsTarget?
+    let toolBrowser = AgentToolBrowser()
 
     func openAgentTools(paneID: UUID, runID: String? = nil) {
         makeWay(for: .tools)
+        toolBrowser.begin(at: runID)
         withAnimation(Theme.Spring.bouncy) {
             agentTools = AgentToolsTarget(paneID: paneID, runID: runID)
         }

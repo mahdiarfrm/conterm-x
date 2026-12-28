@@ -211,6 +211,25 @@ struct AgentToolRun: Identifiable, Equatable {
         let line = command.split(whereSeparator: \.isNewline).first.map(String.init) ?? command
         return line.count > 160 ? String(line.prefix(160)) + "…" : line
     }
+
+    /// The part of the command that tells it from the others: without the `cd`
+    /// and the variables an agent starts most of them with, a path as seen from
+    /// `folder`, an MCP tool by its plain name. Nil when nothing is known.
+    func headline(in folder: String?) -> String? {
+        guard let whole = command?.trimmingCharacters(in: .whitespacesAndNewlines), !whole.isEmpty else { return nil }
+        if whole.hasPrefix("mcp__") {
+            let parts = whole.split(separator: " ", maxSplits: 1), name = parts[0].dropFirst(5)
+            guard let cut = name.range(of: "__") else { return whole }
+            let tool = name[cut.upperBound...].replacingOccurrences(of: "_", with: " ")
+            return ([tool + " (" + name[..<cut.lowerBound] + ")"] + parts.dropFirst().map(String.init)).joined(separator: " ")
+        }
+        if let folder, folder.count > 1, whole.hasPrefix(folder + "/") { return String(whole.dropFirst(folder.count + 1)) }
+        var rest = whole[...]
+        while let lead = rest.prefixMatch(of: Self.preamble) { rest = rest[lead.range.upperBound...] }
+        return (rest.isEmpty ? whole[...] : rest).split(whereSeparator: \.isNewline).first.map(String.init)
+    }
+    nonisolated(unsafe) private static let preamble =
+        /(?:cd\s+(?:"[^"\n]*"|'[^'\n]*'|[^\s;&|"']+)|[A-Za-z_]\w*=[^\s;&|$`"'()]*)[ \t]*(?:&&|;|\n)\s*/
 }
 
 /// A tool event as the Claude hook reports it over the agent OSC:

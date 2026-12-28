@@ -168,9 +168,13 @@ it uses: a shell command, a file, a search, or a program such as `git`,
 `docker`, `kubectl`, `terraform` or `ssh`. A number means several at once, and a
 red dot that the last one failed. Click a bubble for the command and its output.
 
-Tools › Agent Calls lists all of them for the pane you are in, up to 120, with
-how long each took. It is there as long as the agent runs. Settings › Agents ›
-Show what agents run turns the bubbles off.
+Tools › Agent Calls lists all of them for the pane you are in, up to 120. What
+runs now is on top, each with its clock; the finished ones follow, newest first,
+with how long each took. The buttons above them show one kind only, or those
+that failed. ↑ and ↓ go through the finished calls and Return opens one: the
+whole command and its output, which you can copy. The output of an agent on
+another machine stays in the agent's record there. The list is there as long as
+the agent runs. Settings › Agents › Show what agents run turns the bubbles off.
 
 Tools › Review Changes shows what was changed in the git repository of the pane:
 commits, files, and the difference in each. It is measured from the commit that

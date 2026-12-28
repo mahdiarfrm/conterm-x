@@ -83,7 +83,7 @@ struct AgentToolBubble: View {
         }
         .buttonStyle(.press)
         .onHover { hovering = $0 }
-        .help("\(run.kind.displayName) · \(state)\n\(run.title)")
+        .help("\(run.kind.displayName) · \(state)\n\(run.headline(in: nil) ?? run.title)")
         .accessibilityLabel("\(run.kind.displayName), \(state)")
     }
 

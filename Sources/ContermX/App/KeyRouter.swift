@@ -33,7 +33,7 @@ final class KeyRouter {
         if let quick = NSApp.keyWindow as? QuickPanel { return quick.route(event) }
         // There is none while the last window closes.
         guard let state = app.state else { return event }
-        let steps: [Step] = [question, crossing, welcome, settings, overview, userKeys, escape, palette, timeline, editing, page, prompts, numbers, chords, commands]
+        let steps: [Step] = [question, crossing, welcome, settings, overview, userKeys, escape, calls, palette, timeline, editing, page, prompts, numbers, chords, commands]
         for step in steps {
             switch step(event, state) {
             case .taken: return nil
@@ -140,6 +140,14 @@ final class KeyRouter {
     private func userKeys(_ event: NSEvent, _ state: AppState) -> Answer {
         !state.paletteOpen && !state.searchOpen && !state.agentCenterOpen && state.agentTools == nil && state.sessionPanel == nil
             && LuaActions.shared.press(event, typing: NSApp.keyWindow?.firstResponder is NSText) ? .taken : .next
+    }
+
+    /// The record of an agent's calls has no field that would have the keyboard.
+    private func calls(_ event: NSEvent, _ state: AppState) -> Answer {
+        guard let shown = state.agentTools, !state.paletteOpen, state.dropAlert == nil,
+              event.modifierFlags.intersection([.command, .option, .control, .shift]).isEmpty,
+              let pane = state.pane(id: shown.paneID) else { return .next }
+        return state.toolBrowser.key(event.keyCode, in: pane.toolRuns) ? .taken : .next
     }
 
     /// Closes what is open, one thing at a time.
