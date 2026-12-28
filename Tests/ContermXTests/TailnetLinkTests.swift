@@ -9,6 +9,8 @@ import Testing
         #expect(Net.link(.out, hasApp: true, isReachable: true, down: nil) == .connected)
         #expect(Net.link(.out, hasApp: true, isReachable: false, down: .off) == .off)
         #expect(Net.link(.out, hasApp: true, isReachable: false, down: .signedOut) == .signedOut)
+        #expect(Net.link(.out, hasApp: true, isReachable: false, down: .unapproved) == .approval)
+        #expect(Net.link(.out, hasApp: true, isReachable: false, down: .starting) == .connecting)
         // Its app isn't running, and its command gave no answer.
         #expect(Net.link(.missing, hasApp: true, isReachable: false, down: nil) == .off)
     }

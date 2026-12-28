@@ -106,7 +106,14 @@ final class TailnetModel: ObservableObject {
         case .starting, .browser, .signedIn, .connecting: return .connecting
         case .approval: return .approval
         case .ended: return .ended
-        case .missing, .out: return !hasApp ? .none : down == .signedOut ? .signedOut : .off
+        case .missing, .out:
+            guard hasApp else { return .none }
+            return switch down {
+            case .signedOut: .signedOut
+            case .unapproved: .approval
+            case .starting: .connecting
+            case .off, nil: .off
+            }
         }
     }
 
@@ -165,7 +172,11 @@ final class TailnetModel: ObservableObject {
     }
     private func take(_ status: Tailscale.Status?, _ why: Tailscale.Down?) {
         if !wasAsked { wasAsked = true }
-        if isReachable != (status != nil) { isReachable = status != nil }
+        if isReachable != (status != nil) {
+            isReachable = status != nil
+            // It was about getting there.
+            if isReachable { problem = nil }
+        }
         if down != why { down = why }
     }
 
@@ -196,7 +207,7 @@ final class TailnetModel: ObservableObject {
     /// Asks only for the network, and for the machines on it once it has come
     /// or gone.
     private func look() {
-        guard !looking, !isTurningOn, NSApp.windows.contains(where: { $0.occlusionState.contains(.visible) }) else { return }
+        guard !looking, !isTurningOn, (NSApp.delegate as? AppDelegate)?.allWindows.contains(where: { $0.window.occlusionState.contains(.visible) }) == true else { return }
         looking = true
         let path = CxServer.socketPath, tools = (CxServer.toolPath as NSString?)?.deletingLastPathComponent
         Task.detached {
@@ -235,6 +246,7 @@ final class TailnetModel: ObservableObject {
                     do {
                         do { _ = try Tailscale.installed(); return nil }
                         catch Tailscale.Down.signedOut { return nil }
+                        catch Tailscale.Down.unapproved { return nil }
                         catch { try Tailscale.turnOn() }
                     } catch { last = "\(error)" }
                     try? await Task.sleep(for: .seconds(1))

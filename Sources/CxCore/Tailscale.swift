@@ -126,13 +126,21 @@ public enum Tailscale {
 
     /// Why the installed one has no network, as far as it can be told.
     public enum Down: Error, CustomStringConvertible {
-        case off, signedOut
-        public var description: String { self == .off ? "Tailscale is off" : "Tailscale is signed out" }
+        case off, signedOut, starting, unapproved
+        public var description: String {
+            switch self {
+            case .off: "Tailscale is off"
+            case .signedOut: "Tailscale is signed out"
+            case .starting: "Tailscale is still connecting"
+            case .unapproved: "An admin of your Tailscale network has to approve this machine"
+            }
+        }
     }
 
     /// Connects the installed one, as its own switch does. It has to be signed in.
+    /// Without options: with any, `up` wants to be told all settings again.
     public static func turnOn() throws {
-        let r = try run(["up", "--timeout=10s"], within: 15)
+        let r = try run(["up"], within: 15)
         guard r.status == 0 else { throw CxSocket.Failure(r.line ?? "Tailscale didn't connect") }
     }
 
@@ -141,6 +149,8 @@ public enum Tailscale {
         switch o["BackendState"] as? String {
         case "Running": break
         case "NeedsLogin": throw Down.signedOut
+        case "NeedsMachineAuth": throw Down.unapproved
+        case "Starting": throw Down.starting
         default: throw Down.off
         }
         guard let me = (o["Self"] as? [String: Any]).flatMap(machine) else { throw CxSocket.Failure("Tailscale gave no answer") }
