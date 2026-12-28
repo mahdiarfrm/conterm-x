@@ -21,11 +21,9 @@ struct ClosedSessionsTests {
 
     @Test func endsWhenItsTimeIsOver() async throws {
         let (closed, ended) = make()
-        var expired = 0
-        closed.onExpiry = { expired += 1 }
         closed.keep(session("a"))
         #expect(ended.ids.isEmpty)
-        try await wait { expired > 0 }
+        try await wait { closed.closed.isEmpty }
         #expect(ended.ids == ["a"] && closed.closed.isEmpty)
     }
 

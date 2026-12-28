@@ -31,9 +31,6 @@ final class ClosedSessions: ObservableObject {
         }
     }
 
-    /// Called when the time of one is over and it has ended.
-    var onExpiry: () -> Void = {}
-
     private static let key = "conterm.closingSessions"
     private let life: TimeInterval
     private let keepsRecord: Bool
@@ -68,7 +65,6 @@ final class ClosedSessions: ObservableObject {
             guard let self, closed.contains(session) else { return }
             closed.removeAll { $0 == session }
             if !inUse { end(session) }
-            onExpiry()
         }
     }
 

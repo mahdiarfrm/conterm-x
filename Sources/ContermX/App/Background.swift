@@ -115,11 +115,11 @@ extension AppDelegate {
         DispatchQueue.main.async { [self] in if away != nil { NSApp.hide(nil) } }
     }
 
-    /// The last window closed with its session ended. With other work going on
-    /// the app stays for that; with none it quits.
+    /// The last window closed with its session ended. An app that went with it
+    /// would look like one that crashed, and take the undo along.
     func staysWithoutWindows() -> Bool {
         if away != nil { return true }
-        guard staysInBackground, !sessions.isDecided, hasRunningSessions else { return false }
+        guard staysInBackground, !sessions.isDecided else { return false }
         goToBackground()
         return true
     }
@@ -132,23 +132,6 @@ extension AppDelegate {
         ClosedSessions.shared.release(session.id)
         openSession(session.id, on: session.host)
         return true
-    }
-
-    /// Without windows and with nothing left running there is no reason to stay.
-    func quitIfNothingIsLeft() {
-        guard let away, away.windows.isEmpty, windows.isEmpty else { return }
-        // The shells take a moment to end.
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [self] in
-            guard self.away?.windows.isEmpty == true, windows.isEmpty, ClosedSessions.shared.closed.isEmpty,
-                  !NSApp.windows.contains(where: { $0.isVisible && $0.styleMask.contains(.titled) }),
-                  !hasRunningSessions else { return }
-            NSApp.terminate(nil)
-        }
-    }
-
-    private var hasRunningSessions: Bool {
-        (CxServer.sessions() ?? []).contains { ($0.live ?? 0) > 0 }
-            || DetachedSessions.shared.running.contains { $0.host != nil }
     }
 
     /// Every way to a window comes through here first, so that none opens

@@ -170,7 +170,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
             AgentSessionRecord.removeStale()
             RestoreHandoff.removeStale()
         }
-        ClosedSessions.shared.onExpiry = { [weak self] in self?.quitIfNothingIsLeft() }
 
         // Try to rehydrate the prior session (if the user enabled
         // "remember windows" + we have a snapshot on disk). Falls

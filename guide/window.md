@@ -182,8 +182,9 @@ Completely in the menu bar item. Your sessions run on, and are there when you op
 Conterm X again, but until then nothing tells you of your agents. A quit that
 another program asks for, such as an installer, also ends the app.
 
-If the last window closes because its shell ended or you closed its last tab, and
-nothing else is running, the app quits.
+The app also stays when the last window closes because its shell ended or you
+closed its last tab. A click on its Dock icon opens a new window, or within ten
+seconds the tab you closed.
 
 To have ⌘Q quit, turn off Stay in the background in Settings › General. ⌘Q then
 closes the window you are in while more than one is open, and quits with the last
