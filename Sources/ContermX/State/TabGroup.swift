@@ -165,8 +165,9 @@ final class TabGroupStore: ObservableObject {
     /// row doesn't move until an unrelated re-render comes along.
     func assign(_ tab: Tab, to groupID: UUID?) {
         guard tab.groupID != groupID else { return }
-        objectWillChange.send()
         tab.groupID = groupID
+        // Afterwards: SwiftUI may draw while it is being told.
+        objectWillChange.send()
         CxServer.layoutChanged()
     }
 
