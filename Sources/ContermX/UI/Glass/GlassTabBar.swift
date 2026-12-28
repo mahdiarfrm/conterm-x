@@ -618,7 +618,7 @@ struct AllTabsButton: View {
     }
 }
 
-/// Who needs you and the palette: the same in every layout.
+/// The network, who needs you and the palette: the same in every layout.
 struct BarActions: View {
     @EnvironmentObject var state: AppState
     @ObservedObject private var needs = NeedsYou.shared
@@ -626,6 +626,7 @@ struct BarActions: View {
     var body: some View {
         HStack(spacing: 0) {
             TransfersButton()
+            TailnetButton()
             GlassButton(symbol: "bell", help: "Needs You", count: min(needs.waiting.count, 99)) {
                 withAnimation(Theme.Spring.snappy) { state.notificationsOpen.toggle() }
                 NSApp.keyWindow?.makeFirstResponder(nil)

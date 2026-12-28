@@ -86,6 +86,10 @@
 <p>The context menu of a session opens it in a new window or ends it. Machines on your Tailscale network that you haven't used yet are at the end, with <strong>Connect</strong>: it goes to the session that is open in a window there, or else to the one with the most panes. A new one is started only if the machine has none. The sidebar lists sessions by itself, under the tabs.</p>
 <p>A tab says what it is about: an agent's conversation or the folder. It names a machine only if that isn't the window's, for example after <code class=whole>ssh</code> in a pane.</p>
 <p>The symbol beside the name shows what the machine is, as its server reports it: a laptop, Mac mini, Mac Studio, desktop, server or cloud machine. To choose another, use <strong>Icon</strong> in the context menu of its name.</p>
+<h3 id="whether-tailscale-is-connected"><a href="#whether-tailscale-is-connected">Whether Tailscale is connected</a></h3>
+<p>If this Mac uses <a href="tailscale.html">Tailscale</a>, its mark is in the bar beside the bell:</p>
+<div class="table"><table><thead><tr><th>The mark</th><th>Means</th></tr></thead><tbody><tr><td>Full strength</td><td>Connected</td></tr><tr><td>Dots that come one by one</td><td>Connecting</td></tr><tr><td>Pale, with an orange dot</td><td>Off, signed out, or waiting for an admin's approval</td></tr></tbody></table></div>
+<p>Click it to see how things stand, with a button that turns Tailscale on or signs in again. Below are your other machines. Click one that is ready to go to its sessions; for one that is offline it says when it was last seen.</p>
 <h2 id="the-command-palette"><a href="#the-command-palette">The command palette</a></h2>
 <p>⌘K opens one field that finds commands, sessions, hosts, files and settings. Type a few letters, choose with ↑ and ↓, and press ↩.</p>
 <p>Without a mode, what you type is looked for in:</p>

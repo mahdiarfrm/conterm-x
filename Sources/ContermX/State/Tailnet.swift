@@ -1,9 +1,11 @@
 import AppKit
+import Combine
 import CxCore
+import Network
 
 /// The user's machines on their Tailscale network, whether this one lets them
-/// in, and signing in to that network. Asked for when something shows it, and
-/// on a timer only while someone is signing in.
+/// in, and signing in to that network. The machines are asked for when something
+/// shows them; whether the network is there is followed all the time.
 @MainActor
 final class TailnetModel: ObservableObject {
     static let shared = TailnetModel()
@@ -15,8 +17,16 @@ final class TailnetModel: ObservableObject {
         var state: State
         /// Signed in as the same user as this one, and the only one of its name.
         var isOwn = false
+        var lastSeen: Date?
         var id: String { name }
         var host: String { Tailscale.scheme + name }
+        var says: String {
+            switch state {
+            case .ready: "Ready."
+            case .closed: "Online, but not open to you. Turn on “Open to my devices” there."
+            case .offline: lastSeen.map { "Offline. Last seen \($0.formatted(.relative(presentation: .named)))." } ?? "Offline."
+            }
+        }
     }
 
     /// How far signing in to the Tailscale built in here has come.
@@ -34,6 +44,17 @@ final class TailnetModel: ObservableObject {
         case ended
     }
 
+    /// How this Mac stands on the network, by whichever Tailscale it uses.
+    enum Link: Equatable {
+        /// There is no Tailscale here, and nobody has signed in.
+        case none
+        case connected, connecting
+        /// Of the installed one.
+        case off, signedOut
+        /// Of the one built in here.
+        case approval, ended
+    }
+
     @Published private(set) var machines: [Machine] = []
     /// What the server here says of itself; nil until asked.
     @Published private(set) var here: Cx.TailnetInfo?
@@ -44,7 +65,9 @@ final class TailnetModel: ObservableObject {
     @Published private(set) var changing = false
     /// A tailnet answered, whichever way.
     @Published private(set) var isReachable = false
-    private(set) var wasAsked = false
+    /// Why it didn't.
+    @Published private(set) var down: Tailscale.Down?
+    @Published private(set) var wasAsked = false
     private var looking = false
     private var following: Task<Void, Never>?
     /// Replaced by tests.
@@ -74,6 +97,19 @@ final class TailnetModel: ObservableObject {
     var hasApp: Bool { Tailscale.isInstalled }
     /// There is a Tailscale that others could come in through.
     var canOpen: Bool { hasApp || [.approval, .signedIn, .connecting].contains(signIn) }
+    var link: Link { wasAsked ? Self.link(signIn, hasApp: hasApp, isReachable: isReachable, down: down) : hasApp ? .connecting : .none }
+
+    nonisolated static func link(_ s: SignIn, hasApp: Bool, isReachable: Bool, down: Tailscale.Down?) -> Link {
+        // Either of the two will do.
+        if isReachable { return .connected }
+        switch s {
+        case .starting, .browser, .signedIn, .connecting: return .connecting
+        case .approval: return .approval
+        case .ended: return .ended
+        case .missing, .out: return !hasApp ? .none : down == .signedOut ? .signedOut : .off
+        }
+    }
+
     /// There is no way to other machines yet, and signing in makes one.
     var offersSignIn: Bool { wasAsked && !isReachable && [.out, .ended].contains(signIn) }
 
@@ -83,18 +119,14 @@ final class TailnetModel: ObservableObject {
         let path = CxServer.socketPath
         let tools = (CxServer.toolPath as NSString?)?.deletingLastPathComponent
         Task.detached {
-            // With no server running nobody has to start one to be told so.
-            let node = Self.ask(.init(op: .node), path)?.node
-                ?? Cx.NodeInfo(available: tools.flatMap { TailNode.helper(beside: $0) } != nil && !Policy.current.forbids(.tailscale),
-                               signedIn: TailNode.settings.signedIn == true, signingIn: false,
-                               state: TailNode.settings.signedIn == true ? .starting : .off)
+            let node = Self.askNode(path, tools)
             await MainActor.run { self.take(node) }
-            let status = node.signedIn || Tailscale.isInstalled ? try? Tailscale.status() : nil
+            let (status, down) = Self.network(node)
             let computers = status?.computers ?? [], found = computers.filter(\.canServe)
             // Counted before those that can't be used are left out: what a
             // machine runs is what it says of itself.
             let names = Dictionary(grouping: computers) { $0.name.lowercased() }
-            let quick = found.map { Machine(name: $0.name, os: $0.os, state: $0.online ? .closed : .offline, isOwn: status?.isOwn($0) == true && names[$0.name.lowercased()]?.count == 1) }
+            let quick = found.map { Machine(name: $0.name, os: $0.os, state: $0.online ? .closed : .offline, isOwn: status?.isOwn($0) == true && names[$0.name.lowercased()]?.count == 1, lastSeen: $0.lastSeen) }
             await MainActor.run { if self.machines.isEmpty { self.machines = quick } }
             let here = Self.ask(.init(op: .server), path)?.server?.tailnet
             // It may have been started for this just now.
@@ -112,13 +144,112 @@ final class TailnetModel: ObservableObject {
             }
             await MainActor.run {
                 self.looking = false
-                self.wasAsked = true
-                if self.isReachable != (status != nil) { self.isReachable = status != nil }
+                self.take(status, down)
                 if self.machines != all { self.machines = all }
                 if let here { self.here = here }
                 if let after { self.take(after) }
             }
         }
+    }
+
+    private nonisolated static func askNode(_ path: String, _ tools: String?) -> Cx.NodeInfo {
+        // With no server running nobody has to start one to be told so.
+        ask(.init(op: .node), path)?.node
+            ?? Cx.NodeInfo(available: tools.flatMap { TailNode.helper(beside: $0) } != nil && !Policy.current.forbids(.tailscale),
+                           signedIn: TailNode.settings.signedIn == true, signingIn: false,
+                           state: TailNode.settings.signedIn == true ? .starting : .off)
+    }
+    private nonisolated static func network(_ node: Cx.NodeInfo) -> (Tailscale.Status?, Tailscale.Down?) {
+        guard node.signedIn || Tailscale.isInstalled else { return (nil, nil) }
+        do { return (try Tailscale.status(), nil) } catch { return (nil, error as? Tailscale.Down) }
+    }
+    private func take(_ status: Tailscale.Status?, _ why: Tailscale.Down?) {
+        if !wasAsked { wasAsked = true }
+        if isReachable != (status != nil) { isReachable = status != nil }
+        if down != why { down = why }
+    }
+
+    // MARK: Whether the network is there
+
+    private var watches: Set<AnyCancellable> = []
+    private let paths = NWPathMonitor()
+    private let pathChanged = PassthroughSubject<Void, Never>()
+
+    /// Tailscale tells nobody that it was turned off. Its network interface goes
+    /// with it, which the system does tell; the minutes are for all else, such
+    /// as a sign-in that has ended.
+    func follow() {
+        paths.pathUpdateHandler = { [weak self] _ in MainActor.assumeIsolated { self?.pathChanged.send() } }
+        paths.start(queue: .main)
+        let center = NotificationCenter.default
+        Publishers.MergeMany(
+            pathChanged.eraseToAnyPublisher(),
+            center.publisher(for: NSApplication.didBecomeActiveNotification).map { _ in }.eraseToAnyPublisher(),
+            NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didWakeNotification).map { _ in }.eraseToAnyPublisher(),
+            Timer.publish(every: 60, tolerance: 10, on: .main, in: .common).autoconnect().map { _ in }.eraseToAnyPublisher())
+            // One change of the network is several here, and takes a moment.
+            .debounce(for: .seconds(1), scheduler: DispatchQueue.main)
+            .sink { [weak self] in self?.look() }
+            .store(in: &watches)
+    }
+
+    /// Asks only for the network, and for the machines on it once it has come
+    /// or gone.
+    private func look() {
+        guard !looking, !isTurningOn, NSApp.windows.contains(where: { $0.occlusionState.contains(.visible) }) else { return }
+        looking = true
+        let path = CxServer.socketPath, tools = (CxServer.toolPath as NSString?)?.deletingLastPathComponent
+        Task.detached {
+            let node = Self.askNode(path, tools), (status, down) = Self.network(node)
+            await MainActor.run {
+                let was = self.wasAsked ? self.link : nil
+                self.looking = false
+                self.take(node)
+                self.take(status, down)
+                if self.link != was { self.refresh() }
+            }
+        }
+    }
+
+    @Published private(set) var isTurningOn = false
+    /// Where the Mac's Tailscale app is, if that is what this one uses.
+    private static let app = URL(fileURLWithPath: "/Applications/Tailscale.app")
+    static var hasMacApp: Bool { FileManager.default.fileExists(atPath: app.path) }
+
+    /// Turns on the installed Tailscale. Its app is started for it, without
+    /// coming to the front: after a restart it may not be running.
+    func turnOn() {
+        guard !isTurningOn else { return }
+        isTurningOn = true
+        problem = nil
+        Task {
+            if Self.hasMacApp, !AppDelegate.inBackground {
+                let how = NSWorkspace.OpenConfiguration()
+                how.activates = false
+                _ = try? await NSWorkspace.shared.openApplication(at: Self.app, configuration: how)
+            }
+            let said: String? = await Task.detached {
+                var last: String?
+                // The app takes some seconds to be there for the command.
+                for _ in 0..<8 {
+                    do {
+                        do { _ = try Tailscale.installed(); return nil }
+                        catch Tailscale.Down.signedOut { return nil }
+                        catch { try Tailscale.turnOn() }
+                    } catch { last = "\(error)" }
+                    try? await Task.sleep(for: .seconds(1))
+                }
+                return last ?? "Tailscale didn't connect"
+            }.value
+            isTurningOn = false
+            problem = said.map(Self.sentence)
+            refresh()
+        }
+    }
+
+    /// To sign in there: it has its own page for that.
+    func openApp() {
+        if !AppDelegate.inBackground { NSWorkspace.shared.openApplication(at: Self.app, configuration: .init()) }
     }
 
     private func take(_ n: Cx.NodeInfo) {

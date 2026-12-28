@@ -258,6 +258,20 @@ The symbol beside the name shows what the machine is, as its server reports it: 
 laptop, Mac mini, Mac Studio, desktop, server or cloud machine. To choose another,
 use **Icon** in the context menu of its name.
 
+### Whether Tailscale is connected
+
+If this Mac uses [Tailscale](tailscale.md), its mark is in the bar beside the bell:
+
+| The mark | Means |
+| --- | --- |
+| Full strength | Connected |
+| Dots that come one by one | Connecting |
+| Pale, with an orange dot | Off, signed out, or waiting for an admin's approval |
+
+Click it to see how things stand, with a button that turns Tailscale on or signs
+in again. Below are your other machines. Click one that is ready to go to its
+sessions; for one that is offline it says when it was last seen.
+
 ## The command palette
 
 ⌘K opens one field that finds commands, sessions, hosts, files and settings.

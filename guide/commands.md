@@ -822,7 +822,7 @@ cx tailscale logout
 
 | | |
 | --- | --- |
-| `status` | how this machine is on your tailnet, and your other computers, each `ready`, `offline`, or `online` without a server that lets you in. With `--json` only the others: `host`, `os`, `via` and `state`, which is `ready`, `closed` or `offline` |
+| `status` | how this machine is on your tailnet, and your other computers, each `ready`, `offline`, or `online` without a server that lets you in. With `--json` only the others: `host`, `os`, `via` and `state`, which is `ready`, `closed` or `offline`, and then `lastSeen` if it is known |
 | `on` | lets your own machines in over Tailscale. `--allow` lets someone else in too, and can be given more than once; `'*'` is everyone on the tailnet. Each `on` replaces who was allowed before |
 | `off` | nothing listens any more |
 | `qr` | a code that adds this machine to a phone; with `--json` its `link` |

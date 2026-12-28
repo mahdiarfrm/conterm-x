@@ -162,6 +162,7 @@ final class KeyRouter {
         else if state.worktreeReview != nil { state.closeWorktreeReview() }
         else if state.briefingOpen { state.closeBriefing() }
         else if state.notificationsOpen { state.notificationsOpen = false }
+        else if state.tailnetOpen { state.tailnetOpen = false }
         else { return .passed }
         return .taken
     }

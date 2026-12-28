@@ -91,7 +91,7 @@ ts://myhost   linux  online; there, run: cx tailscale on
 | --- | --- |
 | `ready` | You can use it now |
 | `online; there, run: cx tailscale on` | It is on the network, but not open |
-| `offline` | Tailscale can't reach it: it is off, asleep or without a network |
+| `offline, last seen 3 h ago` | Tailscale can't reach it: it is off, asleep or without a network, or Tailscale is off there |
 
 Only Mac and Linux machines are listed. The same list is in Settings › Machines
 under **Your machines**, with a **New Session** button for each that is ready.
@@ -200,6 +200,11 @@ environment. It ignores `TS_AUTHKEY`; signing in always takes the page.
 
 ## When it doesn't work
 
+The [mark in the window's bar](window.md#whether-tailscale-is-connected) shows
+whether this Mac is connected. After a restart, the Tailscale app may not have
+started: click the mark, then **Turn On**. To have it start by itself, turn on
+the app's own setting for that.
+
 Look at both sides with `cx tailscale`, then at `cx server logs` on the machine
 that should answer.
 
@@ -207,6 +212,7 @@ that should answer.
 | --- | --- |
 | `not signed in to Tailscale; do it in Settings > Machines, or with: cx tailscale login` | Sign in on this machine |
 | `no machine named studio on your tailnet` | Compare with the list of `cx tailscale`. Both have to be signed in to the same tailnet |
+| `Tailscale is off`, `Tailscale is signed out` | Turn it on or sign in here, by the mark in the window's bar |
 | `studio is offline` | Wake it. Check that it has a network and that its server runs: with the built-in node, the machine is online only while the server is |
 | `Conterm X on studio isn't open to Tailscale; there, run: cx tailscale on` | Do that. If it is on, the server there isn't running: `cx server install` starts it at login |
 | `studio does not answer: …` | Rules in Tailscale's admin console may block port 4279 |

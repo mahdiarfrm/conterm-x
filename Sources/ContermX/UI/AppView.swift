@@ -62,6 +62,7 @@ struct AppView: View {
                     .windowBound().id("overlay.undo").zIndex(9)
                 TransfersOverlay().windowBound().id("overlay.transfers").zIndex(8)
                 notificationsOverlay.windowBound().id("overlay.notifications").zIndex(11)
+                tailnetOverlay.windowBound().id("overlay.tailnet").zIndex(11)
                 // Opened from the agent center (14) and the briefing (15),
                 // so it sits above both — a review that appears behind the
                 // thing you clicked reads as nothing having happened.
@@ -102,6 +103,7 @@ struct AppView: View {
         .onChange(of: state.paletteOpen)    { _, open in if !open { state.focusActiveSurface() } }
         .onChange(of: state.searchOpen)     { _, open in if !open { state.focusActiveSurface() } }
         .onChange(of: state.notificationsOpen) { _, open in if !open { state.focusActiveSurface() } }
+        .onChange(of: state.tailnetOpen) { _, open in if !open { state.focusActiveSurface() } }
         .onChange(of: state.settingsOpen) { _, open in if !open { state.focusActiveSurface() } }
         .onChange(of: state.agentCenterOpen) { _, open in if !open { state.focusActiveSurface() } }
         // Always start collapsed when auto-hide turns on / orientation
@@ -402,6 +404,19 @@ struct AppView: View {
             onDismiss: { state.notificationsOpen = false }
         ) { _ in
             NotificationsOverlay()
+        }
+    }
+
+    private var tailnetOverlay: some View {
+        let sidebar = prefs.tabOrientation != .horizontal
+        return PanelPresenter(
+            item: state.tailnetOpen ? true : nil,
+            alignment: sidebar ? .bottomLeading : .topTrailing,
+            insets: sidebar ? PanelInsets.sidebarPopover : PanelInsets.popover,
+            dim: 0,
+            onDismiss: { state.tailnetOpen = false }
+        ) { _ in
+            TailnetPanel()
         }
     }
 

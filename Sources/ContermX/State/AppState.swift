@@ -45,6 +45,7 @@ final class AppState: ObservableObject {
     var trip = 0
 
     /// Notification-center glass panel (bell button next to search).
+    @Published var tailnetOpen = false { didSet { hear(.tailnet, oldValue, tailnetOpen) } }
     @Published var notificationsOpen: Bool = false { didSet { hear(.notifications, oldValue, notificationsOpen) } }
     /// The layout button is showing all three.
     let tabOverview = TabOverviewModel()
@@ -568,7 +569,7 @@ final class AppState: ObservableObject {
 
     /// The panels that take a window for themselves. Two at once would share the
     /// keyboard, and Esc would close whichever comes first.
-    enum Panel { case palette, search, notifications, transfers, agentCenter, briefing, switcher, overview, sessionPanel, review, tools }
+    enum Panel { case palette, search, notifications, tailnet, transfers, agentCenter, briefing, switcher, overview, sessionPanel, review, tools }
 
     /// Closes what is open before `panel` opens. The review and an agent's tools
     /// are opened from the agent center and the briefing, and lead back to them.
@@ -577,6 +578,7 @@ final class AppState: ObservableObject {
         if panel != .palette, paletteOpen { paletteOpen = false }
         if panel != .search, searchOpen { dismissSearchBar() }
         if panel != .notifications, notificationsOpen { notificationsOpen = false }
+        if panel != .tailnet, tailnetOpen { tailnetOpen = false }
         if panel != .transfers, Transfers.shared.isOpen(in: self) { Transfers.shared.close() }
         if panel != .switcher, switcher.isOpen { switcher.close() }
         if panel != .overview, tabOverview.isOpen { tabOverview.dismiss(self) }

@@ -60,10 +60,6 @@ struct MachinesPage: View {
     private func says(_ m: TailnetModel.Machine) -> String {
         let os = m.os == "macOS" ? "Mac" : m.os.capitalized
         if auto.isOn, auto.hidden.contains(m.host) { return "\(os), hidden. Connect to have it back." }
-        return switch m.state {
-        case .ready: "\(os), ready"
-        case .closed: "\(os), online. Turn on “Open to my devices” there to open sessions on it."
-        case .offline: "\(os), offline"
-        }
+        return "\(os). \(m.says)"
     }
 }

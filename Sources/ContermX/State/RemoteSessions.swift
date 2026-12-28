@@ -29,6 +29,7 @@ extension AppDelegate {
         hosts.rewatch = { [weak self] in self?.watchRemoteHosts() }
         watchRemoteHosts()
         AutoConnect.shared.start()
+        TailnetModel.shared.follow()
     }
 
     /// Also those of windows that are only away: their agents still have news.

@@ -7,6 +7,8 @@ import SwiftUI
 struct TailscaleMark: View {
     /// As high as a capital, unless told otherwise.
     @ScaledMetric(relativeTo: .body) var size: CGFloat = 13
+    /// How many of its four strong dots are.
+    var strong = 4
 
     var body: some View {
         Canvas { context, area in
@@ -14,7 +16,7 @@ struct TailscaleMark: View {
             let step = (min(area.width, area.height) - dot) / 2
             for row in 0..<3 {
                 for column in 0..<3 {
-                    let isFull = row == 1 || (row == 2 && column == 1)
+                    let isFull = row == 1 && column < strong || row == 2 && column == 1 && strong == 4
                     var context = context
                     context.opacity = isFull ? 1 : 0.3
                     context.fill(Path(ellipseIn: CGRect(x: CGFloat(column) * step, y: CGFloat(row) * step, width: dot, height: dot)),
@@ -67,7 +69,8 @@ struct TailscaleAccountRow: View {
         case .out where !net.hasApp: "Reach your other machines from here, and this Mac from them. There is nothing else to install."
         case .out where !net.wasAsked: "Looking for the Tailscale app…"
         case .out where net.isReachable: "Using the Tailscale app on this Mac. You don't have to sign in again."
-        case .out: "The Tailscale app on this Mac is off or signed out. Turn it on, or sign in here and do without it."
+        case .out where net.link == .signedOut: "The Tailscale app on this Mac is signed out. Sign in there, or sign in here and do without it."
+        case .out: "Tailscale on this Mac is off. Turn it on, or sign in here and do without it."
         case .starting: "Getting the sign-in page…"
         case .browser: "Finish signing in in your browser."
         case .approval: "Signed in\(asWhom). An admin of your Tailscale network has to approve this Mac."
@@ -85,7 +88,10 @@ struct TailscaleAccountRow: View {
         case .out:
             if net.hasApp && !net.wasAsked { EmptyView() }
             else if net.hasApp && net.isReachable { Button("Sign In Here Instead") { net.startSignIn() } }
-            else { signIn }
+            else {
+                if net.link == .off { Button("Turn On") { net.turnOn() }.disabled(net.isTurningOn) }
+                signIn
+            }
         case .starting: waiting
         case .browser:
             Button("Open Page Again") { net.openPageAgain() }

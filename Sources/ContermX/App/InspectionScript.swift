@@ -7,7 +7,7 @@ import CxCore
 /// is a surface name, optionally `name:argument`:
 ///   settings[:<page, or the name of a setting>]  about  briefing  agents  permissions  auto-connect
 ///   history  review  sessions  palette[:<mode>]  search  notifications
-///   transfers
+///   transfers  tailnet
 ///   session-panel[:<page>]  plugin:<address>[ <folder>]  plugin:accept
 ///   plugin:remove  rename-tab  rename-session  edit-group  alert  dismiss
 ///   welcome, and on it a choice: welcome:light  match  ghostty  solid  15
@@ -156,6 +156,7 @@ struct InspectionScript {
         case "edit-group": state.beginRenameGroup(app.tabGroups.create().id)
         case "search":    state.openSearch(prefill: arg)
         case "notifications": state.notificationsOpen = true
+        case "tailnet":   state.tailnetOpen = true
         case "transfers": Transfers.shared.open(in: state)
         case "alert":
             state.ask(DropAlert(topic: "Sessions", title: "End “build”?",
@@ -165,6 +166,7 @@ struct InspectionScript {
             state.paletteOpen = false
             state.searchOpen = false
             state.notificationsOpen = false
+            state.tailnetOpen = false
             state.agentCenterOpen = false
             state.agentTools = nil
             state.worktreeReview = nil
