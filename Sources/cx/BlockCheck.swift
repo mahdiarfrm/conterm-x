@@ -47,7 +47,7 @@ private final class Checker {
     private func ask(_ q: BlockRequest, seconds: Double = 15) throws -> Cx.Reply {
         var r = Cx.Request(op: .block)
         r.block = q
-        let fd = try CxSocket.connectOrStart(server: serverPath(), path: socket)
+        let fd = try connect()
         defer { close(fd) }
         do {
             let reply = try CxSocket.call(fd, r, timeoutMS: Int32(seconds * 1000))
@@ -101,7 +101,7 @@ private final class Checker {
 
     private func isTerminal(_ c: BlockContract) -> Bool { c.type == BlockContract.terminal.type }
     private func attach(_ id: String) throws {
-        let fd = try CxSocket.connectOrStart(server: serverPath(), path: socket)
+        let fd = try connect()
         defer { close(fd) }
         var r = Cx.Request(op: .attach, id: id)
         r.size = .init(cols: 80, rows: 24)
@@ -152,6 +152,14 @@ private final class Checker {
     }
 
     /// Ends the server and everything that ran on it, and waits for that.
+    /// The log goes with the folder, so what it says last is said here.
+    private func connect() throws -> Int32 {
+        do { return try CxSocket.connectOrStart(server: serverPath(), path: socket) } catch {
+            let log = (try? String(contentsOfFile: folder + "/cxd.log", encoding: .utf8)) ?? ""
+            throw BlockFailure("its server did not start: \(log.split(separator: "\n").suffix(3).joined(separator: " / "))")
+        }
+    }
+
     private func stopServer() throws {
         guard let fd = try CxSocket.connect(socket) else { return }
         defer { close(fd) }
