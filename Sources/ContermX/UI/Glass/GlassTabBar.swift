@@ -29,7 +29,8 @@ struct GlassTabBar: View {
                     }
                 }
                 if updates.wantsAttention { UpdateButton().glassBubble() }
-                if prefs.showLayoutSwitcher { LayoutSwitcher().glassBubble() }
+                if prefs.showLayoutSwitcher { LayoutButton().glassBubble() }
+                AllTabsButton().glassBubble()
                 BarActions().glassBubble()
             }
         }
@@ -184,7 +185,7 @@ struct TabBubble: View {
     var body: some View {
         HStack(spacing: Theme.ui(7)) {
             if isAway, !narrow || tab.agentTool == nil { AwayMark() }
-            if !(narrow && tab.agentPhase == .working) { TabMark(tab: tab) }
+            if !(narrow && tab.agentPhase == .working) { TabMark(tab: tab, asks: false) }
             if narrow, isAway, tab.agentTool == nil {
                 EmptyView()
             } else if narrow, tab.agentPhase == .working {
@@ -369,10 +370,11 @@ struct PaneNamed: View {
     }
 }
 
-/// The agent open in the tab, with an orange dot while it needs you. One at
-/// work shows at the tab's end.
+/// The agent open in the tab, with an orange dot while it needs you, except in
+/// the bar, where the bell counts them. One at work shows at the tab's end.
 struct TabMark: View {
     @ObservedObject var tab: Tab
+    var asks = true
     @Environment(\.accessibilityReduceMotion) private var still
     @Environment(\.controlActiveState) private var active
     @EnvironmentObject var prefs: Preferences
@@ -381,7 +383,7 @@ struct TabMark: View {
         if let tool = tab.agentTool {
             AgentMark(tool: tool, size: Theme.ui(15))
                 .overlay(alignment: .bottomTrailing) {
-                    if tab.agentPhase == .attention {
+                    if asks, tab.agentPhase == .attention {
                         dot.frame(width: Theme.ui(8), height: Theme.ui(8)).offset(x: Theme.ui(3), y: Theme.ui(2))
                     }
                 }
@@ -547,55 +549,37 @@ struct UpdateButton: View {
     }
 }
 
-/// The layout in use; pressed, it opens into all three.
-struct LayoutSwitcher: View {
-    @EnvironmentObject var state: AppState
+/// Goes to the other layout, which it shows.
+struct LayoutButton: View {
     @EnvironmentObject var prefs: Preferences
-    @State private var leaving: Task<Void, Never>?
 
     var body: some View {
-        HStack(spacing: 0) {
-            ForEach(Preferences.TabOrientation.allCases) { mode in
-                let current = mode == prefs.tabOrientation
-                if state.layoutsOpen || current {
-                    GlassButton(symbol: state.layoutsOpen ? mode.symbol : Preferences.TabOrientation.layoutSymbol, help: state.layoutsOpen ? mode.title : "Layout",
-                                tint: state.layoutsOpen ? (current ? .primary : .secondary) : nil) {
-                        let picked = state.layoutsOpen
-                        withAnimation(Theme.Spring.soft) {
-                            state.layoutsOpen = !picked
-                            if picked { prefs.tabOrientation = mode }
-                        }
-                    }
-                    .background { if state.layoutsOpen, current { Capsule().fill(.primary.opacity(0.12)).padding(3) } }
-                    .accessibilityAddTraits(state.layoutsOpen && current ? .isSelected : [])
-                    .transition(.scale(scale: 0.6).combined(with: .opacity))
-                }
-            }
-        }
-        .onHover { inside in
-            leaving?.cancel()
-            guard !inside, state.layoutsOpen else { return }
-            leaving = Task {
-                guard (try? await Task.sleep(for: .seconds(1.2))) != nil else { return }
-                withAnimation(Theme.Spring.soft) { state.layoutsOpen = false }
-            }
+        let other: Preferences.TabOrientation = prefs.tabOrientation == .horizontal ? .vertical : .horizontal
+        GlassButton(symbol: other.symbol, help: other.title) {
+            withAnimation(Theme.Spring.soft) { prefs.tabOrientation = other }
         }
     }
 }
 
-/// Everything there is, who needs you, and the palette: the same three, in the
-/// same order, in every layout.
+/// Apart from the other buttons: it shows the tabs, and they open something
+/// over them.
+struct AllTabsButton: View {
+    @EnvironmentObject var state: AppState
+
+    var body: some View {
+        GlassButton(symbol: "square.on.square", help: "Show All Tabs (⇧⌘\\)") { state.tabOverview.open(state) }
+            .modifier(SessionMenu())
+    }
+}
+
+/// Who needs you and the palette: the same in every layout.
 struct BarActions: View {
     @EnvironmentObject var state: AppState
     @ObservedObject private var needs = NeedsYou.shared
 
     var body: some View {
         HStack(spacing: 0) {
-            GlassButton(symbol: "square.on.square", help: "Show All Tabs (⇧⌘\\)") {
-                state.tabOverview.open(state)
-            }
-            .modifier(SessionMenu())
-            GlassButton(symbol: "bell", help: "Needs You", count: min(needs.waiting.count, 99), urgent: true) {
+            GlassButton(symbol: "bell", help: "Needs You", count: min(needs.waiting.count, 99)) {
                 withAnimation(Theme.Spring.snappy) { state.notificationsOpen.toggle() }
                 NSApp.keyWindow?.makeFirstResponder(nil)
             }

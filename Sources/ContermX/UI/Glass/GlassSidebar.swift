@@ -41,10 +41,11 @@ struct SidebarPanel<Content: View>: View {
 
     private var actions: some View {
         HStack(spacing: 0) {
-            BarActions()
-            if updates.wantsAttention { UpdateButton() }
+            if prefs.showLayoutSwitcher { LayoutButton() }
+            AllTabsButton()
             Spacer(minLength: 0)
-            if prefs.showLayoutSwitcher { LayoutMenu() }
+            if updates.wantsAttention { UpdateButton() }
+            BarActions()
         }
     }
 }
@@ -249,31 +250,6 @@ private struct GroupHeader: View {
             guard let tab = state.tabs.first(where: { $0.id == id }) else { return }
             withAnimation(Theme.Spring.soft) { tabGroups.assign(tab, to: group.id) }
         })
-    }
-}
-
-/// Which of the layouts the window has.
-private struct LayoutMenu: View {
-    @EnvironmentObject var prefs: Preferences
-
-    var body: some View {
-        Menu {
-            Picker("Layout", selection: $prefs.tabOrientation) {
-                ForEach(Preferences.TabOrientation.allCases) { Label($0.title, systemImage: $0.symbol).tag($0) }
-            }
-            .pickerStyle(.inline)
-        } label: {
-            Image(systemName: Preferences.TabOrientation.layoutSymbol)
-                .font(.system(size: Glass.bar * 0.42, weight: .medium))
-                .foregroundStyle(.primary.opacity(0.75))
-                .frame(width: Glass.bar, height: Glass.bar)
-                .contentShape(Circle())
-        }
-        .menuStyle(.button)
-        .buttonStyle(.press)
-        .menuIndicator(.hidden)
-        .fixedSize()
-        .help("Layout")
     }
 }
 

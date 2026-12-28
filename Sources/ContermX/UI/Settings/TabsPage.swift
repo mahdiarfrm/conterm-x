@@ -13,7 +13,7 @@ struct TabsPage: View {
                 }
                 .pickerStyle(.segmented)
                 .id(SettingsEntry.ID.tabLayout)
-                SettingToggle(.showLayoutSwitcher, "Changes the layout from the toolbar. It is also in the View menu.")
+                SettingToggle(.showLayoutSwitcher, "Goes to the other layout from the toolbar. It is also in the View menu.")
             }
             Section(Preferences.TabOrientation.horizontal.label) {
                 SettingToggle(.tabNumbersOnly, "Each tab shows its status and number.")
