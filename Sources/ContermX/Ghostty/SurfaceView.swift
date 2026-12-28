@@ -992,6 +992,11 @@ extension Ghostty {
             }
 
             guard !paths.isEmpty else { return false }
+            // The app the file came from is still the active one, and what is
+            // typed next is meant for this pane.
+            NSApp.activate(ignoringOtherApps: true)
+            window?.makeKeyAndOrderFront(nil)
+            window?.makeFirstResponder(self)
             // An SSH pane's shell can't read local paths — offer the
             // drop to the scp upload path first. Local panes decline,
             // keeping the plain path-paste that agents rely on.
