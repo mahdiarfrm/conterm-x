@@ -316,12 +316,15 @@ struct TabName {
         // Its machine is in the tooltip; the name is for what it is about. Only
         // where the folder over there isn't known does the machine say more.
         let folder = path.map { $0 == "~" ? $0 : ($0 as NSString).lastPathComponent }
-        place = host != nil && pane?.cwdIsRemote != true ? host : folder
+        let place = host != nil && pane?.cwdIsRemote != true ? host : folder
+        self.place = place
         let named = own && tab.customTitle && !tab.title.isEmpty
         // An open agent's chat says more than the folder it is in.
         let topic = pane?.agent.phase == .idle ? nil : pane?.agentTopic
         let called = named ? tab.title : topic
-        main = called ?? place ?? tab.title
+        // Another block is no terminal by its number: it says what it shows.
+        let shows = pane?.type.map { type in pane?.blockTitle ?? pane?.programTitle ?? place ?? BlockModel.name(of: type) }
+        main = called ?? shows ?? place ?? pane?.programTitle ?? tab.title
         detail = called != nil ? place ?? "" : n > 1 ? "\(n) panes" : ""
         full = [called, host, path].compactMap { $0 }.joined(separator: " · ")
     }

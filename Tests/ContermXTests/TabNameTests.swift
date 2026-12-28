@@ -39,4 +39,31 @@ import Testing
         pane.agent = .idle
         #expect(TabName(tab).main == "Write the notes")
     }
+
+    @Test func aProgramWithoutAFolderNamesTheTab() throws {
+        let (state, tab, pane) = try tab()
+        withExtendedLifetime(state) {
+            pane.cwd = nil
+            #expect(TabName(tab).main == tab.title)
+            pane.programTitle = "main.go"
+            #expect(TabName(tab).main == "main.go")
+            pane.cwd = "/srv/shop"
+            #expect(TabName(tab).main == "shop")
+        }
+    }
+
+    @Test func aBlockIsNamedByWhatItShows() throws {
+        let (state, tab, _) = try tab()
+        withExtendedLifetime(state) {
+            let pane = Pane(type: "nvim"), tree = PaneTree()
+            pane.cwd = nil
+            tree.root = PaneNode(kind: .leaf(pane)); tree.activePaneID = pane.id
+            tab.paneTree = tree
+            #expect(TabName(tab).main == "Nvim")
+            pane.programTitle = "main.go"
+            #expect(TabName(tab).main == "main.go")
+            tab.title = "Work"; tab.customTitle = true
+            #expect(TabName(tab).main == "Work")
+        }
+    }
 }
