@@ -451,7 +451,7 @@ struct TabOverview: View {
         HStack(spacing: Glass.gap) {
             Spacer()
             if detached.machines.count > 1 { PlacePicker(model: model).glassBubble() }
-            GlassButton(symbol: "plus", help: "New Tab (⌘T)") { state.addTab() }.glassBubble()
+            GlassButton(symbol: "plus", help: "New Tab (⌘T)") { state.newTab() }.glassBubble()
             GlassButton(symbol: "macwindow", help: "Go to Session (⇧⌘O)") {
                 model.dismiss(state)
                 state.openSessions()

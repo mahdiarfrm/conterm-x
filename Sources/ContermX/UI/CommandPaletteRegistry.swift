@@ -462,7 +462,7 @@ extension CommandPalette {
                     }),
             Command(id: "new_tab", icon: "plus.square.on.square",
                     title: "New Tab", shortcut: "⌘T",
-                    run: { state.addTab() }),
+                    run: { state.newTab() }),
             Command(id: "close_tab", icon: "xmark.square",
                     title: "Close Tab or Pane", shortcut: "⌘W",
                     run: { state.closeActivePaneOrTab() }),

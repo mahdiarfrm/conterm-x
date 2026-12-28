@@ -48,4 +48,16 @@ import Testing
             #expect(NSImage(systemSymbolName: symbol, accessibilityDescription: nil) != nil, "\(icon): \(symbol)")
         }
     }
+
+    @Test func onlyWhatNeedsNothingCanBeANewTab() {
+        var c = BlockContract(type: "x", about: "x")
+        #expect(!c.canBeANewTab)
+        c.streams = [BlockContract.terminalStream]
+        #expect(c.canBeANewTab)
+        c.takes = [.init("file", .text, "x")]
+        #expect(c.canBeANewTab)
+        c.takes = [.init("file", .text, "x", required: true)]
+        #expect(!c.canBeANewTab)
+        #expect(BlockModel.name(of: "files") == "Files")
+    }
 }

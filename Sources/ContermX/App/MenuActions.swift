@@ -173,7 +173,7 @@ extension AppDelegate {
 
     @objc func newWindow(_ sender: Any?)         { openNewWindow() }
     @objc func showWindows(_ sender: Any?)       { comeBack() }
-    @objc func newTab(_ sender: Any?)            { comeBack(); state.addTab() }
+    @objc func newTab(_ sender: Any?)            { comeBack(); state.newTab() }
     @objc func closeActive(_ sender: Any?) {
         if let utility = NSApp.keyWindow as? UtilityWindow { return utility.performClose(sender) }
         state.closeActivePaneOrTab()

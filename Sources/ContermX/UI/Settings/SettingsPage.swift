@@ -77,7 +77,7 @@ struct SettingsEntry: Identifiable {
         case autoCheckUpdates, checkUpdates, backup, restore
         case glassMode, lightGlass, glassiness, opaquePanes, paneCornerRadius, uiScale, appIcon
         case theme, themeFromConfig, followSystemAppearance
-        case tabLayout, tabNumbersOnly, fitTabsToTitles
+        case newTab, tabLayout, tabNumbersOnly, fitTabsToTitles
         case autoHideSidebar, showLayoutSwitcher
         case fontFamily, fontSize, showPaneTitleBar, remoteArrowKeys, launchCommandDelay, lowPowerRendering
         case quickTerminal, quickTerminalKey
@@ -176,6 +176,7 @@ struct SettingsEntry: Identifiable {
               "theme palette ghostty source terminal config", toggle: \.themeFromConfig),
 
         .init(.tabLayout, "Layout", .tabs, "tab layout tabs on top in sidebar horizontal vertical agents orientation"),
+        .init(.newTab, "New tabs open", .tabs, "block type terminal files plugin default"),
         .init(.tabNumbersOnly, "Show tabs as numbers", .tabs, "horizontal compact title",
               toggle: \.tabNumbersOnly),
         .init(.fitTabsToTitles, "Fit tabs to titles", .tabs, "horizontal width compact",

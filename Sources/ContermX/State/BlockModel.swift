@@ -176,7 +176,49 @@ import CxCore
     }
 }
 
+extension BlockModel {
+    static func name(of type: String) -> String { type.prefix(1).uppercased() + type.dropFirst() }
+
+    /// Those on this Mac that can be opened with nothing said about them.
+    static func typesToOpen() async -> [String] {
+        func reply(_ q: BlockRequest) async -> Cx.Reply? {
+            await withCheckedContinuation { c in ask(q, on: nil) { c.resume(returning: try? $0.get()) } }
+        }
+        var out: [String] = []
+        for t in await reply(.init(.types))?.types ?? [] where t.type != Pane.terminal {
+            guard let c = await reply(.init(.inspect, type: t.type))?.contract, c.canBeANewTab else { continue }
+            out.append(t.type)
+        }
+        return out
+    }
+}
+
+extension BlockContract {
+    var canBeANewTab: Bool { (isVisible || isAttachable) && !takes.contains { $0.required == true } }
+}
+
 extension AppState {
+    /// What ⌘T and the plus open: a terminal, or the block that was chosen in
+    /// Settings. A tab is always there afterwards.
+    func newTab() {
+        if let home { home.comeForward(); return home.newTab() }
+        guard prefs.newTab != Pane.terminal else { addTab(); return }
+        let type = prefs.newTab, pane = selectedTab?.paneTree.activePane
+        let inherits = Ghostty.App.shared?.inheritWorkingDirectory.applies(to: .tab) ?? true
+        let folder = !inherits ? nil : pane.flatMap { host(of: $0) == host && (host != nil || !$0.cwdIsRemote) ? $0.cwd : nil }
+        BlockModel.ask(.init(.open, type: type, folder: folder, session: sessionID.uuidString), on: host) { [weak self] r in
+            guard let self else { return }
+            var why = "\(BlockModel.name(of: type)) can't be opened"
+            switch r {
+            case .success(let reply) where reply.ok:
+                if let id = reply.block.flatMap(UUID.init(uuidString:)) { return self.pane(id: id) != nil ? goTo(id) : { awaited = id }() }
+            case .success(let reply): why = reply.error ?? why
+            case .failure(let e): why = "\(e)"
+            }
+            addTab().paneTree.activePane?.clip = .init(note: why, symbol: "exclamationmark.triangle", failed: true)
+        }
+    }
+
     /// Without bringing the app forward: a script may have asked for it.
     func goTo(_ id: UUID) {
         guard let tab = tabs.first(where: { $0.paneTree.root.findLeaf(of: id) != nil }), let pane = pane(id: id) else { return }

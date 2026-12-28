@@ -22,7 +22,7 @@ struct SidebarPanel<Content: View>: View {
                                 help: prefs.autoHideSidebar ? "Keep the Sidebar Open" : "Hide the Sidebar") {
                         withAnimation(Theme.Spring.soft) { prefs.autoHideSidebar.toggle() }
                     }
-                    GlassButton(symbol: "plus", help: "New Tab (⌘T)") { state.addTab() }
+                    GlassButton(symbol: "plus", help: "New Tab (⌘T)") { state.newTab() }
                 }
                 // On the line of the traffic lights.
                 .frame(height: 2 * (WindowChrome.trafficLightCenterY - Glass.gap))

@@ -76,6 +76,7 @@ window](window.md#themes).
 
 | Setting | What it does | Default |
 | --- | --- | --- |
+| New tabs open | what `⌘T` shows: a terminal, the files, or a plugin that needs nothing to begin with. When it can't be opened you get a terminal | Terminal |
 | Layout | Tabs on top or Tabs in sidebar; see [The window](window.md#where-tabs-are-shown) | Tabs on top |
 | Show tabs as numbers | shows only a number for each tab | off |
 | Fit tabs to titles | makes each tab as wide as its name. Not used with numbers | on |

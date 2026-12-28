@@ -163,6 +163,10 @@ final class Preferences: ObservableObject {
         didSet { ud.set(glassMode.rawValue, forKey: K.glassMode) }
     }
 
+    /// The type of block that a new tab opens.
+    @Published var newTab: String {
+        didSet { ud.set(newTab, forKey: K.newTab) }
+    }
     @Published var appIcon: AppIcon {
         didSet { ud.set(appIcon.rawValue, forKey: K.appIcon) }
     }
@@ -438,6 +442,7 @@ final class Preferences: ObservableObject {
         static let solidGlass        = "conterm.solidGlass"   // pre-glassMode migration source
         static let glassMode         = "conterm.glassMode"
         static let appIcon           = "conterm.appIcon"
+        static let newTab            = "conterm.newTab"
         // Stored under the pre-rename name so an existing opt-in carries
         // over; the setting narrowed to the arrow bindings once
         // `ssh-terminfo` came off the default feature set.
@@ -551,6 +556,7 @@ final class Preferences: ObservableObject {
         self.glassMode              = GlassMode(rawValue: ud.string(forKey: K.glassMode) ?? "")
             ?? (ud.object(forKey: K.solidGlass) as? Bool).map { $0 ? GlassMode.solid : .glass }
             ?? .blur
+        self.newTab                 = ud.string(forKey: K.newTab) ?? Pane.terminal
         self.appIcon                = AppIcon(rawValue: ud.string(forKey: K.appIcon) ?? "") ?? .standard
         self.remoteArrowKeys        = ud.object(forKey: K.remoteArrowKeys) as? Bool ?? false
         // Colors chosen before the terminal was see-through stay on a solid

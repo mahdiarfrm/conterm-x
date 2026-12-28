@@ -180,7 +180,7 @@ struct InspectionScript {
                 let g = app.tabGroups.create()
                 app.tabGroups.assign(tab, to: g.id)
             }
-        case "tab":       state.addTab()
+        case "tab":       state.newTab()
         case "split":     state.splitSelected(direction: .horizontal)
         case "block":     state.openBlock(arg ?? "files")
         case "split-down": state.splitSelected(direction: .vertical)

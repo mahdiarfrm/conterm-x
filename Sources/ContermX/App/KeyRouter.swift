@@ -288,7 +288,7 @@ final class KeyRouter {
         switch event.key {
         case "k": state.togglePalette(); return dropKeyboard()
         case "f": state.toggleSearch(); return dropKeyboard()
-        case "t": state.addTab()
+        case "t": state.newTab()
         case "w": state.closeActivePaneOrTab()
         case ",": SettingsModel.shared.show()
         case "d": state.splitSelected(direction: .horizontal)
