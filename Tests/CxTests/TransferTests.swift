@@ -24,6 +24,8 @@ import Testing
             try Harness.script("""
             #!/bin/sh
             [ ! -e '\(slow)-down' ] || { echo "Network is down" >&2; exit 255; }
+            # Frozen, it would keep open for good what `cx` said its errors to.
+            exec 2>/dev/null
             perl -e '\(step)' '\(slow)' | '\(pair.ssh)' "$@" | perl -e '\(step)' '\(slow)'
             """, at: slow)
         }
