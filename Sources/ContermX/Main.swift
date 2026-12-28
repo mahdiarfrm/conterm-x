@@ -147,6 +147,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         // Not of a copy that runs for a capture: it would sit beside the real one.
         if !Self.inBackground { MenuBarItem.shared.follow(prefs) }
         WaitingAgents.shared.follow(prefs)
+        AppIcon.follow(prefs)
 
         QuickTerminal.shared.follow(self)
 

@@ -75,7 +75,7 @@ struct AppIconImage: View {
     let size: CGFloat
 
     var body: some View {
-        if let icon = NSImage(named: "AppIcon") {
+        if let icon = AppIcon.shown.image {
             Image(nsImage: icon)
                 .resizable()
                 .interpolation(.high)

@@ -57,6 +57,7 @@ those you trust.
 | Solid background behind text | gives the terminals a solid ground, for text that is hard to read over the desktop. With the Solid material they have one anyway | off |
 | Interface size | the size of tabs, menus and panels, 85 to 125 percent. The text in terminals has its own size | 100 % |
 | Pane corners | how round the corners of panes are, 0 to 24 points | 12 pt |
+| App icon | one of seven, in the Dock and the app switcher while Conterm X runs. Finder, and the Dock after you quit, show the standard one | Standard |
 
 ## Theme
 

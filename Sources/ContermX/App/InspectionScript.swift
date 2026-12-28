@@ -5,7 +5,7 @@ import CxCore
 /// leaves it open, so its cost at rest can be measured — and the
 /// surface captured — from outside without driving the UI. A value
 /// is a surface name, optionally `name:argument`:
-///   settings[:page]  about  briefing  agents  permissions  auto-connect
+///   settings[:<page, or the name of a setting>]  about  briefing  agents  permissions  auto-connect
 ///   history  review  sessions  palette[:<mode>]  search  notifications
 ///   transfers
 ///   session-panel[:<page>]  plugin:<address>[ <folder>]  plugin:accept
@@ -98,7 +98,9 @@ struct InspectionScript {
     private func step(_ name: String, _ arg: String?, in wc: WindowController) {
         let state = wc.state
         switch name {
-        case "settings":  SettingsModel.shared.show(arg.flatMap(SettingsPage.init(named:)))
+        case "settings":
+            if let id = arg.flatMap(SettingsEntry.ID.init) { SettingsModel.shared.show(at: .entry(id)) }
+            else { SettingsModel.shared.show(arg.flatMap(SettingsPage.init(named:))) }
         case "about":     AboutPanel.shared.show()
         case "permissions": PermissionsPanel.shared.show()
         case "auto-connect": AutoConnect.shared.set(arg != "off")

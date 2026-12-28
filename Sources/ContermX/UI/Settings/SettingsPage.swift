@@ -75,7 +75,7 @@ struct SettingsEntry: Identifiable {
     enum ID: String, CaseIterable {
         case rememberWindowState, staysInBackground, menuBarItem, soundEffects, soundVolume, launchAnimation, setup, permissions
         case autoCheckUpdates, checkUpdates, backup, restore
-        case glassMode, lightGlass, glassiness, opaquePanes, paneCornerRadius, uiScale
+        case glassMode, lightGlass, glassiness, opaquePanes, paneCornerRadius, uiScale, appIcon
         case theme, themeFromConfig, followSystemAppearance
         case tabLayout, tabNumbersOnly, fitTabsToTitles
         case autoHideSidebar, showLayoutSwitcher
@@ -160,6 +160,7 @@ struct SettingsEntry: Identifiable {
         .init(.backup, "Back up", .general, "export save sessions settings file"),
         .init(.restore, "Restore a backup", .general, "import load sessions settings file"),
 
+        .init(.appIcon, "App icon", .appearance, "dock logo picture x cutout eclipse window reeded glass close-up"),
         .init(.glassMode, "Window material", .appearance, "glass blur solid opaque window mode flat"),
         .init(.lightGlass, "Light or dark", .appearance, "light tint appearance white glass mode bright"),
         .init(.followSystemAppearance, "Match macOS light and dark", .appearance,

@@ -48,6 +48,44 @@ struct AppearancePage: View {
                 SettingSlider(id: .paneCornerRadius, value: $prefs.paneCornerRadius,
                               range: 0...24, step: 1) { "\(Int($0)) pt" }
             }
+            Section {
+                IconRow(selected: $prefs.appIcon).id(SettingsEntry.ID.appIcon)
+            } header: {
+                Text("App icon")
+            } footer: {
+                Text("In the Dock while Conterm X runs. Finder keeps the standard one.")
+            }
+        }
+    }
+
+    private struct IconRow: View {
+        @Binding var selected: AppIcon
+
+        var body: some View {
+            HStack(spacing: 2) {
+                ForEach(AppIcon.allCases) { icon in
+                    let on = icon == selected
+                    Button { selected = icon } label: {
+                        VStack(spacing: 6) {
+                            if let image = icon.image {
+                                Image(nsImage: image).resizable().interpolation(.high).aspectRatio(contentMode: .fit).frame(maxWidth: 58)
+                            }
+                            Text(icon.name)
+                                .font(.caption.weight(on ? .semibold : .regular))
+                                .lineLimit(1)
+                                .foregroundStyle(on ? .primary : .secondary)
+                        }
+                        .padding(.vertical, 8)
+                        .frame(maxWidth: .infinity)
+                        .glassFill(on, hovering: false, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.press)
+                    .accessibilityLabel(icon.name)
+                    .accessibilityAddTraits(on ? .isSelected : [])
+                }
+            }
+            .padding(.vertical, 4)
         }
     }
 

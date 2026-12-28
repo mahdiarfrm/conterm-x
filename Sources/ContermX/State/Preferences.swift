@@ -163,6 +163,10 @@ final class Preferences: ObservableObject {
         didSet { ud.set(glassMode.rawValue, forKey: K.glassMode) }
     }
 
+    @Published var appIcon: AppIcon {
+        didSet { ud.set(appIcon.rawValue, forKey: K.appIcon) }
+    }
+
     /// "Safe mode" recovery switch. OFF by default: Conterm X uses your
     /// config (~/.config/conterm-x/config has top priority). Turn ON to
     /// boot on Ghostty's genuine defaults and ignore your config —
@@ -433,6 +437,7 @@ final class Preferences: ObservableObject {
         static let manualThemeFromConfig = "conterm.manualThemeFromConfig"
         static let solidGlass        = "conterm.solidGlass"   // pre-glassMode migration source
         static let glassMode         = "conterm.glassMode"
+        static let appIcon           = "conterm.appIcon"
         // Stored under the pre-rename name so an existing opt-in carries
         // over; the setting narrowed to the arrow bindings once
         // `ssh-terminfo` came off the default feature set.
@@ -546,6 +551,7 @@ final class Preferences: ObservableObject {
         self.glassMode              = GlassMode(rawValue: ud.string(forKey: K.glassMode) ?? "")
             ?? (ud.object(forKey: K.solidGlass) as? Bool).map { $0 ? GlassMode.solid : .glass }
             ?? .blur
+        self.appIcon                = AppIcon(rawValue: ud.string(forKey: K.appIcon) ?? "") ?? .standard
         self.remoteArrowKeys        = ud.object(forKey: K.remoteArrowKeys) as? Bool ?? false
         // Colors chosen before the terminal was see-through stay on a solid
         // ground, unless the config had already asked for an opacity.
