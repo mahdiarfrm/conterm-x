@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 /// The agent in a pane and what it wants, for as long as it runs: quiet
@@ -13,7 +14,7 @@ struct AgentPill: View {
 
     var body: some View {
         HStack(spacing: Theme.ui(6)) {
-            AgentMark(tool: status.tool, size: Theme.ui(16), onFill: attention)
+            mark
             if !compact {
                 Text(status.label)
                     .font(.system(size: Theme.ui(12), weight: attention ? .semibold : .medium))
@@ -37,5 +38,22 @@ struct AgentPill: View {
         .contentShape(Capsule())
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(status.label)
+    }
+
+    @ViewBuilder
+    private var mark: some View {
+        let templated = status.tool.markIsTemplate
+        if let asset = status.tool.pillMarkAsset,
+           let img = MarkImage.load(asset, template: templated) {
+            Image(nsImage: img)
+                .resizable().interpolation(.high)
+                .aspectRatio(contentMode: .fit)
+                .frame(width: Theme.ui(16), height: Theme.ui(16))
+                .foregroundStyle(.primary)
+        } else {
+            Image(systemName: status.tool.fallbackSymbol)
+                .font(.system(size: Theme.ui(11), weight: .medium))
+                .foregroundStyle(.primary)
+        }
     }
 }

@@ -79,11 +79,11 @@ import Combine
         if !agents.isEmpty || !unseen.isEmpty {
             menu.addItem(.sectionHeader(title: "Agents"))
             for place in agents {
-                add(to: menu, place.pane.agent.label, mark: place.pane.agent.tool.menuMark,
+                add(to: menu, place.pane.agent,
                     subtitle: TabName(place.tab).full) { [weak self] in self?.go(to: place) }
             }
             for agent in unseen {
-                add(to: menu, agent.status.label, mark: agent.status.tool.menuMark,
+                add(to: menu, agent.status,
                     subtitle: agent.about) { [weak self] in self?.app?.show(agent.place) }
             }
             menu.addItem(.separator())
@@ -118,7 +118,11 @@ import Combine
         }
     }
 
-    private func add(to menu: NSMenu, _ title: String, _ symbol: String? = nil, mark: NSImage? = nil, subtitle: String? = nil,
+    private func add(to menu: NSMenu, _ agent: AgentStatus, subtitle: String?, run: @escaping @MainActor () -> Void) {
+        let asks = agent.phase == .attention
+        add(to: menu, agent.label, asks ? "exclamationmark.bubble" : agent.tool.fallbackSymbol, mark: asks ? nil : agent.tool.menuMark, subtitle: subtitle, run: run)
+    }
+    private func add(to menu: NSMenu, _ title: String, _ symbol: String?, mark: NSImage? = nil, subtitle: String? = nil,
                      run: @escaping @MainActor () -> Void) {
         let row = NSMenuItem(title: title, action: #selector(pick(_:)), keyEquivalent: "")
         row.target = self

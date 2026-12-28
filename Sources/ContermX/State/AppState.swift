@@ -104,7 +104,7 @@ final class AppState: ObservableObject {
     /// own, or without a mode the switcher.
     static let paletteCategories: [(mode: PaletteMode?, title: String, symbol: String)] = [
         (nil, "Sessions", "macwindow"), (.panes, "Panes", "rectangle.split.2x1"),
-        (.agents, "Agents", "sparkles"), (.shellHistory, "Shell History", "clock.arrow.circlepath"), (.sshHosts, "Machines", "desktopcomputer"),
+        (.agents, "Agents", NamedSymbol.agents), (.shellHistory, "Shell History", "clock.arrow.circlepath"), (.sshHosts, "Machines", "desktopcomputer"),
         (.clipboard, "Clipboard", "doc.on.doc"),
     ]
 

@@ -34,7 +34,7 @@ enum SettingsPage: String, CaseIterable, Identifiable {
         case .theme:         "paintpalette"
         case .tabs:          "rectangle.topthird.inset.filled"
         case .terminal:      "terminal"
-        case .agents:        "sparkles"
+        case .agents:        NamedSymbol.agents
         case .machines:      "macbook.and.iphone"
         case .plugins:       "puzzlepiece.extension"
         case .notifications: "bell.badge"

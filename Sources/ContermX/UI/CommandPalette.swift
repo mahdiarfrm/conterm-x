@@ -138,7 +138,7 @@ struct CommandPalette: View {
         switch state.paletteMode {
         case .commands: nil
         case .panes: ("Panes", "rectangle.split.2x1")
-        case .agents: ("Agents", "sparkles")
+        case .agents: ("Agents", NamedSymbol.agents)
         case .shellHistory: ("Shell History", "clock.arrow.circlepath")
         case .sshHosts: ("Machines", "desktopcomputer")
         case .clipboard: ("Clipboard", "doc.on.clipboard")
@@ -267,7 +267,7 @@ struct CommandPalette: View {
                     Image(systemName: "chevron.left")
                         .font(.system(size: 10, weight: .semibold))
                         .foregroundStyle(.secondary)
-                    Label(mode.title, systemImage: mode.symbol)
+                    Label { Text(mode.title) } icon: { NamedSymbol(name: mode.symbol) }
                         .labelStyle(.titleAndIcon)
                         .font(.system(size: 13, weight: .medium))
                 }

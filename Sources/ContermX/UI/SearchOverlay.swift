@@ -382,7 +382,7 @@ private struct TranscriptHitRow: View {
             HStack(alignment: .center, spacing: 8) {
                 Group {
                     if hit.message.role == .user { Image(systemName: "person").font(.system(size: 11, weight: .medium)) }
-                    else { AgentMark(tool: tool, size: 12) }
+                    else { AgentMark(tool: tool, size: 12).opacity(0.6) }
                 }
                 .foregroundStyle(.secondary)
                 .frame(width: 14)

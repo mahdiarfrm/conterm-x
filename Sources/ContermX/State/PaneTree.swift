@@ -316,15 +316,15 @@ enum AgentTool: String, Equatable {
         case .pi, .generic: return nil
         }
     }
-    /// The colour that belongs to the mark. Without its own, Claude's reads as
-    /// just a star.
-    var markColor: NSColor? {
-        self == .claude ? NSColor(srgbRed: 0xD9 / 255, green: 0x77 / 255, blue: 0x57 / 255, alpha: 1) : nil
+    /// Mark for the floating status pill. Claude shows the Claude Code
+    /// mascot there; every other surface keeps `markAsset`.
+    var pillMarkAsset: String? {
+        self == .claude ? "claude-code-mark" : markAsset
     }
     /// Whether the bundled mark is a single-colour silhouette that
     /// should be tinted (template), or designed artwork to show as-is.
-    /// Claude's mark is a one-colour shape → tint it, with `markColor`.
-    /// OpenCode's is a two-tone block → render its own colours.
+    /// Claude's mark is a one-colour shape → tint it. OpenCode's is a
+    /// two-tone block → render its own colours.
     var markIsTemplate: Bool {
         switch self {
         case .claude:   return true

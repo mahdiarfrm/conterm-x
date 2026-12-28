@@ -28,6 +28,21 @@ enum MarkImage {
     }
 }
 
+/// `Image(systemName:)` that also knows `agents`, the sign of agents in general:
+/// Claude's logo, as large as a symbol in the same font.
+struct NamedSymbol: View {
+    static let agents = "agents"
+    let name: String
+
+    var body: some View {
+        if name != Self.agents { Image(systemName: name) }
+        else if let logo = MarkImage.load("claude-mark", template: true) {
+            Image(systemName: "circle").hidden()
+                .overlay { Image(nsImage: logo).resizable().interpolation(.high).aspectRatio(contentMode: .fit) }
+        } else { Image(systemName: "sparkle") }
+    }
+}
+
 /// Conterm X's agent mark — the bundled `agent-mark.png` robot (template-
 /// tinted). Falls back to the primitive `RobotGlyph` if the asset is absent.
 struct AgentBrandMark: View {
@@ -204,17 +219,16 @@ struct AddAgentMenu: View {
         .named("Open Claude Code, Codex or opencode in a directory")
     }
 
-    /// Bundled agent mark scaled for a menu row and template-rendered, unless
-    /// it has a colour of its own: menu glyphs are monochrome by convention,
-    /// and templating keeps marks legible on light and dark menus. Pre-sizing
-    /// matters —
+    /// Bundled agent mark scaled for a menu row and template-rendered:
+    /// menu glyphs are monochrome by convention, and templating keeps
+    /// both marks legible on light and dark menus. Pre-sizing matters —
     /// the bridged NSMenuItem draws the NSImage at its point size.
     /// `luminanceMask` handles artwork with an opaque background (the
     /// opencode mark is a white glyph on a solid dark tile, so its alpha
     /// is a full square): the glyph's brightness becomes the alpha the
     /// template renders.
     fileprivate static func menuMark(_ asset: String,
-                                     luminanceMask: Bool = false, color: NSColor? = nil) -> NSImage? {
+                                     luminanceMask: Bool = false) -> NSImage? {
         guard var src = MarkImage.load(asset, template: !luminanceMask),
               src.size.height > 0 else { return nil }
         if luminanceMask, let masked = luminanceGlyph(src) { src = masked }
@@ -222,13 +236,9 @@ struct AddAgentMenu: View {
         let w = src.size.width / src.size.height * h
         let sized = NSImage(size: NSSize(width: w, height: h), flipped: false) { rect in
             src.draw(in: rect)
-            if let color {
-                color.set()
-                rect.fill(using: .sourceAtop)
-            }
             return true
         }
-        sized.isTemplate = color == nil
+        sized.isTemplate = true
         return sized
     }
 
@@ -800,14 +810,11 @@ private func agentVisual(_ p: AgentStatus.Phase) -> (label: String, color: Color
 
 // MARK: - Tool mark (per-agent logo)
 
-/// The agent's own logo, the same one wherever it is named.
+/// The agent's own logo — bundled `claude-mark` / `opencode-mark` png,
+/// template-tinted.
 struct AgentMark: View {
     let tool: AgentTool
     var size: CGFloat = 16
-    /// On a fill of a status colour its own could not be told from it.
-    var onFill = false
-
-    private var style: Color { onFill ? .primary : tool.markColor.map { Color(nsColor: $0) } ?? .primary }
 
     var body: some View {
         let templated = tool.markIsTemplate
@@ -817,11 +824,11 @@ struct AgentMark: View {
                 .resizable().interpolation(.high)
                 .aspectRatio(contentMode: .fit)
                 .frame(width: size, height: size)
-                .foregroundStyle(style)
+                .foregroundStyle(Color.primary)
         } else {
             Image(systemName: tool.fallbackSymbol)
                 .font(.system(size: size * 0.85, weight: .semibold))
-                .foregroundStyle(style)
+                .foregroundStyle(Color.primary)
                 .frame(width: size, height: size)
         }
     }
@@ -830,7 +837,7 @@ struct AgentMark: View {
 extension AgentTool {
     /// Its mark for a menu.
     @MainActor var menuMark: NSImage? {
-        markAsset.flatMap { AddAgentMenu.menuMark($0, luminanceMask: !markIsTemplate, color: markColor) }
+        markAsset.flatMap { AddAgentMenu.menuMark($0, luminanceMask: !markIsTemplate) }
     }
 }
 

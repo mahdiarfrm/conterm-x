@@ -205,7 +205,7 @@ struct PaletteSymbol: View {
     var size = PaletteMetrics.iconSize
 
     var body: some View {
-        Image(systemName: name)
+        NamedSymbol(name: name)
             .font(.system(size: size))
     }
 }

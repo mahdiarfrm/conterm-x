@@ -93,7 +93,7 @@ private struct SettingsSidebar: View {
                 ForEach(SettingsPage.groups, id: \.self) { group in
                     Section {
                         ForEach(group) { page in
-                            Label { Text(page.label).foregroundStyle(.primary) } icon: { Image(systemName: page.symbol) }
+                            Label { Text(page.label).foregroundStyle(.primary) } icon: { NamedSymbol(name: page.symbol) }
                                 .tag(Row.page(page))
                                 // The list's own selection is paler than light glass.
                                 .listRowBackground(
@@ -111,7 +111,7 @@ private struct SettingsSidebar: View {
                             Text(entry.page.label).font(.caption).foregroundStyle(.secondary)
                         }
                     } icon: {
-                        Image(systemName: entry.symbol)
+                        NamedSymbol(name: entry.symbol)
                     }
                     .tag(Row.setting(entry.id))
                 }

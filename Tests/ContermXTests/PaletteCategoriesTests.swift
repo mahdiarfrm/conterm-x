@@ -11,7 +11,7 @@ import Testing
             // Without a list of its own it leads to the switcher.
             #expect(c.mode != .commands && (c.mode != nil || c.title == "Sessions"))
             #expect(!all[..<i].contains { $0.mode == c.mode })
-            #expect(NSImage(systemSymbolName: c.symbol, accessibilityDescription: nil) != nil, "\(c.symbol)")
+            #expect(c.symbol == NamedSymbol.agents || NSImage(systemSymbolName: c.symbol, accessibilityDescription: nil) != nil, "\(c.symbol)")
         }
     }
 
