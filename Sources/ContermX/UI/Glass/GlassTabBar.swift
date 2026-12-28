@@ -29,9 +29,12 @@ struct GlassTabBar: View {
                     }
                 }
                 if updates.wantsAttention { UpdateButton().glassBubble() }
-                if prefs.showLayoutSwitcher { LayoutButton().glassBubble() }
                 AllTabsButton().glassBubble()
-                BarActions().glassBubble()
+                HStack(spacing: 0) {
+                    if prefs.showLayoutSwitcher { LayoutButton() }
+                    BarActions()
+                }
+                .glassBubble()
             }
         }
         .modifier(BesideLights())

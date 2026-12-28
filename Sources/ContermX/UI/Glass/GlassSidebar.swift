@@ -41,21 +41,13 @@ struct SidebarPanel<Content: View>: View {
 
     private var actions: some View {
         HStack(spacing: 0) {
-            AllTabsButton().sidebarPill()
-            Spacer(minLength: Theme.ui(6))
-            HStack(spacing: 0) {
-                if updates.wantsAttention { UpdateButton() }
-                if prefs.showLayoutSwitcher { LayoutButton() }
-                BarActions()
-            }
-            .sidebarPill()
+            if prefs.showLayoutSwitcher { LayoutButton() }
+            AllTabsButton()
+            Spacer(minLength: 0)
+            if updates.wantsAttention { UpdateButton() }
+            BarActions()
         }
     }
-}
-
-private extension View {
-    /// Buttons that belong together. A fill, as the sidebar is glass already.
-    func sidebarPill() -> some View { background(Theme.ink(0.07, strong: 0.12), in: Capsule()) }
 }
 
 /// The vertical layout: who waits for an answer, then one tree of machines,
