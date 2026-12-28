@@ -16,6 +16,7 @@ final class AppState: ObservableObject {
                 // The session opens there next time, wherever that is.
                 CxServer.layoutChanged()
             }
+            News.shared.look()
             syncSurfaceOcclusion()
             // The page of a tab that is out takes no typing, and the terminal
             // it covers must not get it either.
@@ -55,6 +56,7 @@ final class AppState: ObservableObject {
     let tabOverview = TabOverviewModel()
     let switcher = SwitcherModel()
     let crossing = CrossingModel()
+    let signals = SignalModel()
     let searchStops = PanelStops()
     /// Those of the session panel's timeline.
     let moments = PanelStops()

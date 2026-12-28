@@ -229,6 +229,7 @@ struct InspectionScript {
             // half done. Above others, without taking the keyboard.
             wc.window.level = .floating
             wc.window.orderFrontRegardless()
+            News.shared.isWatched = { true }
         case "layout":    arg.flatMap(Preferences.TabOrientation.init).map { app.prefs.tabOrientation = $0 }
         case "welcome":
             guard let flow = state.welcomeFlow else { return state.setupWizardVisible = true }

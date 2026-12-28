@@ -54,10 +54,10 @@ import Testing
         #expect(!s.typed.contains("\r"))
     }
 
-    @Test func whoWaitedFirstStaysFirst() {
+    @Test func whoIsNewComesFirstAndTheOthersKeepTheirPlaces() {
         let a = UUID(), b = UUID(), c = UUID()
-        #expect(NeedsYou.ordered([c, b, a], before: [a, b]) == [a, b, c])
-        #expect(NeedsYou.ordered([c, b], before: [a, b]) == [b, c])
+        #expect(NeedsYou.ordered([b, c, a], before: [a, b]) == [c, a, b])
+        #expect(NeedsYou.ordered([b, c], before: [a, b]) == [c, b])
     }
 
     @Test func aPlaceNamesTheMachineOnlyWhenItIsAnother() {

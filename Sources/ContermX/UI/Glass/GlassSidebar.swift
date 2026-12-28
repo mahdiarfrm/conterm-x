@@ -45,7 +45,7 @@ struct SidebarPanel<Content: View>: View {
             AllTabsButton()
             Spacer(minLength: 0)
             if updates.wantsAttention { UpdateButton() }
-            BarActions()
+            BarActions(inSidebar: true)
         }
     }
 }
@@ -90,7 +90,7 @@ private struct SidebarAskers: View {
         let waiting = needs.waiting.filter { !here.contains($0.id) }
         if !waiting.isEmpty {
             VStack(spacing: Theme.ui(6)) {
-                ForEach(waiting.prefix(Self.most)) { AskerCard(agent: $0).transition(.opacity) }
+                ForEach(waiting.prefix(Self.most)) { AskerCard(agent: $0).signalSpot(.question($0.id)).transition(.opacity) }
                 if waiting.count > Self.most {
                     Button("\(waiting.count - Self.most) more") { state.notificationsOpen = true }
                         .buttonStyle(.press).font(.system(size: Theme.ui(11), weight: .semibold)).foregroundStyle(.secondary)
@@ -98,6 +98,7 @@ private struct SidebarAskers: View {
                 }
             }
             .padding(.bottom, Theme.ui(10))
+            .modifier(HoldsStill(ids: waiting.map(\.id)))
         }
     }
 }
@@ -169,6 +170,7 @@ private struct SidebarTab: View {
         }
         .glassFill(selected, hovering: hovering, in: RoundedRectangle(cornerRadius: Self.corner, style: .continuous))
         .modifier(Landing(landed: state.landed == tab.id, shape: RoundedRectangle(cornerRadius: Self.corner, style: .continuous), grows: false))
+        .modifier(TabNews(tab.paneTree, corner: Self.corner))
         .contentShape(Rectangle())
         // Selects on the press itself, and starts a drag if it travels.
         .overlay {
@@ -236,6 +238,7 @@ private struct GroupHeader: View {
         }
         .buttonStyle(.press)
         .onHover { hovering = $0 }
+        .modifier(FoldedNews(tabs: group.collapsed ? tabs : [], corner: SidebarTab.corner))
         .padding(.top, Theme.ui(8))
         .accessibilityLabel("Group \(group.name), \(tabs.count) tabs")
         .accessibilityValue(group.collapsed ? "Collapsed" : "Expanded")

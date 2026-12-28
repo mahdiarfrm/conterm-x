@@ -21,6 +21,8 @@ struct AttentionPulse: NSViewRepresentable {
         var color: NSColor
         /// Outline width, drawn inside the bounds; 0 fills the shape.
         var lineWidth: CGFloat = 0
+        /// How far its light reaches to both sides of it.
+        var glow: CGFloat = 0
         /// The layer's opacity at the dim and bright ends of the cycle.
         var opacity: ClosedRange<Float>
     }
@@ -107,14 +109,19 @@ final class AttentionPulseView: NSView {
         } else {
             shape.fillColor = spec.color.cgColor
             shape.strokeColor = nil
-            }
+        }
+        shape.shadowColor = spec.color.cgColor
+        shape.shadowOffset = .zero
+        shape.shadowRadius = spec.glow
+        shape.shadowOpacity = spec.glow > 0 ? 1 : 0
         // Model values at the dim end; the animation swings from there.
         shape.opacity = spec.opacity.lowerBound
     }
 
     private func startPulses() {
         guard window != nil else { return }
-        for (spec, shape) in zip(specs, shapeLayers) where shape.animation(forKey: "pulse") == nil {
+        for (spec, shape) in zip(specs, shapeLayers)
+        where spec.opacity.lowerBound < spec.opacity.upperBound && shape.animation(forKey: "pulse") == nil {
             let half = period / 2
             func swing(_ key: String, _ from: Any, _ to: Any) -> CABasicAnimation {
                 let a = CABasicAnimation(keyPath: key)
@@ -124,7 +131,7 @@ final class AttentionPulseView: NSView {
                 a.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
                 return a
             }
-            var parts = [swing("opacity", spec.opacity.lowerBound, spec.opacity.upperBound)]
+            let parts = [swing("opacity", spec.opacity.lowerBound, spec.opacity.upperBound)]
             let group = CAAnimationGroup()
             group.animations = parts
             group.duration = half

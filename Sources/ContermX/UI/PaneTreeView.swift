@@ -1069,6 +1069,7 @@ struct PaneChrome: View {
     /// The copy, paste or note on show, and the flash of the edge with it.
     @State private var clip: Pane.Clip?
     @State private var flash = 0.0
+    @State private var ring = 0.0
     @State private var born = Date()
     @State private var attentionGen = 0
     @State private var pillHovered = false
@@ -1251,6 +1252,7 @@ struct PaneChrome: View {
                 }
                 if attention, prefs.blinkOnAttention { attentionEdge }
                 edge(.white.opacity(flash), width: 1.5)
+                if let tone = pane.ring?.tone { edge(tone.color(prefs.lightGlass ? .light : .dark).opacity(ring), width: 2) }
             }
             .allowsHitTesting(false)
 
@@ -1270,6 +1272,11 @@ struct PaneChrome: View {
         .animation(motion(Theme.Spring.snappy), value: isHovered)
         .animation(motion(Theme.Spring.snappy), value: pillHovered || pane.pillPinned)
         .onAppear { liveBubbles.sync(prefs.agentToolBubbles ? pane.toolRuns : []) }
+        .onChange(of: pane.ring) { _, new in
+            guard new != nil else { return }
+            withAnimation(.easeOut(duration: 0.12)) { ring = 0.9 }
+            withAnimation(.easeInOut(duration: 0.9).delay(0.5)) { ring = 0 }
+        }
         .onChange(of: pane.toolRuns) { _, runs in
             liveBubbles.sync(prefs.agentToolBubbles ? runs : [])
         }
@@ -1300,7 +1307,8 @@ struct PaneChrome: View {
             guard prefs.commandAlerts, let result,
                   result.failed || result.durationSeconds >= 2 else { return }
             // A quick one that fails, like a search without a match, is no news.
-            if result.durationSeconds >= 2 { Sounds.play(result.failed ? .error : .done) }
+            // One out of sight is heard only when it is also told of.
+            if result.durationSeconds >= 2, News.shared.isOnShow(pane.id) { Sounds.play(result.failed ? .error : .done) }
             withAnimation(motion(Theme.Spring.snappy)) { commandBadge = result }
             Task { @MainActor in
                 try? await Task.sleep(nanoseconds: 5_000_000_000)

@@ -15,17 +15,19 @@ final class NeedsYou: ObservableObject {
         let about: String
         /// Its session, and its machine when that is another.
         let whereabouts: String
+        /// When it was found waiting.
+        var since = Date.distantPast
         var id: UUID { place.pane }
     }
 
     enum Answer: Equatable { case sending, sent, changed, failed }
 
-    /// Those that have waited longest come first.
+    /// Who began to wait last comes first, as in the list of all that happened.
     @Published private(set) var waiting: [Agent] = []
     @Published private(set) var working: [Agent] = []
     @Published private(set) var questions: [UUID: AgentQuestion] = [:]
     @Published private(set) var answers: [UUID: Answer] = [:]
-    private var order: [UUID] = []
+    private var order: [UUID] = [], since: [UUID: Date] = [:]
     private var reader: Task<Void, Never>?
 
     /// Called as agents start, stop and ask, and as sessions come and go.
@@ -57,18 +59,24 @@ final class NeedsYou: ObservableObject {
         }
         order = Self.ordered(waits.map(\.id), before: order)
         waits.sort { order.firstIndex(of: $0.id)! < order.firstIndex(of: $1.id)! }
+        let now = Date(), new = waits.filter { since[$0.id] == nil }
+        since = Dictionary(uniqueKeysWithValues: order.map { ($0, since[$0] ?? now) })
+        for i in waits.indices { waits[i].since = since[waits[i].id] ?? now }
         if waits != waiting || works != working {
             withMotion { waiting = waits; working = works }
         }
         let ids = Set(waits.map(\.id))
+        News.shared.found(waiting: new)
+        News.shared.settle(known: known.subtracting(UndoClose.waiting.keys).union(DetachedSessions.shared.allPanes.compactMap { UUID(uuidString: $0.id) }),
+                           waits: ids, works: Set(works.map(\.id)))
         if questions.keys.contains(where: { !ids.contains($0) }) { questions = questions.filter { ids.contains($0.key) } }
         if answers.keys.contains(where: { !ids.contains($0) }) { answers = answers.filter { ids.contains($0.key) } }
         read()
     }
 
-    /// Who was there keeps its place, and who is new comes last.
+    /// Who was there keeps its place after those that are new.
     nonisolated static func ordered(_ now: [UUID], before: [UUID]) -> [UUID] {
-        before.filter(now.contains) + now.filter { !before.contains($0) }
+        now.filter { !before.contains($0) } + before.filter(now.contains)
     }
 
     nonisolated static func whereabouts(_ session: String, _ host: String?) -> String {

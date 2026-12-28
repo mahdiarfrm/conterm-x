@@ -1,12 +1,34 @@
 import SwiftUI
 
-/// What wants the user, opened from the bell: agents with a question, in any
-/// session on any machine, then those at work, then what happened before.
-/// Opening it marks everything read.
+/// What the bell lists: what came since it was last opened, the newest first,
+/// then who still waits, and what was before.
+struct BellList {
+    enum Entry: Identifiable, Equatable {
+        case agent(NeedsYou.Agent), note(AppNotification)
+        var id: UUID { switch self { case .agent(let a): a.id; case .note(let n): n.id } }
+        var date: Date { switch self { case .agent(let a): a.since; case .note(let n): n.date } }
+    }
+    let new: [Entry], waiting: [NeedsYou.Agent], earlier: [AppNotification]
+
+    init(_ items: [AppNotification], waiting: [NeedsYou.Agent], since looked: Date) {
+        // Who waits still is there with the question itself.
+        let asking = Set(waiting.map(\.id))
+        let notes = items.filter { n in !(n.asks && n.pane.map { asking.contains($0.pane) } == true) }.sorted { $0.date > $1.date }
+        new = (waiting.filter { $0.since > looked }.map(Entry.agent) + notes.filter { $0.date > looked }.map(Entry.note)).sorted { $0.date > $1.date }
+        self.waiting = waiting.filter { $0.since <= looked }
+        earlier = notes.filter { $0.date <= looked }
+    }
+}
+
+/// Opened from the bell: agents with a question, in any session on any machine,
+/// what else has happened, and who is at work. Closing it marks all as read.
 struct NotificationsOverlay: View {
     @EnvironmentObject var state: AppState
     @EnvironmentObject var notifications: NotificationStore
     @ObservedObject private var needs = NeedsYou.shared
+    @Environment(\.colorScheme) private var scheme
+    @State private var showsAll = false
+    private static let most = 5
 
     var body: some View {
         VStack(spacing: 0) {
@@ -15,10 +37,8 @@ struct NotificationsOverlay: View {
         }
         .frame(width: Theme.ui(400))
         .glassPanel()
-        .onAppear {
-            // Seeing the panel = read.
-            DispatchQueue.main.async { notifications.markAllRead() }
-        }
+        // Not as it opens: what is new keeps its place while it is read.
+        .onDisappear { notifications.hasRead() }
     }
 
     private var summary: String {
@@ -46,13 +66,31 @@ struct NotificationsOverlay: View {
         if notifications.items.isEmpty, needs.waiting.isEmpty, needs.working.isEmpty {
             DropStatement(symbol: "bell", title: "Nothing needs you", message: "Agents that wait for an answer are listed here, from every session and machine.")
         } else {
+            let list = BellList(notifications.items, waiting: needs.waiting, since: notifications.looked)
             DropScroll(maxHeight: 560) {
                 VStack(alignment: .leading, spacing: 0) {
-                    if !needs.waiting.isEmpty {
-                        VStack(spacing: 8) {
-                            ForEach(needs.waiting) { a in AskerCard(agent: a) { state.notificationsOpen = false } }
+                    ForEach(list.new) { e in
+                        switch e {
+                        case .agent(let a): card(a)
+                        case .note(let n): entry(n, isNew: true)
                         }
-                        .padding(.horizontal, 4)
+                    }
+                    if !list.waiting.isEmpty {
+                        if !list.new.isEmpty { caption("Still Waiting") }
+                        ForEach(list.waiting) { card($0) }
+                    }
+                    if !list.earlier.isEmpty {
+                        HStack {
+                            caption("Earlier")
+                            Spacer()
+                            Button("Clear") { notifications.clearAll() }.buttonStyle(.drop).padding(.top, 8)
+                        }
+                        ForEach(list.earlier.prefix(showsAll ? .max : Self.most)) { entry($0, isNew: false) }
+                        if !showsAll, list.earlier.count > Self.most {
+                            Button("\(list.earlier.count - Self.most) more") { showsAll = true }
+                                .buttonStyle(.press).font(Drop.display(12, .medium)).foregroundStyle(.secondary)
+                                .padding(.horizontal, 12).padding(.vertical, 6)
+                        }
                     }
                     if !needs.working.isEmpty {
                         caption("Working")
@@ -60,23 +98,23 @@ struct NotificationsOverlay: View {
                             Button { go(to: a.place) } label: { busy(a) }.buttonStyle(.press).help("Go to it")
                         }
                     }
-                    if !notifications.items.isEmpty {
-                        HStack {
-                            caption("Earlier")
-                            Spacer()
-                            Button("Clear") { notifications.clearAll() }.buttonStyle(.drop).padding(.top, 8)
-                        }
-                        ForEach(notifications.items) { n in
-                            if let pane = n.pane {
-                                Button { go(to: pane) } label: { row(n) }.buttonStyle(.press).help("Go to it")
-                            } else { row(n) }
-                        }
-                    }
                 }
                 .padding(.horizontal, 8)
                 .padding(.bottom, 10)
+                .animation(Theme.Spring.snappy, value: list.new.map(\.id))
             }
+            .modifier(HoldsStill(ids: list.new.map(\.id) + list.waiting.map(\.id)))
         }
+    }
+
+    private func card(_ a: NeedsYou.Agent) -> some View {
+        AskerCard(agent: a) { state.notificationsOpen = false }.padding(.horizontal, 4).padding(.bottom, 8)
+    }
+
+    @ViewBuilder private func entry(_ n: AppNotification, isNew: Bool) -> some View {
+        if let pane = n.pane {
+            Button { go(to: pane) } label: { row(n, isNew) }.buttonStyle(.press).help("Go to it")
+        } else { row(n, isNew) }
     }
 
     private func caption(_ text: String) -> some View {
@@ -107,7 +145,7 @@ struct NotificationsOverlay: View {
         (NSApp.delegate as? AppDelegate)?.show(pane, instead: state)
     }
 
-    private func row(_ n: AppNotification) -> some View {
+    private func row(_ n: AppNotification, _ isNew: Bool) -> some View {
         HStack(alignment: .top, spacing: 10) {
             Group {
                 if n.tool == .generic {
@@ -138,6 +176,7 @@ struct NotificationsOverlay: View {
                 }
             }
             Spacer(minLength: 6)
+            if isNew { Circle().fill(Color.primary).frame(width: 6, height: 6).padding(.top, 5).accessibilityLabel("New") }
             Text(relative(n.date))
                 .font(Drop.display(11, .regular))
                 .monospacedDigit()

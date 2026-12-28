@@ -117,7 +117,7 @@ extension CommandPalette {
     var otherSessions: [Cx.SessionInfo] {
         detached.machines.filter { $0.error == nil }.flatMap(\.sessions)
             .filter { $0.isRunning && !($0.id == state.sessionID.uuidString && $0.host == state.host) }
-            .sorted(by: SessionNews.order)
+            .sorted { SessionNews.order($0, $1) { News.shared.word(of: $0.panes) } }
     }
 
     func placeRow(_ s: Cx.SessionInfo) -> Command {

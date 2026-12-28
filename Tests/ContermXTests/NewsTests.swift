@@ -1,0 +1,104 @@
+import CxCore
+import Foundation
+import Testing
+@testable import ContermX
+
+@Suite("News until it is looked at")
+@MainActor struct NewsTests {
+    private func word(_ pane: UUID, _ tone: News.Word.Tone, _ about: String = "") -> News.Word {
+        .init(place: .init(pane: pane, session: "S", host: nil), tool: .claude, title: "Claude", about: about, tone: tone)
+    }
+
+    @Test func aQuestionMattersMostAndThenWhatIsNew() {
+        let a = word(UUID(), .asks), b = word(UUID(), .done), c = word(UUID(), .failed), d = word(UUID(), .done)
+        #expect(News.first([b, a, c, d]) == a)
+        #expect(News.first([b, c, d]) == c)
+        #expect(News.first([b, d]) == d)
+        #expect(News.first([]) == nil)
+    }
+
+    /// The lists of agents are asked for, and still have it at work when it says
+    /// that it has finished.
+    @Test func aListThatIsBehindTakesNothingBack() {
+        let news = News(), pane = UUID()
+        news.keep(word(pane, .done))
+        news.settle(known: [pane], waits: [], works: [pane])
+        #expect(news.unseen[pane] != nil)
+        news.settle(known: [pane], waits: [], works: [])
+        #expect(news.unseen[pane] != nil)
+        news.settle(known: [pane], waits: [], works: [pane])
+        #expect(news.unseen[pane] == nil)
+    }
+
+    @Test func aQuestionAnsweredElsewhereIsNoNewsAnyMore() {
+        let news = News(), pane = UUID()
+        news.keep(word(pane, .asks))
+        news.settle(known: [], waits: [], works: [])
+        news.settle(known: [pane], waits: [pane], works: [])
+        #expect(news.unseen[pane] != nil)
+        news.settle(known: [pane], waits: [], works: [pane])
+        #expect(news.unseen[pane] == nil)
+    }
+
+    @Test func aPaneThatHasEndedIsForgotten() {
+        let news = News(), pane = UUID()
+        news.keep(word(pane, .failed))
+        news.settle(known: [pane], waits: [], works: [])
+        news.settle(known: [], waits: [], works: [])
+        #expect(news.unseen.isEmpty)
+    }
+
+    /// Found at the start, or as a session is gone to. Nothing is told twice.
+    @Test func whoWaitedAlreadyIsShownToo() {
+        let news = News(), pane = UUID()
+        let agent = NeedsYou.Agent(place: .init(pane: pane, session: "S", host: "box"), tool: .claude, about: "Claude", whereabouts: "api")
+        news.found(waiting: [agent])
+        let word = news.unseen[pane]
+        #expect(word?.tone == .asks && word?.title == "Claude needs you" && word?.about == "")
+        news.found(waiting: [agent])
+        #expect(news.unseen[pane] == word)
+    }
+
+    @Test func readingTheListLeavesTheQuestions() {
+        let news = News(), asks = UUID(), done = UUID()
+        news.keep(word(asks, .asks))
+        news.keep(word(done, .done))
+        news.hasRead()
+        #expect(Set(news.unseen.keys) == [asks])
+        #expect(news.word(of: [done.uuidString, asks.uuidString, "not an ID"])?.place?.pane == asks)
+    }
+}
+
+@Suite("The bell's list")
+struct BellListTests {
+    private let now = Date()
+    private func note(_ title: String, _ ago: TimeInterval, asks: Bool = false, _ pane: UUID? = nil) -> AppNotification {
+        .init(tool: .claude, title: title, message: "", pane: pane.map { .init(pane: $0) }, date: now - ago, asks: asks)
+    }
+    private func agent(_ ago: TimeInterval, _ pane: UUID = UUID()) -> NeedsYou.Agent {
+        .init(place: .init(pane: pane), tool: .claude, about: "", whereabouts: "", since: now - ago)
+    }
+
+    /// Whatever made the last sound is on top.
+    @Test func theNewestIsFirstWhateverItIs() {
+        let waits = agent(30), before = note("before", 20), last = note("last", 10)
+        let list = BellList([last, before], waiting: [waits], since: now - 60)
+        #expect(list.new.map(\.id) == [last.id, before.id, waits.id])
+        #expect(list.waiting.isEmpty && list.earlier.isEmpty)
+    }
+
+    @Test func whatWasSeenComesAfterWhatIsNew() {
+        let old = agent(50), older = agent(90), new = agent(5), seen = note("seen", 40), last = note("last", 10)
+        let list = BellList([last, seen], waiting: [new, old, older], since: now - 30)
+        #expect(list.new.map(\.id) == [new.id, last.id])
+        #expect(list.waiting.map(\.id) == [old.id, older.id])
+        #expect(list.earlier.map(\.id) == [seen.id])
+    }
+
+    @Test func oneThatWaitsIsThereOnce() {
+        let pane = UUID(), other = UUID()
+        let items = [note("needs you", 5, asks: true, pane), note("finished", 9, pane), note("needed you", 12, asks: true, other)]
+        let list = BellList(items, waiting: [agent(5, pane)], since: now - 60)
+        #expect(list.new.map(\.id) == [pane, items[1].id, items[2].id])
+    }
+}

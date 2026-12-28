@@ -24,9 +24,13 @@ window showed before runs on. To have both, right-click and choose **Open in New
 Window**. **Sessions** in `⌘K` leads to the switcher as well. That also has those
 in which nothing runs any more. Those start again when you open them.
 
-A session on another machine takes a moment to answer. What was last seen of it
-fills the window at once, and its terminals take over when they are connected.
-Esc calls it off.
+A session opens at the tab and pane that were last worked in, from whichever
+machine that was. If something in it has [news](agent-status.md#where-a-sound-came-from),
+it opens at that pane.
+
+What was last seen of a session fills the window at once, out of focus, and its
+terminals take over when all of them show their screens. For one on another
+machine that takes a moment. Esc calls it off.
 
 A session without a name goes by what is in it: an agent's conversation, the
 program that runs, or the folder.

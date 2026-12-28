@@ -215,6 +215,7 @@ struct TabBubble: View {
         // Glass loses its tint in a window behind others; the fill keeps the
         // selection readable there.
         .glassFill(selected && active == .inactive, hovering: hovering && !selected)
+        .modifier(TabNews(tab.paneTree, .rim))
         .glassBubble(selected ? .selected : tint.map { .tinted($0.opacity(0.5)) } ?? .plain)
         .overlay(alignment: .bottom) {
             // A selected tab keeps its group's colour as a line.
@@ -222,6 +223,7 @@ struct TabBubble: View {
         }
         .background { WantedWidth(tab: tab, tree: tab.paneTree) }
         .modifier(Landing(landed: state.landed == tab.id, shape: Capsule()))
+        .modifier(TabNews(tab.paneTree, .light))
         .contentShape(Capsule())
         // Selects on the press itself, and starts a drag if it travels.
         .overlay {
@@ -423,6 +425,21 @@ struct TabMark: View {
     }
 }
 
+/// Whose news it is, and by its dot of what kind.
+struct NewsMark: View {
+    let word: News.Word
+    let size: CGFloat
+    @Environment(\.colorScheme) private var scheme
+
+    var body: some View {
+        AgentMark(tool: word.tool, size: size)
+            .overlay(alignment: .bottomTrailing) {
+                Circle().fill(word.tone.color(scheme)).frame(width: size * 0.5, height: size * 0.5).offset(x: size * 0.2, y: size * 0.12)
+            }
+            .accessibilityHidden(true)
+    }
+}
+
 /// A group's name, ahead of its tabs.
 private struct GroupBubble: View {
     let group: TabGroup
@@ -473,10 +490,13 @@ struct PlaceTitle: View {
     @ObservedObject private var detached = DetachedSessions.shared
     @ObservedObject private var net = TailnetModel.shared
     @ObservedObject private var icons = MachineIcons.shared
+    @ObservedObject private var news = News.shared
     @State private var hovering = false
 
     private var name: String { state.host.map(CxRemote.display) ?? "This Mac" }
     var body: some View {
+        // In a session that has no tab here: this is the way to it.
+        let word = news.elsewhere(than: state), said = word.map { [$0.title, $0.whereabouts].compactMap { $0 }.joined(separator: ", ") }
         Button { state.switcher.toggle(state) } label: {
             HStack(spacing: Theme.ui(6)) {
                 Image(systemName: icons.symbol(state.host)).font(.system(size: Theme.ui(14), weight: .medium))
@@ -489,26 +509,34 @@ struct PlaceTitle: View {
                 }
                 .lineLimit(1)
                 .contentTransition(.interpolate)
-                Image(systemName: "chevron.down").font(.system(size: Theme.ui(8.5), weight: .bold))
-                    .foregroundStyle(.secondary).opacity(hovering ? 1 : 0.6)
+                // In as much room as the mark takes: the tabs beside it mustn't
+                // move when there is news.
+                ZStack(alignment: .leading) {
+                    if let word { NewsMark(word: word, size: Theme.ui(14)).transition(.scale(scale: 0.4).combined(with: .opacity)) }
+                    else { Image(systemName: "chevron.down").font(.system(size: Theme.ui(8.5), weight: .bold)).foregroundStyle(.secondary).opacity(hovering ? 1 : 0.6) }
+                }
+                .frame(width: Theme.ui(14), alignment: .leading)
             }
+            .animation(Theme.Spring.snappy, value: word?.id)
             .frame(maxWidth: Theme.ui(190))
-            .padding(.horizontal, Theme.ui(4))
-            .padding(.trailing, Theme.ui(8))
+            .padding(.leading, Theme.ui(4))
+            .padding(.trailing, Theme.ui(7))
             .frame(height: Glass.bar)
             .contentShape(Rectangle())
+            .background { Color.clear.modifier(NewsGlow(word)).padding(.leading, Theme.ui(-7)).padding(.trailing, Theme.ui(-3)) }
         }
         .buttonStyle(.press)
         .fixedSize()
         .onHover { hovering = $0 }
         .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .global) }) { state.switcher.origin = $0 }
+        .signalSpot(.switcher)
         .contextMenu {
             SessionMenuItems()
             Divider()
             MachineIconMenu(host: state.host)
         }
-        .help("On \(name). Go to another session or machine")
-        .accessibilityLabel("Machine: \(name)")
+        .help(said ?? "On \(name). Go to another session or machine")
+        .accessibilityLabel(["Machine: \(name)", said].compactMap { $0 }.joined(separator: ". "))
         .keepsTailscaleCurrent()
     }
 }
@@ -621,6 +649,7 @@ struct AllTabsButton: View {
 
 /// The network, who needs you and the palette: the same in every layout.
 struct BarActions: View {
+    var inSidebar = false
     @EnvironmentObject var state: AppState
     @ObservedObject private var needs = NeedsYou.shared
 
@@ -632,6 +661,7 @@ struct BarActions: View {
                 withAnimation(Theme.Spring.snappy) { state.notificationsOpen.toggle() }
                 NSApp.keyWindow?.makeFirstResponder(nil)
             }
+            .signalSpot(.bell(sidebar: inSidebar))
             GlassButton(symbol: "command", help: "Commands (⌘K)") {
                 state.togglePalette()
                 NSApp.keyWindow?.makeFirstResponder(nil)

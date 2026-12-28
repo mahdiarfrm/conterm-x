@@ -35,7 +35,8 @@ struct AppNotification: Identifiable, Equatable {
     var place: String?
     var pane: PanePlace?
     var date: Date = Date()
-    var read: Bool = false
+    /// An agent waited for an answer.
+    var asks = false
 }
 
 /// App-wide notification center, shared across all windows (created
@@ -51,6 +52,8 @@ final class NotificationStore: ObservableObject {
     static weak var shared: NotificationStore?
 
     @Published private(set) var items: [AppNotification] = []
+    /// When the list was last looked at. What came since is new.
+    private(set) var looked = Date()
 
     /// A banner was clicked: go to what it is about.
     var onOpen: (PanePlace) -> Void = { _ in }
@@ -81,19 +84,18 @@ final class NotificationStore: ObservableObject {
         (LegacyBanner.self as LegacyBannerPosting.Type).listen(clicks)
     }
 
-    var unreadCount: Int { items.lazy.filter { !$0.read }.count }
-
     /// `kind` places the event in the briefing's bands. Callers that know
     /// what they are reporting say so; the rest are classified by tool,
     /// which is right for the agent transitions that make up most of them.
     func post(tool: AgentTool, briefing kind: Briefing.Kind? = nil,
               title: String, message: String, place: String? = nil, pane: PanePlace? = nil, sound: Sounds.Effect = .done) {
-        let n = AppNotification(tool: tool, title: title, message: message, place: place, pane: pane)
+        let n = AppNotification(tool: tool, title: title, message: message, place: place, pane: pane, asks: sound == .attention)
         items.insert(n, at: 0)
         Briefing.shared.record(kind: kind ?? (tool == .generic ? .run : .agent),
                                title: title, message: message)
         if items.count > cap { items.removeLast(items.count - cap) }
         Sounds.play(sound)
+        News.shared.tell(n, sound == .attention ? .asks : sound == .error ? .failed : .done)
         // Banner only when the user isn't looking at Conterm X — the
         // whole point is "tell me when I've stepped away from a long
         // agent run". Frontmost → the in-app pill/center already shows
@@ -146,9 +148,9 @@ final class NotificationStore: ObservableObject {
             .post(title: title, message: message, userInfo: pane?.userInfo ?? [:])
     }
 
-    func markAllRead() {
-        guard items.contains(where: { !$0.read }) else { return }
-        items = items.map { var n = $0; n.read = true; return n }
+    func hasRead() {
+        looked = Date()
+        News.shared.hasRead()
     }
 
     func clearAll() {

@@ -232,6 +232,13 @@ final class Pane: ObservableObject, Identifiable {
     /// The pill at its top stays open.
     @Published var pillPinned = false
 
+    /// It was heard: its edge lights up once, to show where the sound came from.
+    @Published var ring: Ring?
+    struct Ring: Equatable {
+        let tone: News.Word.Tone
+        let at = Date()
+    }
+
     /// The last copy from or paste into this pane, shown for a moment.
     @Published var clip: Clip? {
         didSet {

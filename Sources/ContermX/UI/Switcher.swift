@@ -43,7 +43,11 @@ final class SwitcherModel: ObservableObject {
         query = ""
         stops.reset()
         rests()
-        focus = state.sessionID.uuidString
+        // What was just heard of is one Return away.
+        let word = News.shared.elsewhere(than: state), known = DetachedSessions.shared.machines.flatMap(\.sessions)
+        let told = word?.place.flatMap { p in known.first { $0.panes.contains(p.pane.uuidString) }?.id }
+        focus = told ?? state.sessionID.uuidString
+        reached = told
         Elsewhere.shared.look(for: state, shown: true)
         isOpen = true
         NSApp.keyWindow?.makeFirstResponder(nil)
@@ -79,7 +83,7 @@ final class SwitcherModel: ObservableObject {
         close()
         if let s = DetachedSessions.shared.machines.flatMap(\.sessions).first(where: { $0.id == id }) {
             guard s.id != state.sessionID.uuidString else { return }
-            app.openSession(s, from: preview, instead: state)
+            app.openSession(s, pane: News.shared.word(of: s.panes)?.place?.pane, from: preview, instead: state)
         } else {
             state.crossing.start(to: CxRemote.display(id), in: state)
             app.connect(to: id, instead: state)
@@ -89,11 +93,12 @@ final class SwitcherModel: ObservableObject {
 
 /// What a session is about, in a line.
 struct SessionNews: Equatable {
-    enum Tone: Equatable { case waiting, working, running, quiet }
-    let title: String, line: String, tone: Tone
+    enum Tone: Equatable { case waiting, news, working, running, quiet }
+    let title: String
+    private(set) var line: String, tone: Tone
     var agent: AgentTool?
 
-    init(_ s: Cx.SessionInfo, _ panes: [Cx.PaneInfo], now: Date = Date()) {
+    init(_ s: Cx.SessionInfo, _ panes: [Cx.PaneInfo], word: News.Word? = nil, now: Date = Date()) {
         let first = Elsewhere.foremost(panes)
         let title = s.label ?? Elsewhere.title(of: s, panes)
         self.title = title
@@ -114,6 +119,11 @@ struct SessionNews: Equatable {
         } else if let last = panes.compactMap(\.changed).max() {
             (line, tone) = ("Idle since " + Self.when(Date(timeIntervalSince1970: last), now), .quiet)
         } else { (line, tone) = ("Idle", .quiet) }
+        // Not looked at yet, that is what it is about.
+        guard let word, tone != .waiting else { return }
+        agent = word.tool == .generic ? nil : word.tool
+        line = word.title + (word.about.isEmpty || title.hasPrefix(word.about) ? "" : ": " + word.about)
+        tone = word.tone == .asks ? .waiting : .news
     }
 
     private static func when(_ d: Date, _ now: Date) -> String {
@@ -121,11 +131,13 @@ struct SessionNews: Equatable {
             : d.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated))
     }
 
-    /// Those that wait for the user, then what a window shows, then the rest as
-    /// they were used, and last those that have ended.
-    static func order(_ a: Cx.SessionInfo, _ b: Cx.SessionInfo) -> Bool {
-        func rank(_ s: Cx.SessionInfo) -> (Int, Int, Int, Int, Date) {
-            (s.isRunning ? 1 : 0, s.agent?.phase == .attention ? 1 : 0, s.open ? 1 : 0, s.panes.count, s.updated)
+    /// Those that wait for the user, then those with news, then what a window
+    /// shows, then the rest as they were used, and last those that have ended.
+    static func order(_ a: Cx.SessionInfo, _ b: Cx.SessionInfo, news: (Cx.SessionInfo) -> News.Word? = { _ in nil }) -> Bool {
+        func rank(_ s: Cx.SessionInfo) -> (Int, Int, Date, Int, Int, Date) {
+            let word = news(s)
+            return (s.isRunning ? 1 : 0, s.agent?.phase == .attention || word?.tone == .asks ? 2 : word == nil ? 0 : 1, word?.date ?? .distantPast,
+                    s.open ? 1 : 0, s.panes.count, s.updated)
         }
         return rank(a) > rank(b)
     }
@@ -137,6 +149,7 @@ struct Switcher: View {
     @ObservedObject private var detached = DetachedSessions.shared
     @ObservedObject private var elsewhere = Elsewhere.shared
     @ObservedObject private var net = TailnetModel.shared
+    @ObservedObject private var news = News.shared
     @Environment(\.colorScheme) private var scheme
 
     private struct Group: Identifiable {
@@ -152,7 +165,7 @@ struct Switcher: View {
         return (here + rest).compactMap { m in
             let isNamed = matches(MachineName.text(m.host))
             let all = m.error == nil ? m.sessions.filter { isNamed || matches(SessionNews($0, panes($0)).title) } : []
-            return all.isEmpty && !isNamed ? nil : Group(machine: m, sessions: all.sorted(by: SessionNews.order))
+            return all.isEmpty && !isNamed ? nil : Group(machine: m, sessions: all.sorted { SessionNews.order($0, $1) { news.word(of: $0.panes) } })
         }
     }
     /// On the network and open to this one, and not used yet.
@@ -199,6 +212,7 @@ struct Switcher: View {
                         .padding(.horizontal, 10)
                         .padding(.bottom, 12)
                     }
+                    .onAppear { model.reached.map { proxy.scrollTo($0) } }
                     .onChange(of: model.reached) { _, id in
                         // The first is right under its machine's name.
                         withAnimation(Theme.Spring.snappy) { id.map { proxy.scrollTo($0, anchor: $0 == model.order.first ? .bottom : nil) } }
@@ -221,7 +235,7 @@ struct Switcher: View {
         .onChange(of: model.focus) { _, id in
             // The keyboard stays in the field, so VoiceOver isn't told of the row.
             let s = groups.flatMap(\.sessions).first { $0.id == id }
-            let said = s.map { SessionNews($0, panes($0)) }.map { "\($0.title), \($0.line)" } ?? id.map { MachineName.text($0) }
+            let said = s.map { SessionNews($0, panes($0), word: news.word(of: $0.panes)) }.map { "\($0.title), \($0.line)" } ?? id.map { MachineName.text($0) }
             if let said { AccessibilityNotification.Announcement(said).post() }
         }
         .onChange(of: order(groups, unused)) { _, new in model.order = new }
@@ -265,10 +279,10 @@ struct Switcher: View {
     }
 
     private func row(_ s: Cx.SessionInfo) -> some View {
-        let news = SessionNews(s, panes(s)), isHere = s.id == state.sessionID.uuidString, focused = model.focus == s.id
+        let word = self.news.word(of: s.panes), news = SessionNews(s, panes(s), word: word), isHere = s.id == state.sessionID.uuidString, focused = model.focus == s.id
         return Button { model.go(s.id, state) } label: {
             HStack(spacing: 11) {
-                SessionThumb(session: s, tab: elsewhere.opening(s), size: CGSize(width: 74, height: 46))
+                SessionThumb(session: s, tab: elsewhere.opening(s, at: word?.place?.pane), size: CGSize(width: 74, height: 46))
                 VStack(alignment: .leading, spacing: 2) {
                     HStack(spacing: 5) {
                         Text(news.title).font(Drop.display(13)).lineLimit(1)
@@ -276,12 +290,13 @@ struct Switcher: View {
                     }
                     HStack(spacing: 5) {
                         if let agent = news.agent { AgentMark(tool: agent, size: 11) }
-                        Text(news.line).font(Drop.display(11.5, .regular)).foregroundStyle(news.tone == .waiting ? .primary : .secondary).lineLimit(1)
+                        Text(news.line).font(Drop.display(11.5, .regular)).foregroundStyle(news.tone == .waiting || news.tone == .news ? .primary : .secondary).lineLimit(1)
                     }
                 }
                 Spacer(minLength: 4)
                 switch news.tone {
                 case .waiting: Circle().fill(Glass.attention).frame(width: 7, height: 7)
+                case .news: Circle().fill(word?.tone.color(scheme) ?? .primary).frame(width: 7, height: 7)
                 case .working: DotSphere(size: 16)
                 default: EmptyView()
                 }
@@ -289,6 +304,7 @@ struct Switcher: View {
             .padding(7)
             .padding(.trailing, 5)
             .glassFill(focused, hovering: false, in: Self.shape)
+            .modifier(NewsGlow(word, corner: Drop.wellRadius))
             .contentShape(Rectangle())
         }
         .buttonStyle(.press)
@@ -348,7 +364,7 @@ private struct SwitcherPreview: View {
     @State private var over: UUID?
 
     var body: some View {
-        let big = tabs.first { $0.id == over } ?? elsewhere.opening(session)
+        let big = tabs.first { $0.id == over } ?? elsewhere.opening(session, at: News.shared.word(of: session.panes)?.place?.pane)
         VStack(alignment: .leading, spacing: 10) {
             if let big {
                 card(big, CGSize(width: width, height: (width * 0.625).rounded()), corner: 12)

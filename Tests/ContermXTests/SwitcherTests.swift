@@ -15,7 +15,7 @@ struct SwitcherTests {
     /// A restart ends the shells and keeps what was there.
     @Test func whatHasEndedComesLast() throws {
         let ended = try session("ended", open: true, updated: 9, live: 0), idle = try session("idle", updated: 1)
-        #expect([ended, idle].sorted(by: SessionNews.order).map(\.id) == ["idle", "ended"])
+        #expect([ended, idle].sorted { SessionNews.order($0, $1) }.map(\.id) == ["idle", "ended"])
         #expect(SessionNews(ended, []).line == "Ended, starts again when opened")
     }
 
@@ -33,7 +33,20 @@ struct SwitcherTests {
     @Test func whatWaitsComesFirst() throws {
         let rows = [try session("old"), try session("open", open: true), try session("new", updated: 9),
                     try session("asks", #","agent":{"tool":"claude","phase":"attention"}"#)]
-        #expect(rows.sorted(by: SessionNews.order).map(\.id) == ["asks", "open", "new", "old"])
+        #expect(rows.sorted { SessionNews.order($0, $1) }.map(\.id) == ["asks", "open", "new", "old"])
+    }
+
+    /// Not looked at yet, it is what the row is about, and right after those that ask.
+    @MainActor @Test func whatHasNewsSaysSoAndComesSoon() throws {
+        func word(_ tone: News.Word.Tone) -> News.Word {
+            .init(place: nil, tool: .claude, title: "Claude finished", about: "Write the notes", tone: tone)
+        }
+        let s = try session("s", #","label":"shop""#), quiet = try pane("")
+        let done = SessionNews(s, [quiet], word: word(.done))
+        #expect(done.line == "Claude finished: Write the notes" && done.tone == .news && done.agent == .claude)
+        #expect(SessionNews(s, [quiet], word: word(.asks)).tone == .waiting)
+        let told = word(.done), rows = [try session("open", open: true), try session("told"), try session("asks", #","agent":{"tool":"claude","phase":"attention"}"#)]
+        #expect(rows.sorted { SessionNews.order($0, $1) { $0.id == "told" ? told : nil } }.map(\.id) == ["asks", "told", "open"])
     }
 
     @MainActor @Test func theFocusStaysOnWhatIsListed() {

@@ -67,6 +67,7 @@ cx ls
   amber.
 - **The tab** shows a mark while an agent works and when one needs you. If a tab
   has several agents, the one that needs you counts first, then one that works.
+  A tab with news [glows](#where-a-sound-came-from) until you look at it.
 - **The bell** counts the agents that need you, in every session and on every
   machine you are connected to. A click opens [Needs You](#answer-from-anywhere).
 - **The sidebar** shows up to three of them with their question.
@@ -95,6 +96,32 @@ cx.bind("cmd+shift+n", "next-agent")
 Under it stand what the agent was asked for, if it is known, and the
 machine, with the tab and its name or folder. Click a notification in the list to go to its pane.
 
+A machine is listened to while a window is on it, and from then on until you quit
+the app or choose Forget This Machine. Machines found by
+[automatic connection](tailscale.md#connect-them-automatically) are listened to from the start.
+
+### Where a sound came from
+
+While Conterm X is in front, a notification says who it is at the top of the
+window for a moment, and then flies to its place:
+
+| The pane is | It flies to |
+| --- | --- |
+| in another tab of this window | the tab |
+| in another session, on this machine or another | the session's name at the left of the bar. With the tabs at the side, the session in the list |
+| in the tab in front of you | nowhere: the edge of the pane lights up |
+
+The place keeps a glow until you look at the pane: amber if an agent needs you,
+red if a command failed, and white, or black in the light look, if something is
+finished. The [switcher](sessions.md#find-and-open-one) opens with that session
+chosen, so Return goes to it. Click the note at the top to go there at once; it
+waits while the pointer is on it.
+
+An agent that was waiting already when you opened its session has the glow
+without a sound. The glow ends when the question is answered elsewhere, for
+example on the phone. With Reduce Motion nothing flies, and the glow appears in
+its place.
+
 The Dock icon and the X in the menu bar show how many agents wait for you, in
 windows and in sessions without one, on every machine that can be reached.
 
@@ -121,10 +148,15 @@ any time. Change the hours in Settings › Notifications.
 
 ## Answer from anywhere
 
-The bell opens **Needs You**: agents that wait for you, in any session and on any
-machine you are connected to, then those that work, then what happened earlier.
+The bell opens **Needs You**, for every session and every machine you are
+connected to. What came since you last opened it is on top, the newest first:
+whatever made the last sound is the first in the list. Under it are the agents
+that still wait, what happened earlier, and the agents at work.
+
 An agent that waits is a card with its question and a button for each answer. The
-sidebar shows the same cards. Click the name to go to the agent.
+sidebar shows the same cards. Click the name to go to the agent. When a new card
+moves the others, the list takes no clicks for a moment, so you don't answer the
+wrong one.
 
 A click on an answer moves the cursor in the agent's own list and presses Return
 there. **It is confirmed only if the question is still the one on the card and

@@ -126,12 +126,15 @@ private struct SessionListRow: View {
     let session: Cx.SessionInfo
     let done: () -> Void
     @EnvironmentObject private var state: AppState
+    @ObservedObject private var news = News.shared
     @State private var hovering = false
 
     private var isCurrent: Bool { state.sessionID.uuidString == session.id && state.host == session.host }
     private var isInAWindow: Bool {
         (NSApp.delegate as? AppDelegate)?.windows.contains { $0.state.sessionID.uuidString == session.id && $0.state.host == session.host } == true
     }
+
+    private var word: News.Word? { news.word(of: session.panes) }
 
     var body: some View {
         Button { open(instead: true) } label: {
@@ -159,8 +162,10 @@ private struct SessionListRow: View {
             .frame(height: SidebarRow.tall)
             .glassFill(isCurrent, hovering: hovering, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
             .contentShape(Rectangle())
+            .modifier(NewsGlow(word.flatMap { w in w.place.map { news.arriving.contains($0.pane) } == true ? nil : w }, corner: 10))
         }
         .buttonStyle(.press)
+        .signalSpot(.session(session.id))
         .onHover { hovering = $0 }
         .accessibilityAddTraits(isCurrent ? .isSelected : [])
         .contextMenu {
@@ -175,7 +180,7 @@ private struct SessionListRow: View {
         done()
         guard !isCurrent else { return }
         // One that has a window comes to the front instead.
-        (NSApp.delegate as? AppDelegate)?.openSession(session, instead: instead ? state : nil)
+        (NSApp.delegate as? AppDelegate)?.openSession(session, pane: word?.place?.pane, instead: instead ? state : nil)
     }
 
     private var detail: String {
@@ -184,6 +189,6 @@ private struct SessionListRow: View {
         here.host = nil
         let place = isCurrent ? nil : isInAWindow ? "in another window"
             : session.host != nil && session.open ? "open there" : (session.attached ?? 0) > 0 ? "in use elsewhere" : nil
-        return [DetachedSessions.summary(here), place].compactMap { $0 }.joined(separator: " · ")
+        return [word?.title ?? DetachedSessions.summary(here), place].compactMap { $0 }.joined(separator: " · ")
     }
 }
