@@ -14,7 +14,7 @@ import CxCore
 ///   agents, or connecting and connected for that page's scene
 ///   pill  copied  pasted, of the active pane
 ///   restore:<file>, a backup to be asked about
-///   type:<text>  layout:<tabs>  light  dark  at:<seconds>
+///   type:<text>  layout:<tabs>  light  dark  front  at:<seconds>
 ///   switcher, and in it focus:<n>
 ///   tabs[:<n>, picking one, or :far, the largest elsewhere], menu-bar[:open], also in the background
 /// or a session step: window  tab  split  block[:<type>]  session[:<id>]  label:<name>  detach
@@ -222,6 +222,11 @@ struct InspectionScript {
             }
         case "switcher":  state.switcher.toggle(state)
         case "focus":     arg.flatMap(Int.init).map { n in if state.switcher.order.indices.contains(n - 1) { state.switcher.focus = state.switcher.order[n - 1] } }
+        case "front":
+            // A covered window stops its animations, and pictures show them
+            // half done. Above others, without taking the keyboard.
+            wc.window.level = .floating
+            wc.window.orderFrontRegardless()
         case "layout":    arg.flatMap(Preferences.TabOrientation.init).map { app.prefs.tabOrientation = $0 }
         case "welcome":
             guard let flow = state.welcomeFlow else { return state.setupWizardVisible = true }
