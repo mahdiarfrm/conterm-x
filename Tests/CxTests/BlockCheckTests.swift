@@ -34,6 +34,16 @@ import Testing
         #expect(try h.call(.init(op: .list)).panes?.isEmpty == true)
     }
 
+    @Test func aProgramCanBeChecked() throws {
+        let h = try Harness(home: true)
+        let f = h.dir.path + "/service.lua"
+        try #"return { about = "x", state = { { "n", "integer", "x" } }, terminal = function() return "cat" end }"#
+            .write(toFile: f, atomically: true, encoding: .utf8)
+        let r = try check(h, f)
+        #expect(r.code == 0, "\(r.all)")
+        #expect(try wrong(h, #"return { about = "x", state = { { "title", "text", "x" } }, terminal = "cat" }"#)["contract"]?.contains("title") == true)
+    }
+
     @Test func itSaysWhatIsWrong() throws {
         let h = try Harness(home: true)
         #expect(try wrong(h, #"return { about = "x", method = {} }"#)["contract"]?.contains("there is no method") == true)
