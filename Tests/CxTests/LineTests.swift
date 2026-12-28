@@ -64,6 +64,30 @@ import Testing
         let folder = try h.cx(["open", h.dir.path])
         #expect(folder.code != 0 && folder.out.contains("only a file"))
 
+        // Meant for the phone, whichever was typed on; and for the computer.
+        try type(nil)
+        #expect(try h.cx(["open", "--on", "mac", file.path]).out.isEmpty && offered(mac).count == 1)
+        #expect(try h.cx(["open", "--on", "watch", file.path]).code == 64)
+        // Locked, they are gone. It waits for one, and no other device gets it.
+        shutdown(phone.fd, Int32(SHUT_RDWR)); shutdown(pad.fd, Int32(SHUT_RDWR))
+        try type("pad")
+        let late = h.dir.appendingPathComponent("late.pdf")
+        try Data(count: 77).write(to: late)
+        try h.wait("both gone") { try h.cx(["open", late.path]).out.contains("isn't connected") }
+        #expect(try h.cx(["open", "--on", "phone", late.path]).out.contains("isn't connected"))
+        #expect(try offered(mac).isEmpty)
+        func lates(_ a: ServerTests.Attached) throws -> Int { try offered(a).filter { $0.bytes == 77 }.count }
+        let other = try watch(device: "phone")
+        #expect(try lates(other) == 0, "it is for the one that was typed on")
+        let again = try watch(device: "pad")
+        #expect(try lates(again) == 1)
+        // Read, as it was heard from since; so it isn't offered twice.
+        _ = CxSocket.writeAll(again.fd, try Cx.frame(json: Cx.Request(op: .ping)))
+        _ = try again.next()
+        shutdown(again.fd, Int32(SHUT_RDWR))
+        let third = try watch(device: "pad")
+        #expect(try lates(third) == 0)
+
         // Typed at the computer again.
         let a = try h.attach(p)
         a.type("x")

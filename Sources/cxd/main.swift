@@ -332,6 +332,8 @@ final class Server {
 
     func drop(_ c: Client) {
         clients[ObjectIdentifier(c)] = nil
+        for s in sent where s.client == ObjectIdentifier(c) && s.offer.at > c.heard && s.offer.at.timeIntervalSinceNow > -120 { keep(s.offer) }
+        sent.removeAll { $0.client == ObjectIdentifier(c) }
         waiters.drop(c)
         transfers.drop(c)
         lent.removeValue(forKey: ObjectIdentifier(c))?.stop()
@@ -377,17 +379,49 @@ final class Server {
         if e.event != .block, clients.values.contains(where: { $0.guest != nil }) { checkGuests() }
     }
     /// The phone or tablet the user typed on last, nil for a computer.
-    var typedOn: String?
-    /// The phone or tablet the user is at: the one typed on last, or any that
-    /// looks on while there is no app on a computer.
-    var phone: String? {
-        let all = clients.values.filter(\.watching).compactMap(\.device)
-        return all.first { $0 == typedOn } ?? (hasApp ? nil : all.first)
+    var typedOn: String? { didSet { typedAt = Date() } }
+    private var typedAt = Date.distantPast
+    enum Recipient { case computer, phone(String), later(String?) }
+    /// Where a page or file goes: to the phone or tablet typed on last, or to
+    /// any that looks on while there is no app on a computer. A locked phone is
+    /// gone for the server, which is no reason to give it to another device.
+    func recipient(_ target: String?) -> Recipient {
+        let all = clients.values.filter { $0.watching && $0.guest == nil }.compactMap(\.device)
+        if target == "mac" { return .computer }
+        if let d = all.first(where: { $0 == typedOn }) { return .phone(d) }
+        if target == "phone" { return all.first.map(Recipient.phone) ?? .later(typedOn) }
+        if let typedOn, typedAt.timeIntervalSinceNow > -1800 { return .later(typedOn) }
+        return hasApp ? .computer : all.first.map(Recipient.phone) ?? .computer
     }
-    /// A page or file, only where the user is looking.
-    func offer(_ e: Cx.Event, to phone: String?) {
+    /// Offers for a phone: those it isn't there for, and those just sent, which
+    /// one that was falling asleep may never have read.
+    private struct Offer { var event: Cx.Event, device: String?, at = Date() }
+    private var waiting: [Offer] = [], sent: [(client: ObjectIdentifier, offer: Offer)] = []
+    /// A page or file, only to the device it is for.
+    func offer(_ e: Cx.Event, to r: Recipient) {
+        var phone: String?
+        switch r {
+        case .later(let d): return keep(.init(event: e, device: d))
+        case .phone(let d): phone = d
+        case .computer: break
+        }
         guard let d = try? JSONEncoder().encode(e) else { return }
-        for c in clients.values where c.watching && c.device == phone && c.guest == nil { c.sendEvent(d) }
+        sent.removeAll { $0.offer.at.timeIntervalSinceNow < -120 }
+        for c in clients.values where c.watching && c.device == phone && c.guest == nil {
+            c.sendEvent(d)
+            if phone != nil { sent.append((ObjectIdentifier(c), .init(event: e, device: phone))) }
+        }
+    }
+    private func keep(_ o: Offer) {
+        waiting.removeAll { $0.event.text == o.event.text && $0.device == o.device || $0.at.timeIntervalSinceNow < -86400 }
+        waiting = waiting.suffix(9) + [o]
+    }
+    /// A phone looks on again.
+    func offerWaiting(to c: Client) {
+        guard let device = c.device, c.guest == nil else { return }
+        let its = waiting.filter { $0.device == nil || $0.device == device }
+        waiting.removeAll { $0.device == nil || $0.device == device }
+        for o in its where o.at.timeIntervalSinceNow > -86400 { offer(o.event, to: .phone(device)) }
     }
     /// Whether an app is there to act on `show` and `focus`.
     var hasApp: Bool { clients.values.contains { $0.isApp } }

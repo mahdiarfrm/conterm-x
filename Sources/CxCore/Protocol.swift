@@ -121,6 +121,10 @@ public enum Cx {
         /// `attach`, `send`, `watch`: the phone or tablet that asks, by an ID it
         /// made up. Files for the user go to the one they typed on last.
         public var device: String?
+        /// `browse`: `phone` or `mac`, when it is for one of them and not for
+        /// where the user is. The answer's text is `phone`, or `later` when it
+        /// waits for one that isn't connected.
+        public var target: String?
         /// `regroup`: the change, to the session `id`.
         public var regroup: Regroup?
         public var block: BlockRequest?

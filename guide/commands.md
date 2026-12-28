@@ -485,7 +485,7 @@ status 1.
 
 ```
 cx open SESSION
-cx open PAGE | FILE
+cx open [--on phone | mac] PAGE | FILE
 cx open LINK
 ```
 
@@ -496,6 +496,10 @@ An address with `http://` or `https://`, a path that begins with `/`, `./` or
 `~/`, or the name of a file with a dot in it is opened where you are looking: in
 the app that shows this machine, or offered on the phone you typed on last. It
 then says `offered on the user's phone`. A phone takes one file, not a folder.
+`--on` names the device instead. For a phone that isn't connected, for instance
+because it is locked, the page or file waits for up to a day, while the server
+runs, and is offered once Conterm X is open there. The command says so and ends
+with 0.
 Without an app a Mac opens it itself; on Linux it ends with 1 and
 `no app is showing this machine`.
 

@@ -53,6 +53,8 @@ extension Client {
         topics = r.blocks == true ? [.terminal, .other] : r.others == true ? [.pane, .other] : [.pane]
         isApp = r.label == "app"
         server.checkIdle()
+        // Once it has its answer.
+        if device != nil { DispatchQueue.main.async { [weak self] in if let self { server.offerWaiting(to: self) } } }
         var ok = Cx.Reply(ok: true)
         guard guest == nil else {
             // The journal has what happened to the others too.
@@ -274,19 +276,24 @@ extension Client {
     private func browse(_ r: Cx.Request) -> Cx.Reply {
         var e = Cx.Event(.browse, pane: r.id)
         e.text = r.text
-        let phone = server.phone
+        let to = server.recipient(r.target), said: String?
+        switch to {
+        case .computer: said = nil
+        case .phone: said = "phone"
+        case .later: said = "later"
+        }
         if let what = r.text, what.hasPrefix("/") {
             var s = stat()
             let isThere = stat(what, &s) == 0
-            if phone != nil, !isThere || s.st_mode & S_IFMT != S_IFREG {
+            if said != nil, !isThere || s.st_mode & S_IFMT != S_IFREG {
                 var no = Cx.Reply(ok: false, error: "only a file can be sent to the user's phone; pack a folder first")
                 no.text = "phone"
                 return no
             }
             if isThere { e.bytes = Int64(s.st_size) }
         }
-        server.offer(e, to: phone)
-        return with { $0.text = phone != nil ? "phone" : toldApp }
+        server.offer(e, to: to)
+        return with { $0.text = said ?? toldApp }
     }
 
     // MARK: Other machines and people

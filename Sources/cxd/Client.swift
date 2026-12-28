@@ -21,6 +21,7 @@ final class Client {
     var isApp = false
     /// The phone or tablet it is.
     var device: String?
+    private(set) var heard = Date()
     private var buffer = [UInt8](repeating: 0, count: 65536)
 
     /// Who it is, when it came over the tailnet.
@@ -121,6 +122,7 @@ final class Client {
         if n < 0 && (errno == EAGAIN || errno == EINTR) { return }
         guard n > 0 else { close(); return }
         guard !closing else { return }
+        heard = Date()
         parser.push(Data(buffer[0..<n]))
         goOn()
     }

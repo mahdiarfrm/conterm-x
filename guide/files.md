@@ -245,6 +245,10 @@ Run in a pane, it reaches the device where you are looking:
 | an iPhone or iPad | is offered there | is offered there for download |
 
 A phone counts if you typed on it last, or if no app on a Mac shows the machine.
+`cx open --on phone report.pdf` and `--on mac` name the device instead. A locked
+phone isn't connected: what is meant for it waits, and is offered once Conterm X
+is open there. It doesn't go to the Mac instead.
+
 `cx open` then says so:
 
 ```

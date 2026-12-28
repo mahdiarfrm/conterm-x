@@ -183,10 +183,10 @@ Not called, since they do something or need arguments: add</code></pre></div>
 <h2 id="manage"><a href="#manage">Manage</a></h2>
 <h3 id="cx-open"><a href="#cx-open">cx open</a></h3>
 <div class="code"><pre tabindex="0"><code>cx open SESSION
-cx open PAGE | FILE
+cx open [--on phone | mac] PAGE | FILE
 cx open LINK</code></pre></div>
 <p>Shows a session in the app, which is started on a Mac if it isn't running. With <code class=whole>-S</code>, it shows a session of the other machine in the app here.</p>
-<p>An address with <code class=whole>http://</code> or <code class=whole>https://</code>, a path that begins with <code class=whole>/</code>, <code class=whole>./</code> or <code class=whole>~/</code>, or the name of a file with a dot in it is opened where you are looking: in the app that shows this machine, or offered on the phone you typed on last. It then says <code>offered on the user's phone</code>. A phone takes one file, not a folder. Without an app a Mac opens it itself; on Linux it ends with 1 and <code>no app is showing this machine</code>.</p>
+<p>An address with <code class=whole>http://</code> or <code class=whole>https://</code>, a path that begins with <code class=whole>/</code>, <code class=whole>./</code> or <code class=whole>~/</code>, or the name of a file with a dot in it is opened where you are looking: in the app that shows this machine, or offered on the phone you typed on last. It then says <code>offered on the user's phone</code>. A phone takes one file, not a folder. <code class=whole>--on</code> names the device instead. For a phone that isn't connected, for instance because it is locked, the page or file waits for up to a day, while the server runs, and is offered once Conterm X is open there. The command says so and ends with 0. Without an app a Mac opens it itself; on Linux it ends with 1 and <code>no app is showing this machine</code>.</p>
 <p>A link made by <code class=whole>cx link</code> shows its session. If that isn't here, the status is 3.</p>
 <p>Prints nothing else.</p>
 <h3 id="cx-focus"><a href="#cx-focus">cx focus</a></h3>

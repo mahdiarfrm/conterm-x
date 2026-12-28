@@ -122,7 +122,9 @@ Machines
                                   use a port of that machine here
   -S HOST forward PORT --share [--to PORT]
                                   let that machine use a port of this one
-  open <page or file>             open it where the user is looking
+  open [--on phone | mac] <page or file>
+                                  open it where the user is looking, or there;
+                                  for a phone that is away it waits
   link [pane | session]           a link to it, for your own devices; this pane
                                   if none is named. open follows one
   tailscale [status]              your machines, and whether they are open
@@ -742,9 +744,13 @@ do {
         } else { r.agent = nil }
         try done(ask(r))
     case "open":
-        let what = parse().word(0)
+        let a = parse(["--on"]), what = a.word(0), target = a.values["--on"]?.last
+        if let target {
+            guard ["phone", "mac"].contains(target) else { fail("--on phone or --on mac", 64) }
+            guard host == nil, SessionLink(what) == nil, isPageOrFile(what) else { fail("--on is for a page or a file", 64) }
+        }
         if let l = SessionLink(what) { try follow(l); try finished() }
-        else if host == nil, isPageOrFile(what) { try browse(what) }
+        else if host == nil, isPageOrFile(what) { try browse(what, on: target) }
         else { try show(.show, resolveSession(what)); try finished() }
     case "link":
         let a = parse()

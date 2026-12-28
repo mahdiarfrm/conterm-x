@@ -126,7 +126,7 @@ func isPageOrFile(_ s: String) -> Bool {
 }
 
 /// Opens it where the user is looking: in the app that shows this machine.
-func browse(_ s: String) throws {
+func browse(_ s: String, on target: String? = nil) throws {
     var what = s
     if !s.hasPrefix("http") {
         what = URL(fileURLWithPath: (s as NSString).expandingTildeInPath).standardizedFileURL.path
@@ -134,13 +134,17 @@ func browse(_ s: String) throws {
     }
     var r = Cx.Request(op: .browse, id: ProcessInfo.processInfo.environment["CX_PANE"])
     r.text = what
+    r.target = target
     if let answer = try? request(r), let shown = answer.text {
         if !answer.ok { fail(answer.error ?? "refused") }
+        if target == "phone", shown != "phone", shown != "later" { fail("the server is older than this cx, and has shown it on the Mac") }
         // Worth telling: an agent can say where to look for it.
         if json { try printJSON(answer) }
         else if shown == "phone" { print(what.hasPrefix("/") ? "offered on the user's phone, to download there" : "offered on the user's phone") }
+        else if shown == "later" { print("the user's phone isn't connected; it is offered there once Conterm X is open on it") }
         return
     }
+    if target == "phone" { fail("no server is running that a phone could be connected to") }
     guard CxTools.isMac else { fail("no app is showing this machine") }
     openHere(what)
     try finished()

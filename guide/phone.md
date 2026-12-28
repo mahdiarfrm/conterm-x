@@ -157,7 +157,8 @@ cx open report.pdf                   # to download it
 cx open http://localhost:3000        # a page
 ```
 
-The app has to be open on the phone for this. Folders can't be sent.
+If the phone is locked or the app isn't open, the offer waits for it. From a pane
+that you use on the Mac, add `--on phone`. Folders can't be sent.
 
 The pane you look at gets as narrow as the phone, on the Mac too, until you
 leave it. See [One pane in several

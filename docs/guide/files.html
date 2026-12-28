@@ -97,7 +97,8 @@ cx transfers resume            <i># without an ID if only one can be meant</i></
 cx open report.pdf</code></pre></div>
 <p>Run in a pane, it reaches the device where you are looking:</p>
 <div class="table"><table><thead><tr><th>You are at</th><th>A page</th><th>A file</th></tr></thead><tbody><tr><td>the Mac the pane runs on</td><td>opens in the browser</td><td>is shown in the Finder</td></tr><tr><td>a Mac that shows a session of another machine</td><td>opens in the browser here. For a <code class=whole>localhost</code> page, the port is forwarded first</td><td>is copied to Downloads and shown in the Finder</td></tr><tr><td>an iPhone or iPad</td><td>is offered there</td><td>is offered there for download</td></tr></tbody></table></div>
-<p>A phone counts if you typed on it last, or if no app on a Mac shows the machine. <code class=whole>cx open</code> then says so:</p>
+<p>A phone counts if you typed on it last, or if no app on a Mac shows the machine. <code>cx open --on phone report.pdf</code> and <code class=whole>--on mac</code> name the device instead. A locked phone isn't connected: what is meant for it waits, and is offered once Conterm X is open there. It doesn't go to the Mac instead.</p>
+<p><code class=whole>cx open</code> then says so:</p>
 <div class="code"><pre tabindex="0"><code>offered on the user's phone, to download there</code></pre></div>
 <p>Some limits apply, since the request may come from another machine:</p>
 <ul><li>Only pages with <code class=whole>http</code> and <code class=whole>https</code> are opened, and at most one a second.</li><li>A file is shown and never run.</li><li>To a phone, only a file can be sent. Pack a folder first.</li></ul>

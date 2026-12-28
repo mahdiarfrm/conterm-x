@@ -145,7 +145,7 @@ public enum CxSkill {
     - "stop it": `cx key PANE ctrl-c`. "Close it": `cx kill PANE`, only for a pane you opened or the user named.
     - "make it bigger", "swap them", "zoom", "go to": `cx resize`, `swap`, `zoom`, `focus`.
     - "start another agent on this": `P=$(cx split -- claude)`, `cx wait $P --agent`, then `cx send $P 'the task'; cx key $P enter`.
-    - "show me the page", "send me the file": `cx open URL-or-FILE`. "On my other machine": `cx -S ts://NAME ...`.
+    - "show me the page", "send me the file": `cx open URL-or-FILE`, with `--on phone` or `--on mac` if they name it. "On my other machine": `cx -S ts://NAME ...`.
 
     New panes don't take the keyboard from the user. Don't open any unless it was asked for or the work needs it. \
     `cx help` lists every command; the skill named cx is the full guide.
@@ -219,10 +219,13 @@ public enum CxSkill {
     cx open http://localhost:3000          # shows a page or file to the user
     ```
 
-    When the user asks you to send them a file, a photo or a report, or to send
-    it to their phone, run `cx open FILE`. It goes to the device they typed on
-    last: a phone offers it for download, a Mac shows it in the Finder. It takes
-    one file at a time; pack a folder first.
+    When the user asks you to send them a file, a photo or a report, run
+    `cx open FILE`. It goes to the device they typed on last: a phone offers it
+    for download, a Mac shows it in the Finder. When they name the device, say so:
+    `cx open --on phone FILE` or `--on mac`. For a phone that is locked or away it
+    waits and is offered once the app is open there; tell the user that, and
+    don't send it anywhere else instead. It takes one file at a time; pack a
+    folder first.
 
     The user sees a longer copy in the app, with a progress bar, and may pause it: then
     `cx cp` waits. If it fails because the connection was lost, don't copy again: what has
