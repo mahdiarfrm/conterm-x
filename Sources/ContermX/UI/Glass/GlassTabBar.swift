@@ -8,6 +8,8 @@ struct GlassTabBar: View {
     @EnvironmentObject var prefs: Preferences
     @EnvironmentObject var tabGroups: TabGroupStore
     @ObservedObject private var updates = UpdateChecker.shared
+    /// What each tab wants, as its name changes.
+    @State private var wanted: [UUID: CGFloat] = [:]
 
     /// Bubbles are centred on the traffic lights.
     private static let lightsCentre: CGFloat = 25
@@ -49,7 +51,7 @@ struct GlassTabBar: View {
         let rows = ordered
         let all = rows.flatMap(\.tabs)
         let names = rows.compactMap(\.group).reduce(0) { $0 + GroupBubble.width($1.name) + Glass.gap }
-        let widths = TabWidths.fit(ideal: all.map { TabBubble.idealWidth($0) }, room: room - names, gap: Glass.gap,
+        let widths = TabWidths.fit(ideal: all.map { wanted[$0.id] ?? TabBubble.idealWidth($0) }, room: room - names, gap: Glass.gap,
                                    style: prefs.tabNumbersOnly ? .numbers : prefs.fitTabsToTitles ? .titles : .equal)
         let width = Dictionary(uniqueKeysWithValues: zip(all.map(\.id), widths))
         let total = widths.reduce(names) { $0 + $1 + Glass.gap } - Glass.gap
@@ -69,6 +71,7 @@ struct GlassTabBar: View {
                     }
                 }
             }
+            .onPreferenceChange(WantedWidths.self) { wanted = $0 }
             .scrollDisabled(total <= room)
             .scrollClipDisabled(total <= room)
             .onChange(of: state.selectedID) { _, id in
@@ -117,6 +120,32 @@ enum TabWidths {
                 left -= w
             }
             return want.map { max(min($0, cap.rounded(.down)), least) }
+        }
+    }
+}
+
+private struct WantedWidths: PreferenceKey {
+    static let defaultValue: [UUID: CGFloat] = [:]
+    static func reduce(value: inout [UUID: CGFloat], nextValue: () -> [UUID: CGFloat]) {
+        value.merge(nextValue()) { $1 }
+    }
+}
+
+/// Tells the bar how wide the tab wants to be. A pane that changes its folder or
+/// topic draws its own tab again but not the bar, which would keep the old width.
+private struct WantedWidth: View {
+    @ObservedObject var tab: Tab
+    @ObservedObject var tree: PaneTree
+
+    var body: some View {
+        if let pane = TabName.lead(tree) { Of(tab: tab, pane: pane) } else { Color.clear }
+    }
+
+    private struct Of: View {
+        @ObservedObject var tab: Tab
+        @ObservedObject var pane: Pane
+        var body: some View {
+            Color.clear.preference(key: WantedWidths.self, value: [tab.id: TabBubble.idealWidth(tab)])
         }
     }
 }
@@ -186,6 +215,7 @@ struct TabBubble: View {
             // A selected tab keeps its group's colour as a line.
             if selected, let tint { Capsule().fill(tint).frame(width: Theme.ui(16), height: 2).padding(.bottom, 3) }
         }
+        .background { WantedWidth(tab: tab, tree: tab.paneTree) }
         .contentShape(Capsule())
         // Selects on the press itself, and starts a drag if it travels.
         .overlay {
