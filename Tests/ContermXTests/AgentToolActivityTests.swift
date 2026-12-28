@@ -78,6 +78,12 @@ struct AgentToolActivityTests {
         // Cut after the backslash of an escape: the half-escape is dropped.
         #expect(AgentToolEvent.decodeExcerpt(b64(#"kubectl get pods \"#)) == "kubectl get pods ")
         #expect(AgentToolEvent.decodeExcerpt(b64(#"echo \u00"#)) == "echo ")
+        // Cut by the terminal, in the middle of the base64.
+        let long = String(repeating: "swift test --filter Tool ", count: 8)
+        for n in 100...103 {
+            let got = AgentToolEvent.decodeExcerpt(String(b64(long).prefix(n)))
+            #expect(got.map { long.hasPrefix($0) && $0.count >= 72 } == true, "cut at \(n)")
+        }
     }
 
     @Test func endEventCarriesTheVerdict() {

@@ -244,10 +244,13 @@ enum AgentToolEvent: Equatable {
     }
 
     /// Base64 → JSON string body → text. A cut that landed inside an
-    /// escape or a multi-byte character loses just that tail.
+    /// escape or a multi-byte character loses just that tail. libghostty
+    /// keeps 255 bytes of a notification, so a long excerpt also arrives
+    /// with its base64 cut, which can't be decoded but in whole groups of 4.
     static func decodeExcerpt(_ encoded: String) -> String? {
-        guard !encoded.isEmpty,
-              let data = Data(base64Encoded: encoded, options: .ignoreUnknownCharacters)
+        let whole = encoded.prefix(encoded.count / 4 * 4)
+        guard !whole.isEmpty,
+              let data = Data(base64Encoded: String(whole), options: .ignoreUnknownCharacters)
         else { return nil }
         var escaped = String(decoding: data, as: UTF8.self)
         // A trailing lone backslash is half an escape.
