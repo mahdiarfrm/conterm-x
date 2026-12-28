@@ -295,7 +295,12 @@ import Testing
             var send = Cx.Request(op: .send)
             send.id = id; send.text = "echo \"<$FROM $PWD>\"\r"
             #expect(try h.call(send).ok)
-            try h.waitText(id, text)
+            do { try h.waitText(id, text) } catch {
+                var read = Cx.Request(op: .read)
+                read.id = id
+                Issue.record("\((try? String(contentsOfFile: path, encoding: .utf8)) ?? "no file"): \(try h.call(read).text ?? "")")
+                throw error
+            }
         }
         var new = Cx.Request(op: .new)
         new.cwd = "/"
@@ -318,6 +323,23 @@ import Testing
         }
         try FileManager.default.removeItem(atPath: path)
         try says(new, "< />")
+    }
+
+    /// What one was given stays with it, also when the next takes over the rest.
+    @Test func whatWasMeantForOneTerminalStaysThere() throws {
+        let h = try harness([:])
+        var new = Cx.Request(op: .new)
+        new.cwd = "/"; new.set = ["FROM": "asked"]
+        let first = try #require(try h.call(new).pane)
+        var split = Cx.Request(op: .split, id: first)
+        split.cwd = "/"
+        let second = try #require(try h.call(split).pane)
+        for (id, text) in [(first, "<asked>"), (second, "<>")] {
+            var send = Cx.Request(op: .send)
+            send.id = id; send.text = "echo \"<$FROM>\"\r"
+            #expect(try h.call(send).ok)
+            try h.waitText(id, text)
+        }
     }
 
     // MARK: Neovim

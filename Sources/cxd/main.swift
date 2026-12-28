@@ -72,10 +72,10 @@ final class Server {
         let before = store.pane(id)
         // Asked for from another machine: the user's basics are to be had here.
         let theirs = TerminalFile.shared.program
-        let env = (env["HOME"] == nil ? CxTools.basicEnvironment().merging(env) { $1 } : env)
-            .merging(theirs.env ?? [:]) { $1 }.merging(set) { $1 }
+        let env = env["HOME"] == nil ? CxTools.basicEnvironment().merging(env) { $1 } : env
         let cwd = Self.folder(cwd ?? theirs.folder, env)
-        let p = try Pane(id: id, size: size, cwd: before?.cwd ?? cwd, env: env, history: before?.history)
+        let p = try Pane(id: id, size: size, cwd: before?.cwd ?? cwd, env: env,
+                         own: (theirs.env ?? [:]).merging(set) { $1 }, history: before?.history)
         p.label = before?.label
         if let line = before?.resumeLine { p.typeWhenReady(line) }
         take(p)
@@ -208,7 +208,7 @@ final class Server {
         let before = store.pane(f.id), size = opening[f.id]
         let env = shellEnvironment(like: nil, in: sessions.session(of: f.id), or: nil)
         let p = try Pane(id: f.id, size: size ?? .init(cols: 100, rows: 30), cwd: Self.folder(program.folder ?? f.folder, env),
-                         env: env.merging(program.env ?? [:]) { $1 }, history: before?.history, command: program.command)
+                         env: env, own: program.env ?? [:], history: before?.history, command: program.command)
         opening[f.id] = nil
         p.label = before?.label
         p.call(it: f.contract.type)
@@ -495,7 +495,7 @@ final class Server {
         let recorded = session.flatMap { sessions.get($0, live: blocks)?.panes } ?? []
         let like = beside ?? recorded.lazy.compactMap { self.pane($0) }.first
             ?? panes.values.filter { $0.baseEnv["GHOSTTY_RESOURCES_DIR"] != nil }.max { $0.created < $1.created }
-        var env = like?.baseEnv ?? given ?? CxTools.basicEnvironment()
+        var env = like?.lends ?? given ?? CxTools.basicEnvironment()
         for k in ["CONTERM_RESTORE_COMMAND", "CONTERM_RESTORE_SCROLLBACK"] { env[k] = nil }
         return env
     }

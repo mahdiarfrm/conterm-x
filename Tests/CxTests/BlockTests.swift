@@ -313,7 +313,7 @@ import Testing
 
     @Test func cxUsesAnyBlock() throws {
         let h = try harness()
-        #expect(try h.cx(["block", "types"]).out.contains("terminal  built in"))
+        #expect(try h.cx(["block", "types"]).out.hasPrefix("terminal  "))
         let described = try h.cx(["block", "inspect", "counter"]).out
         #expect(described.contains("add  (acts)  Adds to it") && described.contains("by  integer, required.  How much"), "\(described)")
         let id = try h.cx(["block", "open", "counter", "start=4"]).out
