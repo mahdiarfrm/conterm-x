@@ -19,7 +19,7 @@ import CxCore
 ///   tabs[:<n>, picking one, or :far, the largest elsewhere], menu-bar[:open], also in the background
 /// or a session step: window  tab  split  block[:<type>]  session[:<id>]  label:<name>  detach
 ///   new-on:<host>  connect:<host>  pick-host
-///   close-window  close-pane  undo-close  zoom  quick  quit  drop:<file>
+///   close-window  close-pane  end-session  undo-close  zoom  quick  quit  drop:<file>
 /// or, also without a window: quit-completely, reopen as the Dock asks for it,
 ///   log-out as macOS asks for it, stay:off,
 ///   remember:off, menus, which logs what the Dock and the menu
@@ -198,6 +198,7 @@ struct InspectionScript {
         case "close-window": wc.window.performClose(nil)
         case "close-pane": state.closeActivePaneOrTab()
         case "zoom":      state.toggleZoom()
+        case "end-session": state.askToEndSession()
         case "drop":      _ = arg.map { state.selectedTab?.paneTree.activePane?.controller?.onFileDrop?([$0]) }
         case "undo-close": state.reopenClosed()
         case "elements":  logElements(with: arg, in: wc.window)

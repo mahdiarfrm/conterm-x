@@ -210,7 +210,9 @@ Those of other sessions are kept up to date. An orange dot marks an agent that w
 For another machine, the session you would come to by going there is at the top.
 The rest are in two groups: **In Other Windows** are sessions that a window
 shows somewhere, **In the Background** those that no window shows. They run on
-until you end them: right-click one and choose **End Session**.
+until you end them: right-click one and choose **End Session**. For the session
+of the window you are in, it is in the menu of the session's name or of the All
+Tabs button.
 
 | Key | What it does |
 | --- | --- |

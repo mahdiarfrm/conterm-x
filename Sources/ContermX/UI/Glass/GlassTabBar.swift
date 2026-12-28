@@ -499,6 +499,8 @@ struct SessionMenuItems: View {
         Button("Share Session…") { state.openSessionPanel(.sharing) }
         Button("Copy to Another Machine…") { state.openSessionPanel(.copies) }
         Button("Copy Session Link") { (NSApp.delegate as? AppDelegate)?.copyLink(to: state) }
+        Divider()
+        Button("End Session…", role: .destructive) { state.askToEndSession() }
     }
 }
 
@@ -521,6 +523,22 @@ extension AppState {
     var sessionBarName: String? {
         let parts = [sessionLabel, host.map(CxRemote.display)].compactMap { $0 }
         return parts.isEmpty ? nil : parts.joined(separator: " · ")
+    }
+
+    /// Always asks: unlike a session in a list, this one is being used. Its
+    /// shells ending is what closes the window.
+    func askToEndSession() {
+        let panes = tabs.flatMap { $0.paneTree.root.leaves() }, name = sessionLabel ?? selectedTab.map { TabName($0).full } ?? "this session"
+        DropAlert(topic: "Sessions", title: "End “\(name)”?",
+                  message: "\(tabs.count == 1 ? "Its tab closes" : "Its \(tabs.count) tabs close"), and anything running in \(tabs.count == 1 ? "it" : "them") stops.",
+                  tone: .bad, buttons: ["End Session", "Cancel"]).ask { [self] answer in
+            guard answer == 0 else { return }
+            let id = sessionID.uuidString, own = panes.filter { self.host(of: $0) == host }.map(\.id.uuidString)
+            if let host { RemoteHosts.shared.end(id, panes: own, on: host) } else { CxServer.end(id, panes: own) }
+            for pane in panes { if let far = self.host(of: pane), far != host { RemoteHosts.shared.kill(pane.id, on: far) } }
+            SessionStore.forgetSent(id)
+            DetachedSessions.shared.refreshSoon()
+        }
     }
 
     func openSessions() {
