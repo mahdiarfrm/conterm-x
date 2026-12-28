@@ -60,7 +60,7 @@ final class Sessions {
     private var histories: [String: History] = [:]
     /// What each window sent last, and what it had seen then. If the answer
     /// never reached it, it sends that again.
-    private var sent: [String: (session: String, seen: UInt64, state: History.State)] = [:]
+    private var sent: [String: (session: String, seen: UInt64, state: History.State, used: String?)] = [:]
 
     /// Goes on with the history of a session, and makes the changes in it that
     /// its record lacks: the server ended between the two.
@@ -216,6 +216,7 @@ final class Sessions {
             if let changes = all.changes(to: new) {
                 for var c in changes { c.by = Self.unnamed; make(c, &s, &all).map { out.made.append($0) } }
                 all.takeDetails(from: theirs, all: !elsewhere)
+                theirs.inUse.map { all.use($0) }
             } else { all = new }
             if label != s.label { var c = LayoutChange(.name); c.title = label; c.by = Self.unnamed; make(c, &s, &all).map { out.made.append($0) } }
             out.revision = s.revision ?? 0
@@ -239,13 +240,17 @@ final class Sessions {
             c.by = window; c.who = who; c.batch = batch
             make(c, &s, &all).map { out.made.append($0) }
         }
+        // The pane last gone to, in whichever window that was. One that is only
+        // open somewhere sends its own too, and that is no news.
+        let used = theirs.inUse, isNews = used != nil && sent[window]?.used != used, before = all.inUse
         all.takeDetails(from: theirs, all: !elsewhere)
+        (isNews ? used : before).map { all.use($0) }
         out.revision = s.revision ?? 0
         s.shown = out.revision
         out.lacks = theirs.changes(to: all) ?? []
         if label != s.label { var c = LayoutChange(.name); c.title = s.label; out.lacks.append(c) }
         for i in out.lacks.indices { out.lacks[i].revision = out.revision }
-        sent[window] = (id, seen, .init(layout: theirs.plain, label: label))
+        sent[window] = (id, seen, .init(layout: theirs.plain, label: label), used)
         try store(s, all)
         return out
     }

@@ -118,6 +118,25 @@ import Testing
         #expect(try Self.stored(h, s.id).open && now(h, s.id).tabs.first?.title == "far")
     }
 
+    @Test func opensAgainWhereItWasLastWorkedIn() throws {
+        let h = try Harness(), s = try session(h), c = try h.cx(["tab"], pane: s.a).out
+        let here = try Window(h, s.id), there = try Window(h, s.id)
+        there.elsewhere = true
+        here.layout.use(s.a)
+        try here.send()
+        // Gone to from another machine.
+        there.layout.use(c)
+        try there.send()
+        #expect(try now(h, s.id).inUse == c)
+        // The window here is only open, and has a change of its own to tell.
+        here.make(.init(.title, s.a, title: "mine"))
+        try here.send()
+        #expect(try now(h, s.id).inUse == c)
+        here.layout.use(s.b)
+        try here.send()
+        #expect(try now(h, s.id).inUse == s.b)
+    }
+
     /// The change was on the disk, its record not yet.
     @Test func whatTheRecordLacksComesFromItsHistory() throws {
         let h = try Harness(), s = try session(h), file = h.socket + "-sessions/" + s.id

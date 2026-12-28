@@ -86,8 +86,8 @@ extension Arrangement {
     public func isLike(_ other: Arrangement) -> Bool { changes(to: other)?.isEmpty == true }
 
     /// What a window knows better than anybody: what its shells print and where
-    /// they are, the names its tabs give themselves and which is in use. With
-    /// `all`, how the window looks too.
+    /// they are, and the names its tabs give themselves. With `all`, how the
+    /// window looks too.
     public mutating func takeDetails(from w: Arrangement, all: Bool) {
         for i in tabs.indices {
             tabs[i].tree = tabs[i].tree?.mapping { id, n in
@@ -104,7 +104,18 @@ extension Arrangement {
         }
         guard all else { return }
         rest = w.rest
-        if w.tabs.indices.contains(w.selected), let i = w.tabs[w.selected].panes.compactMap({ index(of: $0) }).first { selected = i }
+    }
+
+    /// The pane that is worked in, by which the session opens again.
+    public var inUse: String? {
+        guard tabs.indices.contains(selected) else { return nil }
+        let panes = tabs[selected].panes, at = tabs[selected].active ?? 0
+        return panes.indices.contains(at) ? panes[at] : panes.first
+    }
+    public mutating func use(_ pane: String) {
+        guard let i = index(of: pane) else { return }
+        selected = i
+        tabs[i].active = tabs[i].panes.firstIndex(of: pane)
     }
 
     /// Without histories and what belongs to a window: as much as is kept of
