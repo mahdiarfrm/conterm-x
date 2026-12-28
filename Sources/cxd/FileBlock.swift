@@ -205,7 +205,7 @@ final class FileBlock: Block {
                 return
             }
             guard terminal.pid <= 0 else { next = p; terminal.kill(); return }
-            try terminal.restart(p.command ?? "", cwd: p.folder, env: terminal.baseEnv.merging(p.env ?? [:]) { $1 })
+            try terminal.restart(p.command ?? "", cwd: p.folder, env: terminal.lends.merging(p.env ?? [:]) { $1 })
             terminal.call(it: contract.type)
         } catch {
             problem = "\(error)"

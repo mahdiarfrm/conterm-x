@@ -35,8 +35,11 @@ final class Pane {
     let activity: Activity
     /// Counts reads, so a search of the screen is repeated only when it changed.
     private(set) var outputs = 0
-    /// What the shell was started with, for one started beside it.
+    /// What the shell was started with.
     let baseEnv: [String: String]
+    /// The same without what was meant for this one alone, for one started
+    /// beside it.
+    let lends: [String: String]
 
     /// Keeps the shell and its pty, also without this server.
     private var hold: Hold
@@ -58,11 +61,14 @@ final class Pane {
 
     static let highWater = 1 << 20, lowWater = 1 << 18
 
-    init(id: String, size: Cx.Size, cwd: String?, env: [String: String], history: Data? = nil, command: String? = nil) throws {
+    init(id: String, size: Cx.Size, cwd: String?, env lent: [String: String], own: [String: String] = [:],
+         history: Data? = nil, command: String? = nil) throws {
         self.id = id
         self.size = size
         self.startDir = cwd
+        let env = lent.merging(own) { $1 }
         baseEnv = env
+        lends = lent
         created = Date()
         token = (0..<4).map { _ in String(UInt64.random(in: .min ... .max), radix: 36) }.joined()
         activity = Activity()
@@ -142,6 +148,7 @@ final class Pane {
         created = kept.created
         startDir = kept.startDir
         baseEnv = kept.baseEnv
+        lends = kept.lends ?? kept.baseEnv
         token = kept.token
         announces = kept.announces
         isProgram = kept.isProgram ?? false
@@ -180,6 +187,8 @@ final class Pane {
     private struct Kept: Codable, Equatable {
         var id: String, created: Date, startDir: String?, baseEnv: [String: String], token: String, announces: Bool
         var isProgram: Bool?
+        /// Unless it is all of `baseEnv`.
+        var lends: [String: String]?
         var size: Cx.Size, label: String?, resume: ResumeReport?, pendingCommand: String?, activity: Activity.State
 
         /// As much as can be read of what another version left. Its shell runs
@@ -191,7 +200,7 @@ final class Pane {
                 parts[key].flatMap { try? JSONEncoder().encode($0) }.flatMap { try? JSONDecoder().decode(T.self, from: $0) }
             }
             return Kept(id: part("id") ?? UUID().uuidString, created: part("created") ?? Date(), startDir: part("startDir"), baseEnv: part("baseEnv") ?? [:],
-                        token: part("token") ?? UUID().uuidString, announces: part("announces") ?? false, isProgram: part("isProgram"),
+                        token: part("token") ?? UUID().uuidString, announces: part("announces") ?? false, isProgram: part("isProgram"), lends: part("lends"),
                         size: part("size") ?? Cx.Size(cols: 80, rows: 24), label: part("label"), resume: part("resume"),
                         pendingCommand: nil, activity: part("activity") ?? .init())
         }
@@ -210,6 +219,7 @@ final class Pane {
     private func keepNow() {
         guard pid > 0 else { return }
         let k = Kept(id: id, created: created, startDir: startDir, baseEnv: baseEnv, token: token, announces: announces, isProgram: isProgram,
+                     lends: lends == baseEnv ? nil : lends,
                      size: size, label: label, resume: resume, pendingCommand: pendingCommand, activity: activity.state)
         guard k != lastKept, let d = try? JSONEncoder().encode(k) else { return }
         lastKept = k
