@@ -24,6 +24,8 @@ public enum Tailscale {
         public var login = ""
         /// Reached through the built-in node, which is then the way to it.
         public var isNode = false
+        /// When Tailscale last heard of it, for one that is offline.
+        public var lastSeen: Date?
         public var id: String { dnsName }
         /// Whether Conterm X could be on it.
         public var canServe: Bool { ["macOS", "linux"].contains(os) }
@@ -37,6 +39,7 @@ public enum Tailscale {
         public var id: String { name }
         public var os: String { nodes.first { !$0.os.isEmpty }?.os ?? "" }
         public var online: Bool { nodes.contains(where: \.online) }
+        public var lastSeen: Date? { nodes.compactMap(\.lastSeen).max() }
         public var canServe: Bool { nodes.contains(where: \.canServe) }
     }
 
@@ -121,12 +124,24 @@ public enum Tailscale {
         return try installed()
     }
 
+    /// Why the installed one has no network, as far as it can be told.
+    public enum Down: Error, CustomStringConvertible {
+        case off, signedOut
+        public var description: String { self == .off ? "Tailscale is off" : "Tailscale is signed out" }
+    }
+
+    /// Connects the installed one, as its own switch does. It has to be signed in.
+    public static func turnOn() throws {
+        let r = try run(["up", "--timeout=10s"], within: 15)
+        guard r.status == 0 else { throw CxSocket.Failure(r.line ?? "Tailscale didn't connect") }
+    }
+
     public static func installed() throws -> Status {
         let o = try ask(["status", "--json"])
         switch o["BackendState"] as? String {
         case "Running": break
-        case "NeedsLogin": throw CxSocket.Failure("Tailscale is signed out")
-        default: throw CxSocket.Failure("Tailscale is off")
+        case "NeedsLogin": throw Down.signedOut
+        default: throw Down.off
         }
         guard let me = (o["Self"] as? [String: Any]).flatMap(machine) else { throw CxSocket.Failure("Tailscale gave no answer") }
         let peers = (o["Peer"] as? [String: Any] ?? [:]).values.compactMap { ($0 as? [String: Any]).flatMap(machine) }
@@ -158,11 +173,24 @@ public enum Tailscale {
         let dns = (o["DNSName"] as? String ?? "").trimmingCharacters(in: .init(charactersIn: "."))
         let host = o["HostName"] as? String ?? ips[0]
         return Machine(name: dns.isEmpty ? host : short(dns), dnsName: dns.isEmpty ? host : dns, addresses: ips,
-                       os: o["OS"] as? String ?? "", online: o["Online"] as? Bool ?? false, user: user, tags: o["Tags"] as? [String] ?? [])
+                       os: o["OS"] as? String ?? "", online: o["Online"] as? Bool ?? false, user: user, tags: o["Tags"] as? [String] ?? [],
+                       lastSeen: seen(o["LastSeen"]))
+    }
+    /// Go writes a time that it doesn't have as one in the year 1.
+    static func seen(_ o: Any?) -> Date? {
+        guard let s = o as? String, let d = (try? Date(s, strategy: .iso8601)) ?? (try? Date(s, strategy: Date.ISO8601FormatStyle(includingFractionalSeconds: true))),
+              d.timeIntervalSince1970 > 0 else { return nil }
+        return d
     }
     private static func short(_ dns: String) -> String { dns.split(separator: ".").first.map(String.init) ?? dns }
 
     private static func ask(_ arguments: [String]) throws -> [String: Any] {
+        let r = try run(arguments, within: 5)
+        guard let o = try? JSONSerialization.jsonObject(with: r.said) as? [String: Any] else { throw CxSocket.Failure(r.line ?? "Tailscale gave no answer") }
+        return o
+    }
+    /// `line` is the last it wrote of a problem.
+    private static func run(_ arguments: [String], within seconds: Double) throws -> (status: Int32, said: Data, line: String?) {
         guard let tool else { throw CxSocket.Failure("Tailscale is not installed") }
         let p = Process(), out = Pipe(), err = Pipe()
         p.executableURL = URL(fileURLWithPath: tool)
@@ -176,16 +204,12 @@ public enum Tailscale {
         do { try p.run() } catch { throw CxSocket.Failure("cannot run \(tool)") }
         // One that hangs must not take a caller with it.
         let stop = DispatchWorkItem { p.terminate() }
-        DispatchQueue.global().asyncAfter(deadline: .now() + 5, execute: stop)
+        DispatchQueue.global().asyncAfter(deadline: .now() + seconds, execute: stop)
         let said = out.fileHandleForReading.readDataToEndOfFile()
         let why = err.fileHandleForReading.readDataToEndOfFile()
         p.waitUntilExit()
         stop.cancel()
-        guard let o = try? JSONSerialization.jsonObject(with: said) as? [String: Any] else {
-            let line = String(decoding: why, as: UTF8.self).split(separator: "\n").last.map(String.init)
-            throw CxSocket.Failure(line ?? "Tailscale gave no answer")
-        }
-        return o
+        return (p.terminationStatus, said, String(decoding: why, as: UTF8.self).split(separator: "\n").last.map(String.init))
     }
 
     /// Whether the machine listens for us.

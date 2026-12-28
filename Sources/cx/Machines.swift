@@ -250,13 +250,15 @@ func tailscaleCommand(_ a: Arguments) throws {
         let up = probe(found)
         if json {
             return try printJSON(found.map {
-                ["host": Tailscale.scheme + $0.name, "os": $0.os, "via": s.isNode ? "built-in" : "installed",
-                 "state": !$0.online ? "offline" : up.contains($0.id) ? "ready" : "closed"]
+                var one = ["host": Tailscale.scheme + $0.name, "os": $0.os, "via": s.isNode ? "built-in" : "installed",
+                           "state": !$0.online ? "offline" : up.contains($0.id) ? "ready" : "closed"]
+                if !$0.online { one["lastSeen"] = $0.lastSeen?.formatted(.iso8601) }
+                return one
             })
         }
         if found.isEmpty { print("No other Mac or Linux machine is on your tailnet.") }
         for m in found {
-            let state = !m.online ? "offline" : up.contains(m.id) ? "ready" : "online; there, run: cx tailscale on"
+            let state = !m.online ? "offline" + (m.lastSeen.map { ", last seen \(ago($0))" } ?? "") : up.contains(m.id) ? "ready" : "online; there, run: cx tailscale on"
             print("\(Tailscale.scheme)\(m.name)  \(m.os)  \(state)")
         }
     case "qr":
@@ -435,4 +437,10 @@ func devicesCommand(_ a: Arguments) throws {
     let when = DateFormatter()
     when.dateFormat = "yyyy-MM-dd HH:mm"
     for d in all { print("\(d.name)  \(d.seen.map { "seen " + when.string(from: $0) } ?? "never seen")  \(d.id)") }
+}
+
+/// In the largest unit that says enough.
+private func ago(_ d: Date) -> String {
+    let min = max(0, Int(-d.timeIntervalSinceNow / 60))
+    return min < 60 ? "\(min) min ago" : min < 48 * 60 ? "\(min / 60) h ago" : "\(min / 1440) days ago"
 }

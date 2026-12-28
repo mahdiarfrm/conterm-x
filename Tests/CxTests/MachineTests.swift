@@ -40,6 +40,13 @@ import Testing
         func read(_ name: String) -> Data? { FileManager.default.contents(atPath: h.dir.path + "/" + name) }
     }
 
+    @Test func whenAMachineWasLastSeen() {
+        #expect(Tailscale.seen("2026-12-28T09:57:26.1Z")?.timeIntervalSince1970.rounded() == 1798451846)
+        #expect(Tailscale.seen("2026-12-28T09:57:26Z")?.timeIntervalSince1970 == 1798451846)
+        #expect(Tailscale.seen("0001-01-01T00:00:00Z") == nil)
+        #expect(Tailscale.seen(nil) == nil && Tailscale.seen("yesterday") == nil)
+    }
+
     @Test func showsACodeOnceOpen() throws {
         let n = try Net(on: false)
         let off = try n.cx("tailscale", "qr")

@@ -41,6 +41,8 @@ type Machine struct {
 	User      int64    `json:"user"`
 	Login     string   `json:"login"`
 	Tags      []string `json:"tags"`
+	// Of one that is offline, if known.
+	LastSeen string `json:"lastSeen,omitempty"`
 }
 
 type Status struct {
@@ -217,6 +219,9 @@ func machine(p *ipnstate.PeerStatus, users map[tailcfg.UserID]tailcfg.UserProfil
 	m.Name, _, _ = strings.Cut(m.DNSName, ".")
 	if m.Name == "" {
 		m.Name = p.HostName
+	}
+	if !p.Online && !p.LastSeen.IsZero() {
+		m.LastSeen = p.LastSeen.UTC().Format(time.RFC3339)
 	}
 	for _, a := range p.TailscaleIPs {
 		m.Addresses = append(m.Addresses, a.String())
@@ -442,7 +447,9 @@ type halfCloser interface{ CloseWrite() error }
 
 // Each way ends on its own, so an answer still arrives after the question
 // is finished.
-func splice(remoteR io.Reader, remote net.Conn, localConn net.Conn) { join(remoteR, remote, localConn, localConn) }
+func splice(remoteR io.Reader, remote net.Conn, localConn net.Conn) {
+	join(remoteR, remote, localConn, localConn)
+}
 
 func join(ar io.Reader, a net.Conn, br io.Reader, b net.Conn) {
 	var wg sync.WaitGroup

@@ -208,7 +208,7 @@ extension Tailscale.Machine {
         guard !name.isEmpty || !dns.isEmpty else { return nil }
         self.init(name: name.isEmpty ? dns : name, dnsName: dns.isEmpty ? name : dns, addresses: ips, os: o["os"] as? String ?? "",
                   online: o["online"] as? Bool ?? false, user: user, tags: o["tags"] as? [String] ?? [],
-                  login: o["login"] as? String ?? "", isNode: true)
+                  login: o["login"] as? String ?? "", isNode: true, lastSeen: Tailscale.seen(o["lastSeen"]))
     }
 }
 
