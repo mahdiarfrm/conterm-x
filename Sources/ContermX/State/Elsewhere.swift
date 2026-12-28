@@ -101,7 +101,12 @@ final class Elsewhere: ObservableObject {
                 let r = try CxSocket.calls(fd, several.map { .init(op: .session, id: $0) } + quick.map(Self.screen))
                 var texts: [String: String] = [:]
                 for (id, reply) in zip(quick, r.dropFirst(several.count)) { texts[id] = reply.text.map(Self.end) }
-                for id in slow { texts[id] = try CxSocket.call(fd, Self.screen(of: id)).text.map(Self.end) }
+                for id in slow {
+                    // That one block doesn't answer says nothing of the machine. Its
+                    // answer may still come, in the place of the next one's.
+                    guard let r = try? CxSocket.call(fd, Self.screen(of: id)) else { break }
+                    texts[id] = r.text.map(Self.end)
+                }
                 return (r.prefix(several.count).flatMap { $0.sessions ?? [] }, texts)
             }
             let take: @MainActor ((records: [Cx.SessionInfo], texts: [String: String])?) -> Void = { [self] r in
