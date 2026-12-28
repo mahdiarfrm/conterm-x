@@ -1,4 +1,5 @@
 import AppKit
+import CoreImage
 import SwiftUI
 
 /// AppKit-backed single-line text field with a custom insertion point.
@@ -122,31 +123,18 @@ struct NeonCaretField: NSViewRepresentable {
 /// Single-line `NSTextView` whose insertion point is a thick, grey,
 /// prism-tinted bar with a big soft bloom. The caret is a view of its own
 /// (the system caret is suppressed): `drawInsertionPoint` clips to the
-/// system's ~1pt caret rect. No Core Image filter softens it, as one draws the
-/// layer some points off, and how many differs between versions of macOS.
+/// system's ~1pt caret rect. `CaretPicture` draws it.
 final class PrismCaretTextView: NSTextView {
     var onSubmit: () -> Void = {}
     var onUp: () -> Void = {}
     var onDown: () -> Void = {}
     var placeholder: String = "" { didSet { if placeholder != oldValue { needsDisplay = true } } }
-    var lightBackground = false { didSet { if lightBackground != oldValue { applyCaretColors() } } }
+    var lightBackground = false { didSet { if lightBackground != oldValue { updateCaret() } } }
 
     private let caretView = CaretView()
     private let caretLayer = CALayer()
-    private let prismLayer = CAGradientLayer()
     private var isFocused = false
     private static let caretWidth: CGFloat = 4
-
-    /// Spectrum sampled top→bottom across the caret, kept low-alpha so the
-    /// grey body dominates — a grey bar with a whisper of prism, not a
-    /// rainbow.
-    private static let prismColors: [CGColor] = [
-        NSColor(srgbRed: 1.00, green: 0.32, blue: 0.38, alpha: 0.3),
-        NSColor(srgbRed: 1.00, green: 0.72, blue: 0.28, alpha: 0.3),
-        NSColor(srgbRed: 0.55, green: 0.86, blue: 0.46, alpha: 0.3),
-        NSColor(srgbRed: 0.34, green: 0.70, blue: 1.00, alpha: 0.3),
-        NSColor(srgbRed: 0.66, green: 0.46, blue: 1.00, alpha: 0.3),
-    ].map { $0.cgColor }
 
     // Single-line behavior — Return/arrows leave the field.
     override func insertNewline(_ sender: Any?) { onSubmit() }
@@ -164,45 +152,18 @@ final class PrismCaretTextView: NSTextView {
         guard caretView.superview == nil else { return }
         caretView.wantsLayer = true
         caretView.clipsToBounds = false
-        caretLayer.cornerRadius = Self.caretWidth / 2
-        caretLayer.masksToBounds = false        // don't clip the bloom
-        caretLayer.shadowOffset = .zero
-        // A wider radius washes the glow over the neighbouring glyph.
-        caretLayer.shadowRadius = 8
-        caretLayer.shadowOpacity = 1.0
         caretLayer.isHidden = true
-        prismLayer.colors = Self.prismColors
-        prismLayer.startPoint = CGPoint(x: 0.5, y: 0)
-        prismLayer.endPoint = CGPoint(x: 0.5, y: 1)
-        prismLayer.cornerRadius = Self.caretWidth / 2
-        prismLayer.masksToBounds = true
-        caretLayer.addSublayer(prismLayer)
         caretView.layer?.addSublayer(caretLayer)
         addSubview(caretView)
-        applyCaretColors()
-    }
-
-    private func applyCaretColors() {
-        // A light-grey caret disappears on a light bar; use a dark one there
-        // (with a tamed, deeper-blue bloom so it doesn't smear). Keyed off
-        // `lightBackground`, not effectiveAppearance, which doesn't track the
-        // light-glass tint on this overlay.
-        caretLayer.backgroundColor =
-            (lightBackground ? NSColor(white: 0.18, alpha: 1)
-                             : NSColor(white: 0.74, alpha: 1)).cgColor
-        caretLayer.shadowColor =
-            (lightBackground ? NSColor(srgbRed: 0.20, green: 0.45, blue: 0.95, alpha: 1)
-                             : NSColor(srgbRed: 0.64, green: 0.82, blue: 1.0, alpha: 1)).cgColor
-        caretLayer.shadowOpacity = lightBackground ? 0.5 : 1.0
     }
 
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
         if window != nil { setupCaretLayer(); updateCaret() }
     }
-    override func viewDidChangeEffectiveAppearance() {
-        super.viewDidChangeEffectiveAppearance()
-        applyCaretColors()
+    override func viewDidChangeBackingProperties() {
+        super.viewDidChangeBackingProperties()
+        updateCaret()
     }
 
     /// Keep the single line vertically centred, then track the caret.
@@ -257,9 +218,12 @@ final class PrismCaretTextView: NSTextView {
         let height = f.capHeight + 7                        // a tall, present bar
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        caretView.frame = CGRect(x: caretX, y: textCenter - height / 2, width: Self.caretWidth, height: height)
-        caretLayer.frame = CGRect(x: 0, y: 0, width: Self.caretWidth, height: height)
-        prismLayer.frame = caretLayer.bounds
+        let bar = CGRect(x: caretX, y: textCenter - height / 2, width: Self.caretWidth, height: height)
+        caretView.frame = bar.insetBy(dx: -CaretPicture.room, dy: -CaretPicture.room)
+        caretLayer.frame = caretView.bounds
+        let scale = window?.backingScaleFactor ?? 2
+        caretLayer.contentsScale = scale
+        caretLayer.contents = CaretPicture.of(bar.size, light: lightBackground, scale: scale)
         CATransaction.commit()
         needsDisplay = true   // keep the placeholder glued to the caret
     }
@@ -273,7 +237,7 @@ final class PrismCaretTextView: NSTextView {
         let x = textContainerOrigin.x + CTLineGetOffsetForStringIndex(line, min(location, storage.length), nil)
         return min(x, max(0, bounds.width - Self.caretWidth - 1))
     }
-    var caretFrame: CGRect { caretView.frame }
+    var caretFrame: CGRect { caretView.frame.insetBy(dx: CaretPicture.room, dy: CaretPicture.room) }
 
     /// Above the text, but never in the way of a click on it.
     private final class CaretView: NSView {
@@ -306,5 +270,59 @@ final class PrismCaretTextView: NSTextView {
         placeholder.draw(at: NSPoint(x: caretX + Self.caretWidth + 2,
                                      y: textContainerInset.height),
                          withAttributes: attrs)
+    }
+}
+
+/// The caret as it glows: a grey bar with a whisper of prism, softened, in a
+/// wide bloom. Drawn once and shown as a picture, since a layer with a Core
+/// Image filter lies some points off, and how many differs between versions of
+/// macOS.
+enum CaretPicture {
+    /// Around the bar, for the bloom to run out in.
+    static let room: CGFloat = 24
+    private static let softness = 1.6, bloom = 8.0
+
+    private struct Key: Hashable { let width, height, scale: CGFloat; let light: Bool }
+    @MainActor private static var drawn: [Key: CGImage] = [:]
+    @MainActor private static let painter = CIContext(options: [.cacheIntermediates: false])
+
+    @MainActor
+    static func of(_ bar: CGSize, light: Bool, scale: CGFloat) -> CGImage? {
+        let key = Key(width: bar.width, height: bar.height, scale: scale, light: light)
+        if let image = drawn[key] { return image }
+        // A light-grey caret disappears on a light bar: a dark one there, with a
+        // deeper, tamer bloom that doesn't smear.
+        let body = NSColor(white: light ? 0.18 : 0.74, alpha: 1)
+        let glow = light ? NSColor(srgbRed: 0.20, green: 0.45, blue: 0.95, alpha: 0.5) : NSColor(srgbRed: 0.64, green: 0.82, blue: 1, alpha: 1)
+        let all = CGRect(x: 0, y: 0, width: (bar.width + 2 * room) * scale, height: (bar.height + 2 * room) * scale)
+        guard let light = shape(bar, scale, all, glow.cgColor), let core = shape(bar, scale, all, body.cgColor, over: prism) else { return nil }
+        let halo = light.applyingGaussianBlur(sigma: bloom * scale), soft = core.applyingGaussianBlur(sigma: softness * scale)
+        let image = painter.createCGImage(soft.composited(over: halo), from: all, format: .RGBA8, colorSpace: CGColorSpace(name: CGColorSpace.sRGB))
+        drawn[key] = image
+        return image
+    }
+
+    /// Top to bottom.
+    private static let prism: [CGColor] = [
+        NSColor(srgbRed: 1.00, green: 0.32, blue: 0.38, alpha: 0.3),
+        NSColor(srgbRed: 1.00, green: 0.72, blue: 0.28, alpha: 0.3),
+        NSColor(srgbRed: 0.55, green: 0.86, blue: 0.46, alpha: 0.3),
+        NSColor(srgbRed: 0.34, green: 0.70, blue: 1.00, alpha: 0.3),
+        NSColor(srgbRed: 0.66, green: 0.46, blue: 1.00, alpha: 0.3),
+    ].map(\.cgColor)
+
+    private static func shape(_ bar: CGSize, _ scale: CGFloat, _ all: CGRect, _ fill: CGColor, over: [CGColor] = []) -> CIImage? {
+        guard let space = CGColorSpace(name: CGColorSpace.sRGB),
+              let c = CGContext(data: nil, width: Int(all.width.rounded(.up)), height: Int(all.height.rounded(.up)), bitsPerComponent: 8, bytesPerRow: 0,
+                                space: space, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
+        let rect = CGRect(x: room * scale, y: room * scale, width: bar.width * scale, height: bar.height * scale)
+        c.addPath(CGPath(roundedRect: rect, cornerWidth: rect.width / 2, cornerHeight: rect.width / 2, transform: nil))
+        c.clip()
+        c.setFillColor(fill)
+        c.fill(rect)
+        if !over.isEmpty, let g = CGGradient(colorsSpace: space, colors: over as CFArray, locations: nil) {
+            c.drawLinearGradient(g, start: CGPoint(x: 0, y: rect.maxY), end: CGPoint(x: 0, y: rect.minY), options: [])
+        }
+        return c.makeImage().map { CIImage(cgImage: $0) }
     }
 }

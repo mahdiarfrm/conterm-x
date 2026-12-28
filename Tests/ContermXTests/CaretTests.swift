@@ -4,6 +4,17 @@ import Testing
 @testable import ContermX
 
 @MainActor @Suite struct CaretTests {
+    /// It glows evenly to both sides, and the glow has run out at the edge.
+    @Test func itHasABloom() throws {
+        for light in [true, false] {
+            let image = try #require(CaretPicture.of(CGSize(width: 4, height: 18), light: light, scale: 2))
+            let rep = NSBitmapImageRep(cgImage: image), middle = image.width / 2, row = image.height / 2
+            func clear(_ x: Int) -> CGFloat { rep.colorAt(x: x, y: row)?.alphaComponent ?? 0 }
+            #expect(clear(middle) > 0.75 && clear(middle - 16) > 0.03 && clear(0) < 0.01)
+            #expect(abs(clear(middle - 16) - clear(middle + 15)) < 0.02)
+        }
+    }
+
     /// The palette's cursor stands right after the text, however the text got there.
     @Test func caretFollowsTheText() throws {
         final class Box { var text = "" }

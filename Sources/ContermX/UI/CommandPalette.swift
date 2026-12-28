@@ -47,6 +47,7 @@ struct CommandPalette: View {
 
     @EnvironmentObject var tabGroups: TabGroupStore
     @Environment(\.accessibilityReduceMotion) var still
+    @Environment(\.colorScheme) private var scheme
     @Namespace private var selection
 
     var body: some View {
@@ -234,7 +235,7 @@ struct CommandPalette: View {
             token
             // Takes the keyboard itself, as it appears.
             NeonCaretField(text: $query, placeholder: placeholder, fontSize: PaletteMetrics.fieldTextSize,
-                           lightBackground: prefs.lightGlass)
+                           lightBackground: scheme == .light)
                 .frame(height: 26)
             if state.paletteMode == .favorites { keyHint("⌘⌫ removes") }
             fieldEnd
