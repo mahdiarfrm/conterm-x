@@ -6,81 +6,129 @@ struct PaletteSectionCaption: View {
 
     var body: some View {
         Text(text)
-            .font(.system(size: 13, weight: .semibold))
+            .font(.system(size: 11, weight: .semibold))
             .foregroundStyle(.secondary)
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, PaletteMetrics.rowInset)
-            .padding(.top, 12)
-            .padding(.bottom, 6)
+            .padding(.top, 8)
+            .padding(.bottom, 4)
             .accessibilityAddTraits(.isHeader)
     }
 }
 
-/// The lists there are to search in, in one row over what is offered first. Held
-/// down, ⌘ shows the number of each.
-struct PaletteLists: View {
-    @EnvironmentObject private var state: AppState
-    @ObservedObject private var command = CommandKey.shared
+/// The palette of Conterm: a tall field with small type, then low rows.
+enum PaletteMetrics {
+    static let width: CGFloat = 580
+    static let fieldHeight: CGFloat = 74
+    static let fieldTextSize: CGFloat = 19
+    static let fieldInset: CGFloat = 30
+    /// As far from the field's end as from its top and bottom.
+    static let tokenInset: CGFloat = (fieldHeight - 34) / 2
+    /// Between the field, the suggestions and the list.
+    static let gap: CGFloat = 12
+    static let corner: CGFloat = 30
+    static let panelPadding: CGFloat = 10
+    static let rowInset: CGFloat = 16
+    static let rowHeight: CGFloat = 42
+    static let rowGap: CGFloat = 2
+    /// Concentric with the panel.
+    static let rowRadius: CGFloat = corner - panelPadding
+    static let iconColumn: CGFloat = 38
+    static let iconGap: CGFloat = 8
+    static let iconSize: CGFloat = 15.5
+    static let titleSize: CGFloat = 14
+    static let detailSize: CGFloat = 11.5
+    static let listMaxHeight: CGFloat = 398
+}
+
+/// One of what is used most, in the row between the field and the list.
+struct PaletteSuggestion: View {
+    let command: Command
+    let isFocused: Bool
+    let run: () -> Void
+    @State private var hovering = false
 
     var body: some View {
-        HStack(spacing: 2) {
-            ForEach(Array(AppState.paletteCategories.enumerated()), id: \.offset) { i, list in
-                PaletteList(title: list.title, symbol: list.symbol, number: command.isHeld ? i + 1 : nil) { state.pickPaletteCategory(i) }
+        Button(action: run) {
+            HStack(spacing: 7) {
+                CommandIcon(command: command, size: 12).frame(width: 16, height: 16)
+                Text(command.title).font(.system(size: 12, weight: .medium)).lineLimit(1)
             }
+            .opacity(isFocused ? 1 : 0.65)
+            .padding(.leading, 11)
+            .padding(.trailing, 14)
+            .frame(height: 32)
+            .fixedSize()
+            .background(Theme.ink(isFocused ? 0.18 : hovering ? 0.12 : 0.07, strong: isFocused ? 0.34 : 0.16), in: Capsule())
+            .contentShape(Capsule())
         }
-        .padding(.horizontal, PaletteMetrics.panelPadding)
-        .padding(.top, PaletteMetrics.panelPadding)
+        .buttonStyle(.press)
+        .onHover { hovering = $0 }
+        .help(command.subtitle ?? command.title)
+        .accessibilityAddTraits(isFocused ? .isSelected : [])
+    }
+}
+
+/// Lays views out in lines, like words.
+struct WrappingRow: Layout {
+    var spacing: CGFloat = 7
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let spots = place(subviews, in: proposal.width ?? .infinity)
+        return CGSize(width: proposal.width ?? spots.map(\.maxX).max() ?? 0, height: spots.map(\.maxY).max() ?? 0)
     }
 
-    private struct PaletteList: View {
-        let title: String, symbol: String, number: Int?
-        let run: () -> Void
-        @State private var hovering = false
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        for (view, spot) in zip(subviews, place(subviews, in: bounds.width)) {
+            view.place(at: CGPoint(x: bounds.minX + spot.minX, y: bounds.minY + spot.minY), proposal: ProposedViewSize(spot.size))
+        }
+    }
 
-        var body: some View {
-            Button(action: run) {
-                VStack(spacing: 5) {
-                    Image(systemName: symbol).font(.system(size: 17)).frame(height: 20)
-                    Text(number.map { "⌘\($0)" } ?? title).font(.system(size: 11, weight: .medium)).lineLimit(1).minimumScaleFactor(0.85)
-                }
-                .foregroundStyle(hovering ? .primary : .secondary)
-                .frame(maxWidth: .infinity).frame(height: 58)
-                .glassFill(false, hovering: hovering, in: RoundedRectangle(cornerRadius: PaletteMetrics.rowRadius, style: .continuous))
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.press)
-            .onHover { hovering = $0 }
-            .accessibilityLabel(title)
+    private func place(_ subviews: Subviews, in width: CGFloat) -> [CGRect] {
+        var x: CGFloat = 0, y: CGFloat = 0, line: CGFloat = 0
+        return subviews.map { view in
+            let size = view.sizeThatFits(.unspecified)
+            if x > 0, x + size.width > width { (x, y, line) = (0, y + line + spacing, 0) }
+            defer { x += size.width + spacing; line = max(line, size.height) }
+            return CGRect(origin: CGPoint(x: x, y: y), size: size)
         }
     }
 }
 
-/// Spotlight's proportions on macOS 27, in its own points. Only the width is
-/// more generous, for commands and paths.
-enum PaletteMetrics {
-    static let width: CGFloat = 560
-    static let fieldHeight: CGFloat = 84
-    static let fieldTextSize: CGFloat = 22
-    static let fieldInset: CGFloat = 38
-    /// As far from the field's end as from its top and bottom.
-    static let tokenInset: CGFloat = (fieldHeight - 38) / 2
-    /// Between the field and its results.
-    static let gap: CGFloat = 11
-    static let corner: CGFloat = 36
-    static let panelPadding: CGFloat = 12
-    static let rowInset: CGFloat = 18
-    static let rowHeight: CGFloat = 48
-    /// With a detail under the title.
-    static let tallRowHeight: CGFloat = 62
-    /// Concentric with the panel.
-    static let rowRadius: CGFloat = corner - panelPadding
-    static let iconColumn: CGFloat = 32
-    static let iconGap: CGFloat = 18
-    static let iconSize: CGFloat = 20
-    static let titleSize: CGFloat = 17
-    static let detailSize: CGFloat = 14
-    /// Ends partway through a row, so a longer list looks cut off.
-    static let listMaxHeight: CGFloat = 436
+private struct PaletteSelectionKey: EnvironmentKey {
+    static let defaultValue: Namespace.ID? = nil
+}
+
+extension EnvironmentValues {
+    /// Shared by the rows of a palette, so that the mark glides between them.
+    var paletteSelection: Namespace.ID? {
+        get { self[PaletteSelectionKey.self] }
+        set { self[PaletteSelectionKey.self] = newValue }
+    }
+}
+
+private struct PaletteRow: ViewModifier {
+    let isFocused: Bool
+    @Environment(\.paletteSelection) private var selection
+    @Environment(\.accessibilityReduceMotion) private var still
+
+    func body(content: Content) -> some View {
+        content
+            .padding(.leading, 6)
+            .padding(.trailing, PaletteMetrics.rowInset)
+            .frame(minHeight: PaletteMetrics.rowHeight)
+            .background {
+                if isFocused {
+                    let fill = RoundedRectangle(cornerRadius: PaletteMetrics.rowRadius, style: .continuous)
+                        .fill(Theme.ink(0.14, strong: 0.3))
+                    if let selection, !still { fill.matchedGeometryEffect(id: "row", in: selection) } else { fill }
+                }
+            }
+            .animation(still ? nil : Theme.Spring.snappy, value: isFocused)
+            .contentShape(Rectangle())
+            .accessibilityElement(children: .combine)
+            .accessibilityAddTraits(isFocused ? [.isButton, .isSelected] : .isButton)
+    }
 }
 
 struct PaletteListHeight: PreferenceKey {
@@ -92,15 +140,7 @@ struct PaletteListHeight: PreferenceKey {
 
 extension View {
     /// A row's height, insets and mark.
-    func paletteRow(isFocused: Bool) -> some View {
-        padding(.horizontal, PaletteMetrics.rowInset)
-            .frame(minHeight: PaletteMetrics.rowHeight)
-            .glassFill(isFocused, in: RoundedRectangle(cornerRadius: PaletteMetrics.rowRadius,
-                                                       style: .continuous))
-            .contentShape(Rectangle())
-            .accessibilityElement(children: .combine)
-            .accessibilityAddTraits(isFocused ? [.isButton, .isSelected] : .isButton)
-    }
+    func paletteRow(isFocused: Bool) -> some View { modifier(PaletteRow(isFocused: isFocused)) }
 
     /// A list's rows: inset in the panel, and measured so it can hug them.
     func paletteList() -> some View {
@@ -127,7 +167,7 @@ struct PaletteLine<Icon: View, Trailing: View>: View {
             icon.frame(width: PaletteMetrics.iconColumn)
             VStack(alignment: .leading, spacing: 1) {
                 Text(title)
-                    .font(.system(size: code ? 14.5 : PaletteMetrics.titleSize,
+                    .font(.system(size: code ? 13 : PaletteMetrics.titleSize,
                                   design: code ? .monospaced : .default))
                     .truncationMode(code ? .tail : .middle)
                 if let detail {
@@ -140,13 +180,13 @@ struct PaletteLine<Icon: View, Trailing: View>: View {
             .lineLimit(1)
             Spacer(minLength: 0)
             trailing
-                .font(.system(size: 15))
-                .foregroundStyle(.tertiary)
+                .font(.system(size: 11))
+                .foregroundStyle(.secondary)
                 .lineLimit(1)
                 .fixedSize()
         }
         .foregroundStyle(.primary)
-        .frame(minHeight: detail == nil ? PaletteMetrics.rowHeight : PaletteMetrics.tallRowHeight)
+        .frame(minHeight: PaletteMetrics.rowHeight)
     }
 }
 
@@ -160,9 +200,11 @@ extension PaletteLine where Icon == PaletteSymbol {
 
 struct PaletteSymbol: View {
     let name: String
+    var size = PaletteMetrics.iconSize
+
     var body: some View {
         Image(systemName: name)
-            .font(.system(size: PaletteMetrics.iconSize))
+            .font(.system(size: size))
     }
 }
 
@@ -333,6 +375,7 @@ struct CommandRow: View {
 /// A command's symbol or brand mark.
 struct CommandIcon: View {
     let command: Command
+    var size = PaletteMetrics.iconSize
 
     var body: some View {
         if let asset = command.assetName,
@@ -340,15 +383,15 @@ struct CommandIcon: View {
             Image(nsImage: templated)
                 .resizable()
                 .interpolation(.high)
-                .frame(width: 22, height: 22)
+                .frame(width: size * 1.15, height: size * 1.15)
         } else if command.icon == RobotGlyph.iconName {
-            RobotGlyph(color: .primary, size: 22)
+            RobotGlyph(color: .primary, size: size * 1.2)
         } else if command.icon == TerraformMark.iconName {
-            TerraformGlyph(color: .primary, size: 20)
+            TerraformGlyph(color: .primary, size: size * 1.1)
         } else {
             // Always-safe fallback: the SF Symbol. We reach here when
             // the asset can't be loaded — which must NEVER crash.
-            PaletteSymbol(name: command.icon)
+            PaletteSymbol(name: command.icon, size: size)
         }
     }
 

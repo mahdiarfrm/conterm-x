@@ -62,7 +62,6 @@ struct InspectionScript {
     private static func paletteMode(_ name: String) -> AppState.PaletteMode? {
         switch name {
         case "agents":    .agents
-        case "commands":  .actions
         case "sessions":  .panes
         case "history":   .shellHistory
         case "ssh":       .sshHosts
@@ -218,7 +217,6 @@ struct InspectionScript {
             }
         case "switcher":  state.switcher.toggle(state)
         case "focus":     arg.flatMap(Int.init).map { n in if state.switcher.order.indices.contains(n - 1) { state.switcher.focus = state.switcher.order[n - 1] } }
-        case "layouts":   state.layoutsOpen.toggle()
         case "layout":    arg.flatMap(Preferences.TabOrientation.init).map { app.prefs.tabOrientation = $0 }
         case "welcome":
             guard let flow = state.welcomeFlow else { return state.setupWizardVisible = true }

@@ -6,9 +6,8 @@ import SwiftUI
 /// Arrow keys + Enter + Esc throughout. Esc unwinds one level
 /// (list → commands → closed).
 ///
-/// The shape Spotlight has since macOS 27 (`PaletteMetrics`): the field is a
-/// capsule of its own, and what it finds hangs under it in a second panel
-/// that hugs its rows. At rest that panel offers the lists to search in.
+/// The field is a capsule of its own. At rest the commands used most are in a
+/// row under it, where the keyboard starts, and the list hugs its rows below.
 struct CommandPalette: View {
     @EnvironmentObject var state: AppState
     @EnvironmentObject var prefs: Preferences
@@ -47,13 +46,21 @@ struct CommandPalette: View {
     @ObservedObject var tailnet = TailnetModel.shared
 
     @EnvironmentObject var tabGroups: TabGroupStore
+    @Environment(\.accessibilityReduceMotion) var still
+    @Namespace private var selection
 
     var body: some View {
         VStack(spacing: PaletteMetrics.gap) {
             topBar
                 .frame(width: PaletteMetrics.width)
                 .glassPanel(corner: PaletteMetrics.fieldHeight / 2)
+            if showsSuggestions {
+                suggestionStrip
+                    .frame(width: PaletteMetrics.width)
+                    .glassPanel(corner: PaletteMetrics.corner)
+            }
             modeContent
+                .environment(\.paletteSelection, selection)
                 .onPreferenceChange(PaletteListHeight.self) { listHeight = $0 }
                 .frame(width: PaletteMetrics.width)
                 .glassPanel(corner: PaletteMetrics.corner)
@@ -65,7 +72,8 @@ struct CommandPalette: View {
             if state.paletteMode == .sshHosts { refreshSSHRowsIfNeeded() }
             if state.paletteMode == .runAll { refreshRunAllTargets() }
             // These search across hosts + cwd files too.
-            if [.commands, .actions].contains(state.paletteMode) { refreshOmniSources() }
+            if state.paletteMode == .commands { refreshOmniSources() }
+            syncSuggestions(enter: true)
         }
         .onChange(of: state.paletteMode) { _, mode in
             // Mode change resets query + focus.
@@ -73,7 +81,8 @@ struct CommandPalette: View {
             state.palette.focused = 0
             if mode == .sshHosts { refreshSSHRowsIfNeeded() }
             if mode == .runAll { refreshRunAllTargets() }
-            if [.commands, .actions].contains(mode) { refreshOmniSources() }
+            if mode == .commands { refreshOmniSources() }
+            syncSuggestions(enter: true)
         }
         .onChange(of: query) { _, q in
             // Recompute the omni cache once per keystroke — the only place
@@ -88,6 +97,7 @@ struct CommandPalette: View {
                 cachedRecentBand = r.recentBand
             }
             state.palette.focused = 0
+            syncSuggestions(enter: false)
         }
         .onChange(of: state.palette.focused) { _, _ in
             clampFocus()
@@ -110,8 +120,7 @@ struct CommandPalette: View {
     @ViewBuilder var topBar: some View {
         switch state.paletteMode {
         case .groups: groupsHeader
-        case .commands: searchBar(placeholder: "Search or Run")
-        case .actions: searchBar(placeholder: "Search commands")
+        case .commands: searchBar(placeholder: "Search commands, sessions, files, hosts, history…")
         case .panes: searchBar(placeholder: "Search by tab, folder or host")
         case .agents: searchBar(placeholder: "Search by agent, tab or folder")
         case .shellHistory: searchBar(placeholder: "Search shell history")
@@ -127,7 +136,6 @@ struct CommandPalette: View {
     private var modeToken: (title: String, symbol: String)? {
         switch state.paletteMode {
         case .commands: nil
-        case .actions: ("Commands", "command")
         case .panes: ("Panes", "rectangle.split.2x1")
         case .agents: ("Agents", "sparkles")
         case .shellHistory: ("Shell History", "clock.arrow.circlepath")
@@ -143,7 +151,7 @@ struct CommandPalette: View {
     var modeContent: some View {
         VStack(spacing: 0) {
             switch state.paletteMode {
-            case .commands, .actions:
+            case .commands:
                 commandsView
             case .panes:
                 sessionsView
@@ -171,7 +179,7 @@ struct CommandPalette: View {
         switch state.paletteMode {
         case .commands:
             state.togglePalette()
-        case .actions, .panes:
+        case .panes:
             withAnimation(Theme.Spring.snappy) { state.paletteMode = .commands }
         case .agents:
             withAnimation(Theme.Spring.snappy) { state.paletteMode = .commands }
@@ -188,7 +196,7 @@ struct CommandPalette: View {
 
     func handleEnter() {
         switch state.paletteMode {
-        case .commands, .actions: runFocusedCommand()
+        case .commands:        runFocusedCommand()
         case .panes:           jumpToFocusedSession()
         case .agents:          jumpToFocusedAgent()
         case .shellHistory:    runFocusedHistoryEntry()
@@ -203,7 +211,7 @@ struct CommandPalette: View {
     func clampFocus() {
         let count: Int
         switch state.paletteMode {
-        case .commands, .actions: count = filteredCommands.count
+        case .commands:  count = filteredCommands.count
         case .panes:     count = filteredSessions.count
         case .agents:    count = filteredAgents.count
         case .shellHistory: count = filteredShellHistory.count
@@ -227,7 +235,7 @@ struct CommandPalette: View {
             // Takes the keyboard itself, as it appears.
             NeonCaretField(text: $query, placeholder: placeholder, fontSize: PaletteMetrics.fieldTextSize,
                            lightBackground: prefs.lightGlass)
-                .frame(height: 34)
+                .frame(height: 26)
             if state.paletteMode == .favorites { keyHint("⌘⌫ removes") }
             fieldEnd
         }
@@ -239,7 +247,7 @@ struct CommandPalette: View {
     /// What Return would run, as its icon, once there is a search.
     @ViewBuilder private var fieldEnd: some View {
         let rows = query.isEmpty ? [] : cachedOmniResults
-        if [.commands, .actions].contains(state.paletteMode), rows.indices.contains(state.palette.focused) {
+        if state.paletteMode == .commands, rows.indices.contains(state.palette.focused) {
             CommandIcon(command: rows[state.palette.focused]).foregroundStyle(.secondary)
         } else {
             Image(systemName: "magnifyingglass")
@@ -260,11 +268,11 @@ struct CommandPalette: View {
                         .foregroundStyle(.secondary)
                     Label(mode.title, systemImage: mode.symbol)
                         .labelStyle(.titleAndIcon)
-                        .font(.system(size: 15, weight: .medium))
+                        .font(.system(size: 13, weight: .medium))
                 }
                 .padding(.leading, 13)
                 .padding(.trailing, 16)
-                .frame(height: 38)
+                .frame(height: 34)
                 .glassFill(true)
                 .contentShape(Capsule())
                 .fixedSize()
@@ -286,7 +294,7 @@ struct CommandPalette: View {
     /// One line in place of a list that has nothing in it.
     func emptyNote(_ atRest: String) -> some View {
         Text(query.isEmpty ? atRest : "No results for “\(query)”")
-            .font(.system(size: 15))
+            .font(.system(size: 13))
             .foregroundStyle(.secondary)
             .multilineTextAlignment(.center)
             .frame(maxWidth: .infinity)

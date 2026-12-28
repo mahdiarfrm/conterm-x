@@ -45,7 +45,6 @@ final class AppState: ObservableObject {
     /// Notification-center glass panel (bell button next to search).
     @Published var notificationsOpen: Bool = false { didSet { hear(.notifications, oldValue, notificationsOpen) } }
     /// The layout button is showing all three.
-    @Published var layoutsOpen = false
     let tabOverview = TabOverviewModel()
     let switcher = SwitcherModel()
     let crossing = CrossingModel()
@@ -95,7 +94,7 @@ final class AppState: ObservableObject {
     /// What the palette opens on, each under ⌘ and its place here: a list of its
     /// own, or without a mode the switcher.
     static let paletteCategories: [(mode: PaletteMode?, title: String, symbol: String)] = [
-        (.actions, "Commands", "command"), (nil, "Sessions", "macwindow"), (.panes, "Panes", "rectangle.split.2x1"),
+        (nil, "Sessions", "macwindow"), (.panes, "Panes", "rectangle.split.2x1"),
         (.agents, "Agents", "sparkles"), (.shellHistory, "Shell History", "clock.arrow.circlepath"), (.sshHosts, "Machines", "desktopcomputer"),
         (.clipboard, "Clipboard", "doc.on.doc"),
     ]
@@ -106,8 +105,7 @@ final class AppState: ObservableObject {
     }
 
     enum PaletteMode: Equatable {
-        case commands              // default: the lists to pick from, or what a search finds
-        case actions               // every command, the most used first
+        case commands              // default: every command, or what a search finds
         case panes                 // browse all open panes across windows
         case agents                // panes with a live agent, needs-you first
         case shellHistory          // fuzzy-search the user's zsh/bash history

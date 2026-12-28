@@ -174,8 +174,10 @@ final class KeyRouter {
             }
         }
         switch event.keyCode {
-        case 126: state.palette.focused -= 1
-        case 125: state.palette.focused += 1
+        case 126: state.palette.step(-1)
+        case 125: state.palette.step(1)
+        case 123, 124:
+            guard !event.has([.command]), state.palette.stepAcross(event.keyCode == 123 ? -1 : 1) else { return .next }
         case 36:
             state.palette.withOption = event.has([.option])
             state.palette.returns &+= 1

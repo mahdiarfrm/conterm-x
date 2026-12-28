@@ -25,4 +25,33 @@ final class PaletteList {
     /// ⌘⌫. What it deletes is up to the list that shows.
     var deletes = 0
     let stops = PanelStops()
+
+    /// The suggestions over the list: ← and → go along them, ↓ into the list,
+    /// and ↑ from its first row back. None are shown while one searches.
+    var suggested = 0
+    var inSuggestions = false {
+        didSet { if isOpen, !hoverArmed, inSuggestions != oldValue { Sounds.play(.move) } }
+    }
+    var suggestion = 0 {
+        didSet { if isOpen, !hoverArmed, suggestion != oldValue { Sounds.play(.move) } }
+    }
+
+    func step(_ by: Int) {
+        if inSuggestions {
+            inSuggestions = false
+            // -1 is the last row.
+            focused = by > 0 ? 0 : -1
+        } else if suggested > 0, by < 0, focused == 0 {
+            inSuggestions = true
+        } else {
+            focused += by
+        }
+    }
+
+    /// False leaves the arrow to the text field.
+    func stepAcross(_ by: Int) -> Bool {
+        guard inSuggestions, suggested > 0 else { return false }
+        suggestion = (suggestion + by + suggested) % suggested
+        return true
+    }
 }

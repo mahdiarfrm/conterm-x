@@ -20,9 +20,11 @@ frame treats them alike, so a new type of block needs no new place in the window
 | --- | --- | --- |
 | Session or machine, at the left of the bar | Where am I? | You read it first and seldom change it. Its menu holds what concerns the whole session |
 | Tabs | What am I working on? | Named by the work: an agent's task, or else the folder. The machine is in the tooltip, as most tabs of a window are on the same one |
-| A mark on a tab | Does it need me? | It stands for the whole tab. An agent that waits counts before one that works |
+| A mark on a tab | Who works in it? | The agent open in it, and whether it works. Who waits is counted at the bell and not marked in the bar as well |
 | Numbers on tabs | Which key goes there? | Only while you hold ⌘, which is when you ask |
-| All Tabs, the bell, ⌘K | How do I get somewhere else? | The same three buttons in both layouts, so your hand finds them after a change |
+| The bell, ⌘K | How do I get somewhere else? | The same two buttons in both layouts, so your hand finds them after a change |
+| All Tabs | What do my tabs show? | A button of its own, as it lays the tabs out where the others open something over them |
+| The layout button | Where are my tabs? | It shows the other layout, and goes there. Settings can hide it |
 | The number at the bell | Who needs me? | It counts agents that wait in every session and on every connected machine, and nothing else. Agents at work are no reason to look |
 | The sidebar | What is there, and where? | One tree: machine, session, tab. The same names in the same order as in the switcher |
 
@@ -51,8 +53,8 @@ confirmed.
 ## ⌘K
 
 Before you type, it answers "where do I go now": agents that wait, then sessions
-that run, then what you use most. Its other lists are in one row above, each with
-its key.
+that run, then every command. What you use most is in a row above, where the
+keyboard starts, so Return alone often does it.
 
 ## Colour, shape and movement
 

@@ -271,22 +271,25 @@ Without a mode, what you type is looked for in:
 - settings, up to 8. A setting that is on or off changes there and then; others
   open their page
 
-Before you type, it shows agents that need you, then other sessions that run, and
-then the commands you use most.
+Sessions are found too, by their name or their machine.
+
+Before you type, the commands you use most are in a row under the field. ← and →
+go along them, ↓ goes into the list below, and ↑ from its first row goes back.
+The list starts with agents that need you, then other sessions that run, then
+every command.
 
 ### Its lists
 
-With the palette open, ⌘1 to ⌘7 choose a list:
+With the palette open, ⌘1 to ⌘6 choose a list. Each is also a command:
 
 | Key | List | What it holds, and what ↩ does |
 | --- | --- | --- |
-| ⌘1 | Commands | everything the app can do |
-| ⌘2 | Sessions | opens the [switcher](sessions.md), with every session by its machine |
-| ⌘3 | Panes | each pane of each window. Goes to it |
-| ⌘4 | Agents | agents that need you, then those that work, then the rest. Goes to it |
-| ⌘5 | Shell History | the last 500 lines of `~/.zsh_history` and `~/.bash_history`. Runs the line in this pane |
-| ⌘6 | Machines | those with Conterm X, on Tailscale or used before: goes to their sessions. Then recent hosts and those in `~/.ssh/config`: runs `ssh` in a new tab, or with ⌥↩ goes to the sessions there |
-| ⌘7 | Clipboard | what you copied in Conterm X. Pastes it |
+| ⌘1 | Sessions | opens the [switcher](sessions.md), with every session by its machine |
+| ⌘2 | Panes | each pane of each window. Goes to it |
+| ⌘3 | Agents | agents that need you, then those that work, then the rest. Goes to it |
+| ⌘4 | Shell History | the last 500 lines of `~/.zsh_history` and `~/.bash_history`. Runs the line in this pane |
+| ⌘5 | Machines | those with Conterm X, on Tailscale or used before: goes to their sessions. Then recent hosts and those in `~/.ssh/config`: runs `ssh` in a new tab, or with ⌥↩ goes to the sessions there |
+| ⌘6 | Clipboard | what you copied in Conterm X. Pastes it |
 
 Three more lists open with a command or a key of their own: Tab Groups,
 Favorites (⇧⌘K) and Run in All Terminals (⇧⌘I). Esc goes back a level, then

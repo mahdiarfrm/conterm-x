@@ -31,6 +31,39 @@ import Testing
         #expect(!c.matches("split"))
     }
 
+    /// ↓ leaves the suggestions for the first row, ↑ goes back up from it.
+    @Test func theKeysGoFromTheSuggestionsIntoTheList() {
+        let list = PaletteList()
+        list.suggested = 3
+        list.inSuggestions = true
+        #expect(list.stepAcross(-1) && list.suggestion == 2)
+        #expect(list.stepAcross(1) && list.suggestion == 0)
+        list.step(1)
+        #expect(!list.inSuggestions && list.focused == 0)
+        #expect(!list.stepAcross(1))
+        list.step(1)
+        #expect(list.focused == 1)
+        list.step(-1)
+        list.step(-1)
+        #expect(list.inSuggestions && list.focused == 0)
+        // Up from the suggestions is round to the last row.
+        list.step(-1)
+        #expect(!list.inSuggestions && list.focused == -1)
+    }
+
+    /// While one searches there are none, and ↑ goes round the list.
+    @Test func withoutSuggestionsTheKeysStayInTheList() {
+        let list = PaletteList()
+        list.step(-1)
+        #expect(!list.inSuggestions && list.focused == -1)
+    }
+
+    /// Fonts that only Ghostty carries are shown in one of the same width.
+    @Test func aFontTheSystemLacksIsMonospaced() {
+        #expect(FontCatalog.font("No Such Font", size: 12) == .system(size: 12, design: .monospaced))
+        #expect(FontCatalog.font("Menlo", size: 12) == .custom("Menlo", fixedSize: 12))
+    }
+
     @Test func theMarkIsConcentricWithItsPanel() {
         #expect(PaletteMetrics.rowRadius + PaletteMetrics.panelPadding == PaletteMetrics.corner)
     }

@@ -9,13 +9,12 @@ extension CommandPalette {
 
     @ViewBuilder var commandsView: some View {
         let rows = filteredCommands
-        if state.paletteMode == .commands, query.isEmpty { PaletteLists() }
         if rows.isEmpty {
             emptyNote("No commands")
         } else {
             ScrollViewReader { proxy in
                 ScrollView {
-                    VStack(spacing: 0) {
+                    VStack(spacing: PaletteMetrics.rowGap) {
                         ForEach(Array(rows.enumerated()), id: \.element.id) { index, command in
                             // Headings take no focus index, so keyboard
                             // moves over the rows are unaffected.
@@ -23,11 +22,12 @@ extension CommandPalette {
                                 PaletteSectionCaption(text: heading)
                             }
                             CommandRow(command: command,
-                                       isFocused: index == state.palette.focused)
+                                       isFocused: !state.palette.inSuggestions && index == state.palette.focused)
                                 .id("cmd-\(index)")
                                 .onTapGesture { runCommand(command) }
                                 .onHover { hovering in
                                     if hovering && state.palette.hoverArmed {
+                                        state.palette.inSuggestions = false
                                         state.palette.focused = index
                                     }
                                 }
@@ -37,58 +37,99 @@ extension CommandPalette {
                 }
                 .frame(maxHeight: listMaxHeight)
                 .onChange(of: state.palette.focused) { _, i in
-                    // From the top, so the first heading comes back too.
-                    if i == 0 { proxy.scrollTo("cmd-0", anchor: .bottom) } else { proxy.scrollTo("cmd-\(i)") }
+                    withAnimation(still ? nil : .easeOut(duration: 0.12)) {
+                        // In the middle, so that what comes next is in sight.
+                        proxy.scrollTo("cmd-\(i)", anchor: .center)
+                    }
                 }
             }
         }
     }
 
-    /// At rest: what you use most, then every other command. Searching: the
-    /// matches you have picked before, then the rest.
+    /// What you use most, in a row of its own between the field and the list.
+    var suggestionStrip: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Suggestions")
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(.secondary)
+                .accessibilityAddTraits(.isHeader)
+            WrappingRow {
+                ForEach(Array(cachedSuggestions.enumerated()), id: \.element.id) { i, command in
+                    PaletteSuggestion(command: command,
+                                      isFocused: state.palette.inSuggestions && state.palette.suggestion == i) { runCommand(command) }
+                        .onHover { hovering in
+                            if hovering && state.palette.hoverArmed {
+                                state.palette.suggestion = i
+                                state.palette.inSuggestions = true
+                            }
+                        }
+                }
+            }
+        }
+        .padding(.horizontal, 24)
+        .padding(.top, 18)
+        .padding(.bottom, 20)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .fixedSize(horizontal: false, vertical: true)
+    }
+
+    var showsSuggestions: Bool {
+        state.paletteMode == .commands && query.isEmpty && !cachedSuggestions.isEmpty
+    }
+
+    /// Tells the keys what there is to go along. `enter`: start there.
+    func syncSuggestions(enter: Bool) {
+        state.palette.suggested = showsSuggestions ? cachedSuggestions.count : 0
+        if state.palette.suggested == 0 { state.palette.inSuggestions = false }
+        else if enter { state.palette.suggestion = 0; state.palette.inSuggestions = true }
+        if state.palette.suggestion >= max(state.palette.suggested, 1) { state.palette.suggestion = 0 }
+    }
+
+    /// At rest: who waits, where you may want to go, then every command.
+    /// Searching: the matches you have picked before, then the rest.
     private func heading(at index: Int) -> String? {
-        if state.paletteMode == .commands, query.isEmpty {
-            let counts = [("Needs you", atRest.waiting.count), ("Go to", atRest.places.count), ("Suggestions", atRest.suggestions.count)]
-            var start = 0
-            for (title, n) in counts where n > 0 {
-                if start == index { return title }
-                start += n
-            }
-            return nil
+        if query.isEmpty {
+            let waiting = waitingRows.count, places = placeRows.count
+            if waiting > 0, index == 0 { return "Needs you" }
+            if places > 0, index == waiting { return "Go to" }
+            return waiting + places > 0 && index == waiting + places ? "Commands" : nil
         }
-        let lead = query.isEmpty ? cachedSuggestions.count : cachedRecentBand?.count ?? 0
+        let lead = cachedRecentBand?.count ?? 0
         guard lead > 0 else { return nil }
-        if index == 0 { return query.isEmpty ? "Suggestions" : "Recently used" }
-        return index == lead ? (query.isEmpty ? "Commands" : "Results") : nil
+        return index == 0 ? "Recently used" : index == lead ? "Results" : nil
     }
 
-    /// Before anything is typed: who waits, where you may want to go, and what
-    /// you use most.
-    private var atRest: (waiting: [Command], places: [Command], suggestions: [Command]) {
-        let show: (PanePlace) -> Void = { [weak state] place in
-            guard let state else { return }
-            (NSApp.delegate as? AppDelegate)?.show(place, instead: state)
-        }
-        let waiting = NeedsYou.shared.waiting.prefix(3).map { a in
-            Command(id: "waiting.\(a.id)", icon: "bell.badge", title: a.about, subtitle: a.whereabouts, shortcut: "") { show(a.place) }
-        }
-        let asking = Set(NeedsYou.shared.waiting.prefix(3).compactMap(\.place.session))
-        let places = detached.machines.filter { $0.error == nil }.flatMap(\.sessions)
-            .filter { $0.isRunning && !asking.contains($0.id) && !($0.id == state.sessionID.uuidString && $0.host == state.host) }
-            .sorted(by: SessionNews.order).prefix(4).map { s in
-                Command(id: "place.\(s.id)", icon: MachineIcons.shared.symbol(s.host), title: s.name,
-                        subtitle: DetachedSessions.summary(s), shortcut: "") { [weak state] in
-                    (NSApp.delegate as? AppDelegate)?.openSession(s, instead: state)
-                }
+    private var waitingRows: [Command] {
+        NeedsYou.shared.waiting.prefix(3).map { a in
+            Command(id: "waiting.\(a.id)", icon: "bell.badge", title: a.about, subtitle: a.whereabouts, shortcut: "") { [weak state] in
+                guard let state else { return }
+                (NSApp.delegate as? AppDelegate)?.show(a.place, instead: state)
             }
-        return (Array(waiting), Array(places), cachedSuggestions)
+        }
+    }
+
+    private var placeRows: [Command] {
+        let asking = Set(NeedsYou.shared.waiting.prefix(3).compactMap(\.place.session))
+        return otherSessions.filter { !asking.contains($0.id) }.prefix(4).map(placeRow)
+    }
+
+    /// Every session that runs but this window's, the most recent first.
+    var otherSessions: [Cx.SessionInfo] {
+        detached.machines.filter { $0.error == nil }.flatMap(\.sessions)
+            .filter { $0.isRunning && !($0.id == state.sessionID.uuidString && $0.host == state.host) }
+            .sorted(by: SessionNews.order)
+    }
+
+    func placeRow(_ s: Cx.SessionInfo) -> Command {
+        Command(id: "place.\(s.id)", icon: MachineIcons.shared.symbol(s.host), title: s.name,
+                subtitle: DetachedSessions.summary(s), shortcut: "") { [weak state] in
+            guard let state else { return }
+            (NSApp.delegate as? AppDelegate)?.openSession(s, instead: state)
+        }
     }
 
     var filteredCommands: [Command] {
-        guard query.isEmpty else { return cachedOmniResults }
-        if state.paletteMode == .commands { return atRest.waiting + atRest.places + atRest.suggestions }
-        let led = Set(cachedSuggestions.map(\.id))
-        return cachedSuggestions + commands.filter { !led.contains($0.id) }
+        query.isEmpty ? waitingRows + placeRows + commands : cachedOmniResults
     }
 
     // MARK: - Omni search
@@ -151,6 +192,10 @@ extension CommandPalette {
         rows += commands
             .filter { $0.matches(ql) }
             .map { (cmd: $0, recency: frec.entries[$0.id]?.last) }
+
+        rows += otherSessions
+            .filter { $0.name.lowercased().contains(ql) || CxRemote.display($0.host ?? "").lowercased().contains(ql) }
+            .map { (cmd: placeRow($0), recency: nil) }
 
         // SSH hosts are a small set — show every match. History and
         // files can be huge, so those stay capped (the list scrolls,
@@ -245,23 +290,24 @@ extension CommandPalette {
         return f
     }()
 
-    /// The five strongest frecency keys, resolved back into rows; keys whose
-    /// target no longer exists drop out. Until there are five, the core
+    /// The seven strongest frecency keys, resolved back into rows; keys whose
+    /// target no longer exists drop out. Until there are seven, the core
     /// destinations fill in.
     func refreshSuggestions() {
-        // Not under the user's hands: a late source must not move a row they
+        // Not under the user's hands: a late source must not move one they
         // are about to pick.
-        guard state.palette.focused == 0 else { return }
+        guard state.palette.focused == 0, state.palette.suggestion == 0 else { return }
         var rows: [Command] = []
         var seen = Set<String>()
-        for key in FrecencyStore.shared.top(20) where rows.count < 5 {
+        for key in FrecencyStore.shared.top(20) where rows.count < 7 {
             if let row = resolveSuggestion(key), seen.insert(row.id).inserted { rows.append(row) }
         }
         let all = commands
-        for id in ["sessions", "agents", "ssh_hosts", "shell_history", "settings"] where rows.count < 5 {
+        for id in ["go_to_session", "agents", "sessions", "ssh_hosts", "shell_history", "settings", "new_tab"] where rows.count < 7 {
             if let c = all.first(where: { $0.id == id }), seen.insert(id).inserted { rows.append(c) }
         }
         cachedSuggestions = rows
+        syncSuggestions(enter: false)
     }
 
     func resolveSuggestion(_ key: String) -> Command? {
@@ -326,7 +372,7 @@ extension CommandPalette {
             Command(id: "sessions", icon: "rectangle.split.2x1",
                     title: "Panes",
                     subtitle: "Jump to a pane that is open in any window",
-                    shortcut: "",
+                    shortcut: "⌘2",
                     run: {
                         withAnimation(Theme.Spring.soft) {
                             state.paletteMode = .panes
@@ -335,7 +381,7 @@ extension CommandPalette {
             Command(id: "ssh_hosts", icon: "desktopcomputer",
                     title: "Machines",
                     subtitle: "Go to the sessions of another machine, or connect over SSH",
-                    shortcut: "",
+                    shortcut: "⌘5",
                     run: {
                         withAnimation(Theme.Spring.soft) {
                             state.paletteMode = .sshHosts
@@ -362,7 +408,7 @@ extension CommandPalette {
             Command(id: "clipboard_history", icon: "doc.on.clipboard",
                     title: "Clipboard History",
                     subtitle: "Recent copies from panes — paste one back",
-                    shortcut: "",
+                    shortcut: "⌘6",
                     run: {
                         withAnimation(Theme.Spring.soft) {
                             state.paletteMode = .clipboard
@@ -400,7 +446,7 @@ extension CommandPalette {
             Command(id: "shell_history", icon: "clock.arrow.circlepath",
                     title: "Shell History",
                     subtitle: "Re-run a recent command in this pane",
-                    shortcut: "",
+                    shortcut: "⌘4",
                     run: {
                         withAnimation(Theme.Spring.soft) {
                             state.paletteMode = .shellHistory
@@ -623,6 +669,9 @@ extension CommandPalette {
     }
 
     func runFocusedCommand() {
+        if state.palette.inSuggestions, cachedSuggestions.indices.contains(state.palette.suggestion) {
+            return runCommand(cachedSuggestions[state.palette.suggestion])
+        }
         let list = filteredCommands
         guard !list.isEmpty else { return }
         var i = state.palette.focused % list.count

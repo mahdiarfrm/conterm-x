@@ -36,7 +36,7 @@ final class PointerRouter {
         let y = event.scrollingDeltaY
         guard event.hasPreciseScrollingDeltas else {
             // A wheel: a row for each notch.
-            if y != 0 { state.palette.focused += y > 0 ? -1 : 1 }
+            if y != 0 { state.palette.step(y > 0 ? -1 : 1) }
             return nil
         }
         // The selection follows the fingers and doesn't glide on.
@@ -44,7 +44,7 @@ final class PointerRouter {
         scrolled += y
         let rows = Int(scrolled / Self.step)
         if rows != 0 {
-            state.palette.focused -= rows
+            for _ in 0..<abs(rows) { state.palette.step(rows > 0 ? -1 : 1) }
             scrolled -= Double(rows) * Self.step
         }
         if event.phase == .ended || event.phase == .cancelled { scrolled = 0 }

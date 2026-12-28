@@ -86,7 +86,8 @@ In the command palette:
 | --- | --- |
 | ↑ and ↓ | choose |
 | ↩ | runs or opens the choice |
-| ⌘1 to ⌘7 | commands, sessions, panes, agents, history, machines, clipboard |
+| ← and → | go along the suggestions, while one of them is chosen |
+| ⌘1 to ⌘6 | sessions, panes, agents, history, machines, clipboard |
 | ⌘⌫ | removes a favorite |
 | Tab | on to the buttons beside the list, such as Clear History; Space or ↩ presses the marked one. Whatever you type still goes to the field |
 | Esc | back a level, then closes |
