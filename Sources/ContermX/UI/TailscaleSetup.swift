@@ -9,6 +9,8 @@ struct TailscaleMark: View {
     @ScaledMetric(relativeTo: .body) var size: CGFloat = 13
     /// How many of its four strong dots are.
     var strong = 4
+    /// How far a line is drawn through it, as through a symbol of what is off.
+    var slash = 0.0
 
     var body: some View {
         Canvas { context, area in
@@ -24,8 +26,34 @@ struct TailscaleMark: View {
                 }
             }
         }
+        .modifier(Slash(drawn: slash))
         .frame(width: size, height: size)
         .accessibilityHidden(true)
+    }
+}
+
+/// A line from corner to corner, with a gap cut on both sides of it as Apple's
+/// `.slash` symbols have. Tailscale's mark is no symbol, so it has to be drawn.
+private struct Slash: ViewModifier {
+    let drawn: Double
+
+    func body(content: Content) -> some View {
+        content
+            .overlay { line(3.2).foregroundStyle(.black).blendMode(.destinationOut) }
+            .compositingGroup()
+            .overlay { line(1) }
+    }
+    private func line(_ thickness: CGFloat) -> some View {
+        GeometryReader { area in
+            let side = area.size.width, over = side * 0.08
+            Path { p in
+                p.move(to: CGPoint(x: -over, y: -over))
+                p.addLine(to: CGPoint(x: side + over, y: side + over))
+            }
+            .trim(from: 0, to: drawn)
+            .stroke(style: StrokeStyle(lineWidth: side * 0.115 * thickness, lineCap: .round))
+        }
+        .opacity(drawn > 0 ? 1 : 0)
     }
 }
 

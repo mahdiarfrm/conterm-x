@@ -17,9 +17,8 @@ extension TailnetModel.Link {
     var needsUser: Bool { [.off, .signedOut, .approval, .ended].contains(self) }
 }
 
-/// Whether this Mac is on its Tailscale network, at all times: the mark at full
-/// strength, or pale with a dot when something is to be done. Not there for who
-/// has no Tailscale.
+/// Whether this Mac is on its Tailscale network, at all times: the mark, or the
+/// mark struck through. Not there for who has no Tailscale.
 struct TailnetButton: View {
     @EnvironmentObject private var state: AppState
     @ObservedObject private var net = TailnetModel.shared
@@ -46,13 +45,6 @@ struct TailnetButton: View {
         ConnectingMark(size: Glass.bar * 0.4, link: net.link)
             .foregroundStyle(Color.primary.opacity(hovering ? 1 : 0.75))
             .frame(width: Glass.bar - 4, height: Glass.bar - 4)
-            .overlay(alignment: .topTrailing) {
-                if net.link.needsUser {
-                    Circle().fill(Glass.attention).frame(width: Glass.bar * 0.22, height: Glass.bar * 0.22)
-                        .padding(Glass.bar * 0.08)
-                        .transition(still ? .opacity : .scale.combined(with: .opacity))
-                }
-            }
             .glassFill(state.tailnetOpen, hovering: hovering)
             .padding(2)
             .contentShape(Capsule())
@@ -60,23 +52,26 @@ struct TailnetButton: View {
 }
 
 /// The mark, with its strong dots coming one by one while it connects. Without
-/// a network that can take hours, so it rests after some seconds.
+/// a network that can take hours, so after some seconds it counts as off.
 private struct ConnectingMark: View {
     let size: CGFloat
     let link: TailnetModel.Link
     @State private var strong = 0
+    @State private var isTrying = true
     @Environment(\.accessibilityReduceMotion) private var still
 
     var body: some View {
-        TailscaleMark(size: size, strong: link == .connected ? 4 : link == .connecting ? strong : 0)
+        let isOff = link.needsUser || link == .connecting && !isTrying
+        TailscaleMark(size: size, strong: isOff ? 0 : link == .connecting ? strong : 4, slash: isOff ? 1 : 0)
+            .animation(still ? nil : .easeOut(duration: 0.3), value: isOff)
             .task(id: link) {
-                strong = 0
-                guard link == .connecting, !still else { return }
+                (strong, isTrying) = (0, true)
+                guard link == .connecting else { return }
                 for step in 0..<60 {
                     guard (try? await Task.sleep(for: .milliseconds(220))) != nil else { return }
-                    strong = (step + 1) % 5
+                    if !still { strong = (step + 1) % 5 }
                 }
-                strong = 0
+                isTrying = false
             }
     }
 }

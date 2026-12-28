@@ -264,9 +264,9 @@ If this Mac uses [Tailscale](tailscale.md), its mark is in the bar beside the be
 
 | The mark | Means |
 | --- | --- |
-| Full strength | Connected |
+| As it is | Connected |
 | Dots that come one by one | Connecting |
-| Pale, with an orange dot | Off, signed out, or waiting for an admin's approval |
+| Struck through | Not connected: off, signed out, waiting for an admin's approval, or without a network |
 
 Click it to see how things stand, with a button that turns Tailscale on or signs
 in again. Below are your other machines. Click one that is ready to go to its
