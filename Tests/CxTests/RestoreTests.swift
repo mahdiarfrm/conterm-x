@@ -85,7 +85,10 @@ import Testing
         let beside = try h.cx(["split", one.pane]).out
         let id = UUID().uuidString.lowercased(), t = h.dir.path + "/\(id).jsonl"
         try "{\"cwd\":\"\(h.dir.path)\"}\n".write(toFile: t, atomically: true, encoding: .utf8)
-        try "claude() { echo \"RESUMED $*\"; }\n".write(toFile: h.dir.path + "/.zshrc", atomically: true, encoding: .utf8)
+        // Without a window it is the login shell that starts.
+        for f in [".zshrc", ".bashrc", ".bash_profile"] {
+            try "claude() { echo \"RESUMED $*\"; }\n".write(toFile: h.dir.path + "/" + f, atomically: true, encoding: .utf8)
+        }
         #expect(try h.cx(["run", two.pane, "echo KEPT-$((40+2))"]).code == 0)
         try h.send(beside, "printf '\\e]9;conterm-agent:claude:idle:\(t)\\a'; sleep 30\r")
         try h.wait("agent") { try h.call(.init(op: .list)).panes?.first { $0.id == beside }?.agent?.transcript == t }
@@ -144,7 +147,8 @@ import Testing
         try h.restart()
         #expect(try open().isEmpty)
         try h.reboot()
-        #expect(try open() == [shown])
+        // Only a Mac has an app to open it in.
+        #expect(try open() == (CxTools.isMac ? [shown] : []))
     }
 
     /// Anything that isn't an ID would be typed into the shell.
