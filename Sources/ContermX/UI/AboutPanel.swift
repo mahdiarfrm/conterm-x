@@ -71,8 +71,8 @@ private struct AboutView: View {
             }
             HStack(alignment: .top, spacing: 34) {
                 DropFact(label: "Version", value: AppInfo.version, mono: true)
-                DropFact(label: "libghostty", value: AppInfo.libghostty, mono: true)
-                if let engine = AppInfo.engine { DropFact(label: "Server", value: engine, mono: true) } else { DropFact(label: "Core build", value: AppInfo.coreBuild) }
+                DropFact(label: AppInfo.engine.name, value: AppInfo.engine.version, mono: true)
+                if let build = AppInfo.engine.build { DropFact(label: "Core build", value: build) }
                 DropFact(label: "License", value: "MIT")
             }
             .rollUp(delay: 0.24, blurs: false)
@@ -84,7 +84,7 @@ private struct AboutView: View {
             }
             .rollUp(delay: 0.30, blurs: false)
             VStack(spacing: 7) {
-                ForEach(AppInfo.credits, id: \.self) { Text($0) }
+                ForEach(AppInfo.engine.credits, id: \.self) { Text($0) }
                 Text(AppInfo.copyright).font(Drop.mono(10)).foregroundStyle(.secondary).padding(.top, 8)
             }
             .font(Drop.display(11.5, .regular))

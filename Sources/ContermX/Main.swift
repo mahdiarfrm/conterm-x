@@ -1,7 +1,6 @@
 import AppKit
 import Combine
 import CxCore
-import GhosttyKit
 import SwiftUI
 
 @main
@@ -77,10 +76,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
     func reloadConfigAndReapplyBlur() {
         Ghostty.App.shared?.reloadConfig()
         guard let app = ghostty else { return }
-        for wc in allWindows {
-            let handle = Unmanaged.passUnretained(wc.window).toOpaque()
-            ghostty_set_window_background_blur(app.handle, handle)
-        }
+        for wc in allWindows { app.blurBackground(of: wc.window) }
     }
 
     /// A link that started the app arrives before there are windows.

@@ -79,6 +79,8 @@ final class EditorFont {
         let weight = 0x77676874   // wght
         return CTFontCreateWithFontDescriptor(CTFontDescriptorCreateCopyWithVariation(d, weight as CFNumber, t.contains(.bold) ? 700 : 400), px, nil)
     }
+    /// The icons of Nerd Fonts, for what a font lacks.
+    static var symbols: CTFontDescriptor? { descriptor("symbols-nerd-font") }
     private static var descriptors: [String: CTFontDescriptor] = [:]
     /// Used without making it a font of the system, or of the app's own menus.
     private static func descriptor(_ name: String) -> CTFontDescriptor? {

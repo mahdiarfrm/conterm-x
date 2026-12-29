@@ -1,6 +1,5 @@
 import AppKit
 import Combine
-import GhosttyKit
 import SwiftUI
 
 /// One Conterm X window. Owns its own AppState (tabs, palette state,
@@ -22,10 +21,10 @@ final class WindowController {
     private var glassCancellables = Set<AnyCancellable>()
     // Two SEPARATE blur concerns, deliberately decoupled:
     //   • Terminal/window background blur  → owned ENTIRELY by
-    //     libghostty via the user's `background-blur` config (set up
-    //     once with ghostty_set_window_background_blur below). Conterm X
-    //     never touches the window's CGS blur, so a configured
-    //     `background-blur = 50` stays consistent regardless of focus.
+    //     the user's `background-blur` config, which `blurBackground`
+    //     below applies. Nothing else touches the window's blur, so a
+    //     configured `background-blur = 50` stays the same whatever has
+    //     the keyboard.
     //   • Conterm X's own chrome glass (backdrop / pills / border) → the
     //     "Glass blur" slider (`prefs.glassiness`), which only feeds the
     //     SwiftUI LiquidGlassBackdrop tint. Cheap; no desktop re-blur.
@@ -141,7 +140,7 @@ final class WindowController {
         // Back-link so AppState.closeTab can close THIS window.
         state.ownWindow = win
 
-        // Pause libghostty renderers when this window isn't on screen
+        // Pause the terminals' renderers when this window isn't on screen
         // (other Space / occluded / minimized): streaming content otherwise
         // keeps drawing frames nobody can see. The glass sheet itself is
         // left alone — it only ever samples the static desktop, so it costs
@@ -163,19 +162,11 @@ final class WindowController {
         ]
         if let showing { follow(showing.tab, in: showing.home) }
 
-        // Background blur is owned by libghostty + the user's
-        // `background-blur` config value. `ghostty_set_window_background_blur`
-        // reads that value and applies the window-level CGS blur using
-        // libghostty's own setup (which clips to the window's rounded
-        // corners). The Settings "Desktop blur" slider edits the
-        // config value and reloads, then re-applies via this same call
-        // (see AppDelegate.reapplyWindowBlur) — Conterm X never sets the
-        // CGS radius directly.
+        // The Settings "Desktop blur" slider edits the config value and
+        // reloads, then applies it with this same call (see
+        // AppDelegate.reapplyWindowBlur).
         if let app = ghostty {
-            let handle = Unmanaged.passUnretained(win).toOpaque()
-            DispatchQueue.main.async {
-                ghostty_set_window_background_blur(app.handle, handle)
-            }
+            DispatchQueue.main.async { app.blurBackground(of: win) }
         }
 
         // Pull focus to the first SurfaceView once SwiftUI has had a

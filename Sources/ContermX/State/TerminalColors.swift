@@ -84,7 +84,7 @@ struct TerminalColors: Equatable {
         return (line[..<eq].trimmingCharacters(in: .whitespaces), value.trimmingCharacters(in: CharacterSet(charactersIn: "\"")))
     }
 
-    private static func rgb(_ hex: String) -> UInt32? {
+    static func rgb(_ hex: String) -> UInt32? {
         let digits = hex.hasPrefix("#") ? hex.dropFirst() : Substring(hex)
         return digits.count == 6 ? UInt32(digits, radix: 16) : nil
     }

@@ -32,15 +32,15 @@ public enum CxTools {
         var env = mine.filter { k, _ in
             ["HOME", "USER", "LOGNAME", "SHELL", "PATH", "LANG", "TMPDIR", "SSH_AUTH_SOCK"].contains(k) || k.hasPrefix("LC_")
         }
-        let res = (tools as NSString).deletingLastPathComponent + "/Resources"
-        if access(res + "/terminfo", R_OK) == 0, access(res + "/ghostty", R_OK) == 0 {
-            env["TERM"] = "xterm-ghostty"
-            env["TERMINFO"] = res + "/terminfo"
-            env["COLORTERM"] = "truecolor"
-            env["TERM_PROGRAM"] = "ghostty"
-            env["GHOSTTY_RESOURCES_DIR"] = res + "/ghostty"
-        }
-        return env
+        return env.merging(terminalEnvironment(resources: (tools as NSString).deletingLastPathComponent + "/Resources")) { $1 }
+    }
+
+    /// How programs know the app's terminal, with either engine. Nothing if what the variables name
+    /// isn't there.
+    public static func terminalEnvironment(resources: String) -> [String: String] {
+        guard access(resources + "/terminfo", R_OK) == 0, access(resources + "/ghostty", R_OK) == 0 else { return [:] }
+        return ["TERM": "xterm-ghostty", "TERMINFO": resources + "/terminfo", "COLORTERM": "truecolor",
+                "TERM_PROGRAM": "ghostty", "GHOSTTY_RESOURCES_DIR": resources + "/ghostty"]
     }
 
     /// The caller's environment for a shell of its own, without what an agent

@@ -3,20 +3,12 @@ import Foundation
 import GhosttyKit
 
 extension Ghostty {
-    /// What a surface is being created as. libghostty picks the matching
-    /// `window`/`tab`/`split`-`inherit-working-directory` key from it, and
-    /// when the surface carries no explicit `working_directory` it either
-    /// inherits from the focused surface or falls back to the config's
-    /// `working-directory` accordingly.
-    enum SurfaceContext {
-        case window, tab, split
-
-        var cValue: ghostty_surface_context_e {
-            switch self {
-            case .window: return GHOSTTY_SURFACE_CONTEXT_WINDOW
-            case .tab:    return GHOSTTY_SURFACE_CONTEXT_TAB
-            case .split:  return GHOSTTY_SURFACE_CONTEXT_SPLIT
-            }
+    /// For `ghostty_surface_config_s`.
+    fileprivate static func cValue(_ c: SurfaceContext) -> ghostty_surface_context_e {
+        switch c {
+        case .window: GHOSTTY_SURFACE_CONTEXT_WINDOW
+        case .tab: GHOSTTY_SURFACE_CONTEXT_TAB
+        case .split: GHOSTTY_SURFACE_CONTEXT_SPLIT
         }
     }
 
@@ -191,7 +183,7 @@ extension Ghostty {
             )
             cfg.scale_factor = Double(view.window?.backingScaleFactor ?? 2.0)
             cfg.font_size = Float(fontSize)
-            cfg.context = surfaceContext.cValue
+            cfg.context = Ghostty.cValue(surfaceContext)
             // userdata is a retained weak-box, not the controller itself:
             // the surface can outlive the controller, so a raw unretained
             // controller pointer here would dangle for the off-thread
@@ -747,42 +739,8 @@ extension Ghostty {
                 draw()
                 if VoiceOver.shared.isOn { view?.screenReader.screenChanged() }
 
-            // Only treat OSC 7 (file://… URI) as a real pwd. zsh / omz
-            // and many themes also emit a window-title that LOOKS like
-            // a path (`user@host:~/dir`) — that's PWD if it comes in
-            // here, but it's actually the title most of the time. Be
-            // strict.
-            case .pwd(let s):
-                // tmux and many prompts re-emit the same OSC 7 on every
-                // redraw; a redundant @Published write still re-renders
-                // every view bound to pwd. Drop no-op updates.
-                guard pwd != s else { return }
-                pwd = s
-                // Accept tilde-shortened paths too: some shells
-                // report a bare `~` after `cd ~`, with no
-                // user@host prefix and no leading slash.
-                // expandTilde() handles
-                // both `~` and `~/foo` correctly downstream.
-                let isPath = s.hasPrefix("file://") ||
-                             s.hasPrefix("kitty-shell-cwd://") ||
-                             s.hasPrefix("/") ||
-                             s == "~" ||
-                             s.hasPrefix("~/") ||
-                             SurfaceController.looksLikeUserAtHostPath(s)
-                clog("conterm: PWD raw=\(s)  isPath=\(isPath)")
-                if isPath {
-                    onPwdChange?(s)
-                } else {
-                    onTitleChange?(s)
-                }
-
-            case .title(let s):
-                // Same as pwd: tmux/programs re-emit the title on every
-                // redraw. Skip identical writes so the title bar + tab
-                // name don't re-render on a stream that changes nothing.
-                guard title != s else { return }
-                title = s
-                onTitleChange?(s)
+            case .pwd(let s): took(folder: s)
+            case .title(let s): took(title: s)
 
             case .progress(let state, let percent):
                 onAgentProgress?(state, percent)
@@ -802,15 +760,7 @@ extension Ghostty {
             case .startSearch(let needle):
                 onStartSearch?(needle)
 
-            case .childExited:
-                // Ghostty holds a surface open after a command of its
-                // own choosing exits; here that command stands in for
-                // the shell, so the pane goes with it. If it was the
-                // server that went, the pane stays to show the error. (Its
-                // exit status is no help: `login` is in between.)
-                if host != nil || CxServer.toolPath != nil && CxServer.panes() != nil {
-                    requestedClose()
-                }
+            case .childExited: childExited()
 
             case .endSearch:
                 onEndSearch?()
@@ -830,25 +780,6 @@ extension Ghostty {
                 // force one so the pane doesn't hold a stale image.
                 if healthy { draw() }
             }
-        }
-
-        /// Recognises `user@host:path` strings emitted by many zsh
-        /// prompt-title hooks via OSC 7 (non-standard but very common
-        /// in personal zsh configs). The path component (after the
-        /// colon) is what we want to use as cwd.
-        static func looksLikeUserAtHostPath(_ s: String) -> Bool {
-            guard let colonIdx = s.firstIndex(of: ":") else { return false }
-            let prefix = s[s.startIndex..<colonIdx]
-            guard prefix.contains("@") else { return false }
-            let path = s[s.index(after: colonIdx)...]
-            return path.hasPrefix("/") || path.hasPrefix("~")
-        }
-
-        /// Called from close_surface_cb after the shell exits.
-        func requestedClose() {
-            guard !processExited else { return }
-            processExited = true
-            onClose?()
         }
     }
 }

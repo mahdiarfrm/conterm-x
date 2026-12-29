@@ -1,5 +1,4 @@
 import Foundation
-import GhosttyKit
 import Testing
 @testable import ContermX
 
@@ -267,18 +266,8 @@ struct UserThemeTests {
             let other = UserConfigStore.path + "-other"
             try "background = #ff0000\nforeground = #00ff00\n".write(toFile: other, atomically: true, encoding: .utf8)
             let line = "theme = \(other)\n"
-            @MainActor func background() throws -> UInt8 {
-                Ghostty.initializeOnce()
-                let cfg = try #require(ghostty_config_new())
-                defer { ghostty_config_free(cfg) }
-                Ghostty.App.loadContermConfig(cfg, path: UserConfigStore.path)
-                ghostty_config_finalize(cfg)
-                var color = ghostty_config_color_s()
-                #expect("background".withCString { ghostty_config_get(cfg, &color, $0, UInt(strlen($0))) })
-                return color.r
-            }
             try line.write(toFile: UserConfigStore.path, atomically: true, encoding: .utf8)
-            #expect(try background() == 255)
+            #expect(try shownBackground() >> 16 == 255)
             UserConfigStore.writeManagedThemeBlock(themeID: "Follow Test A",
                                                    colorLines: ["background = #000000", "foreground = #ffffff"],
                                                    keepingThemeLine: true)
@@ -286,7 +275,7 @@ struct UserThemeTests {
                 try (file().replacingOccurrences(of: line, with: "") + line)
                     .write(toFile: UserConfigStore.path, atomically: true, encoding: .utf8)
             }
-            #expect(try background() == 0)
+            #expect(try shownBackground() == 0)
         }
     }
 }

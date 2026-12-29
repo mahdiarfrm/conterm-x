@@ -3,15 +3,6 @@ import Foundation
 import GhosttyKit
 
 extension Ghostty {
-    /// Open a URL libghostty detected under the cursor — a cmd+click on a
-    /// linkified URL, or an OSC 8 hyperlink. Requires an absolute URL with a
-    /// scheme so a stray non-URL match can't reach the workspace opener.
-    @MainActor
-    static func openDetectedURL(_ raw: String) {
-        guard let url = URL(string: raw), url.scheme != nil else { return }
-        NSWorkspace.shared.open(url)
-    }
-
     /// Routes libghostty's surface-scoped action callbacks back to the right
     /// Swift `SurfaceController`. Storage is main-actor-isolated; callbacks
     /// originate off-thread, so registry lookups always bounce through main.

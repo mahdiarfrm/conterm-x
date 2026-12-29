@@ -1,10 +1,6 @@
 import Foundation
 import GhosttyKit
 
-/// Namespaces all libghostty integration. The C ABI types are imported via
-/// the GhosttyKit module map; Swift-facing wrappers live below it.
-enum Ghostty {}
-
 extension Ghostty {
     /// One-time library initialization. Must run before any other ghostty_*
     /// call. Safe to call multiple times — the second is a no-op.
@@ -65,6 +61,18 @@ extension Ghostty {
         FileHandle.standardError.write(Data("conterm: unknown action \(CommandLine.arguments.dropFirst().first ?? "")\n".utf8))
         exit(1)
     }
+
+    /// The version without its build metadata: `1.4.0-main+83fb956` reads
+    /// `1.4.0-main`.
+    @MainActor static let engine: TerminalEngine = {
+        let raw = buildInfo.version
+        let core = raw.split(separator: "+", maxSplits: 1).first.map(String.init) ?? raw
+        // `ghostty_build_mode_e`, in header order.
+        let modes = ["Debug", "Release, safe", "Release, fast", "Release, small"], mode = Int(buildInfo.mode.rawValue)
+        return TerminalEngine(name: "libghostty", version: String(core.trimmingCharacters(in: CharacterSet(charactersIn: "-")).prefix(14)),
+                              build: modes.indices.contains(mode) ? modes[mode] : "Unknown",
+                              credits: ["libghostty, the terminal core, by Mitchell Hashimoto.", "Ghostty's shell integration scripts for zsh and bash."])
+    }()
 
     /// Library build info — useful for an about panel.
     static var buildInfo: (mode: ghostty_build_mode_e, version: String) {
