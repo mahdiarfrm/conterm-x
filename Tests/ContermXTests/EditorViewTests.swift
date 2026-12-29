@@ -62,7 +62,8 @@ import Testing
     /// All that was said before is on the screen.
     private func drawn(_ m: EditorModel) async throws {
         var isDone = false
-        m.call("nvim_command", "redraw") { _ in isDone = true }
+        // Keys may wait for what was asked before them.
+        m.act("nothing") { _ in m.call("nvim_command", "redraw") { _ in isDone = true } }
         try await until("redraw") { isDone }
     }
     private func ask(_ m: EditorModel, _ code: String) async throws -> NvimValue {
