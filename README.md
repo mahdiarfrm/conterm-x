@@ -23,7 +23,8 @@ and iPad app is in [conterm-x-ios](https://github.com/mahdiarfrm/conterm-x-ios).
 - **Other machines.** Run a window's shells on another Mac or Linux machine over
   Tailscale, which is built in, or over SSH. Copy files both ways and open the
   other machine's ports in your browser. One window can have panes from several
-  machines.
+  machines. After an `ssh` that you typed in a pane, `⇧⌘E` and `⌥⌘E` open the
+  files and the Neovim of that machine.
 - **Transfers.** Files on their way to and from other machines are in a list with
   their progress, in the app and with `cx transfers`. Pause, resume or stop them.
   After a lost connection a copy goes on from what has arrived.
@@ -50,8 +51,10 @@ and iPad app is in [conterm-x-ios](https://github.com/mahdiarfrm/conterm-x-ios).
   another machine: smooth scrolling, the Mac's shortcuts, and the command line,
   messages and completions as part of the window.
 - **The window.** Tabs on top or in a sidebar, splits, tab groups, an overview of
-  all tabs, find, themes, and a command palette on `⌘K`. Actions have quiet
-  sounds, which Settings → General turns down or off.
+  all tabs, find, themes, and a command palette on `⌘K`. A pill at the top of each
+  pane says what goes on in it, such as a build, a copy or a lost connection, also
+  after `ssh`. Actions have quiet sounds, which Settings → General turns down or
+  off.
 
 | | |
 |---|---|
