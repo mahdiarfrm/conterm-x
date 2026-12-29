@@ -592,7 +592,8 @@ extension CommandPalette {
             Self.sshHosts.map { ($0.alias, $0) })
         var seen = Set<String>()
         var recents: [String] = []
-        for alias in SSHHistory.recentTargets() + SSHRecents.load() {
+        // A history has what was typed, such as a variable in place of a name.
+        for alias in SSHHistory.recentTargets() + SSHRecents.load() where CxRemote.isValid(alias) {
             if seen.insert(alias).inserted { recents.append(alias) }
         }
         let recentRows = recents.map { alias -> SSHRow in
@@ -601,7 +602,7 @@ extension CommandPalette {
         }
         let recentSet = Set(recents)
         let restRows = Self.sshHosts
-            .filter { !recentSet.contains($0.alias) }
+            .filter { !recentSet.contains($0.alias) && CxRemote.isValid($0.alias) }
             .map { SSHRow(host: $0, isRecent: false) }
         return recentRows + restRows
     }
@@ -755,8 +756,9 @@ extension CommandPalette {
     func connectToSSHHost(_ host: SSHHost) {
         // Over Tailscale there is no ssh to run; it is a session there.
         if CxRemote.tailnetName(host.alias) != nil { return goTo(host.alias) }
+        guard CxRemote.isValid(host.alias) else { return Sounds.play(.error) }
         SSHRecents.push(host.alias)
-        Self.runInNewTab(state: state, command: "ssh \(host.alias)")
+        Self.runInNewTab(state: state, command: "ssh \(Upload.quoted(host.alias))")
     }
 
     // MARK: - Sending shell commands into a pane

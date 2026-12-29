@@ -81,8 +81,8 @@ import Testing
         let d = try #require(SSHDial(address: "ssh://bob@box:2222?key=/k&jump=gate"))
         #expect(d.words == ["-i", "/k", "-J", "gate", "-p", "2222", "--", "bob@box"])
         #expect(d.scpTarget == "bob@box" && SSHDial(user: "bob", host: "fe80::1").scpTarget == "bob@[fe80::1]")
-        #expect(Array(CxRemote.commandLine("ssh://bob@box?key=/k", "ls").suffix(5)) == ["-i", "/k", "--", "bob@box", "ls"])
-        #expect(CxRemote.commandLine("box", "ls").suffix(3) == ["--", "box", "ls"])
+        #expect(try Array(CxRemote.commandLine("ssh://bob@box?key=/k", "ls").suffix(5)) == ["-i", "/k", "--", "bob@box", "ls"])
+        #expect(try CxRemote.commandLine("box", "ls").suffix(3) == ["--", "box", "ls"])
     }
 
     /// It may come from another machine, and `ssh` gives parts of it to a shell.
@@ -90,11 +90,43 @@ import Testing
         for bad in ["", "ssh://", "ssh://-oProxyCommand=x", "ssh://box?jump=-oProxyCommand=x", "ssh://box?jump=a;touch%20x", "ssh://box?jump=$(x)", "ssh://box?option=ProxyCommand",
                     "ssh://box?key=a%0Ab", "ssh://box?key=%03x", "ssh://box?key=$(x)", "-box", "ssh://a b", "ssh://box:", "ssh://box:2x", "ssh://[::1]x", "@box",
                     "ssh://box?jump=%25r@gate", "ssh://box?jump=gate,-b", "ssh://box?jump=a@-b", "ssh://box?jump=[-b]", "ssh://box?jump=a,,b", "ssh://box?jump=",
-                    "x$=IFS-oProxyCommand=x@box", "ssh://x$IFS-oProxyCommand@box?jump=gate", "ssh://x%24%28y%29@box:22", "ssh://bo%24x:22", "$(x)", "a;b", "a`b`@box", "a|b", "'box'"] {
+                    "x$=IFS-oProxyCommand=x@box", "ssh://x$IFS-oProxyCommand@box?jump=gate", "ssh://x%24%28y%29@box:22", "ssh://bo%24x:22", "$(x)", "a;b", "a`b`@box", "a|b", "'box'", "bob\\@box", "a\\\\b@box"] {
             #expect(!CxRemote.isValid(bad), "\(bad)")
         }
         for good in ["box", "bob@box", "corp\\bob@box", "bob@corp.com@gate", "bob%box:22#x@gate", "fe80::1%en0", "work/web", "büro", "ts://studio", "ssh://box?jump=me@gate:22,[fe80::1]:22"] {
             #expect(CxRemote.isValid(good), "\(good)")
+        }
+    }
+
+    /// Whatever is accepted, a shell takes it for what it is. Each character in
+    /// each place, at the start, in the middle and at the end.
+    @Test func noNameMeansAnythingToAShell() throws {
+        let ascii = (0..<128).map { String(UnicodeScalar($0)) }, around = { (c: String) in [c + "ab", "a" + c + "b", "ab" + c] }
+        var names: Set<String> = []
+        for s in ascii.flatMap(around) {
+            // The same whether it was typed or is part of an address.
+            let code = s.utf8.map { String(format: "%%%02X", $0) }.joined()
+            for (typed, address, part) in [(["ssh", "-l", s, "box"], "ssh://\(code)@box:22", \SSHDial.user), (["ssh", "-J", s, "box"], "ssh://box?jump=\(code)", \.jump)] {
+                let d = SSHDial(typed)
+                #expect(d?[keyPath: part] == SSHDial(address: address)?[keyPath: part], "\(typed)")
+                if let name = d?[keyPath: part] { names.insert(name) }
+            }
+            if let d = SSHDial(["ssh", "--", s]) { names.formUnion([d.host, d.user].compactMap { $0 }) }
+        }
+        #expect(names.contains("a.b") && names.contains("a\\b") && names.count < 260)
+        // Two that `ssh` takes off itself, and the one that a shell takes off.
+        let plain = names.filter { !$0.contains("[") && !$0.contains("]") && !$0.contains("\\") }.sorted()
+        #expect(names.filter { $0.contains("\\") } == ["a\\b"])
+        for shell in ["/bin/zsh", "/bin/bash", "/bin/sh"] where FileManager.default.isExecutableFile(atPath: shell) {
+            // As `ssh` does it: among other words, and in quotes as in a config.
+            let p = Process(), out = Pipe()
+            p.executableURL = URL(fileURLWithPath: shell)
+            p.arguments = ["-c", plain.map { "printf '%s\\n' x -l \($0) '\($0)' \"\($0)\" y" }.joined(separator: "\n")]
+            p.standardOutput = out
+            try p.run()
+            let said = String(decoding: out.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+            p.waitUntilExit()
+            #expect(said == plain.map { "x\n-l\n\($0)\n\($0)\n\($0)\ny\n" }.joined(), "\(shell)")
         }
     }
 

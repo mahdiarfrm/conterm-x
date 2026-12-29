@@ -49,6 +49,13 @@ import Testing
         #expect(AppState.wayOut(of: p, Cx.Reply(ok: false)) == "ssh://bob@box:7" && AppState.wayOut(of: p, nil) == "ssh://bob@box:7")
     }
 
+    @Test func aTitleThatIsMoreThanANameIsNoDial() {
+        for title in ["ssh -J %r@gate 'x$=IFS-oProxyCommand=x@box'", "ssh -J 'a;x;@gate' box", "ssh -l '$(x)' box", "ssh -i '$(x)' box", "ssh -p '22;x' box", "mosh '$(x)'"] {
+            #expect(extractSshDial(from: title) == nil && extractSshTarget(from: title) == nil, "\(title)")
+        }
+        #expect(AppState.keyLine("$(x)") == nil && AppState.keyLine("ssh://box?key=$(x)") == nil)
+    }
+
     /// Many a server has its shell's place in the title and reports nothing.
     @Test func aTitleSaysWhereAShellIs() {
         #expect(farPrompt("bob@box: ~/work").map { [$0.host, $0.folder] } == ["box", "~/work"])
