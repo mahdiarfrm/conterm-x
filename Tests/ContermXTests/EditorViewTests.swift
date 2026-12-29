@@ -269,6 +269,20 @@ import Testing
         #expect(try await entries(0, 1).isEmpty)
     }
 
+    /// Neovim takes them away for every viewer while one draws the line itself.
+    @Test func theRowsOfTheCommandLineComeBack() async throws {
+        let (v, w, n) = try await editor(["one", "two"], viewers: 1)
+        defer { n.stop(); w.close() }
+        let m = v.model
+        _ = try await ask(m, "vim.o.cmdheight = 2")
+        m.hear(.viewers(0))
+        try await drawn(m); try await drawn(m)
+        #expect(try await ask(m, "return vim.o.cmdheight").integer == 0)
+        m.hear(.viewers(1))
+        try await drawn(m); try await drawn(m)
+        #expect(try await ask(m, "return vim.o.cmdheight").integer == 2)
+    }
+
     @Test func whatAnotherMachineCopiesComesHere() async throws {
         let (v, w, n) = try await editor(["one", "two"], isAway: true)
         defer { n.stop(); w.close() }

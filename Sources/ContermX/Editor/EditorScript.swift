@@ -4,7 +4,9 @@ enum EditorScript {
     /// Given the number of the channel and whether nobody else looks on.
     /// Answers with how many lines a notch of a wheel stands for.
     static let join = #"""
-    local chan, alone, away = ...
+    local chan, alone, away, line = ...
+    local function rows() if type(line) == "number" and vim.o.cmdheight ~= line then vim.o.cmdheight = line end end
+    if not alone then rows() end
     local old = _G.ContermXView
     if old then old.leave() end
     local view = { chan = chan }
@@ -22,6 +24,7 @@ enum EditorScript {
     function view.leave()
       if alone and vim.o.mousescroll == "ver:1,hor:1" then vim.o.mousescroll = kept end
       if alone and vim.g.snacks_scroll == false then vim.g.snacks_scroll = snacks end
+      if alone then vim.schedule(rows) end
       pcall(vim.api.nvim_del_augroup_by_name, "conterm-x-view")
       if _G.ContermXView == view then _G.ContermXView = nil end
     end

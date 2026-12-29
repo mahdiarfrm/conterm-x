@@ -29,7 +29,9 @@ final class EditorModel {
     private var size = (columns: 80, rows: 24)
     /// It runs on another machine, with a clipboard of its own.
     var isAway = false
-    private var isJoined = false
+    private var isJoined = false, wasAlone = false
+    /// How many rows the user gives the command line.
+    private var line = NvimValue.null
     /// What comes is still said to the viewer it was before.
     private var isDeaf = false
     private var number = 0
@@ -56,7 +58,7 @@ final class EditorModel {
             let open = answers.values
             answers = [:]
             for a in open { a(.failure(.init("the connection was lost"))) }
-            isShared = nil; isJoined = false; isDeaf = false
+            isShared = nil; isJoined = false; isDeaf = false; wasAlone = false
             onLink(.connected)
         case .viewers(let n):
             guard isShared != (n > 0) else { return }
@@ -86,6 +88,10 @@ final class EditorModel {
     /// terminal stays empty for good.
     private func join() {
         let isAlone = isShared == false
+        // With `override` Neovim leaves the command line and messages to the
+        // viewer, and takes away their rows: for every viewer, and for good.
+        if !wasAlone { call("nvim_get_option_value", "cmdheight", .map([:])) { [weak self] in if case .success(let v) = $0 { self?.line = v } } }
+        wasAlone = isAlone
         if isJoined {
             isDeaf = true
             call("nvim_ui_detach") { [weak self] _ in
@@ -101,7 +107,7 @@ final class EditorModel {
         }
         call("nvim_get_api_info") { [weak self] r in
             guard let self, case .success(let v) = r, let channel = v[0].integer else { return }
-            lua(EditorScript.join, .integer(channel), .flag(isAlone), .flag(isAway)) { [weak self] r in
+            lua(EditorScript.join, .integer(channel), .flag(isAlone), .flag(isAway), line) { [weak self] r in
                 if case .success(let v) = r, let n = v["wheel"]?.integer { self?.wheelLines = max(1, n) }
             }
         }
