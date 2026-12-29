@@ -169,7 +169,13 @@ func makePaneSurface(pane: Pane,
     }
     controller.onAgentProgress = { [weak pane] s, percent in
         DispatchQueue.main.async {
-            guard let pane, pane.agent.phase == .working else { return }
+            guard let pane else { return }
+            if pane.agent.phase == .idle, pane.work != nil {
+                // Any of the others takes it back.
+                let progress = s == 1 && percent >= 0 ? min(100, percent) : nil
+                if pane.work?.progress != progress { pane.work?.progress = progress }
+            }
+            guard pane.agent.phase == .working else { return }
             if s == 1, percent >= 0 {
                 let bucket = min(100, (percent / 5) * 5)
                 guard pane.agent.progress != bucket else { return }
@@ -250,30 +256,16 @@ func makePaneSurface(pane: Pane,
         guard let pane, let state else { return false }
         return state.uploadDropped(cargo, to: pane)
     }
-    controller.onCommandFinished = { [weak pane, weak owningTab, weak state, notifications, prefs] exitCode, durationNs in
+    controller.onCommandFinished = { [weak pane, weak owningTab, weak state] exitCode, durationNs in
         DispatchQueue.main.async {
             guard let pane else { return }
             if pane.agent.phase != .idle {
                 pane.agent = .idle
                 owningTab?.recomputeAgentPhase()
             }
-            // Record the result unconditionally ; only the badge/notification is gated behind commandAlerts.
             let result = Pane.CommandResult(exitCode: exitCode, durationNs: durationNs, at: Date())
             pane.lastCommand = result
-            guard prefs.commandAlerts else { return }
-            guard durationNs >= 10_000_000_000 else { return }
-            let watching = NSApp.isActive
-                && owningTab.flatMap { state?.shower(of: $0) }?.selectedID == owningTab?.id
-                && owningTab?.paneTree.activePaneID == pane.id
-            guard !watching else { return }
-            let dur = formatCommandDuration(durationNs)
-            // The server knows what it was.
-            DetachedSessions.command(of: pane.id, on: state?.host(of: pane)) { [weak state] name in
-                let what = name.map { "“\($0)”" } ?? "Command"
-                notifications.post(tool: .generic, briefing: .command, title: "\(what) \(result.failed ? "failed" : "finished")",
-                                   message: (result.failed ? "exit \(exitCode) · " : "") + "after \(dur)",
-                                   place: state?.place(of: pane), pane: state?.panePlace(pane), sound: result.failed ? .error : .done)
-            }
+            state?.commandEnded(in: pane, result)
         }
     }
 
@@ -298,6 +290,24 @@ func makePaneSurface(pane: Pane,
     // machine can be given longer.
     pendingRestore?.armFallback()
     return controller
+}
+
+extension AppState {
+    /// Tells of a command that took a while, when nobody looked on as it ended.
+    /// Without a name the server is asked for it.
+    func commandEnded(in pane: Pane, _ result: Pane.CommandResult, name: String? = nil) {
+        guard prefs.commandAlerts, result.durationSeconds >= 10 else { return }
+        let tab = tabs.first { $0.paneTree.root.findLeaf(of: pane.id) != nil }
+        let watching = NSApp.isActive && tab.map { shower(of: $0).selectedID == $0.id } == true && tab?.paneTree.activePaneID == pane.id
+        guard !watching else { return }
+        func tell(_ name: String?) {
+            notificationStore?.post(tool: .generic, briefing: .command, title: "\(name.map { "“\($0)”" } ?? "Command") \(result.failed ? "failed" : "finished")",
+                                message: (result.failed ? "exit \(result.exitCode) · " : "") + "after \(formatCommandDuration(result.durationNs))",
+                                place: place(of: pane), pane: panePlace(pane), sound: result.failed ? .error : .done)
+        }
+        if let name { return tell(name) }
+        DetachedSessions.command(of: pane.id, on: host(of: pane)) { name in tell(name) }
+    }
 }
 
 /// What a restored pane does once its shell is up: print the saved
@@ -1051,8 +1061,9 @@ final class PaneChromeHost: NSHostingView<PaneChrome> {
     }
 }
 
-/// What is drawn over a pane: its edge and dimming, and the row of chips at
-/// the top: its agent, its folder, and a word on what just happened in it.
+/// What is drawn over a pane: its edge and dimming, and the row of chips at the
+/// top: the pill with what goes on in it, the tools of its agent, and a word on
+/// what was copied.
 /// Keyboard focus is driven by PaneTreeView, not here.
 ///
 /// It covers the whole pane and takes the pointer only in that row, which it
@@ -1076,7 +1087,8 @@ struct PaneChrome: View {
     var quick = false
     let reach: Reach
     var recomputeAgentPhase: () -> Void
-    @State private var commandBadge: Pane.CommandResult?
+    /// How the last command ended, for a few seconds.
+    @State private var ended: Pane.CommandResult?
     /// The copy, paste or note on show, and the flash of the edge with it.
     @State private var clip: Pane.Clip?
     @State private var flash = 0.0
@@ -1127,7 +1139,7 @@ struct PaneChrome: View {
         state.splitSelected(direction: axis)
     }
 
-    private func act(_ action: PanePill.Action) {
+    private func act(_ action: ActionPill.Action) {
         guard let (state, tab) = owner else { return }
         switch action {
         case .split(let axis): split(axis)
@@ -1135,6 +1147,7 @@ struct PaneChrome: View {
             tab.paneTree.focus(pane)
             state.toggleBlock("files")
         case .zoom: state.setZoom(pane: pane.id, on: nil)
+        case .stopCopy: pane.cancelUpload()
         case .close: close()
         case .find:
             tab.paneTree.focus(pane)
@@ -1173,8 +1186,7 @@ struct PaneChrome: View {
     /// terminal leaves free. A pane too narrow for the words keeps the marks.
     private var chips: some View {
         ViewThatFits(in: .horizontal) {
-            chipRow(compact: false)
-            chipRow(compact: true)
+            ForEach(ActionPill.Room.allCases, id: \.self, content: chipRow)
         }
         .onHover { over in
             guard !over else { left += 1; pillHovered = true; return }
@@ -1188,25 +1200,18 @@ struct PaneChrome: View {
         }
         .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(Self.space)) } action: { reach.row = $0 }
         .padding(.top, 6).padding(.horizontal, 8)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        // One that is wider still doesn't make the pane's edge so too.
+        .frame(minWidth: 0, maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
     }
 
-    /// Alone and without an agent, its label says what its tab does.
-    private var repeatsItsTab: Bool {
-        isAlone && !quick && pane.type == nil && pane.agent.phase == .idle && !pillHovered && !pane.pillPinned
-    }
+    private var pillState: PillState { .of(pane, ended: ended, machine: farName) }
 
-    private func chipRow(compact: Bool) -> some View {
+    private func chipRow(_ room: ActionPill.Room) -> some View {
+        let compact = room.isCompact
         // Less than the gap between them: apart at rest, one body on the way.
-        GlassGroup(spacing: Theme.ui(6)) {
+        return GlassGroup(spacing: Theme.ui(6)) {
             HStack(spacing: Theme.ui(8)) {
-                if pane.isCutOff {
-                    // Of its agent nothing is known now.
-                    PaneNote(text: compact ? nil : pane.link == .quiet ? "No answer from \(farName)" : pane.link == .lost ? "Not connected" : "Reconnecting…") { LinkMark(size: 16) }
-                        // Red, where what an agent does was shown a moment ago.
-                        .modifier(DimLight(cause: pane.link, color: Glass.alarm, strength: 0.85, comesBright: true))
-                        .transition(chipTransition)
-                } else if pane.agent.phase != .idle {
+                if pane.agent.phase != .idle, !pane.isCutOff {
                     if finishedTools > 0, !compact {
                         GlassButton(symbol: "list.bullet.rectangle", help: "What the agent did in this pane",
                                     count: finishedTools, size: Glass.chip) { openTools(nil) }
@@ -1217,31 +1222,18 @@ struct PaneChrome: View {
                         AgentToolBubble(run: item.run, count: item.count) { openTools(item.run) }
                             .transition(chipTransition)
                     }
-                    Button { owner?.state.notificationsOpen = true } label: {
-                        AgentPill(status: pane.agent, compact: compact)
-                    }
-                    .buttonStyle(.press)
-                    .help("Show who needs you")
-                    .transition(chipTransition)
                 }
-                if prefs.showPaneTitleBar, repeatsItsTab {
-                    // Left out, as glass in a container ignores its opacity. The
-                    // pointer still finds the place.
-                    Color.clear.frame(width: Theme.ui(140), height: Glass.chip).contentShape(Capsule())
-                        .accessibilityHidden(true)
-                } else if prefs.showPaneTitleBar {
-                    PanePill(block: (pane.type.map(BlockModel.name) ?? pane.blockTitle).map { (pane.blockTitle ?? $0, pane.blockSymbol ?? pane.type.map(BlockModel.symbol) ?? "square.dashed") }, cwd: pane.cwd, program: pane.programTitle, remoteHost: pane.awayHost, wentUp: pane.wentUp, index: index,
-                             alone: isAlone, zoomed: isZoomed, isActive: isActive, open: !quick && (pillHovered || pane.pillPinned),
-                             compact: compact || pane.agent.phase != .idle && !pillHovered && !pane.pillPinned, dragPayload: PaneDrag.payload(for: pane.id),
-                             onToggle: { pane.pillPinned.toggle(); if !pane.pillPinned { pillHovered = false } },
-                             act: act, offersFiles: pane.type != "files")
+                let state = pillState
+                if prefs.showPaneTitleBar || state != .place {
+                    ActionPill(state: state, block: (pane.type.map(BlockModel.name) ?? pane.blockTitle).map { (pane.blockTitle ?? $0, pane.blockSymbol ?? pane.type.map(BlockModel.symbol) ?? "square.dashed") },
+                               cwd: pane.cwd, program: pane.programTitle, remoteHost: pane.awayHost, wentUp: pane.wentUp, index: index,
+                               alone: isAlone, zoomed: isZoomed, isActive: isActive, open: !quick && (pillHovered || pane.pillPinned),
+                               room: room, dragPayload: PaneDrag.payload(for: pane.id),
+                               onToggle: { pane.pillPinned.toggle(); if !pane.pillPinned { pillHovered = false } },
+                               act: act, offersFiles: pane.type != "files")
                         .transition(chipTransition)
                 }
-                if let upload = pane.upload {
-                    UploadBadge(upload: upload, compact: compact, cancel: pane.cancelUpload).transition(chipTransition)
-                }
                 Group {
-                    if let badge = commandBadge { CommandBadge(result: badge, compact: compact).transition(chipTransition) }
                     if let clip { ClipNote(clip: clip, compact: compact).transition(clipTransition(clip)) }
                 }
                 .allowsHitTesting(false)
@@ -1286,9 +1278,10 @@ struct PaneChrome: View {
             chips
         }
         .coordinateSpace(name: Self.space)
-        .environment(\.overStreamingPane, pane.agent.phase == .working)
+        .environment(\.overStreamingPane, pane.agent.phase == .working || pane.work?.name != nil)
         .animation(motion(Theme.Spring.snappy), value: pane.agent.phase)
         .animation(motion(Theme.Spring.snappy), value: pane.link)
+        .animation(motion(Theme.Spring.snappy), value: pane.work)
         .animation(motion(Theme.Spring.bouncy), value: pane.cwd)
         .animation(motion(Theme.Spring.bouncy), value: pane.remoteHost)
         .animation(motion(Theme.Spring.bouncy), value: pane.upload)
@@ -1335,12 +1328,11 @@ struct PaneChrome: View {
             // A quick one that fails, like a search without a match, is no news.
             // One out of sight is heard only when it is also told of.
             if result.durationSeconds >= 2, News.shared.isOnShow(pane.id) { Sounds.play(result.failed ? .error : .done) }
-            withAnimation(motion(Theme.Spring.snappy)) { commandBadge = result }
+            guard result.failed || !pane.satAtLast else { return }
+            withAnimation(motion(Theme.Spring.snappy)) { ended = result }
             Task { @MainActor in
-                try? await Task.sleep(nanoseconds: 5_000_000_000)
-                if commandBadge?.at == result.at {
-                    withAnimation(motion(Theme.Spring.snappy)) { commandBadge = nil }
-                }
+                try? await Task.sleep(for: .seconds(5))
+                if ended?.at == result.at { withAnimation(motion(Theme.Spring.snappy)) { ended = nil } }
             }
         }
     }

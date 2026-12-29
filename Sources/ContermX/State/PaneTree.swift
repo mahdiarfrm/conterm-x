@@ -248,6 +248,12 @@ final class Pane: ObservableObject, Identifiable {
     /// badge even on a repeat. nil until the first command finishes.
     @Published var lastCommand: CommandResult?
 
+    /// What goes on in it for longer than a moment; see `PaneWork`.
+    @Published var work: PaneWork?
+    var lastWork: (work: PaneWork, at: Date)?
+    /// When its server last told of that.
+    var workHeard = 0.0
+
     /// The pill at its top stays open.
     @Published var pillPinned = false
 

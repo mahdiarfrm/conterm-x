@@ -19,6 +19,21 @@ Host myhost
     Port 2222
 ```
 
+## ssh typed in a pane
+
+You can also type `ssh myhost` in any pane. That shell ends with the connection,
+and Conterm X need not be on the host. The pane's pill shows the host's name, and
+a command that runs there for two seconds or longer, as "Building on myhost".
+
+The shell there reports nothing, so the server reads the command from the
+screen: what stood in the line before your first key is the prompt, and what is
+there more at Return is the command. It does so only where the line looks like
+the prompt of a shell: with `$`, `#` or `%` at its end, an arrow, or a folder
+and `>`. What a password prompt hides isn't on the screen, so it isn't read. The command is over
+when the prompt is back; how it ended isn't known, and the pill says "Ended". The
+command stays with the server of the pane and is sent to nobody but the apps that
+show it.
+
 ## How a connection is made
 
 1. `cx`, or the app, starts `/usr/bin/ssh` with the host you named.

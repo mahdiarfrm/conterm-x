@@ -223,6 +223,15 @@ struct InspectionScript {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { c.view.map(logText) }
         case "key":       arg.map { press($0, in: wc.window) }
         case "press":     arg.map { pressButton($0, in: wc.window) }
+        case "click", "hit":
+            // From the window's top left: a point as in its picture.
+            let at = (arg ?? "").split(separator: "x").compactMap { Double($0) }
+            guard at.count == 2, let content = wc.window.contentView else { return }
+            let point = NSPoint(x: at[0], y: content.frame.height - at[1])
+            if name == "click" { return click(point, in: wc.window) }
+            var view = content.hitTest(point), way: [String] = []
+            while let v = view { way.append("\(type(of: v)) \(NSStringFromRect(v.convert(v.bounds, to: nil)))"); view = v.superview }
+            NSLog("inspection: hit %@", way.prefix(8).joined(separator: " < "))
         case "fill":      arg.map { fillField(with: $0, in: wc.window) }
         case "type":
             // A letter at a time, as a hand would.
@@ -293,6 +302,14 @@ struct InspectionScript {
     }
 
     /// Synthesised, so that it needs neither the pointer nor the front.
+    private func click(_ point: NSPoint, in window: NSWindow) {
+        for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+            NSEvent.mouseEvent(with: type, location: point, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                               windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)
+                .map(window.sendEvent)
+        }
+    }
+
     private func pressButton(_ title: String, in window: NSWindow) {
         // SwiftUI makes its elements only once somebody asks for them this way.
         NSApp.accessibilitySetValue(true, forAttribute: .init(rawValue: "AXEnhancedUserInterface"))
@@ -303,12 +320,7 @@ struct InspectionScript {
             let names = ["accessibilityLabel", "accessibilityTitle"].map { a.responds(to: Selector(($0))) ? a.value(forKey: $0) as? String : nil }
             if names.contains(title) {
                 let frame = a.accessibilityFrame(), at = window.convertPoint(fromScreen: .init(x: frame.midX, y: frame.midY))
-                for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
-                    NSEvent.mouseEvent(with: type, location: at, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
-                                       windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)
-                        .map(window.sendEvent)
-                }
-                return
+                return click(at, in: window)
             }
             next += (a.responds(to: Selector(("accessibilityChildren"))) ? a.value(forKey: "accessibilityChildren") as? [NSObject] : nil) ?? []
         }

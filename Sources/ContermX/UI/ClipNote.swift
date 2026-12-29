@@ -25,6 +25,31 @@ struct ClipNote: View {
     }
 }
 
+struct PaneNote<Mark: View>: View {
+    /// None leaves the mark.
+    let text: String?
+    @ViewBuilder let mark: Mark
+
+    var body: some View {
+        HStack(spacing: Theme.ui(5)) {
+            mark
+            if let text {
+                Text(text)
+                    .font(.system(size: Theme.ui(11), weight: .medium))
+                    .monospacedDigit()
+                    .foregroundStyle(.primary)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                    .contentTransition(.numericText())
+            }
+        }
+        .padding(.horizontal, Theme.ui(9))
+        .frame(height: Glass.chip)
+        .paneChip()
+        .accessibilityElement(children: .combine)
+    }
+}
+
 /// Every plain button: it gives a little under the pointer and springs back.
 struct PressStyle: ButtonStyle {
     var depth: CGFloat = 0.97

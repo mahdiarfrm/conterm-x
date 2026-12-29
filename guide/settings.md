@@ -89,7 +89,7 @@ window](window.md#themes).
 | --- | --- | --- |
 | Font | the font of the terminals. Written to the configuration file as `font-family` | System default |
 | Font size | 8 to 32 points. Written as `font-size` | 13 pt |
-| Pane title | shows a pill with the folder or machine at the top of each pane | on |
+| Pane title | keeps a pill at the top of each pane, with its folder or machine while nothing goes on | on |
 | Arrow keys for vim and tmux | sends arrow keys with ⇧, ⌥ or ⌃ to programs. Turn it on if they do nothing there, mostly over `ssh`. ⇧ and an arrow then no longer selects text | off |
 | Wait before typing a command | how long after a tab was opened to run something its command is typed, 0 to 3 seconds. Raise it if a slow shell misses the command | 0.6 s |
 | Native Neovim | the app draws the panes of the [Neovim](neovim.md) block. Off, they are terminals | on |
@@ -138,7 +138,7 @@ first. See [Find and install plugins](find-plugins.md).
 
 | Setting | What it does | Default |
 | --- | --- | --- |
-| Command alerts | marks commands that failed or took long, and notifies you when one ends while you are elsewhere. Needs shell integration | on |
+| Command alerts | shows in the pill how a command ended that failed or took long, and notifies you when one ends while you are elsewhere. Needs shell integration | on |
 | Highlight a pane that needs you | turns the pane's border amber while its agent waits | on |
 | Badge on the Dock icon | shows how many agents wait for you, those in sessions without a window included | on |
 | Summary when you return | shows what happened while you were in other apps | on |

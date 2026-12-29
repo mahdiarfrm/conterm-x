@@ -7,7 +7,7 @@ struct NotificationsPage: View {
         Form {
             Section("Commands") {
                 SettingToggle(.commandAlerts,
-                              "Mark failed and long commands, and notify you when one ends while you're away. Needs shell integration.")
+                              "Show how failed and long commands ended, and notify you when one ends while you're away. Needs shell integration.")
             }
             Section("Agents") {
                 SettingToggle(.blinkOnAttention, "The pane's border turns amber while its agent waits for you.")
