@@ -3,13 +3,14 @@ import Foundation
 import GhosttyKit
 
 extension Ghostty {
-    /// Open a URL libghostty detected under the cursor — a cmd+click on a
-    /// linkified URL, or an OSC 8 hyperlink. Requires an absolute URL with a
-    /// scheme so a stray non-URL match can't reach the workspace opener.
+    /// Open what libghostty detected under the cursor — a cmd+click on a
+    /// linkified URL, or an OSC 8 hyperlink. It takes paths for links too,
+    /// which are the pane's to open, never the workspace's.
     @MainActor
-    static func openDetectedURL(_ raw: String) {
-        guard let url = URL(string: raw), url.scheme != nil else { return }
-        NSWorkspace.shared.open(url)
+    static func openDetectedURL(_ raw: String, from controller: Ghostty.SurfaceController?) {
+        guard let url = PathLink.address(raw) else { controller?.onPath?(raw, nil); return }
+        // The workspace would start a program, whatever the link is called.
+        if url.isFileURL { controller?.onPath?(url.path, url.host) } else { NSWorkspace.shared.open(url) }
     }
 
     /// Routes libghostty's surface-scoped action callbacks back to the right
@@ -153,11 +154,11 @@ extension Ghostty {
 
             DispatchQueue.main.async {
                 MainActor.assumeIsolated {
-                    // Opening a link needs no surface controller (its target
+                    // Opening an address needs no surface controller (its target
                     // may not even be a surface), so it's handled here rather
                     // than routed through `SurfaceController.handle`.
                     if case let .openURL(url) = decoded {
-                        Ghostty.openDetectedURL(url)
+                        Ghostty.openDetectedURL(url, from: surfaceHandle.flatMap { byHandle[$0]?.controller })
                         return
                     }
                     guard let h = surfaceHandle,

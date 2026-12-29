@@ -17,7 +17,7 @@ import CxCore
 ///   type:<text>  layout:<tabs>  light  dark  front  at:<seconds>
 ///   switcher, and in it focus:<n>
 ///   tabs[:<n>, picking one, or :far, the largest elsewhere], menu-bar[:open], also in the background
-/// or a session step: window  tab  split  block[:<type>]  editor  session[:<id>]  label:<name>  detach
+/// or a session step: window  tab[:<type>]  split  block[:<type>]  path:<path>, as ⌘-clicked  editor  session[:<id>]  label:<name>  detach
 ///   new-on:<host>  connect:<host>  pick-host
 ///   close-window  close-pane  end-session  undo-close  zoom  quick  quit
 ///   drop:<file>|<file>…, which may be on another machine, as for `cx cp`
@@ -186,6 +186,7 @@ struct InspectionScript {
         case "tab":       state.newTab(arg)
         case "split":     state.splitSelected(direction: .horizontal)
         case "block":     state.openBlock(arg ?? "files")
+        case "path":      if let arg, let p = state.selectedTab?.paneTree.activePane { state.open(path: arg, from: p) }
         case "editor":    state.toggleEditor()
         case "split-down": state.splitSelected(direction: .vertical)
         case "session":

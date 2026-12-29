@@ -153,6 +153,11 @@ func makePaneSurface(pane: Pane,
             state.closePane(tab: tab, paneID: pane.id, exited: true)
         }
     }
+    controller.onPath = { [weak pane, weak owningTab, weak state] path, machine in
+        guard let pane, let tab = owningTab, let state else { return }
+        tab.paneTree.focus(pane)
+        state.shower(of: tab).open(path: path, on: machine, from: pane)
+    }
     controller.onSplit = { [weak pane, weak owningTab, weak state] axis in
         DispatchQueue.main.async {
             guard let pane, let tab = owningTab, let state else { return }
