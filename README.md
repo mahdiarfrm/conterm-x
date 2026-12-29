@@ -44,6 +44,9 @@ and iPad app is in [conterm-x-ios](https://github.com/mahdiarfrm/conterm-x-ios).
   iPhone apps draw it, `cx` can call it, and a list of files comes with the app.
   Settings installs plugins with more of them from git, after showing what each
   asks for.
+- **Neovim.** The app draws a Neovim with your own configuration, on this Mac or
+  another machine: smooth scrolling, the Mac's shortcuts, and the command line,
+  messages and completions as part of the window.
 - **The window.** Tabs on top or in a sidebar, splits, tab groups, an overview of
   all tabs, find, themes, and a command palette on `⌘K`. Actions have quiet
   sounds, which Settings → General turns down or off.

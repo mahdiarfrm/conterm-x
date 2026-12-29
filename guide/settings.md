@@ -92,6 +92,7 @@ window](window.md#themes).
 | Pane title | shows a pill with the folder or machine at the top of each pane | on |
 | Arrow keys for vim and tmux | sends arrow keys with ⇧, ⌥ or ⌃ to programs. Turn it on if they do nothing there, mostly over `ssh`. ⇧ and an arrow then no longer selects text | off |
 | Wait before typing a command | how long after a tab was opened to run something its command is typed, 0 to 3 seconds. Raise it if a slow shell misses the command | 0.6 s |
+| Native Neovim | the app draws the panes of the [Neovim](neovim.md) block. Off, they are terminals | on |
 | Redraw only on new output | saves battery. Turn it off if fast scrolling tears. Relaunch the app to apply it fully | on |
 
 ## Agents

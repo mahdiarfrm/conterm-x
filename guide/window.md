@@ -1,7 +1,8 @@
 # The window
 
 A window shows one session. A session has tabs, and a tab has one or more
-panes. A pane is a terminal, or a block such as the [files block](files.md).
+panes. A pane is a terminal, or a block such as [files](files.md) or
+[Neovim](neovim.md).
 The shells run in a server and not in the window, so closing a window doesn't
 have to end them; see [Sessions](sessions.md).
 
@@ -286,8 +287,10 @@ Without a mode, what you type is looked for in:
   first
 - the hosts in `~/.ssh/config`
 - files in the folder of the pane: up to 8, from the 200 that changed last.
-  Choosing one types its path. Hidden files are left out
-- your shell history: up to 8 lines. **Choosing one runs it in this pane**
+  Choosing one types its path, or opens it if the pane is an editor. Hidden
+  files are left out
+- your shell history: up to 8 lines. **Choosing one runs it in this pane**, or
+  in a new tab if the pane isn't a terminal
 - settings, up to 8. A setting that is on or off changes there and then; others
   open their page
 

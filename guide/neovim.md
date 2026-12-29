@@ -1,0 +1,101 @@
+# Neovim
+
+The `nvim` block runs Neovim in a pane, and the app draws it: text, cursor,
+command line, messages, completions and tabs. It is your own Neovim, with your
+configuration and plugins, on this Mac or on any machine you can reach. Like a
+shell, it goes on in the server when its window closes.
+
+Neovim has to be installed on the machine. The app works with version 0.10 and
+later; an older one is shown as a terminal.
+
+## Open it
+
+In ⌘K, choose **Show Nvim Beside**. From a terminal:
+
+```sh
+cx block open nvim file=main.go line=40 --beside $CX_PANE
+cx -S ts://studio block open nvim file=~/app
+```
+
+A folder opens in whatever your configuration shows folders with. To have ⌘T
+open it in place of a terminal, see Settings › Tabs › New tabs open.
+
+A Neovim that you start in a shell yourself stays in that terminal.
+
+## Keys of the Mac
+
+Every key goes to Neovim as in a terminal. These work too, in every mode:
+
+| Key | What it does |
+| --- | --- |
+| ⌘C, ⌘X and ⌘V | copy, cut and paste, with the Mac's clipboard |
+| ⌘A | selects everything |
+| ⌘Z and ⇧⌘Z | undo and redo |
+| ⌘S | writes the file |
+| ⌘F | begins a search, as `/` does |
+| ⌘← and ⌘→ | the start and the end of the line |
+| ⌘↑ and ⌘↓ | the start and the end of the file |
+| ⌘⌫ | deletes to the start of the line, while you insert |
+| ⌘+, ⌘− and ⌘0 | larger, smaller and normal text |
+
+A mapping of your own for such a key, `<D-s>` for example, goes first. That
+doesn't hold for the shortcuts of the app itself, such as ⌘T, ⌘W and ⌘K.
+
+## What the app draws
+
+- **Scrolling** follows the trackpad by less than a line, and `<C-d>` and the like
+  glide. With Reduce Motion they jump.
+- **The command line** is at the bottom, with as many rows as `cmdheight` gives it.
+  Completions of commands are in a list above it, which can be clicked.
+- **Messages** that fit are in that row. Longer ones, and the output of commands such
+  as `:ls`, are in a panel that scrolls and whose text can be selected. The next key
+  you type closes it. Nothing asks you to press Enter.
+- **Questions**, such as those of `:confirm`, have a button for each answer. Their
+  letters work as well.
+- **Tabs** are a row at the top, when `showtabline` wants one. A `tabline` of your own
+  or of a plugin is drawn as it is, and can be clicked.
+- **The other mouse button** opens Neovim's own menu, `PopUp`, as a menu of the Mac.
+
+What a plugin draws itself, for example the command line of noice.nvim or the
+tabs of bufferline.nvim, looks as it does in a terminal.
+
+The font, its size and the colours that Neovim's scheme leaves open are those of
+the [terminals](settings.md#terminal).
+
+## On another machine
+
+What you copy there, with `"+y` for example, is on this Mac's clipboard too. The
+other machine never reads this Mac's clipboard: ⌘V sends it what is there. In
+the [configuration file](settings.md#the-configuration-file),
+`clipboard-write = deny` keeps copies from arriving.
+
+Files that you drop on the editor are copied to the machine and opened.
+
+## As a terminal
+
+While somebody else looks at the same Neovim in a terminal, from a phone or with
+`cx attach`, the app shows all of it as that terminal does. Once you are alone
+again, it is back as described here.
+
+**Show Neovim as a Terminal** in ⌘K shows the terminal of one pane, and **Show
+Neovim as an Editor** goes back. What is open stays open. Settings › Terminal ›
+Native Neovim turns the editor off for all panes.
+
+If Neovim has a question before it has started, for instance about a swap file,
+the pane shows its terminal, where you can answer. A mistake in your
+configuration is shown in the editor.
+
+## From a script
+
+The block says what is open, and can be told what to do:
+
+```sh
+N=$(cx block open nvim file=main.go --beside $CX_PANE)
+cx block call $N open file=main_test.go line=40
+cx block call $N lines from=30 to=50
+cx block call $N command line="set number"
+cx block call $N save all=true
+```
+
+`lines` includes what isn't saved yet. How to read the state and wait for the
+event `saved` is in [Blocks](blocks.md).

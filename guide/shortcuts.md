@@ -98,6 +98,9 @@ it and Esc goes back.
 In a [files block](files.md#the-files-block), ↑ and ↓ choose, ↩ opens, ⌫ goes to
 the folder above and ⌘F narrows the list.
 
+In [Neovim](neovim.md#keys-of-the-mac), ⌘C, ⌘V, ⌘Z, ⌘S and others do what they do
+in every Mac app.
+
 In a session's timeline, ↑ and ↓ choose a moment and ↩ branches from it.
 
 In a question about closing, ↩ confirms and Esc cancels. Tab goes through its

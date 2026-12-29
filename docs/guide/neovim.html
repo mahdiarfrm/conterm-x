@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Neovim · Conterm X</title>
+<meta name="description" content="The nvim block runs Neovim in a pane, and the app draws it: text, cursor, command line, messages, completions and tabs. It is your own Neovim, with your configuration and plugins, on this Mac or on any machine you can reach. Like a shell, it goes on in the server when its window closes.">
+<meta name="theme-color" content="#000000">
+<meta name="color-scheme" content="dark">
+<link rel="icon" href="../assets/icon.png">
+<link rel="stylesheet" href="guide.css">
+<script>document.documentElement.className = "js"</script>
+<script src="guide.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header>
+<a class="logo" href="../index.html"><img src="../assets/text-logo.png" alt="Conterm X" width="1190" height="380"></a>
+<button id="menu" type="button" aria-expanded="false" aria-controls="pages">Pages</button>
+</header>
+<div class="columns">
+<nav id="pages" aria-label="Guide">
+<div class="search" hidden><input id="find" type="search" placeholder="Search" aria-label="Search the guide" autocomplete="off" spellcheck="false"><ol id="found" hidden></ol></div>
+<div id="all"><h2>Begin</h2><ul><li><a href="index.html">Get started</a></li><li><a href="concepts.html">How it works</a></li></ul><h2>In the app</h2><ul><li><a href="window.html">The window</a></li><li><a href="sessions.html">Sessions</a></li><li><a href="share.html">Share a session</a></li><li><a href="restore.html">Restarts and crashes</a></li><li><a href="files.html">Files, ports and links</a></li><li><a href="neovim.html" aria-current="page">Neovim</a></li><li><a href="agent-status.html">Agents at work</a></li><li><a href="shortcuts.html">Keyboard shortcuts</a></li><li><a href="design.html">Why the window looks as it does</a></li></ul><h2>Other machines</h2><ul><li><a href="machines.html">Other machines</a></li><li><a href="tailscale.html">Tailscale</a></li><li><a href="ssh.html">SSH</a></li><li><a href="phone.html">iPhone and iPad</a></li><li><a href="linux.html">Linux hosts</a></li><li><a href="server.html">The server</a></li></ul><h2>Automate</h2><ul><li><a href="cx.html">The command line</a></li><li><a href="recipes.html">Shell recipes</a></li><li><a href="agents.html">AI agents</a></li><li><a href="mcp.html">MCP</a></li><li><a href="init.html">Actions and keys</a></li><li><a href="lua.html">Lua scripts</a></li><li><a href="events.html">Events</a></li></ul><h2>Extend</h2><ul><li><a href="find-plugins.html">Find and install plugins</a></li><li><a href="blocks.html">Blocks</a></li><li><a href="plugins.html">Plugins</a></li><li><a href="resume.html">For programs in a terminal</a></li></ul><h2>Look up</h2><ul><li><a href="commands.html">Commands</a></li><li><a href="settings.html">Settings</a></li><li><a href="actions.html">Actions</a></li><li><a href="lua-reference.html">Lua functions</a></li><li><a href="api.html">Server requests</a></li><li><a href="paths.html">Files and environment</a></li></ul><h2>Trust and trouble</h2><ul><li><a href="security.html">Security and privacy</a></li><li><a href="troubleshooting.html">Troubleshooting</a></li></ul></div>
+</nav>
+<main id="main">
+<h1>Neovim</h1>
+<p>The <code class=whole>nvim</code> block runs Neovim in a pane, and the app draws it: text, cursor, command line, messages, completions and tabs. It is your own Neovim, with your configuration and plugins, on this Mac or on any machine you can reach. Like a shell, it goes on in the server when its window closes.</p>
+<p>Neovim has to be installed on the machine. The app works with version 0.10 and later; an older one is shown as a terminal.</p>
+<h2 id="open-it"><a href="#open-it">Open it</a></h2>
+<p>In ⌘K, choose <strong>Show Nvim Beside</strong>. From a terminal:</p>
+<div class="code"><pre tabindex="0"><code>cx block open nvim file=main.go line=40 --beside $CX_PANE
+cx -S ts://studio block open nvim file=~/app</code></pre></div>
+<p>A folder opens in whatever your configuration shows folders with. To have ⌘T open it in place of a terminal, see Settings › Tabs › New tabs open.</p>
+<p>A Neovim that you start in a shell yourself stays in that terminal.</p>
+<h2 id="keys-of-the-mac"><a href="#keys-of-the-mac">Keys of the Mac</a></h2>
+<p>Every key goes to Neovim as in a terminal. These work too, in every mode:</p>
+<div class="table"><table><thead><tr><th>Key</th><th>What it does</th></tr></thead><tbody><tr><td>⌘C, ⌘X and ⌘V</td><td>copy, cut and paste, with the Mac's clipboard</td></tr><tr><td>⌘A</td><td>selects everything</td></tr><tr><td>⌘Z and ⇧⌘Z</td><td>undo and redo</td></tr><tr><td>⌘S</td><td>writes the file</td></tr><tr><td>⌘F</td><td>begins a search, as <code class=whole>/</code> does</td></tr><tr><td>⌘← and ⌘→</td><td>the start and the end of the line</td></tr><tr><td>⌘↑ and ⌘↓</td><td>the start and the end of the file</td></tr><tr><td>⌘⌫</td><td>deletes to the start of the line, while you insert</td></tr><tr><td>⌘+, ⌘− and ⌘0</td><td>larger, smaller and normal text</td></tr></tbody></table></div>
+<p>A mapping of your own for such a key, <code class=whole>&lt;D-s&gt;</code> for example, goes first. That doesn't hold for the shortcuts of the app itself, such as ⌘T, ⌘W and ⌘K.</p>
+<h2 id="what-the-app-draws"><a href="#what-the-app-draws">What the app draws</a></h2>
+<ul><li><strong>Scrolling</strong> follows the trackpad by less than a line, and <code class=whole>&lt;C-d&gt;</code> and the like glide. With Reduce Motion they jump.</li><li><strong>The command line</strong> is at the bottom, with as many rows as <code class=whole>cmdheight</code> gives it. Completions of commands are in a list above it, which can be clicked.</li><li><strong>Messages</strong> that fit are in that row. Longer ones, and the output of commands such as <code class=whole>:ls</code>, are in a panel that scrolls and whose text can be selected. The next key you type closes it. Nothing asks you to press Enter.</li><li><strong>Questions</strong>, such as those of <code class=whole>:confirm</code>, have a button for each answer. Their letters work as well.</li><li><strong>Tabs</strong> are a row at the top, when <code class=whole>showtabline</code> wants one. A <code class=whole>tabline</code> of your own or of a plugin is drawn as it is, and can be clicked.</li><li><strong>The other mouse button</strong> opens Neovim's own menu, <code class=whole>PopUp</code>, as a menu of the Mac.</li></ul>
+<p>What a plugin draws itself, for example the command line of noice.nvim or the tabs of bufferline.nvim, looks as it does in a terminal.</p>
+<p>The font, its size and the colours that Neovim's scheme leaves open are those of the <a href="settings.html#terminal">terminals</a>.</p>
+<h2 id="on-another-machine"><a href="#on-another-machine">On another machine</a></h2>
+<p>What you copy there, with <code class=whole>"+y</code> for example, is on this Mac's clipboard too. The other machine never reads this Mac's clipboard: ⌘V sends it what is there. In the <a href="settings.html#the-configuration-file">configuration file</a>, <code>clipboard-write = deny</code> keeps copies from arriving.</p>
+<p>Files that you drop on the editor are copied to the machine and opened.</p>
+<h2 id="as-a-terminal"><a href="#as-a-terminal">As a terminal</a></h2>
+<p>While somebody else looks at the same Neovim in a terminal, from a phone or with <code class=whole>cx attach</code>, the app shows all of it as that terminal does. Once you are alone again, it is back as described here.</p>
+<p><strong>Show Neovim as a Terminal</strong> in ⌘K shows the terminal of one pane, and <strong>Show Neovim as an Editor</strong> goes back. What is open stays open. Settings › Terminal › Native Neovim turns the editor off for all panes.</p>
+<p>If Neovim has a question before it has started, for instance about a swap file, the pane shows its terminal, where you can answer. A mistake in your configuration is shown in the editor.</p>
+<h2 id="from-a-script"><a href="#from-a-script">From a script</a></h2>
+<p>The block says what is open, and can be told what to do:</p>
+<div class="code"><pre tabindex="0"><code>N=$(cx block open nvim file=main.go --beside $CX_PANE)
+cx block call $N open file=main_test.go line=40
+cx block call $N lines from=30 to=50
+cx block call $N command line="set number"
+cx block call $N save all=true</code></pre></div>
+<p><code class=whole>lines</code> includes what isn't saved yet. How to read the state and wait for the event <code class=whole>saved</code> is in <a href="blocks.html">Blocks</a>.</p>
+<footer><div class="turn"><a class="before" href="files.html"><span>Before</span>Files, ports and links</a><a class="after" href="agent-status.html"><span>Next</span>Agents at work</a></div><p><a href="https://github.com/mahdiarfrm/conterm-x/blob/main/guide/neovim.md">Source of this page</a></p></footer>
+</main>
+<aside aria-label="On this page"><h2>On this page</h2><ul><li><a href="#open-it">Open it</a></li><li><a href="#keys-of-the-mac">Keys of the Mac</a></li><li><a href="#what-the-app-draws">What the app draws</a></li><li><a href="#on-another-machine">On another machine</a></li><li><a href="#as-a-terminal">As a terminal</a></li><li><a href="#from-a-script">From a script</a></li></ul></aside>
+</div>
+</body>
+</html>
