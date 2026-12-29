@@ -125,7 +125,10 @@ extension AppState {
 
     /// The terminal gives the keyboard up; a field that has it already keeps it.
     func releaseTerminal() {
-        if ownWindow?.firstResponder is Ghostty.SurfaceView || ownWindow?.firstResponder is EditorView { ownWindow?.makeFirstResponder(nil) }
+        // Or the text of a command's output in an editor, which can be selected.
+        var view = ownWindow?.firstResponder as? NSView
+        while let v = view, !(v is Ghostty.SurfaceView || v is EditorView) { view = v.superview }
+        if view != nil { ownWindow?.makeFirstResponder(nil) }
     }
 
     func tryClaimFocus(targetPaneID: UUID) {
