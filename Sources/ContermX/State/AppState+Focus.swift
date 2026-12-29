@@ -5,7 +5,7 @@ import SwiftUI
 /// Who has the keyboard, and which terminals are drawn at all.
 extension AppState {
     /// Test copies are looked at in pictures, also while the display is off.
-    private static let isAlwaysSeen = ProcessInfo.processInfo.environment["CONTERM_SEEN"] != nil
+    static let isAlwaysSeen = ProcessInfo.processInfo.environment["CONTERM_SEEN"] != nil
     private var isWindowSeen: Bool { Self.isAlwaysSeen || ownWindow?.occlusionState.contains(.visible) ?? true }
 
     func syncSurfaceOcclusion() {

@@ -308,10 +308,12 @@ struct InspectionScript {
 
     /// Synthesised, so that it needs neither the pointer nor the front.
     private func click(_ point: NSPoint, in window: NSWindow) {
+        // The way the system's come: a table waits for the end of a click while
+        // it is told of its beginning, and some clicks are seen on their way.
         for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
             NSEvent.mouseEvent(with: type, location: point, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
                                windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)
-                .map(window.sendEvent)
+                .map { NSApp.postEvent($0, atStart: false) }
         }
     }
 

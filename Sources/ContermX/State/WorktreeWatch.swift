@@ -125,7 +125,7 @@ final class WorktreeWatch: ObservableObject {
                                      object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.stop() }
         }
-        if NSApp?.isActive ?? true { start() }
+        if AppState.isAlwaysSeen || NSApp?.isActive ?? true { start() }
     }
 
     isolated deinit {
