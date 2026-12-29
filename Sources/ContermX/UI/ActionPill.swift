@@ -41,7 +41,7 @@ struct ActionPill: View {
 
     /// The folder's own name; the whole path is in the tooltip.
     private var label: String {
-        if let block { return block.title }
+        if let block { return [block.title, remoteHost].compactMap { $0 }.joined(separator: " · ") }
         if let remoteHost { return remoteHost }
         if cwd == nil, let program, !program.isEmpty { return program }
         let path = friendlyDirLabel(for: cwd)
@@ -179,6 +179,9 @@ private struct PillWords: View {
             case .cutOff(let words):
                 LinkMark(size: 16)
                 text(words)
+            case .reaching(let there):
+                DotMotion(there.installs ? .pack : .twist, size: Theme.ui(18))
+                text(there.words)
             case .agent(let agent):
                 mark(of: agent.tool)
                 text(agent.label, isLoud: agent.phase == .attention)
@@ -216,6 +219,7 @@ private struct PillWords: View {
         switch state {
         case .place: nil
         case .cutOff(let words): words
+        case .reaching(let there): there.words
         case .agent(let agent): agent.label
         case .copies(let u): (u.phase == .uploading ? "Copying " : u.phase == .done ? "Copied " : "Could not copy ") + u.label
         case .work(let work): work.name?.title

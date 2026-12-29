@@ -114,7 +114,7 @@ struct Upload {
     }
 
     /// How the user last connected to a host, which has the login too.
-    private static func recentTarget(_ host: String) -> String {
+    static func recentTarget(_ host: String) -> String {
         SSHHistory.recentTargets(limit: 50).first { $0 == host || $0.hasSuffix("@\(host)") } ?? host
     }
 

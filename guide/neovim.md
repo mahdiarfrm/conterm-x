@@ -83,6 +83,9 @@ the [terminals](settings.md#terminal).
 
 ## On another machine
 
+⌥⌘E in a pane that is on another machine opens the Neovim of that one, also after
+an `ssh` that you [typed there](ssh.md#ssh-typed-in-a-pane).
+
 What you copy there, with `"+y` for example, is on this Mac's clipboard too. The
 other machine never reads this Mac's clipboard: ⌘V sends it what is there. In
 the [configuration file](settings.md#the-configuration-file),

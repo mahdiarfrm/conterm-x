@@ -17,7 +17,8 @@ files, rename, copy, move and delete them, and edit them in Neovim, on this Mac
 and on other machines.
 
 ⇧⌘E opens one beside the pane you are in, for its folder. If that pane is on
-another machine, so is the block, and it shows the files there. When the tab has
+another machine, so is the block, and it shows the files there; also after an `ssh`
+that you [typed in the pane](ssh.md#ssh-typed-in-a-pane). When the tab has
 one already, the key goes to it, and pressed in the block it goes back to where
 you were. In a [Neovim](neovim.md) pane it shows the file you are editing.
 

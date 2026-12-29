@@ -47,6 +47,7 @@ cx -S ts://studio nvim '~/app' -s work</code></pre></div>
 <p>What a plugin draws itself, for example the command line of noice.nvim or the tabs of bufferline.nvim, looks as it does in a terminal.</p>
 <p>The font, its size and the colours that Neovim's scheme leaves open are those of the <a href="settings.html#terminal">terminals</a>.</p>
 <h2 id="on-another-machine"><a href="#on-another-machine">On another machine</a></h2>
+<p>⌥⌘E in a pane that is on another machine opens the Neovim of that one, also after an <code class=whole>ssh</code> that you <a href="ssh.html#ssh-typed-in-a-pane">typed there</a>.</p>
 <p>What you copy there, with <code class=whole>"+y</code> for example, is on this Mac's clipboard too. The other machine never reads this Mac's clipboard: ⌘V sends it what is there. In the <a href="settings.html#the-configuration-file">configuration file</a>, <code>clipboard-write = deny</code> keeps copies from arriving.</p>
 <p>Files that you drop on the editor are copied to the machine and opened.</p>
 <h2 id="as-a-terminal"><a href="#as-a-terminal">As a terminal</a></h2>

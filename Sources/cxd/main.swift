@@ -293,7 +293,7 @@ final class Server {
             }
             let path = try BlockFiles.path(type)
             var b: FileBlock?
-            b = FileBlock(path: path, args: args, folder: folder) { [weak self] r in
+            b = FileBlock(path: path, args: args, folder: Self.folder(folder, CxTools.basicEnvironment())) { [weak self] r in
                 // Until now nothing else held it.
                 defer { b = nil }
                 guard let self else { return }

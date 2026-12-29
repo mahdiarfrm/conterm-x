@@ -12,7 +12,7 @@ extension Pane {
         guard let machine else { return }
         remoteHost = CxRemote.display(machine)
         windowHost = host == nil ? CxRemote.display(machine) : nil
-        remoteDial = SSHDial(host: machine)
+        remoteDial = SSHDial(machine: machine)
         // Until it reports one, a new pane has this Mac's home folder.
         cwd = startingDir
         cwdIsRemote = cwd != nil
@@ -88,8 +88,9 @@ func makePaneSurface(pane: Pane,
                         pane.ownHostname = host
                     }
                     let name = host == pane?.ownHostname ? pane?.windowHost : host
+                    if isLocal { pane?.hear(farName: host); pane?.far.reports = true }
                     if pane?.remoteHost != name { pane?.remoteHost = name }
-                    if let machine, host == pane?.ownHostname { pane?.remoteDial = SSHDial(host: machine) }
+                    if let machine, host == pane?.ownHostname { pane?.remoteDial = SSHDial(machine: machine) }
                     // This path *is* the far end reporting where it is.
                     pane?.cwdIsRemote = true
                 }
@@ -116,11 +117,13 @@ func makePaneSurface(pane: Pane,
             }
             if newTitle == Cx.drawn { pane?.drawn = Date(); return }
             if let dial = extractSshDial(from: newTitle) {
+                pane?.dials(dial)
                 if pane?.remoteHost != dial.host { pane?.remoteHost = dial.host }
-                if pane?.remoteDial != dial { pane?.remoteDial = dial }
                 // Learned from the title, so `cwd` is still whatever the local
                 // shell last reported.
                 pane?.cwdIsRemote = false
+            } else if isLocal, let far = farPrompt(newTitle) {
+                pane?.hear(farPrompt: far.host, far.folder)
             } else if let candidate = extractCwdFromTitle(newTitle) {
                 if isLocal, isLocalPromptTitle(newTitle), pane?.remoteHost != nil {
                     pane?.remoteHost = nil
@@ -1285,6 +1288,7 @@ struct PaneChrome: View {
         .animation(motion(Theme.Spring.bouncy), value: pane.cwd)
         .animation(motion(Theme.Spring.bouncy), value: pane.remoteHost)
         .animation(motion(Theme.Spring.bouncy), value: pane.upload)
+        .animation(motion(Theme.Spring.bouncy), value: pane.reaching)
         .animation(motion(Theme.Spring.snappy), value: liveBubbles.items.map(\.id))
         .animation(motion(Theme.Spring.snappy), value: finishedTools)
         .animation(motion(Theme.Spring.snappy), value: isActive)

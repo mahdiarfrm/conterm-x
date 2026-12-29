@@ -25,6 +25,18 @@ You can also type `ssh myhost` in any pane. That shell ends with the connection,
 and Conterm X need not be on the host. The pane's pill shows the host's name, and
 a command that runs there for two seconds or longer, as "Building on myhost".
 
+⇧⌘E there opens the [files](files.md#the-files-block) of the host, and ⌥⌘E its
+[Neovim](neovim.md), in the folder the shell is in if its title or its reports say
+so. The blocks have a connection of their own, made as below. If Conterm X isn't
+on the host, a Linux host is offered an installation: into your home folder there,
+without root. If the host takes a password only, **Give It My Key** runs
+`ssh-copy-id` in a pane, where you can type it once.
+
+How to get to the host is read from the `ssh` that runs in the pane: its user,
+port, key file and jump host. So an alias or a script that starts it works too. A
+file named with `-F` is not used. From a host you can go on to another one, but the
+app can't follow you there: it says "db is reached from myhost, not from this Mac".
+
 The shell there reports nothing, so the server reads the command from the
 screen: what stood in the line before your first key is the prompt, and what is
 there more at Return is the command. It does so only where the line looks like

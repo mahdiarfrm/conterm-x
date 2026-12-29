@@ -52,6 +52,8 @@ struct PathLink: Equatable {
         guard let folder, path.hasPrefix(folder + "/a/") || path.hasPrefix(folder + "/b/") else { return nil }
         return there(folder + path.dropFirst(folder.count + 2))
     }
+    /// What the editor is told.
+    var asked: [String: JSON] { ["file": .text(path)].merging(line.map { ["line": .integer($0)] } ?? [:]) { $1 } }
     private init(path: String, line: Int?, column: Int?) { self.path = path; self.line = line; self.column = column }
 
     enum Kind { case folder, text, other }
@@ -95,15 +97,25 @@ extension AppState {
     /// a text at its line in Neovim. Nothing is started that way: whoever wrote
     /// the text may not be the user.
     func open(path raw: String, on machine: String? = nil, from pane: Pane) {
+        whereabouts(of: pane) { [weak self, weak pane] in if let self, let pane { open(path: raw, on: machine, from: pane, $0) } }
+    }
+
+    private func open(path raw: String, on machine: String?, from pane: Pane, _ at: Whereabouts) {
         let host = host(of: pane), folder = pane.cwd
         func say(_ why: String) { pane.clip = .init(note: why, symbol: "questionmark.folder", failed: true) }
-        // A shell that went on to another machine shows files of that one, which
-        // nothing here can ask; the same path may well be here too.
-        if let there = pane.remoteHost, there != host.map(CxRemote.display) { return say("That is on \(there)") }
+        switch at {
+        case .own:
+            // As in a container: the same path may well be here too.
+            if let there = pane.remoteHost, there != host.map(CxRemote.display) { return say("That is on \(there)") }
+        case .outOfReach(let why): return say(why)
+        case .reached(_, let folder):
+            guard let link = PathLink(raw, in: folder, home: "~") else { return say("Its folder isn’t known") }
+            return link.line != nil ? showBlock("nvim", link.asked) : showBlock("files", ["path": .text(link.path)])
+        }
         if let machine, !machine.isEmpty, host == nil, !localHostnames.contains(machine.lowercased()) { return say("That is on \(machine)") }
         guard host != nil || !pane.cwdIsRemote, let link = PathLink(raw, in: folder, home: host == nil ? InstanceState.userHome : "~") else { return say("Its folder isn’t known") }
         func edit(_ l: PathLink) {
-            showBlock("nvim", ["file": .text(l.path)].merging(l.line.map { ["line": .integer($0)] } ?? [:]) { $1 })
+            showBlock("nvim", l.asked)
         }
         func list(_ l: PathLink) { showBlock("files", ["path": .text(l.path)]) }
         if host != nil { return link.line != nil ? edit(link) : list(link) }

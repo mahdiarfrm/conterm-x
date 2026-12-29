@@ -47,6 +47,8 @@ enum PillState: Equatable {
     case place
     /// The machine its shell is on doesn't answer.
     case cutOff(String)
+    /// Something is opened on another machine, or put there.
+    case reaching(Pane.Reaching)
     case agent(AgentStatus)
     case copies(Pane.Upload)
     case work(PaneWork)
@@ -55,6 +57,7 @@ enum PillState: Equatable {
     @MainActor static func of(_ pane: Pane, ended: Pane.CommandResult?, machine: String) -> PillState {
         // Of what goes on there nothing is known now.
         if pane.isCutOff { return .cutOff(pane.link == .quiet ? "No answer from \(machine)" : pane.link == .lost ? "Not connected" : "Reconnecting…") }
+        if let there = pane.reaching { return .reaching(there) }
         if pane.agent.phase == .attention { return .agent(pane.agent) }
         if let upload = pane.upload { return .copies(upload) }
         if let ended, ended.failed { return .ended(ended) }
@@ -70,6 +73,7 @@ enum PillState: Equatable {
         switch self {
         case .place: "place"
         case .cutOff: "cutOff"
+        case .reaching(let r): r.installs ? "installs" : "reaching"
         case .agent(let a): "agent " + a.tool.rawValue
         case .copies(let u): "copies \(u.phase)"
         case .work(let w): "work \(w.name?.title ?? "")"

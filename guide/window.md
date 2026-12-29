@@ -139,6 +139,7 @@ these:
 | It says | While |
 | --- | --- |
 | "No answer from" a machine, "Reconnecting…", "Not connected" | the machine its shell is on can't be reached |
+| "Connecting to" a machine, "Installing on" it | its files or its Neovim are opened after an [`ssh`](ssh.md#ssh-typed-in-a-pane) |
 | "Claude needs you" | an [agent](agent-status.md) waits for you |
 | "Copying…" with the file | a file you dropped goes to the other end of an `ssh` |
 | "Failed" with the exit status | five seconds, after a command that failed |

@@ -76,6 +76,8 @@ final class Pane: ObservableObject, Identifiable {
     /// The machine, where it is another than the window's. What all panes have
     /// in common tells none of them apart.
     var awayHost: String? {
+        // Another block doesn't say where it is.
+        if type != nil { return host.map(CxRemote.display) }
         guard let remoteHost, !remoteHost.isEmpty else { return nil }
         return host == nil && remoteHost == windowHost ? nil : remoteHost
     }
@@ -92,7 +94,11 @@ final class Pane: ObservableObject, Identifiable {
     /// hostname once a prompt or OSC 7 arrives, and that name is not
     /// necessarily one this Mac can reach — an upload has to reconnect
     /// the way the shell did.
-    @Published var remoteDial: SSHDial?
+    @Published var remoteDial: SSHDial? {
+        didSet { if remoteDial == nil { far = .init() } }
+    }
+    var far = FarEnd()
+    @Published var reaching: Reaching?
 
     /// Whether `cwd` was reported by the machine on the far end. An ssh session
     /// is often recognised from the window title alone, with no OSC 7 coming
