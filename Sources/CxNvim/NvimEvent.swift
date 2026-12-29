@@ -1,0 +1,212 @@
+import Foundation
+
+/// How a piece of text looks. Colours are 0xRRGGBB; nil is the default one.
+public struct NvimStyle: Sendable, Equatable, Hashable {
+    public enum Line: Sendable { case single, double, curl, dots, dashes }
+    public var foreground: Int?, background: Int?, special: Int?
+    public var isBold = false, isItalic = false, isReversed = false, isStruck = false, isDim = false, isConcealed = false
+    public var line: Line?
+    /// How much of what is behind it shows through, from 0 to 100.
+    public var blend = 0
+    /// Where it leads when clicked.
+    public var url: String?
+    public init() {}
+
+    init(_ v: NvimValue) {
+        func on(_ k: String) -> Bool { v[k]?.flag == true }
+        foreground = v["foreground"]?.integer
+        background = v["background"]?.integer
+        special = v["special"]?.integer
+        isBold = on("bold"); isItalic = on("italic"); isReversed = on("reverse"); isStruck = on("strikethrough")
+        isDim = on("dim"); isConcealed = on("conceal")
+        line = on("undercurl") ? .curl : on("underdouble") ? .double : on("underdotted") ? .dots : on("underdashed") ? .dashes : on("underline") ? .single : nil
+        blend = min(max(v["blend"]?.integer ?? 0, 0), 100)
+        url = v["url"]?.text
+    }
+}
+
+/// What the cursor looks like in one of Neovim's modes.
+public struct NvimCursorShape: Sendable, Equatable {
+    public enum Shape: Sendable { case block, beam, underline }
+    public var shape = Shape.block
+    /// How much of the cell a beam or underline takes, from 0 to 1.
+    public var part = 1.0
+    /// In seconds. It doesn't blink if one of them is 0.
+    public var wait = 0.0, on = 0.0, off = 0.0
+    /// 0 has the colours of the text, reversed.
+    public var style = 0
+    public var mode = ""
+    public var blinks: Bool { wait > 0 && on > 0 && off > 0 }
+    public init() {}
+
+    init(_ v: NvimValue) {
+        shape = switch v["cursor_shape"]?.text { case "vertical": .beam; case "horizontal": .underline; default: .block }
+        let percent = v["cell_percentage"]?.number ?? 0
+        part = shape == .block || percent <= 0 ? 1 : min(percent, 100) / 100
+        func seconds(_ k: String) -> Double { max(0, v[k]?.number ?? 0) / 1000 }
+        wait = seconds("blinkwait"); on = seconds("blinkon"); off = seconds("blinkoff")
+        style = v["attr_id"]?.integer ?? 0
+        mode = v["short_name"]?.text ?? ""
+    }
+}
+
+/// Text in pieces, each with the style it has.
+public struct NvimText: Sendable, Equatable {
+    public struct Piece: Sendable, Equatable { public var text: String, style: Int }
+    public var pieces: [Piece]
+    public var plain: String { pieces.map(\.text).joined() }
+    public var isEmpty: Bool { pieces.allSatisfy(\.text.isEmpty) }
+    init(_ v: NvimValue) {
+        // [style, text], and in newer versions the highlight group after it.
+        pieces = v.list.map { .init(text: $0[1].text ?? "", style: $0[0].integer ?? 0) }
+    }
+}
+
+/// What Neovim tells a UI, as `:help ui-events` has it.
+public enum NvimEvent: Sendable {
+    public struct Run: Sendable { public var text: String, style: Int, count: Int }
+    public enum Corner: String, Sendable { case topLeft = "NW", topRight = "NE", bottomLeft = "SW", bottomRight = "SE" }
+
+    case option(String, NvimValue)
+    case shapes([NvimCursorShape]), mode(Int, name: String)
+    case mouse(Bool), busy(Bool), title(String), folder(String), bell
+    case colors(foreground: Int?, background: Int?, special: Int?)
+    case style(Int, NvimStyle), group(String, Int)
+
+    case resize(grid: Int, columns: Int, rows: Int), clear(grid: Int), destroy(grid: Int)
+    case line(grid: Int, row: Int, column: Int, [Run])
+    case scroll(grid: Int, top: Int, bottom: Int, left: Int, right: Int, rows: Int)
+    case cursor(grid: Int, row: Int, column: Int)
+
+    case window(grid: Int, id: Int, row: Int, column: Int, columns: Int, rows: Int)
+    case float(grid: Int, id: Int, Corner, on: Int, row: Double, column: Double, takesMouse: Bool, level: Int, screen: (row: Int, column: Int)?)
+    case messages(grid: Int, row: Int, isOver: Bool, level: Int)
+    case hide(grid: Int), close(grid: Int)
+    case viewport(grid: Int, top: Int, bottom: Int, line: Int, lines: Int, moved: Int?)
+    case margins(grid: Int, top: Int, bottom: Int)
+
+    case commandLine(NvimCommandLine), commandCursor(Int, level: Int), commandKey(String, shifts: Bool, level: Int), commandEnd(level: Int)
+    case commandBlock([NvimText]), commandBlockLine(NvimText), commandBlockEnd
+    case menu(NvimMenu), menuChoice(Int), menuEnd
+    case message(NvimMessage), messagesGone, modeText(NvimText), keysText(NvimText), ruler(NvimText), history([NvimMessage])
+    case tabs(current: Int, [(id: Int, name: String)])
+    /// It has drawn everything there is; only now may it be shown.
+    case flush
+
+    /// Those of one entry of a `redraw`: a name and a list of arguments for each.
+    static func read(_ entry: NvimValue, _ then: (NvimEvent) -> Void) {
+        let all = entry.list
+        guard let name = all.first?.text else { return }
+        for a in all.dropFirst() { if let e = one(name, a) { then(e) } }
+    }
+
+    private static func one(_ name: String, _ a: NvimValue) -> NvimEvent? {
+        func n(_ i: Int) -> Int { a[i].integer ?? 0 }
+        func color(_ i: Int) -> Int? { a[i].integer.flatMap { $0 < 0 ? nil : $0 } }
+        switch name {
+        case "flush": return .flush
+        case "grid_line":
+            var style = 0
+            return .line(grid: n(0), row: n(1), column: n(2), a[3].list.map { c in
+                // Left out, it is that of the cell before.
+                if let s = c[1].integer { style = s }
+                return Run(text: c[0].text ?? "", style: style, count: c[2].integer ?? 1)
+            })
+        case "grid_scroll": return .scroll(grid: n(0), top: n(1), bottom: n(2), left: n(3), right: n(4), rows: n(5))
+        case "grid_cursor_goto": return .cursor(grid: n(0), row: n(1), column: n(2))
+        case "grid_resize": return .resize(grid: n(0), columns: n(1), rows: n(2))
+        case "grid_clear": return .clear(grid: n(0))
+        case "grid_destroy": return .destroy(grid: n(0))
+        case "hl_attr_define": return .style(n(0), NvimStyle(a[1]))
+        case "hl_group_set": return .group(a[0].text ?? "", n(1))
+        case "default_colors_set": return .colors(foreground: color(0), background: color(1), special: color(2))
+        case "win_viewport": return .viewport(grid: n(0), top: n(2), bottom: n(3), line: n(4), lines: n(6), moved: a[7].integer)
+        case "win_viewport_margins": return .margins(grid: n(0), top: n(2), bottom: n(3))
+        case "win_pos": return .window(grid: n(0), id: n(1), row: n(2), column: n(3), columns: n(4), rows: n(5))
+        case "win_float_pos":
+            return .float(grid: n(0), id: n(1), Corner(rawValue: a[2].text ?? "") ?? .topLeft, on: n(3), row: a[4].number ?? 0, column: a[5].number ?? 0,
+                          takesMouse: a[6].flag ?? true, level: a[7].integer ?? 50, screen: a[9].integer.flatMap { r in a[10].integer.map { (r, $0) } })
+        case "msg_set_pos": return .messages(grid: n(0), row: n(1), isOver: a[2].flag ?? false, level: a[4].integer ?? 200)
+        case "win_hide": return .hide(grid: n(0))
+        case "win_close": return .close(grid: n(0))
+        case "mode_info_set": return .shapes(a[1].list.map(NvimCursorShape.init))
+        case "mode_change": return .mode(n(1), name: a[0].text ?? "")
+        case "mouse_on": return .mouse(true)
+        case "mouse_off": return .mouse(false)
+        case "busy_start": return .busy(true)
+        case "busy_stop": return .busy(false)
+        case "bell", "visual_bell": return .bell
+        case "set_title": return .title(a[0].text ?? "")
+        case "chdir": return .folder(a[0].text ?? "")
+        case "option_set": return .option(a[0].text ?? "", a[1])
+        case "cmdline_show": return .commandLine(NvimCommandLine(a))
+        case "cmdline_pos": return .commandCursor(n(0), level: n(1))
+        case "cmdline_special_char": return .commandKey(a[0].text ?? "", shifts: a[1].flag ?? false, level: n(2))
+        case "cmdline_hide": return .commandEnd(level: n(0))
+        case "cmdline_block_show": return .commandBlock(a[0].list.map(NvimText.init))
+        case "cmdline_block_append": return .commandBlockLine(NvimText(a[0]))
+        case "cmdline_block_hide": return .commandBlockEnd
+        case "popupmenu_show": return .menu(NvimMenu(a))
+        case "popupmenu_select": return .menuChoice(n(0))
+        case "popupmenu_hide": return .menuEnd
+        case "msg_show": return .message(NvimMessage(a))
+        case "msg_clear": return .messagesGone
+        case "msg_showmode": return .modeText(NvimText(a[0]))
+        case "msg_showcmd": return .keysText(NvimText(a[0]))
+        case "msg_ruler": return .ruler(NvimText(a[0]))
+        case "msg_history_show": return .history(a[0].list.map { NvimMessage(kind: $0[0].text ?? "", text: NvimText($0[1])) })
+        case "tabline_update": return .tabs(current: n(0), a[1].list.map { ($0["tab"]?.integer ?? 0, $0["name"]?.text ?? "") })
+        default: return nil
+        }
+    }
+}
+
+/// The line one types a command or a search in, or answers a question.
+public struct NvimCommandLine: Sendable, Equatable {
+    public var text: NvimText
+    /// Where the cursor is, in bytes of the text.
+    public var cursor: Int
+    /// What it began with: `:`, `/`, `?` or `=`; empty for a question.
+    public var kind: String
+    /// The question.
+    public var prompt: String
+    public var indent: Int
+    /// Counts from 1; a line can be opened while another is.
+    public var level: Int
+    init(_ a: NvimValue) {
+        text = NvimText(a[0]); cursor = a[1].integer ?? 0; kind = a[2].text ?? ""; prompt = a[3].text ?? ""
+        indent = a[4].integer ?? 0; level = a[5].integer ?? 1
+    }
+}
+
+/// What can be chosen to complete a word or a command.
+public struct NvimMenu: Sendable, Equatable {
+    public struct Item: Sendable, Equatable { public var word: String, kind: String, menu: String, info: String }
+    public var items: [Item]
+    /// Nil if none is.
+    public var chosen: Int?
+    public var grid: Int, row: Int, column: Int
+    /// Whether it belongs to the command line, and `column` counts its bytes.
+    public var isForCommandLine: Bool { grid == -1 }
+    init(_ a: NvimValue) {
+        items = a[0].list.map { .init(word: $0[0].text ?? "", kind: $0[1].text ?? "", menu: $0[2].text ?? "", info: $0[3].text ?? "") }
+        chosen = a[1].integer.flatMap { $0 < 0 ? nil : $0 }
+        row = a[2].integer ?? 0; column = a[3].integer ?? 0; grid = a[4].integer ?? 1
+    }
+}
+
+public struct NvimMessage: Sendable, Equatable {
+    public var kind: String, text: NvimText
+    /// Takes the place of the one before.
+    public var replaces = false
+    /// Goes on in the line of the one before.
+    public var continues = false
+    public var isError: Bool { ["emsg", "echoerr", "lua_error", "rpc_error", "shell_err"].contains(kind) }
+    public var isWarning: Bool { kind == "wmsg" }
+    /// It waits for a key.
+    public var isQuestion: Bool { ["confirm", "confirm_sub", "return_prompt", "number_prompt"].contains(kind) }
+    init(kind: String, text: NvimText) { self.kind = kind; self.text = text }
+    init(_ a: NvimValue) {
+        kind = a[0].text ?? ""; text = NvimText(a[1]); replaces = a[2].flag ?? false; continues = a[4].flag ?? false
+    }
+}

@@ -13,7 +13,7 @@ let serverLibraries: [LinkerSetting] = [.linkedLibrary("c++")]
 let appTargets: [Target] = [
     .executableTarget(
         name: "ContermX",
-        dependencies: ["GhosttyKit", "CatchNSException", "CxCore", "Sparkle"],
+        dependencies: ["GhosttyKit", "CatchNSException", "CxCore", "CxNvim", "Sparkle"],
         path: "Sources/ContermX",
         resources: [
             .process("Resources"),
@@ -80,6 +80,11 @@ let package = Package(
             dependencies: ["CxSys"],
             path: "Sources/CxCore"
         ),
+        // Neovim's language for who draws it, and a model of its screen.
+        .target(
+            name: "CxNvim",
+            path: "Sources/CxNvim"
+        ),
         // Lua 5.4.8 as lua.org ships it, without its two programs.
         .target(
             name: "CLua",
@@ -114,6 +119,11 @@ let package = Package(
             dependencies: ["CxCore", "CxSys"],
             path: "Tests/CxTests",
             exclude: ["Fixtures"]
+        ),
+        .testTarget(
+            name: "CxNvimTests",
+            dependencies: ["CxNvim"],
+            path: "Tests/CxNvimTests"
         ),
     ]
 )
