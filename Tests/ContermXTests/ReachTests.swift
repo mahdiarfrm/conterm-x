@@ -100,6 +100,8 @@ import Testing
     @Test func aKeyIsGivenTheWayTheSSHWent() {
         #expect(AppState.isDenied(CxSocket.Failure("bob@box: Permission denied (publickey,password).")))
         #expect(!AppState.isDenied(CxSocket.Failure("connect to host box port 22: Connection refused")))
+        #expect(AppState.isTooOld("there is no type of block “review”; there are files, log"))
+        #expect(!AppState.isTooOld("/srv/shop isn't in a git repository") && !AppState.isTooOld(nil))
         #expect(AppState.keyLine("box") == "ssh-copy-id box && exit")
         #expect(AppState.keyLine("ssh://bob@box:2222?key=/my%20keys/k&jump=gate") == "ssh-copy-id -i '/my keys/k' -p 2222 -o 'ProxyJump=gate' 'bob@box' && exit")
     }

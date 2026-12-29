@@ -538,7 +538,7 @@ extension AppState {
         whereabouts(of: pane) { [weak self] in self?.open(type, args, beside: pane, $0) }
     }
 
-    private func open(_ type: String, _ args: [String: JSON], beside pane: Pane, _ at: Whereabouts) {
+    private func open(_ type: String, _ args: [String: JSON], beside pane: Pane, _ at: Whereabouts, isUpdated: Bool = false) {
         let keeper = keeper, host, folder: String?, address: String?
         switch at {
         case .own:
@@ -567,6 +567,9 @@ extension AppState {
                                                           type: reply.contract?.isAttachable == true ? nil : type, host: there,
                                                           streams: reply.contract?.programStreams)) }
                 if keeper.pane(id: id) != nil { keeper.goTo(id) } else { keeper.awaited = id }
+            case .success(let reply) where host != nil && Self.isTooOld(reply.error):
+                if let address, !isUpdated, let self { return offerUpdate(for: type, on: address, pane: pane) { [weak self] in self?.open(type, args, beside: pane, at, isUpdated: true) } }
+                pane.clip = .init(note: "Conterm X on \(CxRemote.display(host!)) is older and has no \(BlockModel.name(of: type)). Update it there", symbol: "exclamationmark.triangle", failed: true)
             case .success(let reply): pane.clip = .init(note: reply.error ?? "It can't be opened", symbol: "exclamationmark.triangle", failed: true)
             case .failure(let e):
                 if let address { self?.cannotOpen(type, on: address, for: pane, e) { self?.open(type, args, beside: pane, at) } }

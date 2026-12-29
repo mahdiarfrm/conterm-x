@@ -124,10 +124,27 @@ extension AppState {
                 self?.giveKey(to: address, below: pane)
             }
         }
-        DropAlert(topic: what, title: "Install Conterm X on \(name)?",
-                  message: "\(what) needs it there. It goes into your home folder, without root, and answers only through your own ssh.",
-                  buttons: ["Install", "Not Now"]).ask { [weak pane] answer in
+        install(for: pane, on: address, .init(topic: what, title: "Install Conterm X on \(name)?",
+                                              message: "\(what) needs it there. It goes into your home folder, without root, and answers only through your own ssh.",
+                                              buttons: ["Install", "Not Now"]), then: again)
+    }
+
+    /// The Conterm X there is from before there was a block of this type.
+    nonisolated static func isTooOld(_ why: String?) -> Bool {
+        guard let why else { return false }
+        return why.hasPrefix("there is no type of block") || why.contains("of the block contract, and this Conterm X has")
+    }
+    func offerUpdate(for type: String, on address: String, pane: Pane, again: @escaping @MainActor () -> Void) {
+        let name = CxRemote.display(address), what = BlockModel.name(of: type)
+        install(for: pane, on: address, .init(topic: what, title: "Update Conterm X on \(name)?",
+                                              message: "The one there is older and has no \(what). What runs in it goes on.",
+                                              buttons: ["Update", "Not Now"]), then: again)
+    }
+
+    private func install(for pane: Pane, on address: String, _ question: DropAlert, then again: @escaping @MainActor () -> Void) {
+        question.ask { [weak pane] answer in
             guard answer == 0, let pane else { return }
+            let name = CxRemote.display(address), what = question.topic
             pane.reaching = .init(name: name, installs: true)
             Task {
                 let r = await Task.detached { Result { try CxInstall.install(on: address, archive: nil) } }.value
