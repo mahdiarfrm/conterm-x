@@ -20,6 +20,17 @@ import Foundation
 ///   pane UUID, which is minted per process, so instances never collide.
 enum InstanceState {
 
+    /// An edition that is installed beside the usual app says in its bundle where
+    /// it keeps its state. It goes by the environment, as for a copy under test,
+    /// for all that the app starts to find it there too.
+    static func settle(_ bundle: Bundle) {
+        guard let own = bundle.object(forInfoDictionaryKey: "CXStateHome") as? String else { return }
+        setenv("CONTERM_STATE_HOME", (own as NSString).expandingTildeInPath, 0)
+        // Its shells are in daily use: macOS isn't to count their server as a
+        // part of the app that it may stop.
+        setenv("CX_LAUNCHD", "1", 0)
+    }
+
     /// Root of this instance's own state. The real home unless overridden.
     static let home: String = {
         let path = resolveHome(env: ProcessInfo.processInfo.environment,
@@ -150,8 +161,11 @@ enum InstanceState {
         }
         // Preferences are all namespaced, so the app's own keys copy across
         // without dragging in anyone else's defaults.
-        for (key, value) in UserDefaults.standard.dictionaryRepresentation()
-        where key.hasPrefix("conterm.") {
+        var usual = UserDefaults.standard.dictionaryRepresentation()
+        if AppInfo.engine != nil, let its = UserDefaults.standard.persistentDomain(forName: "app.conterm.ContermX") { usual.merge(its) { $1 } }
+        for (key, value) in usual
+        // The icon tells an edition from the app beside it.
+        where key.hasPrefix("conterm.") && !(AppInfo.engine != nil && key == Preferences.iconKey) {
             defaults.set(value, forKey: key)
         }
     }

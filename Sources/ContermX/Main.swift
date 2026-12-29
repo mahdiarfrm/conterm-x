@@ -7,6 +7,7 @@ import SwiftUI
 @main
 struct ContermApp {
     static func main() {
+        InstanceState.settle(Bundle.main)
         // Started as `ghostty +<action>` (the `ghostty` link beside this
         // binary): a libghostty CLI action, run before anything of the app.
         if CommandLine.arguments.dropFirst().first?.hasPrefix("+") == true {

@@ -403,6 +403,7 @@ final class Preferences: ObservableObject {
             ?? launchCommandDelayDefault
     }
 
+    nonisolated static let iconKey = "conterm.appIcon"
     private enum K {
         static let orientation = "conterm.tabOrientation"
         static let launchAnim  = "conterm.launchAnimation"
@@ -445,7 +446,7 @@ final class Preferences: ObservableObject {
         static let manualThemeFromConfig = "conterm.manualThemeFromConfig"
         static let solidGlass        = "conterm.solidGlass"   // pre-glassMode migration source
         static let glassMode         = "conterm.glassMode"
-        static let appIcon           = "conterm.appIcon"
+        static let appIcon           = Preferences.iconKey
         static let newTab            = "conterm.newTab"
         // Stored under the pre-rename name so an existing opt-in carries
         // over; the setting narrowed to the arrow bindings once

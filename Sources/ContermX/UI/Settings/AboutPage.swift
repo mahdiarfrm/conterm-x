@@ -19,6 +19,7 @@ struct AboutPage: View {
                 LabeledContent("Version", value: AppInfo.version)
                 LabeledContent("libghostty", value: AppInfo.libghostty)
                 LabeledContent("Core build", value: AppInfo.coreBuild)
+                if let engine = AppInfo.engine { LabeledContent("Terminal of the server", value: engine) }
                 LabeledContent("License", value: "MIT")
             }
             Section {
@@ -51,6 +52,10 @@ enum AppInfo {
     static var version: String {
         (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "0.0"
     }
+
+    /// What the server runs in place of Ghostty's terminal, in an edition that has
+    /// another. Windows are drawn by libghostty in each.
+    nonisolated static let engine = Bundle.main.object(forInfoDictionaryKey: "CXEngine") as? String
 
     /// Without the build metadata: `1.4.0-main+83fb956` reads `1.4.0-main`.
     static var libghostty: String {

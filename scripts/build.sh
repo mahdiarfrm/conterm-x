@@ -6,20 +6,31 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 CONFIG="${CONFIG:-release}"
+# EDITION=blood: an app of its own, to be installed beside the usual one, whose
+# server has the terminal of the Blood project. See blood/README.md.
+EDITION="${EDITION:-}"
+NAME=ContermX BUILD=.build ID=app.conterm.ContermX TOOL_ID=app.conterm-x ICONS=ICONS_FINAL
+if [[ "$EDITION" == blood ]]; then
+    NAME=ContermXBlood BUILD=.build-blood ID+=.blood TOOL_ID+=.blood ICONS=blood/icons
+    export CONTERM_ENGINE=blood
+elif [[ -n "$EDITION" ]]; then
+    echo "There is no edition “$EDITION”." >&2; exit 1
+fi
+SWIFT=(-c "$CONFIG" --arch arm64 --scratch-path "$BUILD")
 # Elsewhere when the one here is open: replacing a running app breaks it.
-OUT="${APP:-ContermX.app}"
+OUT="${APP:-$NAME.app}"
 # Put together under a name that is no app's: macOS guards the contents of apps
 # that have run from a place against changes, and refuses some of the steps.
-APP=".build/ContermX.staged"
+APP="$BUILD/ContermX.staged"
 
 bash scripts/setup.sh
-bash scripts/build-vt.sh
+if [[ "$EDITION" == blood ]]; then bash scripts/build-blood.sh; else bash scripts/build-vt.sh; fi
 bash scripts/build-tailnet.sh macos-arm64
 
 echo "==> swift build -c $CONFIG (arm64)"
-swift build -c "$CONFIG" --arch arm64
+swift build "${SWIFT[@]}"
 
-BIN_PATH=$(swift build -c "$CONFIG" --arch arm64 --show-bin-path)
+BIN_PATH=$(swift build "${SWIFT[@]}" --show-bin-path)
 EXE="$BIN_PATH/ContermX"
 
 if [[ ! -x "$EXE" ]]; then
@@ -54,6 +65,16 @@ for f in dist/conterm-x-linux-*.tar.gz; do
     echo "OK: bundled $(basename "$f")"
 done
 cp Resources/Info.plist "$APP/Contents/Info.plist"
+if [[ "$EDITION" == blood ]]; then
+    # The usual app opens the links, and its updates aren't this one's.
+    for key in CFBundleURLTypes SUFeedURL SUPublicEDKey; do
+        plutil -remove "$key" "$APP/Contents/Info.plist"
+    done
+    for pair in "CFBundleName=Conterm X Blood" "CFBundleDisplayName=Conterm X Blood" "CFBundleIdentifier=$ID" \
+                "LSMinimumSystemVersion=14.4" "CXStateHome=~/.conterm-x-blood" "CXEngine=Blood $(sed -n 's/^VERSION=//p' scripts/build-blood.sh)"; do
+        plutil -replace "${pair%%=*}" -string "${pair#*=}" "$APP/Contents/Info.plist"
+    done
+fi
 cp Resources/PrivacyInfo.xcprivacy "$APP/Contents/Resources/PrivacyInfo.xcprivacy"
 echo -n "APPL????" > "$APP/Contents/PkgInfo"
 
@@ -61,7 +82,7 @@ echo -n "APPL????" > "$APP/Contents/PkgInfo"
 # masking). iconutil just bundles the raw PNGs into the .icns
 # container — every pixel of every size is byte-for-byte what you
 # put in ICONS_FINAL/.
-if [[ -d ICONS_FINAL ]] && command -v iconutil >/dev/null 2>&1; then
+if [[ -d "$ICONS" ]] && command -v iconutil >/dev/null 2>&1; then
     ICONSET="$(mktemp -d)/AppIcon.iconset"
     mkdir -p "$ICONSET"
     # iconutil expects these exact filenames:
@@ -70,23 +91,23 @@ if [[ -d ICONS_FINAL ]] && command -v iconutil >/dev/null 2>&1; then
     #   icon_128x128.png icon_128x128@2x.png (128, 256)
     #   icon_256x256.png icon_256x256@2x.png (256, 512)
     #   icon_512x512.png icon_512x512@2x.png (512, 1024)
-    cp ICONS_FINAL/16.png   "$ICONSET/icon_16x16.png"
-    cp ICONS_FINAL/32.png   "$ICONSET/icon_16x16@2x.png"
-    cp ICONS_FINAL/32.png   "$ICONSET/icon_32x32.png"
-    cp ICONS_FINAL/64.png   "$ICONSET/icon_32x32@2x.png"
-    cp ICONS_FINAL/128.png  "$ICONSET/icon_128x128.png"
-    cp ICONS_FINAL/256.png  "$ICONSET/icon_128x128@2x.png"
-    cp ICONS_FINAL/256.png  "$ICONSET/icon_256x256.png"
-    cp ICONS_FINAL/512.png  "$ICONSET/icon_256x256@2x.png"
-    cp ICONS_FINAL/512.png  "$ICONSET/icon_512x512.png"
-    cp ICONS_FINAL/1024.png "$ICONSET/icon_512x512@2x.png"
+    cp "$ICONS"/16.png   "$ICONSET/icon_16x16.png"
+    cp "$ICONS"/32.png   "$ICONSET/icon_16x16@2x.png"
+    cp "$ICONS"/32.png   "$ICONSET/icon_32x32.png"
+    cp "$ICONS"/64.png   "$ICONSET/icon_32x32@2x.png"
+    cp "$ICONS"/128.png  "$ICONSET/icon_128x128.png"
+    cp "$ICONS"/256.png  "$ICONSET/icon_128x128@2x.png"
+    cp "$ICONS"/256.png  "$ICONSET/icon_256x256.png"
+    cp "$ICONS"/512.png  "$ICONSET/icon_256x256@2x.png"
+    cp "$ICONS"/512.png  "$ICONSET/icon_512x512.png"
+    cp "$ICONS"/1024.png "$ICONSET/icon_512x512@2x.png"
     iconutil -c icns "$ICONSET" -o "$APP/Contents/Resources/AppIcon.icns"
     # Also drop the raw PNG next to the icns as a fallback some
     # macOS surfaces look at first (and so the Finder Get-Info
     # icon-well shows the un-masked design directly).
-    cp ICONS_FINAL/1024.png "$APP/Contents/Resources/AppIcon.png"
+    cp "$ICONS"/1024.png "$APP/Contents/Resources/AppIcon.png"
     rm -rf "$(dirname "$ICONSET")"
-    echo "OK: bundled icon from ICONS_FINAL (raw, no rendering)"
+    echo "OK: bundled icon from $ICONS (raw, no rendering)"
 elif [[ -f Resources/AppIcon.icns ]]; then
     cp Resources/AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"
     echo "OK: bundled icon from Resources/AppIcon.icns (ICONS_FINAL not found)"
@@ -198,8 +219,8 @@ for tool in cx cxd cx-hold cx-tailnet; do
     # to it. Without an identity it would be another program after each update;
     # see the app's own requirement below.
     REQUIREMENT=()
-    [[ "$TOOL_IDENTITY" == - ]] && REQUIREMENT=(-r="designated => identifier \"app.conterm-x.$tool\"")
-    codesign --force --sign "$TOOL_IDENTITY" --identifier "app.conterm-x.$tool" ${REQUIREMENT[@]+"${REQUIREMENT[@]}"} \
+    [[ "$TOOL_IDENTITY" == - ]] && REQUIREMENT=(-r="designated => identifier \"$TOOL_ID.$tool\"")
+    codesign --force --sign "$TOOL_IDENTITY" --identifier "$TOOL_ID.$tool" ${REQUIREMENT[@]+"${REQUIREMENT[@]}"} \
         --options runtime --timestamp=none "$APP/Contents/Helpers/$tool"
 done
 SPARKLE="$APP/Contents/Frameworks/Sparkle.framework"
@@ -208,7 +229,7 @@ for part in "$SPARKLE/Versions/B/Autoupdate" "$SPARKLE/Versions/B/Updater.app" "
 done
 if security find-identity -v -p codesigning 2>/dev/null | grep -q "$IDENTITY"; then
     if codesign --force --sign "$IDENTITY" \
-        --identifier app.conterm.ContermX \
+        --identifier "$ID" \
         --entitlements "$ENTITLEMENTS" \
         --options runtime \
         --timestamp=none \
@@ -216,13 +237,13 @@ if security find-identity -v -p codesigning 2>/dev/null | grep -q "$IDENTITY"; t
         echo "OK: signed with '$IDENTITY' (stable TCC identity)"
     else
         echo "WARN: '$IDENTITY' signing failed — falling back to ad-hoc." >&2
-        codesign --force --sign - --identifier app.conterm.ContermX \
+        codesign --force --sign - --identifier "$ID" \
             --entitlements "$ENTITLEMENTS" --options runtime "$APP"
     fi
 else
-    DR='designated => identifier "app.conterm.ContermX"'
+    DR="designated => identifier \"$ID\""
     if codesign --force --sign - \
-        --identifier app.conterm.ContermX \
+        --identifier "$ID" \
         --requirements "=$DR" \
         --entitlements "$ENTITLEMENTS" \
         --options runtime \

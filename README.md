@@ -12,6 +12,9 @@ and iPad app is in [conterm-x-ios](https://github.com/mahdiarfrm/conterm-x-ios).
 
 <img src="docs/assets/screens/x-window.png" alt="A window with tabs along the top and a terminal split in two">
 
+This branch also builds an experimental edition whose server has the terminal
+engine of the Blood project; see [blood/README.md](blood/README.md).
+
 ## Features
 
 - **Persistent shells.** No shell belongs to a window. Quit or crash the app and

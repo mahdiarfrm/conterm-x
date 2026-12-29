@@ -271,6 +271,8 @@ final class Pane {
         let dirs = (env["PATH"] ?? "/usr/bin:/bin:/usr/sbin:/sbin").split(separator: ":").map(String.init)
         if !dirs.contains(CxTools.directory) { env["PATH"] = (dirs + [CxTools.directory]).joined(separator: ":") }
         env["CX_SOCKET"] = CxSocket.path
+        // Of an app's own server; one that is started in a shell is another's.
+        env["CX_LAUNCHD"] = nil
         env["TERM"] = env["TERM"] ?? "xterm-256color"
         env["SHLVL"] = nil
         guard integrates, let res = env["GHOSTTY_RESOURCES_DIR"] else { return env }

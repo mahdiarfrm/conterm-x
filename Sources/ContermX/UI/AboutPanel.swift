@@ -72,7 +72,7 @@ private struct AboutView: View {
             HStack(alignment: .top, spacing: 34) {
                 DropFact(label: "Version", value: AppInfo.version, mono: true)
                 DropFact(label: "libghostty", value: AppInfo.libghostty, mono: true)
-                DropFact(label: "Core build", value: AppInfo.coreBuild)
+                if let engine = AppInfo.engine { DropFact(label: "Server", value: engine, mono: true) } else { DropFact(label: "Core build", value: AppInfo.coreBuild) }
                 DropFact(label: "License", value: "MIT")
             }
             .rollUp(delay: 0.24, blurs: false)
