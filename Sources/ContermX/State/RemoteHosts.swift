@@ -16,6 +16,13 @@ final class RemoteHosts: ObservableObject {
     }
     /// Every known machine with what it last said.
     @Published private(set) var hosts: [String: Host]
+    /// Those that are followed and don't answer now. It may be over in a moment,
+    /// so they stay listed: they are only out of reach once they have an error.
+    @Published private(set) var silent: Set<String> = []
+    private func hear(_ host: String, _ isSilent: Bool) {
+        guard silent.contains(host) != isSilent else { return }
+        if isSilent { silent.insert(host) } else { silent.remove(host) }
+    }
 
     /// The machines to follow are others now.
     var rewatch: (() -> Void)?
@@ -124,6 +131,9 @@ final class RemoteHosts: ObservableObject {
             refresh(host)
         }
     }
+
+    /// A pane has got through to it, so this can wait no longer either.
+    func isThere(_ host: String) { watches[host]?.hurry() }
 
     func refresh() { hosts.keys.forEach(refresh) }
 
@@ -299,6 +309,7 @@ final class RemoteHosts: ObservableObject {
         for (host, w) in watches where !wanted.contains(host) {
             w.stop()
             watches[host] = nil
+            hear(host, false)
         }
         for host in wanted where watches[host] == nil {
             if hosts[host] == nil { remember(host) }
@@ -308,7 +319,7 @@ final class RemoteHosts: ObservableObject {
                     self?.onConnect?(host)
                     self?.refreshSoon(host)
                 }
-            }, event: { [weak self] in self?.onEvent?(host, $0) })
+            }, silent: { [weak self] in self?.hear(host, $0) }, event: { [weak self] in self?.onEvent?(host, $0) })
             watches[host] = w
             w.start()
         }
@@ -316,24 +327,34 @@ final class RemoteHosts: ObservableObject {
 }
 
 /// One machine's events, read on a thread of its own for as long as it is
-/// wanted. A lost connection is tried again.
+/// wanted. A lost connection is tried again. Only listening, it would never
+/// notice a loss by itself: `Pulse` does.
 private final class HostWatch: @unchecked Sendable {
     private let host: String
     private let onlyOwn: Bool
     private let changed: @MainActor (String?) -> Void
+    private let silent: @MainActor (Bool) -> Void
     private let event: @MainActor (Cx.Event) -> Void
     private let lock = NSLock()
+    private let beat = Beat()
+    private let nudge = Nudge()
     private var fd: Int32 = -1
     private var stopped = false
 
-    init(host: String, onlyOwn: Bool, changed: @escaping @MainActor (String?) -> Void, event: @escaping @MainActor (Cx.Event) -> Void) {
+    init(host: String, onlyOwn: Bool, changed: @escaping @MainActor (String?) -> Void,
+         silent: @escaping @MainActor (Bool) -> Void, event: @escaping @MainActor (Cx.Event) -> Void) {
         self.host = host
         self.onlyOwn = onlyOwn
         self.changed = changed
+        self.silent = silent
         self.event = event
     }
 
     func start() { Thread.detachNewThread { self.run() } }
+
+    func hurry() {
+        if lock.withLock({ fd < 0 && !stopped }) { nudge.give() }
+    }
 
     func stop() {
         lock.withLock {
@@ -350,19 +371,25 @@ private final class HostWatch: @unchecked Sendable {
     }
 
     private func run() {
-        var failures = 0
+        // Tries that may follow one another quickly: it was there a moment ago.
+        var failures = 0, quick = 0
         while !isStopped {
             do {
-                let new = try CxRemote.connect(host, unattended: true, onlyOwn: onlyOwn)
+                let new = try CxRemote.connect(host, unattended: true, timeout: quick > 0 ? 5 : 10, onlyOwn: onlyOwn)
                 failures = 0
                 lock.withLock { fd = new }
+                let began = Pulse.now
                 if !isStopped { listen(new) }
                 lock.withLock { fd = -1; _ = close(new) }
+                // One that was there a moment ago most likely is again.
+                if Pulse.now - began > 30 { quick = 10; continue }
             } catch {
                 failures += 1
-                deliver { self.changed("\(error)") }
+                quick -= 1
+                deliver { self.changed("\(error)"); self.silent(true) }
             }
-            if !isStopped { sleep(UInt32(CxRemote.retryDelay(after: failures))) }
+            guard !isStopped else { return }
+            beat.wait(quick > 0 ? 2 : Double(CxRemote.retryDelay(after: failures, to: host)), or: nudge)
         }
     }
 
@@ -371,13 +398,14 @@ private final class HostWatch: @unchecked Sendable {
         var r = Cx.Request(op: .watch)
         r.others = true
         guard let ask = try? Cx.frame(json: r), CxSocket.writeAll(fd, ask) else { return }
-        deliver { self.changed(nil) }
-        var parser = Cx.Parser()
+        deliver { self.changed(nil); self.silent(false) }
+        var parser = Cx.Parser(), pulse = Pulse()
         var buf = [UInt8](repeating: 0, count: 65536)
         while true {
-            let n = read(fd, &buf, buf.count)
-            if n < 0 && errno == EINTR { continue }
-            guard n > 0 else { return }
+            let n = pulse.receive(from: fd, beat, into: &buf, ask: { _ = CxSocket.writeAll(fd, Pulse.question) }) { [self] quiet in
+                deliver { self.silent(quiet) }
+            }
+            guard n > 0 else { return deliver { self.silent(true) } }
             parser.push(Data(buf[0..<n]))
             do {
                 while let (kind, payload) = try parser.next() {

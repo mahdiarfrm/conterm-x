@@ -553,7 +553,7 @@ final class AppState: ObservableObject {
     /// one of them can't.
     var hasJoined: Bool {
         (selectedTab?.paneTree.root.leaves() ?? []).allSatisfy {
-            host(of: $0) == nil || $0.link == .lost || $0.link == .connected
+            host(of: $0) == nil || [.lost, .connected, .quiet].contains($0.link)
         }
     }
 

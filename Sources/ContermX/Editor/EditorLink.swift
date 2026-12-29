@@ -24,6 +24,8 @@ final class EditorLink: EditorWire, @unchecked Sendable {
         case said([NvimWire.Said])
         /// How many look at its terminal.
         case viewers(Int)
+        /// It no longer answers, or does again.
+        case quiet(Bool)
         case lost
         /// Its program has ended, or it can't be drawn: this is why.
         case ended(String?)
@@ -43,11 +45,15 @@ final class EditorLink: EditorWire, @unchecked Sendable {
     private var asked: Cx.Size?
     private var heard: [Word] = []
     /// What is typed goes out in order, and a full socket holds up nobody else.
+    private let beat: Beat?
+    /// At the first key after the thread has looked.
+    private let nudge = Nudge()
     private let out = DispatchQueue(label: "conterm-x.editor.out", qos: .userInteractive)
 
     /// `here` is the socket of this Mac's server. It goes on until `stop`.
     init(pane: UUID, host: String?, here: String, size: Cx.Size, hear: @escaping @MainActor (Word) -> Void) {
         self.pane = pane; self.host = host; self.here = here; self.size = size; self.hear = hear
+        beat = host == nil ? nil : Beat()
         let t = Thread { [self] in run() }
         t.name = "conterm-x.editor"
         t.qualityOfService = .userInteractive
@@ -59,6 +65,8 @@ final class EditorLink: EditorWire, @unchecked Sendable {
     /// enough for that.
     func typed() {
         let isNews = lock.withLock { () -> Bool in
+            if !waitsForKeys, host != nil { nudge.give() }
+            waitsForKeys = true
             guard toldTyping.timeIntervalSinceNow < -2 else { return false }
             toldTyping = Date()
             return true
@@ -66,6 +74,9 @@ final class EditorLink: EditorWire, @unchecked Sendable {
         if isNews { write(.typed, Data()) }
     }
     private var toldTyping = Date.distantPast
+    /// Keys went out since this was last asked. Neovim answers most of them.
+    private func hasTyped() -> Bool { lock.withLock { defer { waitsForKeys = false }; return waitsForKeys } }
+    private var waitsForKeys = false
     func resize(_ s: Cx.Size) {
         lock.withLock { size = s }
         write(.resize, s.data)
@@ -78,27 +89,27 @@ final class EditorLink: EditorWire, @unchecked Sendable {
         }
     }
 
-    private func write(_ kind: Cx.Kind, _ d: Data) {
+    private func write(_ kind: Cx.Kind, _ d: Data) { write(Cx.frame(kind, d)) }
+    private func write(_ frame: Data) {
         out.async { [self] in
             let to = lock.withLock { fd }
             // One that is gone is seen by who reads it.
-            if to >= 0 { _ = CxSocket.writeAll(to, Cx.frame(kind, d)) }
+            if to >= 0 { _ = CxSocket.writeAll(to, frame) }
         }
     }
 
     // MARK: The thread
 
     private func run() {
-        var failures = 0, hasJoined = false
+        var failures = 0
         while !lock.withLock({ isStopped }) {
             do {
                 guard let new = try open() else { throw CxSocket.Failure("") }
-                // What is still to be sent is sent before the number of the
-                // descriptor can be another's.
-                defer { lock.withLock { fd = -1; opened = -1 }; out.sync {}; close(new) }
+                // What is being sent has to end before the number of the descriptor
+                // can be another's. Where nobody takes it, only this ends it.
+                defer { lock.withLock { fd = -1; opened = -1 }; shutdown(new, Int32(SHUT_RDWR)); out.sync {}; close(new) }
                 guard lock.withLock({ if !isStopped { opened = new }; return !isStopped }) else { return }
                 let began = Date()
-                hasJoined = true
                 try follow(new)
                 if began.timeIntervalSinceNow < -5 { failures = 0 }
             } catch let e as End { return say(.ended(e.why)) } catch {}
@@ -107,10 +118,16 @@ final class EditorLink: EditorWire, @unchecked Sendable {
             // The server here makes way for a new one within a second or two.
             // Another machine may be away for as long as it likes.
             if host == nil, failures > 25 { return say(.ended("the server is gone")) }
-            if failures == 1, hasJoined { say(.lost) }
-            Thread.sleep(forTimeInterval: host == nil ? 0.2 : failures <= 10 ? 1 : Double(CxRemote.retryDelay(after: failures - 10)))
+            if isJoined { say(.lost) }
+            isJoined = false
+            if let host, let beat {
+                beat.wait(failures <= 10 ? 1 : Double(CxRemote.retryDelay(after: failures - 10, to: host)), or: nudge)
+                _ = hasTyped()
+            } else { Thread.sleep(forTimeInterval: 0.2) }
         }
     }
+    /// The window was told that it is there. For the thread alone.
+    private var isJoined = false
     /// There is no use in trying again.
     private struct End: Error { var why: String? }
 
@@ -123,16 +140,20 @@ final class EditorLink: EditorWire, @unchecked Sendable {
         r.stream = Self.stream
         r.size = lock.withLock { asked = size; return size }
         r.existingOnly = true
-        guard let d = try? Cx.frame(json: r), CxSocket.writeAll(new, d) else { close(new); return nil }
+        // Asked at once, the server says that it is there even while it takes nothing.
+        guard let d = try? Cx.frame(json: r), CxSocket.writeAll(new, host == nil ? d : d + Pulse.question) else { close(new); return nil }
         return new
     }
     static let stream = "nvim"
 
     private func follow(_ fd: Int32) throws {
         var frames = Cx.Parser(), words = NvimWire.Reader()
-        var buffer = [UInt8](repeating: 0, count: 1 << 16)
+        var buffer = [UInt8](repeating: 0, count: 1 << 16), pulse = Pulse(), hasJoined = false
         while true {
-            let n = read(fd, &buffer, buffer.count)
+            // The server here can't get lost without a word.
+            let n = if let beat {
+                pulse.receive(from: fd, beat, nudge, into: &buffer, typed: hasTyped, ask: { write(Pulse.question) }, quiet: { say(.quiet($0)) })
+            } else { read(fd, &buffer, buffer.count) }
             if n < 0, errno == EINTR { continue }
             guard n > 0 else { return }
             frames.push(Data(buffer[0..<n]))
@@ -145,6 +166,9 @@ final class EditorLink: EditorWire, @unchecked Sendable {
                 case .json:
                     let r = try JSONDecoder().decode(Cx.Reply.self, from: d)
                     guard r.ok else { throw End(why: r.error ?? "refused") }
+                    // Those after the first only say that it is there.
+                    guard !hasJoined else { continue }
+                    hasJoined = true
                     let isWanted = lock.withLock { () -> Bool in
                         if isStopped { return false }
                         self.fd = fd
@@ -153,6 +177,7 @@ final class EditorLink: EditorWire, @unchecked Sendable {
                     guard isWanted else { return }
                     // Another one meanwhile had nowhere to go.
                     if let s = lock.withLock({ size == asked ? nil : size }) { write(.resize, s.data) }
+                    isJoined = true
                     say(.joined)
                 default: break
                 }

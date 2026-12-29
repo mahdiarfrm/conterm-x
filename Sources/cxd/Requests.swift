@@ -18,6 +18,7 @@ extension Client {
         switch r.op {
         case .ping:
             server.confirmed(by: self)
+            if watching || isAttached { asksForLife = true }
             return with { $0.serverPID = getpid() }
         case .clients: return with { $0.clients = server.clientList }
         case .watch: return watch(r)

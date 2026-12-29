@@ -31,16 +31,23 @@ public enum CxRemote {
     /// What to call a machine in a sentence.
     public static func display(_ host: String) -> String { tailnetName(host) ?? host }
 
-    private static func greeted(_ fd: Int32, by name: String) throws -> Int32 {
-        var wait = timeval(tv_sec: 10, tv_usec: 0)
+    private static func greeted(_ fd: Int32, by name: String, timeout: Int) throws -> Int32 {
+        var wait = timeval(tv_sec: timeout, tv_usec: 0)
         setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &wait, socklen_t(MemoryLayout<timeval>.size))
         var line: [UInt8] = [], b: UInt8 = 0
-        while line.last != 0x0A, line.count < 1000, read(fd, &b, 1) == 1 { line.append(b) }
+        var isSilent = false
+        while line.last != 0x0A, line.count < 1000 {
+            let n = read(fd, &b, 1)
+            if n < 0, errno == EINTR { continue }
+            isSilent = n < 0 && errno == EAGAIN
+            guard n == 1 else { break }
+            line.append(b)
+        }
         let said = String(decoding: line, as: UTF8.self)
         guard said == greeting else {
             close(fd)
             throw CxSocket.Failure(said.hasPrefix(refusal) ? said.dropFirst(refusal.count).trimmingCharacters(in: .newlines)
-                                                           : "\(name) does not answer as Conterm X")
+                                                           : isSilent ? "\(name) does not answer" : "\(name) does not answer as Conterm X")
         }
         wait.tv_sec = 0
         setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &wait, socklen_t(MemoryLayout<timeval>.size))
@@ -65,7 +72,7 @@ public enum CxRemote {
     /// and what ssh had to say is in the error.
     public static func connect(_ host: String, unattended: Bool = false, timeout: Int = 10, onlyOwn: Bool = false) throws -> Int32 {
         guard isValid(host) else { throw CxSocket.Failure("not a host: \(host)") }
-        if let name = tailnetName(host) { return try greeted(Tailscale.connect(name, timeout: timeout, onlyOwn: onlyOwn), by: name) }
+        if let name = tailnetName(host) { return try greeted(Tailscale.connect(name, timeout: timeout, onlyOwn: onlyOwn), by: name, timeout: timeout) }
         // ssh won't make it, and without it there is no sharing.
         try? FileManager.default.createDirectory(atPath: NSHomeDirectory() + "/.ssh", withIntermediateDirectories: false,
                                                  attributes: [.posixPermissions: 0o700])
@@ -114,7 +121,10 @@ public enum CxRemote {
 
     /// Seconds to wait before trying a machine again. Less and less often: a
     /// login that keeps being refused looks like an attack to the other side.
-    public static func retryDelay(after failures: Int) -> Int { min(5 << min(max(failures - 3, 0), 5), 120) }
+    /// The tailnet has no logins, and its machines come and go.
+    public static func retryDelay(after failures: Int, to host: String = "") -> Int {
+        min(5 << min(max(failures - 3, 0), 5), tailnetName(host) == nil ? 120 : 20)
+    }
 
     /// Runs a line of `sh` on `host` and returns what it printed. The line may
     /// hold no single quote: it is quoted for whatever shell the user has there.

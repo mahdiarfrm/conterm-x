@@ -17,6 +17,7 @@ final class EditorHost: PaneContent {
         model.onLink = { [weak pane] l in
             // The server here is back before anyone could read that it is gone.
             if whileAway, let pane, pane.link != l { pane.link = l }
+            if l == .connected, let machine { RemoteHosts.shared.isThere(machine) }
         }
         view.onTitle = { [weak pane, weak model] in
             guard let pane, let model else { return }

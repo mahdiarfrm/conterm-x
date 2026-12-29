@@ -106,6 +106,23 @@ public enum CxSocket {
             return true
         }
     }
+    /// Reading and writing don't wait from here on. macOS has no way to say so
+    /// for one write: it waits in spite of `MSG_DONTWAIT`.
+    public static func unblock(_ fd: Int32) { _ = fcntl(fd, F_SETFL, fcntl(fd, F_GETFL) | O_NONBLOCK) }
+    /// Sends as much as it takes now, and leaves the rest in `data`.
+    public static func writeSome(_ fd: Int32, _ data: inout Data) {
+        while !data.isEmpty {
+            let n = data.withUnsafeBytes { write(fd, $0.baseAddress!, $0.count) }
+            if n > 0 { data = data.dropFirst(n) } else if n == 0 || errno != EINTR { return }
+        }
+        data = Data()
+    }
+    /// What has not arrived by now shall not: somebody typed it who didn't see
+    /// that nobody was there. For just before it is closed.
+    public static func giveUp(_ fd: Int32) {
+        var l = linger(l_onoff: 1, l_linger: 0)
+        setsockopt(fd, SOL_SOCKET, SO_LINGER, &l, socklen_t(MemoryLayout<linger>.size))
+    }
 
     /// One request, one reply.
     public static func call(_ fd: Int32, _ request: Cx.Request, timeoutMS: Int32 = 5000) throws -> Cx.Reply {

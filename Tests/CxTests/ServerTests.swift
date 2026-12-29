@@ -140,8 +140,8 @@ import Testing
             #expect(try call(r).ok)
         }
         func waitText(_ id: String, _ s: String) throws { try wait("'\(s)' in \(id)") { try self.text(id).contains(s) } }
-        func wait(_ what: String, _ body: () throws -> Bool) throws {
-            for _ in 0..<500 { if try body() { return }; usleep(10_000) }
+        func wait(_ what: String, timeout: Int = 5, _ body: () throws -> Bool) throws {
+            for _ in 0..<timeout * 100 { if try body() { return }; usleep(10_000) }
             throw CxSocket.Failure("timed out waiting for \(what)")
         }
         var env: [String: String] {
