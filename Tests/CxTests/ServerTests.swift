@@ -100,7 +100,11 @@ import Testing
             }
             try? FileManager.default.removeItem(atPath: says)
             endShells()
-            try? FileManager.default.removeItem(at: dir)
+            // A shell that is still ending may write its history into it, just
+            // before it goes.
+            for _ in 0..<50 where FileManager.default.fileExists(atPath: dir.path) {
+                do { try FileManager.default.removeItem(at: dir) } catch { usleep(10_000) }
+            }
         }
         /// Those of this server only: a holder is started with its socket's path.
         private func endShells() {
