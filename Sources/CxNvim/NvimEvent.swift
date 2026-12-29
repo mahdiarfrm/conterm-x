@@ -57,6 +57,22 @@ public struct NvimText: Sendable, Equatable {
     public var plain: String { pieces.map(\.text).joined() }
     public var isEmpty: Bool { pieces.allSatisfy(\.text.isEmpty) }
     public init(plain s: String) { pieces = [.init(text: s, style: 0)] }
+    /// In bytes.
+    var size: Int { pieces.reduce(0) { $0 + $1.text.utf8.count } }
+    /// Drops its first lines until no more than so many bytes are left. Whether
+    /// it had to.
+    mutating func shorten(to most: Int) -> Bool {
+        var over = size - most
+        guard over > 0 else { return false }
+        while let first = pieces.first, over > 0 {
+            let n = first.text.utf8.count
+            if n <= over { over -= n; pieces.removeFirst(); continue }
+            let rest = first.text.utf8.dropFirst(over), end = rest.firstIndex(of: 10).map { rest.index(after: $0) }
+            pieces[0].text = String(decoding: end.map { rest[$0...] } ?? rest, as: UTF8.self)
+            over = 0
+        }
+        return true
+    }
     /// What follows the last end of a line, taken off this.
     mutating func takeLastLine() -> String {
         var last = ""
@@ -112,33 +128,42 @@ public enum NvimEvent: Sendable {
         for a in all.dropFirst() { if let e = one(name, a) { then(e) } }
     }
 
+    /// More than any screen has.
+    private static let most = 10_000
+    private static func cell(_ n: Int) -> Int { min(max(n, -most), most) }
+
     private static func one(_ name: String, _ a: NvimValue) -> NvimEvent? {
-        func n(_ i: Int) -> Int { a[i].integer ?? 0 }
+        // It may be a broken or a hostile one that speaks. Nothing it says may be
+        // so large that reckoning with it overflows.
+        func n(_ i: Int) -> Int { min(max(a[i].integer ?? 0, -1 << 40), 1 << 40) }
+        /// A row or column, or how many.
+        func c(_ i: Int) -> Int { cell(a[i].integer ?? 0) }
+        func part(_ i: Int) -> Double { a[i].number.map { $0.isFinite ? min(max($0, -Double(most)), Double(most)) : 0 } ?? 0 }
         func color(_ i: Int) -> Int? { a[i].integer.flatMap { $0 < 0 ? nil : $0 } }
         switch name {
         case "flush": return .flush
         case "grid_line":
             var style = 0
-            return .line(grid: n(0), row: n(1), column: n(2), a[3].list.map { c in
+            return .line(grid: n(0), row: c(1), column: c(2), a[3].list.map { r in
                 // Left out, it is that of the cell before.
-                if let s = c[1].integer { style = s }
-                return Run(text: c[0].text ?? "", style: style, count: c[2].integer ?? 1)
+                if let s = r[1].integer { style = s }
+                return Run(text: r[0].text ?? "", style: style, count: max(0, cell(r[2].integer ?? 1)))
             })
-        case "grid_scroll": return .scroll(grid: n(0), top: n(1), bottom: n(2), left: n(3), right: n(4), rows: n(5))
-        case "grid_cursor_goto": return .cursor(grid: n(0), row: n(1), column: n(2))
-        case "grid_resize": return .resize(grid: n(0), columns: n(1), rows: n(2))
+        case "grid_scroll": return .scroll(grid: n(0), top: c(1), bottom: c(2), left: c(3), right: c(4), rows: c(5))
+        case "grid_cursor_goto": return .cursor(grid: n(0), row: c(1), column: c(2))
+        case "grid_resize": return .resize(grid: n(0), columns: c(1), rows: c(2))
         case "grid_clear": return .clear(grid: n(0))
         case "grid_destroy": return .destroy(grid: n(0))
         case "hl_attr_define": return .style(n(0), NvimStyle(a[1]))
         case "hl_group_set": return .group(a[0].text ?? "", n(1))
         case "default_colors_set": return .colors(foreground: color(0), background: color(1), special: color(2))
-        case "win_viewport": return .viewport(grid: n(0), top: n(2), bottom: n(3), line: n(4), lines: n(6), moved: a[7].integer)
-        case "win_viewport_margins": return .margins(grid: n(0), top: n(2), bottom: n(3))
-        case "win_pos": return .window(grid: n(0), id: n(1), row: n(2), column: n(3), columns: n(4), rows: n(5))
+        case "win_viewport": return .viewport(grid: n(0), top: n(2), bottom: n(3), line: n(4), lines: n(6), moved: a[7].integer.map(cell))
+        case "win_viewport_margins": return .margins(grid: n(0), top: c(2), bottom: c(3))
+        case "win_pos": return .window(grid: n(0), id: n(1), row: c(2), column: c(3), columns: c(4), rows: c(5))
         case "win_float_pos":
-            return .float(grid: n(0), id: n(1), Corner(rawValue: a[2].text ?? "") ?? .topLeft, on: n(3), row: a[4].number ?? 0, column: a[5].number ?? 0,
-                          takesMouse: a[6].flag ?? true, level: a[7].integer ?? 50, screen: a[9].integer.flatMap { r in a[10].integer.map { (r, $0) } })
-        case "msg_set_pos": return .messages(grid: n(0), row: n(1), isOver: a[2].flag ?? false, level: a[4].integer ?? 200)
+            return .float(grid: n(0), id: n(1), Corner(rawValue: a[2].text ?? "") ?? .topLeft, on: n(3), row: part(4), column: part(5),
+                          takesMouse: a[6].flag ?? true, level: a[7].integer ?? 50, screen: a[9].integer.flatMap { r in a[10].integer.map { (cell(r), cell($0)) } })
+        case "msg_set_pos": return .messages(grid: n(0), row: c(1), isOver: a[2].flag ?? false, level: a[4].integer ?? 200)
         case "win_hide": return .hide(grid: n(0))
         case "win_close": return .close(grid: n(0))
         case "mode_info_set": return .shapes(a[1].list.map(NvimCursorShape.init))
@@ -188,7 +213,7 @@ public struct NvimCommandLine: Sendable, Equatable {
     init(question: String) { text = NvimText(plain: ""); cursor = 0; kind = ""; prompt = question; indent = 0; level = 1 }
     init(_ a: NvimValue) {
         text = NvimText(a[0]); cursor = a[1].integer ?? 0; kind = a[2].text ?? ""; prompt = a[3].text ?? ""
-        indent = a[4].integer ?? 0; level = a[5].integer ?? 1
+        indent = max(0, a[4].integer ?? 0); level = a[5].integer ?? 1
     }
 }
 
@@ -204,7 +229,7 @@ public struct NvimMenu: Sendable, Equatable {
     init(_ a: NvimValue) {
         items = a[0].list.map { .init(word: $0[0].text ?? "", kind: $0[1].text ?? "", menu: $0[2].text ?? "", info: $0[3].text ?? "") }
         chosen = a[1].integer.flatMap { $0 < 0 ? nil : $0 }
-        row = a[2].integer ?? 0; column = a[3].integer ?? 0; grid = a[4].integer ?? 1
+        row = min(max(a[2].integer ?? 0, 0), 10_000); column = min(max(a[3].integer ?? 0, 0), 10_000); grid = a[4].integer ?? 1
     }
 }
 

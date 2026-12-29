@@ -91,7 +91,11 @@ public final class NvimScreen {
     public private(set) var menu: NvimMenu?
     /// The messages that are to be seen now: those of one command, or that came
     /// at about the same time.
-    public private(set) var notes: [Note] = []
+    public private(set) var notes: [Note] = [] { didSet { noteStamp += 1 } }
+    /// Another one whenever `notes` are others.
+    public private(set) var noteStamp = 0
+    /// There was more than is kept: these are the last of them.
+    public private(set) var hasMoreNotes = false
     /// A key has been pressed since they came. The next one begins anew.
     public private(set) var isRead = false
     public private(set) var modeText: NvimText?, keysText: NvimText?, ruler: NvimText?
@@ -153,6 +157,22 @@ public final class NvimScreen {
         }
         return grids.keys.filter { grids[$0]?.place != nil && grids[$0]?.rows.isEmpty == false }.sorted { level($0) < level($1) }
     }
+    /// All that is shown, as a terminal would have it, in lines.
+    public var text: String {
+        guard let all = grids[1] else { return "" }
+        var rows = all.rows.map { $0.cells.map(\.text) }
+        for id in stack where id != 1 {
+            let o = origin(of: id), from = (row: Int(o.row), column: Int(o.column))
+            for (r, row) in grids[id]!.rows.enumerated() where rows.indices.contains(from.row + r) {
+                for (c, cell) in row.cells.enumerated() where rows[from.row + r].indices.contains(from.column + c) { rows[from.row + r][from.column + c] = cell.text }
+            }
+        }
+        return rows.map { r in
+            var s = r.joined()
+            while s.last == " " { s.removeLast() }
+            return s
+        }.joined(separator: "\n")
+    }
     /// The grid at a cell of the screen that takes the mouse, and the cell of it.
     public func hit(row: Int, column: Int) -> (grid: Int, row: Int, column: Int)? {
         for id in stack.reversed() {
@@ -187,7 +207,8 @@ public final class NvimScreen {
         case .flush: settle(); hasFlushed = true
 
         case .resize(let id, let columns, let rows):
-            guard (0...4096).contains(columns), (0...4096).contains(rows) else { return }
+            guard (0...4096).contains(columns), (0...4096).contains(rows), mayHave(id),
+                  grids.reduce(columns * rows, { $0 + ($1.key == id ? 0 : $1.value.columns * $1.value.rows.count) }) <= Self.mostCells else { return }
             var g = grids[id] ?? Grid()
             // What was there stays until it is drawn anew.
             if columns != g.columns {
@@ -231,6 +252,8 @@ public final class NvimScreen {
             let new = Cursor(grid: id, row: row, column: column)
             if new != cursor { cursor = new; changes.insert(.cursor) }
 
+        case .window(let id, _, _, _, _, _) where !mayHave(id), .float(let id, _, _, _, _, _, _, _, _) where !mayHave(id),
+             .messages(let id, _, _, _) where !mayHave(id), .margins(let id, _, _) where !mayHave(id): return
         case .window(let id, let window, let row, let column, _, _):
             grids[id, default: Grid()].place = .window(row: row, column: column)
             grids[id]?.window = window
@@ -251,7 +274,7 @@ public final class NvimScreen {
         case .viewport(let id, let first, let end, let line, let count, let moved):
             guard var g = grids[id] else { return }
             // Another file, or a change that moved the rest: nothing was scrolled.
-            if g.lines?.count == count { g.movedNow = (g.movedNow ?? 0) + (moved ?? 0) }
+            if g.lines?.count == count { g.movedNow = min(max((g.movedNow ?? 0) + (moved ?? 0), -1 << 40), 1 << 40) }
             g.lines = (first, end, line, count)
             grids[id] = g
             changes.insert(.lines)
@@ -304,14 +327,15 @@ public final class NvimScreen {
 
         case .message(let m): show(m)
         case .messagesGone:
-            if isHeld { isHeld = false; return }
+            // A key that was typed ahead has let it go on.
+            if isHeld { isHeld = false; changes.remove(.held); return }
             notes = []
             changes.insert(.notes)
         case .modeText(let t): modeText = t.isEmpty ? nil : t; changes.insert(.notes)
         case .keysText(let t): keysText = t.isEmpty ? nil : t; changes.insert(.notes)
         case .ruler(let t): ruler = t.isEmpty ? nil : t; changes.insert(.notes)
         case .history(let all):
-            notes = []; isRead = false
+            notes = []; isRead = false; hasMoreNotes = false
             for m in all { add(m) }
             changes.insert(.notes)
         case .tabs(let current, let all): tabs = (current, all); changes.insert(.tabs)
@@ -338,6 +362,7 @@ public final class NvimScreen {
         let now = clock()
         // What a timer says every few seconds is not one long text.
         if isRead || !m.continues && !m.isOutput && now - lastNote > 1 { notes = [] }
+        if notes.isEmpty { hasMoreNotes = false }
         isRead = false
         lastNote = now
         if m.kind == "empty" { notes = []; return }
@@ -345,22 +370,43 @@ public final class NvimScreen {
             commandLines = [NvimCommandLine(question: m.text.takeLastLine())]
             changes.formUnion([.commandLine, .asked])
         }
-        if m.id != .null, let i = notes.lastIndex(where: { $0.message.id == m.id }) { notes[i].message = m; return }
+        if m.id != .null, let i = notes.suffix(200).lastIndex(where: { $0.message.id == m.id }) { notes[i].message = m; return }
         if m.replaces { _ = notes.popLast() }
         if m.continues, var last = notes.last {
             last.message.text.pieces += m.text.pieces
+            if last.message.text.shorten(to: Self.mostText) { hasMoreNotes = true }
             notes[notes.count - 1] = last
-            return
+            return shorten(m.text.size)
         }
         add(m)
     }
     private func add(_ m: NvimMessage) {
         guard !m.text.isEmpty else { return }
         noteNumbers += 1
+        var m = m
+        if m.text.shorten(to: Self.mostText) { hasMoreNotes = true }
         notes.append(Note(id: noteNumbers, message: m))
-        // A script that prints without end is still only that.
-        if notes.count > 200 { notes.removeFirst(notes.count - 200) }
+        shorten(m.text.size)
     }
+    /// In bytes. A script that prints without end is still only that, and all of
+    /// it is made into a picture at once.
+    private static let mostText = 1 << 18
+    /// What there is now, or was at some time since they were last counted.
+    private var noteSize = 0
+    /// Half of them go at once: to count them is too much work for every line.
+    private func shorten(_ added: Int) {
+        noteSize += added
+        guard noteSize > Self.mostText else { return }
+        noteSize = 0
+        let i = notes.lastIndex { noteSize += $0.message.text.size; return noteSize > Self.mostText / 2 }
+        guard let i, i < notes.count - 1 else { return }
+        noteSize -= notes[i].message.text.size
+        notes.removeFirst(i + 1)
+        hasMoreNotes = true
+    }
+
+    private static let mostCells = 4_000_000, mostGrids = 2000
+    private func mayHave(_ id: Int) -> Bool { grids[id] != nil || grids.count < Self.mostGrids }
 
     private func scroll(_ id: Int, _ top: Int, _ bottom: Int, _ left: Int, _ right: Int, _ by: Int) {
         guard var g = grids[id], top >= 0, bottom <= g.rows.count, top < bottom, left >= 0, right <= g.columns, left < right, by != 0 else { return }

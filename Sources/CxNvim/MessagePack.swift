@@ -75,6 +75,10 @@ enum MessagePack {
         /// How many values are missing before it is whole.
         private var missing = 1
 
+        /// In bytes. Far more than a screen or an answer takes; without an end to
+        /// it, who speaks could fill the memory.
+        private static let longest = 1 << 27
+
         init() {}
         mutating func push(_ d: Data) {
             if start > 1 << 16, start > buffer.count / 2 {
@@ -97,7 +101,10 @@ enum MessagePack {
                 }
                 return true
             }
-            guard whole else { return nil }
+            guard whole else {
+                if buffer.count - start > Self.longest { throw Malformed() }
+                return nil
+            }
             let v = try buffer.withUnsafeBufferPointer { b in
                 var at = start
                 return try Self.read(b, &at, depth: 0)

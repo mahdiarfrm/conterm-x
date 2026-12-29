@@ -95,6 +95,16 @@ import Testing
         #expect(s.hit(row: 2, column: 6).map { [$0.grid, $0.row, $0.column] } == [2, 1, 1])
     }
 
+    /// As lines, with what stands in front of something else in its place.
+    @Test func allOfItAsText() {
+        let s = screen(12, 3)
+        write(s, 0, "0123456789  "); write(s, 1, "            "); write(s, 2, "end         ")
+        s.apply(.resize(grid: 3, columns: 3, rows: 1))
+        write(s, 0, "abc", grid: 3)
+        s.apply(.float(grid: 3, id: 1001, .topLeft, on: 1, row: 0, column: 4, takesMouse: true, level: 50, screen: nil))
+        #expect(s.text == "0123abc789\n\nend")
+    }
+
     @Test func theCommandLine() {
         let s = screen(10, 2)
         func line(_ t: String, _ level: Int) -> NvimEvent { .commandLine(NvimCommandLine([[[0, .text(t)]], .integer(t.count), ":", "", 0, .integer(level)])) }
@@ -178,5 +188,60 @@ import Testing
         s.apply(.flush)
         _ = s.origin(of: 5); _ = s.stack; _ = s.hit(row: 0, column: 0)
         #expect(s.grids[2]!.body.isEmpty && s.grids[2]!.columns == 4)
+    }
+
+    /// Every event there is, with the largest numbers and the wrong kinds.
+    @Test func nothingItSaysIsTooMuch() {
+        struct Same: RandomNumberGenerator {
+            var x: UInt64 = 0x9E37_79B9_7F4A_7C15
+            mutating func next() -> UInt64 { x ^= x << 13; x ^= x >> 7; x ^= x << 17; return x }
+        }
+        let names = ["grid_line", "grid_scroll", "grid_cursor_goto", "grid_resize", "grid_clear", "grid_destroy", "hl_attr_define", "default_colors_set",
+                     "win_viewport", "win_viewport_margins", "win_pos", "win_float_pos", "msg_set_pos", "win_hide", "win_close", "mode_info_set", "mode_change",
+                     "option_set", "cmdline_show", "cmdline_pos", "cmdline_hide", "popupmenu_show", "popupmenu_select", "msg_show", "msg_clear", "tabline_update", "flush"]
+        let numbers: [NvimValue] = [0, 1, 2, 3, 5, -1, 40, 9999, .integer(.max), .integer(.min), .integer(1 << 40)]
+        let others: [NvimValue] = [.null, .number(.nan), .number(.infinity), .number(-1e300), "NW", "SE", .flag(true)]
+        var g = Same()
+        let s = screen(20, 8)
+        for i in 0..<20_000 {
+            let name = names.randomElement(using: &g)!
+            let all = (0..<12).map { k -> NvimValue in
+                if name == "grid_line", k == 3 { return .list([.list(["x", 0, numbers.randomElement(using: &g)!]), .list(["y"])]) }
+                return Int.random(in: 0..<8, using: &g) == 0 ? others.randomElement(using: &g)! : numbers.randomElement(using: &g)!
+            }
+            NvimEvent.read(.list([.text(name), .list(all)])) { s.apply($0) }
+            guard i % 40 == 0 else { continue }
+            for id in s.stack { _ = s.origin(of: id) }
+            _ = s.text; _ = s.hit(row: 3, column: 3); _ = s.take()
+        }
+        #expect(s.grids[1] != nil)
+    }
+    @Test func itsMemoryHasAnEnd() {
+        let s = NvimScreen()
+        for id in 1...40 { s.apply(.resize(grid: id, columns: 4000, rows: 200)) }
+        #expect(s.grids.count == 5)
+        for id in 0..<5000 { s.apply(.margins(grid: id, top: 0, bottom: 0)) }
+        #expect(s.grids.count == 2000)
+    }
+    /// What is printed without end is there from its last line but so many.
+    @Test func ofLongOutputTheEndIsKept() {
+        let s = NvimScreen { 0 }
+        for i in 0..<30_000 { s.apply(.message(NvimMessage(kind: "echo", text: NvimText(plain: "line \(i)")))) }
+        #expect(s.notes.last?.message.text.plain == "line 29999" && s.notes.count > 10_000 && s.notes.count < 28_000 && s.hasMoreNotes)
+        s.read()
+        let long = (0..<60_000).map { "\($0)" }.joined(separator: "\n")
+        s.apply(.message(NvimMessage(kind: "echo", text: NvimText(plain: long))))
+        #expect(s.hasMoreNotes && s.notes.count == 1)
+        let kept = s.notes[0].message.text.plain
+        #expect(kept.hasSuffix("\n59999") && kept.utf8.count <= 1 << 18 && kept.split(separator: "\n").first?.count == 5)
+        s.read()
+        s.apply(.message(NvimMessage(kind: "echo", text: NvimText(plain: "short"))))
+        #expect(!s.hasMoreNotes)
+    }
+    /// A key that was typed ahead has gone past them already.
+    @Test func whatIsNoLongerHeldNeedsNoKey() {
+        let s = NvimScreen { 0 }
+        for e: NvimEvent in [.message(NvimMessage(kind: "return_prompt", text: NvimText(plain: "Press ENTER"))), .messagesGone, .flush] { s.apply(e) }
+        #expect(s.take()?.contains(.held) == false)
     }
 }
