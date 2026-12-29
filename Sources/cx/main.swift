@@ -730,7 +730,8 @@ cx_unblock_signals()
 signal(SIGPIPE, SIG_IGN)
 var args = Array(CommandLine.arguments.dropFirst())
 if args.first == "-S" {
-    guard args.count > 1, CxRemote.isValid(args[1]) else { fail("-S needs a host", 64) }
+    guard args.count > 1 else { fail("-S needs a host", 64) }
+    guard CxRemote.isValid(args[1]) else { fail("not a host: \(args[1])", 64) }
     host = args[1]
     args.removeFirst(2)
 }

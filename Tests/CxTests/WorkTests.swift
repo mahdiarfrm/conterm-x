@@ -62,6 +62,9 @@ import Testing
         #expect(dial("ssh box make -j8")?.command == ["make", "-j8"])
         #expect(dial("ssh -M -S x box")?.host == "box" && dial("autossh -M 0 -p 7 box")?.port == "7")
         #expect(dial("mosh -p 60001 bob@box") == SSHDial(user: "bob", host: "box"))
+        #expect(SSHDial(["/usr/local/bin/mosh-client", "-# --ssh ssh -p 2222 bob@box |", "10.0.0.7", "60001"]) == SSHDial(user: "bob", host: "box"))
+        #expect(SSHDial(["mosh-client", "10.0.0.7", "60001"]) == nil)
+        #expect(dial("ssh ssh://co%5Cbob@[fe80::1]:22") == SSHDial(user: "co\\bob", host: "fe80::1", port: "22"))
         #expect(dial("ssh -NL 80:localhost:80 box")?.hasShell == false && dial("ssh -W a:22 gate")?.hasShell == false)
         #expect(dial("ssh") == nil && dial("ssh -p 22") == nil && dial("scp a b") == nil)
     }
@@ -69,21 +72,37 @@ import Testing
     @Test func itIsOneWordAndBack() throws {
         for (d, address, name) in [(SSHDial(host: "box"), "box", "box"), (.init(user: "bob", host: "box", port: "2222"), "ssh://bob@box:2222", "box:2222"),
                                    (.init(user: "bob", host: "10.0.0.1", identity: "/Users/bob/my keys/a&b.pem", jump: "me@gate:22,two"),
-                                    "ssh://bob@10.0.0.1?key=/Users/bob/my%20keys/a%26b.pem&jump=me@gate:22,two", "10.0.0.1")] {
+                                    "ssh://bob@10.0.0.1?key=/Users/bob/my%20keys/a%26b.pem&jump=me@gate:22,two", "10.0.0.1"),
+                                   (.init(user: "co\\bob%x", host: "fe80::1%en0", port: "22"), "ssh://co%5Cbob%25x@[fe80::1%25en0]:22", "fe80::1%en0"),
+                                   (.init(host: "fe80::1", identity: "/k"), "ssh://[fe80::1]?key=/k", "fe80::1"), (.init(host: "büro/web+1", port: "7"), "ssh://b%C3%BCro/web%2B1:7", "büro/web+1:7")] {
             #expect(d.address == address && SSHDial(address: address) == d)
             #expect(CxRemote.isValid(address) && CxRemote.display(address) == name)
         }
         let d = try #require(SSHDial(address: "ssh://bob@box:2222?key=/k&jump=gate"))
-        #expect(d.words == ["-i", "/k", "-J", "gate", "--", "ssh://bob@box:2222"])
+        #expect(d.words == ["-i", "/k", "-J", "gate", "-p", "2222", "--", "bob@box"])
+        #expect(d.scpTarget == "bob@box" && SSHDial(user: "bob", host: "fe80::1").scpTarget == "bob@[fe80::1]")
         #expect(Array(CxRemote.commandLine("ssh://bob@box?key=/k", "ls").suffix(5)) == ["-i", "/k", "--", "bob@box", "ls"])
         #expect(CxRemote.commandLine("box", "ls").suffix(3) == ["--", "box", "ls"])
     }
 
-    /// It may come from a link.
-    @Test func whatSSHCouldTakeForMoreIsNoAddress() {
-        for bad in ["ssh://", "ssh://-oProxyCommand=x", "ssh://box?jump=-oProxyCommand=x", "ssh://box?jump=a;touch%20x", "ssh://box?jump=$(x)", "ssh://box?option=ProxyCommand",
-                    "ssh://box?key=a%0Ab", "-box", "ssh://a b"] {
+    /// It may come from another machine, and `ssh` gives parts of it to a shell.
+    @Test func whatIsMoreThanANameIsNoAddress() {
+        for bad in ["", "ssh://", "ssh://-oProxyCommand=x", "ssh://box?jump=-oProxyCommand=x", "ssh://box?jump=a;touch%20x", "ssh://box?jump=$(x)", "ssh://box?option=ProxyCommand",
+                    "ssh://box?key=a%0Ab", "ssh://box?key=%03x", "ssh://box?key=$(x)", "-box", "ssh://a b", "ssh://box:", "ssh://box:2x", "ssh://[::1]x", "@box",
+                    "ssh://box?jump=%25r@gate", "ssh://box?jump=gate,-b", "ssh://box?jump=a@-b", "ssh://box?jump=[-b]", "ssh://box?jump=a,,b", "ssh://box?jump=",
+                    "x$=IFS-oProxyCommand=x@box", "ssh://x$IFS-oProxyCommand@box?jump=gate", "ssh://x%24%28y%29@box:22", "ssh://bo%24x:22", "$(x)", "a;b", "a`b`@box", "a|b", "'box'"] {
             #expect(!CxRemote.isValid(bad), "\(bad)")
+        }
+        for good in ["box", "bob@box", "corp\\bob@box", "bob@corp.com@gate", "bob%box:22#x@gate", "fe80::1%en0", "work/web", "büro", "ts://studio", "ssh://box?jump=me@gate:22,[fe80::1]:22"] {
+            #expect(CxRemote.isValid(good), "\(good)")
+        }
+    }
+
+    /// Any program can write a title that looks like one.
+    @Test func whatIsMoreThanANameIsNotDialled() {
+        for words in [["ssh", "-J", "%r@gate", "x$=IFS-oProxyCommand=x@box"], ["ssh", "-J", "a;x;@gate", "box"], ["ssh", "-l", "$(x)", "box"], ["ssh", "-p", "22;x", "box"],
+                      ["ssh", "-i", "$(x)", "box"], ["ssh", "-o", "ProxyJump=%r@gate", "box"], ["ssh", "--", "-oProxyCommand=x"], ["ssh", "-i", "a\u{3}", "box"]] {
+            #expect(SSHDial(words) == nil, "\(words)")
         }
     }
 
@@ -145,7 +164,7 @@ import Testing
         let p = try h.start().pane
         try h.waitText(p, "here %")
         try h.send(p, "ssh far\r")
-        try h.waitText(p, prompt.trimmingCharacters(in: .whitespaces))
+        try h.waitText(p, prompt.prefix { $0 != "\u{1b}" }.trimmingCharacters(in: .whitespaces))
         return p
     }
 
@@ -182,6 +201,15 @@ import Testing
         #expect(try ear.next()?.command == "sleep 30")
         // ⌃C ends it as well.
         try h.send(p, "\u{3}")
+        #expect(try ear.next()?.isOver == true)
+    }
+
+    /// What stands at the right edge comes after the cursor, and a wide letter
+    /// takes two columns.
+    @Test func aPromptEndsAtTheCursor() throws {
+        let h = try Harness(), ear = try Ear(h), p = try far(h, prompt: "日本:~$ \u{1b}7\u{1b}[60G12:30\u{1b}8")
+        try h.send(p, "sleep 2.6\r")
+        #expect(try ear.next()?.command == "sleep 2.6")
         #expect(try ear.next()?.isOver == true)
     }
 

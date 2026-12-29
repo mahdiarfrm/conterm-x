@@ -37,13 +37,13 @@ struct Upload {
     func overSCP(to host: String) {
         // How the shell got there. The host alone is what the far end calls
         // itself, which may lead nowhere from here, or to another port.
-        let dial = pane.remoteDial
-        let target = dial?.target ?? Self.recentTarget(host)
+        guard let dial = SSHDial(address: pane.remoteDial?.address ?? Self.recentTarget(host)) else { return failed("“\(host)” can’t be the name of a machine.") }
+        let target = dial.target
         // Until the far end has said where its shell is, the folder is one of
         // this Mac, and the files go to the home folder there.
         let folder = pane.cwdIsRemote ? pane.cwd : nil
         let arguments = InstanceState.sshArguments + ["-o", "BatchMode=yes", "-o", "ConnectTimeout=10", "-q"]
-            + (paths.contains(where: Self.isFolder) ? ["-r"] : []) + (dial?.scpFlags ?? []) + paths + ["\(target):\(Self.place(folder))"]
+            + (paths.contains(where: Self.isFolder) ? ["-r"] : []) + dial.scpFlags + paths + ["\(dial.scpTarget):\(Self.place(folder))"]
         show(.uploading)
         let id = Transfers.shared.began(label, to: target, by: transfer)
         Task {
