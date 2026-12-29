@@ -57,6 +57,9 @@ enum SessionStore {
         var settled: [String]? = nil
         /// The server's last change that is in here; on that way too.
         var revision: UInt64? = nil
+        /// What the programs of its panes offer beside their terminal, by pane;
+        /// on that way too.
+        var streams: [String: [String]]? = nil
     }
 
     struct Group: Codable, Equatable {
@@ -299,6 +302,7 @@ enum SessionStore {
         w.label = info.label
         // Not what the layout says: that was written by whichever machine showed it.
         w.host = info.host
+        w.streams = info.streams
         return w
     }
 
@@ -339,6 +343,7 @@ enum SessionStore {
         if info.revision != nil { CxServer.put(info); return forgetSent(id) }
         info.settled = w.settled
         w.settled = nil
+        w.streams = nil
         w.groups = groups(of: w.tabs, in: TabGroupStore.shared.groups)
         guard let layout = try? JSONEncoder().encode(w) else { return }
         info.layout = layout

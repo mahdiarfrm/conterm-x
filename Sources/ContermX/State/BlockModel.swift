@@ -241,7 +241,8 @@ extension AppState {
                 guard let id = reply.block.flatMap(UUID.init(uuidString:)) else { return }
                 // That machine has no place for it: the session is kept elsewhere.
                 if let there = pane.host { keeper.adopt(.init(pane: id.uuidString, beside: pane.id.uuidString, axis: .horizontal, cwd: folder,
-                                                          type: reply.contract?.isAttachable == true ? nil : type, host: there)) }
+                                                          type: reply.contract?.isAttachable == true ? nil : type, host: there,
+                                                          streams: reply.contract?.programStreams)) }
                 if keeper.pane(id: id) != nil { keeper.goTo(id) } else { keeper.awaited = id }
             case .success(let reply): pane.clip = .init(note: reply.error ?? "It can't be opened", symbol: "exclamationmark.triangle", failed: true)
             case .failure(let e): pane.clip = .init(note: "\(e)", symbol: "exclamationmark.triangle", failed: true)

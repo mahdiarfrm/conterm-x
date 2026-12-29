@@ -42,6 +42,10 @@ struct TerminalPage: View {
                     String(format: "%.1f s", $0)
                 }
             }
+            Section("Neovim") {
+                SettingToggle(.nativeEditor,
+                              "Neovim blocks scroll smoothly and take the Mac's shortcuts. Off, they look as they do in any terminal.")
+            }
             Section("Performance") {
                 SettingToggle(.lowPowerRendering,
                               "Saves battery. Turn off if fast scrolling tears. Relaunch to apply fully.")

@@ -269,11 +269,11 @@ extension AppDelegate {
     @objc func showBriefing(_ sender: Any?)       { state.openBriefing() }
     @objc func showAgentHistory(_ sender: Any?)   { state.openAgentToolsForActivePane() }
     @objc func showWorktreeReview(_ sender: Any?) { state.openWorktreeReviewForActivePane() }
-    @objc func biggerText(_ sender: Any?)     { fontBinding("increase_font_size:1") }
-    @objc func smallerText(_ sender: Any?)    { fontBinding("decrease_font_size:1") }
-    @objc func actualSizeText(_ sender: Any?) { fontBinding("reset_font_size") }
-    private func fontBinding(_ action: String) {
-        _ = state.selectedTab?.paneTree.activePane?.controller?.performBindingAction(action)
+    @objc func biggerText(_ sender: Any?)     { enlarge(by: 1) }
+    @objc func smallerText(_ sender: Any?)    { enlarge(by: -1) }
+    @objc func actualSizeText(_ sender: Any?) { enlarge(by: nil) }
+    private func enlarge(by points: Double?) {
+        _ = state.selectedTab?.paneTree.activePane?.content?.enlarge(by: points)
         Sounds.play(.move)
     }
     @objc func reloadConfiguration(_ sender: Any?) { reloadConfigAndReapplyBlur(); Sounds.play(.confirm) }

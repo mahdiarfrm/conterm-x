@@ -49,7 +49,12 @@ public final class NvimScreen {
         public var text: [String] { rows.map { $0.cells.map(\.text).joined() } }
     }
     public struct Cursor: Sendable, Equatable { public var grid = 1, row = 0, column = 0 }
-    public struct Colors: Sendable, Equatable { public var foreground: Int?, background: Int?, special: Int? }
+    public struct Colors: Sendable, Equatable {
+        public var foreground: Int?, background: Int?, special: Int?
+        public init(foreground: Int? = nil, background: Int? = nil, special: Int? = nil) {
+            self.foreground = foreground; self.background = background; self.special = special
+        }
+    }
     /// A message until it is taken away, by its number.
     public struct Note: Sendable, Identifiable { public var id: Int, message: NvimMessage }
 
@@ -132,7 +137,7 @@ public final class NvimScreen {
             case nil: (-1, id)
             }
         }
-        return grids.keys.filter { grids[$0]?.place != nil }.sorted { level($0) < level($1) }
+        return grids.keys.filter { grids[$0]?.place != nil && grids[$0]?.rows.isEmpty == false }.sorted { level($0) < level($1) }
     }
     /// The grid at a cell of the screen that takes the mouse, and the cell of it.
     public func hit(row: Int, column: Int) -> (grid: Int, row: Int, column: Int)? {

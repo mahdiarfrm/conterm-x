@@ -19,6 +19,20 @@ protocol PaneContent: AnyObject {
     var seesItsEnd: Bool { get }
     /// The pane is closed. What runs in it is the server's to end.
     func close()
+    /// Whether it is in sight. What isn't needs no drawing.
+    func setVisible(_ on: Bool)
+    /// Larger or smaller text; nil is the size that is set. False for what has
+    /// one size only.
+    func enlarge(by points: Double?) -> Bool
+    /// Files that were dropped on it and have arrived on its machine. False for
+    /// what has no use for them.
+    func take(files: [String]) -> Bool
+}
+
+extension PaneContent {
+    func setVisible(_ on: Bool) {}
+    func enlarge(by points: Double?) -> Bool { false }
+    func take(files: [String]) -> Bool { false }
 }
 
 extension Ghostty.SurfaceController: PaneContent {
@@ -31,6 +45,14 @@ extension Ghostty.SurfaceController: PaneContent {
     func find() -> Bool { false }
     var seesItsEnd: Bool { true }
     func close() { forceFreeSurface() }
+    func enlarge(by points: Double?) -> Bool {
+        performBindingAction(points.map { $0 > 0 ? "increase_font_size:\(Int($0))" : "decrease_font_size:\(Int(-$0))" } ?? "reset_font_size")
+    }
+    /// Their paths are typed, one after the other.
+    func take(files: [String]) -> Bool {
+        for path in files { sendText(Upload.quoted(path) + " ") }
+        return true
+    }
 }
 
 extension BlockHost: PaneContent {

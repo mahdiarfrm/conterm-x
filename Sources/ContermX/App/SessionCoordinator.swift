@@ -230,6 +230,7 @@ final class SessionCoordinator {
     /// The lists of all panes are asked for after each change, and again once a
     /// lost connection is back. What was missed meanwhile is in them.
     func catchUp() {
+        for state in windows.map(\.state) { state.learnStreams() }
         for state in windows.map(\.state) {
             for pane in state.tabs.flatMap({ $0.paneTree.root.leaves() }) where pane.controller != nil {
                 guard let info = DetachedSessions.shared.pane(pane.id.uuidString, on: state.host(of: pane)) else { continue }

@@ -350,7 +350,7 @@ struct TabName {
         let topic = pane?.agent.phase == .idle ? nil : pane?.agentTopic
         let called = named ? tab.title : topic
         // Another block is no terminal by its number: it says what it shows.
-        let shows = pane?.type.map { type in pane?.blockTitle ?? pane?.programTitle ?? place ?? BlockModel.name(of: type) }
+        let shows = pane?.type.map { type in pane?.blockTitle ?? pane?.programTitle ?? place ?? BlockModel.name(of: type) } ?? pane?.blockTitle
         main = called ?? shows ?? place ?? pane?.programTitle ?? tab.title
         detail = called != nil ? place ?? "" : n > 1 ? "\(n) panes" : ""
         full = [called, host, path].compactMap { $0 }.joined(separator: " · ")

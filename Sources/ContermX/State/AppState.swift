@@ -235,6 +235,7 @@ final class AppState: ObservableObject {
                     let restored = PaneTree()
                     restored.root = PaneNode.from(snapshot: treeSnap)
                     let leaves = restored.root.leaves()
+                    for pane in leaves { pane.streams = r.streams?[pane.id.uuidString] ?? [] }
                     let activeIdx = entry.activePaneIndex ?? 0
                     if leaves.indices.contains(activeIdx) {
                         restored.activePaneID = leaves[activeIdx].id

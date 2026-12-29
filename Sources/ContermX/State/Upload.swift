@@ -86,7 +86,7 @@ struct Upload {
 
     private func arrived(_ there: [String]) {
         show(.done)
-        for path in there { pane.controller?.sendText(Self.quoted(path) + " ") }
+        _ = pane.content?.take(files: there)
     }
 
     private func failed(_ why: String) {

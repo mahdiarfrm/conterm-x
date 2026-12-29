@@ -31,6 +31,13 @@ final class Pane: ObservableObject, Identifiable {
     /// What its program calls itself, shown when it tells of no folder.
     @Published var programTitle: String?
 
+    /// What its program offers beside its terminal, as its server says.
+    var streams: [String] = []
+    var hasAskedForStreams = false
+    /// Its terminal is shown although it could be drawn otherwise: it was asked
+    /// for, or the other failed.
+    var staysTerminal = false
+
     init(id: UUID = UUID(), type: String? = nil, host: String? = nil) {
         self.id = id
         self.host = host

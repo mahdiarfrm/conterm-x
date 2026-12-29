@@ -38,7 +38,7 @@ extension AppState {
             let visible = windowVisible && tab.id == selectedID
             let zoomed = tab.paneTree.zoomed
             for pane in tab.paneTree.root.leaves() {
-                pane.controller?.setVisible(visible && (zoomed == nil || zoomed == pane.id))
+                pane.content?.setVisible(visible && (zoomed == nil || zoomed == pane.id))
             }
         }
     }
@@ -122,7 +122,7 @@ extension AppState {
 
     /// The terminal gives the keyboard up; a field that has it already keeps it.
     func releaseTerminal() {
-        if ownWindow?.firstResponder is Ghostty.SurfaceView { ownWindow?.makeFirstResponder(nil) }
+        if ownWindow?.firstResponder is Ghostty.SurfaceView || ownWindow?.firstResponder is EditorView { ownWindow?.makeFirstResponder(nil) }
     }
 
     func tryClaimFocus(targetPaneID: UUID) {

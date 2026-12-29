@@ -87,6 +87,30 @@ Copyright 2011 The Michroma Project Authors.
 
 ---
 
+## JetBrains Mono
+
+The text of the Neovim editor, where no other font is set. Licensed under the
+SIL Open Font License 1.1; the full text ships beside the font as
+`jetbrains-mono-OFL.txt`.
+
+<https://github.com/JetBrains/JetBrainsMono>
+
+Copyright 2020 The JetBrains Mono Project Authors.
+
+---
+
+## Symbols Nerd Font
+
+The icons in the Neovim editor that the chosen font doesn't have. Licensed under
+the MIT License; the full text ships beside the font as
+`symbols-nerd-font-LICENSE.txt`.
+
+<https://github.com/ryanoasis/nerd-fonts>
+
+Copyright (c) 2014 Ryan L McIntyre.
+
+---
+
 ## Sparkle
 
 Checks for, verifies and installs updates of the Mac app. Bundled as

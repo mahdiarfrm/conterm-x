@@ -6,6 +6,19 @@ import SwiftUI
 /// Build (or reuse) the libghostty surface for a pane and wire its callbacks.
 /// The surface is welded to its SurfaceView for life; callers keep the returned
 /// controller on `pane.controller` and frame its `hostView`.
+extension Pane {
+    /// Where what runs in it is, before that has said anything itself.
+    func note(machine: String?) {
+        guard let machine else { return }
+        remoteHost = CxRemote.display(machine)
+        windowHost = host == nil ? CxRemote.display(machine) : nil
+        remoteDial = SSHDial(host: machine)
+        // Until it reports one, a new pane has this Mac's home folder.
+        cwd = startingDir
+        cwdIsRemote = cwd != nil
+    }
+}
+
 @MainActor
 func makePaneSurface(pane: Pane,
                      app: Ghostty.App,
@@ -27,15 +40,8 @@ func makePaneSurface(pane: Pane,
     controller.fontSize = fontSize
     pane.content = controller
     let machine = state.host(of: pane)
-    if let host = machine {
-        controller.host = host
-        pane.remoteHost = CxRemote.display(host)
-        pane.windowHost = pane.host == nil ? CxRemote.display(host) : nil
-        pane.remoteDial = SSHDial(host: host)
-        // Until it reports one, a new pane has this Mac's home folder.
-        pane.cwd = pane.startingDir
-        pane.cwdIsRemote = pane.cwd != nil
-    }
+    if let host = machine { controller.host = host }
+    pane.note(machine: machine)
     pane.joined = Date()
     CxServer.layoutChanged()
 
@@ -490,6 +496,7 @@ final class PaneTreeView: NSView {
     private var cancellable: AnyCancellable?
     private var prefsCancellable: AnyCancellable?
     private var cornerCancellable: AnyCancellable?
+    private var editorCancellable: AnyCancellable?
 
     /// Live pane container per leaf pane id. Reused across relayouts.
     private var boxes: [UUID: PaneBox] = [:]
@@ -537,6 +544,13 @@ final class PaneTreeView: NSView {
             .sink { [weak self] _ in
                 DispatchQueue.main.async { self?.applyPaneBacking() }
             }
+        editorCancellable = prefs.$nativeEditor.dropFirst().removeDuplicates().sink { [weak self] _ in
+            // The value is set only after this.
+            DispatchQueue.main.async {
+                guard let self, let state = self.state else { return }
+                for pane in self.tree?.root.leaves() ?? [] where pane.content != nil && pane.isEditor(self.prefs) != (pane.content is EditorHost) { state.reshow(pane) }
+            }
+        }
         // A corner-radius change relayouts live tiles so the new radius lands
         // without a relaunch.
         cornerCancellable = prefs.$paneCornerRadius
@@ -650,6 +664,8 @@ final class PaneTreeView: NSView {
     /// The one place where it matters what a pane shows.
     private func content(of pane: Pane, in tree: PaneTree, _ state: AppState) -> any PaneContent {
         guard let type = pane.type else {
+            if let editor = pane.content as? EditorHost { return editor }
+            if pane.isEditor(prefs) { return makePaneEditor(pane: pane, state: state) }
             return makePaneSurface(pane: pane, app: app, state: state, notifications: notifications, prefs: prefs)
         }
         let model = pane.block ?? BlockModel(id: pane.id, type: type, host: state.host(of: pane))
@@ -1214,7 +1230,7 @@ struct PaneChrome: View {
                     Color.clear.frame(width: Theme.ui(140), height: Glass.chip).contentShape(Capsule())
                         .accessibilityHidden(true)
                 } else if prefs.showPaneTitleBar {
-                    PanePill(block: pane.type.map { (pane.blockTitle ?? $0, pane.blockSymbol ?? "square.dashed") }, cwd: pane.cwd, program: pane.programTitle, remoteHost: pane.awayHost, wentUp: pane.wentUp, index: index,
+                    PanePill(block: (pane.type ?? pane.blockTitle).map { (pane.blockTitle ?? $0, pane.blockSymbol ?? "square.dashed") }, cwd: pane.cwd, program: pane.programTitle, remoteHost: pane.awayHost, wentUp: pane.wentUp, index: index,
                              alone: isAlone, zoomed: isZoomed, isActive: isActive, open: !quick && (pillHovered || pane.pillPinned),
                              compact: compact || pane.agent.phase != .idle && !pillHovered && !pane.pillPinned, dragPayload: PaneDrag.payload(for: pane.id),
                              onToggle: { pane.pillPinned.toggle(); if !pane.pillPinned { pillHovered = false } },

@@ -115,7 +115,7 @@ extension AppState {
         let alone = tab.paneTree.root.leaves().count == 1
         if let other { guard self.pane(id: other) != nil else { return } } else if alone { return }
         let to = Cx.Placement(pane: id.uuidString, beside: other?.uuidString, axis: down ? .vertical : .horizontal, cwd: pane.cwd,
-                              type: pane.type, host: pane.host)
+                              type: pane.type, host: pane.host, streams: pane.streams.isEmpty ? nil : pane.streams)
         // The other pane is in another tab then, so this isn't the last one.
         if alone { closeTab(tab, exited: true) } else { _ = tab.paneTree.closePane(id: id) }
         adopt(to)

@@ -1,0 +1,240 @@
+import AppKit
+@testable import ContermX
+@testable import CxNvim
+import CxCore
+import Testing
+
+/// A Neovim of its own, spoken to without a server in between.
+@MainActor final class OwnNeovim: EditorWire {
+    let process = Process(), folder: URL
+    private var fd: Int32 = -1
+    nonisolated static var program: String? { ProcessInfo.processInfo.environment["CX_TEST_NVIM"] }
+
+    init(_ model: EditorModel, file: String? = nil, viewers: Int = 0) throws {
+        folder = URL(fileURLWithPath: "/tmp/cxe.\(UUID().uuidString.prefix(8))")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let socket = folder.path + "/s"
+        process.executableURL = URL(fileURLWithPath: Self.program!)
+        process.arguments = ["--clean", "--headless", "--listen", socket] + (file.map { [$0] } ?? [])
+        process.environment = ["HOME": folder.path, "XDG_STATE_HOME": folder.path, "XDG_DATA_HOME": folder.path, "PATH": "/usr/bin:/bin", "LANG": "en_US.UTF-8"]
+        process.standardOutput = FileHandle.nullDevice; process.standardError = FileHandle.nullDevice
+        try process.run()
+        let end = Date() + 5
+        while Date() < end { if let f = try? CxSocket.connect(socket) { fd = f; break }; usleep(10_000) }
+        try #require(fd >= 0)
+        model.link = self
+        let fd = fd
+        Thread { [weak model] in
+            var words = NvimWire.Reader(), buffer = [UInt8](repeating: 0, count: 1 << 16)
+            while true {
+                let n = read(fd, &buffer, buffer.count)
+                guard n > 0, let said = try? words.push(Data(buffer[0..<n])) else { return }
+                DispatchQueue.main.async { MainActor.assumeIsolated { model?.hear(.said(said)) } }
+            }
+        }.start()
+        model.hear(.joined)
+        model.hear(.viewers(viewers))
+    }
+    nonisolated func send(_ d: Data) { MainActor.assumeIsolated { _ = CxSocket.writeAll(fd, d) } }
+    nonisolated func resize(_ s: Cx.Size) {}
+    nonisolated func stop() { MainActor.assumeIsolated { process.terminate(); shutdown(fd, SHUT_RDWR); try? FileManager.default.removeItem(at: folder) } }
+}
+
+@MainActor @Suite(.serialized, .enabled(if: OwnNeovim.program != nil)) struct EditorViewTests {
+    /// A window that is never on screen, with an editor in it.
+    private func editor(_ text: [String] = [], viewers: Int = 0, size: CGSize = CGSize(width: 700, height: 420)) async throws -> (EditorView, NSWindow, OwnNeovim) {
+        let model = EditorModel(), view = EditorView(model: model)
+        let w = NSWindow(contentRect: CGRect(origin: CGPoint(x: -4000, y: -4000), size: size), styleMask: [.borderless], backing: .buffered, defer: false)
+        w.isReleasedWhenClosed = false
+        w.contentView = view
+        w.makeFirstResponder(view)
+        view.layoutSubtreeIfNeeded()
+        let n = try OwnNeovim(model, viewers: viewers)
+        try await until { model.isShown }
+        if !text.isEmpty { model.call("nvim_buf_set_lines", 0, 0, -1, false, .list(text.map { .text($0) })); try await drawn(model) }
+        return (view, w, n)
+    }
+    private func until(_ what: String = "", _ f: () -> Bool) async throws {
+        let end = Date() + 5
+        while !f() { try #require(Date() < end, "waited in vain: \(what)"); try await Task.sleep(for: .milliseconds(5)) }
+    }
+    /// All that was said before is on the screen.
+    private func drawn(_ m: EditorModel) async throws {
+        var isDone = false
+        m.call("nvim_command", "redraw") { _ in isDone = true }
+        try await until("redraw") { isDone }
+    }
+    private func ask(_ m: EditorModel, _ code: String) async throws -> NvimValue {
+        var out: Result<NvimValue, NvimFailure>?
+        m.lua(code) { out = $0 }
+        try await until(code) { out != nil }
+        return try out!.get()
+    }
+    private func key(_ v: EditorView, _ c: String, _ code: UInt16 = 0, _ f: NSEvent.ModifierFlags = [], plain: String? = nil) {
+        let e = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: f, timestamp: 0, windowNumber: v.window!.windowNumber, context: nil,
+                                 characters: c, charactersIgnoringModifiers: plain ?? c, isARepeat: false, keyCode: code)!
+        if !v.performKeyEquivalent(with: e) { v.keyDown(with: e) }
+    }
+    private func picture(_ v: EditorView, _ name: String) throws {
+        guard let to = ProcessInfo.processInfo.environment["CX_TEST_PICTURES"] else { return }
+        let s: CGFloat = 2, w = Int(v.bounds.width * s), h = Int(v.bounds.height * s)
+        let g = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+        g.scaleBy(x: s, y: s)
+        // This context counts from the bottom, the view from its top.
+        g.translateBy(x: 0, y: v.bounds.height); g.scaleBy(x: 1, y: -1)
+        // Which draws in the order that layers were added, not by their height.
+        let stage = v.layer!.sublayers![0]
+        stage.sublayers = stage.sublayers!.sorted { $0.zPosition < $1.zPosition }
+        v.layer!.render(in: g)
+        try NSBitmapImageRep(cgImage: g.makeImage()!).representation(using: .png, properties: [:])!.write(to: URL(fileURLWithPath: to + "/\(name).png"))
+    }
+
+    @Test func typingAndTheMacsKeys() async throws {
+        let (v, w, n) = try await editor()
+        defer { n.stop(); w.close() }
+        let m = v.model
+        key(v, "i", 34); key(v, "a", 0); key(v, "<", 43); key(v, "\r", 36); key(v, "b", 11); key(v, "\u{1B}", 53)
+        try await drawn(m)
+        #expect(try await ask(m, "return vim.api.nvim_buf_get_lines(0, 0, -1, false)").list.map(\.text) == ["a<", "b"])
+        // A key that nobody has a use for writes nothing.
+        key(v, "i", 34); key(v, "p", 35, .command); key(v, "\u{F700}", 126, .command); key(v, "x", 7)
+        try await drawn(m)
+        #expect(try await ask(m, "return vim.api.nvim_buf_get_lines(0, 0, -1, false)").list.map(\.text) == ["xa<", "b"])
+        key(v, "a", 0, .command)
+        try await drawn(m)
+        #expect(try await ask(m, "return vim.api.nvim_get_mode().mode").text == "V")
+        #expect(try await ask(m, "return ContermXView.selected()").text == "xa<\nb\n")
+        // The user's own mapping of a key goes first.
+        _ = try await ask(m, "vim.keymap.set('x', '<D-a>', '<Esc>gg')")
+        key(v, "a", 0, .command)
+        try await drawn(m)
+        #expect(try await ask(m, "return vim.api.nvim_get_mode().mode").text == "n")
+        // Undone from insert mode, and back.
+        key(v, "z", 6, .command)
+        try await drawn(m); try await drawn(m)
+        let undone = try await ask(m, "return vim.api.nvim_buf_get_lines(0, 0, -1, false)").list.map(\.text)
+        #expect(undone == ["a<", "b"])
+    }
+
+    @Test func keysOfAnyKeyboard() {
+        func k(_ c: String, _ code: UInt16, _ f: NSEvent.ModifierFlags, plain: String? = nil) -> String? {
+            EditorView.key(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: f, timestamp: 0, windowNumber: 0, context: nil, characters: c,
+                                            charactersIgnoringModifiers: plain ?? c, isARepeat: false, keyCode: code)!)
+        }
+        #expect(k("a", 0, []) == nil && k("A", 0, .shift) == nil)
+        #expect(k("\u{F702}", 123, .shift) == "<S-Left>" && k("\u{19}", 48, .shift) == "<S-Tab>" && k("\u{1B}", 53, []) == "<Esc>")
+        #expect(k("\u{17}", 13, .control, plain: "w") == "<C-w>")
+    }
+
+    /// The rows that stay are only moved.
+    @Test func scrollingDrawsOnlyWhatIsNew() async throws {
+        let (v, w, n) = try await editor((1...300).map { "line \($0)" })
+        defer { n.stop(); w.close() }
+        let m = v.model, id = m.screen.cursor.grid, l = try #require(v.grids[id])
+        v.settle()
+        #expect(id != 1 && l.height > 10)
+        let before = l.drawn, stood = l.scroll.value
+        m.input("3<C-e>")
+        try await drawn(m)
+        #expect(l.scroll.target == stood + 3 && l.drawn - before <= 6)
+        // It is on its way, and gets there without going past it.
+        var seen: [Double] = []
+        for _ in 0..<60 { v.step(1.0 / 120); seen.append(l.scroll.value) }
+        #expect(seen.first! > stood && seen.last == stood + 3 && zip(seen, seen.dropFirst()).allSatisfy { $0 <= $1 })
+        // From one end to the other is no further than a window.
+        m.input("G")
+        try await drawn(m)
+        #expect(l.scroll.target - l.scroll.value <= Double(l.height))
+        try picture(v, "editor-moving")
+        v.settle()
+        try picture(v, "editor-end")
+    }
+
+    @Test func fingersMoveItByLessThanALine() async throws {
+        let (v, w, n) = try await editor((1...100).map { "line \($0)" })
+        defer { n.stop(); w.close() }
+        let m = v.model, l = try #require(v.grids[m.screen.cursor.grid]), h = v.painter.font.cellSize.height
+        v.settle()
+        let from = l.scroll.value
+        func move(_ points: Double, _ phase: CGScrollPhase) {
+            let c = CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 2, wheel1: Int32(points), wheel2: 0, wheel3: 0)!
+            c.setIntegerValueField(.scrollWheelEventIsContinuous, value: 1)
+            c.setDoubleValueField(.scrollWheelEventPointDeltaAxis1, value: points)
+            c.setIntegerValueField(.scrollWheelEventScrollPhase, value: Int64(phase.rawValue))
+            // Without a window, its place on the screen counts as that in one.
+            c.location = CGPoint(x: 200, y: (NSScreen.screens.first?.frame.height ?? 0) - 200)
+            v.scrollWheel(with: NSEvent(cgEvent: c)!)
+        }
+        // Half a line: there is a half to see, once the whole one has come.
+        move(-Double(Int(h / 2)), .began)
+        try await drawn(m)
+        v.step(1.0 / 120)
+        #expect(l.scroll.target == from + 1)
+        #expect(abs(l.scroll.value - from - Double(Int(h / 2)) / h) < 0.01)
+        // Back above the first line there is nothing.
+        move(200, .changed)
+        try await drawn(m); try await drawn(m)
+        v.step(1.0 / 120)
+        #expect(l.scroll.value == from && l.scroll.target == from)
+        for _ in 0..<5 { move(-h * 3, .changed); try await drawn(m); v.step(1.0 / 120) }
+        #expect(l.scroll.value > from + 10)
+        move(0, .cancelled)
+        v.settle()
+        #expect(l.scroll.value == l.scroll.target && l.scroll.value == l.scroll.value.rounded())
+    }
+
+    /// While a terminal looks on, one grid has it all, and the wheel is as the
+    /// user has it; alone it is taken line by line, and given back.
+    @Test func aloneAndNot() async throws {
+        let (v, w, n) = try await editor(["one", "two"])
+        defer { n.stop(); w.close() }
+        let m = v.model
+        func windows() -> [Int] { m.screen.stack.filter { if $0 != 1, case .window = m.screen.grids[$0]?.place { true } else { false } } }
+        #expect(m.isShared == false && windows().count == 1)
+        #expect(try await ask(m, "return vim.o.mousescroll").text == "ver:1,hor:1")
+        m.hear(.viewers(1))
+        try await drawn(m); try await drawn(m)
+        #expect(m.isShared == true && m.screen.stack == [1] && m.screen.grids[1]?.text.first?.hasPrefix("one") == true)
+        #expect(try await ask(m, "return vim.o.mousescroll").text == "ver:3,hor:6")
+        m.hear(.viewers(0))
+        try await drawn(m); try await drawn(m)
+        #expect(m.isShared == false && windows().count == 1)
+        #expect(try await ask(m, "return vim.o.mousescroll").text == "ver:1,hor:1")
+    }
+
+    @Test func splitsFloatsAndTheCursor() async throws {
+        let (v, w, n) = try await editor(["func main() {", "    print(\"hello\")", "}"])
+        defer { n.stop(); w.close() }
+        let m = v.model
+        _ = try await ask(m, """
+        vim.o.termguicolors = true vim.o.number = true vim.cmd('colorscheme habamax') vim.bo.filetype = 'swift'
+        vim.cmd('vsplit | split')
+        local b = vim.api.nvim_create_buf(false, true)
+        vim.api.nvim_buf_set_lines(b, 0, -1, false, { ' a float ', ' of three ', ' lines ' })
+        vim.api.nvim_open_win(b, true, { relative = 'editor', row = 4, col = 20, width = 24, height = 3, border = 'rounded', title = ' Title ' })
+        """)
+        try await drawn(m)
+        v.settle()
+        #expect(m.screen.stack.count { if case .float = m.screen.grids[$0]?.place { true } else { false } } == 1)
+        #expect(v.layer!.sublayers![0].sublayers!.contains { $0.shadowPath != nil })
+        try picture(v, "editor-float")
+        // The cursor is in the float, behind its border and its numbers.
+        let c = v.painter.font.cellSize
+        #expect(abs(v.cursorFrame.minX - EditorView.inset.left - 25 * c.width) < 1 && abs(v.cursorFrame.minY - EditorView.inset.top - 5 * c.height) < 1)
+    }
+
+    @Test func aSpringNeverGoesPast() {
+        var s = EditorSpring(0)
+        s.target = 10
+        var last = 0.0
+        for _ in 0..<200 { s.step(1.0 / 120, 26); #expect(s.value >= last && s.value <= 10); last = s.value }
+        #expect(s.isSettled)
+        // Sent back on its way it turns without a jump.
+        s.target = 0
+        for _ in 0..<5 { s.step(1.0 / 120, 26) }
+        let turned = s.value
+        s.target = 10
+        s.step(1.0 / 120, 26)
+        #expect(abs(s.value - turned) < 1)
+    }
+}

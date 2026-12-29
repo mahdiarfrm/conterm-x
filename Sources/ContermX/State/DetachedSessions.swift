@@ -122,6 +122,12 @@ final class DetachedSessions: ObservableObject {
         (host.map { RemoteHosts.shared.hosts[$0]?.panes ?? [] } ?? panes).first { $0.id == id }
     }
 
+    /// What the programs of a machine's panes offer beside their terminal.
+    func streams(on host: String?) -> [String: [String]] {
+        let all = host.map { RemoteHosts.shared.hosts[$0]?.sessions ?? [] } ?? sessions
+        return all.reduce(into: [:]) { out, s in out.merge(s.streams ?? [:]) { a, _ in a } }
+    }
+
     struct Agent {
         let status: AgentStatus
         /// What it was asked for, or else where it is.

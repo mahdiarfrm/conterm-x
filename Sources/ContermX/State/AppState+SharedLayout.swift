@@ -80,6 +80,7 @@ extension AppState {
         guard let id = UUID(uuidString: p.pane),
               !tabs.contains(where: { $0.paneTree.root.findLeaf(of: id) != nil }) else { return }
         let pane = Pane(id: id, type: p.type, host: p.host)
+        pane.streams = p.streams ?? []
         pane.startingDir = p.cwd
         pane.cwd = p.cwd
         if let beside = p.beside.flatMap(UUID.init(uuidString:)),

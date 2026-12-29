@@ -79,7 +79,7 @@ struct SettingsEntry: Identifiable {
         case theme, themeFromConfig, followSystemAppearance
         case newTab, tabLayout, tabNumbersOnly, fitTabsToTitles
         case autoHideSidebar, showLayoutSwitcher
-        case fontFamily, fontSize, showPaneTitleBar, remoteArrowKeys, launchCommandDelay, lowPowerRendering
+        case fontFamily, fontSize, showPaneTitleBar, remoteArrowKeys, launchCommandDelay, nativeEditor, lowPowerRendering
         case quickTerminal, quickTerminalKey
         case claude, codex, opencode, gemini, cxSkill, agentToolBubbles
         case commandAlerts, blinkOnAttention, dockBadge, briefingEnabled, briefingAfterHours
@@ -193,6 +193,8 @@ struct SettingsEntry: Identifiable {
         .init(.remoteArrowKeys, "Arrow keys for vim and tmux", .terminal, "remote arrow keys ssh word jump motion shift option control csi",
               toggle: \.remoteArrowKeys, reloads: true),
         .init(.launchCommandDelay, "Wait before typing a command", .terminal, "launch command delay ssh shell startup slow zshrc"),
+        .init(.nativeEditor, "Native Neovim", .terminal, "neovim nvim vim editor gui smooth scrolling block draw",
+              toggle: \.nativeEditor),
         .init(.lowPowerRendering, "Redraw only on new output", .terminal, "efficient rendering low power vsync battery performance idle",
               toggle: \.lowPowerRendering, reloads: true),
 
