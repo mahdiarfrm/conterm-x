@@ -904,7 +904,8 @@ final class PaneBox: NSView {
     private let prefs: Preferences
     private weak var tab: Tab?
     private let quick: Bool
-    private let chrome: NSHostingView<PaneChrome>
+    private let chrome: PaneChromeHost
+    private let reach = PaneChrome.Reach()
     private let cast = PaneShadow()
     private var clipCancellable: AnyCancellable?
 
@@ -930,12 +931,9 @@ final class PaneBox: NSView {
         self.prefs = prefs
         self.tab = tab
         self.quick = quick
-        // Normal hosting view: PaneChrome marks its decorative layers
-        // non-interactive so clicks fall through to the surface, while the
-        // chips stay clickable.
-        self.chrome = NSHostingView(rootView: PaneChrome(
+        self.chrome = PaneChromeHost(rootView: PaneChrome(
             pane: pane, prefs: prefs, isActive: false, isAlone: true, isZoomed: false, isHovered: false, index: 0,
-            dropTargeted: false, quick: quick,
+            dropTargeted: false, quick: quick, reach: reach,
             recomputeAgentPhase: { [weak tab] in tab?.recomputeAgentPhase() }))
         // The tile can reach into the window's title-bar band; with safe
         // areas on, the hosting view shifts its SwiftUI content down by the
@@ -1011,7 +1009,7 @@ final class PaneBox: NSView {
         chrome.rootView = PaneChrome(
             pane: pane, prefs: prefs, isActive: isActivePane, isAlone: isAlone, isZoomed: isZoomed,
             isHovered: isHovered, index: index,
-            dropTargeted: isDropTarget, quick: quick,
+            dropTargeted: isDropTarget, quick: quick, reach: reach,
             recomputeAgentPhase: { [weak tab] in tab?.recomputeAgentPhase() })
     }
 
@@ -1044,14 +1042,26 @@ final class PaneBox: NSView {
     }
 }
 
+/// Lets the pointer through to the pane wherever there is no chip. A hosting
+/// view answers for all of its bounds otherwise. It passes a click on to a
+/// terminal or a table below it, but not to the SwiftUI buttons of a block.
+final class PaneChromeHost: NSHostingView<PaneChrome> {
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        rootView.reach.row.contains(convert(point, from: superview)) ? super.hitTest(point) : nil
+    }
+}
+
 /// What is drawn over a pane: its edge and dimming, and the row of chips at
 /// the top: its agent, its folder, and a word on what just happened in it.
 /// Keyboard focus is driven by PaneTreeView, not here.
 ///
-/// It covers the whole pane, so nothing in it but the chips may take hits:
-/// one hit-testable background or bare GeometryReader makes the hosting view
-/// claim every click, and the terminal below never sees the mouse.
+/// It covers the whole pane and takes the pointer only in that row, which it
+/// tells its `PaneChromeHost` of.
 struct PaneChrome: View {
+    /// Where the row is, in the pane.
+    final class Reach { var row = CGRect.zero }
+    private static let space = "chrome"
+
     @ObservedObject var pane: Pane
     @ObservedObject var prefs: Preferences
     var isActive: Bool
@@ -1064,6 +1074,7 @@ struct PaneChrome: View {
     var dropTargeted: Bool
     /// In the quick terminal the pill only says where the shell is.
     var quick = false
+    let reach: Reach
     var recomputeAgentPhase: () -> Void
     @State private var commandBadge: Pane.CommandResult?
     /// The copy, paste or note on show, and the flash of the edge with it.
@@ -1175,6 +1186,7 @@ struct PaneChrome: View {
                 if mine == left { pillHovered = false }
             }
         }
+        .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(Self.space)) } action: { reach.row = $0 }
         .padding(.top, 6).padding(.horizontal, 8)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
     }
@@ -1273,6 +1285,7 @@ struct PaneChrome: View {
             PaneConnection(pane: pane, machine: machine)
             chips
         }
+        .coordinateSpace(name: Self.space)
         .environment(\.overStreamingPane, pane.agent.phase == .working)
         .animation(motion(Theme.Spring.snappy), value: pane.agent.phase)
         .animation(motion(Theme.Spring.snappy), value: pane.link)
