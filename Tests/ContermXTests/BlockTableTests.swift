@@ -145,6 +145,114 @@ import Testing
         #expect(Cargo.read(pb) == nil)
     }
 
+    /// What is selected is the block's too: it is told, and says so itself.
+    @Test func theBlockKnowsWhatIsSelected() async throws {
+        let s = Stage(), picks = BlockContract(type: "files", about: "t", state: [.init("chosen", .list, "")], methods: Stage.contract.methods + [
+            .init("pick", "", .act, takes: [.init("ids", .list, "")])])
+        var chosen: [JSON] = [], told: [[String]] = [], folder = "/w"
+        s.model.send = { q, then in
+            var r = Cx.Reply(ok: true)
+            switch q.verb {
+            case .inspect:
+                r.contract = picks
+                r.blocks = [.init(id: "", type: "files", created: .now, session: nil, state: .object(["chosen": .list(chosen)]), problem: nil)]
+            case .call where q.method == "pick": chosen = q.args?["ids"]?.items ?? []; told.append(chosen.compactMap(\.text))
+            case .call where q.args?["of"] != nil: r.result = .object(["title": .text("x"), "text": .text("y")])
+            case .call:
+                r.result = try? JSONDecoder().decode(JSON.self, from: Data(Stage.view(folder, ["sub/", "a.txt", "b.txt"]
+                    .map { folder == "/w" ? $0 : "in-" + $0 }).replacingOccurrences(of: #"{"title":"\#(folder)","#, with: #"{"title":"\#(folder)","choose":{"call":{"method":"pick"},"into":"ids","at":"chosen"},"#).utf8))
+            default: break
+            }
+            then(.success(r))
+        }
+        func settle() async throws {
+            for _ in 0..<1000 where s.model.isTelling { try await Task.sleep(for: .milliseconds(10)) }
+            #expect(!s.model.isTelling)
+        }
+        s.model.refresh()
+        #expect(s.model.view?.choose != nil)
+        // Of three in a row only the last is worth telling.
+        for one in ["sub", "a.txt", "b.txt"] { s.model.selection = [one] }
+        // Nor is it put off by a block that changes all the time.
+        for _ in 0..<1000 where told.isEmpty { s.model.refresh(); try await Task.sleep(for: .milliseconds(10)) }
+        try await settle()
+        #expect(told == [["b.txt"]])
+        s.model.refresh()
+        try await settle()
+        #expect(told.count == 1 && s.model.selection == ["b.txt"])
+        // Somebody else selects others.
+        chosen = [.text("a.txt"), .text("sub")]
+        s.model.filter = "b"
+        s.model.refresh()
+        #expect(s.model.selection == ["a.txt", "sub"] && s.model.filter == nil)
+        // In another folder nothing is, until something is there.
+        folder = "/v"
+        chosen = [.text("in-a.txt")]
+        s.model.refresh()
+        #expect(s.model.selection == ["in-a.txt"])
+        try await settle()
+        #expect(told.count == 1)
+        // One of the same name in the next folder is another one.
+        folder = "/u"
+        s.model.refresh()
+        #expect(s.model.selection == ["in-a.txt"])
+        try await settle()
+        #expect(told.count == 1)
+        s.model.selection = []
+        try await settle()
+        #expect(told.last == [] && told.count == 2)
+    }
+
+    /// Answers of another machine take a while, and are of the time they left.
+    @Test func anOldAnswerDoesNotMoveTheSelection() async throws {
+        let s = Stage(), its = BlockContract(type: "files", about: "t", state: [.init("chosen", .list, "")], methods: Stage.contract.methods + [
+            .init("pick", "", .act, takes: [.init("ids", .list, "")])])
+        var chosen: [JSON] = [], waiting: [() -> Void] = []
+        s.model.send = { q, then in
+            var r = Cx.Reply(ok: true)
+            switch q.verb {
+            case .inspect:
+                r.contract = its
+                r.blocks = [.init(id: "", type: "files", created: .now, session: nil, state: .object(["chosen": .list(chosen)]), problem: nil)]
+                then(.success(r))
+            case .call where q.method == "pick":
+                chosen = q.args?["ids"]?.items ?? []
+                waiting.append { then(.success(r)) }
+            case .call:
+                r.result = try? JSONDecoder().decode(JSON.self, from: Data(Stage.view("/w", ["a.txt", "b.txt", "c.txt"])
+                    .replacingOccurrences(of: #"{"title":"/w","#, with: #"{"title":"/w","choose":{"call":{"method":"pick"},"into":"ids","at":"chosen"},"#).utf8))
+                waiting.append { then(.success(r)) }
+            default: then(.success(r))
+            }
+        }
+        func answer() { let all = waiting; waiting = []; all.forEach { $0() } }
+        func tell() async throws { for _ in 0..<1000 where s.model.isTelling { try await Task.sleep(for: .milliseconds(10)) } }
+        s.model.refresh(); answer()
+        s.model.selection = ["a.txt"]
+        try await tell(); answer(); answer(); answer()
+        #expect(chosen == [.text("a.txt")])
+        // Asked while a was selected, and answered when the block knows of b.
+        s.model.refresh()
+        s.model.selection = ["b.txt"]
+        try await tell()
+        answer()
+        #expect(s.model.selection == ["b.txt"])
+        for _ in 0..<4 { answer() }
+        #expect(s.model.selection == ["b.txt"] && chosen == [.text("b.txt")])
+        // What the block says after that counts again.
+        chosen = [.text("c.txt")]
+        s.model.refresh(); answer()
+        #expect(s.model.selection == ["c.txt"])
+    }
+
+    @Test func aRowCanBeOpenedInsteadOfItsFile() {
+        let s = Stage(), c = BlockView.Call("go", .object(["path": .text("/x")]))
+        var row = BlockView.Row(id: "a", title: "a")
+        row.file = "/w/a.txt"; row.instead = c
+        s.model.open(row)
+        #expect(s.calls == [c])
+    }
+
     @Test func theNextOneIsSelected() {
         let s = Stage()
         s.model.selection = ["a.txt"]

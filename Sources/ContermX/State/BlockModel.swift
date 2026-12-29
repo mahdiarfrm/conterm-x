@@ -16,7 +16,7 @@ import CxCore
     @Published private(set) var ended = false
     /// Narrows the rows, while it is not nil.
     @Published var filter: String?
-    @Published var selection: Set<String> = [] { didSet { if selection != oldValue { look() } } }
+    @Published var selection: Set<String> = [] { didSet { if selection != oldValue { look(); tell() } } }
     var selectedRows: [BlockView.Row] { selection.isEmpty ? [] : rows.filter { selection.contains($0.id) } }
     /// The one that is, if it is only one.
     var selected: BlockView.Row? { selection.count == 1 ? rows.first { $0.id == selection.first } : nil }
@@ -31,6 +31,18 @@ import CxCore
     @Published private(set) var closer: Closer?
     struct Closer: Equatable { let row: String?; let view: BlockView }
     private var looking: Task<Void, Never>?
+    /// What the block has as selected, as far as is known here, for one that
+    /// wants to know.
+    private var chosen: [String]?
+    private var telling: Task<Void, Never>?
+    var isTelling: Bool { telling != nil }
+    /// How often it was told, and how many of these it hasn't answered yet. What
+    /// its state was before the last of them is no news.
+    private var told = 0, unanswered = 0
+    /// The selection follows the block, or its rows; nobody has chosen.
+    private var isFollowing = false
+    /// The place is typed over, while it is not nil.
+    @Published var going: String?
     /// Whether it is wanted, in every block alike.
     @Published var looksCloser = !InstanceState.defaults.bool(forKey: "conterm.blocks.withoutPreview") {
         didSet { InstanceState.defaults.set(!looksCloser, forKey: "conterm.blocks.withoutPreview"); look() }
@@ -90,6 +102,7 @@ import CxCore
     func refresh() {
         guard !isAsking else { again = true; return }
         isAsking = true
+        let before = unanswered == 0 ? told : -1
         ask(.init(.inspect, id: id.uuidString)) { [weak self] r in
             guard let self, case .success(let info) = r, info.ok else { self?.settle(r); return }
             if let now = info.blocks?.first?.state, now != state { state = now }
@@ -97,11 +110,11 @@ import CxCore
             guard let contract = info.contract, contract.isVisible else {
                 return settle(.failure(CxSocket.Failure("\(type) has nothing to show")))
             }
-            ask(.init(.call, id: id.uuidString, method: BlockView.method.name)) { [weak self] r in self?.settle(r, contract) }
+            ask(.init(.call, id: id.uuidString, method: BlockView.method.name)) { [weak self] r in self?.settle(r, contract, before) }
         }
     }
 
-    private func settle(_ r: Result<Cx.Reply, any Error>, _ contract: BlockContract? = nil) {
+    private func settle(_ r: Result<Cx.Reply, any Error>, _ contract: BlockContract? = nil, _ before: Int = 0) {
         switch r {
         case .success(let reply) where reply.ok:
             do {
@@ -109,6 +122,7 @@ import CxCore
                 let new = try BlockView(v, of: contract)
                 self.contract = contract
                 show(new)
+                if let choose = new.choose, before == told { follow((state[choose.at]?.items ?? []).compactMap(\.text)) }
                 problem = nil
                 if !again { next = nil }
             } catch { problem = "\(error)" }
@@ -123,7 +137,13 @@ import CxCore
 
     /// Takes a view as the one that is shown now.
     func show(_ new: BlockView) {
-        if view != nil, view?.title != new.title { filter = nil; selection = []; asking = nil }
+        isFollowing = true
+        defer { isFollowing = false }
+        if view != nil, view?.whereabouts != new.whereabouts {
+            filter = nil; selection = []; asking = nil
+            // Names of the place before, which can be there again.
+            telling?.cancel(); telling = nil; chosen = nil
+        }
         let old = view?.rows ?? []
         if view != new { view = new }
         onView?(new)
@@ -136,6 +156,50 @@ import CxCore
             let now = old[at...].first { there.contains($0.id) } ?? old[..<at].last { there.contains($0.id) }
             selection = now.map { [$0.id] } ?? []
         } else { selection.formIntersection(there) }
+    }
+
+    // MARK: What is selected
+
+    /// Takes over what the block says is selected, unless that is only what it
+    /// was told from here.
+    private func follow(_ said: [String]) {
+        let isNews = said != chosen
+        chosen = said
+        // What is about to be told goes first, and isn't put off: a block that
+        // changes all the time would never hear of it.
+        guard telling == nil else { return }
+        guard isNews else { return tell() }
+        isFollowing = true
+        defer { isFollowing = false }
+        let new = Set(said).intersection((view?.rows ?? []).map(\.id))
+        // It can't be seen among those that the filter leaves.
+        if !new.isEmpty, !new.isSubset(of: Set(rows.map(\.id))) { filter = nil }
+        if new != selection { selection = new }
+    }
+
+    /// Tells a block that wants to know what is selected, once that has settled.
+    private func tell() {
+        guard !isFollowing, let choose = view?.choose else { return }
+        telling?.cancel()
+        telling = nil
+        guard Set(chosen ?? []) != selection else { return }
+        telling = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(0.12))
+            guard !Task.isCancelled, let self else { return }
+            telling = nil
+            let all = (view?.rows ?? []).map(\.id).filter(selection.contains)
+            guard Set(chosen ?? []) != Set(all) else { return }
+            chosen = all
+            told += 1
+            unanswered += 1
+            // One that is gone meanwhile is no longer in the next view either.
+            ask(.init(.call, id: id.uuidString, method: choose.call.method, args: choose.call.filled(choose.into, .list(all.map { .text($0) })))) { [weak self] _ in
+                guard let self else { return }
+                unanswered -= 1
+                // What was left out meanwhile.
+                if unanswered == 0 { refresh() }
+            }
+        }
     }
 
     // MARK: A closer look
@@ -237,6 +301,14 @@ import CxCore
 
     func say(_ why: String) { problem = why }
 
+    /// Goes to the place that was typed.
+    func go(toTyped typed: String) {
+        going = nil
+        guard let place = view?.place, let c = place.call, let into = place.into, typed != place.typed,
+              case let text = typed.trimmingCharacters(in: .whitespaces), !text.isEmpty else { return }
+        call(.init(c.method, c.filled(into, .text(text))))
+    }
+
     /// The same for a page, which wants to know what came of it.
     func result(of c: BlockView.Call) async throws -> JSON {
         try await withCheckedThrowingContinuation { (done: CheckedContinuation<JSON, any Error>) in
@@ -251,8 +323,12 @@ import CxCore
     }
 
     func open(_ row: BlockView.Row) {
-        if let c = row.call { return call(c) }
+        if let c = row.call ?? row.instead { return call(c) }
         if let pane = row.pane { return go(to: pane) }
+        openFile(of: row)
+    }
+    /// Where the Mac would open it.
+    func openFile(of row: BlockView.Row) {
         guard let file = row.file, file.hasPrefix("/") else { return }
         // One of another machine is copied here and shown, never opened: what
         // it is, only that machine has said.

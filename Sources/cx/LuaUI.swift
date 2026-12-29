@@ -430,7 +430,7 @@ cx.ui = ui
 local function fields(t)
   local out = {}
   for i, f in ipairs(t or {}) do
-    out[i] = type(f) == "table" and { name = f[1], kind = f[2], about = f[3], required = f.required, options = f.options } or {}
+    out[i] = type(f) == "table" and { name = f[1], kind = f[2], about = f[3], required = f.required, options = f.options, path = f.path } or {}
   end
   return out
 end
@@ -512,13 +512,13 @@ local function serve(d, kind)
     hears[#hears + 1] = name
   end
   local known, unknown = {}, {}
-  for k in ("api about takes state methods events streams view open close terminal on"):gmatch("%S+") do known[k] = true end
+  for k in ("api about takes again unsaved state methods events streams view open close terminal on"):gmatch("%S+") do known[k] = true end
   for k in pairs(d) do if not known[k] then unknown[#unknown + 1] = tostring(k) end end
   table.sort(unknown)
   call("block-contract", {
     api = d.api, unknown = unknown, terminal = d.terminal ~= nil, hears = hears,
     declares = isDeclared(d) and declared(d.terminal, 0) or nil,
-    type = kind, about = d.about, takes = fields(d.takes), state = fields(d.state), events = named(d.events),
+    type = kind, about = d.about, takes = fields(d.takes), again = d.again, unsaved = d.unsaved, state = fields(d.state), events = named(d.events),
     streams = named(d.streams, function(v, s) v.at = s.at end),
     methods = named(d.methods, function(v, m)
       if type(m.run) ~= "function" then error(v.name .. " has no run = function(self, args) … end", 0) end

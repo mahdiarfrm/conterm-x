@@ -260,6 +260,16 @@ import Testing
         #expect(try h.call(.init(op: .sessions)).sessions?.first?.panes.contains(last) == true)
     }
 
+    /// A row has the path several times, so a long one makes a large view.
+    @Test func aFullFolderIsShown() throws {
+        let h = try harness(), deep = h.real + "/work/" + (0..<9).map { "a-long-name-\($0)" }.joined(separator: "/")
+        try FileManager.default.createDirectory(atPath: deep, withIntermediateDirectories: true)
+        for i in 0..<2100 { #expect(FileManager.default.createFile(atPath: "\(deep)/document-\(i).txt", contents: nil)) }
+        let id = try h.cx(["block", "open", "files", "path=\(deep)"]).out, v = try view(h, id), n = try #require(v.rows?.count)
+        #expect(n > 1000 && n <= 2000 && v.detail == "the first \(n) of 2100", "\(n)")
+        #expect(v.rows?.first?.item == deep + "/document-0.txt")
+    }
+
     @Test func aTerminalDrawsABlock() throws {
         let h = try harness(env: ["CX_TRASH": "/nowhere"])
         let id = try h.cx(["block", "open", "files", "--cwd", h.real + "/work"]).out
@@ -268,6 +278,15 @@ import Testing
         try h.waitText(p, "note.txt  5 bytes")
         a.type("\r"); try h.waitText(p, "Empty folder")
         a.type("\u{7f}"); try h.waitText(p, "note.txt")
+        // The way there is at the top, and another can be typed.
+        try h.waitText(p, " › work")
+        a.type("g"); try h.waitText(p, "Go to  ")
+        a.type("/sub\r"); try h.waitText(p, "work › sub")
+        a.type("\u{7f}"); try h.waitText(p, "note.txt")
+        // What is selected here is so for the block, and the other way round.
+        a.type("\u{1b}[F"); try h.wait("the selection") { try h.cx(["block", "call", id, "selected"]).out == #"["\#(h.real)/work/note.txt"]"# }
+        #expect(try h.cx(["block", "call", id, "select", "paths=[\"main.swift\"]"]).code == 0)
+        a.type("\u{1b}[H"); try h.wait("the other") { try h.cx(["block", "call", id, "selected"]).out == #"["\#(h.real)/work/sub"]"# }
         a.type("4"); try h.waitText(p, ".git")
         // What it asks for is typed below, over what it proposes.
         a.type("3"); try h.waitText(p, "New Folder  New Folder▏")

@@ -34,7 +34,7 @@ extension BlockTable {
         let table = Table()
         /// As they are in the table.
         private(set) var rows: [BlockView.Row] = []
-        private var title: String?
+        private var place: String?
         private var isUpdating = false
         /// What is typed in now, and for which row.
         private var asking: BlockModel.Asking?
@@ -88,13 +88,13 @@ extension BlockTable {
                 if let r = rows.first(where: { $0.id == was.row }) { typing?.show(r) }
                 typing = nil
             }
-            let isNew = title != model.view?.title
+            let isNew = place != model.view?.whereabouts
             var new = model.rows
             if let a = model.asking, a.row == nil { new.insert(.init(id: Self.draft, title: a.action.title, icon: a.action.icon), at: 0) }
             isUpdating = true
             defer { isUpdating = false }
             show(new, afresh: isNew, but: isTyping ? model.asking?.row ?? Self.draft : nil)
-            title = model.view?.title
+            place = model.view?.whereabouts
             let chosen = IndexSet(rows.indices.filter { model.selection.contains(rows[$0].id) })
             if table.selectedRowIndexes != chosen {
                 table.selectRowIndexes(chosen, byExtendingSelection: false)
@@ -265,7 +265,10 @@ extension BlockTable.Rows: NSMenuDelegate {
         }
         let one = all.count == 1 ? all[0] : nil
         if let one, one.isUsed {
-            add(one.call != nil ? "Open" : one.pane != nil ? "Go There" : model.host == nil ? "Open" : "Download") { [model] in model.open(one) }
+            add(one.call != nil ? "Open" : one.pane != nil ? "Go There" : model.host == nil || one.instead != nil ? "Open" : "Download") { [model] in model.open(one) }
+            if one.call == nil, one.instead != nil, let file = one.file {
+                add(model.host == nil ? Self.opener(of: file).map { "Open in \($0)" } ?? "Open in Its App" : "Download") { [model] in model.openFile(of: one) }
+            }
         }
         let actions = all.isEmpty ? (model.view?.actions ?? []).filter { $0.into != nil || $0.key != nil } : BlockView.Action.common(to: all)
         if !actions.isEmpty, !menu.items.isEmpty { menu.addItem(.separator()) }
@@ -279,6 +282,10 @@ extension BlockTable.Rows: NSMenuDelegate {
             NSPasteboard.general.clearContents()
             NSPasteboard.general.setString(items.joined(separator: "\n"), forType: .string)
         }
+    }
+    /// The app that the Mac opens a file with.
+    private static func opener(of file: String) -> String? {
+        NSWorkspace.shared.urlForApplication(toOpen: URL(fileURLWithPath: file)).map { FileManager.default.displayName(atPath: $0.path) }
     }
     func copy(_ all: [BlockView.Row]) {
         Cargo.copy(all.compactMap { r in r.item.map { ($0, r.file == nil) } }, on: model.host)
