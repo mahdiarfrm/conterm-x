@@ -106,9 +106,6 @@ final class WorktreeWatch: ObservableObject {
     /// Resolved repo root per pane cwd, cached — `rev-parse` on every tick
     /// for every agent pane is a subprocess we don't need to spawn.
     private var rootCache: [String: String?] = [:]
-    /// Roots kept in the rotation after their agent stopped, so a review
-    /// opened on a finished run keeps refreshing. Cleared by `acknowledge`.
-    private var pinned: Set<String> = []
 
     private var timer: Timer?
     private var activeObs: NSObjectProtocol?
@@ -160,45 +157,8 @@ final class WorktreeWatch: ObservableObject {
     func acknowledge(root: String) {
         snapshots.removeValue(forKey: root)
         baselines.removeValue(forKey: root)
-        pinned.remove(root)
         // The next refresh re-baselines at whatever HEAD is by then.
         refresh()
-    }
-
-    /// Recompute now — the review card opens on the current tree, not on
-    /// whatever the last tick happened to catch.
-    func refreshNow() { refresh() }
-
-    /// Keep refreshing this root whether or not an agent is still in it: a
-    /// review left open on a finished run must not go stale.
-    func pin(root: String) {
-        pinned.insert(root)
-        refresh()
-    }
-
-    /// Repository root for a directory, answered from cache when known and
-    /// off the main thread otherwise. `nil` outside a repo.
-    ///
-    /// A root resolved this way is watched from here on even with no agent
-    /// in it: asking to review a directory is reason enough to track it.
-    func resolveRoot(forCwd cwd: String?,
-                     then: @escaping @MainActor (String?) -> Void) {
-        guard let cwd, !cwd.isEmpty else { return then(nil) }
-        // A folder without one may have been given one since it was last asked.
-        if let root = rootCache[cwd] ?? nil {
-            pinned.insert(root)
-            then(root)
-            return
-        }
-        Task.detached(priority: .userInitiated) {
-            let root = Self.repoRoot(cwd)
-            await MainActor.run {
-                self.rootCache[cwd] = root
-                if let root { self.pinned.insert(root) }
-                self.refresh()
-                then(root)
-            }
-        }
     }
 
     // MARK: - Roster
@@ -234,7 +194,7 @@ final class WorktreeWatch: ObservableObject {
                 }
             }
         }
-        let roots = Set(cwds.compactMap { rootCache[$0] ?? nil }).union(pinned)
+        let roots = Set(cwds.compactMap { rootCache[$0] ?? nil })
         for root in roots {
             guard !computing.contains(root) else { continue }
             let baseline = baselines[root]
@@ -287,23 +247,6 @@ final class WorktreeWatch: ObservableObject {
         git(cwd, ["rev-parse", "--show-toplevel"])?
             .trimmingCharacters(in: .whitespacesAndNewlines)
             .nilIfEmpty
-    }
-
-    /// Diff text for one path, for the review card's hunk view. Untracked
-    /// files have no diff, so they are rendered from disk as all-added.
-    nonisolated static func diff(root: String, path: String,
-                                 untracked: Bool) -> String {
-        if untracked {
-            let url = URL(fileURLWithPath: root).appendingPathComponent(path)
-            guard let data = try? Data(contentsOf: url, options: .mappedIfSafe),
-                  let text = String(data: data.prefix(200_000), encoding: .utf8)
-            else { return "(new file — binary or unreadable)" }
-            return text.split(separator: "\n", omittingEmptySubsequences: false)
-                .map { "+" + $0 }
-                .joined(separator: "\n")
-        }
-        return git(root, ["diff", "HEAD", "--", path], limit: 400_000)
-            ?? "(no diff)"
     }
 
     nonisolated private static let maxFiles = 400

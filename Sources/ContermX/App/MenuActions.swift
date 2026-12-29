@@ -8,6 +8,7 @@ extension AppDelegate {
     static let actionSelectors: [String: Selector] = [
         "new-window": #selector(newWindow), "new-tab": #selector(newTab), "close": #selector(closeActive),
         "close-window": #selector(closeWindow), "split-right": #selector(splitRight), "split-down": #selector(splitDown), "files": #selector(openFiles), "editor": #selector(openEditor),
+        "review": #selector(reviewChanges),
         "next-tab": #selector(selectNextTab), "previous-tab": #selector(selectPreviousTab), "all-tabs": #selector(showAllTabs),
         "palette": #selector(togglePalette), "find": #selector(showSearch), "sessions": #selector(goToSession),
         "history": #selector(showShellHistory), "clipboard": #selector(showClipboardHistory), "hosts": #selector(connectToHost),
@@ -142,7 +143,7 @@ extension AppDelegate {
             return tree?.root.isLeaf == false
         }
         let onAFolder: Set<Selector> = [
-            #selector(openInFinder(_:)), #selector(openInCursor(_:)), #selector(openInVSCode(_:)), #selector(showWorktreeReview(_:)),
+            #selector(openInFinder(_:)), #selector(openInCursor(_:)), #selector(openInVSCode(_:)),
         ]
         if let action = item.action, onAFolder.contains(action) {
             item.toolTip = state.folderProblem
@@ -205,6 +206,7 @@ extension AppDelegate {
     @objc func splitRight(_ sender: Any?)        { state.splitSelected(direction: .horizontal) }
     @objc func openFiles(_ sender: Any?)         { state.toggleBlock("files") }
     @objc func openEditor(_ sender: Any?)        { state.toggleBlock("nvim") }
+    @objc func reviewChanges(_ sender: Any?)     { state.toggleBlock("review") }
     @objc func splitDown(_ sender: Any?)         { state.splitSelected(direction: .vertical) }
     @objc func paneLeft(_ sender: Any?)          { state.focusPane(.left) }
     @objc func paneRight(_ sender: Any?)         { state.focusPane(.right) }
@@ -269,7 +271,6 @@ extension AppDelegate {
     private func stepTab(_ delta: Int) { state.step(delta) }
     @objc func showBriefing(_ sender: Any?)       { state.openBriefing() }
     @objc func showAgentHistory(_ sender: Any?)   { state.openAgentToolsForActivePane() }
-    @objc func showWorktreeReview(_ sender: Any?) { state.openWorktreeReviewForActivePane() }
     @objc func biggerText(_ sender: Any?)     { enlarge(by: 1) }
     @objc func smallerText(_ sender: Any?)    { enlarge(by: -1) }
     @objc func actualSizeText(_ sender: Any?) { enlarge(by: nil) }

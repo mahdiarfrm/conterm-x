@@ -189,6 +189,7 @@ cx block close $B
 | [`log`](Resources/blocks/log.lua) | `file`, and `mark` if wanted | follows a file that grows. It can be narrowed to lines with a text, and tells the event `marked` for each new line that has `mark` in it |
 | [`agents`](Resources/blocks/agents.lua) | nothing | the coding agents on the machine: which wait for you, which are done and which work. A touch goes to the agent's pane. The events are `waiting` and `done` |
 | [`nvim`](Resources/blocks/nvim.lua) | `file` and `line` if wanted | Neovim, which has to be on the machine. Its state is the file in front, the cursor, the mode and what isn't saved; its methods are `open`, `files`, `selected`, `lines`, `replace`, `command`, `save` and `quit`, and it tells the event `saved` |
+| [`review`](Resources/blocks/review.lua) | `path`, `since` and `agent` if wanted | what was changed in a git repository, and comments on lines for the agent that works there. Its methods are `go`, `list`, `changes`, `select`, `seen`, `reviewed`, `commits`, `comment`, `change`, `remove`, `comments`, `send`, `copy`, `clear` and `edit`, and it tells the events `sent` and `reviewed` |
 
 ```sh
 cx preview 5173
@@ -201,6 +202,9 @@ cx files undo
 cx nvim main.go
 cx nvim open main_test.go 40
 cx nvim lines 30 50                      # with what isn't saved yet
+cx review                                # beside the agent, or with since=main
+cx review comment src/main.go 40 'Close the file too'
+cx review send
 ```
 
 They use nothing but what is described here, so each is an example too. A file of

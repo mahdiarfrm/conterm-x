@@ -60,6 +60,7 @@ command runs in. **It does nothing if no window is open**, not even
 | `split-down` | opens a pane below | ⇧⌘D |
 | `files` | shows [files](files.md#the-files-block) beside the pane, or goes there and back | ⇧⌘E |
 | `editor` | the same for [Neovim](neovim.md) | ⌥⌘E |
+| `review` | shows [what an agent changed](agent-status.md#review-what-an-agent-changed) beside the pane, or goes there and back | ⇧⌘R |
 | `pane-left` | goes to the pane on the left | ⌥⌘← |
 | `pane-right` | goes to the pane on the right | ⌥⌘→ |
 | `pane-up` | goes to the pane above | ⌥⌘↑ |

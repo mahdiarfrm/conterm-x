@@ -226,11 +226,51 @@ whole command and its output, which you can copy. The output of an agent on
 another machine stays in the agent's record there. The list is there as long as
 the agent runs. Settings › Agents › Show what agents run turns the bubbles off.
 
-Tools › Review Changes shows what was changed in the git repository of the pane:
-commits, files, and the difference in each. It is measured from the commit that
-was current when an agent was first seen there. **Mark Reviewed** starts again
-from now. It only looks, and changes nothing in the repository. In a pane on
-another machine it is dimmed.
+## Review what an agent changed
+
+⇧⌘R opens Review beside the pane: the files that were changed in its git
+repository, and the changes of the one that is selected. It has everything since
+the agent in the repository began, also what is committed by now; without an
+agent, what isn't committed yet. It looks again by itself while the agent works.
+Pressed again, ⇧⌘R goes back to the pane. It is also in Tools › Review Changes, in
+the pill of an agent's pane, and behind the count of changes in the agent center.
+
+A click on a line, or the bubble that appears before it, opens a field for a
+comment below it. The comments wait until you choose **Send Comments**, and then go
+to the agent as one message, each with its file, its line and the line's text. If
+the agent has asked something they stay where they are, as they would be taken for
+the answer. Afterwards a comment says **Sent**, and **Changed since** once its line is
+another.
+
+After an `ssh` that you typed, the changes are those on that machine, but the agent
+there can't be sent anything. The button is **Copy Comments** then: paste them into
+the agent's prompt.
+
+| | |
+| --- | --- |
+| Go into the changes, and back to the list | → or Return, and ← or Esc |
+| Go from line to line | ↑ and ↓ |
+| Go to the next change or the one before, and on to the next file | `n` and `p`, or ⌥↓ and ⌥↑ |
+| Comment on the line | Return; Return again keeps the comment, ⇧Return begins a new line |
+| Send the comments | ⇧⌘S |
+| Mark the file as seen, and go to the next | ⌘Return |
+| Open it in Neovim, at the first change | ⌘E |
+
+A file that was seen has a tick until it changes again. **Mark Reviewed** ticks all
+of them, and from then on shows what is new since your review. What the agent
+changed in the last moment, and you haven't seen, stays without a tick. The button
+with the branch shows or leaves out what is committed. Review
+only reads the repository, and changes nothing in it.
+
+In a pane on another machine it is opened there, if that machine has Conterm X
+0.30 or later. To compare with something else, say what:
+
+```sh
+cx review since=main                       # all that is new on this branch
+cx review comment src/main.go 40 'Close the file too'
+cx review comments                         # what is to be sent, as text
+cx review send
+```
 
 ## Report from a script of your own
 

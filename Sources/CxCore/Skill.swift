@@ -146,6 +146,7 @@ public enum CxSkill {
     - "make it bigger", "swap them", "zoom", "go to": `cx resize`, `swap`, `zoom`, `focus`.
     - "start another agent on this": `P=$(cx split -- claude)`, `cx wait $P --agent`, then `cx send $P 'the task'; cx key $P enter`.
     - "show me the files", "open the file manager": `cx files [FOLDER or FILE]`; a FILE is selected there. "These files", "what I selected": `cx files selected`.
+    - "show me what you changed", "let me review it": `cx review`. The user comments on lines there, and the comments come to you as a message.
     - "open it in the editor", "show me that line": `cx edit FILE:LINE`. "What I marked in the editor": `cx nvim selected`.
     - "show me the page", "send me the file": `cx open URL-or-FILE`, with `--on phone` or `--on mac` if they name it. "On my other machine": `cx -S ts://NAME ...`.
 
@@ -217,6 +218,8 @@ public enum CxSkill {
     cx files build/report.pdf              # the same, with this file selected
     cx files selected                      # what the user has selected in it, a path a line
     cx files select a.txt b.txt            # points at files for the user
+    cx review                              # what was changed in this repository since you began, for the user to go through
+    cx review comments                     # what the user has said about lines there and not sent yet
     cx edit main.go:40                     # Neovim beside your pane, or the one of this tab, at a line
     cx nvim selected                       # the text the user has selected, with its file and lines
     cx nvim files                          # what is open there, and which has unsaved changes

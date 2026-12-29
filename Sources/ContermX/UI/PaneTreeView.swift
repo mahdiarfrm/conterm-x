@@ -1149,6 +1149,9 @@ struct PaneChrome: View {
         case .files:
             tab.paneTree.focus(pane)
             state.toggleBlock("files")
+        case .review:
+            tab.paneTree.focus(pane)
+            state.showBlock("review")
         case .zoom: state.setZoom(pane: pane.id, on: nil)
         case .stopCopy: pane.cancelUpload()
         case .close: close()
@@ -1233,7 +1236,7 @@ struct PaneChrome: View {
                                alone: isAlone, zoomed: isZoomed, isActive: isActive, open: !quick && (pillHovered || pane.pillPinned),
                                room: room, dragPayload: PaneDrag.payload(for: pane.id),
                                onToggle: { pane.pillPinned.toggle(); if !pane.pillPinned { pillHovered = false } },
-                               act: act, offersFiles: pane.type != "files")
+                               act: act, offersFiles: pane.type != "files", offersReview: pane.agent.phase != .idle)
                         .transition(chipTransition)
                 }
                 Group {

@@ -153,7 +153,7 @@ struct InspectionScript {
             }
         case "restore":   arg.map { BackupStore.restore(from: URL(fileURLWithPath: $0)) }
         case "session-panel": state.openSessionPanel(arg.flatMap(SessionPage.init) ?? .timeline)
-        case "review":    state.openWorktreeReviewForActivePane()
+        case "review":    state.showBlock("review")
         case "sessions":
             state.paletteOpen = true
             state.paletteMode = .panes
@@ -175,7 +175,6 @@ struct InspectionScript {
             state.tailnetOpen = false
             state.agentCenterOpen = false
             state.agentTools = nil
-            state.worktreeReview = nil
             state.sessionPanel = nil
             state.renameTarget = nil
             state.renameSession = nil

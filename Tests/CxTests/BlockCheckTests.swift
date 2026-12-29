@@ -23,7 +23,7 @@ import Testing
         return r.all.compactMapValues { $0 }
     }
 
-    @Test(arguments: [["files"], ["agents"], ["log", "file=x.log"], ["preview"], ["preview", "address=1"], ["terminal"]])
+    @Test(arguments: [["files"], ["agents"], ["log", "file=x.log"], ["preview"], ["preview", "address=1"], ["review"], ["terminal"]])
     func whatComesWithItKeepsToTheContract(_ words: [String]) throws {
         let h = try Harness(home: true)
         let type = words[0] == "terminal" ? words[0] : "\(Self.folder)/\(words[0]).lua"

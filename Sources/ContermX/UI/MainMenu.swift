@@ -259,7 +259,8 @@ enum MainMenu {
         menu.addItem(item("Agent Calls",
                           action: #selector(AppDelegate.showAgentHistory(_:)), target: delegate))
         menu.addItem(item("Review Changes",
-                          action: #selector(AppDelegate.showWorktreeReview(_:)), target: delegate))
+                          action: #selector(AppDelegate.reviewChanges(_:)),
+                          key: "r", modifiers: [.command, .shift], target: delegate))
         menu.addItem(.separator())
         menu.addItem(item("Machines…",
                           action: #selector(AppDelegate.connectToHost(_:)), target: delegate))

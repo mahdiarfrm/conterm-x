@@ -26,6 +26,8 @@ struct ActionPill: View {
     let act: (Action) -> Void
     /// It isn't the files itself.
     let offersFiles: Bool
+    /// An agent is in it, which changes files.
+    let offersReview: Bool
     @Namespace private var space
     @Environment(\.accessibilityReduceMotion) private var still
 
@@ -37,7 +39,7 @@ struct ActionPill: View {
     }
     private var compact: Bool { room.isCompact }
 
-    enum Action { case split(SplitAxis), files, find, copyPath, zoom, close, stopCopy }
+    enum Action { case split(SplitAxis), files, review, find, copyPath, zoom, close, stopCopy }
 
     /// The folder's own name; the whole path is in the tooltip.
     private var label: String {
@@ -69,6 +71,7 @@ struct ActionPill: View {
                         button("rectangle.split.1x2", "Split down (⇧⌘D)", .split(.vertical))
                     }
                     if offersFiles { button("folder", "Files (⇧⌘E)", .files) }
+                    if offersReview, !compact { button("arrow.triangle.pull", "Review changes (⇧⌘R)", .review) }
                     if !compact || !offersFiles { button("magnifyingglass", "Find (⌘F)", .find) }
                     if cwd != nil, !compact { button("doc.on.doc", "Copy the folder's path", .copyPath) }
                 }

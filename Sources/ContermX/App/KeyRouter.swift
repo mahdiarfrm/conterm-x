@@ -161,7 +161,6 @@ final class KeyRouter {
         else if state.sessionPanel != nil { state.closeSessionPanel() }
         else if state.agentTools != nil { state.closeAgentTools() }
         else if state.agentCenterOpen { state.toggleAgentCenter() }
-        else if state.worktreeReview != nil { state.closeWorktreeReview() }
         else if state.briefingOpen { state.closeBriefing() }
         else if state.notificationsOpen { state.notificationsOpen = false }
         else if state.tailnetOpen { state.tailnetOpen = false }
@@ -276,6 +275,7 @@ final class KeyRouter {
             case "i": state.togglePalette(mode: .runAll); return dropKeyboard()
             case "o": state.switcher.toggle(state); return .taken
             case "e": state.toggleBlock("files"); return .taken
+            case "r": state.toggleBlock("review"); return .taken
             default: break
             }
             if event.keyCode == 36 || event.keyCode == 76, state.toggleZoom() { return .taken }

@@ -423,9 +423,9 @@ extension CommandPalette {
                     run: { AgentCenter.shared.jumpToNextAttention() }),
             Command(id: "agent_changes", icon: "arrow.triangle.pull",
                     title: "Review Changes",
-                    subtitle: "Review what an agent changed in this repo", unavailable: folderProblem,
-                    shortcut: "",
-                    run: { state.openWorktreeReviewForActivePane() }),
+                    subtitle: "What an agent changed in this repository, and comments for it",
+                    also: "diff git block", shortcut: "⇧⌘R",
+                    run: { state.showBlock("review") }),
             Command(id: "agent_tools", icon: "list.bullet.rectangle",
                     title: "Agent Calls",
                     subtitle: "What the agent in this pane ran: terraform, kubectl, docker, ssh…",
@@ -585,7 +585,7 @@ extension CommandPalette {
                     subtitle: "Beside this pane, in the same session", shortcut: "",
                     run: { state.splitSelected(direction: .horizontal, on: host) })
         }
-        return shells + BlockModel.choices(on: here).filter { $0 != "files" }.map { type in
+        return shells + BlockModel.choices(on: here).filter { !["files", "review"].contains($0) }.map { type in
             Command(id: "block.\(type)", icon: BlockModel.symbol(of: type), title: BlockModel.name(of: type),
                     subtitle: type == "nvim" ? "Edit files beside this pane" : "A block, beside this pane",
                     also: type == "nvim" ? "show nvim vim editor edit" : "show block \(type)", shortcut: type == "nvim" ? "⌥⌘E" : "",

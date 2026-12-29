@@ -105,7 +105,7 @@ struct BriefingOverlay: View {
         DropSection(label: "Unreviewed changes", count: work.count, order: order) {
             DropWell {
                 ForEach(work, id: \.root) { snap in
-                    DropRow(action: { state.openWorktreeReview(root: snap.root) }) {
+                    DropRow(action: { state.closeBriefing(); state.review(snap.root) }) {
                         HStack(spacing: 12) {
                             Image(systemName: "arrow.triangle.pull")
                                 .font(.system(size: 13, weight: .medium))

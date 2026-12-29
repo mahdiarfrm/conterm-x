@@ -4,7 +4,7 @@ import Foundation
 public enum CxActions {
     /// Things the app does itself, for `cx.app(name)` and `cx.bind(keys, name)`.
     public static let builtin: Set<String> = [
-        "new-window", "new-tab", "close", "close-window", "split-right", "split-down", "files", "editor", "next-tab", "previous-tab",
+        "new-window", "new-tab", "close", "close-window", "split-right", "split-down", "files", "editor", "review", "next-tab", "previous-tab",
         "all-tabs", "palette", "find", "sessions", "history", "clipboard", "hosts", "settings", "agents", "next-agent",
         "notifications", "rename-tab", "rename-session", "clear", "next-prompt", "previous-prompt", "bigger-text",
         "smaller-text", "actual-size", "reload", "pane-left", "pane-right", "pane-up", "pane-down",

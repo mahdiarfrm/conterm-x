@@ -400,11 +400,6 @@ final class AppState: ObservableObject {
         return true
     }
 
-    /// Working-tree review overlay, keyed by repository root. Holds the
-    /// root rather than a pane: two agents in one repo share a tree, and
-    /// the review outlives the pane that opened it.
-    @Published var worktreeReview: String?
-
     /// The panel about this window's session.
     @Published var sessionPanel: SessionPage?
 
@@ -423,24 +418,6 @@ final class AppState: ObservableObject {
         focusActiveSurface()
     }
 
-    func openWorktreeReview(root: String) {
-        WorktreeWatch.shared.pin(root: root)
-        makeWay(for: .review)
-        withAnimation(Theme.Spring.bouncy) { worktreeReview = root }
-    }
-
-    /// Open the review for the focused pane's repo. Resolving the root can
-    /// need a subprocess, so whether there is one is known only afterwards.
-    func openWorktreeReviewForActivePane() {
-        guard folderProblem == nil, let cwd = selectedTab?.paneTree.activePane?.cwd else { return Sounds.play(.error) }
-        WorktreeWatch.shared.resolveRoot(forCwd: cwd) { [weak self] root in
-            guard let self else { return }
-            if let root { return openWorktreeReview(root: root) }
-            DropAlert(topic: "Review Changes", title: "Nothing to review here",
-                      message: "“\(friendlyDirLabel(for: cwd))” isn't in a git repository. Go to a folder that is, and choose Review Changes again.").ask()
-        }
-    }
-
     /// Why the active pane's folder can't be opened or read on this Mac. Nil
     /// when it can. A path from another machine may exist here too, and would
     /// then be the wrong folder.
@@ -451,12 +428,6 @@ final class AppState: ObservableObject {
     nonisolated static func folderProblem(cwd: String?, isElsewhere: Bool) -> String? {
         if isElsewhere { return "This pane is on another machine" }
         return cwd?.isEmpty == false ? nil : "This pane has no folder"
-    }
-
-    func closeWorktreeReview() {
-        guard worktreeReview != nil else { return }
-        withAnimation(Theme.Spring.snappy) { worktreeReview = nil }
-        focusActiveSurface()
     }
 
     /// Agent tools panel: the infrastructure calls the agent in a pane has
@@ -588,12 +559,12 @@ final class AppState: ObservableObject {
 
     /// The panels that take a window for themselves. Two at once would share the
     /// keyboard, and Esc would close whichever comes first.
-    enum Panel { case palette, search, notifications, tailnet, transfers, agentCenter, briefing, switcher, overview, sessionPanel, review, tools }
+    enum Panel { case palette, search, notifications, tailnet, transfers, agentCenter, briefing, switcher, overview, sessionPanel, tools }
 
-    /// Closes what is open before `panel` opens. The review and an agent's tools
-    /// are opened from the agent center and the briefing, and lead back to them.
+    /// Closes what is open before `panel` opens. An agent's tools are opened from
+    /// the agent center and the briefing, and lead back to them.
     func makeWay(for panel: Panel) {
-        let isDetail = panel == .review || panel == .tools
+        let isDetail = panel == .tools
         if panel != .palette, paletteOpen { paletteOpen = false }
         if panel != .search, searchOpen { dismissSearchBar() }
         if panel != .notifications, notificationsOpen { notificationsOpen = false }
@@ -602,8 +573,7 @@ final class AppState: ObservableObject {
         if panel != .switcher, switcher.isOpen { switcher.close() }
         if panel != .overview, tabOverview.isOpen { tabOverview.dismiss(self) }
         if panel != .sessionPanel, sessionPanel != nil { sessionPanel = nil }
-        if panel != .review, worktreeReview != nil, panel != .tools { worktreeReview = nil }
-        if panel != .tools, agentTools != nil, panel != .review { agentTools = nil }
+        if panel != .tools, agentTools != nil { agentTools = nil }
         if panel != .agentCenter, !isDetail, agentCenterOpen { agentCenterOpen = false }
         if panel != .briefing, !isDetail, briefingOpen { briefingOpen = false }
     }

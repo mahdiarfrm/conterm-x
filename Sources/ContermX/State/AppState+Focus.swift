@@ -119,7 +119,7 @@ extension AppState {
     var isCovered: Bool {
         paletteOpen || searchOpen || setupWizardVisible || settingsOpen || notificationsOpen || tailnetOpen || briefingOpen
             || agentCenterOpen || switcher.isOpen || tabOverview.isOpen || crossing.way != nil
-            || sessionPanel != nil || worktreeReview != nil || agentTools != nil || dropAlert != nil
+            || sessionPanel != nil || agentTools != nil || dropAlert != nil
             || renameTarget != nil || renameGroupID != nil || renameSession != nil
     }
 

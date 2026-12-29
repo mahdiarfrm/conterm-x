@@ -32,6 +32,7 @@ also in Settings › Shortcuts, or Help › Keyboard Shortcuts.
 | ⌥⌘ and an arrow | goes to the pane on that side |
 | ⌃⌘ and an arrow | moves the divider that way |
 | ⇧⌘↩ | lets the pane fill the tab, and goes back |
+| ⇧⌘R | [what an agent changed](agent-status.md#review-what-an-agent-changed) beside the pane; goes there and back |
 | ⇧⌘E | [files](files.md#the-files-block) beside the pane; goes there and back |
 | ⌥⌘E | [Neovim](neovim.md) beside the pane; goes there and back |
 

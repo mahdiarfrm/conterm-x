@@ -100,6 +100,8 @@ import CxCore
     }
 
     private func take(_ e: Cx.Event) {
+        // The app counts changes too, where agents are listed.
+        if type == "review", host == nil, e.name == "reviewed", let root = e.data?["folder"]?.text { WorktreeWatch.shared.acknowledge(root: root) }
         guard e.name == "changed" else { return }
         if let folder = e.data?["state"]?["folder"]?.text { onFolder?(folder) }
         refresh()
@@ -420,13 +422,13 @@ extension BlockModel {
     /// say so itself. `isAsked`: it can't be opened without being told what of.
     private static let looks: [String: (title: String, symbol: String, isAsked: Bool)] = [
         "files": ("Files", "folder", false), "nvim": ("Neovim", "doc.text", false), "agents": ("Agents", "person", false),
-        "preview": ("Preview", "server.rack", false), "log": ("Log", "doc.plaintext", true),
+        "review": ("Review", "arrow.triangle.pull", false), "preview": ("Preview", "server.rack", false), "log": ("Log", "doc.plaintext", true),
     ]
     static func name(of type: String) -> String { looks[type]?.title ?? type.prefix(1).uppercased() + type.dropFirst() }
     static func symbol(of type: String) -> String { looks[type]?.symbol ?? "square.dashed" }
     /// Those of a machine to choose from, the ones used most first.
     static func choices(on host: String?) -> [String] {
-        let all = types[host] ?? [], first = ["files", "nvim"].filter(all.contains)
+        let all = types[host] ?? [], first = ["files", "nvim", "review"].filter(all.contains)
         return first + all.filter { !first.contains($0) && looks[$0]?.isAsked != true }
     }
 
@@ -451,14 +453,14 @@ extension BlockContract {
 extension AppState {
     /// What ⌘T and the plus open: a terminal, or the block that was chosen in
     /// Settings. A tab is always there afterwards.
-    func newTab(_ type: String? = nil) {
-        if let home { home.comeForward(); return home.newTab(type) }
+    func newTab(_ type: String? = nil, _ args: [String: JSON] = [:]) {
+        if let home { home.comeForward(); return home.newTab(type, args) }
         let type = type ?? prefs.newTab
         guard type != Pane.terminal else { addTab(); return }
         let pane = selectedTab?.paneTree.activePane
         let inherits = Ghostty.App.shared?.inheritWorkingDirectory.applies(to: .tab) ?? true
         let folder = !inherits ? nil : pane.flatMap { host(of: $0) == host && (host != nil || !$0.cwdIsRemote) ? $0.cwd : nil }
-        BlockModel.ask(.init(.open, type: type, folder: folder, session: sessionID.uuidString), on: host) { [weak self] r in
+        BlockModel.ask(.init(.open, type: type, args: args.isEmpty ? nil : .object(args), folder: folder, session: sessionID.uuidString), on: host) { [weak self] r in
             guard let self else { return }
             var why = "\(BlockModel.name(of: type)) can't be opened"
             switch r {
@@ -521,6 +523,22 @@ extension AppState {
         }
     }
 
+    /// Shows what was changed in a repository of this Mac: beside its agent, or
+    /// else beside any terminal that is in it.
+    func review(_ root: String, by agent: Pane? = nil) {
+        let windows = (NSApp.delegate as? AppDelegate)?.windows.map(\.state) ?? []
+        func isInIt(_ p: Pane, _ s: AppState) -> Bool {
+            s.host(of: p) == nil && !p.cwdIsRemote && p.cwd.map { $0 == root || $0.hasPrefix(root + "/") } == true
+        }
+        let all = windows.flatMap { s in s.tabs.flatMap { t in t.paneTree.root.leaves().map { (state: s, tab: t, pane: $0) } } }
+        guard let there = all.first(where: { $0.pane === agent }) ?? all.first(where: { isInIt($0.pane, $0.state) && $0.pane.agent.phase != .idle })
+            ?? all.first(where: { isInIt($0.pane, $0.state) }) else { return newTab("review", ["path": .text(root)]) }
+        there.state.reveal(there.tab, there.pane)
+        var args: [String: JSON] = ["path": .text(root)]
+        if let agent { args["agent"] = .text(agent.id.uuidString) }
+        there.state.shower(of: there.tab).showBlock("review", args)
+    }
+
     /// Shows something in the block of a type that is in this tab, or in a new
     /// one beside the active pane.
     func showBlock(_ type: String, _ args: [String: JSON] = [:]) {
@@ -579,7 +597,7 @@ extension AppState {
         }
         var args = args
         // Servers before 0.29 take their own `~` for a name; the block doesn't.
-        if type == "files", args["path"] == nil, let folder, folder.hasPrefix("~") { args["path"] = .text(folder) }
+        if ["files", "review"].contains(type), args["path"] == nil, let folder, folder.hasPrefix("~") { args["path"] = .text(folder) }
         BlockModel.ask(.init(.open, type: type, args: args.isEmpty ? nil : .object(args), folder: folder,
                              beside: pane.host == nil && address == nil ? pane.id.uuidString : nil), on: host) { [weak keeper, weak self] r in
             if address != nil { pane.reaching = nil }

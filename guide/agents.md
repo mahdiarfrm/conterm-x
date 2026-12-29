@@ -77,6 +77,8 @@ Say it in terms of the terminal. "This pane" is the one the agent runs in.
 - "Run the migration in the background, in a session named migrate."
 - "Stop what runs in the pane on the right, and close it."
 - "Show me the page", for something it serves.
+- "Show me what you changed." It opens [Review](agent-status.md#review-what-an-agent-changed),
+  where you comment on lines and send the comments back.
 - "Send me the report", for a file. It is offered on the phone or computer you
   typed on last.
 - "Build it on studio", for [another machine](machines.md).

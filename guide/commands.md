@@ -379,6 +379,25 @@ cx files src
 cx files selected
 ```
 
+### cx review
+
+```
+cx review [FOLDER] [since=COMMIT] [agent=PANE] [--new] [--down] [--beside PANE | -s SESSION] [--on HOST]
+cx review METHOD [VALUE]...
+```
+
+Shows what was changed in a git repository in the review block of the tab, or in
+a new one beside the pane: everything since the agent that runs there began, or
+since `COMMIT`. The methods are `list`, `changes`, `comment`, `comments`, `send`, `copy`,
+`change`, `remove`, `clear`, `select`, `seen`, `reviewed`, `commits`, `edit` and
+`go`. See [Review what an agent changed](agent-status.md#review-what-an-agent-changed).
+
+```sh
+cx review since=main
+cx review comment src/main.go 40 'Close the file too'
+cx review send
+```
+
 ### cx edit
 
 ```

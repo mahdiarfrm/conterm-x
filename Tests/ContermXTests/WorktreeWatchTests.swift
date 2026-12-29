@@ -19,20 +19,6 @@ struct WorktreeWatchTests {
         #expect(AppState.folderProblem(cwd: "", isElsewhere: false) != nil)
     }
 
-    @MainActor @Test func aFolderThatBecomesARepositoryIsFound() async throws {
-        _ = NSApplication.shared
-        let dir = NSTemporaryDirectory() + "conterm-root-\(UUID().uuidString)"
-        try FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(atPath: dir) }
-        func root() async -> String? { await withCheckedContinuation { c in WorktreeWatch.shared.resolveRoot(forCwd: dir) { c.resume(returning: $0) } } }
-        #expect(await root() == nil)
-        let git = Process()
-        (git.executableURL, git.arguments) = (URL(fileURLWithPath: "/usr/bin/git"), ["init", "-q", dir])
-        try git.run()
-        git.waitUntilExit()
-        #expect(await root() != nil)
-    }
-
     @Test func statusClassifiesEachKind() {
         let raw = " M keep.txt\0?? new.txt\0A  added.txt\0 D gone.txt\0"
         let out = WorktreeWatch.parseStatus(raw)

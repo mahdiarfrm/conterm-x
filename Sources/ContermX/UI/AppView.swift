@@ -66,7 +66,6 @@ struct AppView: View {
                 // Opened from the agent center (14) and the briefing (15),
                 // so it sits above both — a review that appears behind the
                 // thing you clicked reads as nothing having happened.
-                worktreeOverlay.windowBound().id("overlay.worktree").zIndex(17)
                 sessionOverlay.windowBound().id("overlay.session").zIndex(17)
                 agentToolsOverlay.windowBound().id("overlay.agentTools").zIndex(13)
                 briefingOverlay.windowBound().id("overlay.briefing").zIndex(15)
@@ -355,13 +354,6 @@ struct AppView: View {
                        alignment: .topTrailing, insets: PanelInsets.popover, dim: nil,
                        onDismiss: { state.closeSearch() }) { _ in
             SearchOverlay()
-        }
-    }
-
-    private var worktreeOverlay: some View {
-        PanelPresenter(item: state.worktreeReview,
-                       onDismiss: { state.closeWorktreeReview() }) { root in
-            WorktreeOverlay(root: root)
         }
     }
 

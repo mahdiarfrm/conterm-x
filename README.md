@@ -36,7 +36,9 @@ and iPad app is in [conterm-x-ios](https://github.com/mahdiarfrm/conterm-x-ios).
   network watch a session or type in it.
 - **Agents.** Tabs show when Claude Code, Codex, Gemini CLI or opencode is
   working or needs you, also for sessions without a window. After a sound, the
-  tab or session it came from glows until you look at it.
+  tab or session it came from glows until you look at it. `⇧⌘R` shows what an
+  agent changed in its git repository, line by line; comment on lines and send
+  the comments to the agent as one message.
 - **A command line.** `cx` opens panes, runs commands in them and returns their
   output and status. `cx mcp` offers the same to apps that speak MCP.
 - **Blocks.** A pane needn't be a terminal. A block is one Lua file that says what
