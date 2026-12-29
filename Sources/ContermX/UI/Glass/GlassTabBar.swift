@@ -24,7 +24,8 @@ struct GlassTabBar: View {
                 GeometryReader { p in
                     HStack(spacing: Glass.gap) {
                         tabs(room: p.size.width - Glass.bar - Glass.gap)
-                        GlassButton(symbol: "plus", help: "New Tab (⌘T)") { state.newTab() }
+                        GlassButton(symbol: "plus", help: "New Tab (⌘T), or right-click to choose what is in it") { state.newTab() }
+                            .contextMenu { NewTabChoices(state: state) }
                             .glassBubble()
                     }
                 }

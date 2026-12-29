@@ -1115,6 +1115,9 @@ struct PaneChrome: View {
         guard let (state, tab) = owner else { return }
         switch action {
         case .split(let axis): split(axis)
+        case .files:
+            tab.paneTree.focus(pane)
+            state.toggleBlock("files")
         case .zoom: state.setZoom(pane: pane.id, on: nil)
         case .close: close()
         case .find:
@@ -1208,11 +1211,11 @@ struct PaneChrome: View {
                     Color.clear.frame(width: Theme.ui(140), height: Glass.chip).contentShape(Capsule())
                         .accessibilityHidden(true)
                 } else if prefs.showPaneTitleBar {
-                    PanePill(block: (pane.type ?? pane.blockTitle).map { (pane.blockTitle ?? $0, pane.blockSymbol ?? "square.dashed") }, cwd: pane.cwd, program: pane.programTitle, remoteHost: pane.awayHost, wentUp: pane.wentUp, index: index,
+                    PanePill(block: (pane.type.map(BlockModel.name) ?? pane.blockTitle).map { (pane.blockTitle ?? $0, pane.blockSymbol ?? pane.type.map(BlockModel.symbol) ?? "square.dashed") }, cwd: pane.cwd, program: pane.programTitle, remoteHost: pane.awayHost, wentUp: pane.wentUp, index: index,
                              alone: isAlone, zoomed: isZoomed, isActive: isActive, open: !quick && (pillHovered || pane.pillPinned),
                              compact: compact || pane.agent.phase != .idle && !pillHovered && !pane.pillPinned, dragPayload: PaneDrag.payload(for: pane.id),
                              onToggle: { pane.pillPinned.toggle(); if !pane.pillPinned { pillHovered = false } },
-                             act: act)
+                             act: act, offersFiles: pane.type != "files")
                         .transition(chipTransition)
                 }
                 if let upload = pane.upload {

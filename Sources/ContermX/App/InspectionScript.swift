@@ -183,7 +183,7 @@ struct InspectionScript {
                 let g = app.tabGroups.create()
                 app.tabGroups.assign(tab, to: g.id)
             }
-        case "tab":       state.newTab()
+        case "tab":       state.newTab(arg)
         case "split":     state.splitSelected(direction: .horizontal)
         case "block":     state.openBlock(arg ?? "files")
         case "editor":    state.toggleEditor()
@@ -390,8 +390,10 @@ struct InspectionScript {
     /// One with modifiers; letters only, by where they are on a US keyboard.
     private func press(_ c: KeyChord, in shown: NSWindow) {
         let codes: [String: UInt16] = ["a": 0, "s": 1, "d": 2, "h": 4, "g": 5, "x": 7, "y": 16, "r": 15, "n": 45, "l": 37,
-                                       "e": 14, "z": 6, "c": 8, "v": 9]
-        guard let window = NSApp.keyWindow ?? (AppDelegate.inBackground ? shown : nil), let code = codes[c.key] else { return }
+                                       "e": 14, "z": 6, "c": 8, "v": 9, "w": 13]
+        guard let window = NSApp.keyWindow ?? (AppDelegate.inBackground ? shown : nil), let code = codes[c.key] else {
+            return clog("conterm: can't press \(c.key)")
+        }
         var flags: NSEvent.ModifierFlags = []
         if c.modifiers.contains(.cmd) { flags.insert(.command) }
         if c.modifiers.contains(.ctrl) { flags.insert(.control) }

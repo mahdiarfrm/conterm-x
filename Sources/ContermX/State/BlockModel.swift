@@ -379,7 +379,19 @@ import CxCore
 }
 
 extension BlockModel {
-    static func name(of type: String) -> String { type.prefix(1).uppercased() + type.dropFirst() }
+    /// What the types that come with the app are called, before one is open to
+    /// say so itself. `isAsked`: it can't be opened without being told what of.
+    private static let looks: [String: (title: String, symbol: String, isAsked: Bool)] = [
+        "files": ("Files", "folder", false), "nvim": ("Neovim", "doc.text", false), "agents": ("Agents", "person", false),
+        "preview": ("Preview", "server.rack", false), "log": ("Log", "doc.plaintext", true),
+    ]
+    static func name(of type: String) -> String { looks[type]?.title ?? type.prefix(1).uppercased() + type.dropFirst() }
+    static func symbol(of type: String) -> String { looks[type]?.symbol ?? "square.dashed" }
+    /// Those of a machine to choose from, the ones used most first.
+    static func choices(on host: String?) -> [String] {
+        let all = types[host] ?? [], first = ["files", "nvim"].filter(all.contains)
+        return first + all.filter { !first.contains($0) && looks[$0]?.isAsked != true }
+    }
 
     /// Those on this Mac that can be opened with nothing said about them.
     static func typesToOpen() async -> [String] {
@@ -402,10 +414,11 @@ extension BlockContract {
 extension AppState {
     /// What ⌘T and the plus open: a terminal, or the block that was chosen in
     /// Settings. A tab is always there afterwards.
-    func newTab() {
-        if let home { home.comeForward(); return home.newTab() }
-        guard prefs.newTab != Pane.terminal else { addTab(); return }
-        let type = prefs.newTab, pane = selectedTab?.paneTree.activePane
+    func newTab(_ type: String? = nil) {
+        if let home { home.comeForward(); return home.newTab(type) }
+        let type = type ?? prefs.newTab
+        guard type != Pane.terminal else { addTab(); return }
+        let pane = selectedTab?.paneTree.activePane
         let inherits = Ghostty.App.shared?.inheritWorkingDirectory.applies(to: .tab) ?? true
         let folder = !inherits ? nil : pane.flatMap { host(of: $0) == host && (host != nil || !$0.cwdIsRemote) ? $0.cwd : nil }
         BlockModel.ask(.init(.open, type: type, folder: folder, session: sessionID.uuidString), on: host) { [weak self] r in
@@ -443,14 +456,69 @@ extension AppState {
         }
     }
 
+    /// The type of block that a pane has, also of one with a terminal.
+    func type(of pane: Pane) -> String? {
+        pane.type ?? DetachedSessions.shared.pane(pane.id.uuidString, on: host(of: pane))?.type
+            ?? (pane.streams.contains(EditorLink.stream) ? "nvim" : nil)
+    }
+
+    /// The key for a type of block: goes to the one in this tab, or opens one
+    /// beside the active pane; pressed in it, goes back to where one was. What
+    /// is chosen in one of the two, files or editor, is shown in the other.
+    func toggleBlock(_ type: String) {
+        guard let tree = selectedTab?.paneTree, let pane = tree.activePane else { return Sounds.play(.error) }
+        let mine = self.type(of: pane)
+        guard mine != type else {
+            // The one before may be closed by now.
+            let all = tree.root.leaves()
+            guard let back = all.first(where: { $0.id == tree.before && $0 !== pane }) ?? all.first(where: { self.type(of: $0) != type }) else { return Sounds.play(.error) }
+            return goTo(back.id)
+        }
+        if type == "nvim", mine == "files", let file = pane.block?.selected?.file { return showBlock(type, ["file": .text(file)]) }
+        guard type == "files", mine == "nvim" else { return showBlock(type) }
+        BlockModel.ask(.init(.inspect, id: pane.id.uuidString), on: host(of: pane)) { [weak self] r in
+            let state = (try? r.get())?.blocks?.first?.state
+            guard let file = state?["file"]?.text, file.hasPrefix("/") else { self?.showBlock(type); return }
+            // One that was never written is in no list.
+            self?.showBlock(type, ["path": .text(state?["new"]?.flag == true ? (file as NSString).deletingLastPathComponent : file)])
+        }
+    }
+
+    /// Shows something in the block of a type that is in this tab, or in a new
+    /// one beside the active pane.
+    func showBlock(_ type: String, _ args: [String: JSON] = [:]) {
+        guard let tree = selectedTab?.paneTree, let pane = tree.activePane else { return Sounds.play(.error) }
+        let host = host(of: pane)
+        guard let there = tree.root.leaves().last(where: { self.type(of: $0) == type && self.host(of: $0) == host }) else { return openBlock(type, args) }
+        guard !args.isEmpty else { return goTo(there.id) }
+        BlockModel.ask(.init(.inspect, id: there.id.uuidString), on: host) { [weak self] r in
+            // Who has gone to another tab meanwhile isn't called back.
+            guard let self, selectedTab?.paneTree === tree else { return }
+            // Before version 4 of the contract nothing said which method that is.
+            let c = (try? r.get())?.contract, old = ["files": "go", "nvim": "open"][type]
+            guard let again = c?.again ?? c?.methods.first(where: { $0.name == old })?.name else {
+                there.clip = .init(note: "It gave no answer", symbol: "exclamationmark.triangle", failed: true)
+                return goTo(there.id)
+            }
+            BlockModel.ask(.init(.call, id: there.id.uuidString, method: again, args: .object(args)), on: host) { [weak self] r in
+                switch r {
+                case .success(let reply) where reply.ok: break
+                case .success(let reply): there.clip = .init(note: reply.error ?? "It gave no answer", symbol: "exclamationmark.triangle", failed: true)
+                case .failure(let e): there.clip = .init(note: "\(e)", symbol: "exclamationmark.triangle", failed: true)
+                }
+                if self?.selectedTab?.paneTree === tree { self?.goTo(there.id) }
+            }
+        }
+    }
+
     /// Opens a block beside the active pane, on its machine and in its folder,
     /// and goes to it.
-    func openBlock(_ type: String) {
+    func openBlock(_ type: String, _ args: [String: JSON] = [:]) {
         guard let pane = selectedTab?.paneTree.activePane else { return Sounds.play(.error) }
         let host = host(of: pane), keeper = keeper
         // In an ssh session the folder is one of a machine the server isn't on.
         let folder = host != nil || !pane.cwdIsRemote ? pane.cwd : nil
-        BlockModel.ask(.init(.open, type: type, folder: folder, beside: pane.host == nil ? pane.id.uuidString : nil), on: host) { [weak keeper] r in
+        BlockModel.ask(.init(.open, type: type, args: args.isEmpty ? nil : .object(args), folder: folder, beside: pane.host == nil ? pane.id.uuidString : nil), on: host) { [weak keeper] r in
             guard let keeper else { return }
             switch r {
             case .success(let reply) where reply.ok:

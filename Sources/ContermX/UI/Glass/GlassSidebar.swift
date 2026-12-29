@@ -22,7 +22,8 @@ struct SidebarPanel<Content: View>: View {
                                 help: prefs.autoHideSidebar ? "Keep the Sidebar Open" : "Hide the Sidebar") {
                         withAnimation(Theme.Spring.soft) { prefs.autoHideSidebar.toggle() }
                     }
-                    GlassButton(symbol: "plus", help: "New Tab (⌘T)") { state.newTab() }
+                    GlassButton(symbol: "plus", help: "New Tab (⌘T), or right-click to choose what is in it") { state.newTab() }
+                        .contextMenu { NewTabChoices(state: state) }
                 }
                 // On the line of the traffic lights.
                 .frame(height: 2 * (WindowChrome.trafficLightCenterY - Glass.gap))
@@ -46,6 +47,18 @@ struct SidebarPanel<Content: View>: View {
             Spacer(minLength: 0)
             if updates.wantsAttention { UpdateButton() }
             BarActions(inSidebar: true)
+        }
+    }
+}
+
+/// What a new tab can have in it.
+struct NewTabChoices: View {
+    let state: AppState
+
+    var body: some View {
+        Button("Terminal", systemImage: "terminal") { state.newTab(Pane.terminal) }
+        ForEach(BlockModel.choices(on: state.host), id: \.self) { type in
+            Button(BlockModel.name(of: type), systemImage: BlockModel.symbol(of: type)) { state.newTab(type) }
         }
     }
 }
