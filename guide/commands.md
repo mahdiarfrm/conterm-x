@@ -44,6 +44,7 @@ without a value are left out:
 | `agent` | `tool` and `phase`, which is `working`, `attention` or `ready`, with `stopped` if its last turn was broken off |
 | `line` | the last line of output on its screen, at most 120 characters |
 | `changed` | when it last printed something, in seconds since 1970 |
+| `unsaved` | how many files in it have changes that aren't saved, for one that knows, such as Neovim |
 | `created` | when it was opened |
 | `size` | `cols`, `rows`, and `xpix`, `ypix` in pixels |
 | `attached`, `viewers` | whether a terminal shows it, and how many do |
@@ -356,9 +357,85 @@ installed. With `--commit` an install or update goes ahead only if that is still
 the commit it gets. `new` makes the folder of a plugin of your own.
 All but `run` take `--json`. See [Find and install plugins](find-plugins.md).
 
+## Files and editor
+
+### cx files
+
+```
+cx files [FOLDER | FILE] [--new] [--down] [--beside PANE | -s SESSION] [--on HOST]
+cx files METHOD [VALUE]...
+```
+
+Shows a folder in the files block of the tab, or in a new one beside the pane; a
+file is selected in its folder. The methods are `list`, `selected`, `select`, `go`,
+`make`, `rename`, `take`, `trash`, `undo`, `edit`, `terminal` and `hidden`; [Files,
+ports and links](files.md#from-the-command-line) shows them. It is short for
+[`cx TYPE`](#cx-type).
+
+```sh
+cx files src
+cx files selected
+```
+
+### cx edit
+
+```
+cx edit [FILE[:LINE]]... [--wait] [--new] [--down] [--beside PANE | -s SESSION] [--on HOST]
+```
+
+Opens files in the Neovim of the tab, or in a new one beside the pane. The first
+is in front, at the line. With `--wait` it always opens a new one, takes the
+keyboard there, and exits with Neovim's status when that has ended. Where no pane
+can be opened, over ssh for example, it runs Neovim in the terminal it was typed
+in. `+LINE` before a file works too.
+
+```sh
+cx edit main.go:40
+EDITOR='cx edit --wait' git commit
+```
+
+### cx nvim
+
+```
+cx nvim METHOD [VALUE]...
+```
+
+Uses the Neovim of the tab, or the only one there is: `open`, `files`, `selected`, `lines`, `replace`, `command`,
+`save` and `quit`. See [Neovim](neovim.md#from-a-script).
+
 ## Blocks
 
 What blocks are and how to write one is under [Blocks](blocks.md).
+
+### cx TYPE
+
+```
+cx TYPE [VALUE]... [--new] [--down] [--beside PANE | -s SESSION] [--on HOST]
+cx TYPE METHOD [VALUE]...
+cx TYPE close
+```
+
+The name of a type of block is a command, also of your own types. A command of
+`cx` with the same name goes first.
+
+With a method, it is called on the block of that type in the tab, or else on the
+only one there is. If there are several and none is in the tab, they are listed
+and the status is 3. Everything else opens a block beside the pane, or gives the
+values to the one in the tab, if the type can take [others](blocks.md#as-a-command).
+
+Values stand in the order in which the contract has them, or by name as
+`NAME=VALUE`. A flag is written by its name alone, or as `on` and `off`. Paths are
+seen from the folder of your shell. What follows `--` is a value, with a dash or a
+`=` in it too. With `--on HOST` a method is called on the block that is open there.
+The keyboard goes to the block when you type
+the command yourself; for a script or an agent it stays where it is, and the
+block's ID is printed.
+
+```sh
+cx preview 5173
+cx log server.log mark=ERROR --down
+cx agents
+```
 
 ### cx block types
 
@@ -418,6 +495,8 @@ cx block open terminal name=logs command='tail -f build.log'
 ```
 cx block call BLOCK METHOD [NAME=VALUE]... [--timeout SECONDS]
 ```
+
+`BLOCK` is an ID, or a type for the nearest of it, as in [`cx TYPE`](#cx-type).
 
 Calls a method and prints what it gives: one value by itself, several a line
 each as `name: value`, and with `--json` an object. Values are read as the

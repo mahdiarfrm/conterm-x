@@ -44,7 +44,8 @@ and iPad app is in [conterm-x-ios](https://github.com/mahdiarfrm/conterm-x-ios).
   iPhone apps draw it, and `cx` can call it. One for files comes with the app: it
   previews them, renames them, moves them to the Trash and takes what is dropped
   on it, also from another machine. Settings installs plugins with more of them
-  from git, after showing what each asks for.
+  from git, after showing what each asks for. A block's name is a command too:
+  `cx files selected` prints what you have selected in it.
 - **Neovim.** The app draws a Neovim with your own configuration, on this Mac or
   another machine: smooth scrolling, the Mac's shortcuts, and the command line,
   messages and completions as part of the window.
