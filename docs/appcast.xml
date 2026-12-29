@@ -5,18 +5,18 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
         <title>ContermX</title>
         <sparkle:bundleIdentifier>app.conterm.ContermX</sparkle:bundleIdentifier>
         <item>
-            <title>0.27.0</title>
-            <pubDate>Tue, 29 Dec 2026 16:08:04 +0330</pubDate>
-            <link>https://github.com/mahdiarfrm/conterm-x/releases/tag/v0.27.0</link>
-            <sparkle:version>19</sparkle:version>
-            <sparkle:shortVersionString>0.27.0</sparkle:shortVersionString>
+            <title>0.28.0</title>
+            <pubDate>Tue, 29 Dec 2026 23:43:19 +0330</pubDate>
+            <link>https://github.com/mahdiarfrm/conterm-x/releases/tag/v0.28.0</link>
+            <sparkle:version>20</sparkle:version>
+            <sparkle:shortVersionString>0.28.0</sparkle:shortVersionString>
             <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
             <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
-            <description sparkle:format="markdown"><![CDATA[Conterm X 0.27.0, a macOS terminal whose shells outlive its windows. Requires a Mac with Apple silicon and macOS 14 or later; Liquid Glass needs macOS 26. It goes with version 0.24.0 of the iPhone and iPad app, which has no changes: there, a files block lists folders and shows files as before.
+            <description sparkle:format="markdown"><![CDATA[Conterm X 0.28.0, a macOS terminal whose shells outlive its windows. Requires a Mac with Apple silicon and macOS 14 or later; Liquid Glass needs macOS 26. It goes with version 0.25.0 of the iPhone and iPad app.
 
 ### Install
 
-1. Open `ContermX-0.27.0.dmg` and drag ContermX onto Applications.
+1. Open `ContermX-0.28.0.dmg` and drag ContermX onto Applications.
 2. Open it. The app isn't notarized by Apple, so macOS stops it the first time: click **Done**, then choose **Open Anyway** in System Settings → Privacy & Security.
 
 Versions 0.9.0 and later offer this update by themselves. From an older one, quit Conterm X and drag the new app onto Applications. Your shells keep running.
@@ -29,28 +29,29 @@ An update keeps the running server, and macOS goes on counting it as part of the
 
 ### New
 
-- The files block is a file manager. It shows what is in a file beside the list: text and code, Markdown, pictures, PDFs and films.
-- Rename with F2, make a folder with `⇧⌘N`, move to the Trash with `⌘⌫`, and take back each step with `⌘Z`. No file is ever replaced: a copy whose name is taken gets a number.
-- `⌘E` opens a file in Neovim beside the list, on the machine the file is on.
-- Drag files between the Finder, a files block and a terminal, also from one machine to another. Such a copy is among the transfers and can be paused. `⌘C` and `⌘V` copy files as well.
-- Blocks written in Lua can do all of this too: ask for a text, take files that are dropped, show a row closer, and change files without replacing any.
+- `⇧⌘E` opens the files beside your shell, goes to them and goes back. `⌥⌘E` does the same with Neovim. What is selected in one opens in the other. Right-click the plus to choose what a new tab holds.
+- `⌘`-click a path in a terminal, such as `main.go:40`, to open it at that line in Neovim. Folders, and files that aren't text, show in the files block.
+- The path above the list of files is made of buttons, and `⇧⌘G` types one. `↩` opens a text in Neovim and a folder in place.
+- `cx files`, `cx edit` and `cx nvim` control both from a shell, a script or an agent: `cx files selected` prints what you have selected, `cx edit main.go:40` opens a file at a line, `cx nvim selected` prints the text you have marked. Selecting, renaming, moving to the Trash, undoing, replacing lines and saving work as well.
+- `EDITOR='cx edit --wait'` gives git and other programs Neovim in a pane of its own.
+- The name of any type of block is a command, also of your own: `cx preview 5173`, `cx log server.log`.
+- Blocks written in Lua can show the way to where they are, share what is selected, and say what isn't saved. This is version 4 of the [contract](https://github.com/mahdiarfrm/conterm-x/blob/main/PLUGINS.md).
 
 ### Changed
 
-- When another machine stops answering, the app shows it: in the pane, on its tab, and at the machine's name. It asks as soon as this Mac wakes, and makes the connection again by itself. Before, a pane could stand still for minutes without a sign. `cx attach` does the same in a terminal.
-- On a tailnet, a lost connection is tried again at least every 20 seconds, instead of up to every 2 minutes.
+- Changes in Neovim that aren't saved are asked about before a pane or a tab is closed, a session is ended, or quitting ends your sessions. A dot in the title and on the tab shows them.
+- Where Neovim isn't installed, its pane says how to get it and goes on with your file after that.
+- Neovim shows within a second what an agent or another program has changed in an open file, unless you have changed it too.
 
 ### Fixed
 
-- After sleep, an agent on another machine was still shown at work after it was done.
-- After switching to a session on another machine, its panes and tabs didn't show what their agents do until something changed.
-- An agent that had been waiting for an answer for a long time could be notified again.
-- A tab kept its old width when its name became known later.
+- A folder with very many files showed an error instead of its list.
+- In a copy of Conterm X that was started from a pane of another one, shells used the `cx` of that other one.
 ]]></description>
-            <enclosure url="https://github.com/mahdiarfrm/conterm-x/releases/download/v0.27.0/ContermX-0.27.0.dmg" length="138714019" type="application/octet-stream" sparkle:edSignature="OzcBWDpofohnGrJOYuYinaNvqCl3CnfpVBTaxKc5x3ct7Tskm2IpOFOWZ5AHpjSukAZFAU4/xkTxOznhkgfoDg=="></enclosure>
+            <enclosure url="https://github.com/mahdiarfrm/conterm-x/releases/download/v0.28.0/ContermX-0.28.0.dmg" length="139104025" type="application/octet-stream" sparkle:edSignature="VFlZ/UUJ/b9FI8v0nhTiwUM8lt1ogJV6rWNA+gY5lipHBNUb92hXI3baMqU7PAj3rMpxc8mg1MEG+ke1gzN6Dg=="></enclosure>
         </item>
     </channel>
 </rss><!-- sparkle-signatures:
-edSignature: N4vjNNZKFrP+k6Zj8qGyb8OjLYaJEkoJm2iYbLdxWeAklx9W/lNtlHGy5Am/sh+sCteVq28gfwU6+PlWD4KsBA==
-length: 4242
+edSignature: j01+a7YtUEBCXQlp27sl3FqARiATY0N7FtHCszpUaBYWaR2Yj3WTBdpLxssPTc96web58OZLcuQ4A0VA81qvCw==
+length: 4468
 -->

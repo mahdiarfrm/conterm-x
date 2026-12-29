@@ -41,6 +41,7 @@ without a value are left out:
 | `cwd`, `title` | the shell's folder, and the title the program set |
 | `running` | whether a command runs rather than the prompt waiting |
 | `command`, `exitCode` | the last command the shell reported, and how it ended |
+| `work` | the command that has gone on for two seconds or longer, and for how many it `ran`. With `isFar` it was typed in an `ssh` |
 | `agent` | `tool` and `phase`, which is `working`, `attention` or `ready`, with `stopped` if its last turn was broken off |
 | `line` | the last line of output on its screen, at most 120 characters |
 | `changed` | when it last printed something, in seconds since 1970 |

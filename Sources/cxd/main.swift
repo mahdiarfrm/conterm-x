@@ -242,6 +242,13 @@ final class Server {
             self.stateChanged(b)
             file?.heard(kind.rawValue, data)
         }
+        p.onWork = { [weak self, weak p] work in
+            guard let self, let p else { return }
+            var e = Cx.Event(.work, pane: p.id, session: self.sessions.session(of: p.id))
+            e.work = work
+            guard let d = try? JSONEncoder().encode(e) else { return }
+            for c in self.clients.values where c.watchesWork && c.topics.contains(.pane) && c.hears(e) { c.sendEvent(d) }
+        }
         p.onOutput = { [weak self, weak b] in if let self, let b { self.printed(b) } }
         if file != nil { p.onState = { [weak b] in b?.onState?() } }
         p.sharesName = { [weak self, weak p] name in self?.panes.values.first { $0.label == name && $0 !== p }?.id }
@@ -286,7 +293,7 @@ final class Server {
             }
             let path = try BlockFiles.path(type)
             var b: FileBlock?
-            b = FileBlock(path: path, args: args, folder: folder) { [weak self] r in
+            b = FileBlock(path: path, args: args, folder: Self.folder(folder, CxTools.basicEnvironment())) { [weak self] r in
                 // Until now nothing else held it.
                 defer { b = nil }
                 guard let self else { return }

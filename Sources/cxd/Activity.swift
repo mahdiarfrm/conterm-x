@@ -9,6 +9,7 @@ final class Activity {
     struct State: Codable, Equatable {
         fileprivate(set) var command: String?
         fileprivate(set) var exitCode: Int32?
+        fileprivate(set) var began: Date?
         fileprivate(set) var agent: Cx.Agent?
         /// What programs report themselves (OSC 7501); the foremost stands in
         /// for an agent.
@@ -50,7 +51,10 @@ final class Activity {
     var agentWorking: Bool { agent.map { $0.phase == .working || settling > Date() } ?? false }
 
     /// When the command in it was started.
-    private(set) var began: Date?
+    private(set) var began: Date? { get { state.began } set { state.began = newValue } }
+
+    /// What runs may be another shell, which this one knows nothing of.
+    var isShell: Bool { command.map(ShellLine.opensShell) ?? true }
 
     func submitted() {
         // An agent takes a moment longer to say it has started.

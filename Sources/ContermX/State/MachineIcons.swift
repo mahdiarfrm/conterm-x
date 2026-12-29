@@ -105,8 +105,8 @@ extension MachineKind {
 extension Pane {
     /// What the machine is that it is on, where that isn't its window's.
     var awayMachine: MachineKind? {
-        guard type == nil, let away = awayHost else { return nil }
-        if let host, CxRemote.display(host) == away { return MachineIcons.shared.kind(host) }
+        guard let away = awayHost else { return nil }
+        if let host, type != nil || CxRemote.display(host) == away { return MachineIcons.shared.kind(host) }
         return MachineIcons.shared.kind(reached: [away, remoteDial?.host].compactMap { $0 })
     }
 }

@@ -165,8 +165,8 @@ Nothing happens to the shells. When a machine has been silent for a while,
 Conterm X asks it for a word: 1 second after a key that got no answer, 15 seconds
 after anything else, and at once when this computer wakes from sleep.
 
-In the app, the pane first says **No answer from** the machine. When that lasts,
-10 seconds or 3 after sleep, the app makes a new connection: the pane is dimmed
+In the app, the pane first says **No answer from** the machine, with a red light
+behind the words until it is back. When that lasts, 10 seconds or 3 after sleep, the app makes a new connection: the pane is dimmed
 and shows that it is reconnecting, and so do its tab and the name of the machine
 in the window's bar. What agents there do isn't known then, so none is shown at
 work. When the connection is back, the pane shows what has happened meanwhile.

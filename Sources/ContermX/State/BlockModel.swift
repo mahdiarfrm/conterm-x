@@ -500,11 +500,19 @@ extension AppState {
     /// one beside the active pane.
     func showBlock(_ type: String, _ args: [String: JSON] = [:]) {
         guard let tree = selectedTab?.paneTree, let pane = tree.activePane else { return Sounds.play(.error) }
-        let host = host(of: pane)
-        guard let there = tree.root.leaves().last(where: { self.type(of: $0) == type && self.host(of: $0) == host }) else { return openBlock(type, args) }
+        whereabouts(of: pane) { [weak self] at in
+            // Who has gone to another tab meanwhile isn't called back.
+            guard let self, selectedTab?.paneTree === tree else { return }
+            show(type, args, beside: pane, at, in: tree)
+        }
+    }
+
+    private func show(_ type: String, _ args: [String: JSON], beside pane: Pane, _ at: Whereabouts, in tree: PaneTree) {
+        let host = if case .reached(let address, _) = at { address } else { host(of: pane) }
+        if case .outOfReach = at { return open(type, args, beside: pane, at) }
+        guard let there = tree.root.leaves().last(where: { self.type(of: $0) == type && self.host(of: $0) == host }) else { return open(type, args, beside: pane, at) }
         guard !args.isEmpty else { return goTo(there.id) }
         BlockModel.ask(.init(.inspect, id: there.id.uuidString), on: host) { [weak self] r in
-            // Who has gone to another tab meanwhile isn't called back.
             guard let self, selectedTab?.paneTree === tree else { return }
             // Before version 4 of the contract nothing said which method that is.
             let c = (try? r.get())?.contract, old = ["files": "go", "nvim": "open"][type]
@@ -527,21 +535,42 @@ extension AppState {
     /// and goes to it.
     func openBlock(_ type: String, _ args: [String: JSON] = [:]) {
         guard let pane = selectedTab?.paneTree.activePane else { return Sounds.play(.error) }
-        let host = host(of: pane), keeper = keeper
-        // In an ssh session the folder is one of a machine the server isn't on.
-        let folder = host != nil || !pane.cwdIsRemote ? pane.cwd : nil
-        BlockModel.ask(.init(.open, type: type, args: args.isEmpty ? nil : .object(args), folder: folder, beside: pane.host == nil ? pane.id.uuidString : nil), on: host) { [weak keeper] r in
+        whereabouts(of: pane) { [weak self] in self?.open(type, args, beside: pane, $0) }
+    }
+
+    private func open(_ type: String, _ args: [String: JSON], beside pane: Pane, _ at: Whereabouts) {
+        let keeper = keeper, host, folder: String?, address: String?
+        switch at {
+        case .own:
+            (host, address) = (self.host(of: pane), nil)
+            // One of a machine that the server isn't on, as a container is.
+            folder = host != nil || !pane.cwdIsRemote ? pane.cwd : nil
+        case .reached(let a, let f):
+            // Pressed again while it is on its way.
+            guard pane.reaching == nil else { return }
+            (host, folder, address) = (a, f, a)
+            pane.reaching = .init(name: CxRemote.display(a))
+        case .outOfReach(let why): pane.clip = .init(note: why, symbol: "network.slash", failed: true); return
+        }
+        var args = args
+        // Servers before 0.29 take their own `~` for a name; the block doesn't.
+        if type == "files", args["path"] == nil, let folder, folder.hasPrefix("~") { args["path"] = .text(folder) }
+        BlockModel.ask(.init(.open, type: type, args: args.isEmpty ? nil : .object(args), folder: folder,
+                             beside: pane.host == nil && address == nil ? pane.id.uuidString : nil), on: host) { [weak keeper, weak self] r in
+            if address != nil { pane.reaching = nil }
             guard let keeper else { return }
             switch r {
             case .success(let reply) where reply.ok:
                 guard let id = reply.block.flatMap(UUID.init(uuidString:)) else { return }
                 // That machine has no place for it: the session is kept elsewhere.
-                if let there = pane.host { keeper.adopt(.init(pane: id.uuidString, beside: pane.id.uuidString, axis: .horizontal, cwd: folder,
+                if let there = address ?? pane.host { keeper.adopt(.init(pane: id.uuidString, beside: pane.id.uuidString, axis: .horizontal, cwd: folder,
                                                           type: reply.contract?.isAttachable == true ? nil : type, host: there,
                                                           streams: reply.contract?.programStreams)) }
                 if keeper.pane(id: id) != nil { keeper.goTo(id) } else { keeper.awaited = id }
             case .success(let reply): pane.clip = .init(note: reply.error ?? "It can't be opened", symbol: "exclamationmark.triangle", failed: true)
-            case .failure(let e): pane.clip = .init(note: "\(e)", symbol: "exclamationmark.triangle", failed: true)
+            case .failure(let e):
+                if let address { self?.cannotOpen(type, on: address, for: pane, e) { self?.open(type, args, beside: pane, at) } }
+                else { pane.clip = .init(note: "\(e)", symbol: "exclamationmark.triangle", failed: true) }
             }
         }
     }

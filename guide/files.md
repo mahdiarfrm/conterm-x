@@ -17,7 +17,8 @@ files, rename, copy, move and delete them, and edit them in Neovim, on this Mac
 and on other machines.
 
 ⇧⌘E opens one beside the pane you are in, for its folder. If that pane is on
-another machine, so is the block, and it shows the files there. When the tab has
+another machine, so is the block, and it shows the files there; also after an `ssh`
+that you [typed in the pane](ssh.md#ssh-typed-in-a-pane). When the tab has
 one already, the key goes to it, and pressed in the block it goes back to where
 you were. In a [Neovim](neovim.md) pane it shows the file you are editing.
 
@@ -194,7 +195,7 @@ copied there first, and the path of the copy is typed:
 | The pane is | How it is copied | Where it goes |
 | --- | --- | --- |
 | on a machine with Conterm X | over the connection there is | `~/.cache/conterm-x/uploads/`, in a folder for each drop |
-| an `ssh` session you started yourself | with `scp` | the folder the remote shell is in if it reports one, else your home folder there |
+| an `ssh` session you started yourself | with `scp` | the folder the remote shell is in if it says so, by a report or in its title, else your home folder there |
 
 Folders are copied with all that is in them. While it runs the pane says
 "Copying", then "Copied" or "Copy failed". Click "Copying" to cancel.

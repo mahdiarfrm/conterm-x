@@ -25,7 +25,7 @@ extension Client {
         case .stop: return try stop(r)
         case .block: return try handle(r.block.orThrow("block needs a request"))
         case .send, .read, .report, .run, .wait, .label: return call(r)
-        case .list, .attach, .new, .tab, .split, .place, .kill: return try aboutPanes(r)
+        case .list, .attach, .new, .tab, .split, .place, .kill, .way: return try aboutPanes(r)
         case .sessions, .session, .put, .end, .rename, .regroup, .timeline, .undo, .branch, .pack, .unpack, .mirror: return try aboutSessions(r)
         case .show, .focus, .act, .browse: return try forTheApp(r)
         case .server, .machines, .tailnet, .node, .login, .logout, .pair, .devices, .share: return try aboutOthers(r)
@@ -53,6 +53,7 @@ extension Client {
     private func watch(_ r: Cx.Request) -> Cx.Reply? {
         watching = true
         watchesOutput = r.on == true
+        watchesWork = r.work == true
         topics = r.blocks == true ? [.terminal, .other] : r.others == true ? [.pane, .other] : [.pane]
         isApp = r.label == "app"
         server.checkIdle()
@@ -96,6 +97,9 @@ extension Client {
             // Of one on another machine only the place is here to be ended.
             else if try r.id.map(server.sessions.dropElsewhere) != true { throw noPane(r.id) }
             return Cx.Reply(ok: true)
+        case .way:
+            let p = try r.id.flatMap { server.panes[$0] }.orThrow(noPane(r.id))
+            return with { $0.text = p.way?.address }
         case .new, .tab, .split:
             guard knowsTerminals(again: { [weak self] in try self?.aboutPanes(r) }) else { return nil }
             var beside: (any Block)?

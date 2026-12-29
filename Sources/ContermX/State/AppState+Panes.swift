@@ -63,7 +63,7 @@ extension AppState {
     }
 
     func settleSplit(_ tab: Tab, _ done: Bool) {
-        if done { Sounds.play(.paneAdd) }
+        if done { Sounds.play(.paneAdd, at: tab.paneTree.index(of: tab.paneTree.activePaneID)) }
         focusActiveSurface()
         refreshAfterRelayout(tab)
     }
@@ -275,11 +275,11 @@ extension AppState {
         // The window of a tab closes when there is nothing left to close in it,
         // and that ends no shell.
         if home != nil, !exited, tab.paneTree.root.isLeaf { ownWindow?.performClose(nil); return }
-        let place = tab.paneTree.place(of: paneID)
+        let place = tab.paneTree.place(of: paneID), index = tab.paneTree.index(of: paneID)
         let pane = tab.paneTree.root.leaves().first { $0.id == paneID }
         let stillAlive = tab.paneTree.closePane(id: paneID)
         if stillAlive {
-            Sounds.play(.paneRemove)
+            Sounds.play(.paneRemove, at: index)
             if !exited, let pane, let place { undoClose.keep(.pane(pane, place)) }
             CxServer.layoutChanged()
             // The tab's dot and app-wide presence drop the closed pane's agent.

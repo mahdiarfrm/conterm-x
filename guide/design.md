@@ -46,9 +46,10 @@ confirmed.
 
 | Part | The question | Why it is like this |
 | --- | --- | --- |
-| The pill at the top | Which pane is this? | In the middle, clear of the first words of the text. Its buttons come when you point at it |
-| No pill on a single shell | | Its tab has the same name. Point there and it comes |
-| The agent's pill | What is it doing? | In words, as a colour alone doesn't say it |
+| The pill at the top | Which pane is this, and what goes on in it? | One pill in one place, in the middle, clear of the first words of the text. Its buttons come when you point at it |
+| One thing at a time | What matters now? | A lost connection goes before a question, a question before a failure, and that before work that goes on |
+| Words beside the figure | What is it doing? | A shape or a colour alone doesn't say it |
+| Nothing for the first two seconds | | Most commands are over by then, and a pill that flickers says nothing |
 | The amber border | Which pane needs me? | You see it without reading, at the edge of your view |
 
 ## ⌘K
@@ -69,9 +70,31 @@ keyboard starts, so Return alone often does it.
   agent. All else is a cube of blocks: they fly together where something is built,
   cross over to a second cube while files are copied, turn in layers on the way to
   another machine, rise and sink while something loads, and land from above in an
-  update. A light goes through the cube floor by floor for a search, and from block
+  update or an installation. They are ticked off one by one in a test, part and come
+  together for git, and send out rings for a server. A light goes through the cube floor by floor for a search, and from block
   to block for a command. Movement stops when hidden, and gives way to Reduce Motion
   in macOS.
+
+## Sounds
+
+What you do makes a short sound, and one action makes one sound. All of them are
+notes of the same five-note scale, so two that meet go together. An error is the
+only one out of tune.
+
+| It sounds like | For |
+| --- | --- |
+| Glass | tabs, and news: a command that is done, an agent that needs you |
+| Wood | panes and lists |
+| A drop | the clipboard and files: up when something is copied, down and landed when it is pasted |
+| Air | what opens and closes |
+
+Each tab in the row has a note of its own, the first the lowest, and so has each
+pane of a tab. So you hear how far along you went. A new one is led to its note,
+and a closed one is damped.
+
+The app makes no sound while another one is in front, except for
+[notifications](agent-status.md#notifications-and-sounds). Settings › General turns
+the sounds down or off.
 
 ## Closing
 

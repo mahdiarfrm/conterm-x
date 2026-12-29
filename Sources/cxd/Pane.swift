@@ -345,6 +345,7 @@ final class Pane {
         if !ending { viewers.show(part) }
         for r in scanner.push(part) { reported(r) }
         activity.printed(title: screen.title)
+        lookForPrompt()
         flushInjected()
         outputs += 1
     }
@@ -435,6 +436,7 @@ final class Pane {
     }
     func input(_ d: Data) {
         typedAt = Date()
+        if !screen.onAlternate { far.typed(d) { screen.beforeCursor } }
         if d.contains(0x0D) || d.contains(0x0A) { activity.submitted() }
         if Self.breaksOff(d) { activity.escaped() }
         writer.write(d)
@@ -505,6 +507,12 @@ final class Pane {
 
     /// Whether a program other than the shell holds the terminal.
     private var foreground: Bool { guard pid > 0 else { return false }; let g = tcgetpgrp(fd); return g > 0 && g != pid }
+    /// Where the `ssh` leads that has the terminal.
+    var way: SSHDial? {
+        let group = tcgetpgrp(fd)
+        guard pid > 0, group > 0 else { return nil }
+        return Program.all(in: group).lazy.compactMap { $0.way(in: group) }.first
+    }
     var running: Bool { isProgram ? pid > 0 : activity.running(foreground: foreground) }
 
     /// Types a command as soon as the shell is ready for one: at its first
@@ -533,6 +541,10 @@ final class Pane {
     private func marked(_ m: Screen.Mark) {
         if case .prompt = m { forgetResume() }
         activity.mark(m)
+        // Another shell, or this one again.
+        if activity.command != nil, activity.isShell { far = FarShell() }
+        switch m { case .prompt, .finished: far.isInside = false; case .input, .output: break }
+        reviewWork()
         switch m {
         case .input: DispatchQueue.main.async { [weak self] in self?.typePending() }
         case .output: capture.began()
@@ -546,7 +558,74 @@ final class Pane {
     private func feed(_ raw: UnsafeRawBufferPointer) {
         printedAt = Date()
         onOutput?()
-        capture.pass(raw, to: screen.write)
+        capture.pass(raw, to: write)
+    }
+    private func write(_ part: UnsafeRawBufferPointer) {
+        guard far.awaitsEcho, let end = part.firstIndex(of: 0x0A) else { return screen.write(part) }
+        screen.write(.init(rebasing: part[..<end]))
+        far.echoed(screen.cursorLine)
+        screen.write(.init(rebasing: part[end...]))
+        reviewWork()
+    }
+
+    // MARK: Work
+
+    /// What is typed into a shell that says nothing of its commands.
+    private var far = FarShell()
+    /// Told when a command has gone on for longer than a moment, and when one
+    /// that was told of is over.
+    var onWork: ((Cx.Work) -> Void)?
+    private var told: Doing?
+    private struct Doing: Equatable {
+        let command: String, began: Date, isFar: Bool
+        var work: Cx.Work {
+            var w = Cx.Work(command: command, ran: max(0, -began.timeIntervalSinceNow))
+            if isFar { w.isFar = true }
+            return w
+        }
+    }
+    /// Most commands are over before anybody would ask what goes on.
+    private static let moment = 2.0
+
+    private var doing: Doing? {
+        guard running, !isProgram else { return nil }
+        // Some shells mark their commands without a name for them.
+        if activity.isShell { return far.command.map { Doing(command: $0.line, began: $0.began, isFar: activity.command != nil || !activity.reports || far.isInside) } }
+        guard let c = activity.command, let began = activity.began else { return nil }
+        return Doing(command: c, began: began, isFar: false)
+    }
+
+    private func reviewWork() {
+        let now = doing
+        if let old = told, old != now {
+            told = nil
+            var w = old.work
+            w.isOver = true
+            if !old.isFar { w.exitCode = activity.exitCode }
+            onWork?(w)
+        }
+        guard told == nil, let now else { return }
+        let left = now.began.timeIntervalSinceNow + Self.moment
+        guard left <= 0 else {
+            DispatchQueue.main.asyncAfter(deadline: .now() + left + 0.01) { [weak self] in self?.reviewWork() }
+            return
+        }
+        // It has the screen to itself: somebody sits at it.
+        guard !screen.onAlternate else { return }
+        told = now
+        onWork?(now.work)
+    }
+
+    /// Whether the prompt is back, once what was printed is all there.
+    private var isLooking = false
+    private func lookForPrompt() {
+        guard !isLooking, far.command != nil, activity.isShell else { return }
+        isLooking = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { [weak self] in
+            guard let self else { return }
+            isLooking = false
+            if !screen.onAlternate, far.rests(at: screen.beforeCursor) { reviewWork() }
+        }
     }
 
     /// Output as it would read on screen: colours and redrawn lines resolved.
@@ -663,6 +742,7 @@ final class Pane {
         i.running = running
         i.command = activity.command
         i.exitCode = activity.exitCode
+        i.work = told?.work
         i.agent = activity.agent
         i.label = label
         i.viewers = viewers.count

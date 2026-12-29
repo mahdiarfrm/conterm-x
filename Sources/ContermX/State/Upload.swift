@@ -41,9 +41,9 @@ struct Upload {
         let target = dial?.target ?? Self.recentTarget(host)
         // Until the far end has said where its shell is, the folder is one of
         // this Mac, and the files go to the home folder there.
-        let folder = pane.cwd.flatMap { pane.cwdIsRemote && $0.hasPrefix("/") ? $0 : nil }
+        let folder = pane.cwdIsRemote ? pane.cwd : nil
         let arguments = InstanceState.sshArguments + ["-o", "BatchMode=yes", "-o", "ConnectTimeout=10", "-q"]
-            + (paths.contains(where: Self.isFolder) ? ["-r"] : []) + (dial?.scpFlags ?? []) + paths + ["\(target):\(folder.map { $0 + "/" } ?? "")"]
+            + (paths.contains(where: Self.isFolder) ? ["-r"] : []) + (dial?.scpFlags ?? []) + paths + ["\(target):\(Self.place(folder))"]
         show(.uploading)
         let id = Transfers.shared.began(label, to: target, by: transfer)
         Task {
@@ -57,9 +57,16 @@ struct Upload {
                 return
             }
             guard status == 0 else { return failed(Self.reason(said, status: status, target: target)) }
-            arrived(names.map { name in folder.map { $0 + "/" + name } ?? name })
+            // Quoted, a `~` would be a name; but the shell is in that folder.
+            arrived(names.map { name in folder.flatMap { $0.hasPrefix("/") ? $0 + "/" + name : nil } ?? name })
             notifications?.post(tool: .generic, title: "Uploaded to \(target)", message: "\(names.joined(separator: ", ")) → \(folder ?? "~")")
         }
+    }
+
+    /// For `scp`, which begins in the home folder. Not every server's knows `~`.
+    nonisolated static func place(_ folder: String?) -> String {
+        guard let folder, folder != "~" else { return "" }
+        return (folder.hasPrefix("~/") ? String(folder.dropFirst(2)) : folder) + "/"
     }
 
     /// Or a link to one: `scp` follows those, and refuses folders without `-r`.
@@ -114,7 +121,7 @@ struct Upload {
     }
 
     /// How the user last connected to a host, which has the login too.
-    private static func recentTarget(_ host: String) -> String {
+    static func recentTarget(_ host: String) -> String {
         SSHHistory.recentTargets(limit: 50).first { $0 == host || $0.hasSuffix("@\(host)") } ?? host
     }
 

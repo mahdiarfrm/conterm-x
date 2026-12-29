@@ -351,9 +351,10 @@ struct TabName {
         let host = pane?.awayHost
         let path = pane?.cwd.map { ($0 as NSString).abbreviatingWithTildeInPath }
         // Its machine is in the tooltip; the name is for what it is about. Only
-        // where the folder over there isn't known does the machine say more.
+        // where the folder over there isn't known, or is the one that a shell
+        // begins in, does the machine say more.
         let folder = path.map { $0 == "~" ? $0 : ($0 as NSString).lastPathComponent }
-        let place = host != nil && pane?.cwdIsRemote != true ? host : folder
+        let place = host != nil && (pane?.cwdIsRemote != true || folder == "~") ? host : folder
         self.place = place
         let named = own && tab.customTitle && !tab.title.isEmpty
         // An open agent's chat says more than the folder it is in.

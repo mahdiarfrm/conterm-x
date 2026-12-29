@@ -21,6 +21,14 @@ enum DotFigure: String, CaseIterable {
     case path
     /// Something comes down: floors that land and sink away below.
     case stack
+    /// Tests: one block after the other jumps and stays lit.
+    case check
+    /// Something is installed: a cube opens, takes a block in and closes.
+    case pack
+    /// Git: a line of blocks, and others that leave it and come back.
+    case branch
+    /// A server that listens: rings go out from its middle.
+    case ripple
 
     struct Spot {
         /// -1…1 across the mark, from its bottom left.
@@ -42,6 +50,10 @@ enum DotFigure: String, CaseIterable {
         case .columns: 2.4
         case .path: 4.5
         case .stack: 1.8
+        case .check: 3.6
+        case .pack: 2.6
+        case .branch: 2.2
+        case .ripple: 3
         }
     }
 
@@ -56,6 +68,10 @@ enum DotFigure: String, CaseIterable {
         case .columns: Self.columns(t)
         case .path: Self.path(t)
         case .stack: Self.stack(t)
+        case .check: Self.check(t)
+        case .pack: Self.pack(t)
+        case .branch: Self.branch(t)
+        case .ripple: Self.ripple(t)
         }
     }
 
@@ -164,6 +180,43 @@ enum DotFigure: String, CaseIterable {
             let p = cube[i], behind = fraction(t - Double(n) / 27), glow = pow(max(0, 1 - behind * 2.4), 2)
             return Block(x: p.x * apart, y: p.y * apart, z: p.z * apart, glow: 0.95 * glow, scale: 0.8 + 0.2 * glow)
         }, turned: 0.62 + 0.3 * sin(round * t), zoom: 1.2)
+    }
+
+    /// The corners of a cube with two to a side, in the order they light up.
+    private static let corners: [(x: Double, y: Double, z: Double)] = [(-1, -1, 1), (1, -1, 1), (1, -1, -1), (-1, -1, -1), (-1, 1, 1), (1, 1, 1), (1, 1, -1), (-1, 1, -1)]
+
+    private static func check(_ t: Double) -> [Spot] {
+        let out = eased(t, from: 0.86, over: 0.13)
+        return seen(corners.enumerated().map { i, p in
+            let since = t - 0.04 - Double(i) * 0.09, jump = since > 0 && since < 0.12 ? sin(.pi * since / 0.12) : 0
+            let lit = eased(t, from: 0.04 + Double(i) * 0.09, over: 0.06) * (1 - out)
+            return Block(x: p.x * 0.45, y: p.y * 0.45 + 0.26 * jump, z: p.z * 0.45, glow: 0.34 * lit + 0.5 * jump, scale: 0.74 + 0.26 * lit)
+        }, turned: 0.42 + 0.12 * sin(round * t), size: 0.2, zoom: 1.16)
+    }
+
+    private static func pack(_ t: Double) -> [Spot] {
+        let wide = eased(t, from: 0, over: 0.24) * (1 - eased(t, from: 0.52, over: 0.16)), shut = t > 0.6 ? sin(.pi * min(1, (t - 0.6) / 0.3)) : 0
+        let down = eased(t, from: 0.14, over: 0.4), new = eased(t, from: 0.1, over: 0.12) * (1 - eased(t, from: 0.62, over: 0.1))
+        let box = corners.map { Block(x: $0.x * (0.36 + 0.24 * wide), y: $0.y * (0.36 + 0.2 * wide), z: $0.z * (0.36 + 0.24 * wide), glow: 0.08 + 0.55 * shut) }
+        return seen(box + (new > 0.02 ? [Block(x: 0, y: 1.05 * (1 - down), z: 0, glow: 1, scale: new)] : []), turned: 0.6 + round / 4 * eased(t, from: 0.55, over: 0.45), size: 0.21, zoom: 1.16)
+    }
+
+    private static func branch(_ t: Double) -> [Spot] {
+        func along(_ k: Int, of n: Int) -> (u: Double, end: Double) { let u = fraction((Double(k) + t) / Double(n)); return (u, min(1, min(u, 1 - u) * 6)) }
+        let line = (0..<5).map { k -> Block in let p = along(k, of: 5); return Block(x: -0.5, y: p.u * 2 - 1, z: 0, glow: 0.1, scale: p.end) }
+        // Out to the side, along and back.
+        let side = (0..<4).map { k -> Block in
+            let p = along(k, of: 4), off = min(1, 1.5 * sin(.pi * p.u))
+            return Block(x: -0.5 + 1.1 * off, y: (p.u * 2 - 1) * 0.94, z: 0.05, glow: 0.2 + 0.7 * off, scale: p.end)
+        }
+        return seen((line + side).filter { $0.scale > 0.02 }, turned: 0.2, size: 0.185)
+    }
+
+    private static func ripple(_ t: Double) -> [Spot] {
+        seen((0..<25).map { i in
+            let x = Double(i % 5 - 2), z = Double(i / 5 - 2), far = (x * x + z * z).squareRoot(), up = sin(round * (t - far / 4.2))
+            return Block(x: x * 0.4, y: 0.2 * up * (1 - far / 5), z: z * 0.4, glow: 0.75 * pow((up + 1) / 2, 3) * (1 - far / 4), scale: 1 - far * 0.1)
+        }, turned: 0.785, size: 0.17, zoom: 1.12)
     }
 
     private static func stack(_ t: Double) -> [Spot] {

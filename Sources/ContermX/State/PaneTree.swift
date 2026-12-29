@@ -76,6 +76,8 @@ final class Pane: ObservableObject, Identifiable {
     /// The machine, where it is another than the window's. What all panes have
     /// in common tells none of them apart.
     var awayHost: String? {
+        // Another block doesn't say where it is.
+        if type != nil { return host.map(CxRemote.display) }
         guard let remoteHost, !remoteHost.isEmpty else { return nil }
         return host == nil && remoteHost == windowHost ? nil : remoteHost
     }
@@ -92,7 +94,11 @@ final class Pane: ObservableObject, Identifiable {
     /// hostname once a prompt or OSC 7 arrives, and that name is not
     /// necessarily one this Mac can reach — an upload has to reconnect
     /// the way the shell did.
-    @Published var remoteDial: SSHDial?
+    @Published var remoteDial: SSHDial? {
+        didSet { if remoteDial == nil { far = .init() } }
+    }
+    var far = FarEnd()
+    @Published var reaching: Reaching?
 
     /// Whether `cwd` was reported by the machine on the far end. An ssh session
     /// is often recognised from the window title alone, with no OSC 7 coming
@@ -134,7 +140,7 @@ final class Pane: ObservableObject, Identifiable {
     @Published var upload: Upload? {
         didSet {
             guard let phase = upload?.phase, phase != oldValue?.phase else { return }
-            Sounds.play(phase == .uploading ? .confirm : phase == .done ? .done : .error)
+            Sounds.play(phase == .uploading ? .send : phase == .done ? .arrive : .error)
         }
     }
 
@@ -247,6 +253,12 @@ final class Pane: ObservableObject, Identifiable {
     /// commands with the same exit code) so SwiftUI re-triggers the
     /// badge even on a repeat. nil until the first command finishes.
     @Published var lastCommand: CommandResult?
+
+    /// What goes on in it for longer than a moment; see `PaneWork`.
+    @Published var work: PaneWork?
+    var lastWork: (work: PaneWork, at: Date)?
+    /// When its server last told of that.
+    var workHeard = 0.0
 
     /// The pill at its top stays open.
     @Published var pillPinned = false
@@ -833,8 +845,11 @@ final class PaneTree: ObservableObject {
     /// we can skip the per-close layout animation (see above).
     private static var lastCloseAt: CFTimeInterval = 0
 
+    /// Which one it is, in the order that ⌥1 to ⌥9 have them.
+    func index(of pane: UUID) -> Int { root.leaves().firstIndex { $0.id == pane } ?? 0 }
+
     func focus(_ pane: Pane) {
-        if activePaneID != pane.id { Sounds.play(.paneSwitch) }
+        if activePaneID != pane.id { Sounds.play(.paneSwitch, at: index(of: pane.id)) }
         activePaneID = pane.id
     }
 }

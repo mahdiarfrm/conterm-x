@@ -35,37 +35,38 @@ public enum CxInstall {
     /// Blocks until done, and returns what to tell the user.
     public static func install(on host: String, archive: String?) throws -> String {
         guard CxRemote.isValid(host) else { throw CxSocket.Failure("not a host: \(host)") }
+        let name = CxRemote.display(host)
         let seen = try answers(CxRemote.run(host, probe))
         guard let kind = seen["cx-host"], let system = kind.first, let machine = kind.last else {
-            throw CxSocket.Failure("cannot tell what kind of machine \(host) is")
+            throw CxSocket.Failure("cannot tell what kind of machine \(name) is")
         }
         if system == "Darwin" {
-            if let app = seen["cx-app"] { return "\(host) is a Mac and has the app: \(app.joined(separator: " "))" }
-            throw CxSocket.Failure("\(host) is a Mac; install the Conterm X app there")
+            if let app = seen["cx-app"] { return "\(name) is a Mac and has the app: \(app.joined(separator: " "))" }
+            throw CxSocket.Failure("\(name) is a Mac; install the Conterm X app there")
         }
-        guard system == "Linux" else { throw CxSocket.Failure("\(host) runs \(system), which Conterm X does not support") }
+        guard system == "Linux" else { throw CxSocket.Failure("\(name) runs \(system), which Conterm X does not support") }
         let archs = ["x86_64": "x86_64", "amd64": "x86_64", "aarch64": "aarch64", "arm64": "aarch64"]
         guard let arch = archs[machine] else {
-            throw CxSocket.Failure("\(host) is \(machine); Conterm X runs on x86_64 and aarch64")
+            throw CxSocket.Failure("\(name) is \(machine); Conterm X runs on x86_64 and aarch64")
         }
         // A copy beside the package would hide its updates.
         if archive == nil, seen["cx-package"] != nil {
             return """
-            \(host) has the conterm-x package, which apt updates: sudo apt install --only-upgrade conterm-x
-            For a copy in your home folder that is used instead, name an archive: cx -S \(host) install FILE
+            \(name) has the conterm-x package, which apt updates: sudo apt install --only-upgrade conterm-x
+            For a copy in your home folder that is used instead, name an archive: cx -S \(CxRemote.quoted(host)) install FILE
             """
         }
         let file = archive ?? bundled(arch)
         guard let data = FileHandle(forReadingAtPath: file) else {
             throw CxSocket.Failure(archive != nil ? "cannot read \(file)" :
-                "this copy of Conterm X has no build for \(arch) Linux; name an archive: cx -S \(host) install FILE")
+                "this copy of Conterm X has no build for \(arch) Linux; name an archive: cx -S \(CxRemote.quoted(host)) install FILE")
         }
         let panes = try answers(CxRemote.run(host, unpack, input: data))["cx-panes"]?.first.flatMap(Int.init) ?? 0
         // Last, the way everything else will use it.
         let fd = try CxRemote.connect(host)
         defer { close(fd) }
-        guard try CxSocket.call(fd, .init(op: .ping)).ok else { throw CxSocket.Failure("installed, but the server on \(host) refuses") }
-        let done = "installed on \(host) (\(arch) Linux)"
+        guard try CxSocket.call(fd, .init(op: .ping)).ok else { throw CxSocket.Failure("installed, but the server on \(name) refuses") }
+        let done = "installed on \(name) (\(arch) Linux)"
         return panes == 0 ? done : done + """
         ; \(panes) \(panes == 1 ? "shell keeps" : "shells keep") running
         on the server already there, which is replaced once they have all ended

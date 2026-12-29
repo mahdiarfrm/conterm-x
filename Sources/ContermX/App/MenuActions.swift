@@ -262,7 +262,7 @@ extension AppDelegate {
     private func jumpToPrompt(_ delta: Int) {
         _ = state.selectedTab?.paneTree.activePane?.controller?
             .performBindingAction("jump_to_prompt:\(delta)")
-        Sounds.play(.move)
+        Sounds.play(.move, at: delta < 0 ? 0 : 4)
     }
     @objc func selectNextTab(_ sender: Any?)     { stepTab(1) }
     @objc func selectPreviousTab(_ sender: Any?) { stepTab(-1) }
@@ -275,7 +275,7 @@ extension AppDelegate {
     @objc func actualSizeText(_ sender: Any?) { enlarge(by: nil) }
     private func enlarge(by points: Double?) {
         _ = state.selectedTab?.paneTree.activePane?.content?.enlarge(by: points)
-        Sounds.play(.move)
+        Sounds.play(.move, at: points.map { $0 > 0 ? 0 : 4 } ?? 2)
     }
     @objc func reloadConfiguration(_ sender: Any?) { reloadConfigAndReapplyBlur(); Sounds.play(.confirm) }
     @objc func selectTabFromMenu(_ sender: NSMenuItem) {

@@ -30,7 +30,7 @@ extension AppState {
             tabs.append(tab)
             selectedID = tab.id
         }
-        Sounds.play(.tabAdd)
+        Sounds.play(.tabAdd, at: tabs.count - 1)
         focusActiveSurface()
         return tab
     }
@@ -54,7 +54,7 @@ extension AppState {
             tabs.append(tab)
             selectedID = tab.id
         }
-        Sounds.play(.tabAdd)
+        Sounds.play(.tabAdd, at: tabs.count - 1)
         focusActiveSurface()
         if let pane = tab.paneTree.activePane {
             Self.sendWhenMounted(pane, command: command)
@@ -152,7 +152,7 @@ extension AppState {
         for pane in tab.paneTree.root.leaves() { pane.content?.close() }
         if !exited { undoClose.keep(.tab(tab, index: idx)) }
         CxServer.layoutChanged()
-        Sounds.play(.tabRemove)
+        Sounds.play(.tabRemove, at: idx)
         withAnimation(Theme.Spring.crisp) {
             tabs.remove(at: idx)
             if selectedID == tab.id {
@@ -175,7 +175,7 @@ extension AppState {
             selectedID = id
         }
         focusActiveSurface()
-        if changed { Sounds.play(.tabSwitch) }
+        if changed { Sounds.play(.tabSwitch, at: tabs.firstIndex { $0.id == id } ?? 0) }
     }
 
     /// Jump to a tab by its 1-based index. No-op when out of range. Hooked
@@ -298,7 +298,7 @@ extension AppState {
             }
         }
         CxServer.layoutChanged()
-        Sounds.play(.tabAdd)
+        Sounds.play(.tabAdd, at: tabs.count - 1)
         focusActiveSurface()
         AgentCenter.shared.noteAgentActivity()
         return true

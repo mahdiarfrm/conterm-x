@@ -68,10 +68,3 @@ public struct CxConfig: Codable, Equatable, Sendable {
         return home + "/.config/conterm-x/init.lua"
     }
 }
-
-extension CxRemote {
-    /// How to run a command line on `host`, over the connection already there.
-    public static func commandLine(_ host: String, _ command: String) -> [String] {
-        [ssh] + arguments(host, unattended: true) + ["--", host, command]
-    }
-}

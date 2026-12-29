@@ -11,7 +11,7 @@ final class PaletteList {
     @ObservationIgnored var isOpen = false
     var focused = 0 {
         // Under the pointer it would sound with every row passed over.
-        didSet { if isOpen, !hoverArmed, focused != oldValue { Sounds.play(.move) } }
+        didSet { if isOpen, !hoverArmed, focused != oldValue { Sounds.play(.move, at: focused % 5) } }
     }
     /// Whether the pointer picks rows. Not until it moves: one that lies still
     /// over a row would take the selection back from the arrow keys.
@@ -33,7 +33,7 @@ final class PaletteList {
         didSet { if isOpen, !hoverArmed, inSuggestions != oldValue { Sounds.play(.move) } }
     }
     var suggestion = 0 {
-        didSet { if isOpen, !hoverArmed, suggestion != oldValue { Sounds.play(.move) } }
+        didSet { if isOpen, !hoverArmed, suggestion != oldValue { Sounds.play(.move, at: suggestion % 5) } }
     }
 
     func step(_ by: Int) {

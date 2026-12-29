@@ -148,6 +148,7 @@ final class SessionCoordinator {
         case .renamed:
             if let wc, wc.state.sessionLabel != e.label { wc.state.sessionLabel = e.label }
         case .agent: agentReported(e, from: host)
+        case .work: worked(e, on: host)
         case .exited:
             e.pane.map { heard.forget($0, on: host) }
             // A shell's own surface says when it ends; a block has none.
@@ -167,6 +168,17 @@ final class SessionCoordinator {
             FarFiles.open(what, from: host) { [weak self] in self?.app.notifications?.post(tool: .generic, title: $0, message: $1) }
         case .opened, .command, .connection, .output: break
         }
+    }
+
+    private func worked(_ e: Cx.Event, on host: String?) {
+        guard let w = e.work, let id = e.pane.flatMap(UUID.init(uuidString:)), let state = window(with: id, on: host), let pane = state.pane(id: id) else { return }
+        let was = pane.work
+        pane.hear(w)
+        // Of all others the terminal tells, and it knows how they ended.
+        guard w.isOver == true, w.isFar == true, was?.name != nil else { return }
+        let result = Pane.CommandResult(exitCode: -1, durationNs: UInt64(w.ran * 1e9), at: Date())
+        pane.lastCommand = result
+        state.commandEnded(in: pane, result, name: Running.name(of: w.command))
     }
 
     private func window(with pane: UUID, on host: String?) -> AppState? {
@@ -217,6 +229,7 @@ final class SessionCoordinator {
         for state in windows.map(\.state) {
             for pane in state.tabs.flatMap({ $0.paneTree.root.leaves() }) where pane.type == nil {
                 let id = pane.id.uuidString, host = state.host(of: pane)
+                if let info = DetachedSessions.shared.pane(id, on: host), let listed = DetachedSessions.shared.listed(on: host) { pane.hear(info.work, listed: listed) }
                 guard let info = DetachedSessions.shared.pane(id, on: host), heard.isIn(DetachedSessions.shared.listed(on: host), id, on: host),
                       .init(info.agent) != pane.agent.phase, pane.agent.phase != .interrupted else { continue }
                 state.agent(in: pane, info.agent, title: info.title, isNews: pane.agent.phase != .idle)

@@ -24,8 +24,8 @@ you turn them on:
 1. Open Settings › Agents and turn on the agents you use.
 2. For Codex, type `/hooks` in Codex and trust the entries of Conterm X. Until
    then Codex ignores them.
-3. Start the agent again if it is running. A pill at the top of its pane then
-   says "Claude is ready".
+3. Start the agent again if it is running. The pill at the top of its pane
+   then says "Claude is ready".
 
 Your own hooks and plugins are kept. Before the first change to a settings file,
 a copy is put beside it, with `.conterm-backup` at the end of its name. If the
@@ -57,8 +57,8 @@ Other agents and programs can report too: with
 An agent that has finished and waits for your next message is ready. It doesn't
 need you, however long ago that was.
 
-When the agent ends, the pill goes. That is so too when it is killed, once the
-shell is back at its prompt.
+When the agent ends, the pill has the name of the folder again. That is so too
+when it is killed, once the shell is back at its prompt.
 
 `cx` knows the first three, as `ready`, `working` and `attention`:
 
@@ -72,7 +72,7 @@ cx ls
 
 ## Where you see it
 
-- **The pane** has the pill. While the agent waits for you, the pane's border is
+- **The pane** has it in its [pill](window.md#what-a-pane-tells-you). While the agent waits for you, the pane's border is
   amber. It breathes if you are typing in another pane, and is steady in the one
   you are in.
 - **The tab** shows a mark while an agent works and when one needs you. If a tab

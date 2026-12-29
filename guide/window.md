@@ -116,13 +116,14 @@ A new pane starts in the folder of the pane it was split from. Each press of
 ⌃⌘ and an arrow moves the divider by 5 percent of the space it divides. Zooming
 does nothing in a tab with one pane.
 
-At the top of each pane is a pill with the name of its folder or machine and,
-in a split tab, the number that goes with ⌥. A single pane without an agent
-shows it when you point there, as its tab has the same name. Point at it and it opens, with
-buttons to split, to find, to copy the folder's path, to fill the tab and to
-close the pane. A click on it keeps it open. **Drag the pill onto another pane
-to let the two trade places.** Settings › Terminal › Pane title turns the pills
-off.
+At the top of each pane is a pill. It has the name of the folder or machine, and
+while something goes on in the pane it says [what](#what-a-pane-tells-you).
+Point at it and it opens, with the number that goes with ⌥ and with buttons to
+split, to show the [files](files.md), to find, to copy the folder's path, to fill
+the tab and to close the pane. In a narrow pane it has fewer of them. A click on
+it keeps it open. **Drag the pill onto another pane to let the two trade
+places.** With Settings › Terminal › Pane title off, a pill is there only while
+it has something to say.
 
 If you have used other machines with Conterm X, the palette also has Split Right
 on each of them: the new pane runs there, beside the ones that run here.
@@ -132,13 +133,38 @@ the same; see [Commands](commands.md).
 
 ### What a pane tells you
 
-After a command that failed or took long, a badge in the corner shows its exit
-status and how long it ran. If a command ran for ten seconds or longer and you
-were in another pane or another app when it ended, you also get a notification,
-"“make” finished" or "“make” failed". Both need shell integration, which
-Conterm X sets up by itself for the shells it knows. The notification names the
-program, the tab and the machine; click it in the list to go there. Settings ›
-Notifications › Command alerts turns both off.
+The pill at its top says one thing at a time. Of several, it is the first of
+these:
+
+| It says | While |
+| --- | --- |
+| "No answer from" a machine, "Reconnecting…", "Not connected" | the machine its shell is on can't be reached |
+| "Connecting to" a machine, "Installing on" it | its files or its Neovim are opened after an [`ssh`](ssh.md#ssh-typed-in-a-pane) |
+| "Claude needs you" | an [agent](agent-status.md) waits for you |
+| "Copying…" with the file | a file you dropped goes to the other end of an `ssh` |
+| "Failed" with the exit status | five seconds, after a command that failed |
+| "Claude is thinking…" and the like | an agent is there |
+| "Building", "Testing", "Downloading" and so on, with a clock | a command has run for two seconds |
+| "Done" with the time it took | five seconds, after a command that ran for two or longer |
+
+A small figure beside the words moves in its own way for each kind of work: a
+build, tests, an installation, a copy or download, git, a search, a server, a
+command on another machine. A program it has no word for is called by its name.
+If the program reports how far it is, there is a percentage in place of the
+clock. The whole command is in the tooltip. What you work in yourself, such as
+an editor or a pager, isn't named. A dim red light goes along the pill when a
+command that ran for two seconds or longer fails, and while a machine can't be
+reached.
+
+After `ssh` typed in a pane, the pill reads the command from the screen, as the
+shell there reports nothing; see [SSH](ssh.md#ssh-typed-in-a-pane).
+
+If a command ran for ten seconds or longer and you were in another pane or
+another app when it ended, you also get a notification, "“make” finished" or
+"“make” failed". It names the program, the tab and the machine; click it in the
+list to go there. This and "Done" and "Failed" need shell integration, which
+Conterm X sets up by itself for the shells it knows. Settings › Notifications ›
+Command alerts turns them off.
 
 ## Undo close
 
@@ -450,7 +476,8 @@ Settings › Appearance › Interface size.
 | What you see | What to check |
 | --- | --- |
 | ⌘↑ goes to the program instead of the last prompt | the shell doesn't report its prompts. A shell inside `ssh` often doesn't |
-| No badge and no notification after a long command | the same, or Command alerts is off in Settings › Notifications |
+| No "Done" and no notification after a long command | the same, or Command alerts is off in Settings › Notifications |
+| The pill doesn't name a command after `ssh` | the prompt there ends in a sign that isn't known as one of a shell; see [SSH](ssh.md#ssh-typed-in-a-pane) |
 | ⇧⌘T does nothing | ten seconds have passed, or you closed a window, whose session runs on |
 | Zoom Pane is dimmed | the tab has one pane |
 | The quick terminal's key does nothing | the quick terminal is off, or its key is taken: see Settings › General |
