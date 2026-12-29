@@ -35,6 +35,25 @@ public struct BlockView: Codable, Equatable, Sendable {
         /// only be copied.
         public var move: String?
     }
+    /// Where what is shown is, in something larger.
+    public struct Place: Codable, Equatable, Sendable {
+        public struct Step: Codable, Equatable, Sendable {
+            public var title: String, call: Call
+        }
+        /// The way there, from the outside in; the last is what is shown.
+        public var trail: [Step]
+        /// The same as a text, which can be typed over: `call` is then given it
+        /// in its argument `into`.
+        public var typed: String?, call: Call?, into: String?
+    }
+    /// Who has to be told of the rows that are selected.
+    public struct Choose: Codable, Equatable, Sendable {
+        /// Told of all of them by their ids, in the argument `into`.
+        public var call: Call, into: String
+        /// The field of the state that has the ids of those that are. It changes
+        /// what is selected on every screen, without another view.
+        public var at: String
+    }
     public struct Row: Codable, Equatable, Sendable, Identifiable {
         /// The same as long as it stands for the same thing.
         public var id: String
@@ -55,6 +74,9 @@ public struct BlockView: Codable, Equatable, Sendable {
         /// Whether there is more to see of it than the row shows: the view that
         /// is given for `of` and its id.
         public var view: Bool?
+        /// Called when it is touched, in place of opening its `file`. That can
+        /// still be opened, as a second choice.
+        public var instead: Call?
         public init(id: String, title: String, icon: String? = nil) { self.id = id; self.title = title; self.icon = icon }
         /// Whether touching it does anything.
         public var isUsed: Bool { call != nil || file != nil || pane != nil }
@@ -98,6 +120,8 @@ public struct BlockView: Codable, Equatable, Sendable {
     public var title: String, detail: String?, icon: String?
     /// To where it was opened from.
     public var back: Call?
+    public var place: Place?
+    public var choose: Choose?
     public var actions: [Action]?
     public var rows: [Row]?
     /// For files that are dropped beside the rows.
@@ -121,7 +145,9 @@ public struct BlockView: Codable, Equatable, Sendable {
         .init("icon", .text, "What it is, by one of the names in PLUGINS.md"),
         .init("back", .object, "The call that goes back: method, args"),
         .init("actions", .list, "What can be done: title, icon, call, on, confirm, into, many, key"),
-        .init("rows", .list, "A list to choose from: id, title, detail, icon, one of call, file and pane, actions, path, drop, view"),
+        .init("place", .object, "Where what it shows is: trail, a list of title and call, and typed, call, into to type it"),
+        .init("rows", .list, "A list to choose from: id, title, detail, icon, one of call, file and pane, instead, actions, path, drop, view"),
+        .init("choose", .object, "What is told of the selected rows: call, into, at"),
         .init("drop", .object, "What takes files that are dropped on it: call, into, move"),
         .init("text", .text, "Instead of rows, text to read"),
         .init("parts", .list, "Instead of both, several things: kind, which is text, prose, image, page, rows, meter, field or file, and what that takes"),
@@ -136,7 +162,8 @@ public struct BlockView: Codable, Equatable, Sendable {
     public static func tidy(_ v: JSON) -> JSON {
         guard case .object(let o) = v else { return v }
         return .object(Dictionary(uniqueKeysWithValues: o.map { k, v in
-            guard ["parts", "rows", "actions"].contains(k) else { return (k, v) }
+            if k == "place" { return (k, tidy(v)) }
+            guard ["parts", "rows", "actions", "trail"].contains(k) else { return (k, v) }
             return switch v {
             case .object(let e) where e.isEmpty: (k, .list([]))
             case .list(let l): (k, .list(l.map(tidy)))
@@ -169,6 +196,23 @@ public struct BlockView: Codable, Equatable, Sendable {
         }
         for r in rows { if let p = r.pane, UUID(uuidString: p) == nil { throw BlockFailure("the row “\(r.title)” needs the full ID of its pane") } }
         for call in [back].compactMap({ $0 }) + rows.compactMap(\.call) { _ = try c.method(call.method).takes.check(call.args ?? .null, of: call.method) }
+        for r in rows {
+            guard let call = r.instead else { continue }
+            guard r.file != nil else { throw BlockFailure("the row “\(r.title)” has instead, but no file") }
+            _ = try c.method(call.method).takes.check(call.args ?? .null, of: call.method)
+        }
+        for s in place?.trail ?? [] { _ = try c.method(s.call.method).takes.check(s.call.args ?? .null, of: s.call.method) }
+        if let call = place?.call {
+            let m = try c.method(call.method)
+            guard let into = place?.into else { throw BlockFailure("the view's place needs into, the argument of \(m.name) for what is typed") }
+            try m.has(into, .text, for: "what is typed")
+        }
+        if let choose {
+            try c.method(choose.call.method).has(choose.into, .list, for: "the rows that are selected")
+            guard c.state.contains(where: { $0.name == choose.at && $0.kind == .list }) else {
+                throw BlockFailure("the state has no list “\(choose.at)” for the rows that are selected")
+            }
+        }
         for a in (actions ?? []) + rows.flatMap({ $0.actions ?? [] }) { try a.check(c) }
         for d in [drop].compactMap({ $0 }) + rows.compactMap(\.drop) {
             let m = try c.method(d.call.method)
@@ -250,11 +294,17 @@ extension BlockView.Drop {
 
 extension BlockView.Call {
     /// What a field calls once something was typed in it.
-    public func filled(_ into: String, _ text: String) -> JSON {
+    public func filled(_ into: String, _ text: String) -> JSON { filled(into, .text(text)) }
+    public func filled(_ into: String, _ value: JSON) -> JSON {
         var all = args?.fields ?? [:]
-        all[into] = .text(text)
+        all[into] = value
         return .object(all)
     }
+}
+
+extension BlockView {
+    /// Tells the places apart that one block shows, one after the other.
+    public var whereabouts: String { place?.typed ?? title }
 }
 
 extension BlockView.Part {

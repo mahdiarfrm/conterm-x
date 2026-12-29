@@ -110,7 +110,7 @@ final class FileBlock: Block {
     private var isReady: Bool { if case .ready = life { true } else { false } }
     private var isClosed: Bool { if case .closed = life { true } else { false } }
     private var opened: ((Result<FileBlock, BlockFailure>) -> Void)?
-    private var calls: [Int: (answer: BlockAnswer, since: Date)] = [:]
+    private var calls: [Int: (answer: BlockAnswer, since: Date, ends: Bool)] = [:]
     private var last = 0
     private var isSaved = false
 
@@ -314,7 +314,7 @@ final class FileBlock: Block {
         last += 1
         var a = BlockHost.Ask()
         a.call = last; a.method = method; a.args = args
-        calls[last] = (answer, Date())
+        calls[last] = (answer, Date(), own.methods.contains { $0.name == method && $0.effect == .end && $0.gives.isEmpty })
         tell(a)
     }
 
@@ -327,6 +327,8 @@ final class FileBlock: Block {
     private func end() {
         program?.close(asking: isReady)
         life = .closed
+        // What was to end it has, before it could say so.
+        for (n, c) in calls where c.ends { calls[n] = nil; c.answer(.success(.object([:]))) }
         refuseCalls("the block was closed")
         if let opened { self.opened = nil; opened(.failure(.init("the block was closed"))) }
     }

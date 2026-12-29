@@ -16,13 +16,18 @@ local kinds = {
   image = "png jpg jpeg gif heic webp svg tiff icns", archive = "zip gz tgz xz bz2 7z tar dmg pkg",
   code = "swift lua c h cpp m go rs py rb js ts tsx jsx json yml yaml toml sh zsh html css sql java kt",
 }
+-- What an editor of text has nothing to show of, besides pictures and archives.
+local closed = {}
+for e in ("pdf doc docx xls xlsx ppt pptx pages numbers key odt ods rtf epub mp3 m4a wav aiff flac aac mp4 m4v mov mkv avi webm "
+  .. "ttf otf woff woff2 sqlite db o a so dylib exe bin wasm class jar pyc psd ai sketch fig blend"):gmatch("%S+") do closed[e] = true end
 local icons = {}
 for icon, all in pairs(kinds) do for e in all:gmatch("%S+") do icons[e] = icon end end
 local function extension(name) return (name:match("^.+%.([^.]+)$") or ""):lower() end
 
 --- A path without "..", from the folder it is seen from.
 local function full(path, from)
-  if path:sub(1, 1) == "~" then path = (os.getenv("HOME") or "") .. path:sub(2) end
+  -- A name can begin with "~" too.
+  if path == "~" or path:sub(1, 2) == "~/" then path = (os.getenv("HOME") or "") .. path:sub(2) end
   if path:sub(1, 1) ~= "/" then path = from .. "/" .. path end
   local parts = {}
   for p in path:gmatch("[^/]+") do
@@ -33,6 +38,11 @@ end
 local function under(folder, name) return (folder == "/" and "" or folder) .. "/" .. name end
 local function name_of(path) return path:match("[^/]+$") or "/" end
 local function folder_of(path) return path:match("^(.+)/[^/]*$") or "/" end
+local function is_gone(path)
+  -- To its own name nothing is moved.
+  local ok, _, code = os.rename(path, path)
+  return not ok and code == 2
+end
 local function all_full(self, paths)
   if #paths == 0 then error("name at least one file", 0) end
   local out = {}
@@ -75,6 +85,23 @@ local function look(self)
   seen = now
 end
 
+--- What a folder has, by name.
+local function names_in(folder)
+  local ok, all = pcall(ui.files, folder)
+  local out = {}
+  for _, f in ipairs(ok and all or {}) do out[f.name] = f end
+  return out
+end
+--- Shows a folder, with these selected in it.
+local function show(self, folder, names)
+  local new = { folder = folder, selected = names }
+  -- Nobody could see what was asked for.
+  for _, n in ipairs(names) do if n:sub(1, 1) == "." then new.hidden = true end end
+  if folder ~= self.state.folder or new.hidden and not self.state.hidden then seen = nil end
+  self:set(new)
+  look(self)
+end
+
 -- MARK: Doing something
 
 -- What can be taken back, the latest last: { what, steps, copied }.
@@ -87,11 +114,6 @@ local function counted(n) return n == 1 and "1 item" or n .. " items" end
 -- Whether `doing` is what went wrong, which is read once.
 local failed = false
 local function calm(self) if failed then failed = false self:clear("doing") end end
-local function is_gone(path)
-  -- To its own name nothing is moved.
-  local ok, _, code = os.rename(path, path)
-  return not ok and code == 2
-end
 
 --- What becomes of work on files: it is kept for Undo, and answered with. Work
 --- that takes long is answered before it has ended, and says in the block how
@@ -119,8 +141,20 @@ local function finish(self, done, saying, what, copied, left)
       for i, s in ipairs(steps) do paths[i] = s.to end
       -- The row to go to, if it is one of these.
       local row = paths[1] and folder_of(paths[1]) == self.state.folder and name_of(paths[1]) or nil
+      if row then self:set { selected = { row } } end
       done { paths = paths, row = row }
     end
+  end
+end
+--- Says which file a problem is about where that isn't one of the list's: the
+--- name alone could be read as one that is there.
+local function telling(self, paths, done)
+  return function(gave, why)
+    for _, p in ipairs(why and paths or {}) do
+      local name = name_of(p)
+      if folder_of(p) ~= self.state.folder and why:sub(1, #name + 2) == name .. ": " then why = p .. why:sub(#name + 1) break end
+    end
+    done(gave, why)
   end
 end
 --- Whether these were brought from another machine, each lot in a folder of its
@@ -144,6 +178,13 @@ end
 
 -- The Neovim this one has opened last.
 local mine
+-- Whether there is one to open. The shell knows, which may take it a moment.
+local has_editor = false
+local function look_for_editor(self)
+  ui.exec({ os.getenv("SHELL") or "/bin/sh", "-lc", "command -v nvim" }, {}, function(status)
+    if status == 0 and not has_editor then has_editor = true self:set { version = self.state.version + 1 } end
+  end)
+end
 --- Where a pane is in a tab: what part of its width and height it has.
 local function share(tree, id, wide, high)
   if not tree then return end
@@ -199,9 +240,12 @@ local function edit(self, path, done)
     for _, b in ipairs(cx.block.list()) do if b.id == new then state = b.state end end
     if state and not state.server and state.running and tries < 30 then return end
     stop()
-    if state and (state.server or state.running) then return done { pane = new } end
+    local none = "there is no nvim on this machine, or not where your shell looks"
+    -- The pane says how to get one, and waits for it.
+    if state and state.server == "" then return done(nil, none) end
+    if state and (state.server or state.running) then has_editor = true return done { pane = new } end
     if state then cx.block.close(new) end
-    done(nil, "there is no nvim on this machine, or not where your shell looks")
+    done(nil, none)
   end)
 end
 
@@ -257,90 +301,164 @@ end
 
 local function row(self, f)
   local path = under(self.state.folder, f.name)
-  local r = { id = f.name, title = f.name, path = path, actions = {
+  local r = { id = f.name, title = f.name, actions = {
     { title = "Rename…", icon = "edit", key = "f2", into = "name", call = { method = "rename", args = { path = path, name = f.name } } },
     { title = "Move to Trash", icon = "remove", key = "cmd+backspace", many = "paths", call = { method = "trash", args = { paths = { path } } } },
   } }
   if f.kind == "folder" then
-    r.icon, r.call = "folder", { method = "go", args = { path = path } }
+    r.icon, r.path, r.call = "folder", path, { method = "go", args = { path = path } }
     r.drop = { call = { method = "take", args = { to = path } }, into = "paths", move = "move" }
   elseif f.kind == "file" then
     r.icon = icons[extension(f.name)] or "file"
     r.detail, r.file, r.view = size(f.size), path, true
-    if r.icon ~= "image" and r.icon ~= "archive" then
-      table.insert(r.actions, 1, { title = "Open in Neovim", icon = "code", key = "cmd+e", call = { method = "edit", args = { path = path } } })
+    if r.icon ~= "image" and r.icon ~= "archive" and not closed[extension(f.name)] then
+      local call = { method = "edit", args = { path = path } }
+      table.insert(r.actions, 1, { title = "Open in Neovim", icon = "code", key = "cmd+e", call = call })
+      if has_editor then r.instead = call end
     end
-  else r.icon, r.detail = "settings", "not a file" end
+  else r.icon, r.path, r.detail = "settings", path, "not a file" end
   return r
+end
+--- About how many bytes that is on its way: five times the path, whose slashes
+--- count double.
+local function weight(folder, name)
+  local _, slashes = folder:gsub("/", "")
+  return 620 + 5 * (#folder + slashes) + 9 * #name
+end
+
+--- The way to a folder, from the home folder or from the outermost.
+local function trail(folder)
+  local home = os.getenv("HOME")
+  local at, rest = "/", folder:sub(2)
+  if home and (folder == home or folder:sub(1, #home + 1) == home .. "/") then at, rest = home, folder:sub(#home + 2) end
+  local out = { { title = at == home and "~" or "/", call = { method = "go", args = { path = at } } } }
+  local typed = at == home and "~" or ""
+  for part in rest:gmatch("[^/]+") do
+    at, typed = under(at, part), typed .. "/" .. part
+    out[#out + 1] = { title = part, call = { method = "go", args = { path = at } } }
+  end
+  return out, typed == "" and "/" or typed
 end
 
 return {
-  api = 3,
+  api = 4,
   about = "The files of a folder.",
-  takes = { { "path", "text", "The folder; where it is opened unless given" } },
+  takes = { { "path", "text", "The folder, or a file to select in its folder; where it is opened unless given", path = true } },
+  again = "go",
   state = {
     { "folder", "text", "The folder it shows", required = true },
     { "hidden", "flag", "Whether hidden files are shown", required = true },
+    { "selected", "list", "The names of what is selected in it" },
     { "version", "integer", "Another when what is in the folder has changed", required = true },
     { "doing", "text", "What it is at, or what went wrong with that" },
     { "undo", "text", "What undo would take back" },
   },
   open = function(self, args, again)
-    if not again then self:set { folder = full(args.path or ".", self.folder), hidden = false, version = 0 } end
+    if not again then
+      local to, names = full(args.path or ".", self.folder), {}
+      local ok, why = pcall(ui.files, to)
+      if not ok then
+        local f = names_in(folder_of(to))[name_of(to)]
+        if f and f.kind ~= "folder" then to, names = folder_of(to), { f.name }
+        -- A folder that can't be read is shown, and says why.
+        elseif not f and args.path then error(to .. ": " .. reason(why), 0) end
+      end
+      self:set { folder = to, hidden = names[1] ~= nil and names[1]:sub(1, 1) == ".", selected = names, version = 0 }
+    end
     -- What it knew of that went with the program it was in.
     self:clear("doing", "undo")
     look(self)
+    look_for_editor(self)
     ui.every(2, function() look(self) end)
   end,
   methods = {
-    go = { "Shows another folder", takes = { { "path", "text", "A full path, or one from the folder shown", required = true } },
-      gives = { { "folder", "text", "The folder it shows now", required = true } },
+    go = { "Shows another folder, or the one a file is in with that selected",
+      takes = { { "path", "text", "A full path, or one from the folder shown; without one it stays" } },
+      gives = { { "folder", "text", "The folder it shows now", required = true }, { "row", "text", "What is selected in it" } },
       run = function(self, args)
-        local to = full(args.path, self.state.folder)
+        local from = self.state.folder
+        if not args.path then return { folder = from } end
+        local to, name = full(args.path, from), nil
         local ok, why = pcall(ui.files, to)
-        if not ok then error(reason(why), 0) end
-        seen = nil
+        if not ok then
+          local f = names_in(folder_of(to))[name_of(to)]
+          if not f or f.kind == "folder" then error(to .. ": " .. reason(why), 0) end
+          to, name = folder_of(to), f.name
+        else
+          -- Out of a folder, one is still at it.
+          local inside = to == "/" and "/" or to .. "/"
+          if from:sub(1, #inside) == inside then name = from:sub(#inside + 1):match("^[^/]+") end
+        end
         calm(self)
-        self:set { folder = to }
-        look(self)
-        return { folder = to }
+        show(self, to, { name })
+        return { folder = to, row = name }
+      end },
+    select = { "Selects files, as a click does; in another folder it goes there. With an empty list it selects nothing",
+      takes = { { "paths", "list", "Which ones, all of one folder", required = true, path = true } },
+      gives = { { "row", "text", "The first of them" } },
+      run = function(self, args)
+        if #args.paths == 0 then self:set { selected = {} } return {} end
+        local names, folder, there = {}, nil, nil
+        for i, p in ipairs(all_full(self, args.paths)) do
+          if not folder then folder = folder_of(p) there = names_in(folder)
+          elseif folder ~= folder_of(p) then error("they are not all in one folder", 0) end
+          names[i] = name_of(p)
+          if not there[names[i]] then error("there is no " .. p, 0) end
+        end
+        show(self, folder, names)
+        return { row = names[1] }
+      end },
+    selected = { "What is selected in it", effect = "look", gives = { { "paths", "list", "The full paths", required = true } },
+      run = function(self)
+        local there, out = names_in(self.state.folder), {}
+        for _, n in ipairs(self.state.selected or {}) do if there[n] then out[#out + 1] = under(self.state.folder, n) end end
+        return { paths = out }
       end },
     hidden = { "Shows or hides hidden files", takes = { { "on", "flag", "Whether to show them", required = true } },
       run = function(self, args) seen = nil calm(self) self:set { hidden = args.on } look(self) end },
     list = { "What is in the folder", effect = "look",
-      gives = { { "files", "list", "Each with name, kind (folder, file or other), size in bytes, and when it was modified in seconds since 1970", required = true } },
+      gives = { { "files", "list", "Each with name, path, kind (folder, file or other), size in bytes, and when it was modified in seconds since 1970", required = true } },
       run = function(self)
         local files, why = read(self)
         if not files then error(why, 0) end
+        for _, f in ipairs(files) do f.path = under(self.state.folder, f.name) end
         return { files = files }
       end },
     terminal = { "Opens a terminal in the folder, beside this", gives = { { "pane", "text", "Its pane", required = true } },
       run = function(self) return { pane = beside(self, "terminal", {}) } end },
-    edit = { "Opens a file in Neovim, beside this or where one is open in the tab", takes = { { "path", "text", "The file", required = true } },
+    edit = { "Opens a file in Neovim, beside this or where one is open in the tab",
+      takes = { { "path", "text", "The file; the one that is selected unless given", path = true } },
       gives = { { "pane", "text", "Neovim's pane", required = true } },
-      run = function(self, args, done) edit(self, full(args.path, self.state.folder), done) return self.later end },
+      run = function(self, args, done)
+        local name = args.path or #(self.state.selected or {}) == 1 and self.state.selected[1]
+        if not name then error("name a file, or select one", 0) end
+        edit(self, full(name, self.state.folder), done)
+        return self.later
+      end },
     make = { "Makes a folder",
-      takes = { { "name", "text", "What it is called", required = true }, { "to", "text", "The folder it is in; the one shown unless given" } },
+      takes = { { "name", "text", "What it is called", required = true }, { "to", "text", "The folder it is in; the one shown unless given", path = true } },
       gives = gives,
       run = function(self, args, done)
         ui.folder(under(full(args.to or ".", self.state.folder), checked(args.name)), finish(self, done, "Making a folder", "New Folder", true))
         return self.later
       end },
     rename = { "Gives a file or folder another name",
-      takes = { { "path", "text", "Which one", required = true }, { "name", "text", "What it is called from now on", required = true } },
+      takes = { { "path", "text", "Which one", required = true, path = true }, { "name", "text", "What it is called from now on", required = true } },
       gives = gives,
       run = function(self, args, done)
         local path = full(args.path, self.state.folder)
+        done = telling(self, { path }, done)
         ui.rename(path, under(folder_of(path), checked(args.name)), finish(self, done, "Renaming", "Rename"))
         return self.later
       end },
     take = { "Copies files and folders into a folder, or moves them. A name that is taken there gets a number",
-      takes = { { "paths", "list", "Which ones", required = true }, { "to", "text", "The folder; the one shown unless given" },
+      takes = { { "paths", "list", "Which ones", required = true, path = true }, { "to", "text", "The folder; the one shown unless given", path = true },
                 { "move", "flag", "Whether to move them" } },
       gives = gives,
       run = function(self, args, done)
         local paths, to = all_full(self, args.paths), full(args.to or ".", self.state.folder)
         local what = counted(#paths)
+        done = telling(self, paths, done)
         if args.move and brought(paths) then
           local over = finish(self, done, "Copying " .. what, "Copy of " .. what, true)
           ui.move(paths, to, function(...)
@@ -352,9 +470,10 @@ return {
         else ui.copy(paths, to, finish(self, done, "Copying " .. what, "Copy of " .. what, true)) end
         return self.later
       end },
-    trash = { "Moves files and folders to the Trash of this machine", effect = "end", takes = { { "paths", "list", "Which ones", required = true } },
+    trash = { "Moves files and folders to the Trash of this machine", effect = "end", takes = { { "paths", "list", "Which ones", required = true, path = true } },
       run = function(self, args, done)
         local paths = all_full(self, args.paths)
+        done = telling(self, paths, done)
         ui.trash(paths, finish(self, function(ok, why) done(ok and {}, why) end, "Moving to the Trash", "Move to Trash"))
         return self.later
       end },
@@ -383,9 +502,10 @@ return {
   view = function(self, args)
     if args.of then return closer(self, args.of) end
     local here, files, why = self.state.folder, read(self)
-    local rows = {}
+    local rows, room = {}, 2 * 1024 * 1024
     for i, f in ipairs(files or {}) do
-      if i > most then break end
+      room = room - weight(here, f.name)
+      if i > most or room < 0 then break end
       rows[i] = row(self, f)
     end
     local count = files and #files or 0
@@ -398,10 +518,13 @@ return {
     if self.state.undo then
       table.insert(actions, 1, { title = "Undo " .. self.state.undo, icon = "undo", key = "cmd+z", call = { method = "undo" } })
     end
+    local way, typed = trail(here)
     return {
       title = name_of(here),
       icon = "folder",
-      detail = self.state.doing or #rows > 0 and (count > most and ("the first %d of %d"):format(most, count) or counted(count)) or nil,
+      place = { trail = way, typed = typed, call = { method = "go" }, into = "path" },
+      choose = { call = { method = "select" }, into = "paths", at = "selected" },
+      detail = self.state.doing or #rows > 0 and (count > #rows and ("the first %d of %d"):format(#rows, count) or counted(count)) or nil,
       back = here ~= "/" and { method = "go", args = { path = ".." } } or nil,
       rows = #rows > 0 and rows or nil,
       note = #rows == 0 and why or nil,

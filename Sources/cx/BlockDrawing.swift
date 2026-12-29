@@ -77,6 +77,36 @@ local function look(r)
   if v.text and v.text ~= read then reader:show(v.text) end
   read = v.text
 end
+-- What the block has as selected, as far as is known here, and what stops the
+-- timer that is about to tell it something else.
+local told, telling
+local function tell()
+  if telling then telling() end
+  telling = ui.after(0.12, function()
+    telling = nil
+    local r = list:current()
+    if not (r and r.id and view.choose) then return end
+    local call, args = view.choose.call, { [view.choose.into] = { r.id } }
+    for name, v in pairs(call.args or {}) do args[name] = v end
+    told = { [r.id] = true }
+    ask(call.method, args)
+  end)
+end
+--- Goes to what the block says is selected, when that is news.
+local function follow()
+  if not view.choose or telling then return end
+  local ok, all = pcall(far.block.list)
+  for _, b in ipairs(ok and all or {}) do
+    if b.id == id then
+      local now, isNews, isHere = {}, told == nil, false
+      for _, one in ipairs(b.state[view.choose.at] or {}) do now[one], isNews = true, isNews or not told[one] end
+      told = now
+      local r = list:current()
+      isHere = r and now[r.id]
+      for i, r in ipairs(isNews and not isHere and list.items or {}) do if now[r.id] then list.selected = i break end end
+    end
+  end
+end
 -- To select once it is there.
 local coming
 local function refresh()
@@ -89,6 +119,7 @@ local function refresh()
   for i, r in ipairs(coming and list.items or {}) do
     if r.id == coming then list.selected, coming, new = i, nil, r break end
   end
+  if new and v.choose then tell() else follow() end
   if closer then
     -- Of the row as it is now, or of the one that took its place.
     local now = new
@@ -120,13 +151,30 @@ list.row = function(r)
 end
 list.open = function(r)
   if r.field then typing = { field = r.field, text = r.typed or "", call = r.call, into = r.into } return end
-  if r.call then act(r.call) elseif r.file or r.pane then
+  if r.call or r.instead then act(r.call or r.instead) elseif r.file or r.pane then
     local ok, e = pcall(r.pane and far.focus or far.open, r.pane or r.file)
     why = not ok and tostring(e) or nil
   end
 end
 
 near.heading, near.row, near.open = list.heading, list.row, list.open
+list.select = function() if view.choose then tell() end end
+
+--- The way to what is shown, with its end when all of it doesn't fit.
+local function way(place, detail)
+  local room, out = (ui.size() or 80) - 3 - (detail and utf8.len(detail) + 2 or 0), {}
+  for i = #place.trail, 1, -1 do
+    local title = place.trail[i].title
+    room = room - (utf8.len(title) or #title) - 3
+    if room < 2 and #out > 0 then table.insert(out, 1, { "… › ", dim = true }) break end
+    table.insert(out, 1, #out == 0 and { title, bold = true } or { title, " › ", dim = true })
+  end
+  return out
+end
+local function go()
+  local p = view and view.place
+  if p and p.call then typing = { title = "Go to", text = p.typed or "", call = p.call, into = p.into } return true end
+end
 
 local function press(a)
   if a.confirm and sure ~= a.title then sure = a.title return end
@@ -173,11 +221,16 @@ local status = ui.run {
         if sure == a.title then lines = { { ui.text({ { i .. " again: ", bold = true }, a.confirm }) }, {} } break end
       end
     end
+    if view.place and view.place.call and not sure then
+      lines[1][#lines[1] + 1] = ui.text({ { "g ", bold = true }, { "Go to…", dim = true } }, { click = go })
+    end
     if typing and typing.title then lines = { { ui.text({ " ", { typing.title, bold = true }, "  ", typing.text, "▏" }) }, {} } end
     for _, keys in ipairs(lines) do keys.height = 1 end
     local v = closer or view
     return ui.column {
-      ui.text({ " ", closer and { view.title, " › ", dim = true }, { v.title, bold = true }, v.detail and { "  ", v.detail, dim = true } }),
+      -- No nil among them, which would be the end of the list.
+      ui.text({ " ", closer and { view.title, " › ", dim = true } or "",
+                v.place and #v.place.trail > 0 and way(v.place, v.detail) or { v.title, bold = true }, v.detail and { "  ", v.detail, dim = true } }),
       ui.rule(),
       (v.parts or v.rows) and (closer and near or list) or v.text and (closer and reader or pager) or ui.text({ " ", v.note or "", dim = true }, { grow = 1 }),
       why and ui.text({ " ", why, fg = "red" }, { height = 1 }),
@@ -215,6 +268,8 @@ local status = ui.run {
     local a = n and view and numbered()[n]
     if a then press(a) return true end
     sure = nil
+    if k == "g" and go() then return true end
+    if k == "right" and not closer and now and now.call then act(now.call) return true end
     if view and view.back and (k == "backspace" or k == "left") then act(view.back) return true end
   end,
 }

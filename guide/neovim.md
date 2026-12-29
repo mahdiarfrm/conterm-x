@@ -6,16 +6,34 @@ configuration and plugins, on this Mac or on any machine you can reach. Like a
 shell, it goes on in the server when its window closes.
 
 Neovim has to be installed on the machine. The app works with version 0.10 and
-later; an older one is shown as a terminal.
+later; an older one is shown as a terminal. Where there is none, the pane says how
+to install it, and goes on with your file when you press Return after that.
 
 ## Open it
 
-In ⌘K, choose **Show Nvim Beside**, or press ⌘E on a file in a [files
-block](files.md#the-files-block). From a terminal:
+⌥⌘E opens it beside the pane you are in, for its folder. When the tab has one, the
+key goes to it, and pressed in Neovim it goes back to where you were. In a [files
+block](files.md#the-files-block) it opens the file that is selected; there ↩ and a
+double-click do too. It is also in the File menu, in ⌘K as **Neovim**, and with a
+right-click on the plus in a tab of its own.
+
+A file that a program names in a terminal, such as `src/main.go:40`, opens at
+that line with a ⌘-click. A folder, or a file that is no text, is shown in the
+files block.
+
+From a terminal:
 
 ```sh
-cx block open nvim file=main.go line=40 --beside $CX_PANE
-cx -S ts://studio block open nvim file=~/app
+cx edit main.go:40
+cx edit main.go main_test.go
+cx -S ts://studio nvim '~/app' -s work
+```
+
+`cx edit` uses the Neovim of the tab, if there is one. With `--wait` it opens a new
+one and comes back when that is closed, which is what programs want of an editor:
+
+```sh
+export EDITOR='cx edit --wait'
 ```
 
 A folder opens in whatever your configuration shows folders with. To have ⌘T
@@ -86,17 +104,37 @@ If Neovim has a question before it has started, for instance about a swap file,
 the pane shows its terminal, where you can answer. A mistake in your
 configuration is shown in the editor.
 
+## What isn't saved
+
+A dot after the name in the pane's title and the tab says that there are changes
+you haven't saved. Close the pane or its tab, and you are asked whether to save
+them. Closing the window ends nothing: Neovim goes on, and is there as you left it
+when you open the session again.
+
+When something else changes a file you have open, an agent for example, the new
+text is there within a second, unless you have changed it too or have turned
+`autoread` off.
+
 ## From a script
 
-The block says what is open, and can be told what to do:
+`cx nvim` with the name of a method uses the Neovim of the tab, or the only one
+there is:
 
 ```sh
-N=$(cx block open nvim file=main.go --beside $CX_PANE)
-cx block call $N open file=main_test.go line=40
-cx block call $N lines from=30 to=50
-cx block call $N command line="set number"
-cx block call $N save all=true
+cx nvim open main_test.go 40
+cx nvim files                           # what is open, and which isn't saved
+cx nvim selected                        # the text you have selected, and where
+cx nvim lines 30 50
+cx nvim replace 31 31 'const limit = 20'
+cx nvim replace 1 1 '# Notes' file=notes.md
+cx nvim replace 5 5 -- port=8080        # after -- it is text, whatever is in it
+cx nvim command 'set number'
+cx nvim save all
+cx nvim quit                            # refuses while something isn't saved
+cx nvim quit save=on
 ```
 
-`lines` includes what isn't saved yet. How to read the state and wait for the
+`lines` and `replace` are about the file in front, or about another that is open
+if you name it. `lines` includes what isn't saved yet, and `replace` changes the text without saving
+it, so that `u` takes it back. How to read the state and wait for the
 event `saved` is in [Blocks](blocks.md).

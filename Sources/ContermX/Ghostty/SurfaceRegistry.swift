@@ -144,11 +144,11 @@ extension Ghostty {
 
             DispatchQueue.main.async {
                 MainActor.assumeIsolated {
-                    // Opening a link needs no surface controller (its target
+                    // Opening an address needs no surface controller (its target
                     // may not even be a surface), so it's handled here rather
                     // than routed through `SurfaceController.handle`.
                     if case let .openURL(url) = decoded {
-                        Ghostty.openDetectedURL(url)
+                        Ghostty.openDetectedURL(url, from: surfaceHandle.flatMap { byHandle[$0]?.controller })
                         return
                     }
                     guard let h = surfaceHandle,

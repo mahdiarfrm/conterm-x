@@ -30,6 +30,8 @@ extension Ghostty {
         /// It took the keyboard.
         var onActivate: (() -> Void)?
         var onSplit: ((SplitAxis) -> Void)?
+        /// A path in its text was ⌘-clicked, with the machine it is said to be on.
+        var onPath: ((String, String?) -> Void)?
         /// Esc was pressed. An agent that is stopped with it doesn't say so.
         var onInterrupt: (() -> Void)?
         /// OSC 9;4: state and per cent, -1 without one.
@@ -344,7 +346,8 @@ extension Ghostty {
             case CBP_ACTION_CLIPBOARD: if config.isClipboardWritable { copy(text) }
             // An empty answer, for nobody to wait. What is in the clipboard isn't the program's.
             case CBP_ACTION_CLIPBOARD_ASKED: write(Array("\u{1b}]52;c;\u{1b}\\".utf8))
-            case CBP_ACTION_LINK: if value == 0 { openDetectedURL(text) }
+            case CBP_ACTION_LINK:
+                if value == 0 { openDetectedURL(text, from: self) } else { onPath?(value > 1 ? "\(text):\(value - 1)" : text, nil) }
             case CBP_ACTION_TITLE: took(title: text)
             case CBP_ACTION_FOLDER: took(folder: text)
             case CBP_ACTION_NOTIFY:

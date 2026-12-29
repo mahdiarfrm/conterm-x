@@ -184,23 +184,23 @@ cx block close $B
 
 | Type | Opened with | |
 | --- | --- | --- |
-| [`files`](Resources/blocks/files.lua) | `path` | the files of a folder. Its methods are `go`, `list`, `hidden`, `make`, `rename`, `take` for a copy or a move into a folder, `trash`, `undo`, and `edit` and `terminal`, which open a pane beside it |
+| [`files`](Resources/blocks/files.lua) | `path` | the files of a folder. Its methods are `go`, `list`, `selected`, `select`, `hidden`, `make`, `rename`, `take` for a copy or a move into a folder, `trash`, `undo`, and `edit` and `terminal`, which open a pane beside it |
 | [`preview`](Resources/blocks/preview.lua) | `address`, or only a port | the page of a server on the machine, loaded again when the server comes back. Without an address it lists the servers to choose from |
 | [`log`](Resources/blocks/log.lua) | `file`, and `mark` if wanted | follows a file that grows. It can be narrowed to lines with a text, and tells the event `marked` for each new line that has `mark` in it |
 | [`agents`](Resources/blocks/agents.lua) | nothing | the coding agents on the machine: which wait for you, which are done and which work. A touch goes to the agent's pane. The events are `waiting` and `done` |
-| [`nvim`](Resources/blocks/nvim.lua) | `file` and `line` if wanted | Neovim, which has to be on the machine. Its state is the file in front, the cursor, the mode and what isn't saved; its methods are `open`, `save`, `command` and `lines`, and it tells the event `saved` |
+| [`nvim`](Resources/blocks/nvim.lua) | `file` and `line` if wanted | Neovim, which has to be on the machine. Its state is the file in front, the cursor, the mode and what isn't saved; its methods are `open`, `files`, `selected`, `lines`, `replace`, `command`, `save` and `quit`, and it tells the event `saved` |
 
 ```sh
-cx block open preview address=5173 --beside "$CX_PANE"
-L=$(cx block open log file=server.log mark=ERROR --beside "$CX_PANE" --down)
-cx block call $L lines count=20 with=timeout
-cx block open agents -s work
-F=$(cx block open files --beside "$CX_PANE")
-cx block call $F rename path=notes.txt name=ideas.txt
-cx block call $F undo
-N=$(cx block open nvim file=main.go --beside "$CX_PANE")
-cx block call $N open file=main_test.go line=40
-cx block call $N lines from=30 to=50     # with what isn't saved yet
+cx preview 5173
+cx log server.log mark=ERROR --down
+cx log lines count=20 with=timeout
+cx agents -s work
+cx files src
+cx files rename notes.txt ideas.txt
+cx files undo
+cx nvim main.go
+cx nvim open main_test.go 40
+cx nvim lines 30 50                      # with what isn't saved yet
 ```
 
 They use nothing but what is described here, so each is an example too. A file of
@@ -208,7 +208,7 @@ yours with the same name replaces it.
 
 ### Versions
 
-`api = 3` in a file says which version of this contract it was written for. A
+`api = 4` in a file says which version of this contract it was written for. A
 version keeps what it has; what is added later makes the next one. Conterm X runs
 files for its own version and all before it. One for a later version is refused
 with a request to update, rather than failing somewhere in between. A file
@@ -220,6 +220,7 @@ prints the version.
 | 1 | everything on this page, but for what is said to be newer |
 | 2 | `streams` |
 | 3 | `into`, `many` and `key` of an action, `drop`, `path` and `view` of a row, the kind of part `file`, `row` and `pane` in what a method gives, and `ui.copy` and [the others that change files](#changing-files) |
+| 4 | `again`, `unsaved` and `path` in [As a command](#as-a-command), `place` and `choose` of a view, and `instead` of a row |
 
 ### Fields
 
@@ -241,6 +242,42 @@ or out is held to them, and a mistake is reported with the line it was made on.
 
 `ui.exec`, `ui.after`, `ui.every` and `ui.files` work in a block; use `ui.exec`
 rather than `cx.exec`, which holds up its other calls.
+
+### As a command
+
+The name of a type is a command of `cx`. `cx counter 5` opens the block above with
+`start = 5` beside your pane, and `cx counter add 2` calls its method. Values are
+given in the order of the fields, or by name. The block that is meant is the one
+in the tab.
+
+Three things in a file make that work well:
+
+| | |
+| --- | --- |
+| `path = true` | of a `text` field, or a `list`: it names files. Someone who types one in a folder means what it is from there, so the block gets the full path |
+| `again = "go"` | the method that gets the values when there is a block of the type in the tab already. It has to take what opening one takes. Without it, `cx TYPE` opens another each time |
+| `unsaved = { at = "changed", save = { method = "save" } }` | what would be lost if the block were closed now. `at` is a list in the state with the names of it, and `save` a call that saves all. The app asks before it closes such a pane, and `cx TYPE close` refuses |
+
+```lua
+-- ~/.config/conterm-x/blocks/page.lua
+return {
+  about = "Shows one page of notes.",
+  takes = { { "file", "text", "The page", path = true } },
+  again = "show",
+  state = { { "file", "text", "The page" } },
+  open = function(self, args, again)
+    if not again and args.file then self:set { file = args.file } end
+  end,
+  methods = {
+    show = { "Shows another page", takes = { { "file", "text", "The page", required = true, path = true } },
+      run = function(self, args) self:set { file = args.file } end },
+  },
+  view = function(self)
+    local f = self.state.file and io.open(self.state.file)
+    return { title = "Page", text = f and f:read(65536), note = "No page yet" }
+  end,
+}
+```
 
 ### Showing it
 
@@ -280,7 +317,8 @@ return {
 cx block open tasks --beside "$CX_PANE"   # --down for below, -s SESSION for a new tab
 ```
 
-It is also in the Mac app's command palette, as Show Tasks Beside.
+It is also in the Mac app's command palette, as Tasks, and in the menu of the plus
+that opens tabs.
 
 A view is a table with a `title`, and any of these:
 
@@ -295,12 +333,18 @@ A view is a table with a `title`, and any of these:
 | `back` | the call that goes back to where this was opened from |
 | `actions` | what can be done, as buttons |
 | `drop` | what takes files that are dropped or pasted here; see [Files dropped on it](#files-dropped-on-it) |
+| `place` | where it is in something larger; see [A way through it](#a-way-through-it) |
+| `choose` | what is told of the rows that are selected; see [A way through it](#a-way-through-it) |
 
 A row has an `id` of its own, which stays the same as long as it stands for the
 same thing, and a `title`; and if wanted `detail`, `icon`, `actions`, and one of
 `call`, for what choosing it does, `file`, the full path of a file to open, or
 `pane`, the full ID of a pane on the block's machine to go to. On another device
 the file is copied there first, and the pane is shown on that device.
+
+`instead`, a call, is done in place of opening the `file` of a row. The file can
+still be opened with the other mouse button. A phone shows the row's `view`, if
+it has one, and has the call in the menu of the row only as one of its `actions`.
 
 `path` in a row is the full path of a file or folder that the row stands for, so
 that it can be dragged from there and its path be copied. For a row with `file`
@@ -335,6 +379,52 @@ The icons are `add`, `archive`, `branch`, `calendar`, `check`, `clock`, `code`,
 `new-folder`, `pause`, `person`, `play`, `refresh`, `remove`, `search`, `server`,
 `settings`, `show`, `star`, `stop`, `terminal`, `undo`, `up`, `upload`, `warning`.
 Another name shows none.
+
+### A way through it
+
+`place` is for a block that shows one part of something larger, such as a folder.
+`trail` is the way there, from the outside in: each step has a `title` and a `call`
+that goes to it, and the last is what is shown. With `typed`, the same as text,
+`call` and `into`, its text argument, it can be typed as well.
+
+`choose` tells the block which rows are selected, so that other programs can ask
+it, or select some themselves: `call` gets their ids in its list argument `into`,
+and `at` names the list in the state that has them. Change that list, and the
+selection follows on every screen. In `cx attach` the line you are on is what is
+selected, and `g` types the place.
+
+```lua
+-- ~/.config/conterm-x/blocks/atlas.lua
+local places = { ["/"] = { "europe", "asia" }, ["/europe"] = { "norway", "italy" }, ["/asia"] = { "japan" } }
+return {
+  about = "Goes through an atlas.",
+  state = { { "at", "text", "The place", required = true }, { "chosen", "list", "What is selected" } },
+  open = function(self, args, again)
+    if not again then self:set { at = "/", chosen = {} } end
+  end,
+  methods = {
+    go = { "Goes somewhere", takes = { { "to", "text", "The place", required = true } },
+      run = function(self, args)
+        if not places[args.to] then error("there is no " .. args.to, 0) end
+        self:set { at = args.to, chosen = {} }
+      end },
+    pick = { "Selects", takes = { { "ids", "list", "Which ones", required = true } },
+      run = function(self, args) self:set { chosen = args.ids } end },
+  },
+  view = function(self)
+    local at, rows = self.state.at, {}
+    local trail = { { title = "World", call = { method = "go", args = { to = "/" } } } }
+    if at ~= "/" then trail[2] = { title = at:sub(2), call = { method = "go", args = { to = at } } } end
+    for i, name in ipairs(places[at]) do
+      local to = (at == "/" and "" or at) .. "/" .. name
+      rows[i] = { id = name, title = name, call = places[to] and { method = "go", args = { to = to } } }
+    end
+    return { title = trail[#trail].title, rows = rows,
+             place = { trail = trail, typed = at, call = { method = "go" }, into = "to" },
+             choose = { call = { method = "pick" }, into = "ids", at = "chosen" } }
+  end,
+}
+```
 
 ### Files dropped on it
 
@@ -585,7 +675,8 @@ return {
 ```
 
 `at` is the field of the state with the path of a Unix socket on the block's
-machine, which the block sets once it knows it. An app that asks for the stream is
+machine, which the block sets once it knows it, or to an empty text while there is
+nothing to draw: then the terminal is shown. An app that asks for the stream is
 connected with the socket, over the network too. Everything else goes on as with
 any terminal: other viewers, `cx attach` and `cx read` have the program's own
 screen, and the pane has the size that all who show it agree on. An app that
@@ -663,7 +754,8 @@ check FILE` tries it.
 Each block runs in a process of its own. One that crashes or hangs affects no
 other, and is started again by the next call. Its state is kept on disk, up to a
 megabyte, and is there again after a restart of the server or the machine; what
-it only holds in Lua variables is not. A file is run when its type is inspected or
+it only holds in Lua variables is not. What a method gives, a view too, may have
+four megabytes. A file is run when its type is inspected or
 opened and when the server starts with such a block open, never just for being in
 the folder. What it prints goes to `cx server logs`.
 

@@ -16,7 +16,7 @@ import CxCore
     @Published private(set) var ended = false
     /// Narrows the rows, while it is not nil.
     @Published var filter: String?
-    @Published var selection: Set<String> = [] { didSet { if selection != oldValue { look() } } }
+    @Published var selection: Set<String> = [] { didSet { if selection != oldValue { look(); tell() } } }
     var selectedRows: [BlockView.Row] { selection.isEmpty ? [] : rows.filter { selection.contains($0.id) } }
     /// The one that is, if it is only one.
     var selected: BlockView.Row? { selection.count == 1 ? rows.first { $0.id == selection.first } : nil }
@@ -31,6 +31,18 @@ import CxCore
     @Published private(set) var closer: Closer?
     struct Closer: Equatable { let row: String?; let view: BlockView }
     private var looking: Task<Void, Never>?
+    /// What the block has as selected, as far as is known here, for one that
+    /// wants to know.
+    private var chosen: [String]?
+    private var telling: Task<Void, Never>?
+    var isTelling: Bool { telling != nil }
+    /// How often it was told, and how many of these it hasn't answered yet. What
+    /// its state was before the last of them is no news.
+    private var told = 0, unanswered = 0
+    /// The selection follows the block, or its rows; nobody has chosen.
+    private var isFollowing = false
+    /// The place is typed over, while it is not nil.
+    @Published var going: String?
     /// Whether it is wanted, in every block alike.
     @Published var looksCloser = !InstanceState.defaults.bool(forKey: "conterm.blocks.withoutPreview") {
         didSet { InstanceState.defaults.set(!looksCloser, forKey: "conterm.blocks.withoutPreview"); look() }
@@ -90,6 +102,7 @@ import CxCore
     func refresh() {
         guard !isAsking else { again = true; return }
         isAsking = true
+        let before = unanswered == 0 ? told : -1
         ask(.init(.inspect, id: id.uuidString)) { [weak self] r in
             guard let self, case .success(let info) = r, info.ok else { self?.settle(r); return }
             if let now = info.blocks?.first?.state, now != state { state = now }
@@ -97,11 +110,11 @@ import CxCore
             guard let contract = info.contract, contract.isVisible else {
                 return settle(.failure(CxSocket.Failure("\(type) has nothing to show")))
             }
-            ask(.init(.call, id: id.uuidString, method: BlockView.method.name)) { [weak self] r in self?.settle(r, contract) }
+            ask(.init(.call, id: id.uuidString, method: BlockView.method.name)) { [weak self] r in self?.settle(r, contract, before) }
         }
     }
 
-    private func settle(_ r: Result<Cx.Reply, any Error>, _ contract: BlockContract? = nil) {
+    private func settle(_ r: Result<Cx.Reply, any Error>, _ contract: BlockContract? = nil, _ before: Int = 0) {
         switch r {
         case .success(let reply) where reply.ok:
             do {
@@ -109,6 +122,7 @@ import CxCore
                 let new = try BlockView(v, of: contract)
                 self.contract = contract
                 show(new)
+                if let choose = new.choose, before == told { follow((state[choose.at]?.items ?? []).compactMap(\.text)) }
                 problem = nil
                 if !again { next = nil }
             } catch { problem = "\(error)" }
@@ -123,7 +137,13 @@ import CxCore
 
     /// Takes a view as the one that is shown now.
     func show(_ new: BlockView) {
-        if view != nil, view?.title != new.title { filter = nil; selection = []; asking = nil }
+        isFollowing = true
+        defer { isFollowing = false }
+        if view != nil, view?.whereabouts != new.whereabouts {
+            filter = nil; selection = []; asking = nil
+            // Names of the place before, which can be there again.
+            telling?.cancel(); telling = nil; chosen = nil
+        }
         let old = view?.rows ?? []
         if view != new { view = new }
         onView?(new)
@@ -136,6 +156,50 @@ import CxCore
             let now = old[at...].first { there.contains($0.id) } ?? old[..<at].last { there.contains($0.id) }
             selection = now.map { [$0.id] } ?? []
         } else { selection.formIntersection(there) }
+    }
+
+    // MARK: What is selected
+
+    /// Takes over what the block says is selected, unless that is only what it
+    /// was told from here.
+    private func follow(_ said: [String]) {
+        let isNews = said != chosen
+        chosen = said
+        // What is about to be told goes first, and isn't put off: a block that
+        // changes all the time would never hear of it.
+        guard telling == nil else { return }
+        guard isNews else { return tell() }
+        isFollowing = true
+        defer { isFollowing = false }
+        let new = Set(said).intersection((view?.rows ?? []).map(\.id))
+        // It can't be seen among those that the filter leaves.
+        if !new.isEmpty, !new.isSubset(of: Set(rows.map(\.id))) { filter = nil }
+        if new != selection { selection = new }
+    }
+
+    /// Tells a block that wants to know what is selected, once that has settled.
+    private func tell() {
+        guard !isFollowing, let choose = view?.choose else { return }
+        telling?.cancel()
+        telling = nil
+        guard Set(chosen ?? []) != selection else { return }
+        telling = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(0.12))
+            guard !Task.isCancelled, let self else { return }
+            telling = nil
+            let all = (view?.rows ?? []).map(\.id).filter(selection.contains)
+            guard Set(chosen ?? []) != Set(all) else { return }
+            chosen = all
+            told += 1
+            unanswered += 1
+            // One that is gone meanwhile is no longer in the next view either.
+            ask(.init(.call, id: id.uuidString, method: choose.call.method, args: choose.call.filled(choose.into, .list(all.map { .text($0) })))) { [weak self] _ in
+                guard let self else { return }
+                unanswered -= 1
+                // What was left out meanwhile.
+                if unanswered == 0 { refresh() }
+            }
+        }
     }
 
     // MARK: A closer look
@@ -237,6 +301,14 @@ import CxCore
 
     func say(_ why: String) { problem = why }
 
+    /// Goes to the place that was typed.
+    func go(toTyped typed: String) {
+        going = nil
+        guard let place = view?.place, let c = place.call, let into = place.into, typed != place.typed,
+              case let text = typed.trimmingCharacters(in: .whitespaces), !text.isEmpty else { return }
+        call(.init(c.method, c.filled(into, .text(text))))
+    }
+
     /// The same for a page, which wants to know what came of it.
     func result(of c: BlockView.Call) async throws -> JSON {
         try await withCheckedThrowingContinuation { (done: CheckedContinuation<JSON, any Error>) in
@@ -251,8 +323,12 @@ import CxCore
     }
 
     func open(_ row: BlockView.Row) {
-        if let c = row.call { return call(c) }
+        if let c = row.call ?? row.instead { return call(c) }
         if let pane = row.pane { return go(to: pane) }
+        openFile(of: row)
+    }
+    /// Where the Mac would open it.
+    func openFile(of row: BlockView.Row) {
         guard let file = row.file, file.hasPrefix("/") else { return }
         // One of another machine is copied here and shown, never opened: what
         // it is, only that machine has said.
@@ -285,16 +361,28 @@ import CxCore
     }
 
     private func ask(_ q: BlockRequest, then: @escaping Answer) { send(q, then) }
-    static func ask(_ q: BlockRequest, on host: String?, then: @escaping Answer) {
+    static func ask(_ q: BlockRequest, on host: String?, now: Bool = false, then: @escaping Answer) {
         var r = Cx.Request(op: .block)
         r.block = q
-        if let host { RemoteHosts.shared.send(r, to: host, then: then) } else { CxServer.send(r, then: then) }
+        if let host { RemoteHosts.shared.send(r, to: host, now: now, then: then) } else { CxServer.send(r, then: then) }
+    }
+
+    /// The same for somebody who waits, but not longer than this many seconds.
+    static func reply(to q: BlockRequest, on host: String?, within limit: Double) async -> Cx.Reply? {
+        await withCheckedContinuation { c in
+            var waiting: CheckedContinuation<Cx.Reply?, Never>? = c
+            func answer(_ r: Cx.Reply?) { waiting?.resume(returning: r); waiting = nil }
+            ask(q, on: host, now: true) { answer(try? $0.get()) }
+            DispatchQueue.main.asyncAfter(deadline: .now() + limit) { answer(nil) }
+        }
     }
 
     // MARK: Types
 
     /// The types each machine has besides the terminal, as last heard.
     private(set) static var types: [String?: [String]] = [:]
+    /// Those that can have something in them that isn't saved.
+    static var canLose: Set<String> = ["nvim"]
     static func learnTypes(of host: String?) {
         ask(.init(.types), on: host) { r in
             if case .success(let reply) = r, reply.ok { types[host] = (reply.types ?? []).map(\.type).filter { $0 != Pane.terminal } }
@@ -303,7 +391,19 @@ import CxCore
 }
 
 extension BlockModel {
-    static func name(of type: String) -> String { type.prefix(1).uppercased() + type.dropFirst() }
+    /// What the types that come with the app are called, before one is open to
+    /// say so itself. `isAsked`: it can't be opened without being told what of.
+    private static let looks: [String: (title: String, symbol: String, isAsked: Bool)] = [
+        "files": ("Files", "folder", false), "nvim": ("Neovim", "doc.text", false), "agents": ("Agents", "person", false),
+        "preview": ("Preview", "server.rack", false), "log": ("Log", "doc.plaintext", true),
+    ]
+    static func name(of type: String) -> String { looks[type]?.title ?? type.prefix(1).uppercased() + type.dropFirst() }
+    static func symbol(of type: String) -> String { looks[type]?.symbol ?? "square.dashed" }
+    /// Those of a machine to choose from, the ones used most first.
+    static func choices(on host: String?) -> [String] {
+        let all = types[host] ?? [], first = ["files", "nvim"].filter(all.contains)
+        return first + all.filter { !first.contains($0) && looks[$0]?.isAsked != true }
+    }
 
     /// Those on this Mac that can be opened with nothing said about them.
     static func typesToOpen() async -> [String] {
@@ -326,10 +426,11 @@ extension BlockContract {
 extension AppState {
     /// What ⌘T and the plus open: a terminal, or the block that was chosen in
     /// Settings. A tab is always there afterwards.
-    func newTab() {
-        if let home { home.comeForward(); return home.newTab() }
-        guard prefs.newTab != Pane.terminal else { addTab(); return }
-        let type = prefs.newTab, pane = selectedTab?.paneTree.activePane
+    func newTab(_ type: String? = nil) {
+        if let home { home.comeForward(); return home.newTab(type) }
+        let type = type ?? prefs.newTab
+        guard type != Pane.terminal else { addTab(); return }
+        let pane = selectedTab?.paneTree.activePane
         let inherits = Ghostty.App.shared?.inheritWorkingDirectory.applies(to: .tab) ?? true
         let folder = !inherits ? nil : pane.flatMap { host(of: $0) == host && (host != nil || !$0.cwdIsRemote) ? $0.cwd : nil }
         BlockModel.ask(.init(.open, type: type, folder: folder, session: sessionID.uuidString), on: host) { [weak self] r in
@@ -367,14 +468,69 @@ extension AppState {
         }
     }
 
+    /// The type of block that a pane has, also of one with a terminal.
+    func type(of pane: Pane) -> String? {
+        pane.type ?? DetachedSessions.shared.pane(pane.id.uuidString, on: host(of: pane))?.type
+            ?? (pane.streams.contains(EditorLink.stream) ? "nvim" : nil)
+    }
+
+    /// The key for a type of block: goes to the one in this tab, or opens one
+    /// beside the active pane; pressed in it, goes back to where one was. What
+    /// is chosen in one of the two, files or editor, is shown in the other.
+    func toggleBlock(_ type: String) {
+        guard let tree = selectedTab?.paneTree, let pane = tree.activePane else { return Sounds.play(.error) }
+        let mine = self.type(of: pane)
+        guard mine != type else {
+            // The one before may be closed by now.
+            let all = tree.root.leaves()
+            guard let back = all.first(where: { $0.id == tree.before && $0 !== pane }) ?? all.first(where: { self.type(of: $0) != type }) else { return Sounds.play(.error) }
+            return goTo(back.id)
+        }
+        if type == "nvim", mine == "files", let file = pane.block?.selected?.file { return showBlock(type, ["file": .text(file)]) }
+        guard type == "files", mine == "nvim" else { return showBlock(type) }
+        BlockModel.ask(.init(.inspect, id: pane.id.uuidString), on: host(of: pane)) { [weak self] r in
+            let state = (try? r.get())?.blocks?.first?.state
+            guard let file = state?["file"]?.text, file.hasPrefix("/") else { self?.showBlock(type); return }
+            // One that was never written is in no list.
+            self?.showBlock(type, ["path": .text(state?["new"]?.flag == true ? (file as NSString).deletingLastPathComponent : file)])
+        }
+    }
+
+    /// Shows something in the block of a type that is in this tab, or in a new
+    /// one beside the active pane.
+    func showBlock(_ type: String, _ args: [String: JSON] = [:]) {
+        guard let tree = selectedTab?.paneTree, let pane = tree.activePane else { return Sounds.play(.error) }
+        let host = host(of: pane)
+        guard let there = tree.root.leaves().last(where: { self.type(of: $0) == type && self.host(of: $0) == host }) else { return openBlock(type, args) }
+        guard !args.isEmpty else { return goTo(there.id) }
+        BlockModel.ask(.init(.inspect, id: there.id.uuidString), on: host) { [weak self] r in
+            // Who has gone to another tab meanwhile isn't called back.
+            guard let self, selectedTab?.paneTree === tree else { return }
+            // Before version 4 of the contract nothing said which method that is.
+            let c = (try? r.get())?.contract, old = ["files": "go", "nvim": "open"][type]
+            guard let again = c?.again ?? c?.methods.first(where: { $0.name == old })?.name else {
+                there.clip = .init(note: "It gave no answer", symbol: "exclamationmark.triangle", failed: true)
+                return goTo(there.id)
+            }
+            BlockModel.ask(.init(.call, id: there.id.uuidString, method: again, args: .object(args)), on: host) { [weak self] r in
+                switch r {
+                case .success(let reply) where reply.ok: break
+                case .success(let reply): there.clip = .init(note: reply.error ?? "It gave no answer", symbol: "exclamationmark.triangle", failed: true)
+                case .failure(let e): there.clip = .init(note: "\(e)", symbol: "exclamationmark.triangle", failed: true)
+                }
+                if self?.selectedTab?.paneTree === tree { self?.goTo(there.id) }
+            }
+        }
+    }
+
     /// Opens a block beside the active pane, on its machine and in its folder,
     /// and goes to it.
-    func openBlock(_ type: String) {
+    func openBlock(_ type: String, _ args: [String: JSON] = [:]) {
         guard let pane = selectedTab?.paneTree.activePane else { return Sounds.play(.error) }
         let host = host(of: pane), keeper = keeper
         // In an ssh session the folder is one of a machine the server isn't on.
         let folder = host != nil || !pane.cwdIsRemote ? pane.cwd : nil
-        BlockModel.ask(.init(.open, type: type, folder: folder, beside: pane.host == nil ? pane.id.uuidString : nil), on: host) { [weak keeper] r in
+        BlockModel.ask(.init(.open, type: type, args: args.isEmpty ? nil : .object(args), folder: folder, beside: pane.host == nil ? pane.id.uuidString : nil), on: host) { [weak keeper] r in
             guard let keeper else { return }
             switch r {
             case .success(let reply) where reply.ok:

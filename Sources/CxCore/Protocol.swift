@@ -369,6 +369,8 @@ public enum Cx {
         public var line: String?
         /// When it last printed something, in seconds since 1970.
         public var changed: Double?
+        /// How many things in it aren't saved, for a block that says so.
+        public var unsaved: Int?
         public init(id: String, pid: Int32, size: Size, attached: Bool,
                     cwd: String?, title: String?, created: Date) {
             self.id = id; self.pid = pid; self.size = size; self.attached = attached

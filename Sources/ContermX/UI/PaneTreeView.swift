@@ -153,6 +153,11 @@ func makePaneSurface(pane: Pane,
             state.closePane(tab: tab, paneID: pane.id, exited: true)
         }
     }
+    controller.onPath = { [weak pane, weak owningTab, weak state] path, machine in
+        guard let pane, let tab = owningTab, let state else { return }
+        tab.paneTree.focus(pane)
+        state.shower(of: tab).open(path: path, on: machine, from: pane)
+    }
     controller.onSplit = { [weak pane, weak owningTab, weak state] axis in
         DispatchQueue.main.async {
             guard let pane, let tab = owningTab, let state else { return }
@@ -1115,6 +1120,9 @@ struct PaneChrome: View {
         guard let (state, tab) = owner else { return }
         switch action {
         case .split(let axis): split(axis)
+        case .files:
+            tab.paneTree.focus(pane)
+            state.toggleBlock("files")
         case .zoom: state.setZoom(pane: pane.id, on: nil)
         case .close: close()
         case .find:
@@ -1130,7 +1138,7 @@ struct PaneChrome: View {
 
     private func close() {
         guard let (state, tab) = owner else { return }
-        state.closePane(tab: tab, paneID: pane.id)
+        state.leave(tab: tab, paneID: pane.id)
     }
 
     /// One stroke along the card's edge, inside it.
@@ -1208,11 +1216,11 @@ struct PaneChrome: View {
                     Color.clear.frame(width: Theme.ui(140), height: Glass.chip).contentShape(Capsule())
                         .accessibilityHidden(true)
                 } else if prefs.showPaneTitleBar {
-                    PanePill(block: (pane.type ?? pane.blockTitle).map { (pane.blockTitle ?? $0, pane.blockSymbol ?? "square.dashed") }, cwd: pane.cwd, program: pane.programTitle, remoteHost: pane.awayHost, wentUp: pane.wentUp, index: index,
+                    PanePill(block: (pane.type.map(BlockModel.name) ?? pane.blockTitle).map { (pane.blockTitle ?? $0, pane.blockSymbol ?? pane.type.map(BlockModel.symbol) ?? "square.dashed") }, cwd: pane.cwd, program: pane.programTitle, remoteHost: pane.awayHost, wentUp: pane.wentUp, index: index,
                              alone: isAlone, zoomed: isZoomed, isActive: isActive, open: !quick && (pillHovered || pane.pillPinned),
                              compact: compact || pane.agent.phase != .idle && !pillHovered && !pane.pillPinned, dragPayload: PaneDrag.payload(for: pane.id),
                              onToggle: { pane.pillPinned.toggle(); if !pane.pillPinned { pillHovered = false } },
-                             act: act)
+                             act: act, offersFiles: pane.type != "files")
                         .transition(chipTransition)
                 }
                 if let upload = pane.upload {

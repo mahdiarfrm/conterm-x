@@ -26,11 +26,16 @@
 <main id="main">
 <h1>Neovim</h1>
 <p>The <code class=whole>nvim</code> block runs Neovim in a pane, and the app draws it: text, cursor, command line, messages, completions and tabs. It is your own Neovim, with your configuration and plugins, on this Mac or on any machine you can reach. Like a shell, it goes on in the server when its window closes.</p>
-<p>Neovim has to be installed on the machine. The app works with version 0.10 and later; an older one is shown as a terminal.</p>
+<p>Neovim has to be installed on the machine. The app works with version 0.10 and later; an older one is shown as a terminal. Where there is none, the pane says how to install it, and goes on with your file when you press Return after that.</p>
 <h2 id="open-it"><a href="#open-it">Open it</a></h2>
-<p>In ⌘K, choose <strong>Show Nvim Beside</strong>, or press ⌘E on a file in a <a href="files.html#the-files-block">files block</a>. From a terminal:</p>
-<div class="code"><pre tabindex="0"><code>cx block open nvim file=main.go line=40 --beside $CX_PANE
-cx -S ts://studio block open nvim file=~/app</code></pre></div>
+<p>⌥⌘E opens it beside the pane you are in, for its folder. When the tab has one, the key goes to it, and pressed in Neovim it goes back to where you were. In a <a href="files.html#the-files-block">files block</a> it opens the file that is selected; there ↩ and a double-click do too. It is also in the File menu, in ⌘K as <strong>Neovim</strong>, and with a right-click on the plus in a tab of its own.</p>
+<p>A file that a program names in a terminal, such as <code class=whole>src/main.go:40</code>, opens at that line with a ⌘-click. A folder, or a file that is no text, is shown in the files block.</p>
+<p>From a terminal:</p>
+<div class="code"><pre tabindex="0"><code>cx edit main.go:40
+cx edit main.go main_test.go
+cx -S ts://studio nvim '~/app' -s work</code></pre></div>
+<p><code class=whole>cx edit</code> uses the Neovim of the tab, if there is one. With <code class=whole>--wait</code> it opens a new one and comes back when that is closed, which is what programs want of an editor:</p>
+<div class="code"><pre tabindex="0"><code>export EDITOR='cx edit --wait'</code></pre></div>
 <p>A folder opens in whatever your configuration shows folders with. To have ⌘T open it in place of a terminal, see Settings › Tabs › New tabs open.</p>
 <p>A Neovim that you start in a shell yourself stays in that terminal.</p>
 <h2 id="keys-of-the-mac"><a href="#keys-of-the-mac">Keys of the Mac</a></h2>
@@ -48,17 +53,26 @@ cx -S ts://studio block open nvim file=~/app</code></pre></div>
 <p>While somebody else looks at the same Neovim in a terminal, from a phone or with <code class=whole>cx attach</code>, the app shows all of it as that terminal does. Once you are alone again, it is back as described here.</p>
 <p><strong>Show Neovim as a Terminal</strong> in ⌘K shows the terminal of one pane, and <strong>Show Neovim as an Editor</strong> goes back. What is open stays open. Settings › Terminal › Native Neovim turns the editor off for all panes.</p>
 <p>If Neovim has a question before it has started, for instance about a swap file, the pane shows its terminal, where you can answer. A mistake in your configuration is shown in the editor.</p>
+<h2 id="what-isn-t-saved"><a href="#what-isn-t-saved">What isn't saved</a></h2>
+<p>A dot after the name in the pane's title and the tab says that there are changes you haven't saved. Close the pane or its tab, and you are asked whether to save them. Closing the window ends nothing: Neovim goes on, and is there as you left it when you open the session again.</p>
+<p>When something else changes a file you have open, an agent for example, the new text is there within a second, unless you have changed it too or have turned <code class=whole>autoread</code> off.</p>
 <h2 id="from-a-script"><a href="#from-a-script">From a script</a></h2>
-<p>The block says what is open, and can be told what to do:</p>
-<div class="code"><pre tabindex="0"><code>N=$(cx block open nvim file=main.go --beside $CX_PANE)
-cx block call $N open file=main_test.go line=40
-cx block call $N lines from=30 to=50
-cx block call $N command line="set number"
-cx block call $N save all=true</code></pre></div>
-<p><code class=whole>lines</code> includes what isn't saved yet. How to read the state and wait for the event <code class=whole>saved</code> is in <a href="blocks.html">Blocks</a>.</p>
+<p><code class=whole>cx nvim</code> with the name of a method uses the Neovim of the tab, or the only one there is:</p>
+<div class="code"><pre tabindex="0"><code>cx nvim open main_test.go 40
+cx nvim files                           <i># what is open, and which isn't saved</i>
+cx nvim selected                        <i># the text you have selected, and where</i>
+cx nvim lines 30 50
+cx nvim replace 31 31 'const limit = 20'
+cx nvim replace 1 1 '# Notes' file=notes.md
+cx nvim replace 5 5 -- port=8080        <i># after -- it is text, whatever is in it</i>
+cx nvim command 'set number'
+cx nvim save all
+cx nvim quit                            <i># refuses while something isn't saved</i>
+cx nvim quit save=on</code></pre></div>
+<p><code class=whole>lines</code> and <code class=whole>replace</code> are about the file in front, or about another that is open if you name it. <code class=whole>lines</code> includes what isn't saved yet, and <code class=whole>replace</code> changes the text without saving it, so that <code class=whole>u</code> takes it back. How to read the state and wait for the event <code class=whole>saved</code> is in <a href="blocks.html">Blocks</a>.</p>
 <footer><div class="turn"><a class="before" href="files.html"><span>Before</span>Files, ports and links</a><a class="after" href="agent-status.html"><span>Next</span>Agents at work</a></div><p><a href="https://github.com/mahdiarfrm/conterm-x/blob/main/guide/neovim.md">Source of this page</a></p></footer>
 </main>
-<aside aria-label="On this page"><h2>On this page</h2><ul><li><a href="#open-it">Open it</a></li><li><a href="#keys-of-the-mac">Keys of the Mac</a></li><li><a href="#what-the-app-draws">What the app draws</a></li><li><a href="#on-another-machine">On another machine</a></li><li><a href="#as-a-terminal">As a terminal</a></li><li><a href="#from-a-script">From a script</a></li></ul></aside>
+<aside aria-label="On this page"><h2>On this page</h2><ul><li><a href="#open-it">Open it</a></li><li><a href="#keys-of-the-mac">Keys of the Mac</a></li><li><a href="#what-the-app-draws">What the app draws</a></li><li><a href="#on-another-machine">On another machine</a></li><li><a href="#as-a-terminal">As a terminal</a></li><li><a href="#what-isn-t-saved">What isn&#x27;t saved</a></li><li><a href="#from-a-script">From a script</a></li></ul></aside>
 </div>
 </body>
 </html>

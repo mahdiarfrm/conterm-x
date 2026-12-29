@@ -531,8 +531,9 @@ extension CommandPalette {
                     title: "Split Down", shortcut: "⇧⌘D",
                     run: { state.splitSelected(direction: .vertical) }),
             Command(id: "files", icon: "folder",
-                    title: "Show Files Beside", subtitle: "The folder of this pane", shortcut: "",
-                    run: { state.openBlock("files") }),
+                    title: "Files", subtitle: "The folder of this pane, beside it",
+                    also: "show file manager browser finder explorer", shortcut: "⇧⌘E",
+                    run: { state.showBlock("files") }),
             Command(id: "settings", icon: "slider.horizontal.3",
                     title: "Settings", shortcut: "⌘,",
                     run: { state.toggleSettings() }),
@@ -584,11 +585,11 @@ extension CommandPalette {
                     subtitle: "Beside this pane, in the same session", shortcut: "",
                     run: { state.splitSelected(direction: .horizontal, on: host) })
         }
-        let types = (BlockModel.types[here] ?? []).filter { $0 != "files" }
-        return shells + types.map { type in
-            Command(id: "block.\(type)", icon: "square.dashed",
-                    title: "Show \(type.prefix(1).uppercased() + type.dropFirst()) Beside", subtitle: "A block", shortcut: "",
-                    run: { state.openBlock(type) })
+        return shells + BlockModel.choices(on: here).filter { $0 != "files" }.map { type in
+            Command(id: "block.\(type)", icon: BlockModel.symbol(of: type), title: BlockModel.name(of: type),
+                    subtitle: type == "nvim" ? "Edit files beside this pane" : "A block, beside this pane",
+                    also: type == "nvim" ? "show nvim vim editor edit" : "show block \(type)", shortcut: type == "nvim" ? "⌥⌘E" : "",
+                    run: { state.showBlock(type) })
         }
     }
 
@@ -649,7 +650,7 @@ extension CommandPalette {
         ("copy_tab_link",    "Copy Tab Link",               "link"),
         ("split_v",          "Split Right",                 "rectangle.split.2x1"),
         ("split_h",          "Split Down",                  "rectangle.split.1x2"),
-        ("files",            "Show Files Beside",           "folder"),
+        ("files",            "Files",                       "folder"),
         ("settings",         "Settings",                    "slider.horizontal.3"),
         ("tabs_orientation", "Next Layout",                 "rectangle.lefthalf.inset.filled"),
         ("permissions",      "Permissions",                 "hand.raised"),

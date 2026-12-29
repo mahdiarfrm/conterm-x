@@ -16,23 +16,29 @@ folder, with their sizes, and follows what happens in it. You can look into
 files, rename, copy, move and delete them, and edit them in Neovim, on this Mac
 and on other machines.
 
-File › Show Files Beside opens one next to the pane you are in, for its folder.
-If that pane is on another machine, so is the block, and it shows the files
-there. From a terminal:
+⇧⌘E opens one beside the pane you are in, for its folder. If that pane is on
+another machine, so is the block, and it shows the files there. When the tab has
+one already, the key goes to it, and pressed in the block it goes back to where
+you were. In a [Neovim](neovim.md) pane it shows the file you are editing.
 
-```sh
-cx block open files --beside $CX_PANE
-cx block open files path=~/app
-```
+The folder button in a pane's title does the same, as do File › Show Files and
+**Files** in ⌘K. A right-click on the plus opens files in a tab of their own.
+From a terminal, `cx files` does it; see [From the command
+line](#from-the-command-line).
+
+The path is at the top. Click a folder in it to go there. Click the last one, or
+press ⇧⌘G, to type a path; that of a file selects the file.
 
 | To | Do |
 | --- | --- |
-| Open a folder | double-click it, or press ↩ |
-| Go to the folder above | the arrow at the top, or ⌫ |
+| Open a folder | double-click it, or press ↩ or → |
+| Go to the folder above | the arrow at the top, or ⌫ or ←. The folder you leave is selected |
+| Go to any folder | click it in the path, or ⇧⌘G and type |
 | Find a name in the list | ⌘F, then type |
-| Open a file | double-click it, or press ↩. It opens in its usual app |
+| Open a file | double-click it, or press ↩. Text opens in [Neovim](neovim.md) if it is installed, anything else in its usual app |
+| Open a text in its usual app | right-click it |
 | Look into a file | select it. Space hides the preview, and shows it again |
-| Edit it in [Neovim](neovim.md) | ⌘E, or right-click it |
+| Edit it in Neovim | ⌘E too, whatever ↩ does |
 | Rename it | F2, type the name, ↩. Esc leaves it as it is |
 | Make a folder | ⇧⌘N, type the name, ↩ |
 | Move it to the Trash | ⌘⌫ |
@@ -51,7 +57,8 @@ since the block was opened, step by step, until Conterm X's server is restarted.
 A copy that has begun goes on when you close the block.
 
 The list is looked at again every two seconds. It shows up to 2000 entries, and
-says "the first 2000 of" how many when there are more. An empty folder says
+says "the first 2000 of" how many when there are more, or fewer where the path is
+very long. An empty folder says
 "Empty folder", or "Only hidden files" if that is all there is.
 
 ### The preview
@@ -73,7 +80,7 @@ off for all blocks.
 
 ### Edit in Neovim
 
-⌘E opens the file in a [Neovim block](neovim.md) beside the list, on the machine
+↩ on a text, or ⌘E, opens the file in a [Neovim block](neovim.md) beside the list, on the machine
 the file is on. The next file opens in the same one, as does a file you choose
 when there is another Neovim block in the tab. Neovim has to be installed on that
 machine; if it isn't, the block says so.
@@ -99,8 +106,9 @@ folder.
 
 ### Files of another machine
 
-In a block that is on another machine, a file doesn't open. **Download**, a
-double-click or ↩ copies it to the Downloads folder of this Mac and shows it in
+In a block that is on another machine, a text opens in the Neovim of that
+machine, if it has one. No other file opens. **Download**, a double-click or ↩
+copies it to the Downloads folder of this Mac and shows it in
 the Finder. What a file is, only the other machine has said, so opening it is
 left to you. A file that is there already isn't replaced: the new one is named
 `report 2.pdf`.
@@ -108,37 +116,59 @@ left to you. A file that is there already isn't replaced: the new one is named
 Its preview shows text, and pictures, PDFs, sound and films of up to 64 MB. To
 look at anything else, download it first. It has no Show in Finder.
 
-### From a script
+### From the command line
 
-The block answers questions and takes orders like any other; see
-[Blocks](blocks.md).
+`cx files` goes to the files block of the tab, or opens one beside the pane. With
+a folder it shows that; with a file, the file's folder with the file selected.
 
 ```sh
-B=$(cx block open files path=~/app)
-cx block call $B list
-cx block call $B go path=src
-cx block call $B hidden on=true
-cx block call $B make name=drafts
-cx block call $B rename path=main.go name=app.go
-cx block call $B take paths='["/tmp/logo.png"]' to=drafts
-cx block call $B trash paths='["drafts"]'
-cx block call $B undo
-cx block call $B edit path=app.go
+cx files                  # this folder
+cx files src
+cx files build/report.pdf
 ```
 
-`take` copies files of the block's machine into a folder, and moves them with
-`move=true`. `list` prints what is in the folder, with sizes in bytes and the time
-of the last change in seconds since 1970:
+With the name of a method it uses that block:
+
+```sh
+cx files selected                       # the paths of what you have selected
+cx files select build/*.pdf             # selects these
+cx files go ..
+cx files list
+cx files make drafts
+cx files rename main.go app.go
+cx files take logo.png to=drafts        # a copy; move=on moves it
+cx files trash drafts
+cx files undo
+cx files edit app.go                    # in Neovim, beside the list
+cx files hidden on
+cx files close
+```
+
+What you select with the mouse is what `selected` prints, and the other way
+round, so you can point at files and use them in a shell:
+
+```sh
+cx files selected | tr '\n' '\0' | xargs -0 wc -l
+```
+
+`go` is seen from the folder in the list, so `cx files go ..` is one further up. All
+other paths are seen from the folder of your shell, as with any command. Write
+`--` before names that begin with a dash. If the block in your tab is on another
+machine, name full paths of that one. `list` prints
+one file a line, as JSON, with sizes in bytes and the time of the last change in
+seconds since 1970:
 
 ```json
-[{"kind":"folder","modified":1767002400,"name":"src","size":64},{"kind":"file","modified":1767002460,"name":"main.go","size":3}]
+{"kind":"file","modified":1767002460,"name":"main.go","path":"/Users/me/app/main.go","size":3}
 ```
 
-`go` prints the folder it went to. For one that isn't there:
+In the shell of a pane that runs on another machine than its window, `cx` can't open
+a block beside it, as that machine doesn't have the window. Use ⇧⌘E there, or
+`cx files --on ts://studio` in a pane of this Mac.
 
-```
-cx: No such file or directory
-```
+A script or an agent that calls it gets the ID of the block, and the keyboard
+stays where it is. More about calling blocks by their type is under
+[Commands](commands.md#cx-type).
 
 To change the block, put a `files.lua` of your own in
 `~/.config/conterm-x/blocks`. It takes the place of the one in the app.

@@ -97,9 +97,12 @@ enum MainMenu {
         menu.addItem(item("Split Down",
                           action: #selector(AppDelegate.splitDown(_:)),
                           key: "d", modifiers: [.command, .shift], target: delegate))
-        menu.addItem(item("Show Files Beside",
+        menu.addItem(item("Show Files",
                           action: #selector(AppDelegate.openFiles(_:)),
-                          target: delegate))
+                          key: "e", modifiers: [.command, .shift], target: delegate))
+        menu.addItem(item("Show Neovim",
+                          action: #selector(AppDelegate.openEditor(_:)),
+                          key: "e", modifiers: [.command, .option], target: delegate))
         let panes = NSMenu(title: "Panes")
         let arrow = { (k: Int) in String(UnicodeScalar(UInt32(k))!) }
         for (title, action, key) in [

@@ -59,7 +59,7 @@ import Testing
             pane.cwd = nil
             tree.root = PaneNode(kind: .leaf(pane)); tree.activePaneID = pane.id
             tab.paneTree = tree
-            #expect(TabName(tab).main == "Nvim")
+            #expect(TabName(tab).main == "Neovim")
             pane.programTitle = "main.go"
             #expect(TabName(tab).main == "main.go")
             tab.title = "Work"; tab.customTitle = true

@@ -535,10 +535,14 @@ final class PaneTree: ObservableObject {
     @Published var activePaneID: UUID {
         didSet {
             if zoomed != nil, zoomed != activePaneID { zoomed = nil }
+            guard activePaneID != oldValue else { return }
+            before = oldValue
             // The session opens there next time, wherever that is.
-            if activePaneID != oldValue { CxServer.layoutChanged() }
+            CxServer.layoutChanged()
         }
     }
+    /// The one that was active before it, which may be gone.
+    private(set) var before: UUID?
     /// The pane that fills the tab. The others keep their places under it,
     /// and moving to one of them brings them back.
     @Published private(set) var zoomed: UUID? { didSet { if zoomed != oldValue { News.shared.look() } } }

@@ -275,13 +275,15 @@ final class KeyRouter {
             case "k": state.togglePalette(mode: .favorites); return dropKeyboard()
             case "i": state.togglePalette(mode: .runAll); return dropKeyboard()
             case "o": state.switcher.toggle(state); return .taken
+            case "e": state.toggleBlock("files"); return .taken
             default: break
             }
             if event.keyCode == 36 || event.keyCode == 76, state.toggleZoom() { return .taken }
         }
+        if event.has([.command, .option]), event.key == "e" { state.toggleBlock("nvim"); return .taken }
         // Only while something is searched for; otherwise it is the terminal's.
         if event.key == "g", event.has([.command]) || event.has([.command, .shift]) {
-            return state.navigateSearch(next: !flags.contains(.shift)) ? .taken : .passed
+            return state.navigateSearch(next: !flags.contains(.shift)) ? .taken : .next
         }
         return .next
     }

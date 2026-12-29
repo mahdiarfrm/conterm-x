@@ -24,7 +24,7 @@ final class BlockHost: NSView {
         addSubview(content)
         // The list with the keyboard may be gone with the next view, and one
         // may come where there was none.
-        changes = model.$view.map { $0?.rows != nil }.combineLatest(model.$filter.map { $0 != nil }).removeDuplicates { $0 == $1 }
+        changes = model.$view.map { $0?.rows != nil }.combineLatest(model.$filter.combineLatest(model.$going) { $0 != nil || $1 != nil }).removeDuplicates { $0 == $1 }
             .sink { [weak self] _ in
                 DispatchQueue.main.async { DispatchQueue.main.async { if let self, self.holdsKeyboard { self.takeFocus() } } }
             }
@@ -66,7 +66,7 @@ final class BlockHost: NSView {
         wasGiven = true
         // A name is being typed.
         guard model.asking == nil || !hasFocus else { return }
-        guard model.filter == nil else {
+        guard model.filter == nil && model.going == nil else {
             if window.firstResponder is NSText, hasFocus { return }
             if !hasFocus { window.makeFirstResponder(self) }
             return model.focus()
@@ -92,7 +92,16 @@ final class BlockHost: NSView {
         if let (action, row) = model.action(for: keys) { model.perform(action, on: row); return true }
         func has(_ m: KeyChord.Modifiers, _ names: String...) -> Bool { names.contains { keys.contains(KeyChord(m, $0)) } }
         if has([], "enter") || has(.cmd, "down") { model.selected.map(model.open) }
-        else if has([], "backspace") || has(.cmd, "up") { model.view?.back.map(model.call) }
+        else if has([], "backspace") || has(.cmd, "up") || has([], "left") { model.view?.back.map(model.call) }
+        else if has([], "right") {
+            // Into a folder, and never out of the list.
+            guard let row = model.selected, row.call != nil else { return true }
+            model.open(row)
+        } else if has([.cmd, .shift], "g") {
+            guard let place = model.view?.place, place.call != nil else { return false }
+            model.filter = nil
+            model.going = place.typed ?? ""
+        }
         else if has([], "space"), model.closer != nil || model.selected?.view == true { model.looksCloser.toggle() }
         else if has([], "esc"), !model.selection.isEmpty { model.selection = [] }
         else if has(.cmd, "a") { Self.list(in: content)?.selectAll(nil) }
@@ -117,6 +126,8 @@ struct BlockPane: View {
     @FocusState private var filtering: Bool
     /// For what an action asks where there is no list to type it in.
     @State private var typed = ""
+    /// The place that is typed.
+    @State private var there = ""
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var isDark: Bool { NSColor(colors.ground).usingColorSpace(.sRGB).map { $0.luminance < 0.5 } ?? true }
@@ -134,7 +145,8 @@ struct BlockPane: View {
         .onAppear { recolour(); model.refresh() }
         .onReceive(NotificationCenter.default.publisher(for: .contermConfigReloaded)) { _ in recolour() }
         .onChange(of: prefs.lightGlass) { recolour() }
-        .onChange(of: model.focused) { filtering = model.filter != nil }
+        .onChange(of: model.focused) { filtering = model.filter != nil || model.going != nil }
+        .onChange(of: model.going) { _, place in if let place { there = place; filtering = true } }
         .confirmationDialog(model.confirming?.action.confirm ?? "", isPresented: .init(get: { model.confirming != nil }, set: { if !$0 { model.confirming = nil } }),
                             presenting: model.confirming) { a in
             Button(a.action.title, role: .destructive) { model.go(on: a) }
@@ -162,46 +174,95 @@ struct BlockPane: View {
     // MARK: Parts
 
     private var header: some View {
-        HStack(spacing: Theme.ui(8)) {
-            if let back = model.view?.back {
-                GlassButton(symbol: "chevron.left", help: "Back (⌫)", size: Glass.chip) { model.call(back) }.paneChip(in: Circle())
-            }
-            if model.filter != nil {
-                TextField("Filter", text: .init(get: { model.filter ?? "" }, set: { model.filter = $0 }))
-                    .textFieldStyle(.roundedBorder)
-                    .focused($filtering)
-                    .onSubmit { if let r = model.selected ?? model.rows.first { model.open(r) } }
-                    .onExitCommand { model.filter = nil }
-            } else {
-                // The pill above has the title, unless pills are off.
-                if !prefs.showPaneTitleBar, let title = model.view?.title { Text(title).fontWeight(.medium).lineLimit(1) }
-                if let detail = model.arriving > 0 ? "Copying \(model.arriving == 1 ? "1 item" : "\(model.arriving) items")" : model.view?.detail {
-                    Text(detail).foregroundStyle(.secondary).lineLimit(1).contentTransition(.numericText())
-                }
-                Spacer(minLength: 0)
-            }
-            let actions = model.view?.actions ?? [], canLook = model.view?.rows?.contains { $0.view == true } == true
-            if !actions.isEmpty || canLook {
-                GlassGroup {
-                    HStack(spacing: Theme.ui(2)) {
-                        ForEach(actions.numbered, id: \.id) { button($0.action) }
-                        if canLook {
-                            GlassButton(symbol: "sidebar.right", help: "Preview (space)", size: Glass.chip) { model.looksCloser.toggle() }
-                                .background(Circle().fill(Color.primary.opacity(model.looksCloser ? 0.14 : 0)).padding(2))
-                                .accessibilityAddTraits(model.looksCloser ? .isSelected : [])
+        Group {
+            if model.going != nil || model.filter != nil {
+                HStack(spacing: Theme.ui(8)) { back; field }
+            } else if let place = model.view?.place, !place.trail.isEmpty {
+                // What there is no room for goes in this order: how much there
+                // is in it, the beginning of the way, the one row for all.
+                ViewThatFits(in: .horizontal) {
+                    line { trail(place, 0); detail }
+                    ForEach(0..<place.trail.count, id: \.self) { n in line { trail(place, n) } }
+                    VStack(alignment: .leading, spacing: Theme.ui(4)) {
+                        HStack(spacing: Theme.ui(8)) {
+                            back
+                            ViewThatFits(in: .horizontal) { ForEach(0..<place.trail.count, id: \.self) { trail(place, $0) } }
+                            Spacer(minLength: 0)
                         }
+                        .frame(height: Glass.chip)
+                        tools
                     }
-                    .padding(.horizontal, Theme.ui(3))
-                    .paneChip()
                 }
-                .fixedSize()
+            } else {
+                line {
+                    // The pill above has the title, unless pills are off.
+                    if !prefs.showPaneTitleBar, let title = model.view?.title { Text(title).fontWeight(.medium).lineLimit(1) }
+                    detail
+                }
             }
         }
         .font(.system(size: Theme.ui(12)))
-        .frame(height: Glass.chip)
+        .frame(minHeight: Glass.chip)
         .padding(.horizontal, Theme.ui(12)).padding(.bottom, Theme.ui(6))
         .animation(reduceMotion ? nil : Theme.Spring.snappy, value: model.view?.detail)
         .animation(reduceMotion ? nil : Theme.Spring.snappy, value: model.view?.actions?.count)
+    }
+
+    private func line(@ViewBuilder _ words: () -> some View) -> some View {
+        HStack(spacing: Theme.ui(8)) { back; words(); Spacer(minLength: 0); tools }
+    }
+
+    private func trail(_ place: BlockView.Place, _ hidden: Int) -> some View {
+        // Before the spacer, which would take half of the room from the last step.
+        PlaceTrail(place: place, hidden: hidden, call: model.call) { model.going = place.typed ?? "" }.layoutPriority(1)
+    }
+
+    @ViewBuilder private var back: some View {
+        if let back = model.view?.back {
+            GlassButton(symbol: "chevron.left", help: "Back (⌫)", size: Glass.chip) { model.call(back) }.paneChip(in: Circle())
+        }
+    }
+
+    @ViewBuilder private var detail: some View {
+        if let detail = model.arriving > 0 ? "Copying \(model.arriving == 1 ? "1 item" : "\(model.arriving) items")" : model.view?.detail {
+            Text(detail).foregroundStyle(.secondary).lineLimit(1).contentTransition(.numericText())
+        }
+    }
+
+    /// Where a place is typed, or what the list is narrowed to.
+    @ViewBuilder private var field: some View {
+        if model.going != nil {
+            TextField("Folder or file", text: $there)
+                .textFieldStyle(.roundedBorder)
+                .focused($filtering)
+                .onSubmit { model.go(toTyped: there) }
+                .onExitCommand { model.going = nil }
+        } else {
+            TextField("Filter", text: .init(get: { model.filter ?? "" }, set: { model.filter = $0 }))
+                .textFieldStyle(.roundedBorder)
+                .focused($filtering)
+                .onSubmit { if let r = model.selected ?? model.rows.first { model.open(r) } }
+                .onExitCommand { model.filter = nil }
+        }
+    }
+
+    @ViewBuilder private var tools: some View {
+        let actions = model.view?.actions ?? [], canLook = model.view?.rows?.contains { $0.view == true } == true
+        if !actions.isEmpty || canLook {
+            GlassGroup {
+                HStack(spacing: Theme.ui(2)) {
+                    ForEach(actions.numbered, id: \.id) { button($0.action) }
+                    if canLook {
+                        GlassButton(symbol: "sidebar.right", help: "Preview (space)", size: Glass.chip) { model.looksCloser.toggle() }
+                            .background(Circle().fill(Color.primary.opacity(model.looksCloser ? 0.14 : 0)).padding(2))
+                            .accessibilityAddTraits(model.looksCloser ? .isSelected : [])
+                    }
+                }
+                .padding(.horizontal, Theme.ui(3))
+                .paneChip()
+            }
+            .fixedSize()
+        }
     }
 
     @ViewBuilder private func button(_ a: BlockView.Action) -> some View {

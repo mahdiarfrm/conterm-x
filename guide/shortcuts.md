@@ -32,6 +32,22 @@ also in Settings › Shortcuts, or Help › Keyboard Shortcuts.
 | ⌥⌘ and an arrow | goes to the pane on that side |
 | ⌃⌘ and an arrow | moves the divider that way |
 | ⇧⌘↩ | lets the pane fill the tab, and goes back |
+| ⇧⌘E | [files](files.md#the-files-block) beside the pane; goes there and back |
+| ⌥⌘E | [Neovim](neovim.md) beside the pane; goes there and back |
+
+## In a files block
+
+| Key | What it does |
+| --- | --- |
+| ↑ and ↓, or the first letters of a name | selects |
+| ↩ or ⌘↓ | opens it: a folder, a text in Neovim, anything else in its usual app |
+| → and ← | into the folder, and out of it. ⌫ and ⌘↑ go out too |
+| ⇧⌘G | types where to go |
+| ⌘F | narrows the list |
+| Space | shows and hides the preview |
+| ⌘E | edits the file in Neovim |
+| F2, ⇧⌘N and ⌘⌫ | renames, makes a folder, moves to the Trash |
+| ⌘Z | takes back what was done last |
 
 ## Text and search
 

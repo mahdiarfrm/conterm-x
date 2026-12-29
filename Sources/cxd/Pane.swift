@@ -267,9 +267,12 @@ final class Pane {
         env["CX_PANE"] = id
         // Agent hooks find the pane by this one.
         if UUID(uuidString: id) != nil { env["CONTERM_PANE_ID"] = id }
-        // Last, so it only makes `cx` available and shadows nothing.
-        let dirs = (env["PATH"] ?? "/usr/bin:/bin:/usr/sbin:/sbin").split(separator: ":").map(String.init)
-        if !dirs.contains(CxTools.directory) { env["PATH"] = (dirs + [CxTools.directory]).joined(separator: ":") }
+        // Last, so it only makes `cx` available and shadows nothing. But before
+        // another copy, whose `cx` would be there if this one was started in a
+        // pane of it, and may be older than what is asked of it here.
+        var dirs = (env["PATH"] ?? "/usr/bin:/bin:/usr/sbin:/sbin").split(separator: ":").map(String.init)
+        let own = CxTools.directory, other = dirs.firstIndex { $0 != own && access($0 + "/cxd", X_OK) == 0 } ?? dirs.endIndex
+        if !dirs[..<other].contains(own) { dirs.insert(own, at: other); env["PATH"] = dirs.joined(separator: ":") }
         env["CX_SOCKET"] = CxSocket.path
         // Of an app's own server; one that is started in a shell is another's.
         env["CX_LAUNCHD"] = nil

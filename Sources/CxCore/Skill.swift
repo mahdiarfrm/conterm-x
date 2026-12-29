@@ -145,6 +145,8 @@ public enum CxSkill {
     - "stop it": `cx key PANE ctrl-c`. "Close it": `cx kill PANE`, only for a pane you opened or the user named.
     - "make it bigger", "swap them", "zoom", "go to": `cx resize`, `swap`, `zoom`, `focus`.
     - "start another agent on this": `P=$(cx split -- claude)`, `cx wait $P --agent`, then `cx send $P 'the task'; cx key $P enter`.
+    - "show me the files", "open the file manager": `cx files [FOLDER or FILE]`; a FILE is selected there. "These files", "what I selected": `cx files selected`.
+    - "open it in the editor", "show me that line": `cx edit FILE:LINE`. "What I marked in the editor": `cx nvim selected`.
     - "show me the page", "send me the file": `cx open URL-or-FILE`, with `--on phone` or `--on mac` if they name it. "On my other machine": `cx -S ts://NAME ...`.
 
     New panes don't take the keyboard from the user. Don't open any unless it was asked for or the work needs it. \
@@ -155,7 +157,7 @@ public enum CxSkill {
     public static let text = """
     ---
     name: cx
-    description: Drive Conterm X terminals with the cx command. Use to run commands in another pane, open splits, tabs and sessions, read terminal output, start and supervise other agents, or keep long work running after the window closes.
+    description: Drive Conterm X terminals with the cx command. Use to run commands in another pane, open splits, tabs and sessions, show files or open them in the editor, read terminal output, start and supervise other agents, or keep long work running after the window closes.
     ---
     \(mark)
 
@@ -207,6 +209,26 @@ public enum CxSkill {
     wait timed out.
 
     Stop a program with `cx key $P ctrl-c`, then `cx wait $P`.
+
+    ## Files and the editor
+
+    ```sh
+    cx files src                           # a list of files beside your pane, or in the one of this tab
+    cx files build/report.pdf              # the same, with this file selected
+    cx files selected                      # what the user has selected in it, a path a line
+    cx files select a.txt b.txt            # points at files for the user
+    cx edit main.go:40                     # Neovim beside your pane, or the one of this tab, at a line
+    cx nvim selected                       # the text the user has selected, with its file and lines
+    cx nvim files                          # what is open there, and which has unsaved changes
+    ```
+
+    Use them when the user speaks of the file list or the editor, or wants to be
+    shown something; for your own reading and writing use your own tools. What you
+    write to a file shows in Neovim by itself. Only when it has unsaved changes of
+    the user there, tell them, and don't save, discard or quit for them.
+    `cx files trash`, `rename` and `take` change files as the user's file manager
+    would, and `cx files undo` takes back the last of it. `cx block types` lists
+    what else can be opened that way, `cx block inspect TYPE` what each can do.
 
     ## Other machines, files and pages
 

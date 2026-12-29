@@ -26,7 +26,10 @@ struct PanePill: View {
     let act: (Action) -> Void
     @Namespace private var space
 
-    enum Action { case split(SplitAxis), find, copyPath, zoom, close }
+    /// It isn't the files itself.
+    let offersFiles: Bool
+
+    enum Action { case split(SplitAxis), files, find, copyPath, zoom, close }
 
     /// The folder's own name; the whole path is in the tooltip.
     private var label: String {
@@ -48,10 +51,13 @@ struct PanePill: View {
                 .glassPart("name", in: space)
             if open {
                 HStack(spacing: Theme.ui(2)) {
-                    button("rectangle.split.2x1", "Split right (⌘D)", .split(.horizontal))
-                    button("rectangle.split.1x2", "Split down (⇧⌘D)", .split(.vertical))
-                    button("magnifyingglass", "Find (⌘F)", .find)
-                    if cwd != nil { button("doc.on.doc", "Copy the folder's path", .copyPath) }
+                    if !compact {
+                        button("rectangle.split.2x1", "Split right (⌘D)", .split(.horizontal))
+                        button("rectangle.split.1x2", "Split down (⇧⌘D)", .split(.vertical))
+                    }
+                    if offersFiles { button("folder", "Files (⇧⌘E)", .files) }
+                    if !compact || !offersFiles { button("magnifyingglass", "Find (⌘F)", .find) }
+                    if cwd != nil, !compact { button("doc.on.doc", "Copy the folder's path", .copyPath) }
                 }
                 .padding(.horizontal, Theme.ui(3))
                 .frame(height: Glass.chip)

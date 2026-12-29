@@ -145,7 +145,7 @@ import SwiftUI
 
     func close(_ tab: Tab, _ state: AppState) {
         if focus == tab.id { focus = Self.next(from: tab.id, .right, in: rows) ?? Self.next(from: tab.id, .left, in: rows) }
-        withAnimation(Theme.Spring.snappy) { state.closeTab(tab) }
+        state.leave(tab: tab)
     }
 
     private func move(_ way: Move) {

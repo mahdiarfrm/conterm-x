@@ -72,6 +72,8 @@ extension Ghostty {
         /// Fired by the pane's right-click context menu. TerminalContainer
         /// wires this to focus this pane then split the active tab.
         var onSplit:       ((SplitAxis) -> Void)?
+        /// A path in its text was ⌘-clicked, with the machine it is said to be on.
+        var onPath:        ((String, String?) -> Void)?
         /// Fired when Esc is pressed in this pane. Claude Code's Esc
         /// cancel emits no Stop hook, so a "thinking" pill would stay
         /// stuck; TerminalContainer uses this to flip it to "interrupted".

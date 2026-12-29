@@ -63,7 +63,24 @@ Script
   plugin remove <name>
   plugin show [name]              where it is from and what it may do
 
+Files and editor
+  files [folder or file]          the files block of this tab, or a new one beside
+                                  this pane; it goes there, or selects the file
+  files <method> [value]...       use it: list, selected, select, go, make, rename,
+                                  take, trash, undo, edit, terminal, hidden
+  edit [file[:LINE]]...           open in Neovim: in the one of this tab, or beside
+                                  this pane. --wait until it is closed again, for
+                                  programs that want an EDITOR
+  nvim <method> [value]...        use it: open, lines, replace, selected, files,
+                                  save, command, quit
+    a new one goes where --down, --beside PANE, -s SESSION or --on HOST say;
+    --new opens another. With a method, --on HOST uses the one there
+
 Blocks
+  <type> [value]...               open one of that type beside this pane, or go
+                                  there in the one of this tab
+  <type> <method> [value]...      use that one; block inspect <type> lists what it
+                                  can do
   block types                     what can be opened: terminal, and your files
   block list                      all that are there, terminals too
   block inspect <type or block>   what it can do, what it tells, how it is now
@@ -71,7 +88,8 @@ Blocks
                                   open one and print its ID; beside a pane or
                                   in a new tab it is shown there
   block call <block> <method> [name=value]... [--timeout S]
-                                  use it; the values can also be a JSON object
+                                  use it; the values can also be a JSON object, or
+                                  stand by themselves in their order
   block close <block>             end it
   block new <name>                write a file to begin a type of your own with
   block check <type or file> [name=value]...
@@ -298,6 +316,8 @@ struct Arguments {
     var flags: Set<String> = []
     var values: [String: [String]] = [:]
     var command: String?
+    /// The words after `--`, as they are.
+    var rest: [String] = []
 
     /// With `text`, the words from that one on are text: one that begins with a
     /// dash is taken as it is and not for an option nobody knows.
@@ -308,7 +328,7 @@ struct Arguments {
             let x = a[i]
             i += 1
             if x == "--" {
-                let rest = Array(a[i...])
+                rest = Array(a[i...])
                 // One argument is a command line; several are its words.
                 command = rest.count == 1 ? rest[0] : rest.map(Self.quoted).joined(separator: " ")
                 break
@@ -922,6 +942,10 @@ do {
     case "config": try luaConfig(parse().word(0))
     case "plugin": try plugin(Array(CommandLine.arguments.drop { $0 != "plugin" }.dropFirst()))
     case "help", "-h", "--help": print(usage)
-    default: fail("unknown command \(verb)\n\(usage)", 64)
+    case "edit": try typeCommand("nvim", parse(typeOptions, text: 1), files: true, json: json)
+    default:
+        let on = args.firstIndex(of: "--on").flatMap { args.dropFirst($0 + 1).first }
+        guard try isType(verb, on: on) else { fail("unknown command \(verb)\n\(usage)", 64) }
+        try typeCommand(verb, parse(typeOptions, text: 1), json: json)
     }
 } catch let e as CxSocket.TimedOut { fail(e.description, 124) } catch { fail("\(error)") }

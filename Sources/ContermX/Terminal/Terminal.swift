@@ -17,12 +17,13 @@ extension Ghostty {
     /// `window`/`tab`/`split`-`inherit-working-directory` says so.
     enum SurfaceContext { case window, tab, split }
 
-    /// Open a URL libghostty detected under the cursor — a cmd+click on a
-    /// linkified URL, or an OSC 8 hyperlink. Requires an absolute URL with a
-    /// scheme so a stray non-URL match can't reach the workspace opener.
+    /// Open what the terminal detected under the cursor — a cmd+click on a
+    /// linkified URL, or an OSC 8 hyperlink. libghostty takes paths for links
+    /// too, which are the pane's to open, never the workspace's.
     @MainActor
-    static func openDetectedURL(_ raw: String) {
-        guard let url = URL(string: raw), url.scheme != nil else { return }
-        NSWorkspace.shared.open(url)
+    static func openDetectedURL(_ raw: String, from controller: Ghostty.SurfaceController?) {
+        guard let url = PathLink.address(raw) else { controller?.onPath?(raw, nil); return }
+        // The workspace would start a program, whatever the link is called.
+        if url.isFileURL { controller?.onPath?(url.path, url.host) } else { NSWorkspace.shared.open(url) }
     }
 }

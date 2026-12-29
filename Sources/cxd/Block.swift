@@ -54,7 +54,13 @@ extension Block {
     /// What a layout calls it. What can be attached to needs no name there: any
     /// terminal can show it.
     var placedType: String? { contract.isAttachable ? nil : contract.type }
-    var placedStreams: [String]? { contract.programStreams.isEmpty ? nil : contract.programStreams }
+    /// Without those that aren't there now: an empty list is news too.
+    var placedStreams: [String]? {
+        let all = contract.streams.filter { $0.at != nil }
+        return all.isEmpty ? nil : all.filter { !isWithout($0) }.map(\.name)
+    }
+    /// The block says so with an empty text where the program's socket would be.
+    func isWithout(_ s: BlockContract.Stream) -> Bool { s.at.flatMap { state[$0]?.text } == "" }
     var savesChanges: Bool { true }
     var untitled: String { contract.type }
     var listedType: String? { contract.type }

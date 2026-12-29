@@ -205,15 +205,21 @@ struct Running: Equatable {
     let count: Int
     /// What the only one is, if that is known.
     let name: String?
+    /// Files in editors that would lose changes.
+    var unsaved = 0
 
     var sentence: String {
-        count == 1 ? "\(name ?? "A program") is still running." : "\(count) programs are still running."
+        [count == 0 ? nil : count == 1 ? "\(name ?? "A program") is still running." : "\(count) programs are still running.",
+         Self.sentence(unsaved: unsaved)].compactMap { $0 }.joined(separator: " ")
+    }
+    static func sentence(unsaved n: Int) -> String? {
+        n == 0 ? nil : n == 1 ? "A file has changes that aren’t saved." : "\(n) files have changes that aren’t saved."
     }
 
     /// `panes` is nil when the server can't be asked. What isn't known counts
     /// as running: a question too many loses nothing.
     init?(onThisMac panes: [Cx.PaneInfo]?) {
-        self.init((panes ?? []).filter(Self.isBusy).map(Self.name), unknown: panes == nil ? 1 : 0)
+        self.init((panes ?? []).filter(Self.isBusy).map(Self.name), unknown: panes == nil ? 1 : 0, unsaved: (panes ?? []).reduce(0) { $0 + ($1.unsaved ?? 0) })
     }
 
     @MainActor
@@ -230,13 +236,15 @@ struct Running: Equatable {
         self.init(names, unknown: 0)
     }
 
-    private init?(_ names: [String?], unknown: Int) {
+    private init?(_ names: [String?], unknown: Int, unsaved: Int = 0) {
         count = names.count + unknown
-        guard count > 0 else { return nil }
+        self.unsaved = unsaved
+        guard count + unsaved > 0 else { return nil }
         name = count == 1 ? names.first ?? nil : nil
     }
 
-    /// A block of another type keeps its data and draws itself again.
+    /// A block of another type keeps its data and draws itself again, but for
+    /// what isn't saved.
     private static func isBusy(_ p: Cx.PaneInfo) -> Bool { p.type == nil && p.running != false }
 
     private static func name(_ p: Cx.PaneInfo) -> String? {

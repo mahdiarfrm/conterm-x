@@ -122,10 +122,12 @@ extension AppState {
             }
         }
     }
-    private func set(streams new: [String], of pane: Pane) {
+    func set(streams new: [String], of pane: Pane) {
         guard new != pane.streams else { return }
         let was = pane.isEditor(prefs)
         pane.streams = new
+        // That it couldn't be drawn was said of the program before.
+        if new.isEmpty { pane.staysTerminal = false }
         if pane.content != nil, was != pane.isEditor(prefs) { reshow(pane) }
     }
 }
