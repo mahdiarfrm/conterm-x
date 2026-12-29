@@ -368,11 +368,23 @@ enum AgentTool: String, Equatable {
 
 /// What an AI agent is doing in a pane.
 struct AgentStatus: Equatable {
-    enum Phase: Equatable { case idle, ready, working, attention, interrupted }
+    enum Phase: Equatable {
+        case idle, ready, working, attention, interrupted
+        init(_ agent: Cx.Agent?) {
+            self = switch agent?.phase {
+            case .working: .working
+            case .attention: .attention
+            case .ready: .ready
+            case nil: .idle
+            }
+        }
+    }
     var phase: Phase = .idle
     var tool: AgentTool = .claude
     /// 0…100 when a determinate progress was reported, else nil.
     var progress: Int? = nil
+
+    init(phase: Phase = .idle, tool: AgentTool = .claude, progress: Int? = nil) { self.phase = phase; self.tool = tool; self.progress = progress }
 
     static let idle = AgentStatus(phase: .idle)
 

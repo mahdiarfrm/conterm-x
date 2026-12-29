@@ -257,6 +257,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         // Gone back to before anything was done in it, it still counts as new.
         wc.state.isFresh = restore?.sessionID.map { DetachedSessions.unused.remove($0) != nil } ?? true
         windows.append(wc)
+        // Before anything counts who waits: they would seem to begin anew.
+        sessions.catchUp()
         Sounds.play(old == nil ? .open : .tabSwitch)
         DetachedSessions.shared.refreshSoon()
         watchRemoteHosts()

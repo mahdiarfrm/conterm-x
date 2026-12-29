@@ -11,6 +11,8 @@ final class RemoteHosts: ObservableObject {
     struct Host {
         var sessions: [Cx.SessionInfo] = []
         var panes: [Cx.PaneInfo] = []
+        /// When it was asked for these, by the clock of `Pulse`.
+        var listed: Double?
         /// Why it couldn't be asked, the last time it was.
         var error: String?
     }
@@ -142,16 +144,18 @@ final class RemoteHosts: ObservableObject {
         // What it is answering now may be from before the last change.
         guard refreshing.insert(host).inserted else { stale.insert(host); return }
         ask(host, { fd in
-            (try CxSocket.call(fd, .init(op: .sessions)).sessions ?? [], try CxSocket.call(fd, .init(op: .list)).panes ?? [])
+            let at = Pulse.now
+            return (try CxSocket.call(fd, .init(op: .sessions)).sessions ?? [], try CxSocket.call(fd, .init(op: .list)).panes ?? [], at)
         }) { [self] r in
             refreshing.remove(host)
             if stale.remove(host) != nil { refreshSoon(host) }
-            if case .success(let (sessions, panes)) = r { heard(from: host, sessions, panes) }
+            if case .success(let (sessions, panes, at)) = r { heard(from: host, sessions, panes, asked: at) }
         }
     }
 
-    func heard(from host: String, _ sessions: [Cx.SessionInfo], _ panes: [Cx.PaneInfo]) {
+    func heard(from host: String, _ sessions: [Cx.SessionInfo], _ panes: [Cx.PaneInfo], asked: Double = Pulse.now) {
         guard hosts[host] != nil else { return }
+        hosts[host]?.listed = asked
         hosts[host]?.sessions = sessions
         hosts[host]?.panes = panes
         DetachedSessions.shared.update()

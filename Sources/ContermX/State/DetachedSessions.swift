@@ -25,6 +25,10 @@ final class DetachedSessions: ObservableObject {
 
     private var sessions: [Cx.SessionInfo] = []
     private var panes: [Cx.PaneInfo] = []
+    private var listed: Double?
+    /// When a machine was asked for the list that is known, by the clock of
+    /// `Pulse`. What was said since may not be in it.
+    func listed(on host: String?) -> Double? { host.map { RemoteHosts.shared.hosts[$0]?.listed } ?? listed }
 
     /// Sessions this app let go of a moment ago. A closed window's surfaces
     /// are freed a couple of seconds later, and until then the server still
@@ -50,8 +54,10 @@ final class DetachedSessions: ObservableObject {
     private func read() {
         guard CxServer.toolPath != nil else { return update() }
         CxServer.tell(.init(op: .sessions)) { [self] in sessions = $0?.sessions ?? [] }
+        let at = Pulse.now
         CxServer.tell(.init(op: .list)) { [self] in
             panes = $0?.panes ?? []
+            if $0 != nil { listed = at }
             update()
         }
     }
