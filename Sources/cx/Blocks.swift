@@ -34,7 +34,9 @@ final class BlockPipe {
     private(set) var fd: Int32 = -1
     private var parser = Cx.Parser()
     private var contract: BlockContract?
-    private static let most = 1 << 20
+    /// The state is kept, and told with each change. What a method gives is
+    /// only sent to who asked: a view of a large folder has two thousand rows.
+    private static let most = 1 << 20, given = 4 << 20
 
     /// Takes over the socket the program was started with. What the file and
     /// its commands print goes to the server's log.
@@ -70,11 +72,13 @@ final class BlockPipe {
     private func say(_ s: BlockHost.Say) { if let d = try? Cx.frame(json: s) { _ = CxSocket.writeAll(fd, d) } }
     func fail(_ why: String) { var s = BlockHost.Say(); s.error = why; say(s) }
 
-    private func checked(_ what: String, _ body: (BlockContract) throws -> JSON) throws -> JSON {
+    private func checked(_ what: String, most: Int = BlockPipe.most, _ body: (BlockContract) throws -> JSON) throws -> JSON {
         guard let contract else { throw LuaFailure(text: "not in a block") }
         do {
             let v = try body(contract)
-            guard try JSONEncoder().encode(v).count <= Self.most else { throw BlockFailure("\(what) is larger than a megabyte") }
+            guard try JSONEncoder().encode(v).count <= most else {
+                throw BlockFailure("\(what) is larger than \(most >> 20 == 1 ? "a megabyte" : "\(most >> 20) megabytes")")
+            }
             return v
         } catch let e as BlockFailure { throw LuaFailure(text: e.description) }
     }
@@ -123,7 +127,7 @@ final class BlockPipe {
             if let e = a["error"]?.string { s.error = e } else {
                 let method = a["method"]?.string ?? ""
                 do {
-                    s.result = try checked("what \(method) gives") { c in
+                    s.result = try checked("what \(method) gives", most: Self.given) { c in
                         var v = try c.method(method).gives.check(a["result"]?.json ?? .null, of: "what \(method) gives")
                         if method == BlockView.method.name {
                             v = BlockView.tidy(v)
@@ -171,7 +175,8 @@ final class BlockPipe {
                     throw LuaFailure(text: "\(name) in \(of) must be \(BlockContract.Kind.allCases.map(\.rawValue).joined(separator: ", "))")
                 }
                 let options = f["options"]?.list.compactMap(\.string) ?? []
-                return .init(name, kind, about, required: f["required"]?.isTrue == true ? true : nil, options: options.isEmpty ? nil : options)
+                return .init(name, kind, about, required: f["required"]?.isTrue == true ? true : nil, options: options.isEmpty ? nil : options,
+                             path: f["path"]?.isTrue == true ? true : nil)
             }
         }
         var c = BlockContract(type: d["type"]?.string ?? "", about: d["about"]?.string ?? "")
@@ -187,6 +192,7 @@ final class BlockPipe {
             throw LuaFailure(text: "there is no \(extra.joined(separator: ", ")) in what a block says of itself")
         }
         c.takes = try fields(d["takes"], "takes")
+        c.again = d["again"]?.string
         c.state = try fields(d["state"], "state")
         c.methods = try (d["methods"]?.list ?? []).map { m in
             let name = m["name"]?.string ?? ""
@@ -212,6 +218,15 @@ final class BlockPipe {
         }
         if c.streams.contains(where: { $0.at != nil }), let api = c.api, api < 2 {
             throw LuaFailure(text: "streams came with version 2 of the contract: write api = 2")
+        }
+        if let u = d["unsaved"] {
+            guard let at = u["at"]?.string, let save = u["save"], let method = save["method"]?.string else {
+                throw LuaFailure(text: "write unsaved as { at = \"the list in the state with the names of it\", save = { method = \"what saves all of it\" } }")
+            }
+            c.unsaved = .init(at: at, save: .init(method, save["args"]?.json))
+        }
+        if c.again != nil || c.unsaved != nil, let api = c.api, api < 4 {
+            throw LuaFailure(text: "again and unsaved came with version 4 of the contract: write api = 4")
         }
         if let p = c.problem { throw LuaFailure(text: p) }
         return c
@@ -248,10 +263,12 @@ func blockRequest(_ q: BlockRequest, timeout: Double? = 15) throws -> Cx.Reply {
     return reply
 }
 
-/// A block by its ID, the start of it, or a terminal's name.
+/// A block by its ID, the start of it, a terminal's name, or its type: the one
+/// that is nearest.
 func resolveBlock(_ s: String) throws -> BlockInfo {
     let all = try blockRequest(.init(.list)).blocks ?? []
     if let b = all.first(where: { $0.state["name"]?.text == s }) { return b }
+    if s != BlockContract.terminal.type, all.contains(where: { $0.type == s }), let b = try nearest(s, of: all) { return b }
     if !all.contains(where: { $0.id.lowercased().hasPrefix(s.lowercased()) }), s.count >= 4 {
         let far = try elsewhere().filter { $0.key.lowercased().hasPrefix(s.lowercased()) }
         if far.count == 1, let one = far.first {
@@ -261,25 +278,6 @@ func resolveBlock(_ s: String) throws -> BlockInfo {
     }
     let id = pick(s, from: all.map(\.id), "block")
     return all.first { $0.id == id }!
-}
-
-/// `name=value …`, each read as its field has it, or all as one JSON object.
-func arguments(_ words: [String], _ fields: [BlockContract.Field], _ what: String) -> JSON {
-    if words.count == 1, words[0].hasPrefix("{") {
-        guard let v = try? JSONDecoder().decode(JSON.self, from: Data(words[0].utf8)) else { fail("that is not JSON", 64) }
-        return v
-    }
-    var out: [String: JSON] = [:]
-    for w in words {
-        guard let eq = w.firstIndex(of: "=") else { fail("write it as name=value: \(w)", 64) }
-        let name = String(w[..<eq])
-        guard let f = fields.first(where: { $0.name == name }) else {
-            fail("\(what) has no \(name)" + (fields.isEmpty ? "" : "; it has \(fields.map(\.name).joined(separator: ", "))"), 64)
-        }
-        guard let v = f.read(String(w[w.index(after: eq)...])) else { fail("\(name) must be \(f.wants)", 64) }
-        out[name] = v
-    }
-    return .object(out)
 }
 
 private func plain(_ v: JSON) -> String {
@@ -316,40 +314,13 @@ func blockCommand(_ a: Arguments, json: Bool) throws {
         print(c.described)
         if let b = r.blocks?.first { print("\nNow"); for (k, v) in b.state.fields.sorted(by: { $0.key < $1.key }) { print("  \(k)  \(plain(v))") } }
     case "open":
-        let beside = try a.values["--beside"]?.last.map(resolvePlace), session = try a.values["-s"]?.last.map(resolveSession)
-        if let there = try Elsewhere(a, beside: beside, session: session) {
-            // With no place here it is that machine's own, as with -S.
-            guard beside != nil || session != nil else {
-                host = there.machine
-                return try openBlock(a, type(a.word(1)), words, beside: nil, session: nil)
-            }
-            let t = a.word(1)
-            let (id, placed, title) = try on(there.machine) {
-                guard let c = try blockRequest(.init(.inspect, type: t)).contract else { fail("the server gave no contract") }
-                // One that old gives a terminal a session there as well.
-                if c.api == nil, c.type == BlockContract.terminal.type { fail("Conterm X on \(there.machine) is too old for that; update it, or use cx split --on") }
-                var q = BlockRequest(.open, type: t, args: arguments(words, c.takes, t), folder: a.values["--cwd"]?.last)
-                q.elsewhere = true
-                return (try blockRequest(q).block ?? "", c.isAttachable ? nil : t, c.title(opening: q.args))
-            }
-            _ = try there.place(id, cwd: a.values["--cwd"]?.last, type: placed, title: title)
-            if json { try printJSON(["block": id]) } else { print(id) }
-            return
-        }
-        try openBlock(a, type(a.word(1)), words, beside: beside, session: session)
+        let id = try openedBlock(a, type(a.word(1)), words)
+        if json { try printJSON(["block": id]) } else { print(id) }
     case "check": try checkBlock(type(a.word(1)), words)
     case "call":
         let b = try resolveBlock(a.word(1))
         guard a.words.count > 2 else { fail("name a method; cx block inspect \(a.word(1)) lists them", 64) }
-        let name = a.word(2), given = Array(a.words.dropFirst(3))
-        let m = given.isEmpty ? nil : try blockRequest(.init(.inspect, id: b.id)).contract.map { c in
-            do { return try c.method(name) } catch { fail("\(error)", 64) }
-        }
-        let r = try blockRequest(.init(.call, id: b.id, method: name, args: arguments(given, m?.takes ?? [], name)), timeout: a.number("--timeout"))
-        let result = r.result ?? .object([:])
-        if json { return try printJSON(result) }
-        if result.fields.count == 1, let v = result.fields.values.first { print(plain(v)); return }
-        for (k, v) in result.fields.sorted(by: { $0.key < $1.key }) { print("\(k): \(plain(v))") }
+        try callBlock(b, a.word(2), Array(a.words.dropFirst(3)), literal: a.rest, a, json: json)
     case "close":
         let keeper = host, id = try resolveBlock(a.word(1)).id
         guard host == keeper else { host = keeper; return try kill(id) }
@@ -360,16 +331,58 @@ func blockCommand(_ a: Arguments, json: Bool) throws {
     }
 }
 
-private func openBlock(_ a: Arguments, _ t: String, _ words: [String], beside: String?, session: String?) throws {
-    let c = words.isEmpty ? nil : try blockRequest(.init(.inspect, type: t)).contract
+/// Calls a method, and prints what it gives. `folder`: where a path that is
+/// typed is meant from. `byLine`: each thing in a list on a line of its own.
+func callBlock(_ b: BlockInfo, _ name: String, _ given: [String], literal: [String], _ a: Arguments, json: Bool,
+               from folder: String? = nil, on machine: String? = nil, byLine: Bool = false) throws {
+    let m = given.isEmpty && literal.isEmpty ? nil : try blockRequest(.init(.inspect, id: b.id)).contract.map { c in
+        do { return try c.method(name) } catch { fail("\(error)", 64) }
+    }
+    let r = try blockRequest(.init(.call, id: b.id, method: name, args: arguments(given, literal: literal, m?.takes ?? [], name, from: folder, on: machine)), timeout: a.number("--timeout"))
+    let result = r.result ?? .object([:])
+    if json { return try printJSON(result) }
+    var fields = result.fields
+    // The row to select is for the app, and says nothing that the others don't.
+    if byLine, fields.count > 1 { fields["row"] = nil }
+    if fields.count == 1, let v = fields.values.first {
+        if byLine, case .list(let l) = v { for x in l { print(plain(x)) } } else { print(plain(v)) }
+        return
+    }
+    for (k, v) in fields.sorted(by: { $0.key < $1.key }) { print("\(k): \(plain(v))") }
+}
+
+/// Opens a block where the options say, and gives its ID.
+func openedBlock(_ a: Arguments, _ t: String, _ words: [String], literal: [String] = [], from: String? = nil) throws -> String {
+    let beside = try a.values["--beside"]?.last.map(resolvePlace), session = try a.values["-s"]?.last.map(resolveSession)
+    if let there = try Elsewhere(a, beside: beside, session: session) {
+        // With no place here it is that machine's own, as with -S.
+        guard beside != nil || session != nil else {
+            host = there.machine
+            return try openedHere(a, t, words, literal, beside: nil, session: nil, from: from)
+        }
+        let (id, placed, title) = try on(there.machine) {
+            guard let c = try blockRequest(.init(.inspect, type: t)).contract else { fail("the server gave no contract") }
+            // One that old gives a terminal a session there as well.
+            if c.api == nil, c.type == BlockContract.terminal.type { fail("Conterm X on \(there.machine) is too old for that; update it, or use cx split --on") }
+            var q = BlockRequest(.open, type: t, args: arguments(words, literal: literal, c.takes, t, from: from), folder: a.values["--cwd"]?.last)
+            q.elsewhere = true
+            return (try blockRequest(q).block ?? "", c.isAttachable ? nil : t, c.title(opening: q.args))
+        }
+        _ = try there.place(id, cwd: a.values["--cwd"]?.last, type: placed, title: title)
+        return id
+    }
+    return try openedHere(a, t, words, literal, beside: beside, session: session, from: from)
+}
+
+private func openedHere(_ a: Arguments, _ t: String, _ words: [String], _ literal: [String], beside: String?, session: String?, from: String?) throws -> String {
+    let c = words.isEmpty && literal.isEmpty ? nil : try blockRequest(.init(.inspect, type: t)).contract
     // On another machine only a folder that was named can be meant.
     let folder = a.values["--cwd"]?.last.map { host == nil ? URL(fileURLWithPath: ($0 as NSString).expandingTildeInPath).standardizedFileURL.path : $0 }
         ?? (host == nil ? FileManager.default.currentDirectoryPath : nil)
-    var q = BlockRequest(.open, type: t, args: arguments(words, c?.takes ?? [], t), folder: folder)
+    var q = BlockRequest(.open, type: t, args: arguments(words, literal: literal, c?.takes ?? [], t, from: from), folder: folder)
     q.beside = beside
     if q.beside != nil, a.values["--cwd"] == nil { q.folder = nil }
     q.axis = a.flags.contains("--down") ? .vertical : nil
     q.session = session
-    let r = try blockRequest(q)
-    if json { try printJSON(["block": r.block ?? ""]) } else { print(r.block ?? "") }
+    return try blockRequest(q).block ?? ""
 }
