@@ -220,7 +220,7 @@ struct Running: Equatable {
     init?(in shown: [Pane]) {
         let known = CxServer.toolPath == nil ? nil : CxServer.panes()
         var names: [String?] = []
-        for pane in shown where pane.controller != nil {
+        for pane in shown where pane.type == nil && pane.content != nil {
             if pane.agent.phase != .idle { names.append(pane.agent.tool.displayName) }
             else if pane.host != nil || known == nil { names.append(nil) }
             else if let info = known?.first(where: { $0.id == pane.id.uuidString }), Self.isBusy(info) {

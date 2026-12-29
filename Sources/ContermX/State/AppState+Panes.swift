@@ -121,6 +121,42 @@ extension AppState {
         adopt(to)
     }
 
+    /// An agent in a pane has begun, asks or is done, whatever the pane shows.
+    func agent(in pane: Pane, _ tool: AgentTool, _ phase: AgentStatus.Phase, stopped: Bool = false) {
+        let tab = tabs.first { $0.paneTree.root.findLeaf(of: pane.id) != nil }
+        if phase == .idle { pane.agentTranscriptPath = nil; pane.agentTopic = nil }
+        let prev = pane.agent.phase
+        // The title can come before the agent does.
+        if phase != .idle, pane.agentTopic == nil, let title = pane.programTitle,
+           case .some(let topic) = AgentTopic.inTitle(title) { pane.agentTopic = topic }
+        AgentTopic.fill(pane)
+        let breaks = stopped && phase == .ready && (prev == .working || prev == .attention)
+        let next = AgentStatus(phase: breaks ? .interrupted : phase, tool: tool, progress: nil)
+        // Broken off a moment ago, it says so before it is ready again.
+        guard pane.agent != next, !(prev == .interrupted && phase == .ready) else { return }
+        pane.agent = next
+        tab?.recomputeAgentPhase()
+        if breaks {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak tab] in
+                guard pane.agent.phase == .interrupted, pane.agent.tool == tool else { return }
+                pane.agent = AgentStatus(phase: .ready, tool: tool)
+                tab?.recomputeAgentPhase()
+            }
+        }
+        // Joining a shell tells what its agent has been doing all along.
+        if prev == .idle, Date().timeIntervalSince(pane.joined) < 4 { return }
+        let name = tool.displayName
+        if phase == .attention, prev != .attention {
+            notificationStore?.post(tool: tool, title: "\(name) needs you",
+                                    message: pane.agentTopic ?? "Waiting for your input",
+                                    place: place(of: pane), pane: panePlace(pane), sound: .attention)
+        } else if phase == .ready, prev == .working, !(stopped && News.shared.isOnShow(pane.id)) {
+            notificationStore?.post(tool: tool, title: "\(name) \(stopped ? "stopped" : "finished")",
+                                    message: pane.agentTopic ?? (stopped ? "Before it was done" : "Its answer is there to read"),
+                                    place: place(of: pane), pane: panePlace(pane))
+        }
+    }
+
     @discardableResult
     func toggleZoom() -> Bool {
         guard let tree = selectedTab?.paneTree else { return false }

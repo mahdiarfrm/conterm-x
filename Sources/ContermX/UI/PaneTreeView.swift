@@ -170,16 +170,16 @@ func makePaneSurface(pane: Pane,
         }
     }
     // The server sees whether Esc stopped it or only closed a list.
-    controller.onInterrupt = { [weak pane, weak controller] in
+    controller.onInterrupt = { [weak pane, weak state] in
         DispatchQueue.main.async {
             guard CxServer.toolPath == nil, let pane, pane.agent.phase == .working else { return }
-            controller?.onAgentPhase?(pane.agent.tool, .ready, true)
+            state?.agent(in: pane, pane.agent.tool, .ready, stopped: true)
         }
     }
     // The terminal passes on one report a second for the whole app, and what
     // hooks say isn't all there is to know. So the phase is the server's word, and
     // only an app without one goes by this.
-    controller.onAgentNotify = { [weak pane, weak controller] title, body in
+    controller.onAgentNotify = { [weak pane, weak state] title, body in
         DispatchQueue.main.async {
             guard let pane else { return }
             let msg = body.isEmpty ? title : body
@@ -199,7 +199,7 @@ func makePaneSurface(pane: Pane,
                 guard pane.agent.phase != .idle, parts.count > 2,
                       let event = AgentToolEvent.parse(parts[2]) else { return }
                 if case .start = event, CxServer.toolPath == nil, pane.agent.phase != .working {
-                    controller?.onAgentPhase?(tool, .working, false)
+                    state?.agent(in: pane, tool, .working)
                 }
                 pane.applyToolEvent(event)
                 AgentCenter.shared.scheduleToolEnrichment()
@@ -214,41 +214,7 @@ func makePaneSurface(pane: Pane,
             case "end", "exit":           phase = .idle
             default:                      return
             }
-            if CxServer.toolPath == nil { controller?.onAgentPhase?(tool, phase, false) }
-        }
-    }
-    controller.onAgentPhase = { [weak pane, weak owningTab, weak state, notifications] tool, phase, stopped in
-        guard let pane else { return }
-        if phase == .idle { pane.agentTranscriptPath = nil; pane.agentTopic = nil }
-        let prev = pane.agent.phase
-        // The title can come before the agent does.
-        if phase != .idle, pane.agentTopic == nil, let title = pane.programTitle,
-           case .some(let topic) = AgentTopic.inTitle(title) { pane.agentTopic = topic }
-        AgentTopic.fill(pane)
-        let breaks = stopped && phase == .ready && (prev == .working || prev == .attention)
-        let next = AgentStatus(phase: breaks ? .interrupted : phase, tool: tool, progress: nil)
-        // Broken off a moment ago, it says so before it is ready again.
-        guard pane.agent != next, !(prev == .interrupted && phase == .ready) else { return }
-        pane.agent = next
-        owningTab?.recomputeAgentPhase()
-        if breaks {
-            DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
-                guard pane.agent.phase == .interrupted, pane.agent.tool == tool else { return }
-                pane.agent = AgentStatus(phase: .ready, tool: tool)
-                owningTab?.recomputeAgentPhase()
-            }
-        }
-        // Joining a shell tells what its agent has been doing all along.
-        if prev == .idle, Date().timeIntervalSince(pane.joined) < 4 { return }
-        let name = tool.displayName
-        if phase == .attention, prev != .attention {
-            notifications.post(tool: tool, title: "\(name) needs you",
-                               message: pane.agentTopic ?? "Waiting for your input",
-                               place: state?.place(of: pane), pane: state?.panePlace(pane), sound: .attention)
-        } else if phase == .ready, prev == .working, !(stopped && News.shared.isOnShow(pane.id)) {
-            notifications.post(tool: tool, title: "\(name) \(stopped ? "stopped" : "finished")",
-                               message: pane.agentTopic ?? (stopped ? "Before it was done" : "Its answer is there to read"),
-                               place: state?.place(of: pane), pane: state?.panePlace(pane))
+            if CxServer.toolPath == nil { state?.agent(in: pane, tool, phase) }
         }
     }
     // Search callbacks run on the main actor already (SurfaceRegistry

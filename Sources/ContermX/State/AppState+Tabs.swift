@@ -149,7 +149,7 @@ extension AppState {
         // surfaces for ~6 visible panes) → growing battery/energy cost.
         // `forceFreeSurface()` is idempotent, so the eventual deinit
         // calling it again is a safe no-op.
-        for pane in tab.paneTree.root.leaves() { pane.controller?.forceFreeSurface() }
+        for pane in tab.paneTree.root.leaves() { pane.content?.close() }
         if !exited { undoClose.keep(.tab(tab, index: idx)) }
         CxServer.layoutChanged()
         Sounds.play(.tabRemove)

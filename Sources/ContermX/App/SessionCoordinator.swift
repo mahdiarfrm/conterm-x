@@ -182,10 +182,9 @@ final class SessionCoordinator {
 
     private func agentReported(_ e: Cx.Event, from host: String?) {
         guard let id = e.pane else { return }
-        let shown = UUID(uuidString: id).flatMap { window(with: $0, on: host)?.pane(id: $0) }
-        if let shown {
+        if let uuid = UUID(uuidString: id), let state = window(with: uuid, on: host), let shown = state.pane(id: uuid) {
             heard[shown.id] = Date()
-            tell(shown, e.agent)
+            tell(shown, in: state, e.agent)
             hiddenAgents[Self.key(id, host)] = nil
             return
         }
@@ -211,9 +210,9 @@ final class SessionCoordinator {
         }
     }
 
-    private func tell(_ pane: Pane, _ agent: Cx.Agent?) {
+    private func tell(_ pane: Pane, in state: AppState, _ agent: Cx.Agent?) {
         if let path = agent?.transcript, !path.isEmpty { pane.agentTranscriptPath = path }
-        pane.controller?.onAgentPhase?(agent.map { AgentTool(rawValue: $0.tool) ?? .generic } ?? pane.agent.tool, Self.phase(agent), agent?.stopped == true)
+        state.agent(in: pane, agent.map { AgentTool(rawValue: $0.tool) ?? .generic } ?? pane.agent.tool, Self.phase(agent), stopped: agent?.stopped == true)
     }
     private static func phase(_ agent: Cx.Agent?) -> AgentStatus.Phase {
         switch agent?.phase {
@@ -232,12 +231,12 @@ final class SessionCoordinator {
     func catchUp() {
         for state in windows.map(\.state) { state.learnStreams() }
         for state in windows.map(\.state) {
-            for pane in state.tabs.flatMap({ $0.paneTree.root.leaves() }) where pane.controller != nil {
+            for pane in state.tabs.flatMap({ $0.paneTree.root.leaves() }) where pane.type == nil && pane.content != nil {
                 guard let info = DetachedSessions.shared.pane(pane.id.uuidString, on: state.host(of: pane)) else { continue }
                 // A list on its way as something was said is older than that.
                 let new = Self.phase(info.agent), isNews = heard[pane.id].map { $0.timeIntervalSinceNow < -3 } ?? true
                 guard isNews, new != pane.agent.phase, pane.agent.phase != .interrupted else { continue }
-                tell(pane, info.agent)
+                tell(pane, in: state, info.agent)
             }
         }
     }

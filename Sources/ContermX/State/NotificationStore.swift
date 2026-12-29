@@ -59,6 +59,7 @@ final class NotificationStore: ObservableObject {
     var onOpen: (PanePlace) -> Void = { _ in }
     private var clicks: BannerClicks?
 
+    private let isForSystem: Bool
     private let cap = 60
     /// Last OS-banner time per tool. A flapping agent (working↔needs-you)
     /// would otherwise post one banner per transition and flood Notification
@@ -69,6 +70,7 @@ final class NotificationStore: ObservableObject {
     /// `system` false keeps to itself: Notification Center only answers a
     /// process with an app bundle, which tests don't have.
     init(system: Bool = true) {
+        isForSystem = system
         guard system else { return }
         // On a Developer-ID build this raises the system permission prompt
         // at first launch. An ad-hoc build is refused outright
@@ -100,7 +102,7 @@ final class NotificationStore: ObservableObject {
         // whole point is "tell me when I've stepped away from a long
         // agent run". Frontmost → the in-app pill/center already shows
         // it, no need to interrupt.
-        guard !NSApp.isActive else { return }
+        guard isForSystem, !NSApp.isActive else { return }
         // Rate-limit banners per tool so a flapping agent can't flood
         // Notification Center.
         let now = Date()
@@ -156,6 +158,7 @@ final class NotificationStore: ObservableObject {
     /// What is new stays: it stands above what is cleared.
     func clearEarlier() {
         items.removeAll { $0.date <= looked }
+        guard isForSystem else { return }
         UNUserNotificationCenter.current().removeAllDeliveredNotifications()
         (LegacyBanner.self as LegacyBannerPosting.Type).clearDelivered()
     }

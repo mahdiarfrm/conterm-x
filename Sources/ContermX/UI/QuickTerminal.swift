@@ -90,7 +90,7 @@ final class QuickTerminal: ObservableObject {
     fileprivate func drop() {
         InstanceState.defaults.removeObject(forKey: Self.key)
         state?.undoClose.flush()
-        for pane in state?.tabs.flatMap({ $0.paneTree.root.leaves() }) ?? [] { pane.controller?.forceFreeSurface() }
+        for pane in state?.tabs.flatMap({ $0.paneTree.root.leaves() }) ?? [] { pane.content?.close() }
         observers.forEach(NotificationCenter.default.removeObserver)
         observers = []
         panel?.orderOut(nil)
