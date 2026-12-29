@@ -81,7 +81,7 @@ struct PanePill: View {
     /// so the buttons stay beside it, never under it.
     private var handle: some View {
         HStack(spacing: Theme.ui(6)) {
-            Image(systemName: block?.symbol ?? (remoteHost != nil ? "network" : cwd == nil && program != nil ? "terminal" : "folder"))
+            Image(systemName: block?.symbol ?? (remoteHost != nil ? "globe" : cwd == nil && program != nil ? "terminal" : "folder"))
                 .font(.system(size: Theme.ui(11.5), weight: .medium))
                 .contentTransition(.symbolEffect(.replace))
                 .symbolEffect(.bounce, value: label)

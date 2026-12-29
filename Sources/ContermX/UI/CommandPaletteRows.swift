@@ -557,7 +557,7 @@ struct SessionRowView: View {
 
     var body: some View {
         PaletteLine(title: row.tabLabel, detail: row.remoteHost ?? row.dirLabel) {
-            PaletteSymbol(name: row.remoteHost != nil ? "network" : "macwindow")
+            PaletteSymbol(name: row.remoteHost != nil ? "globe" : "macwindow")
                 .foregroundStyle(groupColor.map { AnyShapeStyle($0) } ?? AnyShapeStyle(.secondary))
         } trailing: {
             HStack(spacing: 12) {

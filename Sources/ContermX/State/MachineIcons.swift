@@ -35,14 +35,14 @@ final class MachineIcons: ObservableObject {
     func symbol(_ host: String?) -> String { kind(host).symbol }
 
     /// Of one that a shell has gone to by itself, as with `ssh`. It may be a
-    /// machine that is known here by another name; if nothing tells what it is,
-    /// a server is what one mostly goes to.
+    /// machine that is known here by another name. One that nothing is known of
+    /// is somewhere out in the world.
     func kind(reached names: [String]) -> MachineKind {
         let names = Set(names.map(Self.plain)).subtracting([""])
         func all(_ kinds: [String: String]) -> [MachineKind] {
             kinds.sorted { $0.key < $1.key }.filter { names.contains(Self.plain($0.key)) }.compactMap { MachineKind(rawValue: $0.value) }
         }
-        return all(chosen).first ?? all(known).first { $0 != .other } ?? names.sorted().lazy.compactMap { MachineKind(name: $0) }.first ?? .server
+        return all(chosen).first ?? all(known).first { $0 != .other } ?? names.sorted().lazy.compactMap { MachineKind(name: $0) }.first ?? .other
     }
 
     /// `mini` for `ts://mini`, `me@mini.local` and `mini.tail1234.ts.net`. An

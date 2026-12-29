@@ -259,7 +259,7 @@ The symbol beside the name shows what the machine is, as its server reports it: 
 laptop, Mac mini, Mac Studio, desktop, server or cloud machine. To choose another,
 use **Icon** in the context menu of its name. A machine reached with `ssh` has the
 same symbol if Conterm X knows it by that name. Otherwise its name decides, as with
-`old-laptop`, and one that says nothing is shown as a server.
+`old-laptop`, and one that says nothing is shown as a globe.
 
 ### Whether Tailscale is connected
 

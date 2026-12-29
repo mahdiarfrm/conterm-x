@@ -257,7 +257,7 @@ extension CommandPalette {
     }
 
     func sshResultRow(_ host: SSHHost) -> Command {
-        Command(id: "ssh.\(host.alias)", icon: "network",
+        Command(id: "ssh.\(host.alias)", icon: "globe",
                 title: host.alias,
                 subtitle: "SSH · \(host.hostname ?? "connect in a new tab")",
                 shortcut: "",
@@ -569,7 +569,7 @@ extension CommandPalette {
         var machines: [String?] = state.host == nil ? [nil] : []
         machines += RemoteHosts.shared.hosts.filter { $0.value.error == nil }.keys.sorted()
         let shells = machines.filter { $0 != here }.map { host in
-            Command(id: "split_on.\(host ?? "")", icon: host == nil ? "laptopcomputer" : "network",
+            Command(id: "split_on.\(host ?? "")", icon: MachineIcons.shared.symbol(host),
                     title: "Split Right on \(host.map { CxRemote.display($0) } ?? "This Mac")",
                     subtitle: "Beside this pane, in the same session", shortcut: "",
                     run: { state.splitSelected(direction: .horizontal, on: host) })

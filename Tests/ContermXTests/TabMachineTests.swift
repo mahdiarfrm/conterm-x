@@ -13,9 +13,9 @@ import Testing
         #expect(MachineIcons.plain("fe80::1") == "fe80::1")
     }
 
-    @Test func oneThatNothingIsKnownOfIsAServer() {
-        #expect(icons.kind(reached: ["203.0.113.7"]) == .server)
-        #expect(icons.kind(reached: ["build-7.example.com"]) == .server)
+    @Test func oneThatNothingIsKnownOfIsAGlobe() {
+        #expect(icons.kind(reached: ["203.0.113.7"]) == .other)
+        #expect(icons.kind(reached: ["build-7.example.com"]) == .other)
         #expect(icons.kind(reached: ["annas-macbook-air"]) == .laptop)
     }
 
@@ -23,14 +23,14 @@ import Testing
         icons.choose(.studio, for: "ts://render")
         defer { icons.choose(nil, for: "ts://render") }
         #expect(icons.kind(reached: ["me@render.local"]) == .studio)
-        #expect(icons.kind(reached: ["renderer"]) == .server)
+        #expect(icons.kind(reached: ["renderer"]) == .other)
     }
 
     @Test func onlyAShellAwayFromItsWindowHasOne() {
         let pane = Pane()
         #expect(pane.awayMachine == nil)
         pane.remoteHost = "203.0.113.7"
-        #expect(pane.awayMachine == .server)
+        #expect(pane.awayMachine == .other)
         // The bar has that of the window already.
         pane.windowHost = "203.0.113.7"
         #expect(pane.awayMachine == nil)
