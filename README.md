@@ -10,7 +10,7 @@ terminal, a list of files, or a block you write in Lua. Conterm X is derived fro
 [Install](#install) the disk image, or [build it](#build) from source. The iPhone
 and iPad app is in [conterm-x-ios](https://github.com/mahdiarfrm/conterm-x-ios).
 
-<img src="docs/assets/screens/x-window.png" alt="A window with tabs along the top and a terminal split in two">
+<img src="docs/assets/screens/x-window.png" alt="A window with tabs along the top and two panes: one runs tests, in the other an agent is at work, as the pill at the top of each says">
 
 ## Features
 
