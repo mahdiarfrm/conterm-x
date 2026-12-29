@@ -6,15 +6,27 @@ local ui = cx.ui
 -- and answers what the block asks through Neovim's own socket.
 local inside = [==[
 local last, timer
+-- A plugin's own text that is written like a file, such as a folder to be edited,
+-- is lost like one.
+local function isChanged(b) return vim.bo[b].modified and (vim.bo[b].buftype == "" or vim.bo[b].buftype == "acwrite") end
+-- When each file was last read or written here, as its folder has it.
+local known = {}
 local function now()
-  local unsaved = 0
+  local changed = {}
   for _, b in ipairs(vim.api.nvim_list_bufs()) do
-    if vim.bo[b].modified and vim.bo[b].buftype == "" then unsaved = unsaved + 1 end
+    if isChanged(b) then
+      local name = vim.api.nvim_buf_get_name(b)
+      local tail = vim.fn.fnamemodify(name, ":t")
+      changed[#changed + 1] = tail ~= "" and tail or name
+    end
   end
   local at = vim.api.nvim_win_get_cursor(0)
   local isFile = vim.bo.buftype == ""
   return { server = vim.v.servername, program = vim.v.progpath, file = isFile and vim.api.nvim_buf_get_name(0) or "",
-           line = at[1], column = vim.fn.charcol("."), modified = isFile and vim.bo.modified, unsaved = unsaved,
+           line = at[1], column = vim.fn.charcol("."), modified = isFile and vim.bo.modified, unsaved = #changed,
+           new = isFile and not known[vim.api.nvim_get_current_buf()],
+           -- None would be written as an object.
+           changed = changed[1] and changed,
            mode = vim.api.nvim_get_mode().mode }
 end
 -- Neovim 0.9 has these by other names. It isn't drawn by an app, but has to say
@@ -35,20 +47,42 @@ local function soon()
   timer:start(120, 0, vim.schedule_wrap(report))
 end
 -- Names its tab after the file. What the user's own configuration says of the
--- title comes later and stays.
+-- title comes later and stays. A dot is for what isn't saved.
 vim.o.title = true
-vim.o.titlestring = "%{expand('%:t') == '' ? 'Neovim' : expand('%:t')}"
+vim.o.titlestring = "%{(expand('%:t') == '' ? 'Neovim' : expand('%:t')) . (&modified && &buftype == '' ? ' •' : '')}"
 local group = vim.api.nvim_create_augroup("conterm-x", {})
 for _, event in ipairs { "VimEnter", "BufEnter", "BufFilePost", "BufDelete", "CursorMoved", "CursorMovedI", "ModeChanged" } do
   vim.api.nvim_create_autocmd(event, { group = group, callback = soon })
 end
 -- Neovim 0.13 tells of it as of any option, those before with an event of its own.
-pcall(vim.api.nvim_create_autocmd, "BufModifiedSet", { group = group, callback = soon })
-vim.api.nvim_create_autocmd("OptionSet", { group = group, pattern = "modified", callback = soon })
+-- At once: who closes the pane must know of it while somebody goes on typing.
+local atOnce = vim.schedule_wrap(report)
+pcall(vim.api.nvim_create_autocmd, "BufModifiedSet", { group = group, callback = atOnce })
+vim.api.nvim_create_autocmd("OptionSet", { group = group, pattern = "modified", callback = atOnce })
 vim.api.nvim_create_autocmd("BufWritePost", { group = group, callback = function(e)
   soon()
   call("wrote", "file", vim.api.nvim_buf_get_name(e.buf))
 end })
+
+-- What another program writes to a file, an agent for example, is seen at once.
+-- Neovim itself would look only when its window gets the keyboard. Where there
+-- are changes of the user's own, they stay and Neovim asks as it always does.
+local function stamp(b)
+  local s = uv.fs_stat(vim.api.nvim_buf_get_name(b))
+  return s and s.mtime.sec .. "." .. s.mtime.nsec
+end
+vim.api.nvim_create_autocmd({ "BufReadPost", "BufWritePost" }, { group = group, callback = function(e) known[e.buf] = stamp(e.buf) soon() end })
+local function follow()
+  if not vim.o.autoread or vim.api.nvim_get_mode().mode ~= "n" then return end
+  for _, b in ipairs(vim.api.nvim_list_bufs()) do
+    if known[b] and vim.api.nvim_buf_is_loaded(b) and vim.bo[b].buftype == "" and not vim.bo[b].modified then
+      local at = stamp(b) or known[b]
+      if known[b] ~= at then pcall(vim.cmd.checktime, b) end
+      known[b] = at
+    end
+  end
+end
+uv.new_timer():start(1000, 1000, vim.schedule_wrap(follow))
 
 local can = {}
 function can.open(file, line, column)
@@ -61,14 +95,59 @@ function can.open(file, line, column)
 end
 function can.save(all) vim.cmd(all == 1 and "wall" or "write") end
 function can.command(line) return vim.api.nvim_exec2(line, { output = true }).output end
-function can.lines(from, to)
-  return table.concat(vim.api.nvim_buf_get_lines(0, math.max(from, 1) - 1, to, false), "\n")
+-- One that is open, or the one in front.
+local function opened(file)
+  if file == "" then return 0 end
+  for _, b in ipairs(vim.api.nvim_list_bufs()) do
+    if vim.api.nvim_buf_is_loaded(b) and vim.api.nvim_buf_get_name(b) == file then return b end
+  end
+  local real = uv.fs_realpath(file)
+  for _, b in ipairs(real and vim.api.nvim_list_bufs() or {}) do
+    if vim.api.nvim_buf_is_loaded(b) and uv.fs_realpath(vim.api.nvim_buf_get_name(b)) == real then return b end
+  end
+  error(file .. " isn't open", 0)
+end
+function can.lines(from, to, file)
+  return table.concat(vim.api.nvim_buf_get_lines(opened(file), math.max(from, 1) - 1, to, false), "\n")
+end
+function can.replace(from, to, text, file)
+  local b = opened(file)
+  local all = vim.api.nvim_buf_line_count(b)
+  if from < 1 or from > all + 1 or to < from - 1 or to > all then error("the file has the lines 1 to " .. all, 0) end
+  vim.api.nvim_buf_set_lines(b, from - 1, to, true, text == "" and {} or vim.split((text:gsub("\n$", "")), "\n", { plain = true }))
+  if b == 0 or b == vim.api.nvim_get_current_buf() then vim.fn.setcursorcharpos(math.min(from, vim.api.nvim_buf_line_count(0)), 1) end
+end
+function can.selected()
+  local mode = vim.api.nvim_get_mode().mode:sub(1, 1)
+  local from, to, text = vim.fn.getpos("v"), vim.fn.getpos("."), ""
+  if not ("vV\22"):find(mode, 1, true) then from = to
+  elseif vim.fn.exists("*getregion") == 0 then error("this needs Neovim 0.10", 0)
+  else text = table.concat(vim.fn.getregion(from, to, { type = mode }), "\n") end
+  -- The end is marked, as a last empty line is lost on the way.
+  return ("%d %d\n%s\n%s."):format(math.min(from[2], to[2]), math.max(from[2], to[2]), vim.api.nvim_buf_get_name(0), text)
+end
+function can.files()
+  local out = {}
+  for _, b in ipairs(vim.fn.getbufinfo { buflisted = 1 }) do
+    if b.name ~= "" and vim.bo[b.bufnr].buftype == "" then out[#out + 1] = b.changed .. (#b.windows > 0 and 1 or 0) .. b.name end
+  end
+  return table.concat(out, "\n")
+end
+function can.quit(how)
+  if how == 1 then vim.cmd("wall") end
+  local left = how ~= 2 and now().changed
+  if left then error("there are changes that aren't saved: " .. table.concat(left, ", "), 0) end
+  -- Once this has been answered.
+  vim.defer_fn(function() vim.cmd("qall!") end, 30)
 end
 function _G.ContermX(what, ...)
   local ok, said = pcall(can[what], ...)
   soon()
   vim.cmd.redraw()
-  return (ok and "ok\n" or "no\n") .. tostring(said or "")
+  -- With what isn't saved now, or who closes it at once would not be told.
+  local changed = ""
+  for _, name in ipairs(now().changed or {}) do changed = changed .. name .. "\31" end
+  return (ok and "ok\n" or "no\n") .. changed .. "\n" .. tostring(said or "")
 end
 ]==]
 
@@ -95,7 +174,9 @@ end
 local function send(self, done, what, ...)
   local now = self.state
   local words = { "'" .. what .. "'" }
-  for _, v in ipairs { ... } do words[#words + 1] = type(v) == "number" and ("%d"):format(v) or "'" .. v:gsub("'", "''") .. "'" end
+  for _, v in ipairs { ... } do
+    words[#words + 1] = type(v) == "number" and ("%d"):format(v) or '"' .. v:gsub('[\\"]', "\\%0"):gsub("\n", "\\n") .. '"'
+  end
   local over, stop, late = false, nil, nil
   local function finish(...)
     if over then return end
@@ -109,8 +190,11 @@ local function send(self, done, what, ...)
   end)
   stop = ui.exec({ now.program, "--server", now.server, "--remote-expr", "v:lua.ContermX(" .. table.concat(words, ",") .. ")" }, {},
     function(status, output)
-      local answer, said = output:match("^%s*(%l%l)\n(.*)$")
+      local answer, names, said = output:match("^%s*(%l%l)\n([^\n]*)\n(.*)$")
       if status ~= 0 or not answer then return finish(nil, "Neovim can't be reached") end
+      local changed = {}
+      for name in names:gmatch("([^\31]*)\31") do changed[#changed + 1] = name end
+      self:set { changed = changed, unsaved = #changed }
       said = said:gsub("\n$", "")
       -- Its errors begin with where in the code above they were raised.
       if answer == "no" then return finish(nil, (said:match("(E%d+: .*)$") or said)) end
@@ -129,18 +213,22 @@ local function full(self, path)
 end
 
 return {
-  api = 2,
+  api = 4,
   about = "Neovim, which can be told what to open and says what it has open.",
   takes = {
-    { "file", "text", "The file or folder to begin with" },
+    { "file", "text", "The file or folder to begin with", path = true },
     { "line", "integer", "The line to go to" },
   },
+  again = "open",
+  unsaved = { at = "changed", save = { method = "save", args = { all = true } } },
   state = {
     { "file", "text", "The file in front; empty for one without a name" },
     { "line", "integer", "The line of the cursor, from 1" },
     { "column", "integer", "The character of the cursor in its line, from 1" },
     { "modified", "flag", "Whether that file has changes that aren't saved" },
     { "unsaved", "integer", "How many files have such changes" },
+    { "changed", "list", "Their names; empty for one that has none" },
+    { "new", "flag", "Whether the file in front is one that hasn't been written yet" },
     { "mode", "text", "Neovim's mode: n, i, v and so on" },
     { "server", "text", "The address of Neovim's own socket" },
     { "program", "text", "Where the running Neovim is" },
@@ -169,7 +257,7 @@ return {
   },
   methods = {
     open = { "Opens a file, or goes to a place in the one in front",
-      takes = { { "file", "text", "The file; the one in front if missing" }, { "line", "integer", "The line, from 1" },
+      takes = { { "file", "text", "The file; the one in front if missing", path = true }, { "line", "integer", "The line, from 1" },
                 { "column", "integer", "The character in the line, from 1" } },
       run = function(self, args, done)
         ask(self, function(said, why) done(said and {} or nil, why) end, "open", args.file and full(self, args.file) or "", args.line or 0, args.column or 0)
@@ -186,15 +274,57 @@ return {
         ask(self, function(said, why) done(said and { output = said } or nil, why) end, "command", args.line)
         return self.later
       end },
-    lines = { "The text in front, with what isn't saved yet", effect = "look",
-      takes = { { "from", "integer", "The first line; 1 if missing" }, { "to", "integer", "The last line; the end if missing" } },
+    lines = { "The text of a file that is open, with what isn't saved yet", effect = "look",
+      takes = { { "from", "integer", "The first line; 1 if missing" }, { "to", "integer", "The last line; the end if missing" },
+                { "file", "text", "Which one; the one in front if missing", path = true } },
       gives = { { "text", "text", "The lines", required = true } },
       run = function(self, args, done)
-        ask(self, function(said, why) done(said and { text = said } or nil, why) end, "lines", args.from or 1, args.to or -1)
+        ask(self, function(said, why) done(said and { text = said } or nil, why) end, "lines", args.from or 1, args.to or -1, args.file and full(self, args.file) or "")
+        return self.later
+      end },
+    replace = { "Puts other lines in place of some in a file that is open, which u takes back in one step. It isn't saved by that",
+      takes = { { "from", "integer", "The first line, from 1", required = true },
+                { "to", "integer", "The last line; one less than the first puts the text before it", required = true },
+                { "text", "text", "The new lines; empty to remove them", required = true },
+                { "file", "text", "Which file; the one in front if missing", path = true } },
+      run = function(self, args, done)
+        ask(self, function(said, why) done(said and {} or nil, why) end, "replace", args.from, args.to, args.text, args.file and full(self, args.file) or "")
+        return self.later
+      end },
+    selected = { "The text that is selected, and where it is; without one the text is empty, and the lines are the cursor's", effect = "look",
+      gives = { { "text", "text", "The text", required = true }, { "file", "text", "The file it is in", required = true },
+                { "from", "integer", "Its first line", required = true }, { "to", "integer", "Its last line", required = true } },
+      run = function(self, _, done)
+        ask(self, function(said, why)
+          if not said then return done(nil, why) end
+          local from, to, file, text = said:match("^(%d+) (%d+)\n([^\n]*)\n(.*)%.$")
+          done { from = math.tointeger(from), to = math.tointeger(to), file = file, text = text }
+        end, "selected")
+        return self.later
+      end },
+    files = { "The files it has open", effect = "look",
+      gives = { { "files", "list", "Each with file, modified, and shown for one that is on the screen", required = true } },
+      run = function(self, _, done)
+        ask(self, function(said, why)
+          if not said then return done(nil, why) end
+          local out = {}
+          for changed, shown, file in said:gmatch("(%d)(%d)([^\n]+)") do out[#out + 1] = { file = file, modified = changed == "1", shown = shown == "1" } end
+          done { files = out }
+        end, "files")
+        return self.later
+      end },
+    quit = { "Ends Neovim, and closes its pane. With changes that aren't saved it says so and stays, unless told what becomes of them", effect = "end",
+      takes = { { "save", "flag", "Write them first" }, { "discard", "flag", "Lose them" } },
+      run = function(self, args, done)
+        if args.save and args.discard then error("save them or discard them, not both", 0) end
+        ask(self, function(said, why) done(said and {} or nil, why) end, "quit", args.save and 1 or args.discard and 2 or 0)
         return self.later
       end },
     report = { "For Neovim itself: what it has open now", takes = { { "now", "object", "The state", required = true } },
-      run = function(self, args) self:set(args.now) end },
+      run = function(self, args)
+        if not args.now.changed then args.now.changed = {} end
+        self:set(args.now)
+      end },
     wrote = { "For Neovim itself: it has written a file", takes = { { "file", "text", "The file", required = true } },
       run = function(self, args) self:tell("saved", { file = args.file }) end },
   },
