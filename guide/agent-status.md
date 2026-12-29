@@ -114,7 +114,9 @@ the app or choose Forget This Machine. Machines found by
 ### Where a sound came from
 
 While Conterm X is in front, a notification says who it is at the top of the
-window for a moment, and then flies to its place:
+window, with a light in its colour behind it. It stays four to nine seconds, the
+longer the more there is to read, and three seconds more if an agent needs you.
+Then it flies to its place:
 
 | The pane is | It flies to |
 | --- | --- |
@@ -129,7 +131,9 @@ colour: amber if an agent needs you, red if a command failed. The light stands
 still while you type in another window. What is finished also counts as seen once you have opened the bell. The
 [switcher](sessions.md#find-and-open-one) opens with that session
 chosen, so Return goes to it. Click the note at the top to go there at once; it
-waits while the pointer is on it.
+waits while the pointer is on it. If others are waiting to be shown, each makes way
+after three seconds, or five for a question. The note goes early if you look at its
+pane or the question is answered elsewhere.
 
 An agent that was waiting already when you opened its session has the glow
 without a sound. The glow ends when the question is answered elsewhere, for

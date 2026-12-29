@@ -22,6 +22,8 @@ final class News: ObservableObject {
         /// Where, in words.
         var whereabouts: String?
         let tone: Tone
+        /// What stands under the title.
+        var more: String { [about, whereabouts ?? ""].filter { !$0.isEmpty }.joined(separator: " · ") }
     }
 
     @Published private(set) var unseen: [UUID: Word] = [:]

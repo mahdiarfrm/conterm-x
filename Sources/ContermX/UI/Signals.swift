@@ -19,26 +19,58 @@ final class SignalModel: ObservableObject {
     var spots: [Spot: (owner: UUID, at: CGRect)] = [:]
     /// The one under the pointer waits.
     var held: UUID?
+    /// Those that come while one is read.
+    private var next: [News.Word] = []
+    private var reader: Task<Void, Never>?
 
-    nonisolated static let rest = 1.4, flight = 0.5
+    nonisolated static let flight = 0.5
+
+    /// How long it stays to be read, in seconds: two to notice it, and one for
+    /// every fifteen characters. A question is to be thought about as well.
+    /// While others wait it makes way sooner.
+    nonisolated static func rest(_ word: News.Word, othersWait: Bool = false) -> Double {
+        let asks = word.tone == .asks, whole = min(max(2 + Double(word.title.count + word.more.count) / 15, 4), 9) + (asks ? 3 : 0)
+        return othersWait ? min(whole, asks ? 5 : 3) : whole
+    }
+    /// Which of those that wait is next: a question, or else the first.
+    nonisolated static func first(of words: [News.Word]) -> Int { words.firstIndex { $0.tone == .asks } ?? 0 }
 
     func show(_ word: News.Word, in state: AppState) {
-        // One is read at a time. The one before is on its way already.
-        for s in signals { off(s.id, state) }
-        guard signals.count < 4 else { return News.shared.arrived(word) }
-        signals.append(.init(word: word))
-        Task {
-            // A view that goes away under the pointer doesn't always say so.
-            var turns = 0
-            repeat { try? await Task.sleep(for: .seconds(Self.rest)); turns += 1 } while held == word.id && turns < 20 && state.ownWindow != nil
-            off(word.id, state)
+        // Any more would still be told long after they happened. Their places
+        // light up without it.
+        guard next.count < 3 else { return News.shared.arrived(word) }
+        next.append(word)
+        guard reader == nil else { return }
+        reader = Task {
+            while !next.isEmpty { await read(next.remove(at: Self.first(of: next)), state) }
+            reader = nil
         }
+    }
+
+    private func read(_ word: News.Word, _ state: AppState) async {
+        guard holds(word) else { return end(word) }
+        signals.append(.init(word: word))
+        var shown = 0.0, waited = 0.0
+        let turn = 0.1
+        while signals.contains(where: { $0.id == word.id }), holds(word), state.ownWindow != nil {
+            let rest = Self.rest(word, othersWait: !next.isEmpty)
+            if shown >= rest { break }
+            try? await Task.sleep(for: .seconds(turn))
+            // A view that goes away under the pointer doesn't always say so.
+            if held == word.id, waited < 60 { waited += turn; shown = min(shown, rest - 1) } else { shown += turn }
+        }
+        off(word.id, state)
+    }
+    /// Its pane isn't looked at yet, and nobody has answered it elsewhere.
+    private func holds(_ word: News.Word) -> Bool {
+        guard let pane = word.place?.pane else { return true }
+        return News.shared.unseen[pane]?.id == word.id && !News.shared.isOnShow(pane)
     }
 
     private func off(_ id: UUID, _ state: AppState) {
         guard let i = signals.firstIndex(where: { $0.id == id }), signals[i].way == .rests else { return }
         let word = signals[i].word, still = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
-        let target = still ? nil : state.way(to: word.place)
+        let target = still || !holds(word) ? nil : state.way(to: word.place)
         signals[i].way = target.map(Way.flies) ?? .fades
         Task {
             try? await Task.sleep(for: .seconds(target == nil ? 0.25 : Self.flight))
@@ -141,13 +173,13 @@ private struct SignalCapsule: View {
                         .opacity(0.5 - 0.12 * Double(i))
                 }
             }
-            capsule(color, flies: flies)
+            capsule(flies: flies)
                 .modifier(Swoop(from: from, to: to, flies: flies))
         }
         .allowsHitTesting(signal.way == .rests)
     }
 
-    private func capsule(_ color: Color, flies: Bool) -> some View {
+    private func capsule(flies: Bool) -> some View {
         Button { model.go(to: word, state) } label: {
             words
                 .fixedSize()
@@ -159,7 +191,7 @@ private struct SignalCapsule: View {
                 .clipShape(Capsule(style: .continuous))
                 .overlay { mark(Self.bead * 0.6).opacity(flies ? 1 : 0) }
                 .glassBubble()
-                .overlay { Capsule(style: .continuous).strokeBorder(color.opacity(word.tone == .done ? 0.35 : 0.8), lineWidth: 1.5) }
+                .modifier(NewsGlow(word: word, hasTone: true, isCalm: word.tone == .asks && !state.prefs.blinkOnAttention))
                 .shadow(color: .black.opacity(0.28), radius: 14, y: 6)
                 .contentShape(Capsule())
         }
@@ -179,8 +211,7 @@ private struct SignalCapsule: View {
             mark(Theme.ui(17))
             VStack(alignment: .leading, spacing: 1) {
                 Text(word.title).font(.system(size: Theme.ui(12.5), weight: .semibold))
-                let more = [word.about, word.whereabouts ?? ""].filter { !$0.isEmpty }.joined(separator: " · ")
-                if !more.isEmpty { Text(more).font(.system(size: Theme.ui(11))).foregroundStyle(.secondary) }
+                if !word.more.isEmpty { Text(word.more).font(.system(size: Theme.ui(11))).foregroundStyle(.secondary) }
             }
             .lineLimit(1)
             .frame(maxWidth: Theme.ui(330), alignment: .leading)
@@ -239,11 +270,15 @@ extension News.Word.Tone {
 }
 
 /// A dim light that wanders behind what leads to a pane with news, until that is
-/// looked at.
+/// looked at, and behind the words that say so.
 struct NewsGlow: ViewModifier {
     let word: News.Word?
-    /// Nil is a capsule: a bubble of the bar, which has no colour of its own.
+    /// Nil is a capsule.
     var corner: CGFloat?
+    /// The bubbles of the bar have no colour of their own.
+    var hasTone: Bool?
+    /// Lies evenly and doesn't move.
+    var isCalm = false
     @Environment(\.colorScheme) private var scheme
     @Environment(\.accessibilityReduceMotion) private var still
     @Environment(\.controlActiveState) private var active
@@ -255,8 +290,8 @@ struct NewsGlow: ViewModifier {
             .background {
                 if let word {
                     let asks = word.tone == .asks
-                    DriftingLight(color: NSColor((corner == nil ? .done : word.tone).color(scheme)), corner: corner,
-                                  strength: asks ? 0.6 : 0.42, moves: !still && active == .key)
+                    DriftingLight(color: NSColor((hasTone ?? (corner != nil) ? word.tone : .done).color(scheme)), corner: corner,
+                                  strength: asks ? 0.6 : 0.42, moves: !still && !isCalm && active == .key)
                         .opacity(0.75 + 0.25 * flare)
                         .scaleEffect(1 + 0.08 * flare)
                         .allowsHitTesting(false)

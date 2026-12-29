@@ -92,6 +92,33 @@ import Testing
     }
 }
 
+/// The words at the top of the window stay until they can have been read.
+@Suite("How long a word is said")
+struct SignalTimeTests {
+    private func word(_ tone: News.Word.Tone, _ about: Int, _ whereabouts: String? = nil) -> News.Word {
+        .init(place: nil, tool: .claude, title: "Claude finished", about: String(repeating: "a", count: about), whereabouts: whereabouts, tone: tone)
+    }
+
+    @Test func longerTextStaysLonger() {
+        #expect(SignalModel.rest(word(.done, 0)) == 4)
+        #expect(SignalModel.rest(word(.done, 45)) == 6)
+        #expect(SignalModel.rest(word(.failed, 42, "")) < SignalModel.rest(word(.failed, 42, "api")))
+        #expect(SignalModel.rest(word(.done, 900)) == 9)
+    }
+
+    @Test func aQuestionStaysLongest() {
+        for n in [0, 45, 900] { #expect(SignalModel.rest(word(.asks, n)) == SignalModel.rest(word(.done, n)) + 3) }
+    }
+
+    @Test func itMakesWayForThoseThatWait() {
+        #expect(SignalModel.rest(word(.done, 90), othersWait: true) == 3)
+        #expect(SignalModel.rest(word(.asks, 90), othersWait: true) == 5)
+        let words = [word(.done, 1), word(.asks, 2), word(.asks, 3)]
+        #expect(SignalModel.first(of: words) == 1)
+        #expect(SignalModel.first(of: [words[0], word(.failed, 1)]) == 0)
+    }
+}
+
 @Suite("The bell's list")
 struct BellListTests {
     private let now = Date()
