@@ -92,7 +92,8 @@ final class Elsewhere: ObservableObject {
             let sessions = m.sessions.filter { (shown || !Self.isShown($0)) && !(onlyNew && asked[$0.id] != nil) && asked.updateValue(state(of: $0), forKey: $0.id) != state(of: $0) }
             guard !sessions.isEmpty else { continue }
             let several = sessions.filter { $0.panes.count > 1 }.map(\.id)
-            let panes = sessions.flatMap(\.panes)
+            let own = Dictionary(sessions.flatMap(\.panes).compactMap { id in UUID(uuidString: id).flatMap(EditorHost.text).map { (id, Self.end($0)) } }) { a, _ in a }
+            let panes = sessions.flatMap(\.panes).filter { own[$0] == nil }
             // A terminal answers at once, so its answers come in order. Another block
             // may take its time, and is asked by itself.
             let slow = Set(panes.filter { DetachedSessions.shared.pane($0, on: m.host)?.type != nil })
@@ -113,7 +114,7 @@ final class Elsewhere: ObservableObject {
                 guard let r else { return sessions.forEach { asked[$0.id] = nil } }
                 for s in r.records { take(s) }
                 // Most are as they were, and every picture hangs on this.
-                let new = r.texts.filter { texts[$0.key] != $0.value }
+                let new = r.texts.merging(own) { $1 }.filter { texts[$0.key] != $0.value }
                 if !new.isEmpty { texts.merge(new) { $1 } }
             }
             if let host = m.host { RemoteHosts.shared.ask(host, work) { take(try? $0.get()) } }
@@ -129,6 +130,7 @@ final class Elsewhere: ObservableObject {
         var r = Cx.Request(op: .read, id: pane)
         r.lines = 60
         r.on = true
+        r.asIs = true
         return r
     }
 

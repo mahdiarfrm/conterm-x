@@ -117,13 +117,15 @@ final class NeedsYou: ObservableObject {
 
     private func readScreens() {
         for (host, agents) in Dictionary(grouping: waiting, by: \.place.host) {
-            let ids = agents.map(\.id)
+            // An agent inside an editor is asked for its question there.
+            let own = agents.compactMap { a in EditorHost.text(of: a.id).map { (a.id, AgentQuestion(screen: $0)) } }
+            let ids = agents.map(\.id).filter { id in !own.contains { $0.0 == id } }
             ask(host, { fd in
-                try CxSocket.calls(fd, ids.map(Self.screen)).map { $0.text.flatMap(AgentQuestion.init(screen:)) }
+                try CxSocket.calls(fd, ids.map { Self.screen($0, asIs: true) }).map { $0.text.flatMap(AgentQuestion.init(screen:)) }
             }) { [weak self] found in
                 guard let self, let found else { return }
                 var now = self.questions
-                for (id, q) in zip(ids, found) where self.waiting.contains(where: { $0.id == id }) && self.answers[id] != .sending { now[id] = q }
+                for (id, q) in own + zip(ids, found) where self.waiting.contains(where: { $0.id == id }) && self.answers[id] != .sending { now[id] = q }
                 if now != self.questions { self.withMotion { self.questions = now } }
             }
         }
@@ -169,9 +171,11 @@ final class NeedsYou: ObservableObject {
         return false
     }
 
-    private nonisolated static func screen(_ pane: UUID) -> Cx.Request {
+    /// `asIs`: at once, so that several come back in the order they were asked for.
+    private nonisolated static func screen(_ pane: UUID, asIs: Bool = false) -> Cx.Request {
         var r = Cx.Request(op: .read, id: pane.uuidString)
         r.lines = 60
+        if asIs { r.asIs = true }
         return r
     }
 
