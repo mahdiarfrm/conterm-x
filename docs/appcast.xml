@@ -5,18 +5,18 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
         <title>ContermX</title>
         <sparkle:bundleIdentifier>app.conterm.ContermX</sparkle:bundleIdentifier>
         <item>
-            <title>0.28.0</title>
-            <pubDate>Tue, 29 Dec 2026 23:43:19 +0330</pubDate>
-            <link>https://github.com/mahdiarfrm/conterm-x/releases/tag/v0.28.0</link>
-            <sparkle:version>20</sparkle:version>
-            <sparkle:shortVersionString>0.28.0</sparkle:shortVersionString>
+            <title>0.29.0</title>
+            <pubDate>Wed, 30 Dec 2026 02:11:35 +0330</pubDate>
+            <link>https://github.com/mahdiarfrm/conterm-x/releases/tag/v0.29.0</link>
+            <sparkle:version>21</sparkle:version>
+            <sparkle:shortVersionString>0.29.0</sparkle:shortVersionString>
             <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
             <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
-            <description sparkle:format="markdown"><![CDATA[Conterm X 0.28.0, a macOS terminal whose shells outlive its windows. Requires a Mac with Apple silicon and macOS 14 or later; Liquid Glass needs macOS 26. It goes with version 0.25.0 of the iPhone and iPad app.
+            <description sparkle:format="markdown"><![CDATA[Conterm X 0.29.0, a macOS terminal whose shells outlive its windows. Requires a Mac with Apple silicon and macOS 14 or later; Liquid Glass needs macOS 26. It goes with version 0.25.0 of the iPhone and iPad app.
 
 ### Install
 
-1. Open `ContermX-0.28.0.dmg` and drag ContermX onto Applications.
+1. Open `ContermX-0.29.0.dmg` and drag ContermX onto Applications.
 2. Open it. The app isn't notarized by Apple, so macOS stops it the first time: click **Done**, then choose **Open Anyway** in System Settings → Privacy & Security.
 
 Versions 0.9.0 and later offer this update by themselves. From an older one, quit Conterm X and drag the new app onto Applications. Your shells keep running.
@@ -27,31 +27,36 @@ On Debian and Ubuntu, add the apt repository as described in the [README](https:
 
 An update keeps the running server, and macOS goes on counting it as part of the Conterm X that started it. The Dock can therefore still offer to stop it, which would end your shells, until you have logged in again once.
 
+### Security
+
+Please update from any earlier version.
+
+- What a program or a server prints in a pane can set the pane's title. A title made for it could run a command on your Mac once you dropped a file on that pane, because `ssh` hands parts of a user name and a jump host to a shell. `ssh` and `scp` are now started only with names that mean nothing to a shell, wherever they come from. Any other is refused with "not a host".
+
 ### New
 
-- `⇧⌘E` opens the files beside your shell, goes to them and goes back. `⌥⌘E` does the same with Neovim. What is selected in one opens in the other. Right-click the plus to choose what a new tab holds.
-- `⌘`-click a path in a terminal, such as `main.go:40`, to open it at that line in Neovim. Folders, and files that aren't text, show in the files block.
-- The path above the list of files is made of buttons, and `⇧⌘G` types one. `↩` opens a text in Neovim and a folder in place.
-- `cx files`, `cx edit` and `cx nvim` control both from a shell, a script or an agent: `cx files selected` prints what you have selected, `cx edit main.go:40` opens a file at a line, `cx nvim selected` prints the text you have marked. Selecting, renaming, moving to the Trash, undoing, replacing lines and saving work as well.
-- `EDITOR='cx edit --wait'` gives git and other programs Neovim in a pane of its own.
-- The name of any type of block is a command, also of your own: `cx preview 5173`, `cx log server.log`.
-- Blocks written in Lua can show the way to where they are, share what is selected, and say what isn't saved. This is version 4 of the [contract](https://github.com/mahdiarfrm/conterm-x/blob/main/PLUGINS.md).
+- The pill at the top of a pane says what goes on in it: a build, tests, an installation, a download, git, a search or a server, with how long it has run or how far it is, and then how it ended. Agents, copies and lost connections show there too, one thing at a time. It also reads what runs after an `ssh` that you typed.
+- `⇧⌘E` and `⌥⌘E` in a pane where you typed `ssh` open the files and the Neovim of that machine, in the folder your shell is in there. `⌘`-click on a path does the same. The way there is read from the `ssh` that runs, with its port, key file and jump host, so aliases and scripts work too.
+- If Conterm X is missing on that machine, a Linux one is offered an installation into your home folder, without root. If it takes a password only, **Give It My Key** runs `ssh-copy-id` in a pane, where you type it once.
+- New sounds, which the speakers of a laptop can play. Tabs and news are glass, panes and lists wood, the clipboard and files a drop, and what opens and closes is air. Each tab and pane has a note of its own by its place. Settings › General turns them down or off.
+- A machine can be written as one address wherever `cx -S` takes one: `cx -S 'ssh://sam@build:2222?key=/home/sam/key&jump=gate' ls`.
 
 ### Changed
 
-- Changes in Neovim that aren't saved are asked about before a pane or a tab is closed, a session is ended, or quitting ends your sessions. A dot in the title and on the tab shows them.
-- Where Neovim isn't installed, its pane says how to get it and goes on with your file after that.
-- Neovim shows within a second what an agent or another program has changed in an open file, unless you have changed it too.
+- The All Tabs button is beside the traffic lights again, before the name of the machine.
+- A click on an agent's pill keeps the pill open. It no longer shows who needs you; the bell in the toolbar does.
+- The badge in the corner after a command, and the separate pill of an agent, are gone: the one pill has both.
+- While a machine doesn't answer, a dim red light goes along the pill of its panes.
+- A file dropped on a pane with an `ssh` you typed goes into the folder that the title there names, if the shell reports none.
 
 ### Fixed
 
-- A folder with very many files showed an error instead of its list.
-- In a copy of Conterm X that was started from a pane of another one, shells used the `cx` of that other one.
+- The buttons at the top of the files block, and of other blocks, did nothing when clicked.
 ]]></description>
-            <enclosure url="https://github.com/mahdiarfrm/conterm-x/releases/download/v0.28.0/ContermX-0.28.0.dmg" length="139104025" type="application/octet-stream" sparkle:edSignature="VFlZ/UUJ/b9FI8v0nhTiwUM8lt1ogJV6rWNA+gY5lipHBNUb92hXI3baMqU7PAj3rMpxc8mg1MEG+ke1gzN6Dg=="></enclosure>
+            <enclosure url="https://github.com/mahdiarfrm/conterm-x/releases/download/v0.29.0/ContermX-0.29.0.dmg" length="139507274" type="application/octet-stream" sparkle:edSignature="pu5kKgE4cd4+F1rz7bD+vUopSvD7T67iarr5Ny6rj9xWxBMubaXmrYLPryMxFcIW0ux8sWqUFf6qWmjAQ3WDAw=="></enclosure>
         </item>
     </channel>
 </rss><!-- sparkle-signatures:
-edSignature: j01+a7YtUEBCXQlp27sl3FqARiATY0N7FtHCszpUaBYWaR2Yj3WTBdpLxssPTc96web58OZLcuQ4A0VA81qvCw==
-length: 4468
+edSignature: lrFisaTPl4t7MKaZOBzgoDsQT8ltlIl62tz5q/au8hCalB5YdDZOcoxkXLYzEJevVmenXejVPg+ySb0YOEBZBw==
+length: 4949
 -->
