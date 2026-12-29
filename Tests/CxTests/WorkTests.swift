@@ -47,12 +47,44 @@ import Testing
         }
     }
 
-    @Test func aDialGivesOneWordForTheMachine() {
-        #expect(SSHDial(["ssh", "-p", "2222", "bob@box"])?.address == "ssh://bob@box:2222")
-        #expect(SSHDial(["ssh", "ssh://bob@box:2222"]) == SSHDial(["ssh", "-p", "2222", "bob@box"]))
-        #expect(SSHDial(["ssh", "box", "make", "-j8"])?.command == ["make", "-j8"])
-        #expect(SSHDial(["ssh", "box"])?.address == "box")
-        #expect(SSHDial(["scp", "a", "b"]) == nil)
+}
+
+/// How an `ssh` got to a machine.
+@Suite struct SSHDialTests {
+    private func dial(_ line: String) -> SSHDial? { SSHDial(line.split(separator: " ").map(String.init)) }
+
+    @Test func optionsAreReadAsSSHReadsThem() {
+        let all = SSHDial(user: "bob", host: "box", port: "2222", identity: "k", jump: "gate")
+        for line in ["ssh -p 2222 -i k -J gate bob@box", "ssh -p2222 -ik -Jgate -l bob box", "ssh -Atp 2222 bob@box -i k -J gate",
+                     "ssh -oPort=2222 -o User=bob -o IdentityFile=k -o proxyjump=gate -o BatchMode=yes box", "/usr/bin/ssh -i k -J gate ssh://bob@box:2222"] {
+            #expect(dial(line) == all, "\(line)")
+        }
+        #expect(dial("ssh box make -j8")?.command == ["make", "-j8"])
+        #expect(dial("ssh -M -S x box")?.host == "box" && dial("autossh -M 0 -p 7 box")?.port == "7")
+        #expect(dial("mosh -p 60001 bob@box") == SSHDial(user: "bob", host: "box"))
+        #expect(dial("ssh -NL 80:localhost:80 box")?.hasShell == false && dial("ssh -W a:22 gate")?.hasShell == false)
+        #expect(dial("ssh") == nil && dial("ssh -p 22") == nil && dial("scp a b") == nil)
+    }
+
+    @Test func itIsOneWordAndBack() throws {
+        for (d, address, name) in [(SSHDial(host: "box"), "box", "box"), (.init(user: "bob", host: "box", port: "2222"), "ssh://bob@box:2222", "box:2222"),
+                                   (.init(user: "bob", host: "10.0.0.1", identity: "/Users/bob/my keys/a&b.pem", jump: "me@gate:22,two"),
+                                    "ssh://bob@10.0.0.1?key=/Users/bob/my%20keys/a%26b.pem&jump=me@gate:22,two", "10.0.0.1")] {
+            #expect(d.address == address && SSHDial(address: address) == d)
+            #expect(CxRemote.isValid(address) && CxRemote.display(address) == name)
+        }
+        let d = try #require(SSHDial(address: "ssh://bob@box:2222?key=/k&jump=gate"))
+        #expect(d.words == ["-i", "/k", "-J", "gate", "--", "ssh://bob@box:2222"])
+        #expect(Array(CxRemote.commandLine("ssh://bob@box?key=/k", "ls").suffix(5)) == ["-i", "/k", "--", "bob@box", "ls"])
+        #expect(CxRemote.commandLine("box", "ls").suffix(3) == ["--", "box", "ls"])
+    }
+
+    /// It may come from a link.
+    @Test func whatSSHCouldTakeForMoreIsNoAddress() {
+        for bad in ["ssh://", "ssh://-oProxyCommand=x", "ssh://box?jump=-oProxyCommand=x", "ssh://box?jump=a;touch%20x", "ssh://box?jump=$(x)", "ssh://box?option=ProxyCommand",
+                    "ssh://box?key=a%0Ab", "-box", "ssh://a b"] {
+            #expect(!CxRemote.isValid(bad), "\(bad)")
+        }
     }
 }
 

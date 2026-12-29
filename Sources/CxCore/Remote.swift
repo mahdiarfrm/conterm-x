@@ -21,7 +21,7 @@ public enum CxRemote {
 
     public static func isValid(_ host: String) -> Bool {
         // A leading dash would be read by ssh as an option.
-        !host.isEmpty && !host.hasPrefix("-") && !host.contains { $0.isWhitespace || $0 == "\0" }
+        !host.isEmpty && !host.hasPrefix("-") && !host.contains { $0.isWhitespace || $0 == "\0" } && (!host.hasPrefix("ssh://") || SSHDial(address: host) != nil)
     }
 
     /// The name in `ts://name`.
@@ -29,7 +29,15 @@ public enum CxRemote {
         host.hasPrefix(Tailscale.scheme) && host.count > Tailscale.scheme.count ? String(host.dropFirst(Tailscale.scheme.count)) : nil
     }
     /// What to call a machine in a sentence.
-    public static func display(_ host: String) -> String { tailnetName(host) ?? host }
+    public static func display(_ host: String) -> String {
+        tailnetName(host) ?? (host.hasPrefix("ssh://") ? SSHDial(address: host)?.name : nil) ?? host
+    }
+    /// For `ssh`, up to the command it is to run there.
+    private static func words(_ host: String) -> [String] {
+        host.hasPrefix("ssh://") ? SSHDial(address: host)?.words ?? ["--", host] : ["--", host]
+    }
+    /// In a command line to be typed.
+    static func quoted(_ host: String) -> String { host.contains { "?&~".contains($0) } ? "'\(host)'" : host }
 
     private static func greeted(_ fd: Int32, by name: String, timeout: Int) throws -> Int32 {
         var wait = timeval(tv_sec: timeout, tv_usec: 0)
@@ -77,7 +85,7 @@ public enum CxRemote {
         try? FileManager.default.createDirectory(atPath: NSHomeDirectory() + "/.ssh", withIntermediateDirectories: false,
                                                  attributes: [.posixPermissions: 0o700])
         var fd: Int32 = -1, errors: Int32 = -1
-        let argv = [ssh] + arguments(host, unattended: unattended, timeout: timeout) + ["--", host, command]
+        let argv = [ssh] + arguments(host, unattended: unattended, timeout: timeout) + words(host) + [command]
         let pid = withCStrings(argv) { a in
             withCStrings(ProcessInfo.processInfo.environment.map { "\($0)=\($1)" }) { e in
                 unattended ? cx_spawn_piped(ssh, a, e, &fd, &errors) : cx_spawn_piped(ssh, a, e, &fd, nil)
@@ -103,7 +111,7 @@ public enum CxRemote {
         }
         close(fd)
         if collect(pid) == 127 {
-            throw CxSocket.Failure("Conterm X is not installed on \(host); to install it: cx -S \(host) install")
+            throw CxSocket.Failure("\(notInstalled) \(display(host)); to install it: cx -S \(quoted(host)) install")
         }
         var said = ""
         if errors >= 0 {
@@ -116,14 +124,23 @@ public enum CxRemote {
                     .last.map { String($0).trimmingCharacters(in: .whitespaces) } ?? ""
             }
         }
-        throw CxSocket.Failure(said.isEmpty ? "cannot reach Conterm X on \(host)" : said)
+        throw CxSocket.Failure(said.isEmpty ? "cannot reach Conterm X on \(display(host))" : said)
     }
+
+    private static let notInstalled = "Conterm X is not installed on"
+    /// Whether that is all that is wrong: the way there is open.
+    public static func isNotInstalled(_ e: any Error) -> Bool { "\(e)".hasPrefix(notInstalled) }
 
     /// Seconds to wait before trying a machine again. Less and less often: a
     /// login that keeps being refused looks like an attack to the other side.
     /// The tailnet has no logins, and its machines come and go.
     public static func retryDelay(after failures: Int, to host: String = "") -> Int {
         min(5 << min(max(failures - 3, 0), 5), tailnetName(host) == nil ? 120 : 20)
+    }
+
+    /// How to run a command line on `host`, over the connection already there.
+    public static func commandLine(_ host: String, _ command: String) -> [String] {
+        [ssh] + arguments(host, unattended: true) + words(host) + [command]
     }
 
     /// Runs a line of `sh` on `host` and returns what it printed. The line may
@@ -138,14 +155,14 @@ public enum CxRemote {
         } ?? host
         let p = Process(), out = Pipe()
         p.executableURL = URL(fileURLWithPath: ssh)
-        p.arguments = arguments(host, unattended: false) + ["--", host, "exec sh -c '\(line)'"]
+        p.arguments = arguments(host, unattended: false) + words(host) + ["exec sh -c '\(line)'"]
         p.standardInput = input
         p.standardOutput = out
         do { try p.run() } catch { throw CxSocket.Failure("cannot run \(ssh): \(error.localizedDescription)") }
         let said = out.fileHandleForReading.readDataToEndOfFile()
         p.waitUntilExit()
         // What went wrong is on stderr already.
-        guard p.terminationStatus == 0 else { throw CxSocket.Failure("nothing was installed on \(host)") }
+        guard p.terminationStatus == 0 else { throw CxSocket.Failure("nothing was installed on \(display(host))") }
         return String(decoding: said, as: UTF8.self)
     }
 

@@ -77,7 +77,7 @@ public enum ShellLine {
         guard let words = commands(in: line).last, let first = words.first else { return false }
         let name = (first as NSString).lastPathComponent, rest = words.dropFirst(), bare = plain(rest)
         switch name {
-        case "ssh", "mosh", "autossh": return SSHDial(words).map { $0.command.isEmpty } ?? false
+        case "ssh", "mosh", "autossh": return SSHDial(words).map { $0.command.isEmpty && $0.hasShell } ?? false
         case "bash", "zsh", "sh", "fish", "dash", "ksh", "nu", "pwsh": return bare.isEmpty && !rest.contains("-c")
         case "su", "login", "nix-shell", "et": return true
         case "sudo", "doas": return rest.contains { $0 == "-i" || $0 == "-s" }
