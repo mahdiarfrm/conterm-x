@@ -17,6 +17,8 @@ struct Note {
         case glass
         /// A wooden bar: one clear tone, whose overtones are gone at once.
         case wood
+        /// A mallet wrapped in felt: a low, round tone that nothing rings above.
+        case felt
         /// A drop: a tone that glides to another one while it dies away.
         case drop(to: Double)
         /// A breath of air, from one height to another.
@@ -37,6 +39,8 @@ struct Note {
     /// Overtones: how many times as high, how loud, and how long for the first's one.
     private static let glass = [(1.0, 1.0, 1.0), (1.004, 0.35, 1.0), (2.32, 0.26, 0.5), (4.25, 0.10, 0.28), (6.63, 0.04, 0.15)]
     private static let wood = [(1.0, 1.0, 1.0), (3.93, 0.20, 0.25), (9.2, 0.04, 0.10)]
+    /// What is below gives it weight where a speaker plays that.
+    private static let felt = [(1.0, 1.0, 1.0), (0.5, 0.40, 1.1), (2.0, 0.07, 0.35)]
 
     var end: Double { if case .air = kind { at + ring } else { at + ring * 6 + 0.004 } }
 
@@ -60,6 +64,13 @@ struct Note {
                 for (ratio, loud, long) in tones { s += loud * exp(-t / (ring * long)) * sin(2 * .pi * pitch * ratio * t) }
                 heard = t < 0.02 ? tap.next(noise.next(), around: isGlass ? 3_800 : 1_300) * exp(-t / 0.003) : 0
                 mix[from + i] += gain * (s + heard * (isGlass ? 0.5 : 0.9)) * edge(t, isGlass ? 0.0012 : 0.002)
+            }
+        case .felt:
+            for i in 0..<count {
+                let t = Double(i) / rate
+                var s = 0.0
+                for (ratio, loud, long) in Self.felt { s += loud * exp(-t / (ring * long)) * sin(2 * .pi * pitch * ratio * t) }
+                mix[from + i] += gain * s * edge(t, 0.009)
             }
         case .drop(let to):
             var phase = 0.0

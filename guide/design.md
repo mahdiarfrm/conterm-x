@@ -83,7 +83,8 @@ only one out of tune.
 
 | It sounds like | For |
 | --- | --- |
-| Glass | tabs, and news: a command that is done, an agent that needs you |
+| Glass | going from tab to tab |
+| Felt | a tab that comes or goes, and news: a command that is done, a copy that has arrived, an agent that needs you |
 | Wood | panes and lists |
 | A drop | the clipboard and files: up when something is copied, down and landed when it is pasted |
 | Air | what opens and closes |

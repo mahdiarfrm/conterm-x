@@ -29,6 +29,16 @@ import Testing
         }
     }
 
+    /// News comes all day, and new tabs too: low, and nothing that climbs a chord.
+    @Test func whatComesOftenIsNoFanfare() {
+        for effect in [Sounds.Effect.tabAdd, .tabRemove, .arrive, .done, .connect, .disconnect, .attention] {
+            for place in 0..<effect.places {
+                let struck = effect.score(at: place).notes.filter { if case .felt = $0.kind { true } else { false } }
+                #expect(!struck.isEmpty && struck.allSatisfy { $0.pitch < 900 } && Set(struck.map(\.pitch)).count <= 2, "\(effect)")
+            }
+        }
+    }
+
     @Test func theNextInARowIsHigherAndAsLoud() {
         for effect in [Sounds.Effect.tabSwitch, .paneSwitch] {
             let notes = (0..<effect.places).map { effect.score(at: $0).notes[0] }
