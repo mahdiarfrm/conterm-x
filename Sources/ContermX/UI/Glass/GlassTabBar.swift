@@ -76,7 +76,7 @@ struct GlassTabBar: View {
                     }
                 }
             }
-            .onPreferenceChange(WantedWidths.self) { wanted = $0 }
+            .environment(\.wantWidth) { wanted[$0] = $1 }
             .scrollDisabled(total <= room)
             .scrollClipDisabled(total <= room)
             .onChange(of: state.selectedID) { _, id in
@@ -129,11 +129,10 @@ enum TabWidths {
     }
 }
 
-private struct WantedWidths: PreferenceKey {
-    static let defaultValue: [UUID: CGFloat] = [:]
-    static func reduce(value: inout [UUID: CGFloat], nextValue: () -> [UUID: CGFloat]) {
-        value.merge(nextValue()) { $1 }
-    }
+private extension EnvironmentValues {
+    /// Where a tab says how wide it wants to be. As a preference, what changed
+    /// after a window had gone to another session didn't always reach the bar.
+    @Entry var wantWidth: @MainActor (UUID, CGFloat) -> Void = { _, _ in }
 }
 
 /// Tells the bar how wide the tab wants to be. A pane that changes its folder or
@@ -149,8 +148,9 @@ private struct WantedWidth: View {
     private struct Of: View {
         @ObservedObject var tab: Tab
         @ObservedObject var pane: Pane
+        @Environment(\.wantWidth) private var want
         var body: some View {
-            Color.clear.preference(key: WantedWidths.self, value: [tab.id: TabBubble.idealWidth(tab)])
+            Color.clear.onChange(of: TabBubble.idealWidth(tab), initial: true) { want(tab.id, $1) }
         }
     }
 }
@@ -326,7 +326,7 @@ struct TabActions: ViewModifier {
             }
             .help(name)
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel(name + (tab.agentPhase == .attention ? ", an agent needs you" : "") + (state.isAway(tab) ? ", in its own window" : ""))
+            .accessibilityLabel(name + (CutOffPanes.shared.contains(tab) ? ", not connected" : tab.agentPhase == .attention ? ", an agent needs you" : "") + (state.isAway(tab) ? ", in its own window" : ""))
             .modifier(SaysNews(tabs: [tab]))
             .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
             .accessibilityAction { press.map { $0() } ?? state.select(tab.id) }
