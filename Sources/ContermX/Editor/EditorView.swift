@@ -169,7 +169,11 @@ final class EditorView: NSView {
         if on { if isBehind { show(); settle(); arrange() }; blink() } else { stop(); settle(); cursor.removeAnimation(forKey: "blink") }
     }
 
+    /// What VoiceOver was told last.
+    var told: (text: String, cursor: ScreenLines.Cell)?, isTelling = false
+
     private func changed(_ c: NvimScreen.Changes) {
+        if VoiceOver.shared.isOn { tellReaders() }
         if c.contains(.styles) { recolour() }
         if !c.isDisjoint(with: [.rows, .places, .styles, .cursor, .lines]) { show() }
         if !c.isDisjoint(with: [.tabs, .options]) { askForTabs() }

@@ -458,6 +458,27 @@ import Testing
         #expect(try await ask(m, "return vim.o.cmdheight").integer == 3)
     }
 
+    @Test func itIsReadAloud() async throws {
+        let (v, w, n) = try await editor(["let a = 1", "    größer 漢字 end"])
+        defer { n.stop(); w.close() }
+        #expect(v.accessibilityRole() == .textArea)
+        #expect((v.accessibilityValue() as? String)?.hasPrefix("let a = 1\n    größer 漢字 end\n~") == true)
+        key(v, "j", 38); key(v, "$", 21)
+        try await drawn(v.model)
+        v.settle()
+        #expect(v.accessibilityInsertionPointLineNumber() == 1)
+        let at = v.accessibilitySelectedTextRange()
+        #expect(v.accessibilityString(for: NSRange(location: at.location, length: 1)) == "d")
+        // Two cells for each of the wide ones.
+        let place = v.reading.rect(of: at, width: 1).origin
+        #expect(abs(place.x - v.cursorFrame.minX) < 1 && abs(place.y - v.cursorFrame.minY) < 1)
+        #expect(v.reading.index(at: CGPoint(x: v.cursorFrame.midX, y: v.cursorFrame.midY)) == at.location)
+        for c in ":set nu" { key(v, String(c), 0) }
+        try await until("the command line") { v.panels.bar?.content.at.column == 7 }
+        #expect(v.accessibilityValue() as? String == ":set nu")
+        #expect(v.accessibilityLabel() == "Command line")
+    }
+
     /// Answers as a Neovim that waits for a key after its start.
     @MainActor private final class Waiting: @MainActor EditorWire {
         let model: EditorModel, saysBlocking: Bool, mode: String
