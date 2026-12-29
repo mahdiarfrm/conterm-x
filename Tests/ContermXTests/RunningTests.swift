@@ -25,6 +25,15 @@ struct RunningTests {
         #expect(Running(onThisMac: [pane(true, "vim"), pane(true, "make")])?.sentence == "2 programs are still running.")
     }
 
+    @Test func whatIsNotSavedIsSaidToo() {
+        var editor = pane(true, type: "nvim")
+        #expect(Running(onThisMac: [editor]) == nil)
+        editor.unsaved = 1
+        #expect(Running(onThisMac: [editor])?.sentence == "A file has changes that aren’t saved.")
+        editor.unsaved = 2
+        #expect(Running(onThisMac: [editor, pane(true, "make")])?.sentence == "make is still running. 2 files have changes that aren’t saved.")
+    }
+
     @Test func whatIsNotKnownCountsAsRunning() {
         #expect(Running(onThisMac: nil) != nil)
         #expect(Running(onThisMac: [pane(nil)]) != nil)

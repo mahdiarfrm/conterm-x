@@ -534,6 +534,8 @@ final class AppState: ObservableObject {
     /// The alert this window is asking; see `DropAlert.ask`.
     @Published var dropAlert: DropAlert? { didSet { hear(nil, oldValue != nil, dropAlert != nil) } }
     private var dropAlertAnswer: ((Int) -> Void)?
+    /// Panes that are asked what isn't saved in them, or are saving it.
+    var leaving: Set<UUID> = []
     /// The button Space presses, once Tab was used.
     @Published var dropAlertFocus: Int?
 

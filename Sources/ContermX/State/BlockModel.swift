@@ -361,16 +361,28 @@ import CxCore
     }
 
     private func ask(_ q: BlockRequest, then: @escaping Answer) { send(q, then) }
-    static func ask(_ q: BlockRequest, on host: String?, then: @escaping Answer) {
+    static func ask(_ q: BlockRequest, on host: String?, now: Bool = false, then: @escaping Answer) {
         var r = Cx.Request(op: .block)
         r.block = q
-        if let host { RemoteHosts.shared.send(r, to: host, then: then) } else { CxServer.send(r, then: then) }
+        if let host { RemoteHosts.shared.send(r, to: host, now: now, then: then) } else { CxServer.send(r, then: then) }
+    }
+
+    /// The same for somebody who waits, but not longer than this many seconds.
+    static func reply(to q: BlockRequest, on host: String?, within limit: Double) async -> Cx.Reply? {
+        await withCheckedContinuation { c in
+            var waiting: CheckedContinuation<Cx.Reply?, Never>? = c
+            func answer(_ r: Cx.Reply?) { waiting?.resume(returning: r); waiting = nil }
+            ask(q, on: host, now: true) { answer(try? $0.get()) }
+            DispatchQueue.main.asyncAfter(deadline: .now() + limit) { answer(nil) }
+        }
     }
 
     // MARK: Types
 
     /// The types each machine has besides the terminal, as last heard.
     private(set) static var types: [String?: [String]] = [:]
+    /// Those that can have something in them that isn't saved.
+    static var canLose: Set<String> = ["nvim"]
     static func learnTypes(of host: String?) {
         ask(.init(.types), on: host) { r in
             if case .success(let reply) = r, reply.ok { types[host] = (reply.types ?? []).map(\.type).filter { $0 != Pane.terminal } }

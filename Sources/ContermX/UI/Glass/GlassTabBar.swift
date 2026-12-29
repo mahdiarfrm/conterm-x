@@ -240,7 +240,7 @@ struct TabBubble: View {
         .overlay {
             ClickCatcher(onSingle: { state.select(tab.id) }, onDouble: {},
                          trailingZoneWidth: hovering && !narrow && closes ? Self.trailing : 0,
-                         onTrailingClick: { state.closeTab(tab) },
+                         onTrailingClick: { state.leave(tab: tab) },
                          dragPayload: TabDrag.payload(for: tab.id), dragCornerRadius: Glass.bar / 2,
                          tabs: { state.keeper.tabStrip }, onDragEnd: { state.endedDrag(of: tab, at: $0, accepted: $1) })
         }
@@ -321,7 +321,7 @@ struct TabActions: ViewModifier {
                     Button("Move to New Window") { (NSApp.delegate as? AppDelegate)?.moveOut(tab, of: state) }.disabled(!state.canMoveOut(tab))
                 }
                 Button("Copy Tab Link") { (NSApp.delegate as? AppDelegate)?.copyLink(to: state, tab: tab) }
-                Button("Close Tab") { state.closeTab(tab) }
+                Button("Close Tab") { state.leave(tab: tab) }
                 Divider()
                 TabGroupMenu(tab: tab)
             }
@@ -331,7 +331,7 @@ struct TabActions: ViewModifier {
             .modifier(SaysNews(tabs: [tab]))
             .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
             .accessibilityAction { press.map { $0() } ?? state.select(tab.id) }
-            .accessibilityAction(named: "Close") { state.closeTab(tab) }
+            .accessibilityAction(named: "Close") { state.leave(tab: tab) }
     }
 }
 
@@ -601,8 +601,14 @@ extension AppState {
     /// shells ending is what closes the window.
     func askToEndSession() {
         let panes = tabs.flatMap { $0.paneTree.root.leaves() }, name = sessionLabel ?? selectedTab.map { TabName($0).full } ?? "this session"
+        let own = Dictionary((CxServer.panes() ?? []).map { ($0.id, $0.unsaved ?? 0) }) { a, _ in a }
+        let unsaved = panes.reduce(0) { n, p in
+            let host = self.host(of: p), id = p.id.uuidString
+            return n + ((host == nil ? own[id] : DetachedSessions.shared.pane(id, on: host)?.unsaved) ?? 0)
+        }
         DropAlert(topic: "Sessions", title: "End “\(name)”?",
-                  message: "\(tabs.count == 1 ? "Its tab closes" : "Its \(tabs.count) tabs close"), and anything running in \(tabs.count == 1 ? "it" : "them") stops.",
+                  message: "\(tabs.count == 1 ? "Its tab closes" : "Its \(tabs.count) tabs close"), and anything running in \(tabs.count == 1 ? "it" : "them") stops."
+                      + (Running.sentence(unsaved: unsaved).map { " " + $0 } ?? ""),
                   tone: .bad, buttons: ["End Session", "Cancel"]).ask { [self] answer in
             guard answer == 0 else { return }
             let id = sessionID.uuidString, own = panes.filter { self.host(of: $0) == host }.map(\.id.uuidString)

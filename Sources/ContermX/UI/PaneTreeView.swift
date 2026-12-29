@@ -1133,7 +1133,7 @@ struct PaneChrome: View {
 
     private func close() {
         guard let (state, tab) = owner else { return }
-        state.closePane(tab: tab, paneID: pane.id)
+        state.leave(tab: tab, paneID: pane.id)
     }
 
     /// One stroke along the card's edge, inside it.

@@ -176,7 +176,92 @@ extension AppState {
     /// otherwise close the whole tab.
     func closeActivePaneOrTab() {
         guard let tab = selectedTab else { return Sounds.play(.error) }
-        closePane(tab: tab, paneID: tab.paneTree.activePaneID)
+        leave(tab: tab, paneID: tab.paneTree.activePaneID)
+    }
+
+    /// Closes a pane, or a whole tab, for the user. If something in it isn't
+    /// saved, only once they have said what becomes of that.
+    func leave(tab: Tab, paneID: UUID? = nil) {
+        let all = tab.paneTree.root.leaves()
+        // Without its last pane, the window of a tab that is out closes, and the
+        // tab stays.
+        let ends = home == nil || paneID == nil || all.count > 1
+        askToSave(ends ? all.filter { paneID == nil || $0.id == paneID } : []) { [weak self] in
+            guard let self, tabs.contains(where: { $0 === tab }) else { return }
+            if let paneID { closePane(tab: tab, paneID: paneID) } else { closeTab(tab) }
+        }
+    }
+
+    private struct Unsaved { let pane: Pane, host: String?, names: [String], save: BlockView.Call }
+    private enum Lost { case nothing, these(Unsaved), unknown(Pane) }
+
+    /// What would be lost with a pane. One that says nothing may have something,
+    /// if its type is one that can.
+    private func lost(with pane: Pane) async -> Lost {
+        guard let type = type(of: pane) else { return .nothing }
+        let host = host(of: pane), silent: Lost = BlockModel.canLose.contains(type) ? .unknown(pane) : .nothing
+        guard !pane.isCutOff else { return silent }
+        guard let r = await BlockModel.reply(to: .init(.inspect, id: pane.id.uuidString), on: host, within: 3) else { return silent }
+        guard r.ok, let its = r.contract?.unsaved else { return .nothing }
+        BlockModel.canLose.insert(type)
+        guard let names = r.blocks?.first?.state[its.at]?.items, !names.isEmpty else { return .nothing }
+        return .these(.init(pane: pane, host: host, names: names.map { $0.text ?? "" }, save: its.save))
+    }
+
+    /// Goes on at once where nothing can be lost, as with every terminal.
+    private func askToSave(_ panes: [Pane], then: @escaping () -> Void) {
+        let blocks = panes.filter { type(of: $0) != nil }, ids = Set(blocks.map(\.id))
+        guard !blocks.isEmpty else { return then() }
+        // Pressed again meanwhile, it is about the same pane and not the next.
+        guard leaving.isDisjoint(with: ids) else { return }
+        leaving.formUnion(ids)
+        Task { [weak self] in
+            var all: [Unsaved] = [], silent: [Pane] = []
+            await withTaskGroup(of: Lost.self) { g in
+                for pane in blocks { g.addTask { await self?.lost(with: pane) ?? .nothing } }
+                for await one in g {
+                    switch one {
+                    case .nothing: break
+                    case .these(let u): all.append(u)
+                    case .unknown(let p): silent.append(p)
+                    }
+                }
+            }
+            guard let self else { return }
+            // While a question is on screen it is that which is answered.
+            leaving.subtract(ids)
+            let then = { [weak self] in
+                guard let pane = silent.first, let self else { return then() }
+                let name = BlockModel.name(of: type(of: pane) ?? "")
+                ask(DropAlert(topic: name, title: "\(name) doesn’t answer", message: "What isn’t saved in it would be lost.", tone: .warn,
+                              buttons: ["Close Anyway", "Cancel"], returnAnswers: false)) { [weak self] answer in
+                    if answer == 0 { then() } else { self?.focusActiveSurface() }
+                }
+            }
+            guard !all.isEmpty else { return then() }
+            let names = all.flatMap(\.names), one = names.count == 1 ? names[0] : nil
+            let question = DropAlert(topic: BlockModel.name(of: type(of: all[0].pane) ?? ""),
+                                     title: one.map { $0.isEmpty ? "Save what you wrote?" : "Save the changes to “\($0)”?" } ?? "Save the changes to \(names.count) files?",
+                                     message: names.count == 1 ? "What you changed is lost if you don’t save it." : "What you changed is lost if you don’t save them.", detail: one == nil ? names.map { $0.isEmpty ? "one without a name" : $0 }.joined(separator: ", ") : nil,
+                                     tone: .warn, buttons: ["Save", "Don’t Save", "Cancel"])
+            ask(question) { [weak self] answer in
+                guard answer < 2 else { self?.focusActiveSurface(); return }
+                guard answer == 0 else { return then() }
+                self?.leaving.formUnion(ids)
+                Task { [weak self] in
+                    defer { self?.leaving.subtract(ids) }
+                    for u in all {
+                        let r = await BlockModel.reply(to: .init(.call, id: u.pane.id.uuidString, method: u.save.method, args: u.save.args), on: u.host, within: 10)
+                        guard r?.ok != true else { continue }
+                        self?.ask(DropAlert(topic: question.topic, title: "It couldn’t be saved", message: r?.error ?? "It gave no answer.", tone: .bad)) { [weak self] _ in
+                            self?.goTo(u.pane.id)
+                        }
+                        return
+                    }
+                    then()
+                }
+            }
+        }
     }
 
     /// Close a specific pane (by id) in a specific tab. Used by ⌘W and
@@ -184,6 +269,9 @@ extension AppState {
     /// Cascades to closing the tab if no panes remain; cascades to
     /// terminating the app if no tabs remain.
     func closePane(tab: Tab, paneID: UUID, exited: Bool = false) {
+        // It has ended by itself meanwhile, or is in another tab. The rest of
+        // this one stays.
+        guard tab.paneTree.root.findLeaf(of: paneID) != nil else { return }
         // The window of a tab closes when there is nothing left to close in it,
         // and that ends no shell.
         if home != nil, !exited, tab.paneTree.root.isLeaf { ownWindow?.performClose(nil); return }

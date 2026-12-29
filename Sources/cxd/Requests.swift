@@ -113,7 +113,9 @@ extension Client {
             return with {
                 $0.panes = server.panes.map { id, p in
                     var i = p.info
-                    i.type = server.blocks[id]?.listedType
+                    let b = server.blocks[id]
+                    i.type = b?.listedType
+                    i.unsaved = b?.contract.unsaved.flatMap { b?.state[$0.at]?.items.count }
                     i.session = server.sessions.session(of: i.id)
                     return i
                 }.sorted { $0.created < $1.created }

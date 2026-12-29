@@ -188,7 +188,7 @@ private struct SidebarTab: View {
         // Selects on the press itself, and starts a drag if it travels.
         .overlay {
             ClickCatcher(onSingle: { state.select(tab.id) }, onDouble: {},
-                         trailingZoneWidth: hovering ? Self.end : 0, onTrailingClick: { state.closeTab(tab) },
+                         trailingZoneWidth: hovering ? Self.end : 0, onTrailingClick: { state.leave(tab: tab) },
                          dragPayload: TabDrag.payload(for: tab.id), dragCornerRadius: Self.corner,
                          tabs: { state.tabStrip }, onDragEnd: { state.endedDrag(of: tab, at: $0, accepted: $1) })
         }
