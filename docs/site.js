@@ -228,6 +228,33 @@ find("copy").addEventListener("click", async event => {
 
 // One clock for everything drawn; the browser stops it in a hidden tab.
 const figures = [...document.querySelectorAll("[data-figure]")].map(canvas => new Figure(canvas, { calm }));
+
+// The transfer to try. It does what the app's list does: paused, it stays as it
+// is and goes on from there; stopped, nothing of it stays.
+const CARGO = [["product-photos.zip", 13], ["checkout.fig", 9.4], ["release-notes.pdf", 6.2]];
+const air = figures.find(f => f.canvas.id === "air"), way = { file: 0, state: "runs", rest: 0 };
+air.sent = calm ? 0.4 : 0;
+function carry(step) {
+  const size = CARGO[way.file][1], rate = 1.42 + 0.16 * Math.sin(air.time * 1.7), said = () => `${(air.sent * size).toFixed(1)} of ${size.toFixed(1)} MB`;
+  if (way.state === "runs") {
+    air.sent = Math.min(1, air.sent + step * rate / size);
+    if (air.sent === 1) { way.state = "done"; way.rest = 3; }
+  } else if (way.state === "stopped") air.gone = Math.min(1, (air.gone ?? 0) + step * 2.4);
+  if ((way.state === "done" || way.state === "stopped") && (way.rest -= step) <= 0) next();
+  air.still = way.state === "paused";
+  const left = Math.ceil((1 - air.sent) * size / 1.42);
+  find("way-says").textContent = { runs: `${said()} · ${rate.toFixed(1)} MB/s · ${left} s left`, paused: `${said()} · Paused`, done: `${size.toFixed(1)} MB · Received`, stopped: "Stopped" }[way.state];
+  find("way-bar").value = way.state === "stopped" ? 0 : air.sent;
+  find("way-pause").textContent = way.state === "paused" ? "Resume" : "Pause";
+  find("way-pause").disabled = find("way-stop").disabled = way.state === "done" || way.state === "stopped";
+}
+function next() {
+  way.file = (way.file + 1) % CARGO.length; way.state = "runs"; air.sent = air.gone = 0;
+  find("way-name").textContent = CARGO[way.file][0];
+}
+find("way-pause").addEventListener("click", () => { way.state = way.state === "paused" ? "runs" : "paused"; carry(0); });
+find("way-stop").addEventListener("click", () => { way.state = "stopped"; way.rest = 2; carry(0); });
+
 let stageVisible = false, before = 0;
 const watch = new IntersectionObserver(entries => {
   for (const { target, isIntersecting } of entries) {
@@ -247,6 +274,7 @@ function tick(ms) {
     build(); scatter(calm ? 1 : step);
     if (closed || gone > 0) ball.frame(now);
   }
+  if (air.visible) carry(calm ? 1 : step);
   for (const f of figures) if (f.visible) f.frame(step);
   if (!calm) requestAnimationFrame(tick);
 }

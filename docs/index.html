@@ -13,11 +13,11 @@
 <meta property="og:image" content="https://mahdiarfrm.github.io/conterm-x/assets/banner.png">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="assets/icon.png">
-<link rel="stylesheet" href="site.css?v=0.24.1">
+<link rel="stylesheet" href="site.css?v=0.26.0">
 <noscript><style>.try { display: none; }</style></noscript>
-<script src="dots.js?v=0.24.0b" defer></script>
-<script src="figures.js?v=0.24.0b" defer></script>
-<script src="site.js?v=0.24.0b" defer></script>
+<script src="dots.js?v=0.26.0" defer></script>
+<script src="figures.js?v=0.26.0" defer></script>
+<script src="site.js?v=0.26.0" defer></script>
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
@@ -95,12 +95,12 @@
       <h2 id="parts-title">A session server, and its parts</h2>
       <p class="lead">Conterm X is built around sessions, and a terminal is one of the things that a session can hold.</p>
       <ul>
-        <li><canvas class="move" data-figure="ripple" aria-hidden="true"></canvas><h3><a href="guide/sessions.html">Sessions</a></h3><p>Tabs and splits under one name, kept by the server. Each has a history you can go back in.</p></li>
-        <li><canvas class="move" data-figure="tiles" aria-hidden="true"></canvas><h3><a href="guide/blocks.html">Blocks</a></h3><p>What a pane can be: a terminal, a list of files, or something you write in Lua.</p></li>
-        <li><canvas class="move" data-figure="orbit" aria-hidden="true"></canvas><h3><a href="guide/agent-status.html">Needs You</a></h3><p>The agents that wait for an answer, from every machine you are connected to, in one list.</p></li>
-        <li><canvas class="move" data-figure="radar" aria-hidden="true"></canvas><h3><a href="guide/sessions.html">Switcher</a></h3><p>Every session on every machine, with its screen as it is now.</p></li>
-        <li><canvas class="move" data-figure="loop" aria-hidden="true"></canvas><h3><a href="guide/files.html">Transfers</a></h3><p>Files on their way between machines. Pause one and go on later, also after a lost connection.</p></li>
-        <li><canvas class="move" data-figure="helix" aria-hidden="true"></canvas><h3><a href="guide/commands.html">cx</a></h3><p>All of it from the command line, for your scripts and your agents.</p></li>
+        <li><canvas class="move" data-figure="stack" aria-hidden="true"></canvas><h3><a href="guide/sessions.html">Sessions</a></h3><p>Tabs and splits under one name, kept by the server. Each has a history you can go back in.</p></li>
+        <li><canvas class="move" data-figure="build" aria-hidden="true"></canvas><h3><a href="guide/blocks.html">Blocks</a></h3><p>What a pane can be: a terminal, a list of files, or something you write in Lua.</p></li>
+        <li><canvas class="move" data-figure="agent" aria-hidden="true"></canvas><h3><a href="guide/agent-status.html">Needs You</a></h3><p>The agents that wait for an answer, from every machine you are connected to, in one list.</p></li>
+        <li><canvas class="move" data-figure="twist" aria-hidden="true"></canvas><h3><a href="guide/sessions.html">Switcher</a></h3><p>Every session on every machine, with its screen as it is now.</p></li>
+        <li><canvas class="move" data-figure="handover" aria-hidden="true"></canvas><h3><a href="guide/files.html">Transfers</a></h3><p>Files on their way between machines. Pause one and go on later, also after a lost connection.</p></li>
+        <li><canvas class="move" data-figure="path" aria-hidden="true"></canvas><h3><a href="guide/commands.html">cx</a></h3><p>All of it from the command line, for your scripts and your agents.</p></li>
       </ul>
     </div>
   </section>
@@ -263,10 +263,19 @@ cx -S myhost open api</code></pre></div><figcaption><strong>Put it on a server.<
       <p><strong>Or use SSH.</strong> With the config and keys you have. Panes reconnect when the network drops.</p>
       <p><strong>Or pair a phone.</strong> Run <code>cx pair</code>, scan the code and compare six digits.</p>
     </div>
+    <div class="carry" role="group" aria-label="A file on its way from studio to this Mac, to try">
+      <div class="air" aria-hidden="true"><canvas id="air" data-figure="carry"></canvas><span>studio</span><span>This Mac</span></div>
+      <div class="way">
+        <p><strong id="way-name">product-photos.zip</strong><span id="way-says">From studio</span></p>
+        <button id="way-pause" type="button">Pause</button>
+        <button id="way-stop" type="button">Stop</button>
+        <progress id="way-bar" max="1" value="0" aria-label="How much has arrived"></progress>
+      </div>
+    </div>
     <div class="wide three">
+      <p><strong>Files come along.</strong> Drop one on a pane of another machine, or send it with <code>cx cp</code>. Pause it, and after a lost connection it goes on from what has arrived. <a href="guide/files.html">Files</a></p>
       <p><strong>One list for all of them.</strong> Sessions are grouped by the machine that keeps them. Click one, and the window goes over to it.</p>
-      <p><strong>Go back in time.</strong> Each session has a history of its commands and changes. Undo them, or branch a new session from any moment.</p>
-      <p><strong>Keep a copy.</strong> A session can be kept up to date on a second machine, to go on there when the first is lost.</p>
+      <p><strong>Go back in time.</strong> Each session has a history of its commands and changes. Undo them, or branch a new session from any moment. Keep a copy on a second machine, to go on there when the first is lost.</p>
     </div>
   </section>
 

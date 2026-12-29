@@ -174,35 +174,72 @@ const Figure = (() => {
     sphere: t => sphere(t).map(d => ({ x: d.x * 0.9, y: d.y * 0.9, near: d.near, size: 1.5 })),
   };
 
-  // How the app moves while something goes on, one for each sort of work. The
-  // same as in its DotFigure.swift. `dot` is a radius, or half of a side.
-  const part = x => x - Math.floor(x), turn = 2 * Math.PI, dim = 0.16;
+  // How the app moves while something goes on, one for each sort of work: a
+  // sphere of dots for an agent, and a cube of blocks that does what the work
+  // does. The same as in its DotFigure.swift: `size` is of the picture's width,
+  // `z` towards the eye, `glow` the light of its own.
+  const part = x => x - Math.floor(x), turn = 2 * Math.PI, APART = 0.48;
+  const eased = (t, from, over) => { const p = clamp((t - from) / over); return p * p * (3 - 2 * p); };
+  const turned = (b, a) => ({ ...b, x: b.x * Math.cos(a) + b.z * Math.sin(a), z: b.z * Math.cos(a) - b.x * Math.sin(a) });
+  const tilted = (b, a) => ({ ...b, y: b.y * Math.cos(a) - b.z * Math.sin(a), z: b.y * Math.sin(a) + b.z * Math.cos(a) });
+  const rolled = (b, a) => ({ ...b, x: b.x * Math.cos(a) - b.y * Math.sin(a), y: b.x * Math.sin(a) + b.y * Math.cos(a) });
+  // From a little above: what is near is larger, brighter and in front.
+  const cubes = (blocks, angle, size = 0.15, zoom = 1) => blocks.map(b => tilted(turned(b, angle), 0.5)).sort((a, b) => a.z - b.z).map(({ x, y, z, glow = 0, scale = 1 }) => {
+    const near = clamp((z + 1) / 2), larger = zoom * 2.4 / (3.4 - z), light = 0.1 + 0.42 * near * near + glow * (0.35 + 0.65 * near);
+    return { x: clamp(x * larger, -1), y: clamp(y * larger, -1), size: size * zoom * (0.55 + 0.45 * near) * (1 + 0.3 * glow) * scale, light: Math.min(1, light) * Math.min(1, scale), square: true };
+  });
+  // Three to a side, from the foot up.
+  const CUBE = [...Array(27).keys()].map(i => ({ x: i % 3 - 1, y: Math.floor(i / 9) - 1, z: Math.floor(i / 3) % 3 - 1 }));
+  const LAYERS = [["y", 1], ["x", 1], ["z", 1], ["y", -1], ["x", -1], ["z", -1]], SPIN = { x: tilted, y: turned, z: rolled };
+  const WAY = [0, 1, 2].flatMap(floor => {
+    const across = [0, 1, 2].flatMap(row => [0, 1, 2].map(i => row * 3 + (row % 2 ? 2 - i : i)));
+    return (floor % 2 ? across.reverse() : across).map(i => floor * 9 + i);
+  });
   const MOVES = {
-    orbit: { period: 0, spots: t => sphere(t).map(d => ({ x: d.x, y: d.y, dot: 0.065 * (0.5 + 0.5 * d.near), light: 0.18 + 0.77 * d.near })) },
-    helix: { period: 2.4, spots: t => [...Array(14).keys()].map(n => {
-      const i = n >> 1, angle = turn * t + i * 0.8 + (n % 2) * Math.PI, near = (Math.cos(angle) + 1) / 2;
-      return { near, x: i / 3 - 1, y: 0.7 * Math.sin(angle), dot: 0.04 + 0.035 * near, light: 0.22 + 0.75 * near };
-    }).sort((a, b) => a.near - b.near) },
-    radar: { period: 2, spots: t => [{ x: 0, y: 0, dot: 0.065, light: 0.95 }, ...[[6, 0.5], [12, 1]].flatMap(([count, reach]) => [...Array(count).keys()].map(i => {
-      const at = i / count, glow = (1 - part(t - at)) ** 2.4;
-      return { x: reach * Math.sin(at * turn), y: reach * Math.cos(at * turn), dot: 0.045 + 0.025 * glow, light: dim + 0.8 * glow };
-    }))] },
-    ripple: { period: 1.8, spots: t => [...Array(25).keys()].map(i => {
-      const x = (i % 5 - 2) / 2, y = (Math.floor(i / 5) - 2) / 2, crest = ((1 + Math.cos(turn * (t - Math.hypot(x, y) * 0.6))) / 2) ** 2;
-      return { x, y, dot: 0.04 + 0.045 * crest, light: dim + 0.8 * crest };
-    }) },
-    tiles: { period: 3.2, spots: t => {
-      const ring = [[-1, 1], [0, 1], [1, 1], [1, 0], [1, -1], [0, -1], [-1, -1], [-1, 0]].map(p => p.map(v => v * 0.85));
-      const step = Math.min(7, Math.floor(t * 8)), p = Math.min(1, (t * 8 - step) / 0.7), moved = p * p * (3 - 2 * p), gap = (8 - step) % 8, moving = (gap + 7) % 8;
-      return ring.flatMap(([x, y], i) => i === gap ? [] : i !== moving ? [{ x, y, dot: 0.22, light: 0.45, square: true }]
-        : [{ x: x + (ring[gap][0] - x) * moved, y: y + (ring[gap][1] - y) * moved, dot: 0.22, light: 0.45 + 0.5 * Math.sin(Math.PI * p), square: true }]);
+    agent: { period: 0, widest: 0.13, spots: t => sphere(t).sort((a, b) => a.near - b.near).map(d => ({ x: d.x, y: d.y, size: 0.13 * (0.5 + 0.5 * d.near), light: 0.18 + 0.77 * d.near })) },
+    // Put together: its blocks fly in, and out again.
+    build: { period: 4.4, spots: t => cubes(CUBE.map((p, i) => {
+      const late = (i * 7 % 9 + Math.floor(i / 9) * 9) / 26 * 0.3, here = eased(t, late, 0.16) * (1 - eased(t, 0.54 + late, 0.16)), far = APART * (1 + 0.75 * (1 - here));
+      return { x: p.x * far, y: p.y * far, z: p.z * far, glow: 0.12 * here + 0.6 * Math.sin(Math.PI * here), scale: 0.4 + 0.6 * here };
+    }), 0.5 + turn / 4 * t) },
+    // On the way: what is copied stays, and the copy leaves once it is whole.
+    handover: { period: 3.6, spots: t => {
+      const half = 0.25, off = 0.6, gone = eased(t, 0.84, 0.15);
+      return cubes([...Array(8).keys()].flatMap(i => {
+        const x = i % 2 ? -half : half, y = i < 4 ? -half : half, z = Math.floor(i / 2) % 2 ? -half : half;
+        const p = eased(t, i * 0.075, 0.26), lift = Math.sin(Math.PI * p), out = 1 + 0.9 * gone;
+        return [{ x: x - off, y, z, glow: 0.22 + 0.4 * lift * (1 - p) },
+          { x: x * out - off + 2 * off * p, y: y * out + 0.6 * lift, z: z * out, glow: 0.45 * p + 0.55 * lift, scale: Math.min(1, p * 5) * (1 - gone) }];
+      }).filter(b => (b.scale ?? 1) > 0.02), 0.3 + 0.14 * Math.sin(turn * t), 0.2, 1.1);
     } },
-    loop: { period: 2.2, spots: t => {
-      const place = a => ({ x: Math.sin(turn * a), y: 0.55 * Math.sin(2 * turn * a) });
-      return [...[...Array(16).keys()].map(i => ({ ...place(i / 16), dot: 0.03, light: dim })),
-        ...[...Array(9).keys()].reverse().map(i => ({ ...place(part(t - i * 0.022)), dot: 0.025 + 0.055 * (1 - i / 9), light: 0.95 * (1 - i / 9) }))];
+    // A file on its way, as far as `sent` says. Block by block it is whole on
+    // the other side, and what is copied stays where it is.
+    carry: { period: 0, widest: 0.11, spots: (t, { sent = 0, gone = 0 }) => cubes(CUBE.flatMap((p, i) => {
+      const go = eased(sent, i / 27 * 0.86, 0.14), lift = Math.sin(Math.PI * go), out = 1 + 0.8 * gone, wide = 0.19, off = 0.66;
+      return [{ x: p.x * wide - off, y: p.y * wide, z: p.z * wide, glow: 0.12 + 0.5 * lift * (1 - go) },
+        { x: p.x * wide * out + off * (2 * go - 1), y: p.y * wide * out + 0.42 * lift, z: p.z * wide * out, glow: 0.4 * go + 0.55 * lift, scale: Math.min(1, go * 6) * (1 - gone) }];
+    }).filter(b => (b.scale ?? 1) > 0.02), 0.34 + 0.1 * Math.sin(t * 0.9), 0.082, 1.05) },
+    // To another machine: its layers turn, one after the other.
+    twist: { period: 4.2, spots: t => {
+      const at = t * LAYERS.length, n = Math.min(LAYERS.length - 1, Math.floor(at)), go = eased(at - n, 0.08, 0.78), [axis, layer] = LAYERS[n];
+      return cubes(CUBE.map(p => {
+        const b = { x: p.x * 0.45, y: p.y * 0.45, z: p.z * 0.45, glow: 0.1 };
+        return p[axis] === layer ? SPIN[axis]({ ...b, glow: 0.1 + 0.55 * Math.sin(Math.PI * go) }, Math.PI / 2 * go) : b;
+      }), 0.5 + turn / 4 * t, 0.15, 1.25);
     } },
+    // A command that runs: a light finds its way through every block.
+    path: { period: 4.5, spots: t => cubes(WAY.map((i, n) => {
+      const p = CUBE[i], glow = Math.max(0, 1 - part(t - n / 27) * 2.4) ** 2;
+      return { x: p.x * APART, y: p.y * APART, z: p.z * APART, glow: 0.95 * glow, scale: 0.8 + 0.2 * glow };
+    }), 0.62 + 0.3 * Math.sin(turn * t), 0.15, 1.2) },
+    // Floors that land, and sink away below.
+    stack: { period: 1.8, spots: t => cubes([0, 1, 2, 3].flatMap(floor => [...Array(9).keys()].map(i => {
+      const late = i * 5 % 9 / 9 * 0.35, lands = floor ? 1 : eased(t, late, 0.6), leaves = floor === 3 ? 1 - eased(t, late * 0.5, 0.7) : 1;
+      return { x: (i % 3 - 1) * 0.46, y: 0.95 - (floor + t) * 0.44 + 0.5 * (1 - lands), z: (Math.floor(i / 3) - 1) * 0.46, glow: 0.1 + (floor ? 0 : 0.55 * Math.sin(Math.PI * lands)), scale: Math.min(lands, leaves) };
+    })).filter(b => b.scale > 0.02), 0.62, 0.15, 1.15) },
   };
+  // Of all its frames, or a figure would swell and shrink with its blocks.
+  for (const m of Object.values(MOVES)) m.widest ??= Math.max(...[...Array(60).keys()].flatMap(i => m.spots(i / 60).map(s => s.size)));
 
   return class Figure {
     constructor(canvas, { calm = false } = {}) {
@@ -220,7 +257,8 @@ const Figure = (() => {
     frame(step) {
       if (this.calm) this.links = [...this.wanted];
       else {
-        this.time += step; this.age += step;
+        if (!this.still) this.time += step;
+        this.age += step;
         this.links = this.links.map((l, i) => l + (this.wanted[i] - l) * Math.min(1, step * 7));
       }
       const g = this.context, k = this.canvas.width / 2, room = k * 0.9;
@@ -231,11 +269,11 @@ const Figure = (() => {
         this.object(g, this.time, this); g.restore(); return;
       }
       if (this.move) {
-        const reach = k * 0.86, { period, spots } = this.move;
-        for (const { x, y, dot, light, square } of spots(period ? part(this.time / period) : this.time)) {
-          const r = dot * k;
+        const { period, spots, widest } = this.move, reach = k * (1 - widest);
+        for (const { x, y, size, light, square } of spots(period ? part(this.time / period) : this.time, this)) {
+          const r = size * k;
           g.globalAlpha = light; g.beginPath();
-          if (square) g.roundRect(x * reach - r, -y * reach - r, 2 * r, 2 * r, r * 0.5); else g.arc(x * reach, -y * reach, r, 0, 7);
+          if (square) g.roundRect(x * reach - r, -y * reach - r, 2 * r, 2 * r, r * 0.56); else g.arc(x * reach, -y * reach, r, 0, 7);
           g.fill();
         }
         g.globalAlpha = 1; return;

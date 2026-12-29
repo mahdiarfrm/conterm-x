@@ -218,6 +218,26 @@ h2 { font-size: clamp(2rem, 5vw, 4rem); }
 .devices img { display: block; height: auto; background: #000; box-shadow: 0 0 0 clamp(5px, .9vw, 11px) #000, 0 0 0 calc(clamp(5px, .9vw, 11px) + 1.5px) #8d8778, 0 60px 80px -34px rgb(70 55 20 / .6); }
 .pad { width: 100%; border-radius: clamp(10px, 2vw, 24px); }
 
+/* A transfer to try: the way it goes, and its row in the list. */
+.carry { width: min(760px, 100% - 2 * var(--gutter)); margin: clamp(56px, 8vw, 110px) auto 0; overflow: hidden; border-radius: clamp(22px, 3vw, 34px); background: #1c1c1f; color: var(--silver); box-shadow: 0 0 0 1px rgb(0 0 0 / .5), 0 60px 80px -34px rgb(70 55 20 / .6); }
+.air { position: relative; aspect-ratio: 2; overflow: hidden; }
+.air canvas { position: absolute; left: 0; top: 50%; width: 100%; aspect-ratio: 1; transform: translateY(-52%); color: #f2f2f2; }
+.air span { position: absolute; bottom: 5%; width: 30%; transform: translateX(-50%); text-align: center; color: #9b9ba3; font-size: .9375rem; }
+.air span:nth-of-type(1) { left: 29%; } .air span:nth-of-type(2) { left: 71%; }
+.way { display: grid; grid-template-columns: 1fr auto auto; gap: 14px 10px; align-items: center; padding: clamp(18px, 3vw, 28px); border-top: 1px solid rgb(255 255 255 / .08); }
+.way p { display: grid; gap: 3px; min-width: 0; font-size: .9375rem; }
+.way strong { font-weight: 600; color: #f2f2f2; }
+.way p span { color: #9b9ba3; font-variant-numeric: tabular-nums; }
+.way button { min-width: 88px; padding: 9px 18px; border: 0; border-radius: 999px; background: rgb(255 255 255 / .1); color: #f2f2f2; font: inherit; font-size: .9375rem; cursor: pointer; transition: background-color .2s, opacity .2s; }
+.way button:hover { background: rgb(255 255 255 / .18); }
+.way button:disabled { opacity: .4; cursor: default; }
+.way progress { grid-column: 1 / -1; width: 100%; height: 6px; border: 0; border-radius: 3px; overflow: hidden; appearance: none; background: rgb(255 255 255 / .14); }
+.way progress::-webkit-progress-bar { background: transparent; }
+.way progress::-webkit-progress-value { border-radius: 3px; background: #f2f2f2; }
+.way progress::-moz-progress-bar { border-radius: 3px; background: #f2f2f2; }
+@media (max-width: 560px) {
+  .way { grid-template-columns: 1fr 1fr; } .way p { grid-column: 1 / -1; }
+}
 .gets { display: grid; grid-template-columns: repeat(3, 1fr); gap: clamp(8px, 1.4vw, 20px); margin-top: clamp(32px, 5vw, 60px); }
 .gets div { display: flex; flex-direction: column; align-items: flex-start; padding: clamp(24px, 2.6vw, 36px); border-radius: clamp(26px, 2.8vw, 38px); background: rgb(255 255 255 / .5); box-shadow: inset 0 0 0 1px rgb(255 255 255 / .7), 0 30px 50px -34px rgb(20 20 30 / .5); }
 .gets h3 { font-size: 1.5rem; font-weight: 600; letter-spacing: -.02em; }
