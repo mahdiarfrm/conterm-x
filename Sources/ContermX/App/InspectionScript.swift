@@ -13,6 +13,7 @@ import CxCore
 ///   welcome, and on it a choice: welcome:light  match  ghostty  solid  15
 ///   agents, or connecting and connected for that page's scene
 ///   pill  copied  pasted, of the active pane
+///   sound:<name>[ <place>], also in the background
 ///   restore:<file>, a backup to be asked about
 ///   type:<text>  layout:<tabs>  light  dark  front  at:<seconds>
 ///   switcher, and in it focus:<n>
@@ -84,6 +85,10 @@ struct InspectionScript {
         case "reopen":    return sendSelf(AEEventID(kAEReopenApplication))
         case "log-out":   return sendSelf(AEEventID(kAEQuitApplication), reason: OSType(kAEReallyLogOut))
         case "quick":     return QuickTerminal.shared.toggle()
+        case "sound":
+            let words = (arg ?? "").split(separator: " ")
+            guard let effect = Sounds.Effect.allCases.first(where: { "\($0)" == words.first ?? "" }) else { return NSLog("inspection: no sound called %@", arg ?? "") }
+            return Sounds.shared.sound(effect, words.last.flatMap { Int($0) } ?? 0)
         case "menu-bar":  return MenuBarItem.shared.inspect(open: arg == "open")
         case "menus":     return menus.forEach { m in
             NSLog("%@", "inspection: \(m.items.map { $0.isSeparatorItem ? "|" : Self.text($0) })")

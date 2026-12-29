@@ -140,7 +140,7 @@ final class Pane: ObservableObject, Identifiable {
     @Published var upload: Upload? {
         didSet {
             guard let phase = upload?.phase, phase != oldValue?.phase else { return }
-            Sounds.play(phase == .uploading ? .confirm : phase == .done ? .done : .error)
+            Sounds.play(phase == .uploading ? .send : phase == .done ? .arrive : .error)
         }
     }
 
@@ -845,8 +845,11 @@ final class PaneTree: ObservableObject {
     /// we can skip the per-close layout animation (see above).
     private static var lastCloseAt: CFTimeInterval = 0
 
+    /// Which one it is, in the order that ⌥1 to ⌥9 have them.
+    func index(of pane: UUID) -> Int { root.leaves().firstIndex { $0.id == pane } ?? 0 }
+
     func focus(_ pane: Pane) {
-        if activePaneID != pane.id { Sounds.play(.paneSwitch) }
+        if activePaneID != pane.id { Sounds.play(.paneSwitch, at: index(of: pane.id)) }
         activePaneID = pane.id
     }
 }

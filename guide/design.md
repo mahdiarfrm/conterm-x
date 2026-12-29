@@ -75,6 +75,27 @@ keyboard starts, so Return alone often does it.
   to block for a command. Movement stops when hidden, and gives way to Reduce Motion
   in macOS.
 
+## Sounds
+
+What you do makes a short sound, and one action makes one sound. All of them are
+notes of the same five-note scale, so two that meet go together. An error is the
+only one out of tune.
+
+| It sounds like | For |
+| --- | --- |
+| Glass | tabs, and news: a command that is done, an agent that needs you |
+| Wood | panes and lists |
+| A drop | the clipboard and files: up when something is copied, down and landed when it is pasted |
+| Air | what opens and closes |
+
+Each tab in the row has a note of its own, the first the lowest, and so has each
+pane of a tab. So you hear how far along you went. A new one is led to its note,
+and a closed one is damped.
+
+The app makes no sound while another one is in front, except for
+[notifications](agent-status.md#notifications-and-sounds). Settings › General turns
+the sounds down or off.
+
 ## Closing
 
 Closing a window or quitting ends no shell, so nothing is asked: nothing is lost.

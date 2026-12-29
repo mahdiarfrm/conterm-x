@@ -86,7 +86,7 @@ extension AppState {
         if let beside = p.beside.flatMap(UUID.init(uuidString:)),
            let tab = tabs.first(where: { $0.paneTree.root.findLeaf(of: beside) != nil }) {
             tab.paneTree.insert(pane, beside: beside, axis: p.axis == .vertical ? .vertical : .horizontal)
-            Sounds.play(.paneAdd)
+            Sounds.play(.paneAdd, at: tab.paneTree.index(of: id))
             refreshAfterRelayout(tab)
         } else {
             let inUse = Set(tabs.map(\.indexLabel))
@@ -98,7 +98,7 @@ extension AppState {
             tree.activePaneID = id
             tab.paneTree = tree
             withAnimation(Theme.Spring.crisp) { tabs.append(tab) }
-            Sounds.play(.tabAdd)
+            Sounds.play(.tabAdd, at: tabs.count - 1)
         }
         if awaited == id { awaited = nil; goTo(id) }
         CxServer.layoutChanged()

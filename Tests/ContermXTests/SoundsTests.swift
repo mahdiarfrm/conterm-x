@@ -3,19 +3,45 @@ import Testing
 @testable import ContermX
 
 @Suite struct SoundsTests {
-    @Test func everySoundIsShortAndStartsAndEndsInSilence() {
+    @Test func everySoundIsShortAndBeginsAndEndsInSilence() throws {
         for effect in Sounds.Effect.allCases {
-            let all = Tone.variants(of: effect)
-            #expect(!all.isEmpty, "\(effect)")
-            for s in all {
-                #expect(s.count > 1000 && Double(s.count) / Tone.rate < 0.5, "\(effect)")
-                #expect(abs(s.first!) < 0.001 && abs(s.last!) < 0.01, "\(effect)")
-                let peak = s.map(abs).max()!
-                #expect(peak > 0.05 && peak < 0.8, "\(effect) \(peak)")
-                // A jump between two samples is heard as a click.
-                #expect(zip(s, s.dropFirst()).allSatisfy { abs($0 - $1) < 0.06 }, "\(effect)")
+            for place in 0..<effect.places {
+                let sound = effect.score(at: place).render()
+                #expect(sound.left.count == sound.right.count && sound.left != sound.right, "\(effect)")
+                for s in [sound.left, sound.right] {
+                    let peak = try #require(s.map(abs).max())
+                    #expect(peak > 0.05 && peak < 0.5, "\(effect) \(peak)")
+                    #expect(abs(s[0]) < 0.001 && abs(s[s.count - 1]) < 0.001, "\(effect)")
+                    // A jump between two samples is heard as a click.
+                    #expect(zip(s, s.dropFirst()).allSatisfy { abs($0 - $1) < 0.6 * peak }, "\(effect)")
+                    // What is done all day is over at once; only news may ring.
+                    let heard = Double(s.lastIndex { abs($0) > peak / 100 } ?? 0) / Score.rate
+                    #expect(heard < (effect >= .disconnect ? 1.2 : 0.4), "\(effect) \(heard)")
+                }
             }
         }
+    }
+
+    /// A small speaker plays little below 300 Hz.
+    @Test func allCanBeHeardOnALaptop() {
+        for effect in Sounds.Effect.allCases {
+            #expect(effect.score().notes.contains { $0.pitch >= 290 }, "\(effect)")
+        }
+    }
+
+    @Test func theNextInARowIsHigherAndAsLoud() {
+        for effect in [Sounds.Effect.tabSwitch, .paneSwitch] {
+            let notes = (0..<effect.places).map { effect.score(at: $0).notes[0] }
+            #expect(zip(notes, notes.dropFirst()).allSatisfy { $0.pitch < $1.pitch }, "\(effect)")
+            // One further than there are notes for has the last.
+            #expect(effect.score(at: 40).notes[0].pitch == notes.last?.pitch)
+        }
+        #expect(Scale.note(5) == 2 * Scale.note(0) && Scale.note(-5) * 2 == Scale.note(0))
+    }
+
+    @Test func itIsTheSameEachTime() {
+        #expect(Sounds.Effect.open.score().render(seed: 2).left == Sounds.Effect.open.score().render(seed: 2).left)
+        #expect(Sounds.Effect.open.score().render(seed: 2).left != Sounds.Effect.open.score().render(seed: 3).left)
     }
 
     @Test func oneActionMakesOneSound() {
