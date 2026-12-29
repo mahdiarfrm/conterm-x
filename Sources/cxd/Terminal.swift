@@ -36,7 +36,7 @@ extension Pane: BuiltInBlock {
     func call(_ method: String, _ args: JSON, for client: Client, _ answer: @escaping BlockAnswer) {
         func done(_ some: [String: JSON?] = [:]) { answer(.success(.object(some: some))) }
         func refuse(_ s: String) { answer(.failure(.init(s))) }
-        if pid <= 0, ["send", "keys", "run", "report"].contains(method) { return refuse("its program has ended") }
+        if pid <= 0, ["send", "say", "keys", "run", "report"].contains(method) { return refuse("its program has ended") }
         switch method {
         case "read":
             let isColored = args["colors"]?.flag == true
@@ -49,6 +49,20 @@ extension Pane: BuiltInBlock {
         case "send":
             input(Data(((args["text"]?.text ?? "") + (args["enter"]?.flag == true ? "\r" : "")).utf8))
             done()
+        case "say":
+            // Nothing in it may end the paste, and be typed.
+            let text = String(String.UnicodeScalarView((args["text"]?.text ?? "").unicodeScalars.filter {
+                $0 == "\n" || $0 == "\t" || $0.properties.generalCategory != .control
+            })).trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !text.isEmpty else { return refuse("there is nothing to say") }
+            if let why = whyNotTold { return refuse(why) }
+            input(Data("\u{1b}[200~\(text)\u{1b}[201~".utf8))
+            // With the paste, Return would be a part of it.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { [self] in
+                if let why = whyNotTold { return refuse(why) }
+                input(Data("\r".utf8))
+                done()
+            }
         case "keys":
             var all = ""
             for k in args["keys"]?.items ?? [] {
@@ -77,6 +91,13 @@ extension Pane: BuiltInBlock {
             done()
         default: refuse("no such method: \(method)")
         }
+    }
+
+    /// Why no agent can be told something here. A shell would run it, and a
+    /// question would be answered with it.
+    private var whyNotTold: String? {
+        guard let agent = activity.agent, isAgentInFront else { return "no agent runs in it" }
+        return agent.phase == .attention ? "\(agent.tool) has asked something, and would take this for the answer" : nil
     }
 
     private func wait(_ args: JSON, _ client: Client, _ answer: @escaping BlockAnswer) {

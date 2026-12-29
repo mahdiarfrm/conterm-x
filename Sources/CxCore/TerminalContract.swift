@@ -35,6 +35,9 @@ extension BlockContract {
             .init("send", "Types text, as the keyboard would", .act, takes: [
                 .init("text", .text, "What to type", required: true), .init("enter", .flag, "Press Return after it"),
             ]),
+            .init("say", "Gives the agent in it a message, and sends it. Refused where that could be taken for something else: with no agent there, or one that has asked something", .act, takes: [
+                .init("text", .text, "The message", required: true),
+            ]),
             .init("keys", "Presses keys", .act, takes: [
                 .init("keys", .list, "Their names in order: enter, tab, esc, up, ctrl-c and so on", required: true),
             ]),

@@ -511,6 +511,13 @@ final class Pane {
         guard pid > 0, group > 0 else { return nil }
         return Program.all(in: group).lazy.compactMap { $0.way(in: group) }.first
     }
+    /// Whether what is typed goes to the agent that has spoken last. One that
+    /// ended without a word is still known, and in a shell inside this one, or
+    /// on another machine, nothing tells of that.
+    var isAgentInFront: Bool {
+        guard way == nil else { return false }
+        return isProgram ? pid > 0 : foreground && !activity.atInput && activity.command.map(ShellLine.opensShell) != true
+    }
     var running: Bool { isProgram ? pid > 0 : activity.running(foreground: foreground) }
 
     /// Types a command as soon as the shell is ready for one: at its first

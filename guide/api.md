@@ -283,7 +283,7 @@ cx api '{"v":1,"op":"block","block":{"verb":"call","id":"'$P'","method":"read","
 A wrong name is answered with the right ones:
 
 ```
-a terminal has no method “nope”; it has read, wait, send, keys, run, resize, rename, report
+a terminal has no method “nope”; it has read, wait, send, say, keys, run, resize, rename, report
 ```
 
 `cx block inspect terminal` prints what each takes and gives. How a type is
