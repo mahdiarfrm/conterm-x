@@ -365,7 +365,7 @@ import Testing
 
     @Test func aPartSaysWhatItLacks() throws {
         func why(_ part: String) throws -> String {
-            let c = BlockContract(type: "x", about: "x", methods: [BlockView.method, .init("go", "Goes", .act, takes: [.init("to", .text, "Where")])])
+            let c = BlockContract(type: "x", about: "x", methods: [BlockView.method, .init("go", "Goes", .act, takes: [.init("to", .text, "Where"), .init("line", .integer, "At")])])
             let v = try JSONDecoder().decode(JSON.self, from: Data(#"{"title":"T","parts":[\#(part)]}"#.utf8))
             do { _ = try BlockView(v, of: c); return "" } catch { return "\(error)" }
         }
@@ -374,11 +374,16 @@ import Testing
             (#"{"kind":"image","about":"a","file":"a.png"}"#, "full path"), (#"{"kind":"image","about":"a","data":"?"}"#, "not base64"),
             (#"{"kind":"image","file":"/a.png"}"#, "in words"), (#"{"kind":"page","about":"a","url":"file:///etc/passwd"}"#, "only http and https"),
             (#"{"kind":"meter","value":2}"#, "from 0 to 1"), (#"{"kind":"field"}"#, "needs a call"),
-            (#"{"kind":"field","into":"far","call":{"method":"go"}}"#, "has no “far”"), (#"{"kind":"rows","rows":[{"id":"a","title":"a","call":{"method":"no"}}]}"#, "no method"),
+            (#"{"kind":"field","into":"far","call":{"method":"go"}}"#, "has no “far”"), (#"{"kind":"changes"}"#, "as git diff writes them"),
+            (#"{"kind":"changes","text":"","into":"to","call":{"method":"go"}}"#, "needs into and at"),
+            (#"{"kind":"changes","text":"","into":"line","at":"to","call":{"method":"go"}}"#, "for the number of a line"),
+            (#"{"kind":"changes","text":"","notes":[{"id":"a","text":"a","actions":[{"title":"a","call":{"method":"no"}}]}]}"#, "no method"),
+            (#"{"kind":"rows","rows":[{"id":"a","title":"a","call":{"method":"no"}}]}"#, "no method"),
         ] {
             let said = try why(part)
             #expect(said.contains(says), "\(part): \(said)")
         }
+        #expect(try why(#"{"kind":"changes","text":"","into":"to","at":"line","call":{"method":"go"}}"#) == "")
         // Of a newer version, so not for this one to judge.
         #expect(try why(#"{"kind":"hologram"}"#) == "")
         let h = try harness(["odd": #"return { about = "x", view = function() return { title = "x", parts = { { kind = "hologram" } } } end }"#])

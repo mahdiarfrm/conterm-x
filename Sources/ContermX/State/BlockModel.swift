@@ -28,7 +28,9 @@ import CxCore
     @Published var confirming: Asking?
     /// What there is to see of what is selected, beside the list. `row` is nil
     /// when it is not one row that has something to show.
-    @Published private(set) var closer: Closer?
+    @Published private(set) var closer: Closer? { didSet { read() } }
+    /// Where one is in the changes that it shows.
+    let reader = ChangesReader()
     struct Closer: Equatable { let row: String?; let view: BlockView }
     private var looking: Task<Void, Never>?
     /// What the block has as selected, as far as is known here, for one that
@@ -43,10 +45,11 @@ import CxCore
     private var isFollowing = false
     /// The place is typed over, while it is not nil.
     @Published var going: String?
-    /// Whether it is wanted, in every block alike.
-    @Published var looksCloser = !InstanceState.defaults.bool(forKey: "conterm.blocks.withoutPreview") {
-        didSet { InstanceState.defaults.set(!looksCloser, forKey: "conterm.blocks.withoutPreview"); look() }
+    /// Whether it is wanted, in every block of its type.
+    @Published var looksCloser: Bool {
+        didSet { InstanceState.defaults.set(!looksCloser, forKey: Self.withoutPreview(type)); look() }
     }
+    private static func withoutPreview(_ type: String) -> String { "conterm.blocks.withoutPreview" + (type == "files" ? "" : "." + type) }
     /// How many files are on their way here from another machine.
     @Published private(set) var arriving = 0
     /// To select once it is in the list.
@@ -68,7 +71,11 @@ import CxCore
 
     init(id: UUID, type: String, host: String?) {
         self.id = id; self.type = type; self.host = host
+        looksCloser = !InstanceState.defaults.bool(forKey: Self.withoutPreview(type))
         send = { Self.ask($0, on: host, then: $1) }
+        reader.send = { [weak self] c in
+            do { _ = try await self?.result(of: c); return true } catch { Sounds.play(.error); self?.problem = "\(error)"; return false }
+        }
         Self.all.add(self)
     }
 
@@ -145,7 +152,7 @@ import CxCore
             telling?.cancel(); telling = nil; chosen = nil
         }
         let old = view?.rows ?? []
-        if view != new { view = new }
+        if view != new { view = new; if closer == nil { read() } }
         onView?(new)
         let there = Set((new.rows ?? []).map(\.id))
         if let row = next, there.contains(row) { next = nil; selection = [row] }
@@ -230,6 +237,19 @@ import CxCore
             if closer != .init(row: row.id, view: new) { closer = .init(row: row.id, view: new) }
         }
     }
+    /// Whether the keyboard can go from the list into changes beside it.
+    var showsChanges: Bool { closer.map { $0.row != nil && $0.row == selected?.id && $0.view.changes != nil } ?? false }
+    /// To the next change, and after the last one of a row to those of the next.
+    func toChange(forward: Bool) -> Bool {
+        if reader.toChange(forward: forward) { return true }
+        guard let i = rows.firstIndex(where: { $0.id == selected?.id }) else { return false }
+        let others = forward ? Array(rows[(i + 1)...]) : rows[..<i].reversed()
+        guard let next = others.first(where: { $0.view == true }) else { return false }
+        reader.comesFromBelow = !forward
+        selection = [next.id]
+        return true
+    }
+    private func read() { reader.take(closer?.view.changes ?? (closer == nil ? view?.changes : nil), of: closer?.row) }
     private static func summary(of rows: [BlockView.Row]) -> BlockView {
         var v = BlockView(title: rows.count == 1 ? rows[0].title : "\(rows.count) selected")
         v.icon = rows.count == 1 ? rows[0].icon : nil
@@ -253,6 +273,11 @@ import CxCore
             // A call that changes nothing tells of no change.
             case .success(let reply):
                 if let row = reply.result?["row"]?.text { next = row }
+                if let text = reply.result?["copy"]?.text, !text.isEmpty {
+                    NSPasteboard.general.clearContents()
+                    NSPasteboard.general.setString(text, forType: .string)
+                    Sounds.play(.copy)
+                }
                 refresh()
                 if let pane = reply.result?["pane"]?.text.flatMap(UUID.init(uuidString:)) { onPane?(pane) }
             }

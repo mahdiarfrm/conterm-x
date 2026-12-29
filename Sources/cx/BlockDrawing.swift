@@ -23,6 +23,19 @@ local shown
 -- parts, or else `title`, the action that asked for it.
 local typing
 
+local function base64(s)
+  local set, out = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/", {}
+  for i = 1, #s, 3 do
+    local a, b, c = s:byte(i, i + 2)
+    local n = a << 16 | (b or 0) << 8 | (c or 0)
+    for k = 0, 3 do
+      local at = (n >> (18 - 6 * k) & 63) + 1
+      out[#out + 1] = (k == 2 and not b or k == 3 and not c) and "=" or set:sub(at, at)
+    end
+  end
+  return table.concat(out)
+end
+
 --- Text in lines that fit, without the marks of Markdown for prose.
 local function wrapped(s, prose)
   local out, wide = {}, math.max(20, (ui.size() or 80) - 3)
@@ -40,6 +53,56 @@ local function wrapped(s, prose)
   return out
 end
 
+--- The changes of a file, a row for each line. Something can be said about one
+--- by choosing it, if the block takes that.
+local function changed(p, out)
+  local notes, old, new, a, b, shown = {}, 0, 0, 0, 0, 0
+  for _, n in ipairs(p.notes or {}) do
+    local at = n.line and (n.was and "-" or "+") .. n.line or ""
+    notes[at] = notes[at] or {}
+    table.insert(notes[at], n)
+  end
+  local function noted(at)
+    for _, n in ipairs(notes[at] or {}) do
+      for i, l in ipairs(wrapped(n.text, true)) do out[#out + 1] = { say = { "     ▏ ", { l, bold = true }, i == 1 and n.detail and { "  " .. n.detail, dim = true } } } end
+    end
+    notes[at] = nil
+  end
+  noted("")
+  local function line(sign, number, text, color)
+    local r = { drawn = { { ("%4d "):format(number), dim = true }, { sign .. " " .. text:gsub("\t", "    "), fg = color } } }
+    if p.call then
+      local args = { [p.at] = number }
+      if sign == "-" and p.was then args[p.was] = true end
+      for name, v in pairs(p.call.args or {}) do args[name] = v end
+      r.comment = { title = "About line " .. number, text = "", call = { method = p.call.method, args = args }, into = p.into }
+    end
+    out[#out + 1] = r
+  end
+  for l in (p.text .. "\n"):gmatch("([^\n]*)\n") do
+    local sign, rest = l:sub(1, 1), l:sub(2)
+    if a > 0 or b > 0 then
+      if sign == "+" then line("+", new, rest, "green") noted("+" .. new) new, b = new + 1, b - 1
+      elseif sign == "-" then line("-", old, rest, "red") noted("-" .. old) old, a = old + 1, a - 1
+      elseif sign ~= "\\" then line(" ", new, rest) noted("+" .. new) old, new, a, b = old + 1, new + 1, a - 1, b - 1 end
+      shown = new - 1
+    else
+      local o, on, n, nn, within = l:match("^@@ %-(%d+),?(%d*) %+(%d+),?(%d*) @@ ?(.*)")
+      if o then
+        old, new, a, b = tonumber(o), tonumber(n), tonumber(on) or 1, tonumber(nn) or 1
+        if a == 0 then old = old + 1 end
+        if b == 0 then new = new + 1 end
+        if new - 1 > shown then out[#out + 1] = { say = { { ("     ⋯ %d lines  %s"):format(new - 1 - shown, within), dim = true } } } end
+      end
+    end
+  end
+  -- Of lines that aren't shown here.
+  for at in pairs(notes) do
+    out[#out + 1] = { say = { { "     line " .. at:sub(2), dim = true } } }
+    noted(at)
+  end
+end
+
 --- The parts as rows of one list; those with `say` are only read.
 local function rows(parts)
   local out = {}
@@ -54,6 +117,7 @@ local function rows(parts)
       end
     elseif p.kind == "rows" then
       for _, r in ipairs(p.rows) do out[#out + 1] = r end
+    elseif p.kind == "changes" then changed(p, out)
     elseif p.kind == "image" or p.kind == "file" then
       out[#out + 1] = { title = "[" .. p.about .. "]", detail = p.file, file = p.file }
     elseif p.kind == "page" then
@@ -136,6 +200,8 @@ local function act(call)
     coming = gave.row
     -- Without an app there is nobody to go there.
     if gave.pane then pcall(far.focus, gave.pane) end
+    -- The clipboard is that of the terminal this is drawn in, wherever it is.
+    if gave.copy then io.write("\27]52;c;" .. base64(gave.copy) .. "\7") io.flush() end
   end
   refresh()
 end
@@ -143,6 +209,7 @@ end
 list.heading = function(r) return r.say ~= nil end
 list.row = function(r)
   if r.say then return { " ", r.say } end
+  if r.drawn then return r.drawn end
   if r.field then
     if typing and typing.field == r.field then return { " ", { r.title, bold = true }, "  ", typing.text, "▏" } end
     return { " ", { r.title, bold = true }, "  ", { r.typed or "press enter to type", dim = true } }
@@ -150,6 +217,7 @@ list.row = function(r)
   return { " ", { r.title, bold = r.icon == "folder" }, r.detail and { "  ", r.detail, dim = true } }
 end
 list.open = function(r)
+  if r.drawn then typing = r.comment return end
   if r.field then typing = { field = r.field, text = r.typed or "", call = r.call, into = r.into } return end
   if r.call or r.instead then act(r.call or r.instead) elseif r.file or r.pane then
     local ok, e = pcall(r.pane and far.focus or far.open, r.pane or r.file)

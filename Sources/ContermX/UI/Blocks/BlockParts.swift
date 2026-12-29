@@ -16,6 +16,8 @@ struct BlockParts: View {
     var body: some View {
         if parts.count == 1, parts[0].kind == BlockView.Kind.page.rawValue, parts[0].height == nil {
             PagePart(model: model, part: parts[0], margin: 14)
+        } else if parts.count == 1, parts[0].kind == BlockView.Kind.changes.rawValue {
+            ChangesPart(model: model, reader: model.reader)
         } else if parts.count == 1, fills, [BlockView.Kind.image, .file].map(\.rawValue).contains(parts[0].kind) {
             Group {
                 if parts[0].kind == BlockView.Kind.image.rawValue { ImagePart(model: model, part: parts[0]) } else { FilePart(model: model, part: parts[0]) }
@@ -51,6 +53,7 @@ struct BlockParts: View {
             case .meter: ProgressView(value: p.value ?? 0).tint(.primary).accessibilityLabel(p.title ?? "")
             case .field: FieldPart(model: model, part: p)
             case .file: FilePart(model: model, part: p).frame(height: p.height ?? 360)
+            case .changes: if p == model.reader.part { ChangesPart(model: model, reader: model.reader, scrolls: false) }
             case nil: EmptyView()
             }
         }

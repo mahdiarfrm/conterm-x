@@ -308,7 +308,8 @@ function ui.exec(command, o, done)
   end
 end
 
---- What is in a folder: a list of { name, kind = "folder"|"file"|"other", size, modified }.
+--- What is in a folder: a list of { name, kind = "folder"|"file"|"other", size, modified, link }.
+--- Of a link, all but the name is of what it leads to.
 function ui.files(path) return call("ui-files", { path = path }) end
 
 -- What is done to files goes on beside everything else, and never replaces one

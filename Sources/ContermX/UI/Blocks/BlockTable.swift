@@ -409,6 +409,12 @@ extension BlockTable {
         }
         required init?(coder: NSCoder) { nil }
 
+        /// Half a number is another number.
+        override func layout() {
+            super.layout()
+            detail.alphaValue = detail.frame.width + 1 < detail.intrinsicContentSize.width ? 0 : 1
+        }
+
         func show(_ r: BlockView.Row) {
             icon.image = BlockView.symbol(r.icon).flatMap { NSImage(systemSymbolName: $0, accessibilityDescription: nil) }
             name.isEditable = false

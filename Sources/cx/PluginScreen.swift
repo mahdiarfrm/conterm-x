@@ -332,22 +332,23 @@ final class PluginScreen {
         let dir = (path as NSString).expandingTildeInPath
         guard let d = opendir(dir) else { throw LuaFailure(text: "\(path): \(String(cString: strerror(errno)))") }
         defer { closedir(d) }
-        var all: [(name: String, kind: String, size: Int, modified: Int)] = []
+        var all: [(name: String, kind: String, size: Int, modified: Int, isLink: Bool)] = []
         while let e = readdir(d) {
             let name = withUnsafePointer(to: &e.pointee.d_name) { $0.withMemoryRebound(to: CChar.self, capacity: 1024) { String(cString: $0) } }
             if name == "." || name == ".." { continue }
-            var s = stat()
+            var s = stat(), itself = stat()
             let known = stat(dir + "/" + name, &s) == 0
+            let isLink = lstat(dir + "/" + name, &itself) == 0 && itself.st_mode & S_IFMT == S_IFLNK
             let kind = switch known ? s.st_mode & S_IFMT : 0 { case S_IFDIR: "folder"; case S_IFREG: "file"; default: "other" }
             #if os(macOS)
             let modified = s.st_mtimespec.tv_sec
             #else
             let modified = s.st_mtim.tv_sec
             #endif
-            all.append((name, kind, Int(s.st_size), Int(modified)))
+            all.append((name, kind, Int(s.st_size), Int(modified), isLink))
         }
         all.sort { ($0.kind == "folder" ? 0 : 1, $0.name.lowercased(), $0.name) < ($1.kind == "folder" ? 0 : 1, $1.name.lowercased(), $1.name) }
-        return .list(all.map { .table(["name": .string($0.name), "kind": .string($0.kind), "size": .int($0.size), "modified": .int($0.modified)]) })
+        return .list(all.map { .table(["name": .string($0.name), "kind": .string($0.kind), "size": .int($0.size), "modified": .int($0.modified), "link": $0.isLink ? .bool(true) : .null]) })
     }
 
     // MARK: Drawing

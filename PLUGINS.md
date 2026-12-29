@@ -111,7 +111,7 @@ and a click move the focus.
 | --- | --- |
 | `ui.exec(command, { cwd }, function(status, output, cut) end)` | runs a command while the screen goes on; returns a function that stops it. A table is taken as separate words, text as a shell line. Output is cut at 8 MB |
 | `ui.after(seconds, f)`, `ui.every(seconds, f)` | timers; both return a function that stops them |
-| `ui.files(path)` | what is in a folder: `{ name, kind = "folder"/"file"/"other", size, modified }` |
+| `ui.files(path)` | what is in a folder: `{ name, kind = "folder"/"file"/"other", size, modified, link }`; of a link, all but `name` is of what it leads to |
 | `ui.copy(paths, folder, done)`, `ui.move(paths, folder, done)` | put files and folders into a folder; see [Changing files](#changing-files) |
 | `ui.rename(path, to, done)`, `ui.folder(path, done)`, `ui.trash(paths, done)`, `ui.back(steps, done)` | another name, a new folder, the Trash, and all of these taken back |
 | `ui.focus(part)` | moves the focus, or returns what has it |
@@ -208,7 +208,7 @@ yours with the same name replaces it.
 
 ### Versions
 
-`api = 4` in a file says which version of this contract it was written for. A
+`api = 5` in a file says which version of this contract it was written for. A
 version keeps what it has; what is added later makes the next one. Conterm X runs
 files for its own version and all before it. One for a later version is refused
 with a request to update, rather than failing somewhere in between. A file
@@ -221,6 +221,7 @@ prints the version.
 | 2 | `streams` |
 | 3 | `into`, `many` and `key` of an action, `drop`, `path` and `view` of a row, the kind of part `file`, `row` and `pane` in what a method gives, and `ui.copy` and [the others that change files](#changing-files) |
 | 4 | `again`, `unsaved` and `path` in [As a command](#as-a-command), `place` and `choose` of a view, and `instead` of a row |
+| 5 | the kind of part `changes`, the icon `check-all`, `link` in what `ui.files` gives, `copy` in what a method gives, and `say` of a terminal |
 
 ### Fields
 
@@ -365,20 +366,21 @@ A call is `{ method = "…", args = { … } }`, one of the block's own methods. 
 checked when the view is made, so a mistake in one is reported at once and not
 when it is chosen.
 
-Two names in what a method gives mean something to the app that called it: `row`,
-the `id` of a row to select, such as a file that was just made, and `pane`, the
-full ID of a pane to go to, such as one the block has just opened.
+Three names in what a method gives mean something to the app that called it: `row`,
+the `id` of a row to select, such as a file that was just made; `pane`, the full
+ID of a pane to go to, such as one the block has just opened; and `copy`, text for
+the clipboard of whoever chose the action, on the device they use.
 
 The view is asked for again after each change of the state, so keep in the state
 what it depends on. For something outside, such as a folder, look with `ui.every`
 and change the state when it differs. If the state has a text field `folder`, a
 terminal split off the block starts there.
 
-The icons are `add`, `archive`, `branch`, `calendar`, `check`, `clock`, `code`,
-`download`, `edit`, `file`, `folder`, `hide`, `home`, `image`, `link`, `message`,
-`new-folder`, `pause`, `person`, `play`, `refresh`, `remove`, `search`, `server`,
-`settings`, `show`, `star`, `stop`, `terminal`, `undo`, `up`, `upload`, `warning`.
-Another name shows none.
+The icons are `add`, `archive`, `branch`, `calendar`, `check`, `check-all`,
+`clock`, `code`, `download`, `edit`, `file`, `folder`, `hide`, `home`, `image`,
+`link`, `message`, `new-folder`, `pause`, `person`, `play`, `refresh`, `remove`,
+`search`, `server`, `settings`, `show`, `star`, `stop`, `terminal`, `undo`, `up`,
+`upload`, `warning`. Another name shows none.
 
 ### A way through it
 
@@ -556,12 +558,33 @@ Each part has a `kind`, and a `title` and `detail` if wanted:
 | `meter` | `value`, from 0 to 1 |
 | `file` | `file`, the full path of a file on the block's machine, shown as the system shows it, such as a PDF or a film; and `about`. From another machine only PDFs, sound and films are shown, up to 64 MB |
 | `field` | `call`, what to call once something was typed, and `into`, the argument that gets it; `typed` is what is in the field at first |
+| `changes` | `text`, the changes of one file as `git diff` writes them, from the first `@@` on; see [Changes with notes](#changes-with-notes) |
 
 `about` says in words what an image, a page or a file shows. It is read out by VoiceOver,
 and shown by `cx attach`, which draws everything as text. Images, pages and files
 take a `height` in points, at most that for an image; a page that is the only part
 and has no `height` fills the pane. An image or file is read again, and a page
 loaded again, when its `version`, any text, is another.
+
+#### Changes with notes
+
+`changes` shows each line with its number, and what was added and removed in it.
+As the only part it is gone through with the keyboard. If something can be said
+about a line, it takes `call`, with `into` for the text argument that gets it, `at`
+for the integer argument that gets the number of the line, and `was` for the flag
+that is set if the line was removed: its number is then that in the file before.
+
+`notes` is a list of what there is to say. Each has an `id` of its own and `text`;
+`line`, the number of the line it goes below, with `was = true` for one that was
+removed, and without `line` it is above all; and if wanted `detail` and `actions`.
+
+```lua
+{ kind = "changes", text = diff,
+  call = { method = "comment", args = { path = "main.go" } }, into = "text", at = "line", was = "was",
+  notes = { { id = "1", line = 40, text = "Close the file too" } } }
+```
+
+#### Pages
 
 A page from an address of `localhost` is one of the block's own machine, also when
 the block is seen from another device: the port is forwarded there. The browser

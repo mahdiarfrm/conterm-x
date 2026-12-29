@@ -45,7 +45,10 @@ final class BlockHost: NSView {
             DispatchQueue.main.async { self?.responderChanged() }
         }
         clicks = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] e in
-            if let self, e.window === self.window, let hit = self.window?.contentView?.hitTest(e.locationInWindow), hit.isDescendant(of: self) { onActivate() }
+            if let self, e.window === self.window, let hit = self.window?.contentView?.hitTest(e.locationInWindow), hit.isDescendant(of: self) {
+                if hit is NSTableView || hit.enclosingScrollView?.documentView is NSTableView { model.reader.leave() }
+                onActivate()
+            }
             return e
         }
     }
@@ -91,7 +94,22 @@ final class BlockHost: NSView {
         let keys = LuaActions.chords(e)
         if let (action, row) = model.action(for: keys) { model.perform(action, on: row); return true }
         func has(_ m: KeyChord.Modifiers, _ names: String...) -> Bool { names.contains { keys.contains(KeyChord(m, $0)) } }
-        if has([], "enter") || has(.cmd, "down") { model.selected.map(model.open) }
+        let reader = model.reader
+        if reader.isInside {
+            if has([], "up", "k") { reader.move(by: -1) }
+            else if has([], "down", "j") { reader.move(by: 1) }
+            else if has([], "n") || has(.opt, "down") { if !model.toChange(forward: true) { NSSound.beep() } }
+            else if has([], "p") || has(.opt, "up") { if !model.toChange(forward: false) { NSSound.beep() } }
+            else if has([], "space", "pagedown") { reader.move(by: 20) }
+            else if has(.shift, "space") || has([], "pageup") { reader.move(by: -20) }
+            else if has([], "enter") { reader.at.map(reader.begin) }
+            else if has([], "left", "esc", "backspace") { reader.leave() }
+            else if has(.cmd, "c"), let i = reader.at { NSPasteboard.general.clearContents(); NSPasteboard.general.setString(reader.changes.lines[i].text, forType: .string) }
+            else { return has([], "right") }
+            return true
+        }
+        if has([], "enter", "right"), model.showsChanges { reader.enter() }
+        else if has([], "enter") || has(.cmd, "down") { model.selected.map(model.open) }
         else if has([], "backspace") || has(.cmd, "up") || has([], "left") { model.view?.back.map(model.call) }
         else if has([], "right") {
             // Into a folder, and never out of the list.
@@ -265,15 +283,7 @@ struct BlockPane: View {
         }
     }
 
-    @ViewBuilder private func button(_ a: BlockView.Action) -> some View {
-        if let symbol = BlockView.symbol(a.icon) {
-            GlassButton(symbol: symbol, help: a.hint, size: Glass.chip) { model.perform(a) }
-                .background(Circle().fill(Color.primary.opacity(a.on == true ? 0.14 : 0)).padding(2))
-                .accessibilityAddTraits(a.on == true ? .isSelected : [])
-        } else {
-            Button(a.title) { model.perform(a) }.buttonStyle(.plain).padding(.horizontal, Theme.ui(8))
-        }
-    }
+    private func button(_ a: BlockView.Action) -> some View { BlockActionButton(action: a) { model.perform(a) } }
 
     private func notice(_ text: String) -> some View {
         Label(text, systemImage: "exclamationmark.triangle")
@@ -316,6 +326,20 @@ struct BlockPane: View {
         .foregroundStyle(.secondary)
         .padding(Theme.ui(20))
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+}
+
+/// An action among others, by its icon where it has one.
+struct BlockActionButton: View {
+    let action: BlockView.Action, perform: () -> Void
+    var body: some View {
+        if let symbol = BlockView.symbol(action.icon) {
+            GlassButton(symbol: symbol, help: action.hint, size: Glass.chip, action: perform)
+                .background(Circle().fill(Color.primary.opacity(action.on == true ? 0.14 : 0)).padding(2))
+                .accessibilityAddTraits(action.on == true ? .isSelected : [])
+        } else {
+            Button(action.title, action: perform).buttonStyle(.plain).padding(.horizontal, Theme.ui(8))
+        }
     }
 }
 

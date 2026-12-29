@@ -8,9 +8,17 @@ struct BlockSides<Content: View>: View {
     @ObservedObject var model: BlockModel
     @ViewBuilder let list: Content
     /// What the list has of the room, as it was last left.
-    @AppStorage("conterm.blocks.listShare", store: InstanceState.defaults) private var share = 0.45
+    @AppStorage("conterm.blocks.listShare", store: InstanceState.defaults) private var usual = 0.45
+    /// Beside lines of a text, of which much has to be seen.
+    @AppStorage("conterm.blocks.listShare.changes", store: InstanceState.defaults) private var narrow = 0.34
     @State private var began: Double?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private var hasChanges: Bool { model.closer?.view.changes != nil }
+    private var share: Double {
+        get { hasChanges ? narrow : usual }
+        nonmutating set { if hasChanges { narrow = newValue } else { usual = newValue } }
+    }
 
     enum Place { case beside, below, none }
     static func place(in size: CGSize) -> Place {
@@ -88,8 +96,7 @@ private struct BlockCloser: View {
                 if !actions.isEmpty {
                     HStack(spacing: Theme.ui(2)) {
                         ForEach(actions.numbered, id: \.id) { _, a in
-                            if let s = BlockView.symbol(a.icon) { GlassButton(symbol: s, help: a.hint, size: Glass.chip) { model.perform(a, on: v.actions == nil ? row : nil) } }
-                            else { Button(a.title) { model.perform(a, on: v.actions == nil ? row : nil) }.buttonStyle(.plain).padding(.horizontal, Theme.ui(8)) }
+                            BlockActionButton(action: a) { model.perform(a, on: v.actions == nil ? row : nil) }
                         }
                     }
                     .padding(.horizontal, Theme.ui(3))
@@ -98,7 +105,7 @@ private struct BlockCloser: View {
                 }
             }
             .padding(.horizontal, Theme.ui(14)).padding(.top, Theme.ui(8)).padding(.bottom, Theme.ui(8))
-            if !v.asParts.isEmpty { BlockParts(model: model, parts: v.asParts, links: v.links != false, fills: true) }
+            if !v.asParts.isEmpty { BlockParts(model: model, parts: v.asParts, links: v.links != false, fills: true).id(closer.row) }
             else {
                 VStack(spacing: Theme.ui(10)) {
                     Image(systemName: BlockView.symbol(v.icon) ?? "square.stack").font(.system(size: Theme.ui(34), weight: .light)).foregroundStyle(.tertiary)
