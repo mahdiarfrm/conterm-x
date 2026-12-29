@@ -1,3 +1,4 @@
+import CxCore
 import Foundation
 import SwiftUI
 
@@ -56,12 +57,6 @@ enum AgentToolKind: String, CaseIterable, Codable, Equatable {
         "gh": .github,
     ]
 
-    /// Words a command may open with that say nothing about what it is.
-    private static let wrappers: Set<String> = [
-        "sudo", "command", "exec", "time", "nohup", "env", "builtin", "nice",
-        "doas", "caffeinate", "stdbuf", "unbuffer", "timeout", "gtimeout",
-    ]
-
     /// The kind of one Claude Code tool call, or nil for a call that is not
     /// an action (a question to the user, a mode switch). Bash commands are
     /// read segment by segment (`cd infra && terraform plan` is terraform; a
@@ -105,10 +100,7 @@ enum AgentToolKind: String, CaseIterable, Codable, Equatable {
 
     /// The infrastructure family of a shell command, or nil for plain shell.
     static func classify(command: String) -> AgentToolKind? {
-        for segment in segments(of: command) {
-            if let kind = classify(segment: segment) { return kind }
-        }
-        return nil
+        ShellLine.commands(in: command).lazy.compactMap { executables[($0[0] as NSString).lastPathComponent] }.first
     }
 
     private static func classifyMCP(server: String) -> AgentToolKind? {
@@ -123,52 +115,6 @@ enum AgentToolKind: String, CaseIterable, Codable, Equatable {
         }
         if s.contains("ssh") { return .ssh }
         if s.contains("git") { return .git }
-        return nil
-    }
-
-    /// A command's simple commands, split at the operators that join them.
-    /// Quotes are honored so a `"a && b"` argument stays inside its word.
-    private static func segments(of command: String) -> [String] {
-        var out: [String] = []
-        var current = ""
-        var quote: Character?
-        var escaped = false
-        for ch in command {
-            if escaped { current.append(ch); escaped = false; continue }
-            if ch == "\\" { escaped = true; current.append(ch); continue }
-            if let q = quote {
-                current.append(ch)
-                if ch == q { quote = nil }
-                continue
-            }
-            switch ch {
-            case "\"", "'": quote = ch; current.append(ch)
-            case ";", "|", "&", "\n", "(", ")", "`":
-                if !current.isEmpty { out.append(current) }
-                current = ""
-            default: current.append(ch)
-            }
-        }
-        if !current.isEmpty { out.append(current) }
-        return out
-    }
-
-    private static func classify(segment: String) -> AgentToolKind? {
-        let words = segment.split(whereSeparator: { $0 == " " || $0 == "\t" })
-        for word in words {
-            let w = String(word)
-            // `FOO=bar cmd`: the assignment is not the command.
-            if w.contains("="), !w.hasPrefix("-"),
-               w.first.map({ $0.isLetter || $0 == "_" }) == true,
-               w.prefix(while: { $0 != "=" }).allSatisfy({ $0.isLetter || $0.isNumber || $0 == "_" }) {
-                continue
-            }
-            if wrappers.contains(w) { continue }
-            // Options to a wrapper (`sudo -u root kubectl …`, `env -i …`).
-            if w.hasPrefix("-") { continue }
-            let name = (w as NSString).lastPathComponent
-            return executables[name]
-        }
         return nil
     }
 }
