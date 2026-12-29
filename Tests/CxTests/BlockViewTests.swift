@@ -109,6 +109,8 @@ import Testing
         let refused = try h.call(r)
         #expect(!refused.ok && refused.block == "files")
         #expect(try h.cx(["kill", id]).code == 0 && h.cx(["kill", tab]).code == 0)
+        // Nor when it was closed while who shows it was on the way.
+        #expect(try h.call(r).error == "the block was closed")
         try h.wait("gone") { try h.call(.init(op: .sessions)).sessions?.first.map { $0.tabs == 1 && $0.panes.count == 2 } == true }
         // It is there again with a new server.
         let last = try h.cx(["block", "open", "files", "path=sub", "--beside", shell]).out

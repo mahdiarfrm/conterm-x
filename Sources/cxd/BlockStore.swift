@@ -102,6 +102,8 @@ final class BlockStore {
         guard UUID(uuidString: id) != nil else { return nil }
         return disk.contents(file(endedDir, id)).flatMap { try? JSONDecoder().decode(Ended.self, from: $0) }
     }
+    /// Whether it is, or was until lately, one that comes from a file.
+    func isBlock(_ id: String) -> Bool { records[id] != nil || ended(id)?.block != nil }
     /// Another has begun in its place.
     func dropEnded(_ id: String) { if UUID(uuidString: id) != nil { disk.remove(file(endedDir, id)) } }
     /// Of a session that is gone nothing can be taken back.
