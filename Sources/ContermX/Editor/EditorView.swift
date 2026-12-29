@@ -175,6 +175,12 @@ final class EditorView: NSView {
                 l.layer.position = CGPoint(x: Self.inset.left + CGFloat(o.column) * cell.width, y: Self.inset.top + CGFloat(o.row) * cell.height)
                 l.layer.zPosition = CGFloat(z * 10)
                 l.layer.backgroundColor = nil
+                if id != 1, let whole = screen.grids[1] {
+                    let f = l.layer.frame, i = Self.inset
+                    l.reach(.init(top: o.row <= 0 ? i.top : 0, left: o.column <= 0 ? i.left : 0,
+                                  bottom: Int(o.row) + g.rows.count >= whole.rows.count ? bounds.height - f.maxY : 0,
+                                  right: Int(o.column) + g.columns >= whole.columns ? bounds.width - f.maxX : 0), painter.ground(of: g))
+                }
                 switch g.place {
                 case .messages(_, _, let isOver): if isOver { l.layer.backgroundColor = painter.color(painter.background) }
                 case .float(_, _, _, _, let level, _):

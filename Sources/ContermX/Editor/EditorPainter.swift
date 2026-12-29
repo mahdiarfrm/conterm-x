@@ -31,6 +31,15 @@ final class EditorPainter {
         return (f, s.background == background && s.blend == 0 ? nil : s.background)
     }
 
+    /// What a whole window lies on, if its corners agree: a sidebar, or what a
+    /// plugin puts over everything else to dim it.
+    func ground(of g: NvimScreen.Grid) -> CGColor? {
+        guard let a = g.rows.first?.cells, let b = g.rows.last?.cells, let first = a.first, let second = a.last, let third = b.first, let fourth = b.last else { return nil }
+        let s = styles(first.style), ground = look(s).ground
+        guard [second, third, fourth].allSatisfy({ let o = styles($0.style); return look(o).ground == ground && o.blend == s.blend }) else { return nil }
+        return ground.flatMap { color($0).copy(alpha: 1 - CGFloat(s.blend) / 100) }
+    }
+
     /// The same cells in one style, as for the cursor.
     func picture(_ cells: [NvimScreen.Cell], in style: NvimStyle) -> CGImage? {
         let usual = styles

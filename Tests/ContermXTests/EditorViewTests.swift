@@ -195,7 +195,7 @@ import Testing
         m.hear(.viewers(1))
         try await drawn(m); try await drawn(m)
         #expect(m.isShared == true && m.screen.stack == [1] && m.screen.grids[1]?.text.first?.hasPrefix("one") == true)
-        #expect(try await ask(m, "return vim.o.mousescroll").text == "ver:3,hor:6")
+        #expect(try await ask(m, "return vim.o.mousescroll .. tostring(vim.g.snacks_scroll)").text == "ver:3,hor:6nil")
         m.hear(.viewers(0))
         try await drawn(m); try await drawn(m)
         #expect(m.isShared == false && windows().count == 1)
@@ -221,6 +221,30 @@ import Testing
         // The cursor is in the float, behind its border and its numbers.
         let c = v.painter.font.cellSize
         #expect(abs(v.cursorFrame.minX - EditorView.inset.left - 25 * c.width) < 1 && abs(v.cursorFrame.minY - EditorView.inset.top - 5 * c.height) < 1)
+    }
+
+    /// Or what lies over everything to dim it would have a frame around it.
+    @Test func whatCoversAllReachesTheEdge() async throws {
+        let (v, w, n) = try await editor(["one", "two"])
+        defer { n.stop(); w.close() }
+        let m = v.model
+        #expect(v.grids.values.allSatisfy { $0.rim.path == nil })
+        let id = try await ask(m, """
+        vim.api.nvim_set_hl(0, 'Dim', { bg = '#000000' })
+        local w = vim.api.nvim_open_win(vim.api.nvim_create_buf(false, true), false, { relative = 'editor', row = 0, col = 0, width = vim.o.columns, height = vim.o.lines, style = 'minimal' })
+        vim.wo[w].winhighlight = 'Normal:Dim'
+        vim.wo[w].winblend = 60
+        return w
+        """).integer
+        try await drawn(m)
+        let grid = try #require(m.screen.grids.first { $0.value.window == id }?.key), l = try #require(v.grids[grid])
+        let whole = try #require(l.rim.path).boundingBox.offsetBy(dx: l.layer.frame.minX, dy: l.layer.frame.minY)
+        #expect(whole == v.bounds && abs((l.rim.fillColor?.alpha ?? 0) - 0.4) < 0.01)
+        try picture(v, "dimmed")
+        // A line that is marked is no ground.
+        _ = try await ask(m, "vim.api.nvim_win_close(\(id ?? 0), true) vim.wo.cursorline = true vim.api.nvim_set_hl(0, 'CursorLine', { bg = '#404040' })")
+        try await drawn(m)
+        #expect(v.grids.values.allSatisfy { $0.rim.path == nil })
     }
 
     @Test func aSpringNeverGoesPast() {

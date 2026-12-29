@@ -14,9 +14,14 @@ enum EditorScript {
     -- that looks on has it as it was.
     local kept = vim.o.mousescroll
     if alone then vim.o.mousescroll = "ver:1,hor:1" end
+    -- LazyVim moves the lines there one after the other, which the view does
+    -- itself: together it would be slow, and keys in between are lost to it.
+    local snacks = vim.g.snacks_scroll
+    if alone then vim.g.snacks_scroll = false end
     local group = vim.api.nvim_create_augroup("conterm-x-view", {})
     function view.leave()
       if alone and vim.o.mousescroll == "ver:1,hor:1" then vim.o.mousescroll = kept end
+      if alone and vim.g.snacks_scroll == false then vim.g.snacks_scroll = snacks end
       pcall(vim.api.nvim_del_augroup_by_name, "conterm-x-view")
       if _G.ContermXView == view then _G.ContermXView = nil end
     end

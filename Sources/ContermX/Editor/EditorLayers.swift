@@ -25,6 +25,8 @@ final class EditorGridLayer {
     let layer = CALayer()
     /// The part that scrolls is seen through this.
     private let body = CALayer(), strip = CALayer()
+    /// Its ground goes on around it where it reaches the edge of the view.
+    let rim = CAShapeLayer()
     private struct Row { var layer: CALayer, stamp: Int, hidden: [Range<Int>] }
     /// By their place in all that has gone by, so a row keeps its layer while it
     /// is scrolled, and those that have left are there until they are out of
@@ -48,7 +50,17 @@ final class EditorGridLayer {
         scroll = .init(Double(g.scrolled))
         body.masksToBounds = true
         body.addSublayer(strip)
+        rim.fillRule = .evenOdd
+        layer.addSublayer(rim)
         layer.addSublayer(body)
+    }
+    func reach(_ around: NSEdgeInsets, _ ground: CGColor?) {
+        let b = layer.bounds, all = CGRect(x: -around.left, y: -around.top, width: b.width + around.left + around.right, height: b.height + around.top + around.bottom)
+        guard let ground, all != b else { rim.path = nil; return }
+        let p = CGMutablePath()
+        p.addRect(all); p.addRect(b)
+        rim.path = p
+        rim.fillColor = ground
     }
 
     func update(_ g: NvimScreen.Grid, _ p: EditorPainter, scale: CGFloat, hidden: (Int) -> [Range<Int>] = { _ in [] }) {
