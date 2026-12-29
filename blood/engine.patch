@@ -1,6 +1,361 @@
-diff --color -ruN orig/pkg/vt/format.blood tree/pkg/vt/format.blood
---- orig/pkg/vt/format.blood	2026-12-29 05:27:32
-+++ tree/pkg/vt/format.blood	2026-12-29 05:39:32
+--- a/pkg/image/package.blood
++++ b/pkg/image/package.blood
+@@ -4,5 +4,4 @@
+     src: "."
+     caps: []
+     test_caps: [.Fs]
+-    test_deps: [Dep { name: "verify" }]
+ }
+--- a/pkg/ui/mac/metal_mac.m
++++ b/pkg/ui/mac/metal_mac.m
+@@ -431,6 +431,7 @@
+ } AtlasSlot;
+ 
+ struct UiMetal {
++    float cell; // the width of a terminal's cell in points, 0 without one
+     id<MTLDevice>              device;
+     id<MTLCommandQueue>        queue;
+     UiMetalPipelines           pipelines;
+@@ -1224,6 +1225,17 @@
+     return desc != NULL;
+ }
+ 
++void ui_metal_set_cell(UiMetal *m, float width) {
++    if (m) m->cell = width;
++}
++
++// A face that the app has made: any CTFontDescriptor, with variations, features and a cascade.
++bool ui_metal_set_face(UiMetal *m, uint32_t face, const void *descriptor) {
++    if (!m || face < FACE_USER || face >= FACE_SLOTS || !descriptor) return false;
++    replace_face(m, (uint8_t)face, (CTFontDescriptorRef)CFRetain(descriptor));
++    return true;
++}
++
+ static inline bool is_feature_ws(uint8_t b) {
+     return b == ' ' || b == '\t' || b == '\r' || b == '\n';
+ }
+@@ -3829,6 +3841,7 @@
+     CTLineRef line,
+     uint16_t size_milli,
+     uint8_t face,
++    float per_char_pt,
+     float origin_x_pt,
+     float baseline_y_pt,
+     const float shift_px[2],
+@@ -3863,14 +3876,17 @@
+         enum { BATCH = 256 };
+         CGGlyph gbuf[BATCH];
+         CGPoint pbuf[BATCH];
++        CFIndex cbuf[BATCH];
+         for (CFIndex i = 0; i < gn; i++) {
+             CFIndex j = i % BATCH;
+             if (j == 0) {
+                 CFRange range = CFRangeMake(i, MIN(gn - i, BATCH));
++                if (per_char_pt != 0.0f) CTRunGetStringIndices(run, range, cbuf);
+                 CTRunGetGlyphs(run, range, gbuf);
+                 CTRunGetPositions(run, range, pbuf);
+             }
+             float gx_px = (origin_x_pt + (float)pbuf[j].x) * sc;
++            if (per_char_pt != 0.0f) gx_px += per_char_pt * (float)cbuf[j] * sc;
+             float gy_px = (baseline_y_pt - (float)pbuf[j].y) * sc;
+             if (!emit_glyph_inst(m, rf, font_id, single_bin, run_is_color, gbuf[j], gx_px, gy_px,
+                                  shift_px, loose, col, clip_ix, out_glyphs, out_count)) {
+@@ -4452,7 +4468,7 @@
+                         if (al == 1u || al == 2u) {
+                             bx += (float)CTLineGetPenOffsetForFlush(ln, al == 1u ? 0.5 : 1.0, (double)tr->rect[2]);
+                         }
+-                        ok = emit_ct_line_glyphs(m, ln, tr->size_milli, tr->face, bx, by, shift_px, loose, col, clip_ix, out_glyphs, out_glyph_count);
++                        ok = emit_ct_line_glyphs(m, ln, tr->size_milli, tr->face, 0.0f, bx, by, shift_px, loose, col, clip_ix, out_glyphs, out_glyph_count);
+                         if (!ok) break;
+                     }
+                 }
+@@ -4475,6 +4491,14 @@
+                 CTLineRef line = copy_label(m, font, sl, text_bytes + sl->byte_off, &tw, &slot);
+                 if (line) {
+                     CTLineRef draw_line = line;
++                    // Cells are whole pixels wide and a font's characters aren't. The difference is
++                    // spread, or a long word would end beside its last cell.
++                    float per_char = 0.0f;
++                    if (m->cell > 0.0f && sl->face >= FACE_USER && sl->byte_len > 1u &&
++                        CTLineGetStringRange(line).length == (CFIndex)sl->byte_len) {
++                        per_char = m->cell - (float)(tw / (double)sl->byte_len);
++                        tw = (double)m->cell * (double)sl->byte_len;
++                    }
+                     if (!self_clipped_scroll && tw > sl->rect[2] + 1.0 && sl->rect[2] > 20.0) {
+                         double cut_w = tw;
+                         CTLineRef trunc = copy_truncated(m, slot, line, font, sl->rect[2], &cut_w);
+@@ -4489,7 +4513,7 @@
+                             ox = sl->rect[0] + (float)((sl->rect[2] - gb.size.width) * 0.5 - gb.origin.x);
+                         }
+                     }
+-                    ok = emit_ct_line_glyphs(m, draw_line, sl->size_milli, sl->face, ox, by, shift_px, loose, col, clip_ix, out_glyphs, out_glyph_count);
++                    ok = emit_ct_line_glyphs(m, draw_line, sl->size_milli, sl->face, per_char, ox, by, shift_px, loose, col, clip_ix, out_glyphs, out_glyph_count);
+                     if (draw_line != line) CFRelease(draw_line);
+                     CFRelease(line);
+                 }
+--- a/pkg/ui/mac/ui_abi.h
++++ b/pkg/ui/mac/ui_abi.h
+@@ -103,6 +103,8 @@
+     const ImageInst *images, uint32_t image_count, const ClipRect *clips, uint32_t clip_count,
+     float sidebar_w_pt, uint32_t flags
+ );
++bool     ui_metal_set_face(UiMetal *m, uint32_t face, const void *descriptor);
++void ui_metal_set_cell(UiMetal *m, float width);
+ bool     ui_metal_register_face(UiMetal *m, uint32_t face, const uint8_t *spec, uint64_t spec_len, uint32_t weight);
+ bool     ui_metal_set_face_features(UiMetal *m, uint32_t face, const uint8_t *spec, uint64_t spec_len);
+ uint64_t ui_metal_field_offsets(UiMetal *m, const uint8_t *text, uint64_t len, float size, uint64_t face, const uint64_t *bytes, uint64_t count, float *out, uint64_t cap);
+--- a/pkg/ui/package.blood
++++ b/pkg/ui/package.blood
+@@ -4,7 +4,6 @@
+ Package {
+     name: "ui"
+     caps: []
+-    test_caps: [.Env, .Fs, .Process, .Stdio]
+     deps: [
+         Dep { name: "abi" },
+         Dep { name: "color" },
+@@ -16,16 +15,14 @@
+         Dep { name: "ui.render_plan" },
+         Dep { name: "ui.tokens" },
+     ]
+-    test_deps: [Dep { name: "verify" }]
+     ffi: .Some { value: Ffi {
+-        symbols: ["blood_ui_*", "blood_mac_*", "blood_linux_*", "blood_win_*", "blood_android_*"]
++        symbols: ["conterm_host_*", "blood_ui_*", "blood_mac_*", "blood_linux_*", "blood_win_*", "blood_android_*"]
+         // Common C sources would root desktop callbacks even in a zero-import WebAssembly build.
+         common: Link { include_dirs: ["."] }
+         macos: Link {
+-            c_sources: ["linux/wayland_stubs.c", "mac/shell_mac.m", "mac/metal_mac.m", "mac/a11y_mac.m"]
++            c_sources: ["mac/metal_mac.m", "mac/conterm_host.m"]
+             include_dirs: ["mac"]
+             c_flags: ["-std=c23", "-fobjc-arc"]
+-            frameworks: ["AppKit", "Metal", "QuartzCore", "CoreText", "CoreGraphics", "ImageIO", "UniformTypeIdentifiers", "Carbon", "CoreVideo", "IOSurface"]
+         }
+         // Optional Linux desktop libraries emitted via ELF `.deplibs` (`UI_LINUX_DEP_LIB`) only
+         // when their headers exist via `__has_include`. `optional=<lib>` allowlists `.deplibs`
+--- a/pkg/ui/terminal/package.blood
++++ b/pkg/ui/terminal/package.blood
+@@ -5,19 +5,13 @@
+ Package {
+     name: "ui.terminal"
+     src: "."
+-    caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler]
+-    test_caps: [.Env]
++    caps: [.Clock, .Fs]
+     deps: [
+         Dep { name: "ui", allow_ffi: true }
+         Dep { name: "ui.tokens" }
+         Dep { name: "color" }
+         Dep { name: "image" }
+         Dep { name: "vt" }
+-        Dep { name: "pty", allow_ffi: true }
+-        Dep { name: "http", caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler] }
+-    ]
+-    test_deps: [
+-        Dep { name: "regex" }
+     ]
+     // POSIX file/temp-file/shared-memory helper for local Kitty `t=f`/`t=t`/`t=s` transfers; other FFI layers come from `pkg/ui` and `pkg/pty`.
+     ffi: Ffi {
+--- a/pkg/ui/terminal/render.blood
++++ b/pkg/ui/terminal/render.blood
+@@ -150,12 +150,7 @@
+ priv fn rn_scalar_word_class(cp: u32) -> u8 {
+     if cp == 0u32 { return 3u8 }
+     if cp <= 32u32 { return 0u8 }
+-    let is_word: bool = (cp >= 48u32 && cp <= 57u32)
+-        || (cp >= 65u32 && cp <= 90u32)
+-        || (cp >= 97u32 && cp <= 122u32)
+-        || cp == 95u32
+-        || cp >= 128u32
+-    if is_word { 1u8 } else { 2u8 }
++    if vt.is_word_scalar(cp) { 1u8 } else { 2u8 }
+ }
+ 
+ priv fn rn_build_row_cells(
+@@ -1627,7 +1622,7 @@
+     let bidi: Option<RnBidiRow> = rn_bidi_row_map(state, row_idx, vis_cols)
+     let row_font_pt: f32 = if is_dh { font_size_pt * 2.0 } else { font_size_pt }
+     let text_h: f32 = if is_dh { ch * 2.0 } else { ch }
+-    let slide_y: f32 = if line_size is vt.LineSize.DoubleHeightBottom { 0.0 - ch } else { 0.0 }
++    let slide_y: f32 = state.text_shift + (if line_size is vt.LineSize.DoubleHeightBottom { 0.0 - ch } else { 0.0 })
+     let ascent_pt: f32 = rn_safe_ascent(ch, state.metrics.ascent)
+     let scale_factor: f32 = rn_safe_scale(state.metrics.scale_factor)
+     let stroke_t: f32 = rn_stroke_px(ch)
+@@ -3307,7 +3302,7 @@
+             }
+         }
+ 
+-        emit_prompt_gutter_marks(mut v, state, rows, pad_x, pad_y, ch)
++        if !state.is_bare { emit_prompt_gutter_marks(mut v, state, rows, pad_x, pad_y, ch) }
+ 
+         let link_preview: Option<(str, ui.Justify)> = if state.overlay is .SafePaste(_) {
+             .None
+@@ -3335,7 +3330,7 @@
+             rn_emit_kitty_layer(mut v, state, "term_kitty_fg", true, allow_fg_overlay, pad_x, pad_y, grid_w, grid_h)
+         }
+ 
+-        emit_scrollbar(mut v, state, pad_y, ch)
++        if !state.is_bare { emit_scrollbar(mut v, state, pad_y, ch) }
+ 
+         // Unfocused-split dim veil (rendered over grid/images/scrollbar, beneath overlays).
+         if dim_alpha > 0.0 {
+@@ -3355,7 +3350,7 @@
+         let (pane_width, pane_height) = rn_pane_dims(state)
+         match state.overlay {
+             .None => {}
+-            .Find(find_bar) => {
++            .Find(find_bar) => if !state.is_bare {
+                 emit_find_pill(mut v, state, find_bar, pane_width)
+             }
+             .SafePaste(prompt) => {
+--- a/pkg/ui/terminal/session.blood
++++ b/pkg/ui/terminal/session.blood
+@@ -122,6 +122,8 @@
+     CwdChanged(str),
+     OscExt(vt.OscExtEvent),
+     TmuxControl(vt.TmuxCcEvent),
++    /// `OSC 133` as it came, after its number.
++    Semantic(str),
+ }
+ 
+ /// Maximum encoded base64 length accepted for iTerm2 OSC 1337 `Copy=` payloads (~768 KiB decoded).
+@@ -222,6 +224,11 @@
+     priv kitty_anim: KittyAnimTracker,
+     selection_bg_override: Option<vt.Rgb>,
+     selection_fg_override: Option<vt.Rgb>,
++    /// The app around the pane has a search field and a scroll bar of its own: matches are marked,
++    /// but nothing is drawn over the text, and keys go to the program while a search is open.
++    pub is_bare: bool = false,
++    /// Points by which the text is lower than it would be in the middle of its row.
++    pub text_shift: f32 = 0.0,
+     priv live_selection_bg_override: Option<vt.Rgb>,
+     priv live_selection_fg_override: Option<vt.Rgb>,
+     priv live_fg_color: vt.Rgb,
+@@ -461,6 +468,7 @@
+ }
+ 
+ priv fn note_scrollbar_scroll(mut state: PaneState, now_ns: u64) {
++    if state.is_bare { return }
+     if (state.scrollbar is .Hovered) || (state.drag is .Scrollbar) {
+         return
+     }
+@@ -1342,6 +1350,7 @@
+             .PromptMark(_) => {
+                 state.snap_dirty = true
+             }
++            .Semantic(s) => actions.push(PaneAction.Semantic(s)),
+             .IconTitle(_) => {}
+         }
+     }
+@@ -3292,7 +3301,7 @@
+     match input {
+         .Key(ev) => {
+             se_note_activity(mut state, now_ns)
+-            if state.overlay is Overlay.Find(_) {
++            if !state.is_bare && (state.overlay is Overlay.Find(_)) {
+                 se_handle_find_key(mut state, ev)
+                 return
+             }
+@@ -3314,7 +3323,7 @@
+                 state.ime = ImeState.Inactive
+                 state.dirty = true
+             }
+-            if state.overlay is Overlay.Find(_) {
++            if !state.is_bare && (state.overlay is Overlay.Find(_)) {
+                 if text.len() > 0u64 {
+                     state.set_find_query(std.text.concat(se_find_edit_base(state), text))
+                 }
+@@ -3395,7 +3404,7 @@
+             reconcile_overlay_drag(mut state)
+             let bit = overlay_button_bit(button)
+             let drag_free = (state.drag is .None) || (state.drag is .Overlay)
+-            if drag_free && ((state.overlay is .Find(_)) || (state.drag is .Overlay)) {
++            if !state.is_bare && drag_free && ((state.overlay is .Find(_)) || (state.drag is .Overlay)) {
+                 let hit = se_find_hit(state, x_pt, y_pt)
+                 let other_swallowed = (state.overlay_swallowed & (255u8 ^ bit)) != 0u8
+                 let other_press = !(button is .Left) && (state.overlay_press is .Some(_))
+@@ -3445,7 +3454,7 @@
+             }
+             if button is vt.MouseButton.Left {
+                 let plain_click = !mods.shift && !mods.ctrl && !mods.alt && !mods.super_key
+-                let scrollbar_visible = !(state.scrollbar is .Hidden) || (state.overlay is .Find(_))
++                let scrollbar_visible = !state.is_bare && (!(state.scrollbar is .Hidden) || (state.overlay is .Find(_)))
+                 if plain_click && scrollbar_visible {
+                     if scrollbar_hit(state, x_pt, y_pt) is .Some(geometry) {
+                         let on_thumb = y_pt >= geometry.thumb_top && y_pt <= geometry.thumb_top + geometry.thumb_height
+@@ -3579,7 +3588,7 @@
+         }
+         .PointerMove { col: raw_col, row, x_pt, y_pt, mods } => {
+             reconcile_overlay_drag(mut state)
+-            if state.overlay is .Find(_) {
++            if !state.is_bare && (state.overlay is .Find(_)) {
+                 let drag_free = (state.drag is .None) || (state.drag is .Overlay)
+                 let hit: Option<OverlayHit> = if drag_free { se_find_hit(state, x_pt, y_pt) } else { .None }
+                 se_hover_overlay(mut state, hit)
+@@ -3679,7 +3688,7 @@
+                     }
+                 }
+             }
+-            let in_scrollbar = scrollbar_pointer_inside(state, modes, mods, x_pt, y_pt)
++            let in_scrollbar = !state.is_bare && scrollbar_pointer_inside(state, modes, mods, x_pt, y_pt)
+             if in_scrollbar {
+                 if !(state.scrollbar is .Hovered) {
+                     state.scrollbar = .Hovered
+@@ -3689,7 +3698,8 @@
+                 state.scrollbar = fade_or_hide_scrollbar(state, now_ns)
+                 state.dirty = true
+             }
+-            let next_hover: Option<HoverLink> = if in_scrollbar { .None } else { se_detect_link_at_cell(state, row, col) }
++            // In the app a link shows itself only while the key that opens it is held.
++            let next_hover: Option<HoverLink> = if in_scrollbar || (state.is_bare && !mods.super_key) { .None } else { se_detect_link_at_cell(state, row, col) }
+             if state.hover != next_hover {
+                 state.hover = move next_hover
+                 state.dirty = true
+@@ -3937,6 +3947,29 @@
+             }
+         }
+     }
++}
++
++/// Selects what the app asks for, or nothing.
++pub fn PaneState.select(mut state: PaneState, sel: Option<vt.Selection>) {
++    state.drag = .None
++    state.selection_from_hold = false
++    state.held_sel_row_ids = .None
++    state.held_anchor_row_id = .None
++    state.selection = sel
++    match sel {
++        .Some(s) => state.term.set_selection(s),
++        .None => state.term.clear_selection(),
++    }
++    se_sync_sel_line_range(mut state, false)
++    se_sync_published_selection_text(mut state)
++    state.dirty = true
++}
++
++/// Shows what the terminal has become when the app changed it without input.
++pub fn PaneState.refresh(mut state: PaneState) {
++    state.compress_pending = true
++    se_request_snapshot(mut state)
++    state.dirty = true
+ }
+ 
+ /// Marks an active `SafePaste` overlay as presented so a subsequent `Enter` can confirm it.
+--- a/pkg/ui/terminal/theme.blood
++++ b/pkg/ui/terminal/theme.blood
+@@ -129,8 +129,8 @@
+ }
+ 
+ priv fn th_dim_blend(fg: u8, bg: u8) -> u8 {
+-    let num: u32 = fg.to_u32() * 62u32 + bg.to_u32() * 38u32 + 50u32
+-    (num / 100u32).to_u8()
++    let num: u32 = fg.to_u32() + bg.to_u32() + 1u32
++    (num / 2u32).to_u8()
+ }
+ 
+ /// WCAG 2 relative luminance of a colour using the shared sRGB-to-linear lookup table.
+--- a/pkg/vt/format.blood
++++ b/pkg/vt/format.blood
 @@ -81,14 +81,14 @@
          let rip: u64 = loc.row_in_page.to_u64()
          let wrapped: bool = if cm_cache_load(mut cache, s.pages, pid) {
@@ -65,9 +420,8 @@ diff --color -ruN orig/pkg/vt/format.blood tree/pkg/vt/format.blood
      if cur.visible && modes.cursor_visible {
          out.push_str("\x1b[?25h")
      } else {
-diff --color -ruN orig/pkg/vt/ops.blood tree/pkg/vt/ops.blood
---- orig/pkg/vt/ops.blood	2026-12-29 05:27:32
-+++ tree/pkg/vt/ops.blood	2026-12-29 05:39:32
+--- a/pkg/vt/ops.blood
++++ b/pkg/vt/ops.blood
 @@ -2069,6 +2069,9 @@
          width_override
      } else if cp >= 0x20u32 && cp < 0x7Fu32 {
@@ -78,7 +432,30 @@ diff --color -ruN orig/pkg/vt/ops.blood tree/pkg/vt/ops.blood
      } else if cp < 0x110000u32 && (cp < 0xD800u32 || cp > 0xDFFFu32) {
          ui.tokens.scalar_width(cp)
      } else {
-@@ -3701,7 +3704,10 @@
+@@ -2900,9 +2903,9 @@
+ priv fn screen_soft_reset(mut s: Screen, mut modes: Modes) {
+     modes.cursor_visible = true
+     s.cursor.visible = true
+-    modes.cursor_blink = false
+-    s.cursor.blink = false
+-    s.cursor.shape = .Block
++    modes.cursor_blink = s.own_blink
++    s.cursor.blink = s.own_blink
++    s.cursor.shape = s.own_shape
+     modes.insert_mode = false
+     modes.bidi_implicit = true
+     modes.origin = false
+@@ -3038,7 +3041,8 @@
+         if inter == ' ' && final_b == 'q' {
+             let ps: u64 = csi.primary_val(0u64, 0u64)
+             match ps {
+-                0u64 | 1u64 => { s.cursor.shape = .Block; s.cursor.blink = ps == 1u64 },
++                0u64 => { s.cursor.shape = s.own_shape; s.cursor.blink = s.own_blink },
++                1u64 => { s.cursor.shape = .Block; s.cursor.blink = true },
+                 2u64 => { s.cursor.shape = .Block; s.cursor.blink = false },
+                 3u64 => { s.cursor.shape = .Underline; s.cursor.blink = true },
+                 4u64 => { s.cursor.shape = .Underline; s.cursor.blink = false },
+@@ -3701,7 +3705,10 @@
          palette.reset(.Cursor)
          sink.push_event(.PaletteChanged { target: .Cursor, color: .None })
      } else if cmd == 133u64 {
@@ -90,9 +467,47 @@ diff --color -ruN orig/pkg/vt/ops.blood tree/pkg/vt/ops.blood
      } else if osc_ext_handles_cmd(cmd) {
          if has_rest || cmd == 117u64 || cmd == 119u64 {
              op_dispatch_osc_ext(mut sink, mut palette, cmd, term, rest)
-diff --color -ruN orig/pkg/vt/package.blood tree/pkg/vt/package.blood
---- orig/pkg/vt/package.blood	2026-12-29 05:27:32
-+++ tree/pkg/vt/package.blood	2026-12-29 05:39:32
+@@ -4272,6 +4279,21 @@
+     }
+ }
+ 
++/// The cursor of the user's settings, for as long as no program asks for another.
++pub fn Terminal.set_own_cursor(mut t: Terminal, shape: CursorShape, blink: bool) {
++    if t.primary.cursor.shape == t.primary.own_shape { t.primary.cursor.shape = shape }
++    if t.alt.cursor.shape == t.alt.own_shape { t.alt.cursor.shape = shape }
++    if t.modes.cursor_blink == t.primary.own_blink {
++        t.modes.cursor_blink = blink
++        t.primary.cursor.blink = blink
++        t.alt.cursor.blink = blink
++    }
++    t.primary.own_shape = shape
++    t.alt.own_shape = shape
++    t.primary.own_blink = blink
++    t.alt.own_blink = blink
++}
++
+ priv fn term_hard_reset(mut t: Terminal) {
+     let r: u64 = t.primary.rows
+     let c: u64 = t.primary.cols
+@@ -4281,6 +4303,8 @@
+     let next_pri_rg: u64 = wrap_add_u64(t.primary.reflow_gen, 1u64)
+     let next_alt_rg: u64 = wrap_add_u64(t.alt.reflow_gen, 1u64)
+     let prev_pri_df: u64 = t.primary.pages.decode_failures
++    let own_shape: CursorShape = t.primary.own_shape
++    let own_blink: bool = t.primary.own_blink
+     t.primary = Screen.new(r, c, mb, mb > 0u64, next_pri_id)
+     t.alt = Screen.new(r, c, 0u64, false, next_alt_id)
+     t.primary.reflow_gen = next_pri_rg
+@@ -4288,6 +4312,7 @@
+     t.primary.pages.decode_failures = prev_pri_df
+     let scheme: ColorScheme = t.modes.color_scheme
+     t.modes = Modes { color_scheme: scheme, ..Modes.default() }
++    t.set_own_cursor(own_shape, own_blink)
+     if t.palette.fg_override is .Some(_) {
+         t.sink.push_event(.PaletteChanged { target: .Foreground, color: .None })
+     }
+--- a/pkg/vt/package.blood
++++ b/pkg/vt/package.blood
 @@ -6,7 +6,6 @@
      name: "vt"
      src: "."
@@ -101,9 +516,49 @@ diff --color -ruN orig/pkg/vt/package.blood tree/pkg/vt/package.blood
      caps: []
      test_caps: [.Env]
  }
-diff --color -ruN orig/pkg/vt/terminal.blood tree/pkg/vt/terminal.blood
---- orig/pkg/vt/terminal.blood	2026-12-29 05:27:32
-+++ tree/pkg/vt/terminal.blood	2026-12-29 05:39:32
+--- a/pkg/vt/screen/select.blood
++++ b/pkg/vt/screen/select.blood
+@@ -115,6 +115,12 @@
+     }
+ }
+ 
++/// Whether a double click takes it along: a path, an address or an option is one word.
++pub fn is_word_scalar(cp: u32) -> bool {
++    cp > 32 && !(cp == '\'' || cp == '"' || cp == '|' || cp == ':' || cp == ';' || cp == ',' || cp == '(' || cp == ')'
++        || cp == '[' || cp == ']' || cp == '{' || cp == '}' || cp == '<' || cp == '>' || cp == '$')
++}
++
+ /// Classify a cell for word-boundary expansion: 0 = whitespace, 1 = word,
+ /// 2 = punctuation, 3 = empty/unwritten.
+ priv fn sl_word_class(s: Screen, mut cache: PageReadCache, abs_row: u64, col: u64) -> u64 {
+@@ -139,12 +145,7 @@
+     if cp <= 32 {
+         return 0u64
+     }
+-    let is_word: bool = (cp >= 48u32 && cp <= 57u32)
+-        || (cp >= 65u32 && cp <= 90u32)
+-        || (cp >= 97u32 && cp <= 122u32)
+-        || cp == 95u32
+-        || cp >= 128u32
+-    if is_word { 1u64 } else { 2u64 }
++    if is_word_scalar(cp) { 1u64 } else { 2u64 }
+ }
+ 
+ priv fn expand_wrapped_rows(
+--- a/pkg/vt/screen.blood
++++ b/pkg/vt/screen.blood
+@@ -90,6 +90,9 @@
+ /// One terminal screen buffer (primary with scrollback, or alternate with zero scrollback).
+ pub struct Screen {
+     pub pages: PageList,
++    /// The cursor that `DECSCUSR 0` and a reset go back to.
++    pub own_shape: CursorShape = .Block,
++    pub own_blink: bool = false,
+     pub rows: u64,
+     pub cols: u64,
+     pub max_bytes: u64,
+--- a/pkg/vt/terminal.blood
++++ b/pkg/vt/terminal.blood
 @@ -63,6 +63,8 @@
      Cwd(str),
      Reply(std.bytes.Bytes),

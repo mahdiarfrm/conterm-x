@@ -43,6 +43,7 @@ ContermXDev.app/
 GhosttyVTLib.xcframework/
 .build-vt/
 BloodVTLib.xcframework/
+BloodPaneLib.xcframework/
 .build-blood-vt/
 .build-blood/
 release-blood/

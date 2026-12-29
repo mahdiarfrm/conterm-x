@@ -1,0 +1,36 @@
+/// Text of any rows, the history included.
+namespace vt
+
+/// `rows` of the active screen from `from`, which counts from the start of the history, without
+/// trailing blanks. `unwrap` joins a line that was broken only by the width.
+pub fn Terminal.span_plain(t: Terminal, from: u64, rows: u64, unwrap: bool) -> std.bytes.Bytes {
+    let out = std.bytes.Bytes.new()
+    let s = active_screen(t)
+    let first = s.live_abs_row(0) - s.scrollback_len()
+    let total = s.scrollback_len() + s.rows
+    if from >= total { return out }
+    let end = if rows >= total - from { total } else { from + rows }
+    let r: u64 = from
+    while r < end {
+        let loc = s.pages.locate(first + r)
+        let pid = loc.page_id.to_u64()
+        let m = std.buf.get<RowMeta>(s.pages.pages[pid].meta, loc.row_in_page.to_u64())
+        let cols = line_size_effective_cols(s.cols, m.line_size())
+        let joined = unwrap && r + 1 < end && m.is_wrapped() && !sv_is_blank(s.pages.pages[pid], loc.cell_off, cols)
+        fm_plain_row_page(s.pages.pages[pid], loc.cell_off, cols, m.used_cols.to_u64(), joined, mut out)
+        if r + 1 < end && !joined { out.push_byte('\n') }
+        r += 1
+    }
+    out
+}
+
+/// The first and the last cell of the selection, as row and column, with rows counted from the
+/// start of the history.
+pub fn Terminal.selected_span(t: Terminal, sel: Selection) -> Option<(u64, u64, u64, u64)> {
+    let s = active_screen(t)
+    let cache = cm_cache_new()
+    let (sr, sc, er, ec, _) = sl_bounds(s, mut cache, sel)
+    let first = s.live_abs_row(0) - s.scrollback_len()
+    if sr >= s.pages.total_rows || sr < first { return .None }
+    .Some((sr - first, sc, er - first, ec))
+}

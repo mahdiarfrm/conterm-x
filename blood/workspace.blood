@@ -1,4 +1,4 @@
 Workspace {
     toolchain: "0.0.26"
-    members: ["cabi", "pkg/vt", "pkg/ui/tokens"]
+    members: ["cabi", "pane", "pkg/*", "pkg/ui/authority", "pkg/ui/doc", "pkg/ui/handoff", "pkg/ui/render_plan", "pkg/ui/tokens", "pkg/ui/terminal"]
 }

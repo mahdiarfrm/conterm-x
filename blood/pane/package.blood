@@ -1,0 +1,14 @@
+/// A terminal for the window of an app: the pane of `ui.terminal`, drawn with Blood's Metal
+/// renderer into a layer that the app gives.
+Package {
+    name: "conterm.pane"
+    src: "."
+    caps: [.Clock, .Fs]
+    deps: [
+        Dep { name: "ui", allow_ffi: true }
+        Dep { name: "ui.tokens" }
+        Dep { name: "ui.terminal", allow_ffi: true, caps: [.Clock, .Fs] }
+        Dep { name: "vt" }
+    ]
+    ffi: Ffi { symbols: ["cbp_*", "conterm_host_*"] }
+}

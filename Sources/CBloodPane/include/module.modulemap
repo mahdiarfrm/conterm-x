@@ -1,0 +1,4 @@
+module CBloodPane {
+    header "conterm_pane.h"
+    export *
+}

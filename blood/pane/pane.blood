@@ -1,0 +1,736 @@
+/// A pane of `ui.terminal` behind an opaque handle: bytes and input go in, frames go to the host's
+/// Metal layer, and what the pane wants done waits as actions. Every call belongs on the main
+/// thread, which is where the host's layer is drawn.
+///
+/// Text and bytes come in two steps: a call makes them and answers their length, and `cbp_take`
+/// copies them out.
+namespace conterm.pane
+
+const ERR_HANDLE: i64 = -1
+const ERR_ARGUMENT: i64 = -2
+
+const ACTION_SEND: i32 = 1
+const ACTION_RESIZE: i32 = 2
+const ACTION_COPY: i32 = 3
+const ACTION_LINK: i32 = 4
+const ACTION_BELL: i32 = 5
+const ACTION_TITLE: i32 = 6
+const ACTION_FOLDER: i32 = 7
+const ACTION_NOTIFY: i32 = 8
+const ACTION_PROGRESS: i32 = 9
+const ACTION_FINISHED: i32 = 10
+const ACTION_CLIPBOARD: i32 = 11
+const ACTION_POINTER: i32 = 12
+const ACTION_STARTED: i32 = 13
+const ACTION_CLIPBOARD_ASKED: i32 = 14
+
+const NO_VALUE: i32 = -2_147_483_648
+
+const FLAG_ALTERNATE: u32 = 1
+const FLAG_SELECTION: u32 = 2
+const FLAG_MOUSE: u32 = 4
+const FLAG_CURSOR: u32 = 8
+const FLAG_LINK: u32 = 16
+const FLAG_KITTY: u32 = 32
+const FLAG_BRACKETS: u32 = 64
+
+/// The faces a pane registers with its renderer.
+const FACE_PLAIN: u8 = 16
+const FACE_BOLD: u8 = 17
+const FACE_ITALIC: u8 = 18
+const FACE_BOLD_ITALIC: u8 = 19
+
+/// The layer that a pane draws into, from `pkg/ui/mac/conterm_host.m`.
+extern service LayerHost {
+    fn open(layer: u64, width: f32, height: f32, scale: f32) -> u64 = "conterm_host_new"
+    fn resize(host: u64, width: f32, height: f32, scale: f32) = "conterm_host_resize"
+    fn free(host: u64) = "conterm_host_free"
+    fn dropped(host: u64) -> u64 = "conterm_host_dropped"
+    fn picture(host: u64, path: [u8]) -> u64 = "conterm_host_picture"
+    fn face(host: u64, face: u32, descriptor: u64) -> u64 = "conterm_host_face"
+    fn cell(host: u64, width: f32) -> u64 = "conterm_host_cell"
+    fn pixels(host: u64, mut out: [u8]) -> u64 = "conterm_host_pixels"
+}
+
+pub struct Waiting {
+    kind: i32
+    value: i32
+    text: std.bytes.Bytes
+}
+
+pub struct Pane {
+    state: ui.terminal.PaneState
+    scene: ui.Scene<u8>
+    window: ui.Window
+    waiting: Vec<Waiting>
+    next: u64
+    made: std.bytes.Bytes
+    width: f32
+    height: f32
+    /// What `ui.terminal` takes the view to be larger by, as it has the same room at both ends.
+    more_x: f32
+    more_y: f32
+    drawn: bool
+}
+
+@repr(C) @derive(Copy)
+pub struct cbp_style {
+    font_size: f32
+    cell_width: f32
+    cell_height: f32
+    /// From the top of a cell to where its letters stand.
+    baseline: f32
+    pad_x: f32
+    pad_y: f32
+    scale: f32
+    background_alpha: f32
+    dim: f32
+    min_contrast: f32
+    cursor_blinks: u32
+    copies_selection: u32
+    /// 0 none, 1 both, 2 left, 3 right.
+    option_is_alt: u32
+    /// 0 a block, 1 a bar, 2 a line below, for as long as the program asks for none.
+    cursor: u32
+}
+
+@repr(C) @derive(Copy)
+pub struct cbp_info {
+    cols: u32
+    rows: u32
+    cell_width: f32
+    cell_height: f32
+    pad_x: f32
+    pad_y: f32
+    cursor_x: u32
+    cursor_y: u32
+    flags: u32
+    matches: u32
+    /// From 1 for the newest, 0 without one.
+    active_match: u32
+    reserved: u32
+    history: u64
+    /// Rows scrolled up from the end.
+    offset: u64
+    /// The first and the last cell of the selection, with rows from the start of the history.
+    from_row: u64
+    to_row: u64
+    from_col: u32
+    to_col: u32
+}
+
+fn Pane.collect(mut p: Pane, move actions: Vec<ui.terminal.PaneAction>) {
+    if actions.len() == 0 { return }
+    if p.next == p.waiting.len() {
+        p.waiting.clear()
+        p.next = 0
+    }
+    for a in move actions {
+        match move a {
+            .SendBytes(b) => p.wait(ACTION_SEND, 0, move b),
+            .ResizePty { size, .. } => p.wait(ACTION_RESIZE, (size.cols * 65536 + size.rows).to_i32(), std.bytes.Bytes.new()),
+            .CopyText(s) => p.say(ACTION_COPY, 0, s),
+            .OpenLink(.Url(s)) => p.say(ACTION_LINK, 0, s),
+            .OpenLink(.File { path, line, .. }) => p.say(ACTION_LINK, (line ?? 0).to_i32() + 1, path),
+            .RequestPaste => {},
+            .Bell => p.say(ACTION_BELL, 0, ""),
+            .TitleChanged(s) => p.say(ACTION_TITLE, 0, s),
+            .CwdChanged(s) => p.say(ACTION_FOLDER, 0, s),
+            .Semantic(s) => p.semantic(s),
+            .OscExt(e) => p.extended(move e),
+            .TmuxControl(_) => {},
+        }
+    }
+}
+
+/// `OSC 133`: only where a command starts and where it ends.
+fn Pane.semantic(mut p: Pane, s: str) {
+    let b: [u8] = s
+    if b.len() == 0 || (b.len() > 1 && b[1] != ';') { return }
+    if b[0] == 'C' { p.say(ACTION_STARTED, 0, "") }
+    if b[0] == 'D' { p.say(ACTION_FINISHED, exit_code(b), "") }
+}
+
+fn exit_code(b: [u8]) -> i32 {
+    let i: u64 = 2
+    let n: i64 = 0
+    let negative = i < b.len() && b[i] == '-'
+    if negative { i += 1 }
+    let from = i
+    while i < b.len() && b[i] >= '0' && b[i] <= '9' && n < 1_000_000_000 {
+        n = n * 10 + (b[i] - '0').to_i64()
+        i += 1
+    }
+    if i == from || (i < b.len() && b[i] != ';') { return NO_VALUE }
+    (if negative { 0 - n } else { n }).to_i32()
+}
+
+fn Pane.extended(mut p: Pane, move e: vt.OscExtEvent) {
+    match move e {
+        .Notification { title, body } => {
+            let t = std.bytes.Bytes.new()
+            t.push_str(title)
+            t.push_byte(0)
+            t.push_str(body)
+            p.wait(ACTION_NOTIFY, 0, move t)
+        },
+        .Progress { state, progress } => {
+            let s: i32 = match state {
+                .Hidden => 0,
+                .Normal => 1,
+                .Error => 2,
+                .Indeterminate => 3,
+                .Paused => 4,
+            }
+            p.say(ACTION_PROGRESS, s * 1000 + (progress ?? 0).to_i32(), "")
+        },
+        .Clipboard { selection, data, .. } => {
+            if data is .Some(b) {
+                let t = std.bytes.Bytes.new()
+                t.push_bytes(b.view_of())
+                p.wait(ACTION_CLIPBOARD, 0, move t)
+            } else {
+                p.say(ACTION_CLIPBOARD_ASKED, 0, selection)
+            }
+        },
+        .PointerShape(name) => p.say(ACTION_POINTER, 0, name ?? ""),
+        _ => {},
+    }
+}
+
+fn Pane.wait(mut p: Pane, kind: i32, value: i32, move text: std.bytes.Bytes) {
+    p.waiting.push(Waiting { kind, value, text: move text })
+}
+
+fn Pane.say(mut p: Pane, kind: i32, value: i32, s: str) {
+    let t = std.bytes.Bytes.new()
+    t.push_str(s)
+    p.wait(kind, value, move t)
+}
+
+fn Pane.left(p: Pane) -> i64 { (p.waiting.len() - p.next).to_i64() }
+
+fn Pane.input(mut p: Pane, i: ui.terminal.PaneInput, now: u64) -> i64 {
+    let actions: Vec<ui.terminal.PaneAction> = []
+    p.state.handle_input(i, now, mut actions)
+    p.collect(move actions)
+    p.left()
+}
+
+/// As `input`, for what the user types: the selection goes with it, as the text under it may.
+fn Pane.typed(mut p: Pane, i: ui.terminal.PaneInput, now: u64) -> i64 {
+    let before = p.left()
+    let _ = p.input(i, now)
+    if p.left() > before && p.state.selection is .Some(_) {
+        p.state.select(.None)
+        p.state.dirty = true
+    }
+    p.left()
+}
+
+fn mods(bits: u32) -> vt.KeyMods {
+    vt.KeyMods {
+        shift: (bits & 1) != 0,
+        ctrl: (bits & 2) != 0,
+        alt: (bits & 4) != 0,
+        super_key: (bits & 8) != 0,
+        caps_lock: (bits & 16) != 0,
+        num_lock: (bits & 32) != 0,
+        alt_side: if (bits & 4) == 0 { .Either } else if (bits & 256) != 0 { .Right } else { .Left },
+    }
+}
+
+/// A character, or one of the keys without one from 0x110000 on, as in conterm_pane.h.
+fn key(code: u32) -> Option<vt.Key> {
+    if code < 0x110000 { return if code >= 32 { .Some(.Char(code)) } else { .None } }
+    let n = code - 0x110000
+    match n {
+        1 => .Some(.Enter),
+        2 => .Some(.Tab),
+        3 => .Some(.Backspace),
+        4 => .Some(.Escape),
+        5 => .Some(.Insert),
+        6 => .Some(.Delete),
+        7 => .Some(.Left),
+        8 => .Some(.Right),
+        9 => .Some(.Up),
+        10 => .Some(.Down),
+        11 => .Some(.Home),
+        12 => .Some(.End),
+        13 => .Some(.PageUp),
+        14 => .Some(.PageDown),
+        _ => if n > 100 && n <= 135 { .Some(.F((n - 100).to_u8())) } else { .None },
+    }
+}
+
+fn button(n: u32) -> vt.MouseButton {
+    match n {
+        0 => .Left,
+        1 => .Right,
+        2 => .Middle,
+        _ => .None,
+    }
+}
+
+fn flag(b: bool, bit: u32) -> u32 { if b { bit } else { 0 } }
+
+/// `layer` is a CAMetalLayer that outlives the pane. 0 when its renderer can't be had.
+@export("cbp_new")
+pub fn c_new(layer: u64, width: f32, height: f32, scale: f32, history_lines: u64) -> u64 {
+    let host = provide { LayerHost } { LayerHost.open(layer, width, height, scale) }
+    if host == 0 { return 0 }
+    let pane = provide { ui.WindowHost } { open_pane(host, history_lines) }
+    if pane == 0 { provide { LayerHost } { LayerHost.free(host) } }
+    pane
+}
+
+fn open_pane(host: u64, history_lines: u64) -> u64 needs { ui.WindowHost } {
+    let rows: u64 = 24
+    let cols: u64 = 80
+    let window = ui.Window.adopt(host, .Dark, ui.SurfaceMode.Standard {})
+    if !window.is_open() { return 0 }
+    let state = ui.terminal.PaneState.with_scrollback(rows, cols, .Dark, history_lines, .MacOs)
+    state.mono_face = FACE_PLAIN
+    state.bold_face = FACE_BOLD
+    state.italic_face = FACE_ITALIC
+    state.bold_italic_face = FACE_BOLD_ITALIC
+    state.focused = false
+    // The app has its own search field and scroll bar.
+    state.is_bare = true
+    std.hot.try_box_new_shared<Pane>(Pane {
+        state: move state,
+        scene: ui.Scene.open<u8>(4096, 1.0, 1.0),
+        window: move window,
+        waiting: [],
+        next: 0,
+        made: std.bytes.Bytes.new(),
+        width: 0.0,
+        height: 0.0,
+        more_x: 0.0,
+        more_y: 0.0,
+        drawn: false,
+    }).ok() ?? 0
+}
+
+@export("cbp_free")
+pub fn c_free(handle: u64) {
+    let host = provide { ui.WindowHost } {
+        std.hot.try_with_box_mut<Pane, u64>(handle, { mut p =>
+            let host = p.window.host_handle()
+            p.state.release_gpu_media(mut p.window)
+            p.scene.close()
+            p.window.close()
+            host
+        }) ?? 0
+    }
+    let _ = std.hot.try_box_drop<Pane>(handle)
+    provide { LayerHost } { LayerHost.free(host) }
+}
+
+/// Writes the last frame as a PNG.
+@export("cbp_picture")
+pub fn c_picture(handle: u64, path: [u8]) -> bool {
+    let host = std.hot.try_with_box<Pane, u64>(handle, { p => p.window.host_handle() }) ?? 0
+    provide { LayerHost } { LayerHost.picture(host, path) != 0 }
+}
+
+/// What the pane shows, as BGRA with its colours multiplied by alpha. Without room it answers
+/// only the size, width << 32 | height.
+@export("cbp_pixels")
+pub fn c_pixels(handle: u64, mut out: [u8]) -> u64 {
+    let host = std.hot.try_with_box<Pane, u64>(handle, { p => p.window.host_handle() }) ?? 0
+    provide { LayerHost } { LayerHost.pixels(host, mut out) }
+}
+
+/// One of the four faces: 0 plain, 1 bold, 2 italic, 3 both. `descriptor` is a CTFontDescriptor.
+@export("cbp_font")
+pub fn c_font(handle: u64, which: u32, descriptor: u64) -> i64 {
+    if which > 3 || descriptor == 0 { return ERR_ARGUMENT }
+    let host = std.hot.try_with_box<Pane, u64>(handle, { p => p.window.host_handle() }) ?? 0
+    provide { LayerHost } { LayerHost.face(host, FACE_PLAIN.to_u32() + which, descriptor).to_i64() }
+}
+
+/// Measures the plain face, so it comes after `cbp_font`.
+@export("cbp_set_style")
+pub fn c_style(handle: u64, style: cbp_style) -> i64 {
+    if !std.f32.is_finite(style.font_size) || style.font_size < 2.0 || style.font_size > 400.0 { return ERR_ARGUMENT }
+    provide { ui.WindowHost, LayerHost } {
+        std.hot.try_with_box_mut<Pane, i64>(handle, { mut p =>
+            let size = style.font_size
+            let base = ui.terminal.CellMetrics.default_mono()
+            let scale: f32 = if style.scale > 0.0 { style.scale } else { 1.0 }
+            let cell_w: f32 = std.f32.max(1.0 / scale, style.cell_width)
+            let cell_h: f32 = std.f32.max(1.0 / scale, style.cell_height)
+            let _ = LayerHost.cell(p.window.host_handle(), cell_w)
+            let ascent: f32 = size * 0.93
+            let descent: f32 = size * 0.25
+            if p.window.font_metrics(size, FACE_PLAIN) is .Some(m) {
+                if m.valid() {
+                    ascent = m.ascent
+                    descent = m.descent
+                }
+            }
+            p.state.text_shift = style.baseline - (cell_h + ascent - descent) / 2.0
+            p.state.set_metrics(ui.terminal.CellMetrics {
+                cell_w, cell_h, ascent, descent, pad_x: style.pad_x, pad_y: style.pad_y, scale_factor: scale, ..base
+            }, size)
+            p.state.bg_alpha = style.background_alpha
+            p.state.dim_alpha = style.dim
+            p.state.min_contrast = style.min_contrast
+            p.state.term.set_own_cursor(match style.cursor {
+                1 => .Bar,
+                2 => .Underline,
+                _ => .Block,
+            }, style.cursor_blinks != 0)
+            p.state.copy_on_select = style.copies_selection != 0
+            p.state.set_option_as_alt(match style.option_is_alt {
+                1 => .Both,
+                2 => .Left,
+                3 => .Right,
+                _ => .None,
+            })
+            p.state.refresh()
+            0
+        }) ?? ERR_HANDLE
+    }
+}
+
+fn colour(rgb: [u8], i: u64) -> vt.Rgb { vt.Rgb { r: rgb[i * 3], g: rgb[i * 3 + 1], b: rgb[i * 3 + 2] } }
+
+/// 25 colours of three bytes: 16 of ANSI, text, ground, cursor, text under it, ground of a
+/// selection, of a match, of the one that is shown, links, and text that is selected.
+@export("cbp_set_colors")
+pub fn c_colors(handle: u64, rgb: [u8], light: u32) -> i64 {
+    if rgb.len() != 75 { return ERR_ARGUMENT }
+    std.hot.try_with_box_mut<Pane, i64>(handle, { mut p =>
+        let kind: ui.terminal.ThemeKind = if light != 0 { .Light } else { .Dark }
+        let t = if light != 0 { ui.terminal.Theme.light() } else { ui.terminal.Theme.dark() }
+        for i in 0..16u64 { t.ansi[i] = colour(rgb, i) }
+        t.fg = colour(rgb, 16)
+        t.bg = colour(rgb, 17)
+        t.cursor = colour(rgb, 18)
+        t.cursor_text = colour(rgb, 19)
+        t.selection_bg = colour(rgb, 20)
+        t.selection_alpha = 1.0
+        t.match_bg = colour(rgb, 21)
+        t.active_match_bg = colour(rgb, 22)
+        t.link_color = colour(rgb, 23)
+        p.state.set_custom_theme(move t, kind)
+        p.state.selection_fg_override = .Some(colour(rgb, 24))
+        p.state.dirty = true
+        0
+    }) ?? ERR_HANDLE
+}
+
+/// What the program wrote. Nothing is drawn yet. Answers how many actions wait.
+@export("cbp_feed")
+pub fn c_feed(handle: u64, bytes: [u8], now: u64) -> i64 {
+    std.hot.try_with_box_mut<Pane, i64>(handle, { mut p =>
+        let actions: Vec<ui.terminal.PaneAction> = []
+        p.state.feed_deferred(bytes, now, mut actions)
+        p.collect(move actions)
+        p.left()
+    }) ?? ERR_HANDLE
+}
+
+/// The size of the view in points. The program's size follows as an action. `more_x` and `more_y`
+/// are by how much less room there is on the right than on the left, and below than above.
+@export("cbp_resize")
+pub fn c_resize(handle: u64, width: f32, height: f32, more_x: f32, more_y: f32, scale: f32, now: u64) -> i64 {
+    if !std.f32.is_finite(more_x) || !std.f32.is_finite(more_y) { return ERR_ARGUMENT }
+    if !std.f32.is_finite(width) || !std.f32.is_finite(height) || width < 1.0 || height < 1.0 { return ERR_ARGUMENT }
+    let host = std.hot.try_with_box<Pane, u64>(handle, { p => p.window.host_handle() }) ?? 0
+    provide { LayerHost } { LayerHost.resize(host, width, height, scale) }
+    std.hot.try_with_box_mut<Pane, i64>(handle, { mut p =>
+        p.width = width
+        p.height = height
+        p.more_x = more_x
+        p.more_y = more_y
+        p.scene.input_with(mut p.state, ui.Input.Resize { width, height }, draw_state, on_state)
+        p.state.dirty = true
+        p.input(.Resize { width_pt: std.f32.max(1.0, width + more_x), height_pt: std.f32.max(1.0, height + more_y) }, now)
+    }) ?? ERR_HANDLE
+}
+
+fn draw_state(s: ui.terminal.PaneState, mut v: ui.View<u8>) {
+    v.stack("pane", ui.Box.fill()) { mut v => ui.terminal.view_pane(s, mut v) }
+}
+
+fn on_state(mut _s: ui.terminal.PaneState, move _m: u8, move cmds: ui.Cmds<u8>) -> ui.Cmds<u8> { cmds }
+
+/// `action`: 0 press, 1 again, 2 release. `shifted` and `base` are what the key gives with Shift
+/// and on a US keyboard, or 0.
+@export("cbp_key")
+pub fn c_key(handle: u64, code: u32, bits: u32, action: u32, text: [u8], shifted: u32, base: u32, now: u64) -> i64 {
+    let .Some(k) = key(code) else { return ERR_ARGUMENT }
+    let s = std.bytes.to_str(text) ?? ""
+    if s.len() != text.len() { return ERR_ARGUMENT }
+    std.hot.try_with_box_mut<Pane, i64>(handle, { mut p =>
+        p.typed(.Key(vt.KeyEvent {
+            key: k,
+            mods: mods(bits),
+            action: match action {
+                0 => .Press,
+                1 => .Repeat,
+                _ => .Release,
+            },
+            text: s.clone(),
+            shifted_key: if shifted != 0 { .Some(shifted) } else { .None },
+            base_layout_key: if base != 0 { .Some(base) } else { .None },
+        }), now)
+    }) ?? ERR_HANDLE
+}
+
+/// Text that no key stands for: 0 typed, 1 composed, 2 pasted, 3 being composed, where empty
+/// text ends it.
+@export("cbp_text")
+pub fn c_text(handle: u64, text: [u8], how: u32, cursor: u32, now: u64) -> i64 {
+    let s = std.bytes.to_str(text) ?? ""
+    if s.len() != text.len() { return ERR_ARGUMENT }
+    std.hot.try_with_box_mut<Pane, i64>(handle, { mut p =>
+        match how {
+            0 => p.typed(.Commit { text: s.clone(), composed: false }, now),
+            1 => p.typed(.Commit { text: s.clone(), composed: true }, now),
+            2 => {
+                // The app has asked already where a paste could do harm.
+                let b = p.state.term.encode_paste(s)
+                p.state.term.scroll(.Bottom)
+                p.state.dirty = true
+                p.wait(ACTION_SEND, 0, move b)
+                p.left()
+            },
+            _ => p.input(.Preedit { text: s.clone(), cursor: cursor.to_u64() }, now),
+        }
+    }) ?? ERR_HANDLE
+}
+
+@export("cbp_focus")
+pub fn c_focus(handle: u64, focused: bool, now: u64) -> i64 {
+    std.hot.try_with_box_mut<Pane, i64>(handle, { mut p => p.input(.Focus(focused), now) }) ?? ERR_HANDLE
+}
+
+/// `what`: 0 moved, 1 pressed, 2 let go. In points from the top left.
+@export("cbp_pointer")
+pub fn c_pointer(handle: u64, what: u32, which: u32, px: f32, py: f32, clicks: u32, bits: u32, now: u64) -> i64 {
+    std.hot.try_with_box_mut<Pane, i64>(handle, { mut p =>
+        // A selection goes on beyond the edge that is there.
+        let x: f32 = if px >= p.width { px + p.more_x } else { px }
+        let y: f32 = if py >= p.height { py + p.more_y } else { py }
+        let (col, row) = p.state.metrics.hit_cell(x, y, p.state.term.size())
+        let m = mods(bits)
+        p.input(match what {
+            0 => .PointerMove { col, row, x_pt: x, y_pt: y, mods: m },
+            1 => .PointerDown {
+                button: button(which), col, row, x_pt: x, y_pt: y, mods: m,
+                clicks: if clicks >= 3 { .Triple } else if clicks == 2 { .Double } else { .Single },
+            },
+            _ => .PointerUp { button: button(which), col, row, x_pt: x, y_pt: y, mods: m },
+        }, now)
+    }) ?? ERR_HANDLE
+}
+
+/// Lines up are positive.
+@export("cbp_scroll")
+pub fn c_scroll(handle: u64, lines: i32, x: f32, y: f32, bits: u32, now: u64) -> i64 {
+    std.hot.try_with_box_mut<Pane, i64>(handle, { mut p =>
+        let (col, row) = p.state.metrics.hit_cell(x, y, p.state.term.size())
+        p.input(.Scroll { delta_lines: lines.to_i64(), mods: mods(bits), col, row, x_pt: x, y_pt: y }, now)
+    }) ?? ERR_HANDLE
+}
+
+/// `to`: 0 the top, 1 the end, 2 by `n` rows (up is positive), 3 by `n` prompts.
+@export("cbp_go")
+pub fn c_go(handle: u64, to: u32, n: i32, now: u64) -> i64 {
+    std.hot.try_with_box_mut<Pane, i64>(handle, { mut p =>
+        match to {
+            0 => p.state.term.scroll(.Top),
+            1 => p.state.term.scroll(.Bottom),
+            2 => p.state.term.scroll(.Delta(n.to_i64())),
+            _ => {
+                let i: i32 = 0
+                while i < n.abs() && i < 1000 {
+                    let _ = p.input(.JumpPrompt(if n < 0 { -1 } else { 1 }), now)
+                    i += 1
+                }
+            },
+        }
+        p.state.refresh()
+        p.left()
+    }) ?? ERR_HANDLE
+}
+
+/// An empty text ends the search. It begins with the newest match, and goes on to older ones.
+@export("cbp_find")
+pub fn c_find(handle: u64, text: [u8]) -> i64 {
+    let s = std.bytes.to_str(text) ?? ""
+    if s.len() != text.len() { return ERR_ARGUMENT }
+    std.hot.try_with_box_mut<Pane, i64>(handle, { mut p =>
+        if s.len() == 0 {
+            p.state.cancel_overlay()
+        } else {
+            p.state.set_find_query(s)
+            p.state.find_next(-1)
+        }
+        p.state.dirty = true
+        0
+    }) ?? ERR_HANDLE
+}
+
+@export("cbp_find_next")
+pub fn c_find_next(handle: u64, by: i32) -> i64 {
+    std.hot.try_with_box_mut<Pane, i64>(handle, { mut p =>
+        p.state.find_next(0 - by.to_i64())
+        p.state.dirty = true
+        0
+    }) ?? ERR_HANDLE
+}
+
+/// `what`: 0 selects all, 1 nothing, 2 forgets the history, 3 starts over.
+@export("cbp_do")
+pub fn c_do(handle: u64, what: u32) -> i64 {
+    std.hot.try_with_box_mut<Pane, i64>(handle, { mut p =>
+        match what {
+            0 => {
+                let rows = p.state.term.total_rows()
+                let cols = p.state.term.size().cols
+                if rows > 0 && cols > 0 {
+                    p.state.select(.Some(vt.Selection {
+                        anchor: vt.AbsPoint { abs_row: 0, col: 0 },
+                        focus: vt.AbsPoint { abs_row: rows - 1, col: cols - 1 },
+                        kind: .Char,
+                    }))
+                }
+            },
+            1 => p.state.select(.None),
+            2 => p.state.clear_scrollback(),
+            _ => p.state.term.reset(),
+        }
+        p.state.refresh()
+        0
+    }) ?? ERR_HANDLE
+}
+
+/// Draws if something has changed, or in any case with bit 0 of `how`; with bit 1 the frame is
+/// shown in step with the app's layout, and with bit 2 nothing is drawn. Answers when to call again
+/// in nanoseconds of the clock of `now`, or 0 if nothing moves.
+@export("cbp_frame")
+pub fn c_frame(handle: u64, now: u64, how: u32) -> u64 {
+    provide { ui.WindowHost, LayerHost } {
+        std.hot.try_with_box_mut<Pane, u64>(handle, { mut p =>
+            let actions: Vec<ui.terminal.PaneAction> = []
+            if p.state.has_pending_snapshot() { p.state.flush_snapshot() }
+            p.state.tick(now, mut actions)
+            p.collect(move actions)
+            if p.state.has_pending_media_sync() { p.state.sync_gpu_media(mut p.window) }
+            if how & 4 == 0 && p.width >= 1.0 && (p.state.dirty || how & 1 != 0 || !p.drawn) {
+                p.state.dirty = false
+                p.drawn = true
+                p.scene.invalidate()
+                let kind = p.scene.step_host_with(p.state, mut p.window, draw_state)
+                let _ = p.window.present(mut p.scene, kind, how & 2 != 0)
+                p.state.mark_presented()
+            }
+            if LayerHost.dropped(p.window.host_handle()) != 0 { p.state.dirty = true }
+            if how & 4 == 0 && (p.state.dirty || p.window.has_pending_submit()) { return now + 1 }
+            p.state.next_tick_deadline_ns(now) ?? 0
+        }) ?? 0
+    }
+}
+
+@export("cbp_get_info")
+pub fn c_info(handle: u64, mut out: cbp_info) -> i64 {
+    let .Some(i) = std.hot.try_with_box<Pane, cbp_info>(handle, { p =>
+        let c = p.state.term.cursor()
+        let size = p.state.term.size()
+        let modes = p.state.term.modes()
+        let (n, at): (u64, u64) = match p.state.overlay {
+            .Find(f) => (f.matches.len(), f.matches.len() - std.num.min<u64>(f.active, f.matches.len())),
+            _ => (0, 0),
+        }
+        let (from_row, from_col, to_row, to_col): (u64, u64, u64, u64) = match p.state.selection {
+            .Some(s) => p.state.term.selected_span(s) ?? (0, 0, 0, 0),
+            .None => (0, 0, 0, 0),
+        }
+        cbp_info {
+            from_row,
+            to_row,
+            from_col: from_col.to_u32(),
+            to_col: to_col.to_u32(),
+            cols: size.cols.to_u32(),
+            rows: size.rows.to_u32(),
+            cell_width: p.state.metrics.cell_w,
+            cell_height: p.state.metrics.cell_h,
+            pad_x: p.state.metrics.pad_x,
+            pad_y: p.state.metrics.pad_y,
+            cursor_x: c.col.to_u32(),
+            cursor_y: c.row.to_u32(),
+            flags: flag(p.state.term.is_alt_screen(), FLAG_ALTERNATE)
+                | flag(p.state.selection is .Some(_), FLAG_SELECTION)
+                | flag(!(modes.mouse_tracking is .None), FLAG_MOUSE)
+                | flag(modes.cursor_visible, FLAG_CURSOR)
+                | flag(p.state.hover is .Some(_), FLAG_LINK)
+                | flag(!p.state.term.kitty_flags().is_empty(), FLAG_KITTY)
+                | flag(modes.bracketed_paste, FLAG_BRACKETS),
+            matches: n.to_u32(),
+            active_match: at.to_u32(),
+            reserved: 0,
+            history: p.state.term.scrollback_len(),
+            offset: p.state.term.viewport_offset(),
+        }
+    }) else { return ERR_HANDLE }
+    out = i
+    0
+}
+
+/// `rows` from `from`, counted from the start of the history, a line that was broken by the
+/// width in one piece if `joins`.
+@export("cbp_rows")
+pub fn c_rows(handle: u64, from: u64, rows: u64, joins: bool) -> i64 {
+    std.hot.try_with_box_mut<Pane, i64>(handle, { mut p =>
+        let b = p.state.term.span_plain(from, rows, joins)
+        p.keep(move b)
+    }) ?? ERR_HANDLE
+}
+
+@export("cbp_selected")
+pub fn c_selected(handle: u64) -> i64 {
+    std.hot.try_with_box_mut<Pane, i64>(handle, { mut p =>
+        let b = std.bytes.Bytes.new()
+        if p.state.selection is .Some(_) { b.push_str(p.state.term.selected_text()) }
+        p.keep(move b)
+    }) ?? ERR_HANDLE
+}
+
+fn Pane.keep(mut p: Pane, move b: std.bytes.Bytes) -> i64 {
+    p.made = move b
+    p.made.len().to_i64()
+}
+
+/// The oldest waiting action; its text is then what `cbp_take` copies. Negative without one.
+@export("cbp_action")
+pub fn c_action(handle: u64, mut kind: i32, mut value: i32) -> i64 {
+    kind = 0
+    value = 0
+    let (k, v, n) = std.hot.try_with_box_mut<Pane, (i32, i32, i64)>(handle, { mut p =>
+        if p.next >= p.waiting.len() {
+            (0, 0, -1)
+        } else {
+            let at = p.next
+            p.next += 1
+            p.made = std.mem.take(mut p.waiting[at].text)
+            (p.waiting[at].kind, p.waiting[at].value, p.made.len().to_i64())
+        }
+    }) ?? (0, 0, ERR_HANDLE)
+    kind = k
+    value = v
+    n
+}
+
+@export("cbp_take")
+pub fn c_take(handle: u64, mut out: [u8]) -> i64 {
+    let made = std.hot.try_with_box_mut<Pane, std.bytes.Bytes>(handle, { mut p => std.mem.take(mut p.made) })
+    let .Some(b) = move made else { return ERR_HANDLE }
+    let n = std.num.min<u64>(b.len(), out.len())
+    let _ = std.slice.copy_bytes(mut out, b.view_of()[..n])
+    b.len().to_i64()
+}
