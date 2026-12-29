@@ -1,50 +1,68 @@
 /// What runs inside Neovim for the view. It lasts as long as the view is
-/// attached and leaves nothing behind.
+/// attached and leaves nothing behind. Each view has its own there, by the number
+/// of its channel: several windows can show the same Neovim.
 enum EditorScript {
     /// How many rows the command line has, and whether there is a row of tabs: 1,
     /// or 2 if it is not Neovim's own.
     static let room = """
     local isSeen = vim.o.showtabline == 2 or vim.o.showtabline == 1 and #vim.api.nvim_list_tabpages() > 1
     local v = vim.version()
-    return { minor = v.major > 0 and 100 or v.minor, line = vim.o.cmdheight, tabs = not isSeen and 0 or vim.o.tabline == "" and 1 or 2 }
+    return { minor = v.major > 0 and 100 or v.minor, line = _G.ContermXKept and _G.ContermXKept.line or vim.o.cmdheight, tabs = not isSeen and 0 or vim.o.tabline == "" and 1 or 2 }
     """
 
     /// Given the number of the channel and whether nobody else looks on.
     /// Answers with how many lines a notch of a wheel stands for.
     static let join = #"""
     local chan, alone, away, line = ...
-    -- Below 0 it isn't known, and stays as it is.
-    local function rows() if line >= 0 and vim.o.cmdheight ~= line then vim.o.cmdheight = line end end
-    if not alone then rows() end
-    local old = _G.ContermXView
-    if old then old.leave() end
-    local view = { chan = chan }
-    _G.ContermXView = view
-    local wheel = tonumber(vim.o.mousescroll:match("ver:(%d+)")) or 3
-    -- Line by line, and the view fills in what is between two lines. A terminal
-    -- that looks on has it as it was.
-    local kept = vim.o.mousescroll
-    if alone then vim.o.mousescroll = "ver:1,hor:1" end
-    -- LazyVim moves the lines there one after the other, which the view does
-    -- itself: together it would be slow, and keys in between are lost to it.
-    local snacks = vim.g.snacks_scroll
-    if alone then vim.g.snacks_scroll = false end
-    local group = vim.api.nvim_create_augroup("conterm-x-view", {})
+    -- Every tab page has rows of its own. Below 0 it isn't known, and stays as
+    -- it is.
+    local function rows(n)
+      for _, t in ipairs(n >= 0 and vim.api.nvim_list_tabpages() or {}) do
+        pcall(vim.api.nvim_win_call, vim.api.nvim_tabpage_get_win(t), function() if vim.o.cmdheight ~= n then vim.o.cmdheight = n end end)
+      end
+    end
+    if not alone then rows(line) end
+    local views = _G.ContermXViews or {}
+    _G.ContermXViews = views
+    if views[chan] then views[chan].leave() end
+    local view = { alone = alone }
+    views[chan] = view
+    -- What is set for a view that is alone, and what it was before the first of
+    -- them. The last one gives it back.
+    local kept = _G.ContermXKept
+    if alone and not kept then
+      kept = { wheel = vim.o.mousescroll, snacks = vim.g.snacks_scroll, line = line }
+      _G.ContermXKept = kept
+      -- Line by line, and the view fills in what is between two lines. A terminal
+      -- that looks on has it as it was.
+      vim.o.mousescroll = "ver:1,hor:1"
+      -- LazyVim moves the lines there one after the other, which the view does
+      -- itself: together it would be slow, and keys in between are lost to it.
+      vim.g.snacks_scroll = false
+    end
+    local wheel = tonumber((alone and kept.wheel or vim.o.mousescroll):match("ver:(%d+)")) or 3
+    local group = vim.api.nvim_create_augroup("conterm-x-view-" .. chan, {})
     -- The rows of the command line are the view's, also when the user changes
     -- how many.
     if alone then vim.api.nvim_create_autocmd("OptionSet", { group = group, pattern = "cmdheight", callback = function()
-      local new = tonumber(vim.v.option_new) or 0
-      if new == 0 then return end
-      line = new
-      vim.o.cmdheight = 0
-      pcall(vim.rpcnotify, chan, "conterm_line", new)
+      local new, old = tonumber(vim.v.option_new) or 0, tonumber(vim.v.option_old) or 0
+      -- Neovim itself does this for the view.
+      if new == 0 and old ~= 0 then return end
+      kept.line = new
+      if vim.o.cmdheight ~= 0 then vim.o.cmdheight = 0 end
+      pcall(vim.rpcnotify, chan, "conterm_line", kept.line)
     end }) end
     function view.leave()
-      if alone and vim.o.mousescroll == "ver:1,hor:1" then vim.o.mousescroll = kept end
-      if alone and vim.g.snacks_scroll == false then vim.g.snacks_scroll = snacks end
-      if alone then vim.schedule(rows) end
-      pcall(vim.api.nvim_del_augroup_by_name, "conterm-x-view")
-      if _G.ContermXView == view then _G.ContermXView = nil end
+      if views[chan] ~= view then return end
+      views[chan] = nil
+      pcall(vim.api.nvim_del_augroup_by_name, "conterm-x-view-" .. chan)
+      if not alone then return end
+      for _, v in pairs(views) do if v.alone then return end end
+      _G.ContermXKept = nil
+      if vim.o.mousescroll == "ver:1,hor:1" then vim.o.mousescroll = kept.wheel end
+      if vim.g.snacks_scroll == false then vim.g.snacks_scroll = kept.snacks end
+      -- Neovim itself changes them once the view is gone.
+      vim.schedule(function() if not _G.ContermXKept then rows(kept.line) end end)
     end
     vim.api.nvim_create_autocmd("UILeave", { group = group, callback = function()
       if vim.v.event.chan == chan then view.leave() end
@@ -169,13 +187,21 @@ enum EditorScript {
     function view.pick(keys, mapped)
       vim.api.nvim_feedkeys(vim.api.nvim_replace_termcodes(keys, true, true, true), mapped and "m" or "n", false)
     end
+    -- Neovim keeps to itself what goes wrong in here.
+    local function attempt(f, ...)
+      local ok, why = pcall(f, ...)
+      if not ok then vim.api.nvim_echo({ { tostring(why):match("E%d+:.*") or tostring(why), "ErrorMsg" } }, true, {}) end
+      return ok
+    end
     function view.save()
-      if vim.bo.buftype ~= "" then return end
+      -- Files on another machine and lists that can be edited are written by a
+      -- plugin.
+      if vim.bo.buftype ~= "" and vim.bo.buftype ~= "acwrite" then return end
       if vim.api.nvim_buf_get_name(0) == "" then vim.api.nvim_input("<C-\\><C-n>:write ") return end
-      vim.cmd("silent write")
+      attempt(vim.cmd, "silent write")
     end
     function view.open(files)
-      for _, f in ipairs(files) do vim.cmd.edit(vim.fn.fnameescape(f)) end
+      for _, f in ipairs(files) do if not attempt(vim.cmd.edit, vim.fn.fnameescape(f)) then return end end
     end
 
     -- What Neovim would draw in the row of tabs, as pieces with a style each.
@@ -258,9 +284,9 @@ enum EditorScript {
       for _, c in ipairs(clicks) do
         if column >= c[1] and column < c[2] then
           local act = c[3]
-          if act.call then vim.cmd(("call %s(%d, %d, '%s', '%s')"):format(act.call, act.id, count, button, keys))
-          elseif act.close then pcall(vim.cmd, "confirm tabclose " .. act.close)
-          elseif button == "l" then pcall(vim.cmd, "tabnext " .. act.tab) end
+          if act.call then attempt(vim.cmd, ("call %s(%d, %d, '%s', '%s')"):format(act.call, act.id, count, button, keys))
+          elseif act.close then attempt(vim.cmd, "confirm tabclose " .. act.close)
+          elseif button == "l" then attempt(vim.cmd, "tabnext " .. act.tab) end
           return
         end
       end
@@ -270,6 +296,9 @@ enum EditorScript {
     return { wheel = wheel }
     """#
 
-    /// Calls one of the functions above, if the view has joined.
-    static func call(_ name: String) -> String { "local v = _G.ContermXView; if v then return v.\(name)(...) end" }
+    /// Calls one of the functions above for the view of that channel, if it has
+    /// joined.
+    static func call(_ name: String, _ channel: Int) -> String {
+        "local v = (_G.ContermXViews or {})[\(channel)]; if v then return v.\(name)(...) end"
+    }
 }

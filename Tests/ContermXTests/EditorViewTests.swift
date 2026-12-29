@@ -36,6 +36,7 @@ import Testing
         model.hear(.viewers(viewers))
     }
     nonisolated func send(_ d: Data) { MainActor.assumeIsolated { _ = CxSocket.writeAll(fd, d) } }
+    nonisolated func typed() {}
     nonisolated func resize(_ s: Cx.Size) {}
     nonisolated func stop() { MainActor.assumeIsolated { process.terminate(); shutdown(fd, SHUT_RDWR); try? FileManager.default.removeItem(at: folder) } }
 }
@@ -96,7 +97,7 @@ import Testing
         key(v, "a", 0, .command)
         try await drawn(m)
         #expect(try await ask(m, "return vim.api.nvim_get_mode().mode").text == "V")
-        #expect(try await ask(m, "return ContermXView.selected()").text == "xa<\nb\n")
+        #expect(try await ask(m, EditorScript.call("selected", m.channel)).text == "xa<\nb\n")
         // The user's own mapping of a key goes first.
         _ = try await ask(m, "vim.keymap.set('x', '<D-a>', '<Esc>gg')")
         key(v, "a", 0, .command)
@@ -222,7 +223,7 @@ import Testing
         let m = v.model, window = try #require(m.screen.stack.first { $0 != 1 })
         func entries(_ row: Int, _ column: Int) async throws -> [EditorView.Entry] {
             m.mouse(.move, "", [], grid: window, row: row, column: column)
-            return try await ask(m, EditorScript.call("menu")).list.compactMap(EditorView.Entry.init)
+            return try await ask(m, EditorScript.call("menu", m.channel)).list.compactMap(EditorView.Entry.init)
         }
         _ = try await ask(m, """
         vim.cmd([[anoremenu PopUp.Mine.Deep\\ one <Cmd>let g:hit = 'deep'<CR>]])
@@ -247,7 +248,7 @@ import Testing
         try await drawn(m)
         all = try await entries(0, 1)
         #expect(all.contains { $0.name == "Cut" && $0.use == .cut } && all.contains { $0.name == "Copy" && $0.use == .copy })
-        #expect(try await ask(m, "return ContermXView.selected()").text == "one")
+        #expect(try await ask(m, EditorScript.call("selected", m.channel)).text == "one")
         all = try await entries(2, 1)
         #expect(!all.contains { $0.name == "Cut" })
         #expect(try await ask(m, "return vim.api.nvim_get_mode().mode").text == "n")
@@ -256,7 +257,7 @@ import Testing
         _ = try await ask(m, "vim.o.laststatus = 2")
         try await drawn(m)
         m.mouse(.move, "", [], grid: 1, row: v.model.screen.grids[window]?.rows.count ?? 0, column: 3)
-        #expect(try await ask(m, EditorScript.call("menu")) == .null)
+        #expect(try await ask(m, EditorScript.call("menu", m.channel)) == .null)
         _ = try await ask(m, "vim.keymap.set('n', '<RightMouse>', '<Nop>')")
         #expect(try await entries(0, 1).isEmpty)
     }
@@ -445,6 +446,9 @@ import Testing
         try await drawn(m); try await drawn(m)
         #expect(try await ask(m, "return vim.o.cmdheight").integer == 0)
         #expect(m.lineRows == 2)
+        // None is a wish as any other.
+        _ = try await ask(m, "vim.cmd('set cmdheight=0')")
+        try await until("no row") { m.lineRows == 0 }
         // Changed meanwhile, they are what the user wants them to be then.
         _ = try await ask(m, "vim.cmd('set cmdheight=3')")
         try await until("three rows") { m.lineRows == 3 }
@@ -502,6 +506,103 @@ import Testing
         #expect(!v.isVisible)
     }
 
+    /// Someone who looked on for a moment is no reason to give it up.
+    @Test func aQuestionIsStillAskedOnceOthersHaveGone() async throws {
+        let (v, w, n) = try await editor(["one"])
+        defer { n.stop(); w.close() }
+        let m = v.model
+        var why: String?
+        m.onEnd = { why = $0 }
+        m.input(":confirm quit<CR>")
+        try await until("a question") { v.panels.bar?.choices.isEmpty == false }
+        m.hear(.viewers(1)); m.hear(.viewers(0))
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(why == nil)
+        m.input("c")
+        try await until("its windows") { m.isShared == false && m.screen.stack.count > 1 }
+        #expect(try await ask(m, "return vim.fn.getline(1)").text == "one" && why == nil)
+    }
+
+    /// Return goes past the messages of 0.10 and 0.11, and never into the text.
+    @Test func noReturnIsLeftOver() async throws {
+        let (v, w, n) = try await editor(["one", "two"])
+        defer { n.stop(); w.close() }
+        let m = v.model
+        for _ in 0..<8 {
+            m.input(":echo 1 | echo 2<CR>"); m.input("ix<BS>")
+            try await drawn(m)
+            m.input("<Esc>")
+            try await drawn(m)
+        }
+        #expect(try await ask(m, "return vim.api.nvim_buf_get_lines(0, 0, -1, false)").list.map(\.text) == ["one", "two"])
+    }
+
+    @Test func whatGoesWrongIsSaid() async throws {
+        let (v, w, n) = try await editor(["one"])
+        defer { n.stop(); w.close() }
+        let m = v.model
+        func said() -> String { m.screen.notes.map(\.message.text.plain).joined(separator: "\n") }
+        _ = try await ask(m, "vim.cmd('silent file /nowhere/at/all.txt')")
+        key(v, "s", 1, .command)
+        try await until("why it isn't saved") { said().contains("E212") }
+        // A buffer that a plugin writes is saved by that.
+        _ = try await ask(m, """
+        vim.cmd('silent file mine://x') vim.bo.buftype = 'acwrite'
+        vim.api.nvim_create_autocmd('BufWriteCmd', { buffer = 0, callback = function() vim.g.wrote = 1 vim.bo.modified = false end })
+        """)
+        key(v, "s", 1, .command)
+        try await drawn(m)
+        #expect(try await ask(m, "return vim.g.wrote").integer == 1)
+        // As on a keyboard of another script, whose key has a letter of its own.
+        #expect(!v.performKeyEquivalent(with: NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: .command, timestamp: 0, windowNumber: w.windowNumber, context: nil,
+                                                               characters: "k", charactersIgnoringModifiers: "k", isARepeat: false, keyCode: 40)!))
+    }
+
+    /// The key that ends an accent or a word of an input method does what it
+    /// does after that.
+    @Test func theKeyThatEndsMarkedTextCounts() async throws {
+        let (v, w, n) = try await editor()
+        defer { n.stop(); w.close() }
+        let m = v.model
+        key(v, "i", 34)
+        v.setMarkedText("´", selectedRange: NSRange(location: 1, length: 0), replacementRange: NSRange(location: NSNotFound, length: 0))
+        let back = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: w.windowNumber, context: nil,
+                                    characters: "\r", charactersIgnoringModifiers: "\r", isARepeat: false, keyCode: 36)!
+        // What the input method does with it.
+        v.isTyping = true; v.ending = back
+        v.insertText("´", replacementRange: NSRange(location: NSNotFound, length: 0))
+        v.doCommand(by: #selector(NSResponder.insertNewline(_:)))
+        v.isTyping = false
+        // Nor does one come from anywhere else.
+        v.doCommand(by: #selector(NSResponder.insertNewline(_:)))
+        try await drawn(m)
+        #expect(try await ask(m, "return vim.api.nvim_buf_get_lines(0, 0, -1, false)").list.map(\.text) == ["´", ""])
+    }
+
+    /// Two windows on the same Neovim: each has what it needs until it goes.
+    @Test func ofTwoOneCanGo() async throws {
+        let (v, w, n) = try await editor(["one"])
+        defer { n.stop(); w.close() }
+        let m = v.model, other = 9999
+        _ = try await ask(m, "vim.cmd('tabnew')")
+        _ = try await ask(m, "(function(...) \(EditorScript.join) end)(\(other), true, false, 1)")
+        #expect(try await ask(m, "return vim.o.mousescroll").text == "ver:1,hor:1")
+        #expect(try await ask(m, EditorScript.call("selected", other)) == .null)
+        _ = try await ask(m, "ContermXViews[\(other)].leave()")
+        try await drawn(m)
+        #expect(try await ask(m, "return vim.o.mousescroll .. vim.o.cmdheight").text == "ver:1,hor:10")
+        key(v, "a", 0, .command)
+        try await drawn(m)
+        #expect(try await ask(m, "return vim.api.nvim_get_mode().mode").text == "V")
+        // The last one gives back what it took, in every tab page.
+        m.input("<Esc>")
+        _ = try await ask(m, "vim.o.cmdheight = 2")
+        m.hear(.viewers(1))
+        try await drawn(m); try await drawn(m)
+        #expect(try await ask(m, "return vim.o.mousescroll .. vim.o.cmdheight").text == "ver:3,hor:62")
+        #expect(try await ask(m, "vim.cmd('tabnext') return vim.o.cmdheight").integer == 2)
+    }
+
     /// Answers as a Neovim that waits for a key after its start.
     @MainActor private final class Waiting: @MainActor EditorWire {
         let model: EditorModel, saysBlocking: Bool, mode: String
@@ -525,6 +626,7 @@ import Testing
                 }
             }
         }
+        func typed() {}
         func resize(_ s: Cx.Size) {}
         func stop() {}
     }
@@ -546,6 +648,20 @@ import Testing
         m.link = wire
         m.hear(.joined); m.hear(.viewers(0))
         #expect(why != nil && !wire.isAttached)
+    }
+    /// Its answers may never come; the next connection asks anew.
+    @Test func aConnectionLostWhileItJoinsIsNoEnd() async throws {
+        final class Lost: @MainActor EditorWire { func send(_ d: Data) {}; func typed() {}; func resize(_ s: Cx.Size) {}; func stop() {} }
+        let m = EditorModel(), lost = Lost()
+        var why: String?
+        m.onEnd = { why = $0 }
+        m.link = lost
+        m.hear(.joined); m.hear(.viewers(0)); m.hear(.lost)
+        let wire = Waiting(m, mode: "n", saysBlocking: false)
+        m.link = wire
+        m.hear(.joined); m.hear(.viewers(0))
+        try await until("it joins") { wire.isAttached }
+        #expect(why == nil)
     }
     @Test func aQuestionAtTheStartIsTheTerminals() async throws {
         let m = EditorModel(), wire = Waiting(m, mode: "r?", saysBlocking: true)

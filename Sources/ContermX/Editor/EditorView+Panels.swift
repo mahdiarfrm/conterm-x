@@ -44,7 +44,11 @@ extension EditorView {
         let asks = s.commandLines.last?.kind.isEmpty == true
         // A question is seen as long as it is asked.
         let question = asks ? s.notes.filter { $0.message.isQuestion }.flatMap { EditorText.lines($0.message.text) } : []
-        let said = s.notes.filter { !$0.message.isQuestion }.flatMap { lines($0.message) }
+        if said.stamp != s.noteStamp {
+            said = (s.noteStamp, s.notes.filter { !$0.message.isQuestion }.flatMap { lines($0.message) })
+            if s.hasMoreNotes { said.lines.insert(EditorText.cells("… only the end of it is shown", EditorPainter.quiet), at: 0) }
+        }
+        let said = said.lines
 
         let bar = s.commandLines.last.map { self.bar($0, question, columns, width) }
         panels.show(bar: bar)
@@ -131,8 +135,28 @@ extension EditorView {
         let height = min(CGFloat(rows) * cell.height + 2 * Self.padding.height, max(4 * cell.height, bounds.height * 0.6), bottom - Self.margin)
         let number = model.screen.notes.first?.id ?? 0, start = between(bottom - height)
         let isNew = panels.output?.number != number
-        panels.show(output: .init(frame: CGRect(x: Self.margin, y: start, width: width, height: bottom - start), text: painter.text(lines), number: number))
+        panels.show(output: .init(frame: CGRect(x: Self.margin, y: start, width: width, height: bottom - start), text: text(of: lines, isNew: isNew), number: number))
         if isNew { say(lines) }
+    }
+    /// A program that prints a lot does so in many pieces. The window goes on in
+    /// between, however long it takes to make a text of all of them.
+    private func text(of lines: [[NvimScreen.Cell]], isNew: Bool) -> NSAttributedString {
+        let stamp = said.stamp, now = ProcessInfo.processInfo.systemUptime
+        if let p = printed, p.stamp == stamp, p.look == look.number { return p.text }
+        if !isNew, now < printsAgain, let p = printed {
+            if !isPrintingLater {
+                isPrintingLater = true
+                DispatchQueue.main.asyncAfter(deadline: .now() + (printsAgain - now)) { [weak self] in
+                    self?.isPrintingLater = false
+                    self?.arrange()
+                }
+            }
+            return p.text
+        }
+        let text = painter.text(lines), end = ProcessInfo.processInfo.systemUptime
+        printed = (stamp, look.number, text)
+        printsAgain = end + 4 * (end - now)
+        return text
     }
     private func showNote(_ line: [NvimScreen.Cell]?) {
         let number = model.screen.notes.last?.id ?? 0
@@ -269,7 +293,7 @@ extension EditorView {
         guard model.isShared == false, when == 2 || when == 1 && s.tabs.all.count > 1, let columns = s.grids[1]?.columns else { return show(tabs: .none) }
         guard !isAskingForTabs else { asksAgain = true; return }
         isAskingForTabs = true
-        model.lua(EditorScript.call("tabline"), .integer(columns)) { [weak self] r in
+        model.run("tabline", .integer(columns)) { [weak self] r in
             guard let self else { return }
             isAskingForTabs = false
             if model.isShared == false, case .success(let v) = r { show(tabs: v == .null ? .plain : .init(v)) }
@@ -323,7 +347,7 @@ extension EditorView {
         let p = convert(e.locationInWindow, from: nil), cell = painter.font.cellSize, m = Self.modifiers(e.modifierFlags)
         guard (Self.inset.top..<top).contains(p.y) else { return false }
         let letters = [(NvimKeys.Modifiers.shift, "s"), (.control, "c"), (.option, "a"), (.command, "m")].map { m.contains($0.0) ? $0.1 : " " }.joined()
-        model.lua(EditorScript.call("click"), .integer(Int((p.x - Self.inset.left) / cell.width)), .integer(e.clickCount), .text(button), .text(letters))
+        model.run("click", .integer(Int((p.x - Self.inset.left) / cell.width)), .integer(e.clickCount), .text(button), .text(letters))
         return true
     }
 }

@@ -64,6 +64,7 @@ final class EditorModel {
             // What was asked over the old connection is never answered.
             let open = answers.values
             answers = [:]
+            joins += 1
             for a in open { a(.failure(.init("the connection was lost"))) }
             isShared = nil; isJoined = false; isDeaf = false; wasAlone = false
             onLink(.connected)
@@ -87,7 +88,7 @@ final class EditorModel {
             if let c = screen.take() {
                 isShown = true
                 // The messages stay; only Neovim is to go on.
-                if c.contains(.held) { input("<CR>") }
+                if c.contains(.held) { goPastMessages() }
                 // Nothing is evaluated before that.
                 if c.contains(.asked) {
                     call("nvim_eval", "0") { [weak self] _ in
@@ -141,12 +142,32 @@ final class EditorModel {
             // Some versions don't call it blocking.
             guard case .success(let m) = r, let mode = m["mode"]?.text, mode.hasPrefix("r") else { return then(tries > 0) }
             // A question, as about a file that is open elsewhere, is for the user.
+            // One that came up here can still be answered here.
+            if mode == "r?", isShown {
+                onChange([.commandLine, .notes])
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { [weak self] in self?.letGo(number, tries, then) }
+                return
+            }
             guard mode != "r?", tries < 100 else { return onEnd("it waits for an answer") }
             input(mode == "rm" ? "G" : "<CR>")
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.03) { [weak self] in self?.letGo(number, tries + 1, then) }
         }
     }
+    /// "Press ENTER", from versions before 0.12. A key that was typed ahead may
+    /// have answered it by now, and Return would do something else.
+    private func goPastMessages() {
+        inOrder(.other { [weak self] done in
+            guard let self else { return }
+            let before = keysSent
+            call("nvim_get_mode") { [weak self] r in
+                if let self, keysSent == before, case .success(let m) = r, ["r", "rm"].contains(m["mode"]?.text) { send(keys: "<CR>") }
+                done()
+            }
+        })
+    }
+
     private func join(_ isAlone: Bool) {
+        let number = joins
         wasAlone = isAlone
         onRoom()
         if isJoined {
@@ -161,10 +182,11 @@ final class EditorModel {
         // It would leave all of these to the viewer anyway.
         if isAlone { for w in ["ext_multigrid", "override", "ext_cmdline", "ext_popupmenu", "ext_messages", "ext_tabline"] { wishes[w] = true } }
         call("nvim_ui_attach", .integer(size.columns), .integer(size.rows), .map(wishes)) { [weak self] r in
-            if case .failure(let e) = r { self?.onEnd(e.description) }
+            if let self, joins == number, case .failure(let e) = r { onEnd(e.description) }
         }
         call("nvim_get_api_info") { [weak self] r in
-            guard let self, case .success(let v) = r, let channel = v[0].integer else { return }
+            guard let self, joins == number, case .success(let v) = r, let channel = v[0].integer else { return }
+            self.channel = channel
             lua(EditorScript.join, .integer(channel), .flag(isAlone), .flag(isAway), .integer(knowsLineRows ? lineRows : -1)) { [weak self] r in
                 if case .success(let v) = r, let n = v["wheel"]?.integer { self?.wheelLines = max(1, n) }
             }
@@ -202,7 +224,9 @@ final class EditorModel {
         isStepping = false
         while !waiting.isEmpty {
             switch waiting.removeFirst() {
-            case .keys(let k): tell("nvim_input", .text(k))
+            case .keys(let k):
+                send(keys: k)
+                link?.typed()
             case .other(let f):
                 isStepping = true
                 steps += 1
@@ -218,6 +242,12 @@ final class EditorModel {
         }
     }
 
+    private var keysSent = 0
+    private func send(keys: String) {
+        keysSent += 1
+        tell("nvim_input", .text(keys))
+    }
+
     /// Keys as Neovim writes them.
     func input(_ keys: String) { if !keys.isEmpty { inOrder(.keys(keys)) } }
     /// Text that isn't typed: nothing in it is a command.
@@ -225,12 +255,19 @@ final class EditorModel {
     /// What a shortcut of the Mac does; see `EditorScript`.
     func act(_ name: String, _ arguments: NvimValue..., then: ((Result<NvimValue, NvimFailure>) -> Void)? = nil) {
         inOrder(.other { [weak self] done in
-            self?.call("nvim_exec_lua", [.text(EditorScript.call(name)), .list(arguments)]) { r in
+            self?.run(name, arguments) { r in
                 then?(r)
                 done()
             }
         })
     }
+    /// The same at once, whatever was typed before.
+    func run(_ name: String, _ arguments: NvimValue..., then: ((Result<NvimValue, NvimFailure>) -> Void)? = nil) { run(name, arguments, then: then) }
+    private func run(_ name: String, _ arguments: [NvimValue], then: ((Result<NvimValue, NvimFailure>) -> Void)?) {
+        call("nvim_exec_lua", [.text(EditorScript.call(name, channel)), .list(arguments)], then: then)
+    }
+    /// What Neovim calls this connection.
+    private(set) var channel = 0
 
     func resize(columns: Int, rows: Int, pixels: (UInt16, UInt16)) {
         let new = (max(columns, 12), max(rows, 3))

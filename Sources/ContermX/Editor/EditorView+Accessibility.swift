@@ -60,11 +60,32 @@ extension EditorView {
             guard let self else { return }
             isTelling = false
             guard hasFocus else { return }
-            let now = reading, before = told
-            told = (now.lines.text, now.cursor)
-            if before?.text != now.lines.text { NSAccessibility.post(element: self, notification: .valueChanged) }
-            if before?.cursor != now.cursor { NSAccessibility.post(element: self, notification: .selectedTextChanged) }
+            // Neovim says what is selected only when it is asked.
+            guard model.screen.mode.name.hasPrefix("visual"), panels.bar == nil else { selected = ""; return tell() }
+            model.run("selected") { [weak self] r in
+                guard let self else { return }
+                selected = (try? r.get())?.text ?? ""
+                tell()
+            }
         }
+    }
+    private func tell() {
+        let now = reading, before = told
+        told = (now.lines.text, now.cursor, selected)
+        if before?.text != now.lines.text { NSAccessibility.post(element: self, notification: .valueChanged) }
+        if before?.cursor != now.cursor || before?.selected != selected { NSAccessibility.post(element: self, notification: .selectedTextChanged) }
+    }
+    /// Where the selection is in what is read; only the cursor if it goes out of
+    /// sight, or has more between its lines than the text has.
+    private var selectedPlace: NSRange {
+        let r = reading, all = r.lines.text as NSString, n = (selected as NSString).length
+        guard n > 0 else { return r.at }
+        // The cursor is at one of its ends.
+        for start in [r.at.location, r.at.location + 1 - n] where start >= 0 && start + n <= all.length {
+            let range = NSRange(location: start, length: n)
+            if all.substring(with: range) == selected { return range }
+        }
+        return r.at
     }
 
     override func isAccessibilityElement() -> Bool { true }
@@ -77,9 +98,9 @@ extension EditorView {
     override func accessibilityValue() -> Any? { reading.lines.text }
     override func accessibilityNumberOfCharacters() -> Int { reading.lines.length }
     override func accessibilityVisibleCharacterRange() -> NSRange { NSRange(location: 0, length: reading.lines.length) }
-    override func accessibilitySelectedText() -> String? { "" }
-    override func accessibilitySelectedTextRange() -> NSRange { reading.at }
-    override func accessibilitySelectedTextRanges() -> [NSValue]? { [NSValue(range: reading.at)] }
+    override func accessibilitySelectedText() -> String? { selected }
+    override func accessibilitySelectedTextRange() -> NSRange { selectedPlace }
+    override func accessibilitySelectedTextRanges() -> [NSValue]? { [NSValue(range: selectedPlace)] }
     override func accessibilityInsertionPointLineNumber() -> Int { reading.cursor.row }
     override func accessibilityLine(for index: Int) -> Int { reading.lines.line(at: index) }
     override func accessibilityRange(forLine line: Int) -> NSRange { reading.lines.range(ofLine: line) }

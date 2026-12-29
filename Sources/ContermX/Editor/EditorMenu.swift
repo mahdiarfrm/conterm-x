@@ -4,9 +4,9 @@ import CxNvim
 /// The menu of the other mouse button: Neovim's own, with what the user and
 /// plugins have added to it, as one of the Mac.
 extension EditorView {
-    struct Entry: Equatable {
+    struct Entry: Equatable, Sendable {
         /// What a Mac has a shortcut and a clipboard for.
-        enum Use: String { case cut, copy, paste, all }
+        enum Use: String, Sendable { case cut, copy, paste, all }
         var name: String
         var use: Use?
         /// What it types, and whether mappings count in it.
@@ -37,7 +37,7 @@ extension EditorView {
             guard let self, case .success(let m) = r, m["blocking"]?.flag == false else { return leave() }
             // Where the pointer is; as an event of its own it does nothing.
             model.mouse(.move, "", [], grid: t.grid, row: t.row, column: t.column)
-            model.lua(EditorScript.call("menu")) { [weak self] r in
+            model.run("menu") { [weak self] r in
                 guard let self, case .success(let v) = r else { return leave() }
                 let entries = v.list.compactMap(Entry.init)
                 guard !entries.isEmpty else { return leave() }
@@ -47,8 +47,14 @@ extension EditorView {
     }
 
     private func showMenu(_ entries: [Entry], _ at: CGPoint) {
-        guard window != nil else { return }
-        menu(entries).popUp(positioning: nil, at: at, in: self)
+        // It runs a loop of its own until it is closed. From a block of the main
+        // queue that would keep all others waiting, of every pane.
+        RunLoop.main.perform(inModes: [.common]) { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self, self.window != nil else { return }
+                self.menu(entries).popUp(positioning: nil, at: at, in: self)
+            }
+        }
     }
     func menu(_ entries: [Entry]) -> NSMenu {
         let menu = NSMenu()

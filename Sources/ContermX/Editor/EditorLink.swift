@@ -5,6 +5,8 @@ import Foundation
 /// What the model speaks through.
 protocol EditorWire: AnyObject {
     func send(_ d: Data)
+    /// What was just sent came from the user's hands.
+    func typed()
     func resize(_ s: Cx.Size)
     func stop()
 }
@@ -32,6 +34,9 @@ final class EditorLink: EditorWire, @unchecked Sendable {
     private let lock = NSLock()
     /// These are kept under the lock.
     private var fd: Int32 = -1
+    /// The connection from its beginning, when nothing may be sent yet but the
+    /// thread already waits for what it says.
+    private var opened: Int32 = -1
     private var isStopped = false
     private var size: Cx.Size
     /// The size that the request had.
@@ -50,6 +55,17 @@ final class EditorLink: EditorWire, @unchecked Sendable {
     }
 
     func send(_ d: Data) { write(.input, d) }
+    /// Pages and files for the user go where they typed last. Once in a while is
+    /// enough for that.
+    func typed() {
+        let isNews = lock.withLock { () -> Bool in
+            guard toldTyping.timeIntervalSinceNow < -2 else { return false }
+            toldTyping = Date()
+            return true
+        }
+        if isNews { write(.typed, Data()) }
+    }
+    private var toldTyping = Date.distantPast
     func resize(_ s: Cx.Size) {
         lock.withLock { size = s }
         write(.resize, s.data)
@@ -58,7 +74,7 @@ final class EditorLink: EditorWire, @unchecked Sendable {
         lock.withLock {
             isStopped = true
             // Wakes the thread, which closes it.
-            if fd >= 0 { shutdown(fd, Int32(SHUT_RDWR)) }
+            if opened >= 0 { shutdown(opened, Int32(SHUT_RDWR)) }
         }
     }
 
@@ -79,7 +95,8 @@ final class EditorLink: EditorWire, @unchecked Sendable {
                 guard let new = try open() else { throw CxSocket.Failure("") }
                 // What is still to be sent is sent before the number of the
                 // descriptor can be another's.
-                defer { lock.withLock { fd = -1 }; out.sync {}; close(new) }
+                defer { lock.withLock { fd = -1; opened = -1 }; out.sync {}; close(new) }
+                guard lock.withLock({ if !isStopped { opened = new }; return !isStopped }) else { return }
                 let began = Date()
                 hasJoined = true
                 try follow(new)
@@ -123,7 +140,7 @@ final class EditorLink: EditorWire, @unchecked Sendable {
                 switch kind {
                 case .output:
                     do { let said = try words.push(d); if !said.isEmpty { say(.said(said)) } } catch { throw End(why: "it doesn't speak Neovim's language") }
-                case .viewers: say(.viewers(Int(d.withUnsafeBytes { Int32(littleEndian: $0.loadUnaligned(as: Int32.self)) })))
+                case .viewers where d.count >= 4: say(.viewers(Int(d.withUnsafeBytes { Int32(littleEndian: $0.loadUnaligned(as: Int32.self)) })))
                 case .exit: throw End(why: nil)
                 case .json:
                     let r = try JSONDecoder().decode(Cx.Reply.self, from: d)

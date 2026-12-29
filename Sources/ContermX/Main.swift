@@ -95,7 +95,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         // AppKit takes a field such as a machine's address for part of a login
         // form, and covers what is under it with a list of passwords. It has no
         // public switch.
-        UserDefaults.standard.register(defaults: ["NSAutoFillHeuristicControllerEnabled": false])
+        // A key that is held is to repeat, as Neovim and shells expect, and not to
+        // offer letters with accents.
+        UserDefaults.standard.register(defaults: ["NSAutoFillHeuristicControllerEnabled": false, "ApplePressAndHoldEnabled": false])
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {

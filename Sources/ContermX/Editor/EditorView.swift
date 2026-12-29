@@ -45,6 +45,12 @@ final class EditorView: NSView {
     var opensLine = false
     /// The message seen last where there is no row for it, and its end.
     var lastNote = 0, noteEnd: DispatchWorkItem?
+    /// The messages in lines, and the long ones as text, each with what it was
+    /// made of: another key is no reason to make them once more.
+    var said = (stamp: -1, lines: [[NvimScreen.Cell]]())
+    var printed: (stamp: Int, look: Int, text: NSAttributedString)?
+    /// Before this another long text isn't made.
+    var printsAgain = 0.0, isPrintingLater = false
     var lastMenu: (items: [NvimMenu.Item], sizes: (Int, Int, Int))?
 
     // Of the input, which is in a file of its own.
@@ -53,6 +59,8 @@ final class EditorView: NSView {
     var lastCell: (Int, Int)?
     var marked = ""
     var isTyping = false
+    /// The key that an input method is asked about while it has marked text.
+    var ending: NSEvent?
     /// The pulls so far, and the last that went on by itself.
     var pulls = 0, rolls = 0
     /// Files for another machine. False: they are here, and Neovim opens them.
@@ -166,7 +174,7 @@ final class EditorView: NSView {
     func setVisible(_ on: Bool) {
         guard isVisible != on else { return }
         isVisible = on
-        if on { if isBehind { show(); settle(); arrange() }; blink() } else { stop(); settle(); cursor.removeAnimation(forKey: "blink") }
+        if on { if isBehind { show(); settle(); arrange() }; blink() } else { letGoOfPull(); stop(); settle(); cursor.removeAnimation(forKey: "blink") }
     }
 
     /// What it shows, also while it is out of sight.
@@ -189,7 +197,9 @@ final class EditorView: NSView {
     }
 
     /// What VoiceOver was told last.
-    var told: (text: String, cursor: ScreenLines.Cell)?, isTelling = false
+    var told: (text: String, cursor: ScreenLines.Cell, selected: String)?, isTelling = false
+    /// What is selected, for who has it read aloud.
+    var selected = ""
 
     private func changed(_ c: NvimScreen.Changes) {
         if VoiceOver.shared.isOn { tellReaders() }

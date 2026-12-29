@@ -62,8 +62,17 @@ final class EditorHost: PaneContent {
     func enlarge(by points: Double?) -> Bool { view.enlarge(by: points); return true }
     func insert(_ text: String) -> Bool { model.paste(text); return true }
     func take(files: [String]) -> Bool {
-        model.lua(EditorScript.call("open"), .list(files.map { .text($0) }))
+        model.run("open", .list(files.map { .text($0) }))
         return true
+    }
+}
+
+extension EditorHost {
+    /// What an editor in one of the windows shows. The terminal that Neovim also
+    /// has may be empty meanwhile.
+    static func text(of pane: UUID) -> String? {
+        (NSApp?.delegate as? AppDelegate)?.windows.lazy.compactMap { $0.state.pane(id: pane)?.content as? EditorHost }.first
+            .flatMap { $0.model.isShown ? $0.model.screen.text : nil }
     }
 }
 

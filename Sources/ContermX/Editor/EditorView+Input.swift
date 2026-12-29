@@ -48,7 +48,9 @@ extension EditorView {
     }
     private func compose(_ event: NSEvent) {
         isTyping = true
+        ending = marked.isEmpty ? nil : event
         interpretKeyEvents([event])
+        ending = nil
         isTyping = false
     }
 
@@ -76,7 +78,9 @@ extension EditorView {
         guard window?.firstResponder === self, event.type == .keyDown else { return false }
         let flags = event.modifierFlags.intersection([.command, .shift, .control, .option])
         guard flags == .command || flags == [.command, .shift] else { return false }
-        let c = event.charactersIgnoringModifiers?.lowercased() ?? ""
+        var c = event.charactersIgnoringModifiers?.lowercased() ?? ""
+        // As in `key`, for a keyboard of another script.
+        if !c.unicodeScalars.allSatisfy(\.isASCII) { c = event.characters(byApplyingModifiers: .command)?.lowercased() ?? c }
         switch (c, flags == .command) {
         case ("c", true): copy(nil)
         case ("x", true): cut(nil)
@@ -215,6 +219,8 @@ extension EditorView {
         let t = target(cell(e))
         pull = Pull(grid: t.grid, number: pulls)
     }
+    /// Out of sight it hears nothing of the fingers any more.
+    func letGoOfPull() { if let pull { letGo(pull.number) } }
     private func letGo(_ n: Int, unlessItRolls: Bool = false) {
         guard let p = pull, p.number == n, !(unlessItRolls && rolls == n) else { return }
         grids[p.grid]?.finger = nil
@@ -289,7 +295,7 @@ extension EditorView {
         window?.makeKeyAndOrderFront(nil)
         window?.makeFirstResponder(self)
         if onFileDrop(paths) { return true }
-        model.lua(EditorScript.call("open"), .list(paths.map { .text($0) }))
+        model.run("open", .list(paths.map { .text($0) }))
         return true
     }
 }
@@ -317,6 +323,11 @@ extension EditorView: @preconcurrency NSTextInputClient {
         window?.convertToScreen(convert(cursorFrame, to: nil)) ?? .zero
     }
     func characterIndex(for point: NSPoint) -> Int { NSNotFound }
-    /// Keys that are no text have gone their way before this is asked.
-    override func doCommand(by selector: Selector) {}
+    /// Keys that are no text have gone their way before this is asked. Only one
+    /// that ends what an input method had begun comes here, after its text.
+    override func doCommand(by selector: Selector) {
+        guard let event = ending, marked.isEmpty, let k = Self.key(event) else { return }
+        ending = nil
+        model.input(k)
+    }
 }
