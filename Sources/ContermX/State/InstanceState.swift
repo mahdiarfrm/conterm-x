@@ -140,6 +140,9 @@ enum InstanceState {
     /// isolated at all.
     static let seedList = ["config"]
 
+    /// Built with another engine, as an app of its own beside the usual one.
+    static let isEdition = Bundle.main.object(forInfoDictionaryKey: "CXEngine") != nil
+
     /// Copy the real settings in the first time an isolated instance runs,
     /// so it opens with your theme, font and keybinds rather than as a first
     /// launch. It still opens an empty window: what it inherits is how
@@ -162,10 +165,10 @@ enum InstanceState {
         // Preferences are all namespaced, so the app's own keys copy across
         // without dragging in anyone else's defaults.
         var usual = UserDefaults.standard.dictionaryRepresentation()
-        if AppInfo.engine != nil, let its = UserDefaults.standard.persistentDomain(forName: "app.conterm.ContermX") { usual.merge(its) { $1 } }
+        if isEdition, let its = UserDefaults.standard.persistentDomain(forName: "app.conterm.ContermX") { usual.merge(its) { $1 } }
         for (key, value) in usual
         // The icon tells an edition from the app beside it.
-        where key.hasPrefix("conterm.") && !(AppInfo.engine != nil && key == Preferences.iconKey) {
+        where key.hasPrefix("conterm.") && !(isEdition && key == Preferences.iconKey) {
             defaults.set(value, forKey: key)
         }
     }

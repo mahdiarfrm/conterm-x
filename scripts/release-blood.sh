@@ -16,8 +16,8 @@ cat > "$STAGE/README.txt" <<'EOF'
 Conterm X Blood
 ===============
 
-An experimental edition of Conterm X. The server that keeps your shells has the
-terminal engine of the Blood project instead of Ghostty's.
+An experimental edition of Conterm X with the terminal of the Blood project instead
+of Ghostty's: in the windows, and in the server that keeps your shells.
 
 1) Drag ContermXBlood onto Applications. It is an app of its own and can be open
    beside Conterm X. Its sessions and settings are in ~/.conterm-x-blood.

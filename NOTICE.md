@@ -45,10 +45,11 @@ or sponsored by the Ghostty project.
 
 ## Blood
 
-The edition with this engine (`EDITION=blood`) contains the terminal package of
-the Blood project, version 0.0.26, with the changes in `blood/engine.patch`, and
-the parts of Blood's standard library that it uses. The Unicode tables in it are
-© Unicode, Inc.
+The edition with this engine (`EDITION=blood`) contains the terminal, interface and
+renderer packages of the Blood project, version 0.0.26, with the changes in
+`blood/engine.patch`, and the parts of Blood's standard library that it uses. The
+Unicode tables in it are © Unicode, Inc. What Blood itself includes is in
+`blood/THIRD-PARTY-NOTICES.md`, which that edition carries beside this file.
 
 <https://github.com/anomalyco/blood>
 

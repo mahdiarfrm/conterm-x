@@ -6,8 +6,8 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 CONFIG="${CONFIG:-release}"
-# EDITION=blood: an app of its own, to be installed beside the usual one, whose
-# server has the terminal of the Blood project. See blood/README.md.
+# EDITION=blood: an app of its own, to be installed beside the usual one, with
+# the terminal of the Blood project. See blood/README.md.
 EDITION="${EDITION:-}"
 NAME=ContermX BUILD=.build ID=app.conterm.ContermX TOOL_ID=app.conterm-x ICONS=ICONS_FINAL
 if [[ "$EDITION" == blood ]]; then
@@ -71,7 +71,7 @@ if [[ "$EDITION" == blood ]]; then
         plutil -remove "$key" "$APP/Contents/Info.plist"
     done
     for pair in "CFBundleName=Conterm X Blood" "CFBundleDisplayName=Conterm X Blood" "CFBundleIdentifier=$ID" \
-                "LSMinimumSystemVersion=14.4" "CXStateHome=~/.conterm-x-blood" "CXEngine=Blood $(sed -n 's/^VERSION=//p' scripts/build-blood.sh)"; do
+                "LSMinimumSystemVersion=14.4" "CXStateHome=~/.conterm-x-blood" "CXEngine=$(sed -n 's/^VERSION=//p' scripts/build-blood.sh)"; do
         plutil -replace "${pair%%=*}" -string "${pair#*=}" "$APP/Contents/Info.plist"
     done
 fi
@@ -163,6 +163,7 @@ for res in Sources/ContermX/Resources/*; do
 done
 # MIT and the OFL both require their notice to travel with the binary.
 cp NOTICE.md "$APP/Contents/Resources/NOTICE.md"
+if [[ "$EDITION" == blood ]]; then cp blood/THIRD-PARTY-NOTICES.md "$APP/Contents/Resources/"; fi
 cp LICENSE "$APP/Contents/Resources/LICENSE.txt"
 echo "OK: bundled third-party notices"
 if [[ -f "$APP/Contents/Resources/cursor-mark.png" ]]; then

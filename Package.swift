@@ -9,17 +9,29 @@ let serverLibraries: [LinkerSetting] = [.linkedLibrary("ghostty-vt")]
 let appTargets: [Target] = []
 let isBlood = false
 #else
-// CONTERM_ENGINE=blood gives the server the terminal of the Blood project,
-// from scripts/build-blood.sh, in place of Ghostty's. Windows are Ghostty's
-// with either: what the server sends them are a terminal's own bytes.
+// CONTERM_ENGINE=blood makes everything with the terminal of the Blood project,
+// from scripts/build-blood.sh, in place of Ghostty's: the server's, and the one
+// that draws the windows.
 let isBlood = Context.environment["CONTERM_ENGINE"] == "blood"
 let terminal: [Target.Dependency] = ["GhosttyVTLib"]
 let serverLibraries: [LinkerSetting] = isBlood ? [] : [.linkedLibrary("c++")]
+// The headless terminal, built by scripts/build-vt.sh from the same commit as
+// GhosttyKit, is never linked into the app: both archives carry the engine's
+// internals and would collide. Blood's two are apart in the same way.
+let engine: [Target] = isBlood ? [
+    .binaryTarget(name: "BloodVTLib", path: "BloodVTLib.xcframework"),
+    .binaryTarget(name: "BloodPaneLib", path: "BloodPaneLib.xcframework"),
+    .target(name: "CBloodPane", dependencies: ["BloodPaneLib"], path: "Sources/CBloodPane"),
+] : [
+    .binaryTarget(name: "GhosttyVTLib", path: "GhosttyVTLib.xcframework"),
+    .binaryTarget(name: "GhosttyKit", path: "GhosttyKit.xcframework"),
+]
 let appTargets: [Target] = [
     .executableTarget(
         name: "ContermX",
-        dependencies: ["GhosttyKit", "CatchNSException", "CxCore", "CxNvim", "Sparkle"],
+        dependencies: ["CatchNSException", "CxCore", "CxNvim", "Sparkle"] + (isBlood ? ["CBloodPane", "CxSys"] : ["GhosttyKit"]),
         path: "Sources/ContermX",
+        exclude: [isBlood ? "Ghostty" : "Blood"],
         resources: [
             .process("Resources"),
         ],
@@ -33,15 +45,11 @@ let appTargets: [Target] = [
             .linkedFramework("QuartzCore"),
             .linkedFramework("IOKit"),
             .linkedLibrary("c++"),
-        ]
+        ] + (isBlood ? [.linkedFramework("CoreVideo"), .linkedFramework("ImageIO"), .linkedFramework("IOSurface"), .linkedFramework("UniformTypeIdentifiers")] : [])
     ),
     .target(
         name: "CatchNSException",
         path: "Sources/CatchNSException"
-    ),
-    .binaryTarget(
-        name: "GhosttyKit",
-        path: "GhosttyKit.xcframework"
     ),
     // Sparkle 2.11.1, pinned by its checksum. scripts/build.sh puts it into
     // the app, and scripts/release.sh signs updates with the tools beside it.
@@ -50,18 +58,13 @@ let appTargets: [Target] = [
         url: "https://github.com/sparkle-project/Sparkle/releases/download/2.11.1/Sparkle-for-Swift-Package-Manager.zip",
         checksum: "a2117a9371eae8058cee212525e16c0613b553ab068e66e70642e3b0a3ef9628"
     ),
-    // The headless terminal, built by scripts/build-vt.sh from the same
-    // Ghostty commit. Never linked into the app: both archives carry
-    // Ghostty's internals and would collide.
-    isBlood
-        ? .binaryTarget(name: "BloodVTLib", path: "BloodVTLib.xcframework")
-        : .binaryTarget(name: "GhosttyVTLib", path: "GhosttyVTLib.xcframework"),
     .testTarget(
         name: "ContermXTests",
-        dependencies: ["ContermX", "GhosttyKit"],
-        path: "Tests/ContermXTests"
+        dependencies: isBlood ? ["ContermX"] : ["ContermX", "GhosttyKit"],
+        path: "Tests/ContermXTests",
+        exclude: [isBlood ? "Ghostty" : "Blood"]
     ),
-]
+] + engine
 #endif
 
 let package = Package(
