@@ -59,8 +59,7 @@ extension Pane {
     func hear(farPrompt host: String, _ folder: String) {
         guard remoteHost != nil else {
             return CxServer.send(.way(self)) { [weak self] a in
-                guard let self, remoteHost == nil, let way = (try? a.get())?.text else { return }
-                let dial = SSHDial(machine: way)
+                guard let self, remoteHost == nil, let dial = (try? a.get())?.text.flatMap(SSHDial.init(address:)) else { return }
                 dials(dial)
                 remoteHost = dial.host
                 hear(farPrompt: host, folder)
@@ -98,12 +97,17 @@ extension AppState {
             return
         }
         CxServer.send(.way(pane)) { a in
-            let answer = try? a.get(), folder = pane.cwdIsRemote ? pane.cwd : nil
-            // An older server doesn't know the question.
-            guard let way = answer?.text ?? pane.remoteDial?.address ?? (answer?.ok == true ? nil : pane.awayHost.map(Upload.recentTarget)) else { return then(.own) }
+            let folder = pane.cwdIsRemote ? pane.cwd : nil
+            guard let way = Self.wayOut(of: pane, try? a.get()) else { return then(.own) }
             if let there = pane.wentOn { return then(.outOfReach("\(there) is reached from \(CxRemote.display(way)), not from this Mac")) }
             then(.reached(way, folder: folder))
         }
+    }
+
+    /// What the pane shows counts only if its server doesn't know the question,
+    /// as an older one: whatever prints a title there could name any machine.
+    static func wayOut(of pane: Pane, _ answer: Cx.Reply?) -> String? {
+        answer?.ok == true ? answer?.text : pane.remoteDial?.address ?? pane.awayHost.map(Upload.recentTarget)
     }
 
     /// Something can't be opened on a machine that an `ssh` leads to. If Conterm X

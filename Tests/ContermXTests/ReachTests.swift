@@ -36,6 +36,19 @@ import Testing
         #expect(p.wentOn == "db")
     }
 
+    /// Whatever is shown in a pane can write its title.
+    @Test func aTitleAloneLeadsNowhere() {
+        let p = Pane()
+        p.dials(SSHDial(user: "bob", host: "box", port: "7"))
+        p.remoteHost = "box"
+        var said = Cx.Reply(ok: true)
+        #expect(AppState.wayOut(of: p, said) == nil)
+        said.text = "gate"
+        #expect(AppState.wayOut(of: p, said) == "gate")
+        // From before the question was known.
+        #expect(AppState.wayOut(of: p, Cx.Reply(ok: false)) == "ssh://bob@box:7" && AppState.wayOut(of: p, nil) == "ssh://bob@box:7")
+    }
+
     /// Many a server has its shell's place in the title and reports nothing.
     @Test func aTitleSaysWhereAShellIs() {
         #expect(farPrompt("bob@box: ~/work").map { [$0.host, $0.folder] } == ["box", "~/work"])
