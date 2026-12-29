@@ -34,6 +34,24 @@ final class MachineIcons: ObservableObject {
 
     func symbol(_ host: String?) -> String { kind(host).symbol }
 
+    /// Of one that a shell has gone to by itself, as with `ssh`. It may be a
+    /// machine that is known here by another name; if nothing tells what it is,
+    /// a server is what one mostly goes to.
+    func kind(reached names: [String]) -> MachineKind {
+        let names = Set(names.map(Self.plain)).subtracting([""])
+        func all(_ kinds: [String: String]) -> [MachineKind] {
+            kinds.sorted { $0.key < $1.key }.filter { names.contains(Self.plain($0.key)) }.compactMap { MachineKind(rawValue: $0.value) }
+        }
+        return all(chosen).first ?? all(known).first { $0 != .other } ?? names.sorted().lazy.compactMap { MachineKind(name: $0) }.first ?? .server
+    }
+
+    /// `mini` for `ts://mini`, `me@mini.local` and `mini.tail1234.ts.net`. An
+    /// address stays whole.
+    nonisolated static func plain(_ host: String) -> String {
+        let name = CxRemote.display(host).split(separator: "@").last.map { $0.lowercased() } ?? ""
+        return name.contains(":") || name.allSatisfy { $0.isNumber || $0 == "." } ? name : name.split(separator: ".").first.map(String.init) ?? name
+    }
+
     /// Nil goes back to what was found.
     func choose(_ kind: MachineKind?, for host: String?) {
         chosen[Self.id(host)] = kind?.rawValue
@@ -80,6 +98,42 @@ extension MachineKind {
         case .server: "Server"
         case .cloud: "Cloud"
         case .other: "Globe"
+        }
+    }
+}
+
+extension Pane {
+    /// What the machine is that it is on, where that isn't its window's.
+    var awayMachine: MachineKind? {
+        guard type == nil, let away = awayHost else { return nil }
+        if let host, CxRemote.display(host) == away { return MachineIcons.shared.kind(host) }
+        return MachineIcons.shared.kind(reached: [away, remoteDial?.host].compactMap { $0 })
+    }
+}
+
+/// The machine that a tab without an agent is on, or something else if that is
+/// its window's.
+struct TabMachine<Else: View>: View {
+    @ObservedObject var tree: PaneTree
+    @ViewBuilder var otherwise: () -> Else
+
+    var body: some View {
+        if let pane = tree.activePane { Of(pane: pane, otherwise: otherwise) } else { otherwise() }
+    }
+
+    private struct Of: View {
+        @ObservedObject var pane: Pane
+        let otherwise: () -> Else
+        @ObservedObject private var icons = MachineIcons.shared
+
+        var body: some View {
+            if let kind = pane.awayMachine {
+                // The names of the tab have the machine's too.
+                Image(systemName: kind.symbol).font(.system(size: Theme.ui(11.5), weight: .medium)).foregroundStyle(.secondary)
+                    .frame(width: Theme.ui(18))
+                    .accessibilityHidden(true)
+                    .transition(.scale(scale: 0.4).combined(with: .opacity))
+            } else { otherwise() }
         }
     }
 }

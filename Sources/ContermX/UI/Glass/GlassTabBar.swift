@@ -183,7 +183,8 @@ struct TabBubble: View {
         let n = TabName(tab)
         let font = NSFont.systemFont(ofSize: Theme.ui(12.5), weight: .semibold)
         let text = [n.main, n.detail].filter { !$0.isEmpty }.joined(separator: " ")
-        return ceil((text as NSString).size(withAttributes: [.font: font]).width) + side + trailing + Theme.ui(tab.agentTool == nil ? 12 : 34)
+        return ceil((text as NSString).size(withAttributes: [.font: font]).width) + side + trailing
+            + Theme.ui(tab.agentTool != nil ? 34 : TabName.lead(tab.paneTree)?.awayMachine != nil ? 37 : 12)
     }
 
     var body: some View {
@@ -195,8 +196,13 @@ struct TabBubble: View {
             } else if narrow, tab.agentPhase == .working {
                 DotSphere(size: Theme.ui(18))
             } else if narrow, tab.agentTool == nil {
-                Text("\(number)").monospacedDigit()
+                // Several may be on machines of one kind.
+                HStack(spacing: Theme.ui(1)) {
+                    TabMachine(tree: tab.paneTree) { EmptyView() }
+                    Text("\(number)").monospacedDigit()
+                }
             } else if !narrow {
+                if tab.agentTool == nil { TabMachine(tree: tab.paneTree) { EmptyView() } }
                 PaneNamed(tab: tab, tree: tab.paneTree)
                 Spacer(minLength: 0)
             }

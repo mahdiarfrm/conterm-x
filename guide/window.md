@@ -252,11 +252,14 @@ the one with the most panes. A new one is started only if the machine has none.
 The sidebar lists sessions by itself, under the tabs.
 
 A tab says what it is about: an agent's conversation or the folder. It names a
-machine only if that isn't the window's, for example after `ssh` in a pane.
+machine only if that isn't the window's, for example after `ssh` in a pane, and then
+has the machine's symbol before the name. A tab with an agent shows the agent there.
 
 The symbol beside the name shows what the machine is, as its server reports it: a
 laptop, Mac mini, Mac Studio, desktop, server or cloud machine. To choose another,
-use **Icon** in the context menu of its name.
+use **Icon** in the context menu of its name. A machine reached with `ssh` has the
+same symbol if Conterm X knows it by that name. Otherwise its name decides, as with
+`old-laptop`, and one that says nothing is shown as a server.
 
 ### Whether Tailscale is connected
 
