@@ -5,18 +5,18 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
         <title>ContermX</title>
         <sparkle:bundleIdentifier>app.conterm.ContermX</sparkle:bundleIdentifier>
         <item>
-            <title>0.25.0</title>
-            <pubDate>Tue, 29 Dec 2026 02:19:41 +0330</pubDate>
-            <link>https://github.com/mahdiarfrm/conterm-x/releases/tag/v0.25.0</link>
-            <sparkle:version>17</sparkle:version>
-            <sparkle:shortVersionString>0.25.0</sparkle:shortVersionString>
+            <title>0.26.0</title>
+            <pubDate>Tue, 29 Dec 2026 06:34:13 +0330</pubDate>
+            <link>https://github.com/mahdiarfrm/conterm-x/releases/tag/v0.26.0</link>
+            <sparkle:version>18</sparkle:version>
+            <sparkle:shortVersionString>0.26.0</sparkle:shortVersionString>
             <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
             <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
-            <description sparkle:format="markdown"><![CDATA[Conterm X 0.25.0, a macOS terminal whose shells outlive its windows. Requires a Mac with Apple silicon and macOS 14 or later; Liquid Glass needs macOS 26. It goes with version 0.24.0 of the iPhone and iPad app, which has no changes.
+            <description sparkle:format="markdown"><![CDATA[Conterm X 0.26.0, a macOS terminal whose shells outlive its windows. Requires a Mac with Apple silicon and macOS 14 or later; Liquid Glass needs macOS 26. It goes with version 0.24.0 of the iPhone and iPad app, which has no changes.
 
 ### Install
 
-1. Open `ContermX-0.25.0.dmg` and drag ContermX onto Applications.
+1. Open `ContermX-0.26.0.dmg` and drag ContermX onto Applications.
 2. Open it. The app isn't notarized by Apple, so macOS stops it the first time: click **Done**, then choose **Open Anyway** in System Settings → Privacy & Security.
 
 Versions 0.9.0 and later offer this update by themselves. From an older one, quit Conterm X and drag the new app onto Applications. Your shells keep running.
@@ -29,38 +29,25 @@ An update keeps the running server, and macOS goes on counting it as part of the
 
 ### New
 
-- When an agent needs you or finishes, or a long command ends, a note flies to the tab or session it came from. A dim light wanders behind that place until you look at it. For a pane on another machine it is the session's name in the bar, and the switcher opens with that session chosen.
-- The bell lists what is new first, the newest on top, then the agents that still wait, then what happened earlier.
-- A session opens at the tab and pane last worked in, from whichever machine that was, in one step. Until its terminals are ready you see its last picture, out of focus.
-- The window shows whether Tailscale is connected, and can turn it on. Its mark in the bar is struck through while it isn't.
-- New tabs can open another block than a terminal: Settings → Tabs → New tabs open. There is a block for Neovim, and `terminal.lua` in your blocks folder can replace the terminal itself.
+- The app draws Neovim itself. A pane of the `nvim` block has your own Neovim, with your configuration and plugins, on this Mac or another machine: scrolling follows the trackpad, `⌘C`, `⌘V`, `⌘Z`, `⌘S` and others work in every mode, and the other mouse button opens Neovim's menu as one of the Mac.
+- Its command line, messages, completions and tabs are part of the window. Questions have buttons, the output of a command can be scrolled and selected, and nothing asks you to press Enter. What a plugin draws itself looks as it does in a terminal.
+- What you copy in a Neovim on another machine is on this Mac's clipboard too. That machine can't read this one's.
+- `⌘K` switches a Neovim between editor and terminal, and Settings → Terminal turns the editor off. It needs Neovim 0.10 or later. The guide has [a page about it](https://mahdiarfrm.github.io/conterm-x/guide/neovim.html).
+- A tab whose shell is on another machine, also over `ssh`, shows that machine's symbol. One that nothing is known of has a globe.
 
 ### Changed
 
-- Whether Claude Code works, asks or is done is known at once, also after you answer, refuse, press Esc or leave agents at work in the background. On another machine this needs 0.25.0 there too.
-- Claude's logo stands where a star symbol stood for it: in the menu bar's list, the history of a session, what happened while you were away, search, Settings and ⌘K.
-- ⌘Q closes the window in front and leaves the others. With the last one the app stays in the Dock, as before.
-- When the window of a single tab closes, you see its tab return to its place.
-- After a restart of the machine every shell that ran starts again at once, with its history and its agent, whether or not a window shows it. On a Mac, sessions that were last open on another machine open too.
-- A machine you have opened a session on is listened to until you quit the app, so its agents are heard after you leave.
-- What runs is shown by a small cube of blocks that does what the work does: it builds a second one while files are copied, turns in layers on the way to another machine, and so on. Agents keep their sphere.
-- The switcher and the overview draw each screen once and open at once, also with many sessions.
+- The note at the top of the window stays long enough to be read, longer for a question, with a light in its colour moving behind it. Several come one after the other.
+- `⌘K`: a line of your shell history chosen in a pane that has no shell runs in a new tab. A file chosen in an editor opens there.
 
 ### Fixed
 
-- "Claude needs you" came a minute after Claude Code had finished, though it asked nothing, came six seconds late when it did ask, and went after 30 seconds or a click even if the question was still there. One that waited for your next message could stay marked as if it asked.
-- Your own Mac was listed as another machine: by an earlier sign-in to Tailscale, by the Tailscale app on it when that was switched off, or by the node that Rex adds.
-- A file on its way had no bar once the list of copies had been left open in a window that was closed, or was open in another one.
-- The bar of a copy cut off how long it still takes.
-- Going to a session on another machine went through its tabs before it reached the right one.
-- Commands of two to ten seconds made a sound from tabs out of sight, without an entry anywhere.
-- The caret of search fields had lost its glow.
-- `cx read` and the switcher failed on a pane that has no terminal.
+- Going to another machine and back opened the first tab of the session, or one with an agent in it, instead of the tab you left.
 ]]></description>
-            <enclosure url="https://github.com/mahdiarfrm/conterm-x/releases/download/v0.25.0/ContermX-0.25.0.dmg" length="135857782" type="application/octet-stream" sparkle:edSignature="O2d7t7dz3euuCI3IQ9PtUnAAi2vAYzrHsAAIZiF1d7Vpk9dh/iPu8O1ezGUdAOdiKFATBtWE5JFj48ZozAHcBg=="></enclosure>
+            <enclosure url="https://github.com/mahdiarfrm/conterm-x/releases/download/v0.26.0/ContermX-0.26.0.dmg" length="138174236" type="application/octet-stream" sparkle:edSignature="oOybB02CM6KW+OTD8xJztwE3YlTwtVgzi6vPOvk7gqDWHBFZjPxfLTgjSC3m4vzEWQggBm9mh0bxfp8ltAG2CQ=="></enclosure>
         </item>
     </channel>
 </rss><!-- sparkle-signatures:
-edSignature: oWAs22X5XtP8oyX9DHtvFNVnUOoPCOtHvnFHye0x+htLuYlMJTU7//wkX8G7uuLSHULHm8VfEJcDXAAySR05Dw==
-length: 5698
+edSignature: GVB+exD7AewLv1tD12psZlaSPY78i9R1GlMyxgIqVjbqAEtWbMqkwqJ+VqbBD3LiYIPzgGnABxWCmwIKVi4kBA==
+length: 4139
 -->
