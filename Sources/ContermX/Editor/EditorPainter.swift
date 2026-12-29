@@ -23,6 +23,41 @@ final class EditorPainter {
     var foreground: Int { colors.foreground ?? 0xE0E0E0 }
     var background: Int { colors.background ?? 0x1E1E1E }
 
+    /// Styles of the view's own, whose numbers no style of Neovim has.
+    static let quiet = -1, marked = -2
+    static func own(_ id: Int) -> NvimStyle? {
+        var s = NvimStyle()
+        switch id {
+        case quiet: s.isDim = true
+        case marked: s.line = .single
+        default: return nil
+        }
+        return s
+    }
+
+    /// Lines as text that the system lays out.
+    func text(_ lines: [[NvimScreen.Cell]]) -> NSAttributedString {
+        let out = NSMutableAttributedString(), row = NSMutableParagraphStyle()
+        row.minimumLineHeight = font.cellSize.height; row.maximumLineHeight = font.cellSize.height
+        row.lineBreakMode = .byCharWrapping
+        for (i, line) in lines.enumerated() {
+            if i > 0 { out.append(NSAttributedString(string: "\n")) }
+            for r in Self.runs(line, []) {
+                let s = styles(r.style), look = look(s)
+                var traits: EditorFont.Traits = []
+                if s.isBold { traits.insert(.bold) }
+                if s.isItalic { traits.insert(.italic) }
+                var a: [NSAttributedString.Key: Any] = [.font: font.text(traits), .foregroundColor: NSColor(cgColor: color(look.text)) ?? .textColor]
+                if let g = look.ground { a[.backgroundColor] = NSColor(cgColor: color(g)) }
+                if s.line != nil { a[.underlineStyle] = NSUnderlineStyle.single.rawValue }
+                if s.isStruck { a[.strikethroughStyle] = NSUnderlineStyle.single.rawValue }
+                out.append(NSAttributedString(string: line[r.cells].map(\.text).joined(), attributes: a))
+            }
+        }
+        out.addAttribute(.paragraphStyle, value: row, range: NSRange(location: 0, length: out.length))
+        return out
+    }
+
     /// The colours a style comes out with. A nil background is the editor's own,
     /// which lies behind everything.
     func look(_ s: NvimStyle) -> (text: Int, ground: Int?) {

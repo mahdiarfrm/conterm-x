@@ -35,6 +35,8 @@ extension EditorView {
         // As in a terminal: apps that arrange windows have these.
         if event.keyCode == 36 || event.keyCode == 76, event.modifierFlags.contains(.command) { return }
         model.isTypedIn(pixels: pixels)
+        if isForOutput(event) { return }
+        hasTyped()
         NSCursor.setHiddenUntilMouseMoves(true)
         // What an input method has begun, it goes on with.
         if !marked.isEmpty { return compose(event) }
@@ -125,7 +127,7 @@ extension EditorView {
     /// The cell under the pointer. Beyond the edges it is the nearest.
     private func cell(_ e: NSEvent) -> (row: Int, column: Int) {
         let p = convert(e.locationInWindow, from: nil), c = painter.font.cellSize, all = model.screen.grids[1]
-        return (min(max(Int(((p.y - Self.inset.top) / c.height).rounded(.down)), 0), max(0, (all?.rows.count ?? 1) - 1)),
+        return (min(max(Int(((p.y - top) / c.height).rounded(.down)), 0), max(0, (all?.rows.count ?? 1) - 1)),
                 min(max(Int(((p.x - Self.inset.left) / c.width).rounded(.down)), 0), max(0, (all?.columns ?? 1) - 1)))
     }
     /// The window at a cell, and the cell in that. Between windows it is the
@@ -135,6 +137,8 @@ extension EditorView {
         return model.screen.hit(row: at.row, column: at.column) ?? (1, at.row, at.column)
     }
     private func press(_ b: EditorModel.Mouse, _ e: NSEvent) {
+        hasTyped()
+        if clicksTabs(e, b == .left ? "l" : b == .middle ? "m" : "") { return }
         let t = target(cell(e))
         pressed = (b, t.grid)
         lastCell = (t.row, t.column)
@@ -170,7 +174,7 @@ extension EditorView {
     override func rightMouseDown(with e: NSEvent) {
         onActivate()
         window?.makeFirstResponder(self)
-        askForMenu(target(cell(e)), e)
+        if !clicksTabs(e, "r") { askForMenu(target(cell(e)), e) }
     }
     override func otherMouseDown(with e: NSEvent) { press(e.buttonNumber == 3 ? .x1 : e.buttonNumber == 4 ? .x2 : .middle, e) }
     override func otherMouseDragged(with e: NSEvent) { drag(e) }

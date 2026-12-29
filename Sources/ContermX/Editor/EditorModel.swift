@@ -21,6 +21,8 @@ final class EditorModel {
 
     var onChange: (NvimScreen.Changes) -> Void = { _ in }
     var onLink: (Cx.Link) -> Void = { _ in }
+    /// How much room the windows have is to be worked out again.
+    var onRoom: () -> Void = {}
     /// Something was copied on the other machine that it runs on.
     var onCopy: (String) -> Void = { _ in }
     /// It is over, or can't be drawn; then this says why.
@@ -29,9 +31,14 @@ final class EditorModel {
     private var size = (columns: 80, rows: 24)
     /// It runs on another machine, with a clipboard of its own.
     var isAway = false
-    private var isJoined = false, wasAlone = false
-    /// How many rows the user gives the command line.
-    private var line = NvimValue.null
+    private var isJoined = false, wasAlone = false, joins = 0
+    /// How many rows the user gives the command line. With `override` Neovim
+    /// leaves that line and messages to the viewer, and takes away their rows:
+    /// for every viewer, and for good.
+    private(set) var lineRows = 0
+    private var knowsLineRows = false
+    /// Whether there is a row of tabs, as far as is known before it is drawn.
+    private(set) var tabsAtFirst: EditorTabRow = .none
     /// What comes is still said to the viewer it was before.
     private var isDeaf = false
     private var number = 0
@@ -77,9 +84,16 @@ final class EditorModel {
         case .events(let all):
             guard !isDeaf else { return }
             for e in all { screen.apply(e) }
-            if let c = screen.take() { isShown = true; onChange(c) }
+            if let c = screen.take() {
+                isShown = true
+                // The messages stay; only Neovim is to go on.
+                if c.contains(.held) { input("<CR>") }
+                onChange(c)
+            }
         case .question(let n, _, _): link?.send(NvimWire.answer(n, .null))
-        case .notice(let what, let v): if what == "conterm_copy", let s = v.first?.text { onCopy(s) }
+        case .notice("conterm_copy", let v): if let s = v.first?.text { onCopy(s) }
+        case .notice("conterm_line", let v): if let n = v.first?.integer { lineRows = min(max(n, 0), 20); onRoom() }
+        case .notice: break
         }
     }
 
@@ -87,11 +101,23 @@ final class EditorModel {
     /// viewer it has: it then loses count of who sees the whole screen, and the
     /// terminal stays empty for good.
     private func join() {
-        let isAlone = isShared == false
-        // With `override` Neovim leaves the command line and messages to the
-        // viewer, and takes away their rows: for every viewer, and for good.
-        if !wasAlone { call("nvim_get_option_value", "cmdheight", .map([:])) { [weak self] in if case .success(let v) = $0 { self?.line = v } } }
+        joins += 1
+        let isAlone = isShared == false, number = joins
+        guard isAlone, !wasAlone else { return join(isAlone) }
+        // First what room there will be, or all of it is drawn twice.
+        lua(EditorScript.room) { [weak self] r in
+            guard let self, joins == number else { return }
+            if case .success(let v) = r {
+                lineRows = min(max(v["line"]?.integer ?? 0, 0), 20)
+                knowsLineRows = true
+                tabsAtFirst = [.none, .plain, .drawn([], [:])][min(max(v["tabs"]?.integer ?? 0, 0), 2)]
+            }
+            join(true)
+        }
+    }
+    private func join(_ isAlone: Bool) {
         wasAlone = isAlone
+        onRoom()
         if isJoined {
             isDeaf = true
             call("nvim_ui_detach") { [weak self] _ in
@@ -101,13 +127,14 @@ final class EditorModel {
         } else { screen.reset() }
         isJoined = true
         var wishes: [String: NvimValue] = ["rgb": true, "ext_linegrid": true]
-        if isAlone { wishes["ext_multigrid"] = true; wishes["override"] = true }
+        // It would leave all of these to the viewer anyway.
+        if isAlone { for w in ["ext_multigrid", "override", "ext_cmdline", "ext_popupmenu", "ext_messages", "ext_tabline"] { wishes[w] = true } }
         call("nvim_ui_attach", .integer(size.columns), .integer(size.rows), .map(wishes)) { [weak self] r in
             if case .failure(let e) = r { self?.onEnd(e.description) }
         }
         call("nvim_get_api_info") { [weak self] r in
             guard let self, case .success(let v) = r, let channel = v[0].integer else { return }
-            lua(EditorScript.join, .integer(channel), .flag(isAlone), .flag(isAway), line) { [weak self] r in
+            lua(EditorScript.join, .integer(channel), .flag(isAlone), .flag(isAway), .integer(knowsLineRows ? lineRows : -1)) { [weak self] r in
                 if case .success(let v) = r, let n = v["wheel"]?.integer { self?.wheelLines = max(1, n) }
             }
         }

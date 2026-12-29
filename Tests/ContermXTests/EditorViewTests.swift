@@ -84,7 +84,7 @@ import Testing
         // This context counts from the bottom, the view from its top.
         g.translateBy(x: 0, y: v.bounds.height); g.scaleBy(x: 1, y: -1)
         // Which draws in the order that layers were added, not by their height.
-        let stage = v.layer!.sublayers![0]
+        let stage = v.stage
         stage.sublayers = stage.sublayers!.sorted { $0.zPosition < $1.zPosition }
         v.layer!.render(in: g)
         try NSBitmapImageRep(cgImage: g.makeImage()!).representation(using: .png, properties: [:])!.write(to: URL(fileURLWithPath: to + "/\(name).png"))
@@ -217,7 +217,7 @@ import Testing
         try await drawn(m)
         v.settle()
         #expect(m.screen.stack.count { if case .float = m.screen.grids[$0]?.place { true } else { false } } == 1)
-        #expect(v.layer!.sublayers![0].sublayers!.contains { $0.shadowPath != nil })
+        #expect(v.stage.sublayers!.contains { $0.shadowPath != nil })
         try picture(v, "editor-float")
         // The cursor is in the float, behind its border and its numbers.
         let c = v.painter.font.cellSize
@@ -269,18 +269,193 @@ import Testing
         #expect(try await entries(0, 1).isEmpty)
     }
 
+    // MARK: What Neovim leaves to its viewer
+
+    private func texts(_ rows: [[NvimScreen.Cell]]?) -> [String]? { rows?.map { $0.map(\.text).joined() } }
+
+    @Test func theCommandLine() async throws {
+        let (v, w, n) = try await editor(["one", "two"])
+        defer { n.stop(); w.close() }
+        let m = v.model
+        // There is a row for it below the windows, as in a terminal.
+        #expect(m.lineRows == 1 && v.strip > EditorView.inset.bottom)
+        for c in [":", "e", "c", "h", "o"] { key(v, c, 41) }
+        try await until("the bar") { v.panels.bar?.content.rows.first?.count == 6 }
+        let bar = try #require(v.panels.bar)
+        #expect(texts(bar.content.rows) == [":echo "] && bar.content.at == (0, 5) && bar.choices.isEmpty)
+        #expect(bar.frame.maxY == v.bounds.height - EditorView.margin && bar.frame.minY >= v.bounds.height - v.strip - 1)
+        // An input method has its window there, and its text in the line.
+        #expect(v.cursorFrame.minY > bar.frame.minY && v.cursorFrame.maxY < bar.frame.maxY)
+        v.setMarkedText("漢", selectedRange: NSRange(), replacementRange: NSRange())
+        #expect(texts(v.panels.bar?.content.rows) == [":echo漢 "])
+        v.unmarkText()
+        try picture(v, "command-line")
+        m.input(String(repeating: "b", count: 200))
+        try await until("two rows") { v.panels.bar?.content.rows.count == 3 }
+        key(v, "\u{1B}", 53)
+        try await until("its end") { v.panels.bar == nil }
+    }
+
+    @Test func aCommandIsCompleted() async throws {
+        let (v, w, n) = try await editor(["foo bar", "food", ""])
+        defer { n.stop(); w.close() }
+        let m = v.model
+        m.input(":set nu<Tab>")
+        try await until("the list") { v.panels.menu != nil && v.panels.menu?.chosen == 0 }
+        var menu = try #require(v.panels.menu), bar = try #require(v.panels.bar)
+        #expect(menu.items.first?.word == "number" && menu.frame.maxY <= bar.frame.minY)
+        // Its words begin where the one that is completed does.
+        let c = v.painter.font.cellSize
+        #expect(abs(menu.frame.minX - bar.frame.minX - 5 * c.width) < 1)
+        v.panels.onItem(1)
+        try await until("the other") { m.screen.commandLines.last?.text.plain == "set numberwidth" }
+        m.input("<Esc>")
+        try await until("its end") { v.panels.menu == nil }
+        // In the text it is below the word.
+        m.input("Gifo<C-n>")
+        try await until("the list") { v.panels.menu != nil }
+        menu = try #require(v.panels.menu)
+        #expect(menu.items.map(\.word) == ["foo", "food"] && menu.chosen == 0)
+        #expect(menu.frame.minY > v.cursorFrame.maxY - 1 && menu.frame.minY < v.cursorFrame.maxY + c.height)
+        try picture(v, "completions")
+        m.input("<C-y><Esc>")
+        try await until("its end") { v.panels.menu == nil }
+        bar = .init(frame: .zero, content: .init())
+    }
+
+    @Test func aShortMessageHasARowAndALongOneAPanel() async throws {
+        let (v, w, n) = try await editor(["one", "two", "three"])
+        defer { n.stop(); w.close() }
+        let m = v.model
+        func foot() -> String { v.foot.text.joined(separator: "|").trimmingCharacters(in: .whitespaces) }
+        m.input(":echo 'hi'<CR>")
+        try await until("a row") { foot() == "hi" }
+        #expect(v.panels.output == nil && v.panels.note == nil)
+        key(v, "i", 34)
+        try await until("the mode") { foot() == "-- INSERT --" }
+        m.input("<Esc>2d")
+        try await until("the keys") { foot() == "2d" }
+        m.input("<Esc>:echo 1 | echo 2<CR>")
+        try await until("a panel") { v.panels.output != nil }
+        #expect(v.panels.output?.text.string == "1\n2")
+        // It never waits for a key, so all else can still be asked of it.
+        #expect(try await ask(m, "return vim.api.nvim_get_mode().blocking") == false)
+        key(v, "\r", 36)
+        #expect(v.panels.output == nil)
+        #expect(try await ask(m, "return vim.fn.line('.')").integer == 1)
+        // Any other key does what it does.
+        m.input(":echo 1 | echo 2<CR>")
+        try await until("a panel") { v.panels.output != nil }
+        key(v, "j", 38)
+        try await drawn(m)
+        #expect(v.panels.output == nil)
+        #expect(try await ask(m, "return vim.fn.line('.')").integer == 2)
+        // A list stays while a command about it is typed.
+        m.input(":for i in range(100) | echo i | endfor<CR>")
+        try await until("a panel") { v.panels.output?.text.string.hasSuffix("99") == true }
+        v.layoutSubtreeIfNeeded()
+        key(v, ":", 41)
+        try await until("the line") { v.panels.bar != nil }
+        let list = try #require(v.panels.output), bar = try #require(v.panels.bar)
+        #expect(list.frame.maxY <= bar.frame.minY)
+        try picture(v, "output")
+        key(v, "\u{1B}", 53)
+        try await until("its end") { v.panels.output == nil }
+    }
+
+    @Test func aQuestionHasButtons() async throws {
+        let (v, w, n) = try await editor(["one one"])
+        defer { n.stop(); w.close() }
+        let m = v.model
+        m.input(":confirm quit<CR>")
+        try await until("a question") { v.panels.bar?.choices.isEmpty == false }
+        let bar = try #require(v.panels.bar)
+        #expect(bar.choices.map(\.name) == ["Yes", "No", "Cancel"] && bar.choices.first?.isUsual == true && bar.content.cursor == nil)
+        #expect(texts(bar.content.rows)?.first?.hasPrefix("Save changes to") == true)
+        try picture(v, "question")
+        v.panels.onChoice("c")
+        try await until("an answer") { v.panels.bar == nil }
+        #expect(v.panels.output == nil)
+        m.input(":s/one/two/gc<CR>")
+        try await until("a question") { v.panels.bar?.choices.count == 5 }
+        #expect(texts(v.panels.bar?.content.rows) == ["replace with two?"])
+        v.panels.onChoice("a")
+        try await drawn(m)
+        #expect(try await ask(m, "return vim.fn.getline(1)").text == "two two")
+        m.input(":call inputlist(['Pick:', '1. a', '2. b'])<CR>")
+        try await until("a list") { v.panels.bar?.content.rows.count ?? 0 >= 4 }
+        #expect(texts(v.panels.bar?.content.rows)?.prefix(3) == ["Pick:", "1. a", "2. b"])
+        m.input("<Esc>")
+        try await until("its end") { v.panels.bar == nil }
+    }
+
+    @Test func theAnswersOfAQuestion() {
+        let a = EditorPanels.choices(of: "[Y]es, (N)o, Save (A)ll: ")
+        #expect(a.question.isEmpty && a.choices.map(\.name) == ["Yes", "No", "All"] && a.choices.map(\.key) == ["y", "n", "a"])
+        #expect(EditorPanels.choices(of: "replace with X? (y)es/(n)o/scroll up(^E)").choices.map(\.name) == ["Yes", "No"])
+        #expect(EditorPanels.choices(of: "Name (optional): ").choices.isEmpty)
+    }
+
+    /// The user's own row, such as one of open files, is drawn as it is set, and
+    /// a click does what it says there.
+    @Test func theRowOfTabs() async throws {
+        let (v, w, n) = try await editor(["one"])
+        defer { n.stop(); w.close() }
+        let m = v.model
+        func rows() -> Int { m.screen.grids[1]?.rows.count ?? 0 }
+        let before = rows()
+        #expect(v.tabsHeight == 0)
+        m.input(":tabnew /tmp/a/b.txt<CR>")
+        try await until("tabs") { v.tabsHeight == EditorTabs.height && rows() < before }
+        #expect(v.tabsModel.items.map(\.name) == ["[No Name]", "b.txt"] && v.tabsModel.current == v.tabsModel.items[1].id)
+        try picture(v, "tabs")
+        v.tabsModel.onPick(v.tabsModel.items[0].id)
+        try await until("the first") { v.tabsModel.current == v.tabsModel.items[0].id }
+        _ = try await ask(m, """
+        vim.api.nvim_set_hl(0, 'Mine', { fg = '#ff0000', bg = '#202020' })
+        function _G.Clicked(...) _G.clicked = { ... } end
+        vim.o.tabline = '%#Mine#%1T 漢 one %2T two %T%=50%% %7@v:lua.Clicked@ do %X'
+        """)
+        try await until("the user's") { if case .drawn(let c, _) = v.tabRow { c.count > 20 } else { false } }
+        guard case .drawn(let cells, let styles) = v.tabRow else { return }
+        #expect(cells.map(\.text).joined().hasPrefix(" 漢 one  two ") && styles[cells[0].style]?.foreground == 0xFF0000)
+        #expect(cells.count == m.screen.grids[1]?.columns && v.tabs == nil)
+        try picture(v, "tabline")
+        func click(_ column: Int) async throws {
+            let c = v.painter.font.cellSize, p = v.convert(CGPoint(x: EditorView.inset.left + (CGFloat(column) + 0.5) * c.width, y: v.top - 4), to: nil)
+            v.mouseDown(with: NSEvent.mouseEvent(with: .leftMouseDown, location: p, modifierFlags: [], timestamp: 0, windowNumber: w.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)!)
+            try await drawn(m)
+        }
+        try await click(10)
+        #expect(try await ask(m, "return vim.fn.tabpagenr()").integer == 2)
+        try await click(4)
+        #expect(try await ask(m, "return vim.fn.tabpagenr()").integer == 1)
+        try await click(cells.count - 2)
+        #expect(try await ask(m, "return _G.clicked").list == [7, 1, "l", "    "])
+        // With a terminal looking on, Neovim draws it in the one grid.
+        m.hear(.viewers(1))
+        try await until("the grid") { m.screen.grids[1]?.text.first?.hasPrefix(" 漢 one") == true }
+        #expect(v.tabsHeight == 0 && v.strip == EditorView.inset.bottom && rows() > before)
+    }
+
     /// Neovim takes them away for every viewer while one draws the line itself.
     @Test func theRowsOfTheCommandLineComeBack() async throws {
         let (v, w, n) = try await editor(["one", "two"], viewers: 1)
         defer { n.stop(); w.close() }
         let m = v.model
+        #expect(try await ask(m, "return vim.o.cmdheight").integer == 1)
         _ = try await ask(m, "vim.o.cmdheight = 2")
         m.hear(.viewers(0))
         try await drawn(m); try await drawn(m)
         #expect(try await ask(m, "return vim.o.cmdheight").integer == 0)
+        #expect(m.lineRows == 2)
+        // Changed meanwhile, they are what the user wants them to be then.
+        _ = try await ask(m, "vim.cmd('set cmdheight=3')")
+        try await until("three rows") { m.lineRows == 3 }
+        #expect(try await ask(m, "return vim.o.cmdheight").integer == 0)
         m.hear(.viewers(1))
         try await drawn(m); try await drawn(m)
-        #expect(try await ask(m, "return vim.o.cmdheight").integer == 2)
+        #expect(try await ask(m, "return vim.o.cmdheight").integer == 3)
     }
 
     @Test func whatAnotherMachineCopiesComesHere() async throws {

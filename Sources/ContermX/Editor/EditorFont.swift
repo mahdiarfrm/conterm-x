@@ -65,6 +65,9 @@ final class EditorFont {
 
     /// The size of a cell in points.
     var cellSize: CGSize { .init(width: CGFloat(cell.width) / choice.scale, height: CGFloat(cell.height) / choice.scale) }
+    /// For text that the system lays out, in points.
+    func text(_ t: Traits = []) -> NSFont { CTFontCreateCopyWithAttributes(faces[t] ?? faces[[]]!, choice.size, nil, nil) as NSFont }
+    var plain: CTFont { text() as CTFont }
 
     // MARK: Faces
 

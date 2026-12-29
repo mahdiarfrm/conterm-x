@@ -19,18 +19,33 @@ final class EditorView: NSView {
     private(set) var look = Look()
     struct Look {
         var colors = NvimScreen.Colors(), opacity = 1.0
+        /// Another one whenever the font or colours are.
+        var number = 0
     }
 
     private(set) var painter: EditorPainter
     /// Points that ⌘+ and ⌘− have added.
     private var enlarged = 0.0
-    private let stage = CALayer(), cursor = CALayer(), typed = CALayer()
+    let stage = CALayer()
+    private let cursor = CALayer(), typed = CALayer()
     private(set) var grids: [Int: EditorGridLayer] = [:]
     /// By how high they float.
     private var shadows: [Int: CALayer] = [:]
 
     /// Around the cells, as around a terminal's.
     static let inset = NSEdgeInsets(top: CGFloat(Glass.paneTop), left: 8, bottom: 6, right: 8)
+
+    // Of the panels, which are in files of their own.
+    let panels = EditorPanels(), foot = EditorCellsView(), band = CALayer(), files = CALayer(), tabsModel = EditorTabs.Model()
+    private(set) lazy var overlay = EditorPanelsHost(panels)
+    var tabs: NSView?
+    var tabRow = EditorTabRow.none, tabsHeight: CGFloat = 0
+    var isAskingForTabs = false, asksAgain = false
+    /// A key was pressed that opens the command line.
+    var opensLine = false
+    /// The message seen last where there is no row for it, and its end.
+    var lastNote = 0, noteEnd: DispatchWorkItem?
+    var lastMenu: (items: [NvimMenu.Item], sizes: (Int, Int, Int))?
 
     // Of the input, which is in a file of its own.
     var pull: Pull?
@@ -50,7 +65,12 @@ final class EditorView: NSView {
         wantsLayer = true
         layerContentsRedrawPolicy = .never
         layer?.masksToBounds = true
-        layer?.addSublayer(stage)
+        for l in [band, files, stage] { layer?.addSublayer(l) }
+        for v in [foot, overlay] { addSubview(v) }
+        panels.onChoice = { [weak self] in self?.model.input($0) }
+        panels.onItem = { [weak self] in self?.model.tell("nvim_select_popupmenu_item", .integer($0), true, true, .map([:])) }
+        panels.onClose = { [weak self] in self?.closeOutput() }
+        model.onRoom = { [weak self] in self?.makeRoom() }
         stage.anchorPoint = .zero
         for l in [cursor, typed] { l.anchorPoint = .zero; l.isHidden = true; stage.addSublayer(l) }
         cursor.zPosition = 100_000
@@ -83,9 +103,10 @@ final class EditorView: NSView {
     private func dress() {
         let font = Self.choice(scale: window?.backingScaleFactor ?? painter.font.choice.scale, enlarged: enlarged)
         if font != painter.font.choice { painter = EditorPainter(EditorFont(font)) }
-        painter.styles = { [weak self] in self?.model.screen.style($0) ?? .init() }
+        painter.styles = { [weak self] in EditorPainter.own($0) ?? self?.model.screen.style($0) ?? .init() }
         let c = Ghostty.App.shownColors()
-        look = .init(colors: .init(foreground: Int(c.foreground), background: Int(c.background)), opacity: TerminalSheet.currentOpacity(of: c))
+        look = .init(colors: .init(foreground: Int(c.foreground), background: Int(c.background)), opacity: TerminalSheet.currentOpacity(of: c), number: look.number)
+        tabsHeight = tabRow.height(painter)
         for g in grids.values { g.forget() }
         needsLayout = true
         recolour()
@@ -103,18 +124,30 @@ final class EditorView: NSView {
         painter.colors = .init(foreground: c.foreground ?? look.colors.foreground, background: c.background ?? look.colors.background, special: c.special)
         // One that sets no background shows the terminal's.
         layer?.backgroundColor = painter.color(painter.background).copy(alpha: look.opacity)
+        look.number += 1
+        drawTabs()
     }
 
     // MARK: Size
 
     override func layout() {
         super.layout()
-        still { stage.frame = bounds }
+        still { stage.frame = bounds; overlay.frame = bounds }
         guard bounds.width > 40, bounds.height > 40 else { return }
         let c = painter.font.cellSize, i = Self.inset
-        model.resize(columns: Int((bounds.width - i.left - i.right) / c.width), rows: Int((bounds.height - i.top - i.bottom) / c.height), pixels: pixels)
+        model.resize(columns: Int((bounds.width - i.left - i.right) / c.width), rows: Int((bounds.height - top - strip) / c.height), pixels: pixels)
         if let f = onSized { onSized = nil; f() }
         show()
+        drawTabs()
+        arrange()
+    }
+    /// The windows have more room, or less.
+    private func makeRoom() {
+        if case .none = tabRow, model.isShared == false { tabRow = model.tabsAtFirst }
+        if model.isShared != false { tabRow = .none }
+        tabsHeight = tabRow.height(painter)
+        needsLayout = true
+        layoutSubtreeIfNeeded()
     }
     var pixels: (UInt16, UInt16) {
         let s = painter.font.choice.scale
@@ -133,16 +166,19 @@ final class EditorView: NSView {
     func setVisible(_ on: Bool) {
         guard isVisible != on else { return }
         isVisible = on
-        if on { if isBehind { show(); settle() }; blink() } else { stop(); settle(); cursor.removeAnimation(forKey: "blink") }
+        if on { if isBehind { show(); settle(); arrange() }; blink() } else { stop(); settle(); cursor.removeAnimation(forKey: "blink") }
     }
 
     private func changed(_ c: NvimScreen.Changes) {
         if c.contains(.styles) { recolour() }
         if !c.isDisjoint(with: [.rows, .places, .styles, .cursor, .lines]) { show() }
+        if !c.isDisjoint(with: [.tabs, .options]) { askForTabs() }
+        if c.contains(.commandLine) { opensLine = false; moveCursor() }
+        if !c.isDisjoint(with: [.commandLine, .menu, .notes, .styles]) || c.contains(.cursor) && panels.bar != nil { arrange() }
         if c.contains(.bell) { NSSound.beep() }
         if c.contains(.title) || !hasTitle { hasTitle = true; onTitle() }
     }
-    private func still(_ f: () -> Void) {
+    func still(_ f: () -> Void) {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         f()
@@ -175,13 +211,16 @@ final class EditorView: NSView {
                 }()
                 l.update(g, painter, scale: scale) { row in id == 1 ? windows.filter { $0.rows.contains(row) }.map(\.columns) : [] }
                 let o = screen.origin(of: id)
-                l.layer.position = CGPoint(x: Self.inset.left + CGFloat(o.column) * cell.width, y: Self.inset.top + CGFloat(o.row) * cell.height)
+                l.layer.position = CGPoint(x: Self.inset.left + CGFloat(o.column) * cell.width, y: top + CGFloat(o.row) * cell.height)
                 l.layer.zPosition = CGFloat(z * 10)
                 l.layer.backgroundColor = nil
                 if id != 1, let whole = screen.grids[1] {
                     let f = l.layer.frame, i = Self.inset
-                    l.reach(.init(top: o.row <= 0 ? i.top : 0, left: o.column <= 0 ? i.left : 0,
-                                  bottom: Int(o.row) + g.rows.count >= whole.rows.count ? bounds.height - f.maxY : 0,
+                    // What floats over everything does so over the rows of the
+                    // command line and of tabs too, as in a terminal.
+                    let floats = if case .float = g.place { true } else { false }
+                    l.reach(.init(top: o.row <= 0 && (floats || tabsHeight == 0) ? top : 0, left: o.column <= 0 ? i.left : 0,
+                                  bottom: Int(o.row) + g.rows.count >= whole.rows.count && (floats || strip == i.bottom) ? bounds.height - f.maxY : 0,
                                   right: Int(o.column) + g.columns >= whole.columns ? bounds.width - f.maxX : 0), painter.ground(of: g))
                 }
                 switch g.place {
@@ -219,8 +258,7 @@ final class EditorView: NSView {
     /// so it stays with its line while that moves.
     private var across = EditorSpring(0), down = EditorSpring(0)
     private var cursorGrid = 0
-    private struct Drawn: Equatable { var cell: [NvimScreen.Cell], shape: NvimCursorShape, style: NvimStyle, hasFocus: Bool, scale: CGFloat, size: CGSize }
-    private var drawnCursor: Drawn?
+    private var drawnCursor: EditorCursor?
 
     /// The size of the cursor's cell or two, and what is in them.
     private var underCursor: [NvimScreen.Cell] {
@@ -231,8 +269,8 @@ final class EditorView: NSView {
     }
 
     private func moveCursor() {
-        let screen = model.screen, at = screen.cursor, cell = painter.font.cellSize, scale = painter.font.choice.scale
-        guard let g = screen.grids[at.grid], let l = grids[at.grid], !screen.isBusy else { cursor.isHidden = true; return }
+        let screen = model.screen, at = screen.cursor
+        guard let g = screen.grids[at.grid], let l = grids[at.grid], !screen.isBusy, screen.commandLines.isEmpty else { cursor.isHidden = true; return }
         let isNew = cursor.isHidden
         cursor.isHidden = false
         let o = screen.origin(of: at.grid)
@@ -249,42 +287,11 @@ final class EditorView: NSView {
         let isStep = screen.mode.name == "insert" && was.1 == y && abs(was.0 - across.target) <= 2
         if isNew || isStep { across.jump(); down.jump() }
 
-        let shape = screen.shape, cells = underCursor
-        var style = screen.style(shape.style)
-        if shape.style == 0 || style.background == nil && style.foreground == nil && !style.isReversed {
-            // The colours of the text, reversed.
-            let under = painter.look(screen.style(cells[0].style))
-            style = .init()
-            style.foreground = under.ground ?? painter.background
-            style.background = under.text
-        }
-        let whole = CGSize(width: cell.width * CGFloat(cells.count), height: cell.height)
-        let now = Drawn(cell: cells, shape: shape, style: style, hasFocus: hasFocus, scale: scale, size: whole)
-        if drawnCursor != now {
-            let colors = painter.look(style), color = painter.color(colors.ground ?? painter.foreground)
-            cursor.contents = nil; cursor.backgroundColor = nil; cursor.borderWidth = 0
-            cursor.contentsScale = scale
-            cursor.contentsGravity = .topLeft
-            var size = whole
-            if !hasFocus {
-                cursor.borderWidth = 1; cursor.borderColor = color
-            } else {
-                cursor.backgroundColor = color
-                switch shape.shape {
-                case .block:
-                    var plain = style
-                    plain.background = nil; plain.isReversed = false; plain.foreground = colors.text
-                    cursor.contents = painter.picture(cells, in: plain)
-                case .beam: size.width = max(1, (cell.width * shape.part * scale).rounded() / scale)
-                case .underline: size.height = max(1, (cell.height * shape.part * scale).rounded() / scale)
-                }
-            }
-            cursor.bounds = CGRect(origin: .zero, size: size)
-            drawnCursor = now
-        }
+        let now = EditorCursor(over: underCursor, screen, painter, hasFocus: hasFocus)
+        if drawnCursor != now { now.draw(in: cursor, painter); drawnCursor = now }
         placeCursor()
         blink()
-        typed.isHidden = marked.isEmpty
+        typed.isHidden = marked.isEmpty || panels.bar != nil
     }
     /// Where its grid was when that has gone.
     private var lastScroll = 0.0
@@ -300,34 +307,23 @@ final class EditorView: NSView {
             let top = model.screen.origin(of: cursorGrid).row + Double(g.body.lowerBound)
             if across.isSettled, down.isSettled { row = min(max(row, top), top + Double(g.body.count - 1)) }
         }
-        var p = CGPoint(x: Self.inset.left + CGFloat(across.value) * cell.width, y: Self.inset.top + CGFloat(row) * cell.height)
+        var p = CGPoint(x: Self.inset.left + CGFloat(across.value) * cell.width, y: top + CGFloat(row) * cell.height)
         if drawnCursor?.hasFocus == true, drawnCursor?.shape.shape == .underline { p.y += cell.height - cursor.bounds.height }
         cursor.position = CGPoint(x: (p.x * scale).rounded() / scale, y: (p.y * scale).rounded() / scale)
-        typed.position = CGPoint(x: cursor.position.x, y: (Self.inset.top + CGFloat(row) * cell.height).rounded())
+        typed.position = CGPoint(x: cursor.position.x, y: (top + CGFloat(row) * cell.height).rounded())
     }
     /// The cell of the cursor, for the window of an input method.
     var cursorFrame: CGRect {
-        CGRect(origin: CGPoint(x: cursor.position.x, y: typed.position.y), size: painter.font.cellSize)
+        barCursor ?? CGRect(origin: CGPoint(x: cursor.position.x, y: typed.position.y), size: painter.font.cellSize)
     }
 
-    private func blink() {
-        cursor.removeAnimation(forKey: "blink")
-        let s = model.screen.shape
-        guard s.blinks, hasFocus, isVisible, !isCalm else { return }
-        let a = CAKeyframeAnimation(keyPath: "opacity"), whole = s.on + s.off
-        a.values = [1, 0]
-        a.keyTimes = [0, NSNumber(value: s.on / whole), 1]
-        a.calculationMode = .discrete
-        a.duration = whole
-        a.beginTime = CACurrentMediaTime() + max(0, s.wait - s.on)
-        a.repeatCount = .infinity
-        cursor.add(a, forKey: "blink")
-    }
+    private func blink() { EditorCursor.blink(cursor, model.screen.shape, hasFocus && isVisible) }
 
     /// Text that an input method is still working on, where it will be.
     func showMarked() {
         still {
-            typed.isHidden = marked.isEmpty
+            typed.isHidden = marked.isEmpty || panels.bar != nil
+            if panels.bar != nil { arrange() }
             guard !marked.isEmpty else { typed.contents = nil; return }
             var cells: [NvimScreen.Cell] = []
             for c in marked {
@@ -414,11 +410,12 @@ final class EditorView: NSView {
         return true
     }
     @objc private func focusChanged() {
-        let on = window?.isKeyWindow == true && window?.firstResponder === self
+        let on = window?.isKeyWindow == true && (window?.firstResponder === self || (window?.firstResponder as? NSView)?.isDescendant(of: self) == true)
         guard on != hasFocus else { return }
         hasFocus = on
         model.focus(on)
         if !on, !marked.isEmpty { inputContext?.discardMarkedText(); marked = ""; showMarked() }
         still { moveCursor() }
+        if panels.bar != nil { arrange() }
     }
 }

@@ -1,11 +1,19 @@
 /// What runs inside Neovim for the view. It lasts as long as the view is
 /// attached and leaves nothing behind.
 enum EditorScript {
+    /// How many rows the command line has, and whether there is a row of tabs: 1,
+    /// or 2 if it is not Neovim's own.
+    static let room = """
+    local isSeen = vim.o.showtabline == 2 or vim.o.showtabline == 1 and #vim.api.nvim_list_tabpages() > 1
+    return { line = vim.o.cmdheight, tabs = not isSeen and 0 or vim.o.tabline == "" and 1 or 2 }
+    """
+
     /// Given the number of the channel and whether nobody else looks on.
     /// Answers with how many lines a notch of a wheel stands for.
     static let join = #"""
     local chan, alone, away, line = ...
-    local function rows() if type(line) == "number" and vim.o.cmdheight ~= line then vim.o.cmdheight = line end end
+    -- Below 0 it isn't known, and stays as it is.
+    local function rows() if line >= 0 and vim.o.cmdheight ~= line then vim.o.cmdheight = line end end
     if not alone then rows() end
     local old = _G.ContermXView
     if old then old.leave() end
@@ -21,6 +29,15 @@ enum EditorScript {
     local snacks = vim.g.snacks_scroll
     if alone then vim.g.snacks_scroll = false end
     local group = vim.api.nvim_create_augroup("conterm-x-view", {})
+    -- The rows of the command line are the view's, also when the user changes
+    -- how many.
+    if alone then vim.api.nvim_create_autocmd("OptionSet", { group = group, pattern = "cmdheight", callback = function()
+      local new = tonumber(vim.v.option_new) or 0
+      if new == 0 then return end
+      line = new
+      vim.o.cmdheight = 0
+      pcall(vim.rpcnotify, chan, "conterm_line", new)
+    end }) end
     function view.leave()
       if alone and vim.o.mousescroll == "ver:1,hor:1" then vim.o.mousescroll = kept end
       if alone and vim.g.snacks_scroll == false then vim.g.snacks_scroll = snacks end
@@ -150,6 +167,94 @@ enum EditorScript {
     end
     function view.open(files)
       for _, f in ipairs(files) do vim.cmd.edit(vim.fn.fnameescape(f)) end
+    end
+
+    -- What Neovim would draw in the row of tabs, as pieces with a style each.
+    -- Nil if nothing is set for it.
+    local clicks = {}
+    local function style(groups)
+      local all, long = {}, { fg = "foreground", bg = "background", sp = "special" }
+      for _, g in ipairs(groups) do
+        local ok, hl = pcall(vim.api.nvim_get_hl, 0, { name = g, link = false })
+        for k, v in pairs(ok and hl or {}) do if type(v) ~= "table" then all[long[k] or k] = v end end
+      end
+      return all
+    end
+    function view.tabline(columns)
+      local row = vim.o.tabline
+      if row == "" then return end
+      if row:sub(1, 2) == "%!" then
+        vim.g.statusline_winid = vim.api.nvim_get_current_win()
+        local ok, text = pcall(vim.api.nvim_eval, row:sub(3))
+        vim.g.statusline_winid = nil
+        row = ok and tostring(text) or ""
+      end
+      local how = { use_tabline = true, highlights = true, maxwidth = columns }
+      local ok, seen = pcall(vim.api.nvim_eval_statusline, row, how)
+      if not ok then return {} end
+      local pieces = {}
+      for i, h in ipairs(seen.highlights) do
+        local next = seen.highlights[i + 1]
+        local text = seen.str:sub(h.start + 1, next and next.start or -1)
+        if text ~= "" then pieces[#pieces + 1] = { text, style(h.groups or { h.group }) } end
+      end
+      -- Which part does what when clicked isn't told. So once more with those
+      -- parts marked in place of the colours, each with the name of a group of
+      -- its own: then it says where they begin.
+      clicks = {}
+      if not view.marks then view.marks = vim.tbl_keys(vim.api.nvim_get_hl(0, {})) end
+      local does, n = {}, 1
+      local function mark(act)
+        n = n + 1
+        if not view.marks[n] then return "" end
+        does[view.marks[n]] = act or false
+        return "%#" .. view.marks[n] .. "#"
+      end
+      local out, i = {}, 1
+      while i <= #row do
+        local at = row:find("%", i, true)
+        if not at then out[#out + 1] = row:sub(i) break end
+        out[#out + 1] = row:sub(i, at - 1)
+        local rest = row:sub(at)
+        local function take(pattern) local a, b, c, d = rest:find(pattern) if a then i = at + b return true, c, d end end
+        local found, c, d = take("^%%(%d*)@([^@]*)@")
+        if found then out[#out + 1] = mark({ call = d, id = tonumber(c) or 0 })
+        else
+          found, c = take("^%%(%d*)T")
+          if found then out[#out + 1] = mark((tonumber(c) or 0) > 0 and { tab = tonumber(c) } or nil)
+          else
+            found, c = take("^%%(%d*)X")
+            if found then out[#out + 1] = mark((tonumber(c) or 0) > 0 and { close = tonumber(c) } or nil)
+            elseif take("^%%#[^#]*#") or take("^%%%$[^$]*%$") or take("^%%%d?%*") then
+            elseif take("^%%%%") then out[#out + 1] = "%%"
+            else
+              take("^%%[%-%d%.]*{%%?.-}")
+              if i <= at then i = at + 1 end
+              out[#out + 1] = row:sub(at, i - 1)
+            end
+          end
+        end
+      end
+      local fine, marked = pcall(vim.api.nvim_eval_statusline, table.concat(out), how)
+      if fine and marked.str == seen.str then
+        for k, h in ipairs(marked.highlights) do
+          local next, act = marked.highlights[k + 1], does[h.group]
+          local first = vim.fn.strdisplaywidth(marked.str:sub(1, h.start))
+          if act then clicks[#clicks + 1] = { first, next and vim.fn.strdisplaywidth(marked.str:sub(1, next.start)) or columns, act } end
+        end
+      end
+      return pieces
+    end
+    function view.click(column, count, button, keys)
+      for _, c in ipairs(clicks) do
+        if column >= c[1] and column < c[2] then
+          local act = c[3]
+          if act.call then vim.cmd(("call %s(%d, %d, '%s', '%s')"):format(act.call, act.id, count, button, keys))
+          elseif act.close then pcall(vim.cmd, "confirm tabclose " .. act.close)
+          elseif button == "l" then pcall(vim.cmd, "tabnext " .. act.tab) end
+          return
+        end
+      end
     end
     return { wheel = wheel }
     """#
