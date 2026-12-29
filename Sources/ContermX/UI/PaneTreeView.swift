@@ -1191,6 +1191,8 @@ struct PaneChrome: View {
                 if pane.isCutOff {
                     // Of its agent nothing is known now.
                     PaneNote(text: compact ? nil : pane.link == .quiet ? "No answer from \(farName)" : pane.link == .lost ? "Not connected" : "Reconnecting…") { LinkMark(size: 16) }
+                        // Red, where what an agent does was shown a moment ago.
+                        .modifier(DimLight(cause: pane.link, color: Glass.alarm, strength: 0.85, comesBright: true))
                         .transition(chipTransition)
                 } else if pane.agent.phase != .idle {
                     if finishedTools > 0, !compact {

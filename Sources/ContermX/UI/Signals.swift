@@ -280,6 +280,25 @@ struct NewsGlow: ViewModifier {
     /// Lies evenly and doesn't move.
     var isCalm = false
     @Environment(\.colorScheme) private var scheme
+
+    func body(content: Content) -> some View {
+        content.modifier(DimLight(cause: word?.id, color: (hasTone ?? (corner != nil) ? word?.tone ?? .done : .done).color(scheme), corner: corner,
+                                  strength: word?.tone == .asks ? 0.6 : 0.42, isCalm: isCalm))
+    }
+}
+
+/// The light itself, for as long as there is a cause.
+struct DimLight<Cause: Equatable>: ViewModifier {
+    /// Another one makes it flare up again.
+    let cause: Cause?
+    let color: Color
+    /// Nil is a capsule.
+    var corner: CGFloat?
+    var strength: Float = 0.6
+    /// Lies evenly and doesn't move.
+    var isCalm = false
+    /// It flares up as it appears, too, not only when it changes.
+    var comesBright = false
     @Environment(\.accessibilityReduceMotion) private var still
     @Environment(\.controlActiveState) private var active
     /// It comes brighter than it stays.
@@ -288,19 +307,17 @@ struct NewsGlow: ViewModifier {
     func body(content: Content) -> some View {
         content
             .background {
-                if let word {
-                    let asks = word.tone == .asks
-                    DriftingLight(color: NSColor((hasTone ?? (corner != nil) ? word.tone : .done).color(scheme)), corner: corner,
-                                  strength: asks ? 0.6 : 0.42, moves: !still && !isCalm && active == .key)
+                if cause != nil {
+                    DriftingLight(color: NSColor(color), corner: corner, strength: strength, moves: !still && !isCalm && active == .key)
                         .opacity(0.75 + 0.25 * flare)
                         .scaleEffect(1 + 0.08 * flare)
                         .allowsHitTesting(false)
                         .transition(.opacity)
                 }
             }
-            .animation(.easeOut(duration: 0.4), value: word?.id)
-            .onChange(of: word?.id) { _, id in
-                guard id != nil, !still else { return }
+            .animation(.easeOut(duration: 0.4), value: cause)
+            .onChange(of: cause, initial: comesBright) { _, cause in
+                guard cause != nil, !still else { return }
                 flare = 1
                 withAnimation(.easeOut(duration: 1.2)) { flare = 0 }
             }
