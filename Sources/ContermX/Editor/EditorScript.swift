@@ -4,7 +4,7 @@ enum EditorScript {
     /// Given the number of the channel and whether nobody else looks on.
     /// Answers with how many lines a notch of a wheel stands for.
     static let join = #"""
-    local chan, alone = ...
+    local chan, alone, away = ...
     local old = _G.ContermXView
     if old then old.leave() end
     local view = { chan = chan }
@@ -28,6 +28,20 @@ enum EditorScript {
     vim.api.nvim_create_autocmd("UILeave", { group = group, callback = function()
       if vim.v.event.chan == chan then view.leave() end
     end })
+
+    -- What goes to the clipboard of another machine is wanted on this one too.
+    -- Each viewer has a group of its own, for there may be several.
+    if away then
+      local copies = vim.api.nvim_create_augroup("conterm-x-copy-" .. chan, {})
+      vim.api.nvim_create_autocmd("TextYankPost", { group = copies, callback = function()
+        local e = vim.v.event
+        if e.regname ~= "+" and e.regname ~= "*" and not (e.regname == "" and vim.o.clipboard:find("unnamed")) then return end
+        pcall(vim.rpcnotify, chan, "conterm_copy", table.concat(e.regcontents, "\n") .. (e.regtype == "V" and "\n" or ""))
+      end })
+      vim.api.nvim_create_autocmd("UILeave", { group = copies, callback = function()
+        if vim.v.event.chan == chan then vim.schedule(function() pcall(vim.api.nvim_del_augroup_by_id, copies) end) end
+      end })
+    end
 
     local function visual()
       local mode = vim.api.nvim_get_mode().mode

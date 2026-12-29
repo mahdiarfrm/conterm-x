@@ -25,6 +25,7 @@ final class EditorHost: PaneContent {
             if !title.isEmpty, pane.blockTitle != title { pane.blockTitle = title }
             if !folder.isEmpty, pane.cwd != folder { pane.cwd = folder }
         }
+        view.onClip = { [weak pane] pasted, text in pane?.clip = Pane.Clip(pasted: pasted, text: text) }
         model.onEnd = { [weak self] why in
             guard let self, !isOver else { return }
             isOver = true

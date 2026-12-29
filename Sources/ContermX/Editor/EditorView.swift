@@ -10,6 +10,8 @@ final class EditorView: NSView {
     /// Its title or folder is another, or there is a picture for the first time.
     var onTitle: () -> Void = {}
     private var hasTitle = false
+    /// Something went from the clipboard, or to it.
+    var onClip: (_ pasted: Bool, _ text: String) -> Void = { _, _ in }
     /// Its size is known, once.
     var onSized: (() -> Void)?
     /// The terminals' own colours, where Neovim names none, and how solid their
@@ -55,6 +57,7 @@ final class EditorView: NSView {
         typed.zPosition = 100_001
         registerForDraggedTypes([.fileURL])
         model.onChange = { [weak self] in self?.changed($0) }
+        model.onCopy = { [weak self] in self?.keepFromAway($0) }
         dress()
         for (name, object) in [(Notification.Name.contermConfigReloaded, nil), (NSWorkspace.accessibilityDisplayOptionsDidChangeNotification, nil)] as [(Notification.Name, Any?)] {
             let center = name == .contermConfigReloaded ? NotificationCenter.default : NSWorkspace.shared.notificationCenter
@@ -211,7 +214,7 @@ final class EditorView: NSView {
 
     // MARK: Cursor
 
-    private var hasFocus = false
+    private(set) var hasFocus = false
     /// Across the view, and down from the top of all that its grid has scrolled:
     /// so it stays with its line while that moves.
     private var across = EditorSpring(0), down = EditorSpring(0)

@@ -93,15 +93,28 @@ extension EditorView {
     @objc func copy(_ sender: Any?) { take("selected") }
     @objc func cut(_ sender: Any?) { take("cut") }
     private func take(_ what: String) {
-        model.lua(EditorScript.call(what)) { r in
-            guard case .success(let v) = r, let s = v.text, !s.isEmpty else { return }
-            NSPasteboard.general.clearContents()
-            NSPasteboard.general.setString(s, forType: .string)
+        model.lua(EditorScript.call(what)) { [weak self] r in
+            guard let self else { return }
+            if case .success(let v) = r, let s = v.text { self.keep(s) }
         }
+    }
+    private func keep(_ s: String) {
+        guard !s.isEmpty else { return }
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(s, forType: .string)
+        onClip(false, s)
+    }
+    /// What Neovim copied on another machine. That one never gets to read what
+    /// is on this Mac's clipboard: ⌘V hands it over.
+    func keepFromAway(_ s: String) {
+        // Of several who look on, it is for the one who works in it.
+        guard hasFocus, UserConfigStore.read(key: "clipboard-write").map({ $0 == "allow" }) ?? true else { return }
+        keep(s)
     }
     @objc func paste(_ sender: Any?) {
         guard let s = NSPasteboard.general.string(forType: .string), !s.isEmpty else { return }
         model.paste(s)
+        onClip(true, s)
     }
     override func selectAll(_ sender: Any?) { model.lua(EditorScript.call("command"), "<D-a>", "all") }
     @objc func undo(_ sender: Any?) { model.lua(EditorScript.call("undo"), false) }

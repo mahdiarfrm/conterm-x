@@ -42,8 +42,9 @@ import Testing
 
 @MainActor @Suite(.serialized, .enabled(if: OwnNeovim.program != nil)) struct EditorViewTests {
     /// A window that is never on screen, with an editor in it.
-    private func editor(_ text: [String] = [], viewers: Int = 0, size: CGSize = CGSize(width: 700, height: 420)) async throws -> (EditorView, NSWindow, OwnNeovim) {
+    private func editor(_ text: [String] = [], viewers: Int = 0, isAway: Bool = false, size: CGSize = CGSize(width: 700, height: 420)) async throws -> (EditorView, NSWindow, OwnNeovim) {
         let model = EditorModel(), view = EditorView(model: model)
+        model.isAway = isAway
         let w = NSWindow(contentRect: CGRect(origin: CGPoint(x: -4000, y: -4000), size: size), styleMask: [.borderless], backing: .buffered, defer: false)
         w.isReleasedWhenClosed = false
         w.contentView = view
@@ -266,6 +267,28 @@ import Testing
         #expect(try await ask(m, EditorScript.call("menu")) == .null)
         _ = try await ask(m, "vim.keymap.set('n', '<RightMouse>', '<Nop>')")
         #expect(try await entries(0, 1).isEmpty)
+    }
+
+    @Test func whatAnotherMachineCopiesComesHere() async throws {
+        let (v, w, n) = try await editor(["one", "two"], isAway: true)
+        defer { n.stop(); w.close() }
+        let m = v.model
+        var had: [String] = []
+        m.onCopy = { had.append($0) }
+        // It has a clipboard of its own, and this test leaves the real one alone.
+        _ = try await ask(m, "vim.g.clipboard = { name = 'none', copy = { ['+'] = function() end, ['*'] = function() end }, paste = { ['+'] = function() return {} end, ['*'] = function() return {} end } }")
+        m.input("yy\"+yy\"ayyj\"+yiw")
+        try await drawn(m)
+        #expect(had == ["one\n", "two"])
+        _ = try await ask(m, "vim.o.clipboard = 'unnamedplus'")
+        m.input("dd")
+        try await drawn(m)
+        #expect(had.last == "two\n" && had.count == 3)
+    }
+    @Test func hereItCopiesByItself() async throws {
+        let (v, w, n) = try await editor(["one"])
+        defer { n.stop(); w.close() }
+        #expect(try await ask(v.model, "return #vim.api.nvim_get_autocmds({ event = 'TextYankPost' })").integer == 0)
     }
 
     /// Or what lies over everything to dim it would have a frame around it.
