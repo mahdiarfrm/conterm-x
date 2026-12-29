@@ -169,6 +169,22 @@ private final class Bench {
         #expect(b.controller.selectedText.contains("(now)\nready"))
     }
 
+    @Test func aPathIsForThePaneToOpen() async throws {
+        let b = try await Bench(first: "see src/main.swift:12 (now)\r\n")
+        var paths: [String] = []
+        b.controller.onPath = { path, machine in paths.append(path); #expect(machine == nil) }
+        let p = b.point(6, 0)
+        func click(_ mods: NSEvent.ModifierFlags) {
+            b.view.mouseMoved(with: b.mouse(.mouseMoved, p, clicks: 0, mods))
+            b.view.mouseDown(with: b.mouse(.leftMouseDown, p, mods)); b.view.mouseUp(with: b.mouse(.leftMouseUp, p, mods))
+        }
+        click([])
+        #expect(paths.isEmpty)
+        click(.command)
+        try await b.wait("the path") { !paths.isEmpty }
+        #expect(paths == ["src/main.swift:12"])
+    }
+
     @Test func clicksGoToAProgramThatWantsThem() async throws {
         let b = try await Bench(first: "\u{1b}[?1000h\u{1b}[?1006h")
         let p = b.point(4, 2)
