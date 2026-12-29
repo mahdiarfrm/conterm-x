@@ -66,7 +66,10 @@ public final class NvimScreen {
                           commandLine = Changes(rawValue: 16), menu = Changes(rawValue: 32), notes = Changes(rawValue: 64), tabs = Changes(rawValue: 128),
                           options = Changes(rawValue: 256), title = Changes(rawValue: 512), lines = Changes(rawValue: 1024), bell = Changes(rawValue: 2048),
                           /// It waits for a key to go on, though nothing is asked.
-                          held = Changes(rawValue: 4096)
+                          held = Changes(rawValue: 4096),
+                          /// It has asked something, and won't say when that is
+                          /// answered: `answered` is to be told once it goes on.
+                          asked = Changes(rawValue: 8192)
     }
 
     public private(set) var grids: [Int: Grid] = [:]
@@ -321,7 +324,14 @@ public final class NvimScreen {
         changes.formUnion([.rows, .styles])
     }
 
+    /// The question of a version that doesn't say so has been answered.
+    public func answered() {
+        guard commandLines.last?.kind.isEmpty == true else { return }
+        apply(.commandEnd(level: 0))
+    }
+
     private func show(_ m: NvimMessage) {
+        var m = m
         // "Press ENTER", from versions before 0.12.
         if m.kind == "return_prompt" { isHeld = true; changes.insert(.held); return }
         changes.insert(.notes)
@@ -331,6 +341,10 @@ public final class NvimScreen {
         isRead = false
         lastNote = now
         if m.kind == "empty" { notes = []; return }
+        if m.hasAnswers {
+            commandLines = [NvimCommandLine(question: m.text.takeLastLine())]
+            changes.formUnion([.commandLine, .asked])
+        }
         if m.id != .null, let i = notes.lastIndex(where: { $0.message.id == m.id }) { notes[i].message = m; return }
         if m.replaces { _ = notes.popLast() }
         if m.continues, var last = notes.last {

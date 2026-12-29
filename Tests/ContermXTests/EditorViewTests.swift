@@ -373,6 +373,8 @@ import Testing
         v.panels.onChoice("a")
         try await drawn(m)
         #expect(try await ask(m, "return vim.fn.getline(1)").text == "two two")
+        // 0.10 prints this one as any other text.
+        guard try await ask(m, "return vim.fn.has('nvim-0.11')").integer == 1 else { return }
         m.input(":call inputlist(['Pick:', '1. a', '2. b'])<CR>")
         try await until("a list") { v.panels.bar?.content.rows.count ?? 0 >= 4 }
         #expect(texts(v.panels.bar?.content.rows)?.prefix(3) == ["Pick:", "1. a", "2. b"])
@@ -385,6 +387,8 @@ import Testing
         #expect(a.question.isEmpty && a.choices.map(\.name) == ["Yes", "No", "All"] && a.choices.map(\.key) == ["y", "n", "a"])
         #expect(EditorPanels.choices(of: "replace with X? (y)es/(n)o/scroll up(^E)").choices.map(\.name) == ["Yes", "No"])
         #expect(EditorPanels.choices(of: "Name (optional): ").choices.isEmpty)
+        let b = EditorPanels.choices(of: "replace with X (y/n/a/q/l/^E/^Y)?")
+        #expect(b.question == "replace with X?" && b.choices.map(\.key) == ["y", "n", "a", "q", "l"])
     }
 
     /// The user's own row, such as one of open files, is drawn as it is set, and
@@ -449,6 +453,21 @@ import Testing
         #expect(try await ask(m, "return vim.o.cmdheight").integer == 3)
     }
 
+    @Test func whatIsTypedAfterAPasteComesAfterIt() async throws {
+        let (v, w, n) = try await editor()
+        defer { n.stop(); w.close() }
+        let m = v.model
+        m.input("i")
+        for i in 0..<9 { m.paste("<\(i)>"); m.input("a") }
+        try await until("all of it") { m.screen.grids[2]?.text.first?.contains("<8>a") ?? false }
+        #expect(try await ask(m, "return vim.fn.getline(1)").text == (0..<9).map { "<\($0)>a" }.joined())
+        // Nothing waits for one that is held up by a question.
+        m.input("<Esc>:confirm quit<CR>")
+        try await until("a question") { v.panels.bar?.choices.isEmpty == false }
+        m.act("undo", false); m.input("c")
+        try await until("an answer") { v.panels.bar == nil }
+    }
+
     @Test func itIsReadAloud() async throws {
         let (v, w, n) = try await editor(["let a = 1", "    größer 漢字 end"])
         defer { n.stop(); w.close() }
@@ -485,7 +504,7 @@ import Testing
     /// Answers as a Neovim that waits for a key after its start.
     @MainActor private final class Waiting: @MainActor EditorWire {
         let model: EditorModel, saysBlocking: Bool, mode: String
-        var keys: [String] = [], isAttached = false, words = NvimWire.Reader()
+        var minor = 11, keys: [String] = [], isAttached = false, words = NvimWire.Reader()
         init(_ m: EditorModel, mode: String, saysBlocking: Bool) { model = m; self.mode = mode; self.saysBlocking = saysBlocking }
         func send(_ d: Data) {
             for s in (try? words.push(d)) ?? [] {
@@ -495,6 +514,7 @@ import Testing
                     switch what {
                     case "nvim_get_mode": r = .map(["mode": .text(keys.isEmpty ? mode : "n"), "blocking": .flag(keys.isEmpty && saysBlocking)])
                     case "nvim_exec2" where a[0].text == "messages": r = .map(["output": "E5113: it is broken"])
+                    case "nvim_exec_lua" where a[0].text == EditorScript.room: r = .map(["minor": .integer(minor), "line": 1, "tabs": 0])
                     case "nvim_ui_attach": isAttached = true
                     default: break
                     }
@@ -515,6 +535,16 @@ import Testing
         #expect(wire.keys == ["<CR>"])
         #expect(wire.isAttached)
         #expect(m.screen.notes.map(\.message.text.plain) == ["E5113: it is broken"])
+    }
+    /// It says so before anything has been taken away from the terminal.
+    @Test func anOldOneIsLeftToItsTerminal() async throws {
+        let m = EditorModel(), wire = Waiting(m, mode: "n", saysBlocking: false)
+        var why: String?
+        m.onEnd = { why = $0 }
+        wire.minor = 9
+        m.link = wire
+        m.hear(.joined); m.hear(.viewers(0))
+        #expect(why != nil && !wire.isAttached)
     }
     @Test func aQuestionAtTheStartIsTheTerminals() async throws {
         let m = EditorModel(), wire = Waiting(m, mode: "r?", saysBlocking: true)

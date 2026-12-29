@@ -72,6 +72,10 @@ final class EditorPanels: ObservableObject {
     /// The answers that a question names, as "[Y]es, (N)o, (C)ancel: " does, and
     /// what comes before them. None if there aren't two.
     static func choices(of prompt: String) -> (question: String, choices: [Choice]) {
+        // As 0.10 asks before it replaces something.
+        if let m = prompt.firstMatch(of: /\ *\(y\/n\/a\/q\/l[^)]*\)\?\s*$/) {
+            return (prompt[..<m.range.lowerBound] + "?", ["Yes", "No", "All", "Quit", "Last"].map { .init(name: $0, key: $0.prefix(1).lowercased(), isUsual: false) })
+        }
         var out: [Choice] = [], first: Substring.Index?
         for m in prompt.matches(of: /(\w*)([\[(])(\w)[\])](\w*)/) {
             let key = String(m.3)

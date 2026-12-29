@@ -73,6 +73,6 @@ extension EditorView {
     }
     @objc private func pick(_ i: NSMenuItem) {
         guard let e = i.representedObject as? Entry, !e.keys.isEmpty else { return }
-        model.lua(EditorScript.call("pick"), .text(e.keys), .flag(e.isMapped))
+        model.act("pick", .text(e.keys), .flag(e.isMapped))
     }
 }

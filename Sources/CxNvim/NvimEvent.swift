@@ -57,6 +57,17 @@ public struct NvimText: Sendable, Equatable {
     public var plain: String { pieces.map(\.text).joined() }
     public var isEmpty: Bool { pieces.allSatisfy(\.text.isEmpty) }
     public init(plain s: String) { pieces = [.init(text: s, style: 0)] }
+    /// What follows the last end of a line, taken off this.
+    mutating func takeLastLine() -> String {
+        var last = ""
+        while let p = pieces.popLast() {
+            guard let end = p.text.lastIndex(of: "\n") else { last = p.text + last; continue }
+            last = p.text[p.text.index(after: end)...] + last
+            pieces.append(.init(text: String(p.text[...end]), style: p.style))
+            break
+        }
+        return last
+    }
     init(_ v: NvimValue) {
         // [style, text], and in newer versions the highlight group after it.
         pieces = v.list.map { .init(text: $0[1].text ?? "", style: $0[0].integer ?? 0) }
@@ -174,6 +185,7 @@ public struct NvimCommandLine: Sendable, Equatable {
     public var indent: Int
     /// Counts from 1; a line can be opened while another is.
     public var level: Int
+    init(question: String) { text = NvimText(plain: ""); cursor = 0; kind = ""; prompt = question; indent = 0; level = 1 }
     init(_ a: NvimValue) {
         text = NvimText(a[0]); cursor = a[1].integer ?? 0; kind = a[2].text ?? ""; prompt = a[3].text ?? ""
         indent = a[4].integer ?? 0; level = a[5].integer ?? 1
@@ -209,10 +221,14 @@ public struct NvimMessage: Sendable, Equatable {
     public var isWarning: Bool { kind == "wmsg" }
     /// Belongs to a question, whose answer is typed in the command line.
     public var isQuestion: Bool { ["confirm", "confirm_sub", "number_prompt"].contains(kind) }
+    /// Its last line are the answers. Versions after 0.10, which say more of a
+    /// message, open a command line for them instead.
+    public private(set) var hasAnswers = false
     /// What a program that Neovim runs writes, bit by bit.
     public var isOutput: Bool { kind.hasPrefix("shell") }
     public init(kind: String, text: NvimText) { self.kind = kind; self.text = text }
     init(_ a: NvimValue) {
         kind = a[0].text ?? ""; text = NvimText(a[1]); replaces = a[2].flag ?? false; continues = a[4].flag ?? false; id = a[5]
+        hasAnswers = kind.hasPrefix("confirm") && a.list.count <= 3
     }
 }

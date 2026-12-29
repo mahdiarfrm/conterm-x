@@ -88,6 +88,13 @@ final class EditorModel {
                 isShown = true
                 // The messages stay; only Neovim is to go on.
                 if c.contains(.held) { input("<CR>") }
+                // Nothing is evaluated before that.
+                if c.contains(.asked) {
+                    call("nvim_eval", "0") { [weak self] _ in
+                        self?.screen.answered()
+                        self?.onChange([.commandLine, .notes])
+                    }
+                }
                 onChange(c)
             }
         case .question(let n, _, _): link?.send(NvimWire.answer(n, .null))
@@ -110,6 +117,7 @@ final class EditorModel {
             lua(EditorScript.room) { [weak self] r in
                 guard let self, joins == number else { return }
                 if case .success(let v) = r {
+                    guard v["minor"]?.integer ?? 0 >= 10 else { return onEnd("it is older than 0.10") }
                     lineRows = min(max(v["line"]?.integer ?? 0, 0), 20)
                     knowsLineRows = true
                     tabsAtFirst = [.none, .plain, .drawn([], [:])][min(max(v["tabs"]?.integer ?? 0, 0), 2)]
@@ -181,10 +189,48 @@ final class EditorModel {
         call("nvim_exec_lua", [.text(code), .list(arguments)], then: then)
     }
 
+    /// Neovim takes keys at once and does everything else when it is at rest. So
+    /// that what is typed right after ⌘V comes after it, one waits for the other.
+    private var waiting: [Step] = [], steps = 0, isStepping = false
+    private enum Step { case keys(String), other((_ isDone: @escaping () -> Void) -> Void) }
+    private func inOrder(_ s: Step) {
+        // A held key brings the same again and again.
+        if case .keys(let new) = s, case .keys(let old) = waiting.last { waiting[waiting.count - 1] = .keys(old + new) } else { waiting.append(s) }
+        if !isStepping { goOn() }
+    }
+    private func goOn() {
+        isStepping = false
+        while !waiting.isEmpty {
+            switch waiting.removeFirst() {
+            case .keys(let k): tell("nvim_input", .text(k))
+            case .other(let f):
+                isStepping = true
+                steps += 1
+                let mine = steps, done = { [weak self] in
+                    guard let self, isStepping, steps == mine else { return }
+                    goOn()
+                }
+                // While it waits for an answer it does nothing else, and needs
+                // the keys.
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.15, execute: done)
+                return f(done)
+            }
+        }
+    }
+
     /// Keys as Neovim writes them.
-    func input(_ keys: String) { if !keys.isEmpty { tell("nvim_input", .text(keys)) } }
+    func input(_ keys: String) { if !keys.isEmpty { inOrder(.keys(keys)) } }
     /// Text that isn't typed: nothing in it is a command.
-    func paste(_ s: String) { tell("nvim_paste", .text(s), true, -1) }
+    func paste(_ s: String) { inOrder(.other { [weak self] done in self?.call("nvim_paste", .text(s), true, -1) { _ in done() } }) }
+    /// What a shortcut of the Mac does; see `EditorScript`.
+    func act(_ name: String, _ arguments: NvimValue..., then: ((Result<NvimValue, NvimFailure>) -> Void)? = nil) {
+        inOrder(.other { [weak self] done in
+            self?.call("nvim_exec_lua", [.text(EditorScript.call(name)), .list(arguments)]) { r in
+                then?(r)
+                done()
+            }
+        })
+    }
 
     func resize(columns: Int, rows: Int, pixels: (UInt16, UInt16)) {
         let new = (max(columns, 12), max(rows, 3))

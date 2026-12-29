@@ -5,7 +5,8 @@ enum EditorScript {
     /// or 2 if it is not Neovim's own.
     static let room = """
     local isSeen = vim.o.showtabline == 2 or vim.o.showtabline == 1 and #vim.api.nvim_list_tabpages() > 1
-    return { line = vim.o.cmdheight, tabs = not isSeen and 0 or vim.o.tabline == "" and 1 or 2 }
+    local v = vim.version()
+    return { minor = v.major > 0 and 100 or v.minor, line = vim.o.cmdheight, tabs = not isSeen and 0 or vim.o.tabline == "" and 1 or 2 }
     """
 
     /// Given the number of the channel and whether nobody else looks on.
@@ -117,8 +118,16 @@ enum EditorScript {
       if mapped then return end
       local shape, here, inside = visual(), vim.api.nvim_get_current_win() == at.winid, false
       if shape and here then
-        for _, r in ipairs(vim.fn.getregionpos(vim.fn.getpos("v"), vim.fn.getpos("."), { type = shape })) do
-          if r[1][2] == at.line and (shape == "V" or at.column >= r[1][3] and at.column <= r[2][3]) then inside = true end
+        local a, b = vim.fn.getpos("v"), vim.fn.getpos(".")
+        if a[2] > b[2] or a[2] == b[2] and a[3] > b[3] then a, b = b, a end
+        -- Not in 0.10.
+        if vim.fn.exists("*getregionpos") == 1 then
+          for _, r in ipairs(vim.fn.getregionpos(a, b, { type = shape })) do
+            if r[1][2] == at.line and (shape == "V" or at.column >= r[1][3] and at.column <= r[2][3]) then inside = true end
+          end
+        else
+          inside = at.line >= a[2] and at.line <= b[2]
+            and (shape == "V" or (at.line > a[2] or at.column >= a[3]) and (at.line < b[2] or at.column <= b[3]))
         end
       end
       if not inside then
@@ -256,6 +265,8 @@ enum EditorScript {
         end
       end
     end
+    -- 0.10 leaves the row empty that a viewer before this one drew itself.
+    if not alone then vim.schedule(function() pcall(vim.cmd, "redrawtabline") end) end
     return { wheel = wheel }
     """#
 

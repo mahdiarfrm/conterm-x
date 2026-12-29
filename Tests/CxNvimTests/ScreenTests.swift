@@ -150,6 +150,19 @@ import Testing
         #expect(seen == ["old", "older"])
     }
 
+    /// 0.10 writes the answers under the question, and says no more of it.
+    @Test func aQuestionInOneText() {
+        let s = NvimScreen { 0 }
+        s.apply(.message(NvimMessage(["confirm", [[10, "\nSave changes?\n[Y]es, "], [10, "(N)o: "]], false])))
+        s.apply(.flush)
+        #expect(s.take()?.contains(.asked) == true)
+        #expect(s.notes.map(\.message.text.plain) == ["\nSave changes?\n"] && s.commandLines.map(\.prompt) == ["[Y]es, (N)o: "])
+        s.answered()
+        #expect(s.notes.isEmpty && s.commandLines.isEmpty)
+        s.apply(.message(NvimMessage(["confirm", [[10, "Save changes?"]], false, false])))
+        #expect(s.notes.count == 1 && s.commandLines.isEmpty)
+    }
+
     /// A stream that says nonsense brings nothing down.
     @Test func nonsenseIsLeftOut() {
         let s = screen(4, 3)

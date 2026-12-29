@@ -41,7 +41,7 @@ extension EditorView {
         // What an input method has begun, it goes on with.
         if !marked.isEmpty { return compose(event) }
         if let k = Self.key(event) {
-            if event.modifierFlags.contains(.command) { return model.lua(EditorScript.call("command"), .text(k)) }
+            if event.modifierFlags.contains(.command) { return model.act("command", .text(k)) }
             return model.input(k)
         }
         compose(event)
@@ -82,7 +82,7 @@ extension EditorView {
         case ("x", true): cut(nil)
         case ("v", true): paste(nil)
         case ("a", true): selectAll(nil)
-        case ("s", true): model.lua(EditorScript.call("command"), "<D-s>", "save")
+        case ("s", true): model.act("command", "<D-s>", "save")
         case ("z", true): undo(nil)
         case ("z", false): redo(nil)
         default: return false
@@ -95,7 +95,7 @@ extension EditorView {
     @objc func copy(_ sender: Any?) { take("selected") }
     @objc func cut(_ sender: Any?) { take("cut") }
     private func take(_ what: String) {
-        model.lua(EditorScript.call(what)) { [weak self] r in
+        model.act(what) { [weak self] r in
             guard let self else { return }
             if case .success(let v) = r, let s = v.text { self.keep(s) }
         }
@@ -118,9 +118,9 @@ extension EditorView {
         model.paste(s)
         onClip(true, s)
     }
-    override func selectAll(_ sender: Any?) { model.lua(EditorScript.call("command"), "<D-a>", "all") }
-    @objc func undo(_ sender: Any?) { model.lua(EditorScript.call("undo"), false) }
-    @objc func redo(_ sender: Any?) { model.lua(EditorScript.call("undo"), true) }
+    override func selectAll(_ sender: Any?) { model.act("command", "<D-a>", "all") }
+    @objc func undo(_ sender: Any?) { model.act("undo", false) }
+    @objc func redo(_ sender: Any?) { model.act("undo", true) }
 
     // MARK: Mouse
 
