@@ -82,11 +82,7 @@ final class SwitcherModel: ObservableObject {
         guard let app = NSApp.delegate as? AppDelegate else { return }
         close()
         if let s = DetachedSessions.shared.machines.flatMap(\.sessions).first(where: { $0.id == id }) {
-            guard s.id != state.sessionID.uuidString else {
-                // In sight already, but for the tab its row speaks of.
-                News.shared.word(of: s.panes)?.place.map { state.jumpToPane($0.pane) }
-                return
-            }
+            guard s.id != state.sessionID.uuidString else { return }
             app.openSession(s, from: preview, instead: state)
         } else {
             state.crossing.start(to: CxRemote.display(id), in: state)
@@ -368,7 +364,7 @@ private struct SwitcherPreview: View {
     @State private var over: UUID?
 
     var body: some View {
-        let big = tabs.first { $0.id == over } ?? elsewhere.opening(session, at: News.shared.word(of: session.panes)?.place?.pane)
+        let big = tabs.first { $0.id == over } ?? elsewhere.opening(session)
         VStack(alignment: .leading, spacing: 10) {
             if let big {
                 card(big, CGSize(width: width, height: (width * 0.625).rounded()), corner: 12)

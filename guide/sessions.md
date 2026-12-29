@@ -25,8 +25,8 @@ Window**. **Sessions** in `⌘K` leads to the switcher as well. That also has th
 in which nothing runs any more. Those start again when you open them.
 
 A session opens at the tab and pane that were last worked in, from whichever
-machine that was. If something in it has [news](agent-status.md#where-a-sound-came-from),
-it opens at that pane.
+machine that was. A tab in it with [news](agent-status.md#where-a-sound-came-from)
+glows, and a click on the message itself goes to its pane.
 
 What was last seen of a session fills the window at once, out of focus, and its
 terminals take over when all of them show their screens. For one on another
