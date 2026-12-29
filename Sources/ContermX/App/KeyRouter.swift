@@ -33,7 +33,7 @@ final class KeyRouter {
         if let quick = NSApp.keyWindow as? QuickPanel { return quick.route(event) }
         // There is none while the last window closes.
         guard let state = app.state else { return event }
-        let steps: [Step] = [question, crossing, welcome, settings, overview, userKeys, escape, calls, palette, timeline, editing, page, prompts, numbers, chords, commands]
+        let steps: [Step] = [question, crossing, welcome, settings, overview, userKeys, escape, calls, palette, timeline, editing, page, prompts, numbers, chords, commands, block]
         for step in steps {
             switch step(event, state) {
             case .taken: return nil
@@ -56,6 +56,9 @@ final class KeyRouter {
         }
     }
 
+    /// Pressed with ⌘, these are the app's and the system's whatever is shown.
+    private static let systems: Set = ["q", "h", "m", "n", "`", ","]
+
     enum OnTheWay { case none, pass, take, cancel }
 
     /// While the picture of another session fills the window, a key must not
@@ -66,8 +69,7 @@ final class KeyRouter {
         if isArriving { return isEscape || command == "w" ? .take : .none }
         guard isUnderWay else { return .none }
         if isEscape || command == "w" { return .cancel }
-        // The app's own and the system's.
-        return command.map { ["q", "h", "m", "n", "`", ","].contains($0) } == true ? .pass : .take
+        return command.map(systems.contains) == true ? .pass : .take
     }
 
     /// An alert in a window owns the keyboard while it is up: Esc cancels, Return
@@ -285,7 +287,7 @@ final class KeyRouter {
     }
 
     private func commands(_ event: NSEvent, _ state: AppState) -> Answer {
-        guard event.has([.command]) else { return .passed }
+        guard event.has([.command]) else { return .next }
         switch event.key {
         case "k": state.togglePalette(); return dropKeyboard()
         case "f": state.toggleSearch(); return dropKeyboard()
@@ -296,11 +298,20 @@ final class KeyRouter {
         case "e":
             // The terminal takes its selection and answers with a search, which
             // opens the find bar. Without a selection the key goes on.
-            guard state.selectedTab?.paneTree.activePane?.controller?.performBindingAction("search_selection") == true else { return .passed }
+            guard state.selectedTab?.paneTree.activePane?.controller?.performBindingAction("search_selection") == true else { return .next }
             return dropKeyboard()
-        default: return .passed
+        default: return .next
         }
         return .taken
+    }
+
+    /// The keys that a block has for what can be done with it. After the app's
+    /// own, and never one of the system's: it is somebody else's program.
+    private func block(_ event: NSEvent, _ state: AppState) -> Answer {
+        guard !event.modifierFlags.isDisjoint(with: [.command, .control]), !state.isCovered,
+              !(event.has([.command]) && Self.systems.contains(event.key)),
+              let block = state.selectedTab?.paneTree.activePane?.content as? BlockHost, block.hasKeys else { return .passed }
+        return block.press(event) ? .taken : .passed
     }
 
     /// Takes the keyboard from the terminal, or the field that comes up couldn't

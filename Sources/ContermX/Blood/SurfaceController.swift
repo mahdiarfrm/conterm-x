@@ -48,7 +48,7 @@ extension Ghostty {
         /// Rows there are, the first that shows, and how many show. All of them do without a history.
         var onScrollbar: ((UInt64, UInt64, UInt64) -> Void)?
         /// True if the paths were dealt with, and not to be pasted.
-        var onFileDrop: (([String]) -> Bool)?
+        var onFileDrop: ((Cargo) -> Bool)?
         /// Something was typed or pasted here.
         var wasUsed = false
         var onClip: ((_ pasted: Bool, _ text: String) -> Void)?
@@ -503,7 +503,7 @@ extension Ghostty {
             var text = board.string(forType: .string) ?? ""
             // Some copy an image and nothing else. An agent reads it from its path; for a shell on
             // another machine it is sent there first.
-            if text.isEmpty, let path = ImagePaste.materializePNG(from: board, prefix: "paste"), onFileDrop?([path]) != true {
+            if text.isEmpty, let path = ImagePaste.materializePNG(from: board, prefix: "paste"), onFileDrop?(.init(paths: [path])) != true {
                 text = ImagePaste.shellQuote(path) + " "
             }
             guard !text.isEmpty else { return }

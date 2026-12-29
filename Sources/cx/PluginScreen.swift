@@ -45,7 +45,14 @@ final class PluginScreen {
         return t
     }()
 
-    private struct Job { var fd: Int32; let pid: pid_t; var output = Data(); var cut = false }
+    /// A command, or without a `pid` work that is done here.
+    private struct Job {
+        var fd: Int32
+        let pid: pid_t
+        /// Work on files, which goes on when nobody waits for it any more.
+        var isWork = false
+        var output = Data(), cut = false
+    }
     private var jobs: [Int: Job] = [:]
     private var last = 0
     private static let most = 8 << 20
@@ -60,6 +67,7 @@ final class PluginScreen {
         case "ui-draw": try draw(a["ops"]?.list ?? [])
         case "ui-lines": return try lines(a)
         case "ui-exec": return .int(try exec(a))
+        case "ui-work": return .int(try work(a))
         case "ui-files": return try files(a["path"]?.string ?? ".")
         case "ui-cancel": if let id = a["id"]?.line { cancel(id) }
         case "ui-resume":
@@ -263,6 +271,10 @@ final class PluginScreen {
         var s: Int32 = 0
         guard waitpid(j.pid, &s, WNOHANG) != 0 else { return nil }
         jobs[id] = nil
+        if j.isWork {
+            let r = (try? JSONDecoder().decode(LuaValue.self, from: j.output)) ?? .table(["problem": .string("there is no telling how it went")])
+            return .table(["type": .string("worked"), "id": .int(id), "steps": r["steps"] ?? .list([]), "problem": r["problem"] ?? .null])
+        }
         let code = s & 0x7F == 0 ? s >> 8 & 0xFF : 128 + s & 0x7F
         return .table(["type": .string("done"), "id": .int(id), "status": .int(Int(code)),
                        "output": .string(String(decoding: j.output.prefix(Self.most), as: UTF8.self)), "cut": .bool(j.cut)])
@@ -271,9 +283,13 @@ final class PluginScreen {
     private func cancel(_ id: Int) {
         guard let j = jobs.removeValue(forKey: id) else { return }
         if j.fd >= 0 { close(j.fd) }
-        kill(j.pid, SIGTERM)
-        // Waited for elsewhere, so that one that takes its time holds nothing up.
         let pid = j.pid
+        guard !j.isWork else {
+            Thread.detachNewThread { var s: Int32 = 0; waitpid(pid, &s, 0) }
+            return
+        }
+        kill(pid, SIGTERM)
+        // Waited for elsewhere, so that one that takes its time holds nothing up.
         DispatchQueue.global().async {
             var s: Int32 = 0
             for _ in 0..<20 { if waitpid(pid, &s, WNOHANG) != 0 { return }; usleep(100_000) }
@@ -282,22 +298,56 @@ final class PluginScreen {
         }
     }
 
+    /// Does something to files, which can take long, beside everything else. In
+    /// a process of its own: a copy that ended with the pane it was begun in
+    /// would leave half a folder.
+    private func work(_ a: LuaValue) throws -> Int {
+        guard let what = a["what"]?.string.flatMap(FileWork.Order.Kind.init) else { throw LuaFailure(text: "cx.ui has no “\(a["what"]?.string ?? "")”") }
+        func whole(_ p: String) -> String { (p as NSString).expandingTildeInPath }
+        let order = FileWork.Order(what, paths: (a["paths"]?.list ?? []).compactMap(\.string).map(whole), to: a["to"]?.string.map(whole) ?? "",
+                                   steps: (a["steps"]?.list ?? []).compactMap { s in s["to"]?.string.map { .init(from: s["from"]?.string, to: $0) } })
+        let cx = CxTools.directory + "/cx", env = ProcessInfo.processInfo.environment.map { "\($0)=\($1)" }
+        var fd: Int32 = -1
+        let pid = withCStrings([cx, "block", "work"]) { a in withCStrings(env) { e in cx_spawn_piped(cx, a, e, &fd, nil) } }
+        guard pid > 0 else { throw LuaFailure(text: "cx.ui.\(what.rawValue): \(String(cString: strerror(errno)))") }
+        _ = CxSocket.writeAll(fd, try JSONEncoder().encode(order))
+        shutdown(fd, Int32(SHUT_WR))
+        last += 1
+        jobs[last] = Job(fd: fd, pid: pid, isWork: true)
+        return last
+    }
+
+    /// `cx block work`, which only the above runs.
+    static func workOnFiles() -> Never {
+        // Whoever asked may be gone, and its terminal with it.
+        setsid()
+        for s in [SIGHUP, SIGINT, SIGPIPE] { signal(s, SIG_IGN) }
+        guard let order = try? JSONDecoder().decode(FileWork.Order.self, from: FileHandle.standardInput.readDataToEndOfFile()) else { exit(64) }
+        _ = CxSocket.writeAll(STDOUT_FILENO, (try? JSONEncoder().encode(order.run())) ?? Data())
+        exit(0)
+    }
+
     /// What is in a folder, folders first.
     private func files(_ path: String) throws -> LuaValue {
         let dir = (path as NSString).expandingTildeInPath
         guard let d = opendir(dir) else { throw LuaFailure(text: "\(path): \(String(cString: strerror(errno)))") }
         defer { closedir(d) }
-        var all: [(name: String, kind: String, size: Int)] = []
+        var all: [(name: String, kind: String, size: Int, modified: Int)] = []
         while let e = readdir(d) {
             let name = withUnsafePointer(to: &e.pointee.d_name) { $0.withMemoryRebound(to: CChar.self, capacity: 1024) { String(cString: $0) } }
             if name == "." || name == ".." { continue }
             var s = stat()
             let known = stat(dir + "/" + name, &s) == 0
             let kind = switch known ? s.st_mode & S_IFMT : 0 { case S_IFDIR: "folder"; case S_IFREG: "file"; default: "other" }
-            all.append((name, kind, Int(s.st_size)))
+            #if os(macOS)
+            let modified = s.st_mtimespec.tv_sec
+            #else
+            let modified = s.st_mtim.tv_sec
+            #endif
+            all.append((name, kind, Int(s.st_size), Int(modified)))
         }
         all.sort { ($0.kind == "folder" ? 0 : 1, $0.name.lowercased(), $0.name) < ($1.kind == "folder" ? 0 : 1, $1.name.lowercased(), $1.name) }
-        return .list(all.map { .table(["name": .string($0.name), "kind": .string($0.kind), "size": .int($0.size)]) })
+        return .list(all.map { .table(["name": .string($0.name), "kind": .string($0.kind), "size": .int($0.size), "modified": .int($0.modified)]) })
     }
 
     // MARK: Drawing

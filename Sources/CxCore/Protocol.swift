@@ -11,6 +11,8 @@ public enum Cx {
     /// to the user, so it is sent only from a pane of the app's.
     public enum Link: String, Sendable {
         case connecting = "cx:connecting", connected = "cx:connected", lost = "cx:lost"
+        /// Connected, but it no longer answers.
+        case quiet = "cx:quiet"
     }
     /// In the same way: the terminal has all of what was on the pane's screen.
     public static let drawn = "cx:drawn"

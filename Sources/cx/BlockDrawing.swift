@@ -8,6 +8,9 @@ local ui, id, host = cx.ui, ...
 local far = host and cx.host(host) or cx
 local view, why, sure = nil, nil, nil
 local list, pager = ui.list {}, ui.pager {}
+-- What there is to see of one row, and which.
+local closer, of
+local near, reader = ui.list {}, ui.pager {}
 
 local function ask(method, args)
   local ok, v = pcall(far.block.call, id, method, args or {}, { timeout = 10 })
@@ -16,8 +19,9 @@ local function ask(method, args)
   if why:find("no such block", 1, true) then ui.quit(0) end
 end
 local shown
--- What is being typed into which field, by its place among the parts.
-local typing, typed = nil, ""
+-- What is being typed: { text, call, into }, and `field`, its place among the
+-- parts, or else `title`, the action that asked for it.
+local typing
 
 --- Text in lines that fit, without the marks of Markdown for prose.
 local function wrapped(s, prose)
@@ -50,7 +54,7 @@ local function rows(parts)
       end
     elseif p.kind == "rows" then
       for _, r in ipairs(p.rows) do out[#out + 1] = r end
-    elseif p.kind == "image" then
+    elseif p.kind == "image" or p.kind == "file" then
       out[#out + 1] = { title = "[" .. p.about .. "]", detail = p.file, file = p.file }
     elseif p.kind == "page" then
       out[#out + 1] = { title = "[" .. p.about .. "]", detail = p.url or "to be seen in the app", file = p.url }
@@ -64,36 +68,93 @@ local function rows(parts)
   end
   return out
 end
+local read
+local function look(r)
+  local v = ask("view", { of = r.id })
+  if not v then closer, read = nil, nil return end
+  closer, of = v, r
+  near.items = v.parts and rows(v.parts) or v.rows or {}
+  if v.text and v.text ~= read then reader:show(v.text) end
+  read = v.text
+end
+-- To select once it is there.
+local coming
 local function refresh()
   local v = ask("view")
   if not v then return end
-  if not view or view.title ~= v.title then list.selected = 1 end
+  if not view or view.title ~= v.title then list.selected, closer = 1, nil end
   view = v
   list.items = v.parts and rows(v.parts) or v.rows or {}
+  local new
+  for i, r in ipairs(coming and list.items or {}) do
+    if r.id == coming then list.selected, coming, new = i, nil, r break end
+  end
+  if closer then
+    -- Of the row as it is now, or of the one that took its place.
+    local now = new
+    for _, r in ipairs(list.items) do if r.id == of.id then now = r end end
+    if now and now.view then look(now) else closer = nil end
+  end
   if v.text and v.text ~= shown then shown = v.text pager:show(v.text) end
 end
-local function act(call) sure = nil if ask(call.method, call.args) then refresh() end end
+local function act(call)
+  sure = nil
+  local gave = ask(call.method, call.args)
+  if not gave then return end
+  if type(gave) == "table" then
+    coming = gave.row
+    -- Without an app there is nobody to go there.
+    if gave.pane then pcall(far.focus, gave.pane) end
+  end
+  refresh()
+end
 
 list.heading = function(r) return r.say ~= nil end
 list.row = function(r)
   if r.say then return { " ", r.say } end
   if r.field then
-    if typing == r.field then return { " ", { r.title, bold = true }, "  ", typed, "▏" } end
+    if typing and typing.field == r.field then return { " ", { r.title, bold = true }, "  ", typing.text, "▏" } end
     return { " ", { r.title, bold = true }, "  ", { r.typed or "press enter to type", dim = true } }
   end
   return { " ", { r.title, bold = r.icon == "folder" }, r.detail and { "  ", r.detail, dim = true } }
 end
 list.open = function(r)
-  if r.field then typing, typed = r.field, r.typed or "" return end
+  if r.field then typing = { field = r.field, text = r.typed or "", call = r.call, into = r.into } return end
   if r.call then act(r.call) elseif r.file or r.pane then
     local ok, e = pcall(r.pane and far.focus or far.open, r.pane or r.file)
     why = not ok and tostring(e) or nil
   end
 end
 
+near.heading, near.row, near.open = list.heading, list.row, list.open
+
 local function press(a)
   if a.confirm and sure ~= a.title then sure = a.title return end
-  act(a.call)
+  if a.into then
+    sure = nil
+    typing = { title = a.title, text = tostring((a.call.args or {})[a.into] or ""), call = a.call, into = a.into }
+  else act(a.call) end
+end
+
+-- The number of each action, which stays its own while others come and go:
+-- who presses one twice must not do something else the second time. And which
+-- are of the selected row.
+local was = {}
+local function numbered()
+  local by, new, its = {}, {}, {}
+  local function add(a)
+    local key = a.call.method .. " " .. (a.icon or a.title)
+    local n = was[key]
+    if n and not by[n] then by[n] = a else new[#new + 1] = { key, a } end
+  end
+  for _, a in ipairs(view and view.actions or {}) do add(a) end
+  if view then for _, a in ipairs((closer and of or list:current() or {}).actions or {}) do its[a] = true add(a) end end
+  for _, one in ipairs(new) do
+    local n = 1
+    while by[n] do n = n + 1 end
+    by[n], was[one[1]] = one[2], n
+  end
+  return by, its
 end
 
 refresh()
@@ -102,50 +163,56 @@ local status = ui.run {
   title = "block",
   view = function()
     if not view then return ui.text({ why or "", dim = true }) end
-    local keys = {}
-    for i, a in ipairs(view.actions or {}) do
-      if i < 10 then
+    -- Those of the selected row on a line of their own, for all have to fit.
+    local lines, by, its = { {}, {} }, numbered()
+    for i = 1, 9 do
+      local a = by[i]
+      if a then
+        local keys = lines[its[a] and 2 or 1]
         keys[#keys + 1] = ui.text({ { i .. " ", bold = true }, { a.title, dim = not a.on }, "   " }, { click = function() press(a) end })
-        if sure == a.title then keys = { ui.text({ { i .. " again: ", bold = true }, a.confirm }) } break end
+        if sure == a.title then lines = { { ui.text({ { i .. " again: ", bold = true }, a.confirm }) }, {} } break end
       end
     end
-    keys.height = 1
+    if typing and typing.title then lines = { { ui.text({ " ", { typing.title, bold = true }, "  ", typing.text, "▏" }) }, {} } end
+    for _, keys in ipairs(lines) do keys.height = 1 end
+    local v = closer or view
     return ui.column {
-      ui.text({ " ", { view.title, bold = true }, view.detail and { "  ", view.detail, dim = true } }),
+      ui.text({ " ", closer and { view.title, " › ", dim = true }, { v.title, bold = true }, v.detail and { "  ", v.detail, dim = true } }),
       ui.rule(),
-      (view.parts or view.rows) and list or view.text and pager or ui.text({ " ", view.note or "", dim = true }, { grow = 1 }),
+      (v.parts or v.rows) and (closer and near or list) or v.text and (closer and reader or pager) or ui.text({ " ", v.note or "", dim = true }, { grow = 1 }),
       why and ui.text({ " ", why, fg = "red" }, { height = 1 }),
-      #keys > 0 and ui.row(keys),
+      #lines[1] > 0 and ui.row(lines[1]),
+      #lines[2] > 0 and ui.row(lines[2]),
     }
   end,
-  paste = function(text) if typing then typed = typed .. text:gsub("[\r\n]+", " ") end end,
+  paste = function(text) if typing then typing.text = typing.text .. text:gsub("[\r\n]+", " ") end end,
   key = function(k)
     if typing then
       if k == "esc" then typing = nil
       elseif k == "enter" then
-        local r
-        for _, at in ipairs(list.items) do if at.field == typing then r = at end end
+        local t, args = typing, {}
         typing = nil
-        if r then
-          local args = {}
-          for name, v in pairs(r.call.args or {}) do args[name] = v end
-          args[r.into] = typed
-          act({ method = r.call.method, args = args })
-        end
-      elseif k == "backspace" then typed = typed:sub(1, (utf8.offset(typed, -1) or 1) - 1)
-      elseif k == "space" then typed = typed .. " "
-      elseif utf8.len(k) == 1 then typed = typed .. k end
+        for name, v in pairs(t.call.args or {}) do args[name] = v end
+        args[t.into] = t.text
+        act({ method = t.call.method, args = args })
+      elseif k == "backspace" then typing.text = typing.text:sub(1, (utf8.offset(typing.text, -1) or 1) - 1)
+      elseif k == "space" then typing.text = typing.text .. " "
+      elseif utf8.len(k) == 1 then typing.text = typing.text .. k end
       return true
     end
+    if closer and (k == "space" or k == "esc" or k == "backspace" or k == "left") then closer = nil return true end
     -- What is only read can't be selected, and must be seen to its end too.
     local step = ({ up = -1, k = -1, down = 1, j = 1, pageup = -10, pagedown = 10, space = 10 })[k]
-    if step and view and view.parts then
+    local v, its = closer or view, closer and near or list
+    if step and v and v.parts then
       local found
-      for _, r in ipairs(list.items) do found = found or not r.say end
-      if not found then list:scroll(step) return true end
+      for _, r in ipairs(its.items) do found = found or not r.say end
+      if not found then its:scroll(step) return true end
     end
-    local n = tonumber(k)
-    local a = n and view and (view.actions or {})[n]
+    local now = list:current()
+    if k == "space" and now and now.view then look(now) return true end
+    local n = math.tointeger(tonumber(k))
+    local a = n and view and numbered()[n]
     if a then press(a) return true end
     sure = nil
     if view and view.back and (k == "backspace" or k == "left") then act(view.back) return true end

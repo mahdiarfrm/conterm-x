@@ -64,7 +64,7 @@ final class EditorView: NSView {
     /// The pulls so far, and the last that went on by itself.
     var pulls = 0, rolls = 0
     /// Files for another machine. False: they are here, and Neovim opens them.
-    var onFileDrop: ([String]) -> Bool = { _ in false }
+    var onFileDrop: (Cargo) -> Bool = { _ in false }
 
     init(model: EditorModel) {
         self.model = model
@@ -83,7 +83,7 @@ final class EditorView: NSView {
         for l in [cursor, typed] { l.anchorPoint = .zero; l.isHidden = true; stage.addSublayer(l) }
         cursor.zPosition = 100_000
         typed.zPosition = 100_001
-        registerForDraggedTypes([.fileURL])
+        registerForDraggedTypes([Cargo.type, .fileURL])
         model.onChange = { [weak self] in self?.changed($0) }
         model.onCopy = { [weak self] in self?.keepFromAway($0) }
         dress()

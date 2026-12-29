@@ -157,6 +157,7 @@ extension AppDelegate {
         if show() { return turnBack(old) }
         cross(old, to: DetachedSessions.shared.machines.first { $0.host == host }?.sessions.first { $0.id == id }, on: host, at: pane.flatMap(UUID.init(uuidString:)), from: from)
         let isWanted = trip(of: old)
+        RemoteHosts.shared.refresh(host)
         RemoteHosts.shared.session(id, pane: pane, on: host) { [weak self, weak old] r in
             // It may have been opened while this was on its way.
             // A window that is no longer to go there has another way by now, or none.

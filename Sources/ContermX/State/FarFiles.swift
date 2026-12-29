@@ -60,16 +60,33 @@ enum FarFiles {
     /// What `cx cp` says of a copy that the user has stopped.
     static let stopped = "stopped"
 
-    /// Copies files to the machine and gives where each went, in order.
-    static func upload(_ paths: [String], to host: String, transfer: Transfer, then: @escaping @MainActor (Result<[String], CxSocket.Failure>) -> Void) {
-        // A folder for each drop: two screenshots of one name both stay.
-        let to = "\(host):~/.cache/conterm-x/uploads/\(UUID().uuidString.prefix(8).lowercased())/"
-        cx(["cp", "-r", "--wait"] + paths + [to], transfer: transfer) { r in then(r.map { $0.split(separator: "\n").map(String.init) }) }
+    /// Copies files to another machine, or to this Mac, and gives where each
+    /// went, in order.
+    static func carry(_ cargo: Cargo, to host: String?, transfer: Transfer? = nil, then: @escaping @MainActor (Result<[String], CxSocket.Failure>) -> Void) {
+        let lots = cargo.lots
+        guard lots.count > 1 else { return carry(lot: cargo, to: host, transfer: transfer, then: then) }
+        Task {
+            var there: [String: String] = [:]
+            for lot in lots {
+                let r = await withCheckedContinuation { c in carry(lot: lot, to: host, transfer: transfer) { c.resume(returning: $0) } }
+                guard case .success(let paths) = r, transfer?.isCancelled != true else { return then(r) }
+                there.merge(zip(lot.paths, paths)) { $1 }
+            }
+            then(.success(cargo.paths.compactMap { there[$0] }))
+        }
+    }
+    private static func carry(lot cargo: Cargo, to host: String?, transfer: Transfer?, then: @escaping @MainActor (Result<[String], CxSocket.Failure>) -> Void) {
+        // A folder for each: two screenshots of one name both stay.
+        let drop = UUID().uuidString.prefix(8).lowercased()
+        // `cxd` clears old ones away, on any machine.
+        let to = (host.map { "\($0):~" } ?? InstanceState.userHome) + "/.cache/conterm-x/uploads/\(drop)/"
+        cx(["cp", "-r", "--wait"] + cargo.paths.map { (cargo.host.map { $0 + ":" } ?? "") + $0 } + [to], transfer: transfer) { r in
+            then(r.map { $0.split(separator: "\n").map(String.init) })
+        }
     }
 
     /// What an image in a block's view is made of.
     static func picture(_ p: BlockView.Part, on host: String?) async throws -> Data {
-        let most = 64 << 20
         if let d = p.data { return Data(base64Encoded: d) ?? Data() }
         guard let file = p.file, file.hasPrefix("/") else { throw CxSocket.Failure("There is no image") }
         guard let host else {
@@ -78,12 +95,28 @@ enum FarFiles {
                 return try Data(contentsOf: URL(fileURLWithPath: file))
             }.value
         }
-        let to = FileManager.default.temporaryDirectory.appendingPathComponent("block-\(UUID().uuidString)")
+        let to = try await fetch(file, from: host)
         defer { try? FileManager.default.removeItem(at: to) }
-        try await withCheckedThrowingContinuation { (c: CheckedContinuation<Void, any Error>) in
-            cx(["cp", "--hidden", "\(host):\(file)", to.path]) { r in c.resume(with: r.map { _ in }.mapError { $0 }) }
-        }
         return try Data(contentsOf: to)
+    }
+    /// What is shown of another machine at most, in bytes: whoever goes through
+    /// a list wants a look, and not every film that is in it.
+    private nonisolated static let most = 64_000_000
+
+    /// Copies a file here to be shown, for as long as the task runs. Who asked
+    /// takes it away again.
+    static func fetch(_ file: String, from host: String, as ext: String = "") async throws -> URL {
+        let to = FileManager.default.temporaryDirectory.appendingPathComponent("block-\(UUID().uuidString)" + (ext.isEmpty ? "" : "." + ext))
+        let transfer = Transfer()
+        do {
+            try await withTaskCancellationHandler {
+                try await withCheckedThrowingContinuation { (c: CheckedContinuation<Void, any Error>) in
+                    cx(["cp", "--hidden", "--most", "\(most)", "\(host):\(file)", to.path], transfer: transfer) { r in c.resume(with: r.map { _ in }.mapError { $0 }) }
+                }
+            } onCancel: { transfer.cancel() }
+            try Task.checkCancellation()
+        } catch { try? FileManager.default.removeItem(at: to); throw error }
+        return to
     }
 
     // MARK: What a machine asks to have opened

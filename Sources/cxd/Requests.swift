@@ -18,6 +18,7 @@ extension Client {
         switch r.op {
         case .ping:
             server.confirmed(by: self)
+            if watching || isAttached { asksForLife = true }
             return with { $0.serverPID = getpid() }
         case .clients: return with { $0.clients = server.clientList }
         case .watch: return watch(r)
@@ -148,6 +149,8 @@ extension Client {
         }
         let there = server.pane(id)
         if there == nil, r.existingOnly == true { throw noPane(id) }
+        // Nor of one that was closed while this was on its way.
+        if there == nil, server.store.isBlock(id) { throw BlockFailure("the block was closed") }
         guard there != nil || knowsTerminals(again: { [weak self] in try self?.attach(r) }) else { return nil }
         let p = try there ?? server.open(id: id, size: size, cwd: r.cwd, env: r.env ?? CxTools.basicEnvironment())
         reply(with { $0.created = there == nil })

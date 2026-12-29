@@ -41,7 +41,16 @@ uint16_t cx_tcp_port(int fd);
 /// 1 when a numeric address is one of this machine's interfaces', 0 when not,
 /// -1 when there is no telling.
 int cx_is_own_address(const char *address);
+/// A file that can be read from every so many seconds, those in which the
+/// machine sleeps included, so that it can be as soon as it wakes. -1 with errno
+/// set on failure. `cx_beat_took` makes it wait for the next time.
+int cx_beat(int seconds);
+void cx_beat_took(int fd);
 /// Takes signals whatever whoever started us had blocked. Call it first.
 void cx_unblock_signals(void);
+
+/// Renames, but never over something that is there. Returns 0, or an errno
+/// value: EEXIST for that.
+int cx_rename_new(const char *from, const char *to);
 
 #endif

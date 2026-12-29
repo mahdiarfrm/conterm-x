@@ -16,19 +16,47 @@ import CxCore
     @Published private(set) var ended = false
     /// Narrows the rows, while it is not nil.
     @Published var filter: String?
-    @Published var selection: String?
-    var selected: BlockView.Row? { rows.first { $0.id == selection } }
+    @Published var selection: Set<String> = [] { didSet { if selection != oldValue { look() } } }
+    var selectedRows: [BlockView.Row] { selection.isEmpty ? [] : rows.filter { selection.contains($0.id) } }
+    /// The one that is, if it is only one.
+    var selected: BlockView.Row? { selection.count == 1 ? rows.first { $0.id == selection.first } : nil }
+    /// An action that wants something typed before it is done. `row`: the one
+    /// it is about, which is typed over.
+    struct Asking: Equatable { var action: BlockView.Action, row: String? }
+    @Published var asking: Asking?
+    /// An action that waits for a yes.
+    @Published var confirming: Asking?
+    /// What there is to see of what is selected, beside the list. `row` is nil
+    /// when it is not one row that has something to show.
+    @Published private(set) var closer: Closer?
+    struct Closer: Equatable { let row: String?; let view: BlockView }
+    private var looking: Task<Void, Never>?
+    /// Whether it is wanted, in every block alike.
+    @Published var looksCloser = !InstanceState.defaults.bool(forKey: "conterm.blocks.withoutPreview") {
+        didSet { InstanceState.defaults.set(!looksCloser, forKey: "conterm.blocks.withoutPreview"); look() }
+    }
+    /// How many files are on their way here from another machine.
+    @Published private(set) var arriving = 0
+    /// To select once it is in the list.
+    private var next: String?
+    /// A call has given a pane, to go there.
+    var onPane: ((UUID) -> Void)?
     /// Counts the times the keyboard was given to it.
     @Published private(set) var focused = 0
     /// Its folder has changed: where a pane split off it begins.
     var onFolder: ((String) -> Void)?
     var onView: ((BlockView) -> Void)?
 
-    private var asking = false, again = false
+    typealias Answer = @MainActor (Result<Cx.Reply, any Error>) -> Void
+    /// How its machine is asked.
+    var send: (BlockRequest, @escaping Answer) -> Void
+    private var isAsking = false, again = false
+    private var contract: BlockContract?
     private static let all = NSHashTable<BlockModel>.weakObjects()
 
     init(id: UUID, type: String, host: String?) {
         self.id = id; self.type = type; self.host = host
+        send = { Self.ask($0, on: host, then: $1) }
         Self.all.add(self)
     }
 
@@ -60,8 +88,8 @@ import CxCore
 
     /// Many changes in a row are one question, and one more after its answer.
     func refresh() {
-        guard !asking else { again = true; return }
-        asking = true
+        guard !isAsking else { again = true; return }
+        isAsking = true
         ask(.init(.inspect, id: id.uuidString)) { [weak self] r in
             guard let self, case .success(let info) = r, info.ok else { self?.settle(r); return }
             if let now = info.blocks?.first?.state, now != state { state = now }
@@ -79,18 +107,75 @@ import CxCore
             do {
                 guard let contract, let v = reply.result else { break }
                 let new = try BlockView(v, of: contract)
-                if view != nil, view?.title != new.title { filter = nil; selection = nil }
-                if view != new { view = new }
-                onView?(new)
+                self.contract = contract
+                show(new)
                 problem = nil
+                if !again { next = nil }
             } catch { problem = "\(error)" }
         case .success(let reply):
             problem = reply.error ?? "It gave no answer"
             ended = reply.error?.hasPrefix("no such block") == true
         case .failure(let e): problem = "\(e)"
         }
-        asking = false
+        isAsking = false
         if again { again = false; refresh() }
+    }
+
+    /// Takes a view as the one that is shown now.
+    func show(_ new: BlockView) {
+        if view != nil, view?.title != new.title { filter = nil; selection = []; asking = nil }
+        let old = view?.rows ?? []
+        if view != new { view = new }
+        onView?(new)
+        let there = Set((new.rows ?? []).map(\.id))
+        if let row = next, there.contains(row) { next = nil; selection = [row] }
+        else if selection.isSubset(of: there) { look(after: 0) }
+        // The next one, when all that was selected is gone: so one goes
+        // through a folder, and puts this and that into the Trash.
+        else if selection.isDisjoint(with: there), let at = old.firstIndex(where: { selection.contains($0.id) }) {
+            let now = old[at...].first { there.contains($0.id) } ?? old[..<at].last { there.contains($0.id) }
+            selection = now.map { [$0.id] } ?? []
+        } else { selection.formIntersection(there) }
+    }
+
+    // MARK: A closer look
+
+    /// Asks for what is shown of the selected row. The first time not at once:
+    /// the click may be the first of two, which open it.
+    private func look(after wait: Double? = nil) {
+        looking?.cancel()
+        let chosen = selectedRows
+        guard looksCloser, !chosen.isEmpty else { if closer != nil { closer = nil }; return }
+        guard chosen.count == 1, let row = chosen.first, row.view == true else {
+            // Once there it stays, or the list would jump at every folder.
+            if closer != nil { closer = .init(row: nil, view: Self.summary(of: chosen)) }
+            return
+        }
+        let wait = wait ?? (closer == nil ? 0.22 : 0.05)
+        looking = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(wait))
+            guard !Task.isCancelled, let self, let contract else { return }
+            let r = await reply(to: .init(BlockView.method.name, .object(["of": .text(row.id)])))
+            guard !Task.isCancelled else { return }
+            let new: BlockView
+            do {
+                let said = try r.get()
+                guard said.ok else { throw CxSocket.Failure(said.error ?? "It gave no answer") }
+                new = try BlockView(said.result ?? .null, of: contract)
+            } catch { new = BlockView(title: row.title, note: "\(error)") }
+            if closer != .init(row: row.id, view: new) { closer = .init(row: row.id, view: new) }
+        }
+    }
+    private static func summary(of rows: [BlockView.Row]) -> BlockView {
+        var v = BlockView(title: rows.count == 1 ? rows[0].title : "\(rows.count) selected")
+        v.icon = rows.count == 1 ? rows[0].icon : nil
+        v.detail = rows.count == 1 ? rows[0].detail : nil
+        return v
+    }
+    private func reply(to c: BlockView.Call) async -> Result<Cx.Reply, any Error> {
+        await withCheckedContinuation { done in
+            ask(.init(.call, id: id.uuidString, method: c.method, args: c.args)) { done.resume(returning: $0) }
+        }
     }
 
     // MARK: What is done with it
@@ -102,7 +187,50 @@ import CxCore
             case .success(let reply) where !reply.ok: Sounds.play(.error); problem = reply.error
             case .failure(let e): Sounds.play(.error); problem = "\(e)"
             // A call that changes nothing tells of no change.
-            default: refresh()
+            case .success(let reply):
+                if let row = reply.result?["row"]?.text { next = row }
+                refresh()
+                if let pane = reply.result?["pane"]?.text.flatMap(UUID.init(uuidString:)) { onPane?(pane) }
+            }
+        }
+    }
+
+    /// Does an action, or first asks for what it needs.
+    func perform(_ a: BlockView.Action, on row: String? = nil) {
+        if a.confirm != nil { confirming = .init(action: a, row: row) } else { go(on: .init(action: a, row: row)) }
+    }
+    /// Once there is nothing to confirm, or it is.
+    func go(on a: Asking) { if a.action.into != nil { asking = a } else { call(a.action.call) } }
+    func answer(_ text: String) {
+        guard let asked = asking, let into = asked.action.into else { return }
+        asking = nil
+        let was = asked.action.call.args?[into]?.text
+        // With the name of a row left as it is, nothing is wanted.
+        guard asked.row == nil || text != was else { return }
+        call(.init(asked.action.call.method, asked.action.call.filled(into, text)))
+    }
+
+    /// The first with this shortcut: of the selected rows, or of all.
+    func action(for chords: [KeyChord]) -> (action: BlockView.Action, row: String?)? {
+        func has(_ a: BlockView.Action) -> Bool { a.key.flatMap { try? KeyChord(parsing: $0) }.map(chords.contains) == true }
+        let rows = selectedRows
+        if let a = BlockView.Action.common(to: rows).first(where: has) { return (a, rows.count == 1 ? rows[0].id : nil) }
+        return view?.actions?.first(where: has).map { ($0, nil) }
+    }
+
+    /// Takes files that were dropped or pasted. Those of another machine are
+    /// copied to a place of their own on the block's first, so that it has to
+    /// do with whole ones only.
+    func take(_ cargo: Cargo, into drop: BlockView.Drop, moving: Bool) {
+        guard cargo.host != host else { return call(drop.filled(cargo.paths, moving: moving)) }
+        let n = cargo.paths.count
+        arriving += n
+        FarFiles.carry(cargo, to: host) { [weak self] r in
+            guard let self else { return }
+            arriving -= n
+            switch r {
+            case .success(let there): call(drop.filled(there, moving: true))
+            case .failure(let e): if e.description != FarFiles.stopped { Sounds.play(.error); problem = e.description }
             }
         }
     }
@@ -156,10 +284,8 @@ import CxCore
         }
     }
 
-    private func ask(_ q: BlockRequest, then: @escaping @MainActor (Result<Cx.Reply, any Error>) -> Void) {
-        Self.ask(q, on: host, then: then)
-    }
-    static func ask(_ q: BlockRequest, on host: String?, then: @escaping @MainActor (Result<Cx.Reply, any Error>) -> Void) {
+    private func ask(_ q: BlockRequest, then: @escaping Answer) { send(q, then) }
+    static func ask(_ q: BlockRequest, on host: String?, then: @escaping Answer) {
         var r = Cx.Request(op: .block)
         r.block = q
         if let host { RemoteHosts.shared.send(r, to: host, then: then) } else { CxServer.send(r, then: then) }
@@ -225,6 +351,20 @@ extension AppState {
         // First, as the keyboard goes to the pane that is active when asked.
         tab.paneTree.focus(pane)
         if isAway(tab) { shower(of: tab).focusActiveSurface() } else { select(tab.id) }
+    }
+
+    /// Goes to a pane that a block has just opened, or found.
+    func follow(_ id: UUID, from pane: Pane) {
+        let keeper = keeper
+        guard keeper.pane(id: id) == nil else { return keeper.goTo(id) }
+        // Told of any moment, unless its machine has no place for it.
+        guard let there = pane.host else { return keeper.awaited = id }
+        BlockModel.ask(.init(.inspect, id: id.uuidString), on: there) { [weak keeper] r in
+            guard let keeper, case .success(let reply) = r, reply.ok, let b = reply.blocks?.first else { return }
+            keeper.adopt(.init(pane: id.uuidString, beside: pane.id.uuidString, axis: .horizontal, cwd: b.state["folder"]?.text ?? pane.cwd,
+                               type: reply.contract?.isAttachable == true ? nil : b.type, host: there, streams: reply.contract?.programStreams))
+            keeper.goTo(id)
+        }
     }
 
     /// Opens a block beside the active pane, on its machine and in its folder,

@@ -69,14 +69,16 @@ enum LuaValue: Decodable {
         }
     }
 
-    /// Functions and the like, and what is nested too deep, are left out.
+    /// Functions and the like are left out, and so is what is nested too deep,
+    /// for a table may hold itself. The deepest that is meant is a list in the
+    /// call of an action, of a row, of a part of a view.
     init(_ L: OpaquePointer, at index: Int32, depth: Int = 0) {
         switch lua_type(L, index) {
         case LUA_TBOOLEAN: self = .bool(lua_toboolean(L, index) != 0)
         case LUA_TNUMBER:
             self = lua_isinteger(L, index) != 0 ? .int(Int(lua_tointegerx(L, index, nil))) : .number(lua_tonumberx(L, index, nil))
         case LUA_TSTRING: self = .string(LuaValue.text(L, index))
-        case LUA_TTABLE where depth < 8:
+        case LUA_TTABLE where depth < 12:
             luaL_checkstack(L, 4, nil)
             let at = lua_absindex(L, index), count = lua_rawlen(L, at)
             if count > 0 {

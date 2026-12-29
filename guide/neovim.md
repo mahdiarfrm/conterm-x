@@ -10,7 +10,8 @@ later; an older one is shown as a terminal.
 
 ## Open it
 
-In ⌘K, choose **Show Nvim Beside**. From a terminal:
+In ⌘K, choose **Show Nvim Beside**, or press ⌘E on a file in a [files
+block](files.md#the-files-block). From a terminal:
 
 ```sh
 cx block open nvim file=main.go line=40 --beside $CX_PANE

@@ -108,7 +108,10 @@ func makePaneSurface(pane: Pane,
         DispatchQueue.main.async {
             if newTitle.contains("\u{FFFD}") { return }
             if let link = Cx.Link(rawValue: newTitle) {
+                // Of a `cx` that was typed, when the pane's shell is here.
+                guard let machine else { return }
                 if pane?.link != link { pane?.link = link }
+                if link == .connected { RemoteHosts.shared.isThere(machine) }
                 return
             }
             if newTitle == Cx.drawn { pane?.drawn = Date(); return }
@@ -238,9 +241,9 @@ func makePaneSurface(pane: Pane,
     controller.onClip = { [weak pane] pasted, text in
         pane?.clip = Pane.Clip(pasted: pasted, text: text)
     }
-    controller.onFileDrop = { [weak pane, weak state] paths in
+    controller.onFileDrop = { [weak pane, weak state] cargo in
         guard let pane, let state else { return false }
-        return state.uploadDroppedFiles(paths, to: pane)
+        return state.uploadDropped(cargo, to: pane)
     }
     controller.onCommandFinished = { [weak pane, weak owningTab, weak state, notifications, prefs] exitCode, durationNs in
         DispatchQueue.main.async {
@@ -642,6 +645,7 @@ final class PaneTreeView: NSView {
             let symbol = BlockView.symbol(v.icon)
             if pane.blockSymbol != symbol { pane.blockSymbol = symbol }
         }
+        model.onPane = { [weak pane, weak state] id in if let pane { state?.follow(id, from: pane) } }
         let host = BlockHost(model: model, prefs: prefs) { [weak pane, weak tree] in
             if let pane, tree?.activePaneID != pane.id { tree?.focus(pane) }
         }
@@ -1093,6 +1097,10 @@ struct PaneChrome: View {
         return nil
     }
 
+    private var farName: String { MachineName.text(machine) }
+    /// The machine its shell is on, when that is another.
+    private var machine: String? { owner.flatMap { $0.state.host(of: pane) } }
+
     private func openTools(_ run: AgentToolRun?) {
         owner?.state.openAgentTools(paneID: pane.id, runID: run?.id)
     }
@@ -1172,7 +1180,11 @@ struct PaneChrome: View {
         // Less than the gap between them: apart at rest, one body on the way.
         GlassGroup(spacing: Theme.ui(6)) {
             HStack(spacing: Theme.ui(8)) {
-                if pane.agent.phase != .idle {
+                if pane.isCutOff {
+                    // Of its agent nothing is known now.
+                    PaneNote(text: compact ? nil : pane.link == .quiet ? "No answer from \(farName)" : pane.link == .lost ? "Not connected" : "Reconnecting…") { LinkMark(size: 16) }
+                        .transition(chipTransition)
+                } else if pane.agent.phase != .idle {
                     if finishedTools > 0, !compact {
                         GlassButton(symbol: "list.bullet.rectangle", help: "What the agent did in this pane",
                                     count: finishedTools, size: Glass.chip) { openTools(nil) }
@@ -1248,11 +1260,12 @@ struct PaneChrome: View {
 
             // No ground of its own: the text beside it may be ssh asking for
             // a password.
-            PaneConnection(link: pane.link)
+            PaneConnection(pane: pane, machine: machine)
             chips
         }
         .environment(\.overStreamingPane, pane.agent.phase == .working)
         .animation(motion(Theme.Spring.snappy), value: pane.agent.phase)
+        .animation(motion(Theme.Spring.snappy), value: pane.link)
         .animation(motion(Theme.Spring.bouncy), value: pane.cwd)
         .animation(motion(Theme.Spring.bouncy), value: pane.remoteHost)
         .animation(motion(Theme.Spring.bouncy), value: pane.upload)

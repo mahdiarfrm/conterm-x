@@ -161,16 +161,26 @@ need Conterm X 0.21 or later.
 
 ## When the network drops
 
-Nothing happens to the shells. In a terminal, `cx attach` prints this and tries
-again by itself:
+Nothing happens to the shells. When a machine has been silent for a while,
+Conterm X asks it for a word: 1 second after a key that got no answer, 15 seconds
+after anything else, and at once when this computer wakes from sleep.
+
+In the app, the pane first says **No answer from** the machine. When that lasts,
+10 seconds or 3 after sleep, the app makes a new connection: the pane is dimmed
+and shows that it is reconnecting, and so do its tab and the name of the machine
+in the window's bar. What agents there do isn't known then, so none is shown at
+work. When the connection is back, the pane shows what has happened meanwhile.
+
+In a terminal, `cx attach` prints this and tries again by itself:
 
 ```
 [lost myhost, reconnecting; ctrl-c to stop]
 ```
 
-It tries every 2 seconds at first, then less often, up to 2 minutes apart. Any
-key makes it try at once. `ctrl-c` gives up, with status 253; the shell keeps
-running. The app does the same in its windows.
+Both try every 2 seconds at first, then less often: up to 20 seconds apart on your
+tailnet, and up to 2 minutes over `ssh`. Any key makes it try at once. What you
+type while it reconnects isn't sent. `ctrl-c` gives up, with status 253; the
+shell keeps running.
 
 To wait for a machine that isn't there yet, add `--retry`:
 

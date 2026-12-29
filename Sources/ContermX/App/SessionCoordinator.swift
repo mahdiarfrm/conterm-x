@@ -101,9 +101,7 @@ final class SessionCoordinator {
 
     // MARK: What servers report
 
-    /// Agents in sessions no window shows, to tell a change from a repeat.
-    private var hiddenAgents: [String: Cx.Agent.Phase] = [:]
-    private static func key(_ pane: String, _ host: String?) -> String { "\(host ?? "")/\(pane)" }
+    private var heard = HeardAgents()
 
     /// `host`: the machine it happened on, when not this one.
     func handle(_ e: Cx.Event, from host: String? = nil) {
@@ -151,7 +149,7 @@ final class SessionCoordinator {
             if let wc, wc.state.sessionLabel != e.label { wc.state.sessionLabel = e.label }
         case .agent: agentReported(e, from: host)
         case .exited:
-            e.pane.map { hiddenAgents[Self.key($0, host)] = nil; UUID(uuidString: $0).map { heard[$0] = nil } }
+            e.pane.map { heard.forget($0, on: host) }
             // A shell's own surface says when it ends; a block has none.
             if let id = e.pane.flatMap(UUID.init(uuidString:)),
                window(with: id, on: host)?.pane(id: id)?.content?.seesItsEnd != true { closeEnded(id, on: host) }
@@ -182,19 +180,19 @@ final class SessionCoordinator {
 
     private func agentReported(_ e: Cx.Event, from host: String?) {
         guard let id = e.pane else { return }
+        let lists = DetachedSessions.shared
+        let before = heard.known(id, on: host, lists.listed(on: host), inList: lists.pane(id, on: host)?.agent?.phase)
         if let uuid = UUID(uuidString: id), let state = window(with: uuid, on: host), let shown = state.pane(id: uuid) {
-            heard[shown.id] = Date()
-            tell(shown, in: state, e.agent)
-            hiddenAgents[Self.key(id, host)] = nil
+            heard.hear(id, on: host, e.agent?.phase)
+            // The server also speaks of one when something else about it changed.
+            state.agent(in: shown, e.agent, isNews: shown.agent.phase != .idle || before.map { $0 != e.agent?.phase } ?? false)
             return
         }
         // Closed a moment ago; what it still does is no news.
         guard UUID(uuidString: id).map({ UndoClose.waiting[$0] == nil }) ?? true else { return }
-        // The IDs are the other machine's to make up. Starting over costs a
-        // second word of an agent at most.
-        if hiddenAgents.count > 2000 { hiddenAgents = [:] }
-        let before = hiddenAgents.updateValue(e.agent?.phase ?? .ready, forKey: Self.key(id, host))
-        guard InstanceState.ownsSession, let agent = e.agent, let session = e.session,
+        heard.hear(id, on: host, e.agent?.phase)
+        // One not heard of before has been at it for who knows how long.
+        guard let before, InstanceState.ownsSession, let agent = e.agent, let session = e.session,
               agent.phase != before, let notifications = app.notifications else { return }
         let tool = AgentTool(rawValue: agent.tool) ?? .generic
         let record = host.map { h in RemoteHosts.shared.hosts[h]?.sessions.first { $0.id == session } } ?? CxServer.session(session)
@@ -210,33 +208,18 @@ final class SessionCoordinator {
         }
     }
 
-    private func tell(_ pane: Pane, in state: AppState, _ agent: Cx.Agent?) {
-        if let path = agent?.transcript, !path.isEmpty { pane.agentTranscriptPath = path }
-        state.agent(in: pane, agent.map { AgentTool(rawValue: $0.tool) ?? .generic } ?? pane.agent.tool, Self.phase(agent), stopped: agent?.stopped == true)
-    }
-    private static func phase(_ agent: Cx.Agent?) -> AgentStatus.Phase {
-        switch agent?.phase {
-        case .working: .working
-        case .attention: .attention
-        case .ready: .ready
-        case nil: .idle
-        }
-    }
-
-    /// When an agent in a window was last heard of.
-    private var heard: [UUID: Date] = [:]
-
     /// The lists of all panes are asked for after each change, and again once a
-    /// lost connection is back. What was missed meanwhile is in them.
+    /// lost connection is back. What was missed meanwhile is in them, and what
+    /// the agents of a window do that has just come, also in tabs nobody has
+    /// looked at yet: no event tells of that.
     func catchUp() {
         for state in windows.map(\.state) { state.learnStreams() }
         for state in windows.map(\.state) {
-            for pane in state.tabs.flatMap({ $0.paneTree.root.leaves() }) where pane.type == nil && pane.content != nil {
-                guard let info = DetachedSessions.shared.pane(pane.id.uuidString, on: state.host(of: pane)) else { continue }
-                // A list on its way as something was said is older than that.
-                let new = Self.phase(info.agent), isNews = heard[pane.id].map { $0.timeIntervalSinceNow < -3 } ?? true
-                guard isNews, new != pane.agent.phase, pane.agent.phase != .interrupted else { continue }
-                tell(pane, in: state, info.agent)
+            for pane in state.tabs.flatMap({ $0.paneTree.root.leaves() }) where pane.type == nil {
+                let id = pane.id.uuidString, host = state.host(of: pane)
+                guard let info = DetachedSessions.shared.pane(id, on: host), heard.isIn(DetachedSessions.shared.listed(on: host), id, on: host),
+                      .init(info.agent) != pane.agent.phase, pane.agent.phase != .interrupted else { continue }
+                state.agent(in: pane, info.agent, title: info.title, isNews: pane.agent.phase != .idle)
             }
         }
     }
@@ -256,12 +239,13 @@ final class SessionCoordinator {
     /// What its agents were doing in sight is no news once they are out of it.
     private func noteAgents(of wc: WindowController) {
         for pane in wc.state.tabs.flatMap({ $0.paneTree.root.leaves() }) {
-            hiddenAgents[Self.key(pane.id.uuidString, wc.state.host(of: pane))] = switch pane.agent.phase {
+            let phase: Cx.Agent.Phase? = switch pane.agent.phase {
             case .attention: .attention
             case .working: .working
             case .ready, .interrupted: .ready
             case .idle: nil
             }
+            heard.hear(pane.id.uuidString, on: wc.state.host(of: pane), phase)
         }
     }
 

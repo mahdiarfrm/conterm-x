@@ -379,11 +379,19 @@ final class AppState: ObservableObject {
 
     weak var notificationStore: NotificationStore?
 
-    /// Files dropped on a pane whose shell is on another machine go there, and
-    /// their paths are typed as a drop here types them. False when it is here.
-    func uploadDroppedFiles(_ paths: [String], to pane: Pane) -> Bool {
-        guard !paths.isEmpty else { return false }
-        let upload = Upload(paths: paths, pane: pane, notifications: notificationStore)
+    /// Files dropped on a pane whose shell is on another machine than they are go
+    /// there, and their paths are typed as a drop here types them. False when
+    /// both are here.
+    func uploadDropped(_ cargo: Cargo, to pane: Pane) -> Bool {
+        guard !cargo.paths.isEmpty else { return false }
+        let upload = Upload(cargo, pane: pane, notifications: notificationStore)
+        if let from = cargo.host {
+            // The shell went on from there to a machine that only `scp` knows,
+            // and that takes files of this Mac.
+            guard pane.remoteHost == nil || pane.remoteHost == host(of: pane).map(CxRemote.display) else { Sounds.play(.error); return true }
+            if from == host(of: pane) { _ = pane.content?.take(files: cargo.paths) } else { upload.overConnection(to: host(of: pane)) }
+            return true
+        }
         // Its own connection does for the machine the pane runs on, but not for
         // one that someone went on to from there.
         if let host = host(of: pane), pane.remoteHost == nil || pane.remoteHost == CxRemote.display(host) { upload.overConnection(to: host) }
@@ -545,7 +553,7 @@ final class AppState: ObservableObject {
     /// one of them can't.
     var hasJoined: Bool {
         (selectedTab?.paneTree.root.leaves() ?? []).allSatisfy {
-            host(of: $0) == nil || $0.link == .lost || $0.link == .connected
+            host(of: $0) == nil || [.lost, .connected, .quiet].contains($0.link)
         }
     }
 

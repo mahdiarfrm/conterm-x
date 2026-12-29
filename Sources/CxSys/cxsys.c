@@ -5,8 +5,10 @@
 #include <fcntl.h>
 #include <signal.h>
 #include <spawn.h>
+#include <stdio.h>
 #include <sys/ioctl.h>
 #include <sys/socket.h>
+#include <sys/stat.h>
 #include <termios.h>
 #include <unistd.h>
 #ifdef __APPLE__
@@ -237,4 +239,24 @@ int cx_run_quietly(const char *path, char *const argv[]) {
     while (waitpid(pid, &status, 0) < 0)
         if (errno != EINTR) return -1;
     return WIFEXITED(status) ? WEXITSTATUS(status) : -1;
+}
+
+int cx_rename_new(const char *from, const char *to) {
+#ifdef __APPLE__
+    if (renamex_np(from, to, RENAME_EXCL) == 0) return 0;
+#else
+    // RENAME_NOREPLACE, which not every C library names.
+    if (syscall(SYS_renameat2, AT_FDCWD, from, AT_FDCWD, to, 1) == 0) return 0;
+#endif
+    int why = errno;
+    struct stat a, b;
+    if (why == EEXIST) {
+        // The same file by a name that differs only in its case.
+        if (lstat(from, &a) != 0 || lstat(to, &b) != 0 || a.st_dev != b.st_dev || a.st_ino != b.st_ino || a.st_nlink > 1) return why;
+    } else if (why == ENOTSUP || why == EINVAL || why == ENOSYS) {
+        // Not every disk can do it in one step.
+        if (lstat(to, &b) == 0) return EEXIST;
+        if (errno != ENOENT) return errno;
+    } else return why;
+    return rename(from, to) == 0 ? 0 : errno;
 }

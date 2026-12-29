@@ -17,6 +17,7 @@ final class EditorHost: PaneContent {
         model.onLink = { [weak pane] l in
             // The server here is back before anyone could read that it is gone.
             if whileAway, let pane, pane.link != l { pane.link = l }
+            if l == .connected, let machine { RemoteHosts.shared.isThere(machine) }
         }
         view.onTitle = { [weak pane, weak model] in
             guard let pane, let model else { return }
@@ -155,9 +156,9 @@ func makePaneEditor(pane: Pane, state: AppState) -> EditorHost {
         guard let pane, let tree = state?.tabs.first(where: { $0.paneTree.root.findLeaf(of: pane.id) != nil })?.paneTree else { return }
         if tree.activePaneID != pane.id { tree.focus(pane) }
     }
-    host.view.onFileDrop = { [weak pane, weak state] paths in
+    host.view.onFileDrop = { [weak pane, weak state] cargo in
         guard let pane, let state else { return false }
-        return state.uploadDroppedFiles(paths, to: pane)
+        return state.uploadDropped(cargo, to: pane)
     }
     pane.content = host
     CxServer.layoutChanged()

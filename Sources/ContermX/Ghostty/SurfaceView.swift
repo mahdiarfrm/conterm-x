@@ -59,7 +59,7 @@ extension Ghostty {
             // CleanShot screenshot, Slack paste-then-drag) comes as
             // png/tiff. Both get pasted as a shell-quoted absolute path
             // so Claude Code (and any other tool) can ingest them.
-            registerForDraggedTypes([.fileURL, .png, .tiff])
+            registerForDraggedTypes(Cargo.types)
         }
 
 

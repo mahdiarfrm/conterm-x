@@ -121,8 +121,17 @@ extension AppState {
         adopt(to)
     }
 
+    /// What its server says of a pane's agent: as something happens, or in a list
+    /// of all that is there.
+    func agent(in pane: Pane, _ agent: Cx.Agent?, title: String? = nil, isNews: Bool = true) {
+        if let path = agent?.transcript, !path.isEmpty { pane.agentTranscriptPath = path }
+        // Its terminal says so only once it is looked at.
+        if agent != nil, pane.programTitle == nil, let title { pane.programTitle = title }
+        self.agent(in: pane, agent.map { AgentTool(rawValue: $0.tool) ?? .generic } ?? pane.agent.tool, .init(agent), stopped: agent?.stopped == true, isNews: isNews)
+    }
+
     /// An agent in a pane has begun, asks or is done, whatever the pane shows.
-    func agent(in pane: Pane, _ tool: AgentTool, _ phase: AgentStatus.Phase, stopped: Bool = false) {
+    func agent(in pane: Pane, _ tool: AgentTool, _ phase: AgentStatus.Phase, stopped: Bool = false, isNews: Bool = true) {
         let tab = tabs.first { $0.paneTree.root.findLeaf(of: pane.id) != nil }
         if phase == .idle { pane.agentTranscriptPath = nil; pane.agentTopic = nil }
         let prev = pane.agent.phase
@@ -144,7 +153,7 @@ extension AppState {
             }
         }
         // Joining a shell tells what its agent has been doing all along.
-        if prev == .idle, Date().timeIntervalSince(pane.joined) < 4 { return }
+        guard isNews, prev != .idle || Date().timeIntervalSince(pane.joined) >= 4 else { return }
         let name = tool.displayName
         if phase == .attention, prev != .attention {
             notificationStore?.post(tool: tool, title: "\(name) needs you",

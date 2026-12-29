@@ -42,6 +42,8 @@ final class Pane: ObservableObject, Identifiable {
         self.id = id
         self.host = host
         self.type = type == Self.terminal ? nil : type
+        // The shell may have had another pane, which was cut off as it closed.
+        CutOffPanes.shared.set(id, false)
     }
 
     /// Last-known working directory of this pane's shell, kept up to
@@ -101,11 +103,21 @@ final class Pane: ObservableObject, Identifiable {
 
     /// How it stands with the machine its shell is on, if that is another.
     @Published var link: Cx.Link? {
-        didSet { if link == .lost, oldValue != .lost { Sounds.play(.disconnect) } else if link == .connected, oldValue != .connected { joined = Date(); if oldValue == .lost { Sounds.play(.connect) } } }
+        didSet {
+            CutOffPanes.shared.set(id, isCutOff)
+            if link == .lost, oldValue != .lost { Sounds.play(.disconnect) }
+            else if link == .connected, oldValue != .connected, oldValue != .quiet {
+                joined = Date()
+                if oldValue == .lost { Sounds.play(.connect) }
+            }
+        }
     }
+    /// It was there and no longer answers: what is on its screen is from before,
+    /// and so is what is known of its agent.
+    var isCutOff: Bool { drawn != nil && [.quiet, .connecting, .lost].contains(link) }
 
     /// Live scp state for a file dropped on this (SSH) pane, rendered
-    /// as a pane badge. Set by AppState.uploadDroppedFiles; cleared
+    /// as a pane badge. Set by AppState.uploadDropped; cleared
     /// shortly after the transfer settles.
     struct Upload: Equatable {
         enum Phase: Equatable { case uploading, done, failed }
@@ -356,11 +368,23 @@ enum AgentTool: String, Equatable {
 
 /// What an AI agent is doing in a pane.
 struct AgentStatus: Equatable {
-    enum Phase: Equatable { case idle, ready, working, attention, interrupted }
+    enum Phase: Equatable {
+        case idle, ready, working, attention, interrupted
+        init(_ agent: Cx.Agent?) {
+            self = switch agent?.phase {
+            case .working: .working
+            case .attention: .attention
+            case .ready: .ready
+            case nil: .idle
+            }
+        }
+    }
     var phase: Phase = .idle
     var tool: AgentTool = .claude
     /// 0…100 when a determinate progress was reported, else nil.
     var progress: Int? = nil
+
+    init(phase: Phase = .idle, tool: AgentTool = .claude, progress: Int? = nil) { self.phase = phase; self.tool = tool; self.progress = progress }
 
     static let idle = AgentStatus(phase: .idle)
 

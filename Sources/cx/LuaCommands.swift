@@ -204,7 +204,7 @@ final class LuaCommands {
         guard host == nil else { return .run }
         switch name {
         case "ui-files": return .read
-        case "ui-exec", "block-start-program", "block-type": return .run
+        case "ui-exec", "ui-work", "block-start-program", "block-type": return .run
         case _ where name.hasPrefix("ui-") || name.hasPrefix("block-"), "sleep": return nil
         case "sessions", "panes", "layout", "timeline", "read", "wait", "events", "next": return .look
         case "blocks" where ["types", "list", "inspect"].contains(a["verb"]?.string): return .look

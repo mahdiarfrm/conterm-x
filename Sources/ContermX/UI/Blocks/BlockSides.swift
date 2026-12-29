@@ -1,0 +1,115 @@
+import AppKit
+import CxCore
+import SwiftUI
+
+/// A list, and beside it what there is to see of the row that is selected. In a
+/// narrow pane that is below the list, and in a small one it isn't shown.
+struct BlockSides<Content: View>: View {
+    @ObservedObject var model: BlockModel
+    @ViewBuilder let list: Content
+    /// What the list has of the room, as it was last left.
+    @AppStorage("conterm.blocks.listShare", store: InstanceState.defaults) private var share = 0.45
+    @State private var began: Double?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    enum Place { case beside, below, none }
+    static func place(in size: CGSize) -> Place {
+        if size.width >= Theme.ui(520) { return .beside }
+        return size.height >= Theme.ui(380) && size.width >= Theme.ui(200) ? .below : .none
+    }
+
+    var body: some View {
+        GeometryReader { room in
+            let place = Self.place(in: room.size), closer = place == .none ? nil : model.closer
+            let all = place == .beside ? room.size.width : room.size.height
+            let part = closer == nil ? all : max(Theme.ui(150), min(all - Theme.ui(180), all * share))
+            let layout = place == .beside ? AnyLayout(HStackLayout(spacing: 0)) : AnyLayout(VStackLayout(spacing: 0))
+            layout {
+                list.frame(width: place == .beside ? part : nil, height: place == .beside ? nil : part)
+                if let closer {
+                    divider(place, all)
+                    BlockCloser(model: model, closer: closer)
+                        .transition(.move(edge: place == .beside ? .trailing : .bottom).combined(with: .opacity))
+                }
+            }
+            .animation(reduceMotion ? nil : Theme.Spring.snappy, value: closer == nil)
+        }
+        .clipped()
+    }
+
+    private func divider(_ place: Place, _ all: CGFloat) -> some View {
+        let isBeside = place == .beside
+        return Rectangle().fill(Color.primary.opacity(0.12))
+            .frame(width: isBeside ? 1 : nil, height: isBeside ? nil : 1)
+            .overlay {
+                Color.clear.contentShape(.rect)
+                    .frame(width: isBeside ? 9 : nil, height: isBeside ? nil : 9)
+                    .onHover { $0 ? (isBeside ? NSCursor.resizeLeftRight : .resizeUpDown).push() : NSCursor.pop() }
+                    .gesture(DragGesture(minimumDistance: 1, coordinateSpace: .global)
+                        .onChanged { d in
+                            let from = began ?? share
+                            began = from
+                            share = min(0.8, max(0.2, from + (isBeside ? d.translation.width : d.translation.height) / max(all, 1)))
+                        }
+                        .onEnded { _ in began = nil })
+            }
+            // Over the list, which would take the pointer's half of it.
+            .zIndex(1)
+            .accessibilityHidden(true)
+    }
+}
+
+private extension BlockView {
+    /// Text or rows are here what they would be among several things: the one
+    /// list with a table and a selection is the block's own.
+    var asParts: [Part] {
+        guard known.isEmpty else { return known }
+        return text.map { [Part(.text, text: $0)] } ?? rows.map { [Part(.rows, rows: $0)] } ?? []
+    }
+}
+
+/// The closer look itself, a view as the block's own is.
+private struct BlockCloser: View {
+    @ObservedObject var model: BlockModel
+    let closer: BlockModel.Closer
+
+    var body: some View {
+        let v = closer.view
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: Theme.ui(8)) {
+                VStack(alignment: .leading, spacing: Theme.ui(1)) {
+                    Text(v.title).fontWeight(.medium).lineLimit(1).truncationMode(.middle)
+                    if let d = v.detail { Text(d).foregroundStyle(.secondary).monospacedDigit().lineLimit(1).font(.system(size: Theme.ui(11))) }
+                }
+                Spacer(minLength: 0)
+                // What it has of its own to do, or else what the rows have.
+                let rows = model.selectedRows, row = rows.count == 1 ? rows[0].id : nil
+                let actions = v.actions ?? BlockView.Action.common(to: rows)
+                if !actions.isEmpty {
+                    HStack(spacing: Theme.ui(2)) {
+                        ForEach(actions.numbered, id: \.id) { _, a in
+                            if let s = BlockView.symbol(a.icon) { GlassButton(symbol: s, help: a.hint, size: Glass.chip) { model.perform(a, on: v.actions == nil ? row : nil) } }
+                            else { Button(a.title) { model.perform(a, on: v.actions == nil ? row : nil) }.buttonStyle(.plain).padding(.horizontal, Theme.ui(8)) }
+                        }
+                    }
+                    .padding(.horizontal, Theme.ui(3))
+                    .paneChip()
+                    .fixedSize()
+                }
+            }
+            .padding(.horizontal, Theme.ui(14)).padding(.top, Theme.ui(8)).padding(.bottom, Theme.ui(8))
+            if !v.asParts.isEmpty { BlockParts(model: model, parts: v.asParts, links: v.links != false, fills: true) }
+            else {
+                VStack(spacing: Theme.ui(10)) {
+                    Image(systemName: BlockView.symbol(v.icon) ?? "square.stack").font(.system(size: Theme.ui(34), weight: .light)).foregroundStyle(.tertiary)
+                    if let note = v.note { Text(note).foregroundStyle(.secondary).multilineTextAlignment(.center) }
+                }
+                .padding(Theme.ui(20)).frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+        }
+        .font(.system(size: Theme.ui(12.5)))
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Preview of \(v.title)")
+    }
+}

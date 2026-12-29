@@ -147,9 +147,16 @@ public struct PluginGrant: Sendable {
         for p in v.parts ?? [] where p.url != nil || p.kind == BlockView.Kind.page.rawValue {
             if let no = refusal(.web, "a \(p.kind)") { return no }
         }
+        for p in v.parts ?? [] where p.kind == BlockView.Kind.file.rawValue {
+            if let no = refusal(.read, "a file") { return no }
+        }
         // Opening a file can start it, and the plugin may have brought it along.
         for r in (v.rows ?? []) + (v.parts ?? []).flatMap({ $0.rows ?? [] }) where r.file != nil {
             if let no = refusal(.run, "a row with a file") { return no }
+        }
+        // It is copied to wherever the row is dragged.
+        for r in (v.rows ?? []) + (v.parts ?? []).flatMap({ $0.rows ?? [] }) where r.path != nil {
+            if let no = refusal(.read, "a row with a path") { return no }
         }
         return nil
     }

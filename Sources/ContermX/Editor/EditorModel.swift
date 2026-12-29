@@ -73,7 +73,8 @@ final class EditorModel {
             isShared = n > 0
             join()
         case .said(let all): for s in all { hear(s) }
-        case .lost: onLink(.lost)
+        case .quiet(let is_): onLink(is_ ? .quiet : .connected)
+        case .lost: onLink(.connecting)
         case .ended(let why):
             link = nil
             onEnd(why)

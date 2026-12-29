@@ -25,6 +25,10 @@ import Testing
             echo "Welcome to box"
             exec env -i HOME='\(there.dir.path)' USER="$USER" SHELL=/bin/zsh PATH='\(Harness.bin)':/usr/bin:/bin CX_SOCKET='\(there.socket)' /bin/sh -c "$last"
             """, at: ssh)
+            // Where it is looked for first. An installed app would come next.
+            let tools = there.dir.path + "/.local/share/conterm-x"
+            try FileManager.default.createDirectory(atPath: tools, withIntermediateDirectories: true)
+            try FileManager.default.createSymbolicLink(atPath: tools + "/Helpers", withDestinationPath: Harness.bin)
         }
         func cx(_ a: String...) throws -> (out: String, code: Int32) {
             try here.cx(["-S", "box"] + a, env: ["CX_SSH": ssh])
@@ -74,6 +78,83 @@ import Testing
         #expect(try !t.here.text(near).contains("reconnecting"))
         try t.here.send(near, "echo TYPED-$((1+1))\r")
         try t.there.waitText(far, "TYPED-2")
+    }
+
+    /// As after a laptop's sleep: the connection is open, and nobody is at its
+    /// other end.
+    @Test func attachNoticesThatNobodyAnswers() throws {
+        let t = try Pair(), far = try t.there.start("echo FAR-SHELL").pane
+        let near = try t.here.start("CX_SSH='\(t.ssh)' '\(Harness.bin)/cx' -S box attach \(far)").pane
+        try t.here.waitText(near, "FAR-SHELL\n")
+        let pids = try proxies(of: t)
+        #expect(pids.count == 1)
+        for p in pids { sysKill(p, SIGSTOP) }
+        defer { for p in pids { sysKill(p, SIGKILL) } }
+        try t.here.send(near, "\r")
+        // The one it makes then answers. Until its picture is there, what is typed
+        // is dropped.
+        try t.here.wait("another connection", timeout: 25) {
+            guard try Set(proxies(of: t)).subtracting(pids).count == 1,
+                  try t.there.call(.init(op: .clients)).clients?.filter({ $0.pane == far }).count == 2 else { return false }
+            let text = try t.here.text(near)
+            return text.contains("FAR-SHELL\n") && !text.contains("reconnecting")
+        }
+        try t.here.send(near, "echo TYPED-$((1+1))\r")
+        try t.there.waitText(far, "TYPED-2")
+        try t.here.waitText(near, "TYPED-2")
+        #expect(try !t.here.text(near).contains("reconnecting"))
+    }
+
+    /// One that is only slow to take what is typed still says that it is there.
+    @Test func aProgramThatDoesNotReadIsNotTakenForSilence() throws {
+        let h = try Harness(), pane = try h.start("stty raw -echo; echo READY; sleep 60").pane
+        try h.waitText(pane, "READY")
+        let fd = try #require(try CxSocket.connect(h.socket))
+        defer { close(fd) }
+        var r = Cx.Request(op: .attach, id: pane)
+        r.size = .init(cols: 80, rows: 24)
+        #expect(CxSocket.writeAll(fd, try Cx.frame(json: r)))
+        #expect(CxSocket.writeAll(fd, Pulse.question))
+        CxSocket.unblock(fd)
+        // More than the program's input and the server's memory for it hold.
+        var much = (0..<80).reduce(into: Data()) { d, _ in d += Cx.frame(.input, Data(repeating: 0x78, count: 1 << 20)) }
+        while !much.isEmpty {
+            var p = pollfd(fd: fd, events: Int16(POLLOUT), revents: 0)
+            guard poll(&p, 1, 1000) > 0 else { break }
+            CxSocket.writeSome(fd, &much)
+        }
+        #expect(!much.isEmpty)
+        var pulse = Pulse(), buffer = [UInt8](repeating: 0, count: 1 << 16)
+        let beat = Beat(), began = Pulse.now
+        while Pulse.now - began < 5 { #expect(pulse.receive(from: fd, beat, into: &buffer, ask: {}, quiet: { _ in }) > 0) }
+    }
+
+    /// Much is pasted where nothing reads yet. The connection is slow, not gone,
+    /// and all of it arrives.
+    @Test func aLargePasteWaitsForTheProgram() throws {
+        let t = try Pair(), n = 3 << 20
+        let far = try t.there.start("stty raw -echo; echo READY; sleep 14; echo GOT-$(($(head -c \(n) | wc -c))); sleep 60").pane
+        let near = try t.here.start("CX_SSH='\(t.ssh)' '\(Harness.bin)/cx' -S box attach \(far)").pane
+        try t.here.waitText(near, "READY")
+        let pids = try proxies(of: t)
+        let paste = String(repeating: "x", count: n)
+        try t.here.send(near, paste)
+        try t.there.wait("all of it", timeout: 40) { try t.there.text(far).contains("GOT-\(n)") }
+        #expect(try proxies(of: t) == pids)
+    }
+
+    /// The words for the app are of the pane's own connection, not of a `cx` that
+    /// somebody typed in it: nothing would take them back when that ends.
+    @Test(arguments: [true, false]) func onlyThePanesOwnConnectionTellsTheApp(isTyped: Bool) throws {
+        let t = try Pair(), far = try t.there.start("echo FAR-SHELL").pane
+        let out = t.here.dir.path + "/out"
+        // `script` gives it a terminal and keeps what it says.
+        let own = isTyped ? "CONTERM_PANE_ID=$CX_PANE" : "-u CX_PANE CONTERM_PANE_ID=another"
+        let run = "env \(own) CX_SSH='\(t.ssh)' '\(Harness.bin)/cx' -S box attach \(far)"
+        _ = try t.here.start(CxTools.isMac ? "script -q -t 0 '\(out)' \(run)" : "script -q -f -c \"\(run)\" '\(out)'")
+        try t.here.wait("the far shell") { (try? String(decoding: Data(contentsOf: URL(fileURLWithPath: out)), as: UTF8.self))?.contains("FAR-SHELL") == true }
+        let said = String(decoding: try Data(contentsOf: URL(fileURLWithPath: out)), as: UTF8.self)
+        #expect(said.contains(Cx.Link.connecting.rawValue) == !isTyped)
     }
 
     @Test func ctrlCGivesUpAndLeavesTheShell() throws {
@@ -131,6 +212,11 @@ import Testing
     /// The `cx proxy` that is a child of this pair's stand-in, found by the
     /// socket in its environment.
     private func killProxy(of t: Pair) throws {
+        let pids = try proxies(of: t)
+        #expect(pids.count == 1)
+        for p in pids { sysKill(p, SIGKILL) }
+    }
+    private func proxies(of t: Pair) throws -> [pid_t] {
         let p = Process(), out = Pipe()
         p.executableURL = URL(fileURLWithPath: "/bin/ps")
         // Both print the environment after the command.
@@ -140,14 +226,13 @@ import Testing
         let text = String(decoding: out.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
         p.waitUntilExit()
         let mine = text.split(separator: "\n").filter { $0.contains("cx proxy") && $0.contains("CX_SOCKET=\(t.there.socket) ") || $0.contains("cx proxy") && $0.hasSuffix("CX_SOCKET=\(t.there.socket)") }
-        let pids = mine.compactMap { pid_t($0.trimmingCharacters(in: .whitespaces).prefix { $0.isNumber }) }
-        #expect(pids.count == 1)
-        for p in pids { sysKill(p, SIGKILL) }
+        return mine.compactMap { pid_t($0.trimmingCharacters(in: .whitespaces).prefix { $0.isNumber }) }
     }
 
     @Test func aMissingMachineIsTriedLessAndLess() {
         #expect((0...3).allSatisfy { CxRemote.retryDelay(after: $0) == 5 })
         #expect(CxRemote.retryDelay(after: 5) == 20)
         #expect(CxRemote.retryDelay(after: 1000) == 120)
+        #expect(CxRemote.retryDelay(after: 1000, to: "ts://box") == 20, "no login there takes it for an attack")
     }
 }

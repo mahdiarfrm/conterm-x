@@ -288,6 +288,19 @@ import Testing
 
     /// A machine that lists files outside of the folder it was asked for, which
     /// large ones would be written to by name.
+    /// What a drop does: to a folder of its own that isn't there yet, whichever
+    /// machines the two are, and it says where each went.
+    @Test func aDropIsCarriedEitherWay() throws {
+        let t = try Two(pause: 0)
+        let one = try t.make("a b/one", 10, in: t.there), two = try t.make("-two.txt", 2000, in: t.there)
+        let from = ["box:\(t.there.dir.path)/a b", "box:\(t.there.dir.path)/-two.txt"]
+        for (h, to) in [(t.here, "\(t.here.dir.path)/new/x/"), (t.there, "box:\(t.there.dir.path)/new/x/")] {
+            let c = try t.copy("-r", "--wait", from[0], from[1], to), said = t.said(c)
+            #expect(c.process.terminationStatus == 0 && said.split(separator: "\n").map { ($0 as NSString).lastPathComponent } == ["a b", "-two.txt"], "\(said)")
+            #expect(t.read("new/x/a b/one", in: h) == one && t.read("new/x/-two.txt", in: h) == two)
+        }
+    }
+
     @Test func aFolderCantLeadOutOfItself() throws {
         let evil = "/tmp/cxt-evil-\(UUID().uuidString.prefix(8))"
         try FileManager.default.createDirectory(atPath: evil, withIntermediateDirectories: true)

@@ -1,4 +1,5 @@
 import AppKit
+import CxCore
 import SwiftUI
 import Testing
 @testable import ContermX
@@ -49,6 +50,27 @@ import Testing
                 windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)))
             #expect(state.selectedID == state.tabs[i].id)
         }
+    }
+
+    /// Names that become known later, and one after the other, still get their room.
+    @Test func tabsGrowWithTheirNames() throws {
+        let (state, window) = bar(tabs: 4, width: 1400)
+        state.prefs.fitTabsToTitles = true
+        settle(window)
+        let names = ["Fix the build", "Deploy the site", "Write the tests", "Look into the logs"]
+        for (tab, name) in zip(state.tabs, names) {
+            let pane = try #require(tab.paneTree.activePane)
+            pane.cwd = "/tmp/work"
+            state.agent(in: pane, Cx.Agent(tool: "claude", phase: .working), title: "◐ " + name, isNews: false)
+        }
+        settle(window)
+        let widths = frames(window).map(\.width), ideal = state.tabs.map(TabBubble.idealWidth)
+        #expect(ideal.allSatisfy { $0 > 150 })
+        #expect(zip(widths, ideal).allSatisfy { abs($0 - $1) < 2 }, "\(widths) for \(ideal)")
+        // One changes alone.
+        state.tabs[2].paneTree.activePane?.agentTopic = "Write all of the tests"
+        settle(window)
+        #expect(abs(frames(window)[2].width - TabBubble.idealWidth(state.tabs[2])) < 2)
     }
 
     @Test(arguments: [2, 8, 30])

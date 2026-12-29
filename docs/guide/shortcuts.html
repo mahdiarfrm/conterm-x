@@ -42,13 +42,14 @@
 <p>In the command palette:</p>
 <div class="table"><table><thead><tr><th>Key</th><th>What it does</th></tr></thead><tbody><tr><td>↑ and ↓</td><td>choose</td></tr><tr><td>↩</td><td>runs or opens the choice</td></tr><tr><td>← and →</td><td>go along the suggestions, while one of them is chosen</td></tr><tr><td>⌘1 to ⌘6</td><td>sessions, panes, agents, history, machines, clipboard</td></tr><tr><td>⌘⌫</td><td>removes a favorite</td></tr><tr><td>Tab</td><td>on to the buttons beside the list, such as Clear History; Space or ↩ presses the marked one. Whatever you type still goes to the field</td></tr><tr><td>Esc</td><td>back a level, then closes</td></tr></tbody></table></div>
 <p>In the view of all tabs, the arrows choose, ↩ or Space goes to a tab, ⌘W closes it and Esc goes back.</p>
-<p>In a <a href="files.html#the-files-block">files block</a>, ↑ and ↓ choose, ↩ opens, ⌫ goes to the folder above and ⌘F narrows the list.</p>
+<p>In a <a href="files.html#the-files-block">files block</a>:</p>
+<div class="table"><table><thead><tr><th>Key</th><th>What it does</th></tr></thead><tbody><tr><td>↑ and ↓</td><td>choose; with ⇧ several</td></tr><tr><td>↩ or ⌘↓</td><td>opens</td></tr><tr><td>⌫ or ⌘↑</td><td>goes to the folder above</td></tr><tr><td>Space</td><td>hides the preview, or shows it</td></tr><tr><td>⌘F</td><td>narrows the list</td></tr><tr><td>⌘E</td><td>opens the file in Neovim</td></tr><tr><td>F2</td><td>renames</td></tr><tr><td>⇧⌘N</td><td>makes a folder</td></tr><tr><td>⌘⌫</td><td>moves to the Trash</td></tr><tr><td>⌘Z</td><td>takes back what was done last</td></tr><tr><td>⌘C and ⌘V</td><td>copy files, and paste them into the folder</td></tr><tr><td>⌘A</td><td>selects all</td></tr></tbody></table></div>
 <p>In <a href="neovim.html#keys-of-the-mac">Neovim</a>, ⌘C, ⌘V, ⌘Z, ⌘S and others do what they do in every Mac app.</p>
 <p>In a session's timeline, ↑ and ↓ choose a moment and ↩ branches from it.</p>
 <p>In a question about closing, ↩ confirms and Esc cancels. Tab goes through its buttons, and Space presses the marked one.</p>
 <h2 id="who-gets-a-key-first"><a href="#who-gets-a-key-first">Who gets a key first</a></h2>
 <p>When you press a key with a terminal in front, it is offered in this order, and the first that has a use for it takes it:</p>
-<ol><li>The palette, find, a question or a panel, if one is open.</li><li>Your keys in <code class=whole>init.lua</code>.</li><li>The app's own shortcuts, listed above.</li><li><code class=whole>keybind</code> lines in the <a href="settings.html#the-configuration-file">configuration file</a>, and the defaults of the terminal engine, Ghostty's.</li><li>The program in the pane.</li></ol>
+<ol><li>The palette, find, a question or a panel, if one is open.</li><li>Your keys in <code class=whole>init.lua</code>.</li><li>The app's own shortcuts, listed above.</li><li>The keys of a block, if the pane in front is one.</li><li><code class=whole>keybind</code> lines in the <a href="settings.html#the-configuration-file">configuration file</a>, and the defaults of the terminal engine, Ghostty's.</li><li>The program in the pane.</li></ol>
 <p>So a key in <code class=whole>init.lua</code> goes before a shortcut of the app:</p>
 <div class="code"><pre tabindex="0"><code>cx.bind("cmd+d", "split-down")
 cx.bind("cmd+shift+d", "split-right")</code></pre></div>

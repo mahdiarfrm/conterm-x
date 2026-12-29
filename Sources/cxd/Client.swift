@@ -25,6 +25,8 @@ final class Client {
     var device: String?
     /// Pings once an offer has arrived.
     var confirms = false
+    /// It asks now and then whether it is still connected; see `Pulse`.
+    var asksForLife = false
     private var buffer = [UInt8](repeating: 0, count: 65536)
 
     /// Who it is, when it came over the tailnet.
@@ -105,7 +107,10 @@ final class Client {
         DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in
             guard let self, isHeld, !closing else { return }
             var p = pollfd(fd: fd, events: 0, revents: 0)
-            if poll(&p, 1, 0) > 0, p.revents & Int16(POLLHUP | POLLERR) != 0 { close() } else { lookWhetherGone() }
+            if poll(&p, 1, 0) > 0, p.revents & Int16(POLLHUP | POLLERR) != 0 { return close() }
+            // What asks whether anyone is here isn't read either.
+            if asksForLife, writer.pending == 0 { reply(.init(ok: true)) }
+            lookWhetherGone()
         }
     }
     private func release() {

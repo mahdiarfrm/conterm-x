@@ -301,7 +301,7 @@ struct Arguments {
 
     /// With `text`, the words from that one on are text: one that begins with a
     /// dash is taken as it is and not for an option nobody knows.
-    static let valued: Set = ["--lines", "--at", "--cwd", "-e", "-s", "--timeout", "--text", "--tool", "--to", "--allow", "--label", "--host", "--after", "--beside", "--on", "--with", "--for", "--continue"]
+    static let valued: Set = ["--lines", "--at", "--cwd", "-e", "-s", "--timeout", "--text", "--tool", "--to", "--allow", "--label", "--host", "--after", "--beside", "--on", "--with", "--for", "--continue", "--most"]
     init(_ a: [String], flags allowed: Set<String>, text: Int? = nil) {
         var i = 0
         while i < a.count {
@@ -350,15 +350,36 @@ func printJSON<T: Encodable>(_ v: T) throws {
 nonisolated(unsafe) var winchPipe: [Int32] = [-1, -1]
 
 /// Tells the app how this pane stands with another machine.
-func report(_ link: Cx.Link) { if host != nil { tellApp(link.rawValue) } }
-/// Not a command typed in a pane, whose title it would become.
+func report(_ link: Cx.Link) { if host != nil, isPaneItself { tellApp(link.rawValue) } }
+/// Not a command typed in a pane, whose shell is where it was.
 private var isPaneItself: Bool {
     let env = ProcessInfo.processInfo.environment
     return env["CX_PANE"] == nil || env["CX_PANE"] != env["CONTERM_PANE_ID"]
 }
+private var isShownByApp: Bool { isPaneItself && isatty(STDOUT_FILENO) == 1 && ProcessInfo.processInfo.environment["CONTERM_PANE_ID"] != nil }
 private func tellApp(_ word: String) {
     guard isatty(STDOUT_FILENO) == 1, ProcessInfo.processInfo.environment["CONTERM_PANE_ID"] != nil else { return }
     _ = CxSocket.writeAll(STDOUT_FILENO, Data("\u{1b}]2;\(word)\u{7}".utf8))
+}
+
+enum Pause { case over, slept, keys([UInt8]) }
+/// The time before another try to reach a machine. A key ends it, and so does
+/// sleep: the network of before it isn't the one of now.
+func pause(_ seconds: Double, _ beat: Beat) -> Pause {
+    let until = Pulse.now + seconds
+    var looked = Pulse.now
+    while Pulse.now < until {
+        var p = [pollfd(fd: STDIN_FILENO, events: Int16(POLLIN), revents: 0), pollfd(fd: beat.fd, events: Int16(POLLIN), revents: 0)]
+        _ = poll(&p, 2, Int32(max(0, until - Pulse.now) * 1000) + 1)
+        if p[1].revents != 0 { beat.took() }
+        if p[0].revents != 0 {
+            var b = [UInt8](repeating: 0, count: 256)
+            return .keys(Array(b[0..<max(0, read(STDIN_FILENO, &b, b.count))]))
+        }
+        if Beat.hasSlept(since: looked) { return .slept }
+        looked = Pulse.now
+    }
+    return .over
 }
 
 /// The first connection of an attached terminal. With `retry` a machine that
@@ -370,12 +391,13 @@ func connectToAttach(retry: Bool) -> Int32 {
         guard let host, retry else { report(.lost); fail("\(error)", host == nil ? 1 : Cx.unreachableExit) }
         CxSocket.complain(Data("cx: \(error)\n[waiting for \(host); return to try now, ctrl-c to close]\n".utf8))
         var failures = 1
+        let beat = Beat()
         while true {
-            var p = pollfd(fd: STDIN_FILENO, events: Int16(POLLIN), revents: 0)
-            let asked = poll(&p, 1, Int32(CxRemote.retryDelay(after: failures) * 1000)) > 0
-            if asked {
-                var b = [UInt8](repeating: 0, count: 256)
-                if read(STDIN_FILENO, &b, b.count) <= 0 { exit(0) }
+            var asked = false
+            switch pause(Double(CxRemote.retryDelay(after: failures, to: host)), beat) {
+            case .over: break
+            case .slept: failures = 0
+            case .keys(let k): if k.isEmpty { exit(0) } else { asked = true }
             }
             // Only someone who is there can give ssh a password.
             guard let fd = try? CxRemote.connect(host, unattended: !asked) else { failures += 1; continue }
@@ -410,34 +432,51 @@ func attach(_ id: String, existingOnly: Bool, retry: Bool, cwd: String?) throws 
     req.cwd = cwd ?? (host == nil ? FileManager.default.currentDirectoryPath : nil)
     req.env = host == nil ? CxTools.inheritedEnvironment() : CxTools.travellingEnvironment()
     req.existingOnly = existingOnly
-    guard CxSocket.writeAll(fd, try Cx.frame(json: req)) else { leave(1, "server closed the connection") }
+    /// The question tells a server that this wants to hear from it even while
+    /// it takes nothing, as a program does that reads slowly.
+    func request() -> Data { ((try? Cx.frame(json: req)) ?? Data()) + (host == nil ? Data() : Pulse.question) }
+    guard CxSocket.writeAll(fd, request()) else { leave(1, "server closed the connection") }
+    CxSocket.unblock(fd)
+    let beat = host == nil ? nil : Beat()
+    var pulse = Pulse()
+    /// What the server has not taken yet. Until then no more is read from the
+    /// terminal, but what comes from the server is.
+    var unsent = Data()
+    func put(_ frame: Data) {
+        unsent += frame
+        CxSocket.writeSome(fd, &unsent)
+    }
 
     /// The network went, or the Mac slept. The shell is still there, so keep
     /// trying until it is back or ctrl-c says to stop.
     func again(_ old: Int32) -> Int32 {
         close(old)
         func say(_ s: String) { _ = CxSocket.writeAll(STDOUT_FILENO, Data(s.utf8)) }
-        say("\u{1b}[0m\r\n[lost \(host!), reconnecting; ctrl-c to stop]")
+        // The app says it over the pane, and leaves what is on its screen as it was.
+        if !isShownByApp { say("\u{1b}[0m\r\n[lost \(host!), reconnecting; ctrl-c to stop]") }
         report(.connecting)
         var failures = 0
         while true {
             if let new = try? CxRemote.connect(host!, unattended: true, timeout: 5) {
                 req.size = currentSize()
-                if let f = try? Cx.frame(json: req), CxSocket.writeAll(new, f) {
+                if CxSocket.writeAll(new, request()) {
                     say("\u{1b}c")  // the replay expects an empty terminal
+                    // Pressed to see whether anything still happens, a key may be
+                    // the answer to a question by now.
+                    tcflush(STDIN_FILENO, TCIFLUSH)
                     report(.connected)
                     return new
                 }
                 close(new)
             }
-            var p = pollfd(fd: STDIN_FILENO, events: Int16(POLLIN), revents: 0)
             // Quick while it may be a blip; any key tries at once.
             failures += 1
-            if poll(&p, 1, failures <= 10 ? 2000 : Int32(CxRemote.retryDelay(after: failures - 10) * 1000)) > 0 {
-                var b = [UInt8](repeating: 0, count: 256)
-                let n = read(STDIN_FILENO, &b, b.count)
-                if n <= 0 { leave(0) }
-                if b[0..<n].contains(3) { leave(Cx.unreachableExit, "stopped; the shell is still running on \(host!)") }
+            switch pause(failures <= 10 ? 2 : Double(CxRemote.retryDelay(after: failures - 10, to: host!)), beat!) {
+            case .over: break
+            case .slept: failures = 0
+            case .keys(let k):
+                if k.isEmpty { leave(0) }
+                if k.contains(3) { leave(Cx.unreachableExit, "stopped; the shell is still running on \(host!)") }
             }
         }
     }
@@ -450,7 +489,7 @@ func attach(_ id: String, existingOnly: Bool, retry: Bool, cwd: String?) throws 
         for _ in 0..<5 {
             if let new = try? connectOrStart() {
                 req.size = currentSize()
-                if let f = try? Cx.frame(json: req), CxSocket.writeAll(new, f) {
+                if CxSocket.writeAll(new, request()) {
                     _ = CxSocket.writeAll(STDOUT_FILENO, Data("\u{1b}c".utf8))  // the replay expects an empty terminal
                     return new
                 }
@@ -470,29 +509,42 @@ func attach(_ id: String, existingOnly: Bool, retry: Bool, cwd: String?) throws 
     var buf = [UInt8](repeating: 0, count: 65536)
     var fds = [pollfd(fd: fd, events: Int16(POLLIN), revents: 0),
                pollfd(fd: STDIN_FILENO, events: Int16(POLLIN), revents: 0),
-               pollfd(fd: winchPipe[0], events: Int16(POLLIN), revents: 0)]
+               pollfd(fd: winchPipe[0], events: Int16(POLLIN), revents: 0),
+               pollfd(fd: beat?.fd ?? -1, events: Int16(POLLIN), revents: 0)]
+    func startOver(_ new: Int32) {
+        fd = new
+        CxSocket.unblock(fd)
+        fds[0].fd = fd
+        parser = Cx.Parser()
+        pulse = Pulse()
+        unsent = Data()
+    }
     while true {
-        if poll(&fds, 3, -1) < 0 { if errno == EINTR { continue }; leave(1, "poll failed") }
+        fds[0].events = Int16(unsent.isEmpty ? POLLIN : POLLIN | POLLOUT)
+        fds[1].fd = unsent.isEmpty ? STDIN_FILENO : -1
+        if poll(&fds, 4, host == nil ? -1 : pulse.rest()) < 0 { if errno == EINTR { continue }; leave(1, "poll failed") }
+        if fds[3].revents != 0 { beat?.took() }
         if fds[2].revents != 0 {
             while read(winchPipe[0], &buf, buf.count) > 0 {}
-            _ = CxSocket.writeAll(fd, Cx.frame(.resize, currentSize().data))
+            put(Cx.frame(.resize, currentSize().data))
         }
         if fds[1].revents != 0 {
             let n = read(STDIN_FILENO, &buf, buf.count)
             if n > 0 {
                 // A connection that is gone is dealt with below, where it reads as ended.
-                _ = CxSocket.writeAll(fd, Cx.frame(.input, Data(buf[0..<n])))
+                put(Cx.frame(.input, Data(buf[0..<n])))
+                pulse.type()
             } else if n == 0 || (errno != EINTR && errno != EAGAIN) { leave(0) }  // the terminal went away: detach
         }
-        if fds[0].revents != 0 {
+        if fds[0].revents & Int16(POLLOUT) != 0 { CxSocket.writeSome(fd, &unsent) }
+        if fds[0].revents & ~Int16(POLLOUT) != 0 {
             let n = read(fd, &buf, buf.count)
-            if n < 0 && errno == EINTR { continue }
+            if n < 0 && (errno == EINTR || errno == EAGAIN) { continue }
             if n <= 0 {
-                fd = host == nil ? next(fd) : again(fd)
-                fds[0].fd = fd
-                parser = Cx.Parser()
+                startOver(host == nil ? next(fd) : again(fd))
                 continue
             }
+            if pulse.hear() { report(.connected) }
             parser.push(Data(buf[0..<n]))
             while let (kind, payload) = try parser.next() {
                 switch kind {
@@ -519,6 +571,22 @@ func attach(_ id: String, existingOnly: Bool, retry: Bool, cwd: String?) throws 
                 default: break
                 }
             }
+        }
+        guard let host else { continue }
+        // What ssh can't get rid of it gives up on by itself. An older proxy
+        // over there relays nothing for as long as that lasts.
+        if !unsent.isEmpty, CxRemote.tailnetName(host) == nil {
+            if pulse.hear() { report(.connected) }
+            continue
+        }
+        // After all that had come was read: it may be what was waited for.
+        switch pulse.look() {
+        case .fine: break
+        case .ask: put(Pulse.question)
+        case .quiet: report(.quiet)
+        case .gone:
+            CxSocket.giveUp(fd)
+            startOver(again(fd))
         }
     }
 }
@@ -684,6 +752,7 @@ do {
     case "block" where args.first == "host":
         guard args.count == 3 else { fail("block host is for the server", 64) }
         BlockPipe.host(args[1], folder: args[2])
+    case "block" where args == ["work"]: PluginScreen.workOnFiles()
     case "block": try blockCommand(parse(["--cwd", "--timeout", "--beside", "--down", "-s", "--on"]), json: json)
     case "read":
         let a = parse(["--lines"])
@@ -793,7 +862,7 @@ do {
         }
         guard try ask(r).text != nil else { fail("no app is showing this machine") }
         try finished()
-    case "cp": try copy(parse(["-r", "--progress", "--wait", "--keep", "--hidden", "--continue"]))
+    case "cp": try copy(parse(["-r", "--progress", "--wait", "--keep", "--hidden", "--continue", "--most"]))
     case "transfers": try transfersCommand(parse())
     case "forward": try forward(parse(["--to", "--share", "--open"]))
     case "server": try serverCommand(parse(["--force", "--lines"]))

@@ -18,7 +18,7 @@ extension Ghostty {
             // Until there is a frame for a new size the old one stays as it is, at the top.
             layerContentsPlacement = .topLeft
             layerContentsRedrawPolicy = .never
-            registerForDraggedTypes([.fileURL, .png, .tiff])
+            registerForDraggedTypes(Cargo.types)
         }
         required init?(coder: NSCoder) { nil }
         isolated deinit {

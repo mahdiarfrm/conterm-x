@@ -81,25 +81,11 @@ extension Ghostty.SurfaceView {
     }
 
     override func performDragOperation(_ sender: any NSDraggingInfo) -> Bool {
-        let pb = sender.draggingPasteboard
-        var paths: [String] = []
-
-        // Prefer real file URLs when present — they survive
-        // round-trips and the agent reads them directly.
-        if let urls = pb.readObjects(forClasses: [NSURL.self],
-                                     options: [.urlReadingFileURLsOnly: true])
-                        as? [URL] {
-            paths.append(contentsOf: urls.map { $0.path })
-        }
-
-        // Fall back to raw bitmap data — Safari/web drags, pasted
-        // screenshots in Slack, etc. Materialize each as PNG.
-        if paths.isEmpty,
-           let p = ImagePaste.materializePNG(from: pb, prefix: "drop") {
-            paths.append(p)
-        }
-
-        guard !paths.isEmpty else { return false }
+        // Real files when there are any — the agent reads them
+        // directly — and raw bitmap data (Safari/web drags, pasted
+        // screenshots in Slack, etc.) materialized as PNG.
+        guard let cargo = Cargo.read(sender.draggingPasteboard) else { return false }
+        let paths = cargo.paths
         // The app the file came from is still the active one, and what is
         // typed next is meant for this pane.
         NSApp.activate(ignoringOtherApps: true)
@@ -108,7 +94,7 @@ extension Ghostty.SurfaceView {
         // An SSH pane's shell can't read local paths — offer the
         // drop to the scp upload path first. Local panes decline,
         // keeping the plain path-paste that agents rely on.
-        if controller?.onFileDrop?(paths) == true { return true }
+        if controller?.onFileDrop?(cargo) == true { return true }
         // One bracketed paste per path. An agent that attaches a single
         // dropped image (Claude Code recognizes one image path per drop)
         // sees each path as its own drop and attaches them all; a single
@@ -122,9 +108,6 @@ extension Ghostty.SurfaceView {
     }
 
     private func dropOperation(for sender: any NSDraggingInfo) -> NSDragOperation {
-        let pb = sender.draggingPasteboard
-        let types: Set<NSPasteboard.PasteboardType> = [.fileURL, .png, .tiff]
-        return pb.types?.contains(where: { types.contains($0) }) == true
-            ? .copy : []
+        Cargo.isIn(sender.draggingPasteboard) ? .copy : []
     }
 }

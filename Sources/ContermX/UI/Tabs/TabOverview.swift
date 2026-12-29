@@ -572,6 +572,7 @@ private struct FarCard: View {
 
 /// A tab as it looks, over its name.
 private struct TabCard: View {
+    @ObservedObject private var cutOff = CutOffPanes.shared
     @ObservedObject var tab: Tab
     @ObservedObject var tree: PaneTree
     @ObservedObject var model: TabOverviewModel
@@ -663,7 +664,7 @@ private struct TabCard: View {
             if state.isAway(tab) { AwayMark() }
             PaneNamed(tab: tab, tree: tree)
                 .font(.system(size: 12.5, weight: state.selectedID == tab.id ? .semibold : .medium))
-            if tab.agentPhase == .working { DotSphere(size: 16) }
+            if cutOff.contains(tab) { LinkMark(size: 16) } else if tab.agentPhase == .working { DotSphere(size: 16) }
         }
         .padding(.horizontal, 6)
     }

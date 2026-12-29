@@ -516,7 +516,7 @@ extension Ghostty {
                 // (office apps) keep pasting their text.
                 if wantsText, text.isEmpty,
                    let path = ImagePaste.materializePNG(from: pb, prefix: "paste"),
-                   controller.onFileDrop?([path]) != true {
+                   controller.onFileDrop?(.init(paths: [path])) != true {
                     text = ImagePaste.shellQuote(path) + " "
                 }
                 held = false

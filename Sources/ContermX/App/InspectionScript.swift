@@ -19,7 +19,8 @@ import CxCore
 ///   tabs[:<n>, picking one, or :far, the largest elsewhere], menu-bar[:open], also in the background
 /// or a session step: window  tab  split  block[:<type>]  editor  session[:<id>]  label:<name>  detach
 ///   new-on:<host>  connect:<host>  pick-host
-///   close-window  close-pane  end-session  undo-close  zoom  quick  quit  drop:<file>
+///   close-window  close-pane  end-session  undo-close  zoom  quick  quit
+///   drop:<file>|<file>…, which may be on another machine, as for `cx cp`
 /// or, also without a window: quit-completely, reopen as the Dock asks for it,
 ///   log-out as macOS asks for it, stay:off,
 ///   remember:off, menus, which logs what the Dock and the menu
@@ -204,7 +205,13 @@ struct InspectionScript {
         case "close-pane": state.closeActivePaneOrTab()
         case "zoom":      state.toggleZoom()
         case "end-session": state.askToEndSession()
-        case "drop":      _ = arg.map { state.selectedTab?.paneTree.activePane?.controller?.onFileDrop?([$0]) }
+        case "drop":
+            guard let arg, let pane = state.selectedTab?.paneTree.activePane else { return }
+            let all = arg.split(separator: "|").map(String.init), first = all.first ?? ""
+            let host = first.hasPrefix("/") ? nil : first.range(of: ":/").map { String(first[..<$0.lowerBound]) }
+            let cargo = Cargo(host: host, paths: all.map { p in host.map { String(p.dropFirst($0.count + 1)) } ?? p })
+            if let block = pane.content as? BlockHost, let drop = block.model.view?.drop { block.model.take(cargo, into: drop, moving: false) }
+            else { _ = pane.controller?.onFileDrop?(cargo) }
         case "undo-close": state.reopenClosed()
         case "elements":  logElements(with: arg, in: wc.window)
         case "contrast":  Contrast.shared.force(arg != "off")
@@ -364,7 +371,7 @@ struct InspectionScript {
         }
         let named: [String: (String, UInt16)] = ["esc": ("\u{1b}", 53), "return": ("\r", 36), "left": ("\u{F702}", 123),
                                                  "right": ("\u{F703}", 124), "down": ("\u{F701}", 125), "up": ("\u{F700}", 126), "delete": ("\u{7f}", 51),
-                                                 "tab": (key.contains("⇧") ? "\u{19}" : "\t", 48), "space": (" ", 49)]
+                                                 "tab": (key.contains("⇧") ? "\u{19}" : "\t", 48), "space": (" ", 49), "f2": ("\u{F705}", 120)]
         let bare = String(key.drop { "⇧⌘⌥".contains($0) })
         let (character, code) = named[bare] ?? (bare, 0)
         var held: NSEvent.ModifierFlags = key.contains("⌘") ? .command : []
@@ -382,7 +389,8 @@ struct InspectionScript {
 
     /// One with modifiers; letters only, by where they are on a US keyboard.
     private func press(_ c: KeyChord, in shown: NSWindow) {
-        let codes: [String: UInt16] = ["a": 0, "s": 1, "d": 2, "h": 4, "g": 5, "x": 7, "y": 16, "r": 15, "n": 45, "l": 37]
+        let codes: [String: UInt16] = ["a": 0, "s": 1, "d": 2, "h": 4, "g": 5, "x": 7, "y": 16, "r": 15, "n": 45, "l": 37,
+                                       "e": 14, "z": 6, "c": 8, "v": 9]
         guard let window = NSApp.keyWindow ?? (AppDelegate.inBackground ? shown : nil), let code = codes[c.key] else { return }
         var flags: NSEvent.ModifierFlags = []
         if c.modifiers.contains(.cmd) { flags.insert(.command) }

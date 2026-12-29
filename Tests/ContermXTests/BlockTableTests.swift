@@ -1,0 +1,255 @@
+import AppKit
+import CxCore
+import Foundation
+import Testing
+@testable import ContermX
+
+/// The table a block's rows are in: what is dragged where, what is selected
+/// after something is gone, and what the menu offers.
+@MainActor @Suite struct BlockTableTests {
+    init() { _ = NSApplication.shared }
+
+    /// A block that a test answers for, so that no server is asked.
+    @MainActor private final class Stage {
+        let model: BlockModel, rows: BlockTable.Rows, window: NSWindow
+        private(set) var calls: [BlockView.Call] = []
+        var view: String, gives: JSON?
+        static let contract = BlockContract(type: "files", about: "t", methods: [
+            .init("take", "", .act, takes: [.init("paths", .list, "", required: true), .init("to", .text, ""), .init("move", .flag, "")]),
+            .init("rename", "", .act, takes: [.init("path", .text, ""), .init("name", .text, "")]),
+            .init("trash", "", .end, takes: [.init("paths", .list, "")]), .init("go", "", .act, takes: [.init("path", .text, "")]), BlockView.method,
+        ])
+
+        init(host: String? = nil, folder: String = "/w", _ names: [String] = ["sub/", "a.txt", "b.txt"]) {
+            model = BlockModel(id: UUID(), type: "files", host: host)
+            rows = BlockTable.Rows(model)
+            view = Self.view(folder, names)
+            window = NSWindow(contentRect: .init(x: 0, y: 0, width: 400, height: 300), styleMask: .borderless, backing: .buffered, defer: true)
+            let scroll = NSScrollView(frame: window.contentView!.bounds)
+            scroll.documentView = rows.table
+            window.contentView!.addSubview(scroll)
+            model.send = { [unowned self] q, then in
+                var r = Cx.Reply(ok: true)
+                switch q.verb {
+                case .inspect: r.contract = Self.contract
+                case .call where q.method == "view" && q.args?["of"] != nil: r.result = .object(["title": q.args!["of"]!, "text": .text("inside")])
+                case .call where q.method == "view": r.result = try? JSONDecoder().decode(JSON.self, from: Data(view.utf8))
+                default: calls.append(.init(q.method ?? "", q.args)); r.result = gives
+                }
+                then(.success(r))
+            }
+            shows(names, in: folder)
+        }
+        func shows(_ names: [String], in folder: String = "/w") {
+            view = Self.view(folder, names)
+            model.refresh()
+            rows.update()
+            window.contentView!.layoutSubtreeIfNeeded()
+        }
+        /// Those with a slash are folders.
+        static func view(_ folder: String, _ names: [String]) -> String {
+            let rows = names.map { n -> String in
+                let isFolder = n.hasSuffix("/"), name = isFolder ? String(n.dropLast()) : n, p = "\(folder)/\(name)"
+                let more = isFolder ? #""call":{"method":"go","args":{"path":"\#(p)"}},"drop":{"call":{"method":"take","args":{"to":"\#(p)"}},"into":"paths","move":"move"}"#
+                    : #""file":"\#(p)","view":true"#
+                return #"{"id":"\#(name)","title":"\#(name)","path":"\#(p)",\#(more),"actions":[{"title":"Rename…","key":"f2","into":"name","call":{"method":"rename","args":{"path":"\#(p)","name":"\#(name)"}}},{"title":"Move to Trash","key":"cmd+backspace","many":"paths","call":{"method":"trash","args":{"paths":["\#(p)"]}}}]}"#
+            }
+            return #"{"title":"\#(folder)","drop":{"call":{"method":"take","args":{"to":"\#(folder)"}},"into":"paths","move":"move"},"rows":[\#(rows.joined(separator: ","))]}"#
+        }
+        func drag(_ d: Drag, on row: Int?) -> NSDragOperation {
+            let t = rows.table, r = row.map(t.rect(ofRow:)) ?? .init(x: 0, y: t.rect(ofRow: t.numberOfRows - 1).maxY + 40, width: 100, height: 10)
+            d.draggingLocation = t.convert(.init(x: r.midX, y: r.midY), to: nil)
+            return rows.tableView(t, validateDrop: d, proposedRow: 0, proposedDropOperation: .on)
+        }
+        func drop(_ d: Drag) -> BlockView.Call? {
+            calls = []
+            return rows.tableView(rows.table, acceptDrop: d, row: 0, dropOperation: .on) ? calls.first : nil
+        }
+    }
+
+    @MainActor private final class Drag: NSObject, @preconcurrency NSDraggingInfo {
+        private static var count = 0
+        let draggingPasteboard = NSPasteboard.withUniqueName(), draggingSequenceNumber: Int, draggingSource: Any?
+        var draggingSourceOperationMask: NSDragOperation, draggingLocation = NSPoint.zero
+        var draggingDestinationWindow: NSWindow?, draggedImageLocation = NSPoint.zero, draggedImage: NSImage?
+        var draggingFormation = NSDraggingFormation.default, animatesToDestination = false, numberOfValidItemsForDrop = 0
+        var springLoadingHighlight: NSSpringLoadingHighlight { .none }
+        init(_ items: [any NSPasteboardWriting], from source: Any? = nil, _ mask: NSDragOperation) {
+            Self.count += 1
+            draggingSequenceNumber = Self.count; draggingSource = source; draggingSourceOperationMask = mask
+            draggingPasteboard.clearContents()
+            draggingPasteboard.writeObjects(items)
+        }
+        func slideDraggedImage(to screenPoint: NSPoint) {}
+        func enumerateDraggingItems(options: NSDraggingItemEnumerationOptions, for view: NSView?, classes: [AnyClass],
+                                    searchOptions: [NSPasteboard.ReadingOptionKey: Any], using block: (NSDraggingItem, Int, UnsafeMutablePointer<ObjCBool>) -> Void) {}
+        func resetSpringLoading() {}
+    }
+    /// What the table itself gives for these rows.
+    private func drag(_ s: Stage, _ rows: [Int], _ mask: NSDragOperation = [.copy, .move]) -> Drag {
+        Drag(rows.compactMap { s.rows.tableView(s.rows.table, pasteboardWriterForRow: $0) }, from: s.rows.table, mask)
+    }
+    private func said(_ c: BlockView.Call?) -> String {
+        guard let c else { return "nothing" }
+        return "\(c.method) \((c.args?["paths"]?.items ?? []).compactMap(\.text).joined(separator: " ")) > \(c.args?["to"]?.text ?? "") \(c.args?["move"] == .flag(true) ? "moved" : "copied")"
+    }
+
+    @Test func whatComesFromElsewhereIsCopied() {
+        let s = Stage(), d = Drag([URL(fileURLWithPath: "/x/new.txt") as NSURL], [.copy, .move, .generic])
+        #expect(s.drag(d, on: nil) == .copy && said(s.drop(d)) == "take /x/new.txt > /w copied")
+        #expect(s.drag(d, on: 0) == .copy && said(s.drop(d)) == "take /x/new.txt > /w/sub copied")
+        // On a file it is for the folder that is shown.
+        #expect(s.drag(d, on: 1) == .copy && said(s.drop(d)) == "take /x/new.txt > /w copied")
+        #expect(s.drag(Drag(["text" as NSString], .copy), on: nil) == [])
+    }
+
+    @Test func withinTheAppItIsMoved() {
+        let s = Stage(), other = Stage(folder: "/v", ["c.txt", "d.txt"])
+        let two = drag(other, [0, 1])
+        #expect(s.drag(two, on: nil) == .move && said(s.drop(two)) == "take /v/c.txt /v/d.txt > /w moved")
+        // With ⌥ only a copy is offered.
+        let copy = drag(other, [0], .copy)
+        #expect(s.drag(copy, on: 0) == .copy && said(s.drop(copy)) == "take /v/c.txt > /w/sub copied")
+        // Its own rows go into its folders, but not to where they are.
+        let own = drag(s, [1])
+        #expect(s.drag(own, on: nil) == [] && s.drag(own, on: 2) == [])
+        #expect(s.drag(own, on: 0) == .move && said(s.drop(own)) == "take /w/a.txt > /w/sub moved")
+        #expect(s.drag(drag(s, [0]), on: 0) == [])
+        #expect(s.drag(drag(s, [1], .copy), on: nil) == .copy)
+        // Into one that opened under the drag.
+        s.shows(["e.txt"], in: "/w/sub")
+        #expect(s.drag(own, on: nil) == .move && said(s.drop(own)) == "take /w/a.txt > /w/sub moved")
+    }
+
+    @Test func anotherMachinesFilesAreFetched() throws {
+        let far = Stage(host: "box"), d = drag(far, [0, 1])
+        #expect(Stage().drag(d, on: nil) == .copy)
+        #expect(Stage(host: "box", folder: "/v", ["x"]).drag(d, on: nil) == .move)
+        #expect(Cargo.read(d.draggingPasteboard) == Cargo(host: "box", paths: ["/w/sub", "/w/a.txt"]))
+        // Other apps get a promise and no path, which would be one of this Mac.
+        let item = try #require(d.draggingPasteboard.pasteboardItems?.last)
+        #expect(!item.types.contains(.fileURL) && !item.types.contains(.string))
+        #expect(d.draggingPasteboard.canReadObject(forClasses: [NSFilePromiseReceiver.self]))
+        let near = drag(Stage(), [1])
+        #expect(Cargo.read(near.draggingPasteboard) == Cargo(paths: ["/w/a.txt"]) && near.draggingPasteboard.canReadObject(forClasses: [NSURL.self]))
+    }
+
+    @Test func copiedFilesCanBePasted() {
+        let pb = NSPasteboard.withUniqueName()
+        Cargo.copy([("/w/a b.txt", false), ("/w/sub", true)], on: "box", to: pb)
+        #expect(Cargo.read(pb) == Cargo(host: "box", paths: ["/w/a b.txt", "/w/sub"]) && pb.string(forType: .string)?.hasPrefix("/w/a b.txt") == true)
+        #expect(!pb.canReadObject(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]))
+        // A program can put anything there.
+        pb.clearContents()
+        pb.setData(Data(#"{"paths":["relative","-r"]}"#.utf8), forType: Cargo.type)
+        #expect(Cargo.read(pb) == nil)
+    }
+
+    @Test func theNextOneIsSelected() {
+        let s = Stage()
+        s.model.selection = ["a.txt"]
+        s.shows(["sub/", "b.txt"])
+        #expect(s.model.selection == ["b.txt"] && s.rows.table.selectedRowIndexes == [1])
+        s.shows(["sub/"])
+        #expect(s.model.selection == ["sub"])
+        // One that a call says it made.
+        s.gives = .object(["row": .text("z")])
+        s.view = Stage.view("/w", ["sub/", "z"])
+        s.model.call(.init("rename", nil))
+        #expect(s.model.selection == ["z"])
+        // Another folder begins with none.
+        s.shows(["z"], in: "/w/sub")
+        #expect(s.model.selection == [])
+        s.model.selection = ["z", "gone"]
+        s.shows(["y", "z"], in: "/w/sub")
+        #expect(s.model.selection == ["z"])
+    }
+
+    @Test func aCloserLookStaysOpen() async throws {
+        let s = Stage()
+        let was = s.model.looksCloser
+        s.model.looksCloser = true
+        defer { s.model.looksCloser = was }
+        func shown(_ title: String) async throws {
+            for _ in 0..<200 where s.model.closer?.view.title != title { try await Task.sleep(for: .milliseconds(10)) }
+            #expect(s.model.closer?.view.title == title)
+        }
+        // A folder alone opens none.
+        s.model.selection = ["sub"]
+        #expect(s.model.closer == nil)
+        s.model.selection = ["a.txt"]
+        try await shown("a.txt")
+        #expect(s.model.closer?.row == "a.txt" && s.model.closer?.view.text == "inside")
+        s.model.selection = ["sub"]
+        #expect(s.model.closer?.row == nil && s.model.closer?.view.title == "sub")
+        s.model.selection = ["a.txt", "b.txt"]
+        #expect(s.model.closer?.view.title == "2 selected")
+        s.model.selection = ["b.txt"]
+        try await shown("b.txt")
+        s.model.looksCloser = false
+        #expect(s.model.closer == nil)
+    }
+
+    @Test func aNameIsAskedFor() {
+        let s = Stage()
+        s.model.selection = ["a.txt"]
+        let rename = s.model.action(for: [KeyChord([], "f2")])
+        #expect(rename?.row == "a.txt" && rename?.action.title == "Rename…")
+        s.model.perform(rename!.action, on: rename!.row)
+        #expect(s.model.asking?.row == "a.txt" && s.calls.isEmpty)
+        // Left as it is, there is nothing to do.
+        s.model.answer("a.txt")
+        #expect(s.model.asking == nil && s.calls.isEmpty)
+        s.model.perform(rename!.action, on: rename!.row)
+        s.model.answer("c.txt")
+        #expect(s.calls.first?.args?["name"] == .text("c.txt") && s.calls.first?.args?["path"] == .text("/w/a.txt"))
+        // Several have only what can be done with several.
+        s.model.selection = ["a.txt", "b.txt"]
+        #expect(s.model.action(for: [KeyChord([], "f2")]) == nil)
+        #expect(s.model.action(for: [KeyChord(.cmd, "backspace")])?.action.call.args?["paths"]?.items.count == 2)
+    }
+
+    @Test func aYesComesBeforeTheName() {
+        let s = Stage()
+        let a = try! JSONDecoder().decode(BlockView.Action.self, from: Data(#"{"title":"R","confirm":"Sure?","into":"name","call":{"method":"rename","args":{"name":"old"}}}"#.utf8))
+        s.model.perform(a, on: "a.txt")
+        #expect(s.model.asking == nil && s.model.confirming?.action == a && s.calls.isEmpty)
+        s.model.go(on: s.model.confirming!)
+        #expect(s.model.asking == .init(action: a, row: "a.txt") && s.calls.isEmpty)
+        s.model.answer("new")
+        #expect(s.calls.first?.args?["name"]?.text == "new")
+        #expect([a, a].numbered.map(\.id) == ["1 R", "2 R"])
+    }
+
+    @Test func aNameThatIsGivenUpLeavesNothing() async throws {
+        let s = Stage()
+        func type(_ row: Int) async throws -> NSTextField {
+            let r = s.rows.rows[row]
+            s.model.perform(try #require(r.actions?.first { $0.into != nil }), on: r.id)
+            s.rows.update()
+            try await Task.sleep(for: .milliseconds(50))
+            return try #require((s.rows.table.view(atColumn: 0, row: row, makeIfNecessary: true) as? NSTableCellView)?.textField)
+        }
+        let first = try await type(1)
+        #expect(first.isEditable)
+        first.stringValue = "half"
+        let second = try await type(2)
+        #expect(second.isEditable && !first.isEditable && !first.drawsBackground && first.stringValue == "a.txt" && s.calls.isEmpty)
+    }
+
+    @Test func filesOfOneNameGoInLots() {
+        #expect(Cargo(host: "box", paths: ["/a/r.pdf", "/b/R.pdf", "/a/x", "/c/r.pdf"]).lots.map(\.paths) == [["/a/r.pdf", "/a/x"], ["/b/R.pdf"], ["/c/r.pdf"]])
+    }
+
+    @Test func theMenuIsAboutWhatIsMeant() {
+        let s = Stage(host: "box"), m = NSMenu()
+        s.rows.fill(m, for: Array(s.rows.rows[1...1]))
+        #expect(m.items.map(\.title) == ["Download", "", "Rename…", "Move to Trash", "", "Copy", "Copy Path"])
+        #expect(m.items[3].keyEquivalent == "\u{8}" && m.items[3].keyEquivalentModifierMask == .command)
+        s.rows.fill(m, for: s.rows.rows)
+        #expect(m.items.map(\.title) == ["Move to Trash", "", "Copy", "Copy Paths"])
+        let near = Stage()
+        near.rows.fill(m, for: Array(near.rows.rows[0...0]))
+        #expect(m.items.map(\.title) == ["Open", "", "Rename…", "Move to Trash", "", "Show in Finder", "Copy", "Copy Path"])
+    }
+}

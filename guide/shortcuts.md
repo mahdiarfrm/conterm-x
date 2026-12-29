@@ -95,8 +95,22 @@ In the command palette:
 In the view of all tabs, the arrows choose, ↩ or Space goes to a tab, ⌘W closes
 it and Esc goes back.
 
-In a [files block](files.md#the-files-block), ↑ and ↓ choose, ↩ opens, ⌫ goes to
-the folder above and ⌘F narrows the list.
+In a [files block](files.md#the-files-block):
+
+| Key | What it does |
+| --- | --- |
+| ↑ and ↓ | choose; with ⇧ several |
+| ↩ or ⌘↓ | opens |
+| ⌫ or ⌘↑ | goes to the folder above |
+| Space | hides the preview, or shows it |
+| ⌘F | narrows the list |
+| ⌘E | opens the file in Neovim |
+| F2 | renames |
+| ⇧⌘N | makes a folder |
+| ⌘⌫ | moves to the Trash |
+| ⌘Z | takes back what was done last |
+| ⌘C and ⌘V | copy files, and paste them into the folder |
+| ⌘A | selects all |
 
 In [Neovim](neovim.md#keys-of-the-mac), ⌘C, ⌘V, ⌘Z, ⌘S and others do what they do
 in every Mac app.
@@ -114,10 +128,11 @@ the first that has a use for it takes it:
 1. The palette, find, a question or a panel, if one is open.
 2. Your keys in `init.lua`.
 3. The app's own shortcuts, listed above.
-4. `keybind` lines in the [configuration
+4. The keys of a block, if the pane in front is one.
+5. `keybind` lines in the [configuration
    file](settings.md#the-configuration-file), and the defaults of the terminal
    engine, Ghostty's.
-5. The program in the pane.
+6. The program in the pane.
 
 So a key in `init.lua` goes before a shortcut of the app:
 

@@ -4,7 +4,7 @@
 With --check it writes nothing and fails if a page is out of date. It knows the
 Markdown that is used there and stops at what it doesn't know.
 """
-import html, json, os, re, sys
+import functools, html, json, os, re, sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = os.path.join(ROOT, "docs", "guide")
@@ -64,10 +64,17 @@ def slug(text):
     return re.sub(r"[^a-z0-9]+", "-", re.sub(r"[`*]", "", text).lower()).strip("-")
 
 
+@functools.cache
+def headings(page):
+    return {slug(h) for h in re.findall(r"^#+ (.+)$", sources()[page][0], flags=re.M)}
+
+
 def link(to, page):
+    # PLUGINS.md is one page there and two here.
+    other = {"plugins": "blocks", "blocks": "plugins"}.get(page)
+    if other and to.startswith("#") and to[1:] not in headings(page):
+        return f"{other}.html" + ("" if to == f"#{other}" else to)
     if re.match(r"https?://|#", to):
-        if page == "plugins" and to == "#blocks":
-            return "blocks.html"
         return to
     m = re.fullmatch(r"([\w-]+)\.md(#.*)?", to)
     if m and os.path.exists(os.path.join(ROOT, "guide", m[1] + ".md")) or m and m[1] in ("plugins", "blocks"):

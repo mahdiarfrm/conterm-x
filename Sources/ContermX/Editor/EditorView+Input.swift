@@ -284,18 +284,14 @@ extension EditorView {
 
     // MARK: Files
 
-    private func files(_ s: any NSDraggingInfo) -> [String] {
-        (s.draggingPasteboard.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL])?.map(\.path) ?? []
-    }
-    override func draggingEntered(_ sender: any NSDraggingInfo) -> NSDragOperation { files(sender).isEmpty ? [] : .copy }
+    override func draggingEntered(_ sender: any NSDraggingInfo) -> NSDragOperation { Cargo.read(sender.draggingPasteboard, pictures: false) == nil ? [] : .copy }
     override func performDragOperation(_ sender: any NSDraggingInfo) -> Bool {
-        let paths = files(sender)
-        guard !paths.isEmpty else { return false }
+        guard let cargo = Cargo.read(sender.draggingPasteboard, pictures: false) else { return false }
         NSApp.activate(ignoringOtherApps: true)
         window?.makeKeyAndOrderFront(nil)
         window?.makeFirstResponder(self)
-        if onFileDrop(paths) { return true }
-        model.run("open", .list(paths.map { .text($0) }))
+        if onFileDrop(cargo) { return true }
+        model.run("open", .list(cargo.paths.map { .text($0) }))
         return true
     }
 }

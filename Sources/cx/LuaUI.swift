@@ -308,8 +308,27 @@ function ui.exec(command, o, done)
   end
 end
 
---- What is in a folder: a list of { name, kind = "folder"|"file"|"other", size }.
+--- What is in a folder: a list of { name, kind = "folder"|"file"|"other", size, modified }.
 function ui.files(path) return call("ui-files", { path = path }) end
+
+-- What is done to files goes on beside everything else, and never replaces one
+-- that is there. In the end `done` is told of the steps, each { from, to }, and
+-- of what went wrong after them.
+local function work(what, o, done)
+  o.what = what
+  waiting[call("ui-work", o)] = done or function() end
+end
+--- Into a folder. A name that is taken there gets a number: report 2.pdf.
+function ui.copy(paths, folder, done) work("copy", { paths = paths, to = folder }, done) end
+function ui.move(paths, folder, done) work("move", { paths = paths, to = folder }, done) end
+--- To another path, which has to be free.
+function ui.rename(path, to, done) work("rename", { paths = { path }, to = to }, done) end
+--- Makes a folder.
+function ui.folder(path, done) work("folder", { to = path }, done) end
+--- Into the Trash of the machine.
+function ui.trash(paths, done) work("trash", { paths = paths }, done) end
+--- Takes back what was moved, renamed or put into the Trash.
+function ui.back(steps, done) work("back", { steps = steps }, done) end
 
 --- What the plugin is started with when its pane comes back after a restart.
 function ui.resume(...) call("ui-resume", { args = { ... } }) end
@@ -344,6 +363,10 @@ local function handle(o, e)
     local f = waiting[e.id]
     waiting[e.id] = nil
     if f then f(e.status, e.output, e.cut) end
+  elseif e.type == "worked" then
+    local f = waiting[e.id]
+    waiting[e.id] = nil
+    if f then f(e.steps, e.problem) end
   elseif e.type == "interrupt" then ending = 130 end
 end
 

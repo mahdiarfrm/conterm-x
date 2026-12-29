@@ -12,7 +12,9 @@ The examples use a machine named `studio`, reached over Tailscale as
 ## The files block
 
 A block is a pane that isn't a terminal. The files block shows the files of a
-folder, with their sizes, and follows what happens in it.
+folder, with their sizes, and follows what happens in it. You can look into
+files, rename, copy, move and delete them, and edit them in Neovim, on this Mac
+and on other machines.
 
 File › Show Files Beside opens one next to the pane you are in, for its folder.
 If that pane is on another machine, so is the block, and it shows the files
@@ -29,15 +31,71 @@ cx block open files path=~/app
 | Go to the folder above | the arrow at the top, or ⌫ |
 | Find a name in the list | ⌘F, then type |
 | Open a file | double-click it, or press ↩. It opens in its usual app |
+| Look into a file | select it. Space hides the preview, and shows it again |
+| Edit it in [Neovim](neovim.md) | ⌘E, or right-click it |
+| Rename it | F2, type the name, ↩. Esc leaves it as it is |
+| Make a folder | ⇧⌘N, type the name, ↩ |
+| Move it to the Trash | ⌘⌫ |
+| Take back what you did last | ⌘Z, or the arrow that appears at the top. Again for what was before |
+| Select several | ⇧ or ⌘ and a click, ⇧ and an arrow, or ⌘A |
+| Copy or move files | [drag them](#drag-files), or ⌘C here and ⌘V in another folder |
 | Use its path in a terminal | drag it there |
 | Show it in the Finder, or copy its path | right-click it |
 | Go to your home folder | the house |
 | Open a terminal in this folder | Terminal Here |
 | See files whose name starts with a dot | Hidden Files |
 
+No file is ever replaced. When a name is taken, a copy is named `report 2.pdf`,
+and a new name that is there already is refused. ⌘Z takes back all that was done
+since the block was opened, step by step, until Conterm X's server is restarted.
+A copy that has begun goes on when you close the block.
+
 The list is looked at again every two seconds. It shows up to 2000 entries, and
 says "the first 2000 of" how many when there are more. An empty folder says
 "Empty folder", or "Only hidden files" if that is all there is.
+
+### The preview
+
+Select a file, and what is in it is shown beside the list, or below it in a narrow
+pane. In a small one there is no room for it. Drag the line between the two to
+give one more of the room.
+
+| File | Is shown as |
+| --- | --- |
+| text and code | the first 400 lines, or 64 KB |
+| Markdown | with its headings, lists and links |
+| pictures | the picture |
+| anything else | what Quick Look has for it, such as the pages of a PDF or a film. |
+
+The buttons over it are for the file: Open in Neovim, Rename and Move to Trash.
+The button with the marked side, at the right end of the bar, turns the preview
+off for all blocks.
+
+### Edit in Neovim
+
+⌘E opens the file in a [Neovim block](neovim.md) beside the list, on the machine
+the file is on. The next file opens in the same one, as does a file you choose
+when there is another Neovim block in the tab. Neovim has to be installed on that
+machine; if it isn't, the block says so.
+
+### Drag files
+
+| From | To | What happens |
+| --- | --- | --- |
+| the Finder or another app | a files block | they are copied into the folder it shows |
+| a files block | another one of the same machine | they are moved. With ⌥ they are copied |
+| a files block | one of another machine | they are copied there |
+| a files block | the Finder or another app | they are copied, from another machine too |
+| a files block | a terminal or Neovim | the path is typed, or the file opened. If the pane is on another machine, the file is copied there first |
+
+Drop files on a folder in the list to put them into that one. Hold them over it
+for a second and it opens. ⌘C and ⌘V do the same without the mouse, and always
+copy.
+
+A copy between two machines goes the same way as [`cx cp`](#copy-files-with-cx-cp)
+and is among the [transfers](#transfers), where you can pause or stop it. It is
+kept apart until it is whole, so a copy that was stopped leaves nothing in the
+folder.
 
 ### Files of another machine
 
@@ -47,7 +105,8 @@ the Finder. What a file is, only the other machine has said, so opening it is
 left to you. A file that is there already isn't replaced: the new one is named
 `report 2.pdf`.
 
-Such a file can't be dragged, and has no Show in Finder.
+Its preview shows text, and pictures, PDFs, sound and films of up to 64 MB. To
+look at anything else, download it first. It has no Show in Finder.
 
 ### From a script
 
@@ -59,12 +118,20 @@ B=$(cx block open files path=~/app)
 cx block call $B list
 cx block call $B go path=src
 cx block call $B hidden on=true
+cx block call $B make name=drafts
+cx block call $B rename path=main.go name=app.go
+cx block call $B take paths='["/tmp/logo.png"]' to=drafts
+cx block call $B trash paths='["drafts"]'
+cx block call $B undo
+cx block call $B edit path=app.go
 ```
 
-`list` prints what is in the folder, with sizes in bytes:
+`take` copies files of the block's machine into a folder, and moves them with
+`move=true`. `list` prints what is in the folder, with sizes in bytes and the time
+of the last change in seconds since 1970:
 
 ```json
-[{"kind":"folder","name":"src","size":64},{"kind":"file","name":"main.go","size":3}]
+[{"kind":"folder","modified":1767002400,"name":"src","size":64},{"kind":"file","modified":1767002460,"name":"main.go","size":3}]
 ```
 
 `go` prints the folder it went to. For one that isn't there:
@@ -100,7 +167,7 @@ copied there first, and the path of the copy is typed:
 | an `ssh` session you started yourself | with `scp` | the folder the remote shell is in if it reports one, else your home folder there |
 
 Folders are copied with all that is in them. While it runs the pane says
-"Uploading", then "Uploaded" or "Upload failed". Click "Uploading" to cancel.
+"Copying", then "Copied" or "Copy failed". Click "Copying" to cancel.
 With `scp`, part of it may then be left in the folder there. One that takes longer
 than a second is also among the [transfers](#transfers). The server on the other machine
 removes an upload after 30 days in which nothing in it changed. Move what you
