@@ -358,8 +358,9 @@ final class WorktreeWatch: ObservableObject {
                   size <= maxCountedFileBytes else { continue }
             if let data = try? Data(contentsOf: url, options: .mappedIfSafe),
                let text = String(data: data, encoding: .utf8) {
-                byPath[path]?.added = text.isEmpty ? 0
-                    : text.split(separator: "\n", omittingEmptySubsequences: false).count
+                // As git counts them: what follows the last newline is a
+                // line only if there is something.
+                byPath[path]?.added = text.utf8.count { $0 == 10 } + (text.isEmpty || text.utf8.last == 10 ? 0 : 1)
                 byPath[path]?.removed = 0
             }
         }
