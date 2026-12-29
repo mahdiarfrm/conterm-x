@@ -108,16 +108,46 @@ import Testing
         #expect(s.commandLines.map(\.text.plain) == ["e ab"])
     }
 
+    /// Neovim leaves it to its viewer which messages belong together, and when
+    /// they have been seen.
     @Test func messages() {
-        let s = screen(10, 2)
-        func say(_ t: String, replaces: Bool = false, continues: Bool = false) {
-            var m = NvimMessage(kind: "echo", text: NvimText([[0, .text(t)]])); m.replaces = replaces; m.continues = continues
-            s.apply(.message(m))
+        var now = 100.0
+        let s = NvimScreen { now }
+        func say(_ t: String, _ kind: String = "echo", id: NvimValue = .null, replaces: Bool = false, continues: Bool = false) {
+            s.apply(.message(NvimMessage([.text(kind), [[0, .text(t)]], .flag(replaces), false, .flag(continues), id])))
         }
+        var seen: [String] { s.notes.map(\.message.text.plain) }
         say("one"); say("two"); say("three", replaces: true); say("!", continues: true); say("")
-        #expect(s.notes.map(\.message.text.plain) == ["one", "three!"])
-        s.forget(note: s.notes[0].id)
-        #expect(s.notes.map(\.message.text.plain) == ["three!"])
+        #expect(seen == ["one", "three!"])
+        // After a key it begins anew.
+        s.read()
+        #expect(seen == ["one", "three!"] && s.isRead)
+        say("four")
+        #expect(seen == ["four"] && !s.isRead)
+        // So it does for what comes by itself a while later, but not for what a
+        // program prints slowly.
+        now += 5
+        say("five")
+        #expect(seen == ["five"])
+        now += 5
+        say("a", "shell_out"); now += 5; say("b", "shell_out")
+        #expect(seen == ["five", "a", "b"])
+        // The same one again, with more in it.
+        s.read()
+        say("w", "bufwrite", id: "f"); say("other"); say("written", "bufwrite", id: "f")
+        #expect(seen == ["written", "other"])
+        say("", "empty")
+        #expect(seen.isEmpty)
+        // What is held up by them goes on without taking them away.
+        say("x"); say("y"); say("Press ENTER", "return_prompt")
+        s.apply(.flush)
+        #expect(s.take()?.contains(.held) == true)
+        s.apply(.messagesGone)
+        #expect(seen == ["x", "y"])
+        s.apply(.messagesGone)
+        #expect(seen.isEmpty)
+        s.apply(.history([NvimMessage(kind: "echo", text: NvimText([[0, "old"]])), NvimMessage(kind: "emsg", text: NvimText([[0, "older"]]))]))
+        #expect(seen == ["old", "older"])
     }
 
     /// A stream that says nonsense brings nothing down.

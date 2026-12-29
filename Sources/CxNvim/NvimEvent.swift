@@ -12,7 +12,7 @@ public struct NvimStyle: Sendable, Equatable, Hashable {
     public var url: String?
     public init() {}
 
-    init(_ v: NvimValue) {
+    public init(_ v: NvimValue) {
         func on(_ k: String) -> Bool { v[k]?.flag == true }
         foreground = v["foreground"]?.integer
         background = v["background"]?.integer
@@ -56,6 +56,7 @@ public struct NvimText: Sendable, Equatable {
     public var pieces: [Piece]
     public var plain: String { pieces.map(\.text).joined() }
     public var isEmpty: Bool { pieces.allSatisfy(\.text.isEmpty) }
+    public init(plain s: String) { pieces = [.init(text: s, style: 0)] }
     init(_ v: NvimValue) {
         // [style, text], and in newer versions the highlight group after it.
         pieces = v.list.map { .init(text: $0[1].text ?? "", style: $0[0].integer ?? 0) }
@@ -201,12 +202,17 @@ public struct NvimMessage: Sendable, Equatable {
     public var replaces = false
     /// Goes on in the line of the one before.
     public var continues = false
+    /// A later one with the same takes the place of this one. Versions before
+    /// 0.12 give none.
+    public var id: NvimValue = .null
     public var isError: Bool { ["emsg", "echoerr", "lua_error", "rpc_error", "shell_err"].contains(kind) }
     public var isWarning: Bool { kind == "wmsg" }
-    /// It waits for a key.
-    public var isQuestion: Bool { ["confirm", "confirm_sub", "return_prompt", "number_prompt"].contains(kind) }
-    init(kind: String, text: NvimText) { self.kind = kind; self.text = text }
+    /// Belongs to a question, whose answer is typed in the command line.
+    public var isQuestion: Bool { ["confirm", "confirm_sub", "number_prompt"].contains(kind) }
+    /// What a program that Neovim runs writes, bit by bit.
+    public var isOutput: Bool { kind.hasPrefix("shell") }
+    public init(kind: String, text: NvimText) { self.kind = kind; self.text = text }
     init(_ a: NvimValue) {
-        kind = a[0].text ?? ""; text = NvimText(a[1]); replaces = a[2].flag ?? false; continues = a[4].flag ?? false
+        kind = a[0].text ?? ""; text = NvimText(a[1]); replaces = a[2].flag ?? false; continues = a[4].flag ?? false; id = a[5]
     }
 }

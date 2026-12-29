@@ -64,7 +64,9 @@ public final class NvimScreen {
         public init(rawValue: Int) { self.rawValue = rawValue }
         public static let rows = Changes(rawValue: 1), places = Changes(rawValue: 2), cursor = Changes(rawValue: 4), styles = Changes(rawValue: 8),
                           commandLine = Changes(rawValue: 16), menu = Changes(rawValue: 32), notes = Changes(rawValue: 64), tabs = Changes(rawValue: 128),
-                          options = Changes(rawValue: 256), title = Changes(rawValue: 512), lines = Changes(rawValue: 1024), bell = Changes(rawValue: 2048)
+                          options = Changes(rawValue: 256), title = Changes(rawValue: 512), lines = Changes(rawValue: 1024), bell = Changes(rawValue: 2048),
+                          /// It waits for a key to go on, though nothing is asked.
+                          held = Changes(rawValue: 4096)
     }
 
     public private(set) var grids: [Int: Grid] = [:]
@@ -84,16 +86,25 @@ public final class NvimScreen {
     /// A key that is waited for in the command line, as after Ctrl-V.
     public private(set) var commandKey: String?
     public private(set) var menu: NvimMenu?
+    /// The messages that are to be seen now: those of one command, or that came
+    /// at about the same time.
     public private(set) var notes: [Note] = []
+    /// A key has been pressed since they came. The next one begins anew.
+    public private(set) var isRead = false
     public private(set) var modeText: NvimText?, keysText: NvimText?, ruler: NvimText?
-    public private(set) var history: [NvimMessage] = []
     public private(set) var tabs: (current: Int, all: [(id: Int, name: String)]) = (0, [])
 
     private var stamps = 0, noteNumbers = 0
     private var changes = Changes()
     private var hasFlushed = false
+    /// In seconds, and when the last message came.
+    private let clock: () -> Double
+    private var lastNote = 0.0
+    /// It waits for a key before it goes on, and then says that the messages are
+    /// gone.
+    private var isHeld = false
 
-    public init() {}
+    public init(clock: @escaping () -> Double = { ProcessInfo.processInfo.systemUptime }) { self.clock = clock }
 
     public var shape: NvimCursorShape { shapes.indices.contains(mode.number) ? shapes[mode.number] : .init() }
     public func style(_ id: Int) -> NvimStyle { styles[id] ?? .init() }
@@ -151,14 +162,15 @@ public final class NvimScreen {
 
     // MARK: What happens
 
-    public func forget(note: Int) {
-        notes.removeAll { $0.id == note }
-    }
+    /// Neovim leaves it to its viewer when a message has been seen: once
+    /// something else is typed, as in a terminal.
+    public func read() { isRead = true }
+    public func forgetNotes() { notes = [] }
     /// Everything it was; the next Neovim, or the same one anew, tells all of it.
     public func reset() {
         let new = NvimScreen()
-        grids = [:]; styles = [:]; groups = [:]; commandLines = []; commandBlock = []; commandKey = nil; menu = nil; notes = []
-        modeText = nil; keysText = nil; ruler = nil; options = [:]; isBusy = false
+        grids = [:]; styles = [:]; groups = [:]; commandLines = []; commandBlock = []; commandKey = nil; menu = nil; notes = []; isRead = false; isHeld = false
+        modeText = nil; keysText = nil; ruler = nil; tabs = (0, []); options = [:]; isBusy = false
         cursor = new.cursor; colors = new.colors
         changes = []
         hasFlushed = false
@@ -275,6 +287,8 @@ public final class NvimScreen {
             changes.insert(.commandLine)
         case .commandKey(let c, _, _): commandKey = c; changes.insert(.commandLine)
         case .commandEnd(let level):
+            // A question that was answered, or given up.
+            if commandLines.last?.kind.isEmpty == true { notes.removeAll(where: \.message.isQuestion); changes.insert(.notes) }
             commandLines.removeAll { level <= 0 || $0.level >= level }
             commandKey = nil
             changes.insert(.commandLine)
@@ -286,11 +300,17 @@ public final class NvimScreen {
         case .menuEnd: menu = nil; changes.insert(.menu)
 
         case .message(let m): show(m)
-        case .messagesGone: notes = []; changes.insert(.notes)
+        case .messagesGone:
+            if isHeld { isHeld = false; return }
+            notes = []
+            changes.insert(.notes)
         case .modeText(let t): modeText = t.isEmpty ? nil : t; changes.insert(.notes)
         case .keysText(let t): keysText = t.isEmpty ? nil : t; changes.insert(.notes)
         case .ruler(let t): ruler = t.isEmpty ? nil : t; changes.insert(.notes)
-        case .history(let all): history = all; changes.insert(.notes)
+        case .history(let all):
+            notes = []; isRead = false
+            for m in all { add(m) }
+            changes.insert(.notes)
         case .tabs(let current, let all): tabs = (current, all); changes.insert(.tabs)
         }
     }
@@ -302,13 +322,25 @@ public final class NvimScreen {
     }
 
     private func show(_ m: NvimMessage) {
+        // "Press ENTER", from versions before 0.12.
+        if m.kind == "return_prompt" { isHeld = true; changes.insert(.held); return }
         changes.insert(.notes)
+        let now = clock()
+        // What a timer says every few seconds is not one long text.
+        if isRead || !m.continues && !m.isOutput && now - lastNote > 1 { notes = [] }
+        isRead = false
+        lastNote = now
+        if m.kind == "empty" { notes = []; return }
+        if m.id != .null, let i = notes.lastIndex(where: { $0.message.id == m.id }) { notes[i].message = m; return }
         if m.replaces { _ = notes.popLast() }
         if m.continues, var last = notes.last {
             last.message.text.pieces += m.text.pieces
             notes[notes.count - 1] = last
             return
         }
+        add(m)
+    }
+    private func add(_ m: NvimMessage) {
         guard !m.text.isEmpty else { return }
         noteNumbers += 1
         notes.append(Note(id: noteNumbers, message: m))
