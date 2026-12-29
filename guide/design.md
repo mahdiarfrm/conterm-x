@@ -24,7 +24,7 @@ frame treats them alike, so a new type of block needs no new place in the window
 | The glow around a tab or the session's name | Where did that sound come from? | It is there from the moment something is said until you look at the pane, and only at the place that leads to it. An agent you have looked at and left waiting is counted at the bell |
 | Numbers on tabs | Which key goes there? | Only while you hold ⌘, which is when you ask |
 | The bell, ⌘K | How do I get somewhere else? | The same two buttons in both layouts, so your hand finds them after a change |
-| All Tabs | What do my tabs show? | A button of its own, as it lays the tabs out where the others open something over them |
+| All Tabs, beside the traffic lights | What do my tabs show? | A button of its own, as it lays the tabs out where the others open something over them. It is where the tabs begin, before the machine they are on |
 | The layout button | Where are my tabs? | It shows the other layout, and goes there. Settings can hide it |
 | The number at the bell | Who needs me? | It counts agents that wait in every session and on every connected machine, and nothing else. Agents at work are no reason to look |
 | The sidebar | What is there, and where? | One tree: machine, session, tab. The same names in the same order as in the switcher |
