@@ -16,6 +16,24 @@ public struct BlockView: Codable, Equatable, Sendable {
         public var on: Bool?
         /// Asked before it is done.
         public var confirm: String?
+        /// The argument of `call` that is asked for before it is done. What the
+        /// call has for it is there at first, so that the call is a whole one
+        /// for a screen that can't ask.
+        public var into: String?
+        /// The argument of `call` that is a list. Done to several rows at once,
+        /// their lists are put together in one call.
+        public var many: String?
+        /// A shortcut, written as in init.lua.
+        public var key: String?
+    }
+    /// Where files can be dropped.
+    public struct Drop: Codable, Equatable, Sendable {
+        /// Told of the files by their full paths on the block's machine, in the
+        /// argument `into`. Those of another machine are copied to it before.
+        public var call: Call, into: String
+        /// The argument that says whether to move them. Without it they can
+        /// only be copied.
+        public var move: String?
     }
     public struct Row: Codable, Equatable, Sendable, Identifiable {
         /// The same as long as it stands for the same thing.
@@ -29,8 +47,19 @@ public struct BlockView: Codable, Equatable, Sendable {
         /// on the screen that was touched.
         public var pane: String?
         public var actions: [Action]?
+        /// What it stands for on the block's machine, a file or a folder, by its
+        /// full path: to drag it somewhere or to use its path. Of a `file` it
+        /// is known.
+        public var path: String?
+        public var drop: Drop?
+        /// Whether there is more to see of it than the row shows: the view that
+        /// is given for `of` and its id.
+        public var view: Bool?
+        public init(id: String, title: String, icon: String? = nil) { self.id = id; self.title = title; self.icon = icon }
         /// Whether touching it does anything.
         public var isUsed: Bool { call != nil || file != nil || pane != nil }
+        /// The full path of what it stands for, if there is any.
+        public var item: String? { (path ?? file).flatMap { $0.hasPrefix("/") ? $0 : nil } }
     }
     /// One of several things that a view shows, one below the other.
     public struct Part: Codable, Equatable, Sendable {
@@ -39,16 +68,16 @@ public struct BlockView: Codable, Equatable, Sendable {
         public var title: String?, detail: String?
         /// `text`, `prose`: what to read, prose with the marks of Markdown.
         public var text: String?
-        /// `image`: a file on the block's machine, by its full path, or the
-        /// image itself as base64. `version` is another when the file is, or
+        /// `image`, `file`: a file on the block's machine, by its full path. Or
+        /// the image itself as base64. `version` is another when the file is, or
         /// when a `page` is to be loaded again.
         public var file: String?, data: String?, version: String?
-        /// `image`, `page`: what is to be seen, for who doesn't see it.
+        /// `image`, `page`, `file`: what is to be seen, for who doesn't see it.
         public var about: String?
         /// `page`: an address, which may be of a server on the block's machine,
         /// or the page itself, which can call the block's methods.
         public var url: String?, html: String?
-        /// `image`, `page`: how high it is at most, in points. A page that is
+        /// `image`, `page`, `file`: how high it is at most, in points. A page that is
         /// all there is takes what there is.
         public var height: Double?
         public var rows: [Row]?
@@ -57,14 +86,22 @@ public struct BlockView: Codable, Equatable, Sendable {
         /// `field`: what is in it at first, and the argument of `call` that is
         /// given what was typed.
         public var typed: String?, into: String?, call: Call?
+
+        public init(_ kind: Kind, text: String? = nil, rows: [Row]? = nil) { self.kind = kind.rawValue; self.text = text; self.rows = rows }
     }
-    public enum Kind: String, CaseIterable, Sendable { case text, prose, image, page, rows, meter, field }
+    public enum Kind: String, CaseIterable, Sendable {
+        case text, prose, image, page, rows, meter, field
+        /// As the system of who looks shows such a file, a PDF for example.
+        case file
+    }
 
     public var title: String, detail: String?, icon: String?
     /// To where it was opened from.
     public var back: Call?
     public var actions: [Action]?
     public var rows: [Row]?
+    /// For files that are dropped beside the rows.
+    public var drop: Drop?
     /// Instead of rows, something to read.
     public var text: String?
     /// Instead of rows or text, several things.
@@ -76,17 +113,23 @@ public struct BlockView: Codable, Equatable, Sendable {
     public var links: Bool?
 
     /// What the method `view` gives, as every contract says it.
-    public static let method = BlockContract.Method("view", "How it looks now, for whoever draws it", .look, gives: [
+    public static let method = BlockContract.Method("view", "How it looks now, for whoever draws it", .look, takes: [
+        .init("of", .text, "The id of a row that says it has a view, for that instead"),
+    ], gives: [
         .init("title", .text, "What it shows", required: true),
         .init("detail", .text, "More about it, in a few words"),
         .init("icon", .text, "What it is, by one of the names in PLUGINS.md"),
         .init("back", .object, "The call that goes back: method, args"),
-        .init("actions", .list, "What can be done: title, icon, call, on, confirm"),
-        .init("rows", .list, "A list to choose from: id, title, detail, icon, one of call, file and pane, actions"),
+        .init("actions", .list, "What can be done: title, icon, call, on, confirm, into, many, key"),
+        .init("rows", .list, "A list to choose from: id, title, detail, icon, one of call, file and pane, actions, path, drop, view"),
+        .init("drop", .object, "What takes files that are dropped on it: call, into, move"),
         .init("text", .text, "Instead of rows, text to read"),
-        .init("parts", .list, "Instead of both, several things: kind, which is text, prose, image, page, rows, meter or field, and what that takes"),
+        .init("parts", .list, "Instead of both, several things: kind, which is text, prose, image, page, rows, meter, field or file, and what that takes"),
         .init("note", .text, "Why there is nothing to see"),
     ])
+
+    /// One that only says something.
+    public init(title: String, note: String? = nil) { self.title = title; self.note = note }
 
     /// With an empty list where an empty object stands for one: Lua has one
     /// empty table for both, and whoever draws the view tells them apart.
@@ -125,8 +168,14 @@ public struct BlockView: Codable, Equatable, Sendable {
             throw BlockFailure("the row “\(r.title)” can have only one of call, file and pane")
         }
         for r in rows { if let p = r.pane, UUID(uuidString: p) == nil { throw BlockFailure("the row “\(r.title)” needs the full ID of its pane") } }
-        let calls = [back].compactMap { $0 } + (actions ?? []).map(\.call) + rows.compactMap(\.call) + rows.flatMap { ($0.actions ?? []).map(\.call) }
-        for call in calls { _ = try c.method(call.method).takes.check(call.args ?? .null, of: call.method) }
+        for call in [back].compactMap({ $0 }) + rows.compactMap(\.call) { _ = try c.method(call.method).takes.check(call.args ?? .null, of: call.method) }
+        for a in (actions ?? []) + rows.flatMap({ $0.actions ?? [] }) { try a.check(c) }
+        for d in [drop].compactMap({ $0 }) + rows.compactMap(\.drop) {
+            let m = try c.method(d.call.method)
+            _ = try m.takes.check(d.filled([]).args ?? .null, of: m.name)
+            try m.has(d.into, .list, for: "files that are dropped")
+            if let move = d.move { try m.has(move, .flag, for: "whether they are moved") }
+        }
         for p in parts ?? [] {
             guard let call = p.call, let into = p.into else { continue }
             _ = try c.method(call.method).takes.check(call.filled(into, ""), of: call.method)
@@ -146,7 +195,57 @@ public struct BlockView: Codable, Equatable, Sendable {
         "link": "link", "person": "person", "clock": "clock", "calendar": "calendar", "check": "checkmark", "warning": "exclamationmark.triangle",
         "star": "star", "terminal": "terminal", "branch": "arrow.triangle.branch", "settings": "gearshape", "server": "server.rack",
         "message": "bubble", "download": "arrow.down.circle", "upload": "arrow.up.circle",
+        "new-folder": "folder.badge.plus", "undo": "arrow.uturn.backward",
     ]
+}
+
+extension BlockContract.Method {
+    fileprivate func has(_ name: String, _ kind: BlockContract.Kind, for what: String) throws {
+        guard takes.contains(where: { $0.name == name && $0.kind == kind }) else {
+            throw BlockFailure("\(self.name) takes no \(kind.rawValue) “\(name)” for \(what)")
+        }
+    }
+}
+
+extension BlockView.Action {
+    fileprivate func check(_ c: BlockContract) throws {
+        let m = try c.method(call.method)
+        _ = try m.takes.check(call.args ?? .null, of: m.name)
+        if let into { try m.has(into, .text, for: "what is typed") }
+        if let many {
+            try m.has(many, .list, for: "several rows")
+            guard into == nil else { throw BlockFailure("“\(title)” can have only one of into and many") }
+        }
+        guard let key else { return }
+        do { guard try !KeyChord(parsing: key).isTyping else { throw KeyChord.Problem("“\(key)” needs cmd or ctrl, since it types something") } }
+        catch let e as KeyChord.Problem { throw BlockFailure("the key of “\(title)”: \(e)") }
+    }
+
+    /// What can be done with all of these rows, each as one call.
+    public static func common(to rows: [BlockView.Row]) -> [BlockView.Action] {
+        guard rows.count > 1, let first = rows.first else { return rows.first?.actions ?? [] }
+        return (first.actions ?? []).compactMap { a in
+            guard let many = a.many else { return nil }
+            var all: [JSON] = []
+            for r in rows {
+                guard let same = r.actions?.first(where: { $0.title == a.title && $0.call.method == a.call.method && $0.many == many }) else { return nil }
+                all += same.call.args?[many]?.items ?? []
+            }
+            var a = a, args = a.call.args?.fields ?? [:]
+            args[many] = .list(all)
+            a.call.args = .object(args)
+            return a
+        }
+    }
+}
+
+extension BlockView.Drop {
+    public func filled(_ paths: [String], moving: Bool = false) -> BlockView.Call {
+        var all = call.args?.fields ?? [:]
+        all[into] = .list(paths.map { .text($0) })
+        if let move { all[move] = .flag(moving) }
+        return .init(call.method, .object(all))
+    }
 }
 
 extension BlockView.Call {
@@ -170,6 +269,9 @@ extension BlockView.Part {
             if let file, !file.hasPrefix("/") { return "needs the full path of its file" }
             if let data, Data(base64Encoded: data) == nil { return "has data that is not base64" }
             return about == nil ? "needs about: what the image shows, in words" : nil
+        case .file:
+            guard file?.hasPrefix("/") == true else { return "needs the full path of its file" }
+            return about == nil ? "needs about: what the file shows, in words" : nil
         case .page:
             guard (url == nil) != (html == nil) else { return "needs either url or html" }
             if let url, address == nil { return "can't show \(url): only http and https" }

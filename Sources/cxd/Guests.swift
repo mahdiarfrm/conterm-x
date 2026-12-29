@@ -80,9 +80,9 @@ extension Server {
             switch q.verb {
             case .inspect: return .success(r)
             case .call:
-                if q.method == BlockView.method.name { return .success(r) }
                 // One that only looks may still look at any file, so who
                 // watches gets what is shown and no more.
+                if q.method == BlockView.method.name, q.args.map({ $0.fields.isEmpty }) ?? true { return .success(r) }
                 guard s.typing else { return .failure(.init("this session is shared with you to watch")) }
                 return b.contract.methods.contains { $0.name == q.method && $0.effect != .end && $0.name != "rename" } ? .success(r) : .failure(no)
             default: return .failure(no)

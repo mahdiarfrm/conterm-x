@@ -111,11 +111,31 @@ and a click move the focus.
 | --- | --- |
 | `ui.exec(command, { cwd }, function(status, output, cut) end)` | runs a command while the screen goes on; returns a function that stops it. A table is taken as separate words, text as a shell line. Output is cut at 8 MB |
 | `ui.after(seconds, f)`, `ui.every(seconds, f)` | timers; both return a function that stops them |
-| `ui.files(path)` | what is in a folder: `{ name, kind = "folder"/"file"/"other", size }` |
+| `ui.files(path)` | what is in a folder: `{ name, kind = "folder"/"file"/"other", size, modified }` |
+| `ui.copy(paths, folder, done)`, `ui.move(paths, folder, done)` | put files and folders into a folder; see [Changing files](#changing-files) |
+| `ui.rename(path, to, done)`, `ui.folder(path, done)`, `ui.trash(paths, done)`, `ui.back(steps, done)` | another name, a new folder, the Trash, and all of these taken back |
 | `ui.focus(part)` | moves the focus, or returns what has it |
 | `ui.size()` | columns and rows |
 | `ui.quit(status)` | ends `ui.run` |
 | `ui.resume(…)` | the arguments to come back with after a restart, instead of those it was started with |
+
+### Changing files
+
+These work while the screen goes on, and never replace a file. Paths are full
+ones. What was begun is done to its end, also when the plugin or the block ends
+before it.
+
+- `ui.copy(paths, folder, done)` and `ui.move(paths, folder, done)` put files and
+  folders into a folder. Where a name is taken, the new one becomes
+  `report 2.pdf`. A copy has another name until it is whole.
+- `ui.rename(path, to, done)` moves one to exactly this path, and fails if
+  something is there. `ui.folder(path, done)` makes a folder.
+- `ui.trash(paths, done)` puts them into the Trash of the system.
+
+`done(steps, problem)` is called at the end. `steps` says what has happened, each
+as `{ from, to }`, also when it stopped half way at `problem`. `ui.back(steps,
+done)` takes them back, the last one first: it moves things to where they were.
+A copy or a new folder has no `from`; to undo one, put its `to` into the Trash.
 
 ## Blocks
 
@@ -164,7 +184,7 @@ cx block close $B
 
 | Type | Opened with | |
 | --- | --- | --- |
-| [`files`](Resources/blocks/files.lua) | `path` | the files of a folder |
+| [`files`](Resources/blocks/files.lua) | `path` | the files of a folder. Its methods are `go`, `list`, `hidden`, `make`, `rename`, `take` for a copy or a move into a folder, `trash`, `undo`, and `edit` and `terminal`, which open a pane beside it |
 | [`preview`](Resources/blocks/preview.lua) | `address`, or only a port | the page of a server on the machine, loaded again when the server comes back. Without an address it lists the servers to choose from |
 | [`log`](Resources/blocks/log.lua) | `file`, and `mark` if wanted | follows a file that grows. It can be narrowed to lines with a text, and tells the event `marked` for each new line that has `mark` in it |
 | [`agents`](Resources/blocks/agents.lua) | nothing | the coding agents on the machine: which wait for you, which are done and which work. A touch goes to the agent's pane. The events are `waiting` and `done` |
@@ -175,6 +195,9 @@ cx block open preview address=5173 --beside "$CX_PANE"
 L=$(cx block open log file=server.log mark=ERROR --beside "$CX_PANE" --down)
 cx block call $L lines count=20 with=timeout
 cx block open agents -s work
+F=$(cx block open files --beside "$CX_PANE")
+cx block call $F rename path=notes.txt name=ideas.txt
+cx block call $F undo
 N=$(cx block open nvim file=main.go --beside "$CX_PANE")
 cx block call $N open file=main_test.go line=40
 cx block call $N lines from=30 to=50     # with what isn't saved yet
@@ -185,7 +208,7 @@ yours with the same name replaces it.
 
 ### Versions
 
-`api = 2` in a file says which version of this contract it was written for. A
+`api = 3` in a file says which version of this contract it was written for. A
 version keeps what it has; what is added later makes the next one. Conterm X runs
 files for its own version and all before it. One for a later version is refused
 with a request to update, rather than failing somewhere in between. A file
@@ -196,6 +219,7 @@ prints the version.
 | --- | --- |
 | 1 | everything on this page, but for what is said to be newer |
 | 2 | `streams` |
+| 3 | `into`, `many` and `key` of an action, `drop`, `path` and `view` of a row, the kind of part `file`, `row` and `pane` in what a method gives, and `ui.copy` and [the others that change files](#changing-files) |
 
 ### Fields
 
@@ -270,6 +294,7 @@ A view is a table with a `title`, and any of these:
 | `note` | why there is nothing to see, when there is none of these |
 | `back` | the call that goes back to where this was opened from |
 | `actions` | what can be done, as buttons |
+| `drop` | what takes files that are dropped or pasted here; see [Files dropped on it](#files-dropped-on-it) |
 
 A row has an `id` of its own, which stays the same as long as it stands for the
 same thing, and a `title`; and if wanted `detail`, `icon`, `actions`, and one of
@@ -277,13 +302,28 @@ same thing, and a `title`; and if wanted `detail`, `icon`, `actions`, and one of
 `pane`, the full ID of a pane on the block's machine to go to. On another device
 the file is copied there first, and the pane is shown on that device.
 
-An action has a `title` and a `call`; and if wanted `icon`, `on` (true or false)
-for something that is switched, and `confirm`, a question to ask before it is
-done.
+`path` in a row is the full path of a file or folder that the row stands for, so
+that it can be dragged from there and its path be copied. For a row with `file`
+it is known without.
+
+An action has a `title` and a `call`; and if wanted:
+
+| | |
+| --- | --- |
+| `icon` | shown instead of the title |
+| `on` | true or false, for something that is switched |
+| `confirm` | a question to ask before it is done |
+| `into` | the text argument of the call to ask for before it is done. What `args` has for it is there to be typed over, and has to be: a screen that can't ask makes the call as it is |
+| `many` | the list argument of the call that says which rows it is for. With several rows selected, those that all have the action get one call with their lists put together |
+| `key` | a shortcut as in `init.lua`, such as `cmd+e` or `f2`. It works while the block has the keyboard, for a row's action on what is selected. The app's own shortcuts go first, and a key that types something needs `cmd` or `ctrl` |
 
 A call is `{ method = "…", args = { … } }`, one of the block's own methods. It is
 checked when the view is made, so a mistake in one is reported at once and not
 when it is chosen.
+
+Two names in what a method gives mean something to the app that called it: `row`,
+the `id` of a row to select, such as a file that was just made, and `pane`, the
+full ID of a pane to go to, such as one the block has just opened.
 
 The view is asked for again after each change of the state, so keep in the state
 what it depends on. For something outside, such as a folder, look with `ui.every`
@@ -291,11 +331,71 @@ and change the state when it differs. If the state has a text field `folder`, a
 terminal split off the block starts there.
 
 The icons are `add`, `archive`, `branch`, `calendar`, `check`, `clock`, `code`,
-`download`, `edit`, `file`, `folder`, `hide`, `home`, `image`, `link`, `message`, `pause`,
-`person`, `play`, `refresh`, `remove`, `search`, `server`, `settings`, `show`,
-`star`, `stop`, `terminal`, `up`, `upload`, `warning`.
+`download`, `edit`, `file`, `folder`, `hide`, `home`, `image`, `link`, `message`,
+`new-folder`, `pause`, `person`, `play`, `refresh`, `remove`, `search`, `server`,
+`settings`, `show`, `star`, `stop`, `terminal`, `undo`, `up`, `upload`, `warning`.
 Another name shows none.
 
+### Files dropped on it
+
+`drop` in a view, or in a row, says that files can be dropped there: `call`, what
+to call, `into`, its list argument that gets their full paths, and if wanted
+`move`, its flag that says whether to move them. Without `move` they can only be
+copied.
+
+```lua
+-- ~/.config/conterm-x/blocks/basket.lua
+return {
+  about = "Collects files.",
+  open = function(self, args, again)
+    if not again then self:set { files = {} } end
+  end,
+  state = { { "files", "list", "Their paths", required = true } },
+  methods = {
+    take = { "Puts files into the basket", takes = { { "paths", "list", "Which ones", required = true } },
+      run = function(self, args)
+        local files = self.state.files
+        for _, p in ipairs(args.paths) do files[#files + 1] = p end
+        self:set { files = files }
+      end },
+  },
+  view = function(self)
+    local rows = {}
+    for i, p in ipairs(self.state.files) do rows[i] = { id = tostring(i), title = p:match("[^/]+$"), file = p } end
+    return { title = "Basket", rows = rows, note = "Drop files here",
+             drop = { call = { method = "take" }, into = "paths" } }
+  end,
+}
+```
+
+The paths are always of the block's own machine. Files that come from another one
+are copied to it first, into a folder of their own, and then given with `move`
+set, for there they are of no use any more. What is dragged from one block of a
+machine to another is moved, and copied with ⌥; what comes from other apps is
+copied.
+
+### A closer look
+
+A row with `view = true` has more to show than fits in a row. When it is
+selected, the method `view` is asked again with the `id` of the row as `of`, and
+what it gives is shown beside the list: a view like any other, with `text`,
+`parts` or a `note`. Its `actions` are those of the row unless it has its own.
+
+```lua
+-- ~/.config/conterm-x/blocks/words.lua
+local words = { "acorn", "birch", "cedar" }
+return {
+  about = "Looks at words.",
+  view = function(self, args)
+    if args.of then return { title = args.of, detail = #args.of .. " letters", text = args.of:reverse() } end
+    local rows = {}
+    for i, w in ipairs(words) do rows[i] = { id = w, title = w, view = true } end
+    return { title = "Words", rows = rows }
+  end,
+}
+```
+
+In `cx attach` the space bar shows it, and goes back.
 
 ### Several things in a view
 
@@ -364,13 +464,14 @@ Each part has a `kind`, and a `title` and `detail` if wanted:
 | `page` | `url`, an `http` or `https` address, or `html`, the page itself; and `about` |
 | `rows` | `rows`, as in a view |
 | `meter` | `value`, from 0 to 1 |
+| `file` | `file`, the full path of a file on the block's machine, shown as the system shows it, such as a PDF or a film; and `about`. From another machine only PDFs, sound and films are shown, up to 64 MB |
 | `field` | `call`, what to call once something was typed, and `into`, the argument that gets it; `typed` is what is in the field at first |
 
-`about` says in words what an image or a page shows. It is read out by VoiceOver,
-and shown by `cx attach`, which draws everything as text. Images and pages take a
-`height` in points, at most that for an image; a page that is the only part and
-has no `height` fills the pane. An image is read again, and a page loaded again, when its `version`, any text, is
-another.
+`about` says in words what an image, a page or a file shows. It is read out by VoiceOver,
+and shown by `cx attach`, which draws everything as text. Images, pages and files
+take a `height` in points, at most that for an image; a page that is the only part
+and has no `height` fills the pane. An image or file is read again, and a page
+loaded again, when its `version`, any text, is another.
 
 A page from an address of `localhost` is one of the block's own machine, also when
 the block is seen from another device: the port is forwarded there. The browser
