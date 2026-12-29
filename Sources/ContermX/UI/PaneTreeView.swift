@@ -642,6 +642,7 @@ final class PaneTreeView: NSView {
             let symbol = BlockView.symbol(v.icon)
             if pane.blockSymbol != symbol { pane.blockSymbol = symbol }
         }
+        model.onPane = { [weak pane, weak state] id in if let pane { state?.follow(id, from: pane) } }
         let host = BlockHost(model: model, prefs: prefs) { [weak pane, weak tree] in
             if let pane, tree?.activePaneID != pane.id { tree?.focus(pane) }
         }

@@ -64,6 +64,8 @@ final class BlockHost: NSView {
     func takeFocus() {
         guard let window else { return }
         wasGiven = true
+        // A name is being typed.
+        guard model.asking == nil || !hasFocus else { return }
         guard model.filter == nil else {
             if window.firstResponder is NSText, hasFocus { return }
             if !hasFocus { window.makeFirstResponder(self) }
@@ -77,15 +79,32 @@ final class BlockHost: NSView {
         return nil
     }
 
+    // MARK: Keys
+
     override var acceptsFirstResponder: Bool { true }
-    /// What the list has no use for ends here.
-    override func keyDown(with event: NSEvent) {
-        guard event.modifierFlags.isDisjoint(with: [.command, .control, .option]) else { return super.keyDown(with: event) }
-        switch event.keyCode {
-        case 51: if let back = model.view?.back { model.call(back) }
-        case 36, 76: if let row = model.selected { model.open(row) }
-        default: super.keyDown(with: event)
-        }
+    override func keyDown(with event: NSEvent) { if !press(event) { super.keyDown(with: event) } }
+    /// Whether keys are meant for it, and not for a text field in it.
+    var hasKeys: Bool { holdsKeyboard && !(window?.firstResponder is NSText) }
+
+    /// The keys of the block's own actions, and those that every list has.
+    func press(_ e: NSEvent) -> Bool {
+        let keys = LuaActions.chords(e)
+        if let (action, row) = model.action(for: keys) { model.perform(action, on: row); return true }
+        func has(_ m: KeyChord.Modifiers, _ names: String...) -> Bool { names.contains { keys.contains(KeyChord(m, $0)) } }
+        if has([], "enter") || has(.cmd, "down") { model.selected.map(model.open) }
+        else if has([], "backspace") || has(.cmd, "up") { model.view?.back.map(model.call) }
+        else if has([], "space"), model.closer != nil || model.selected?.view == true { model.looksCloser.toggle() }
+        else if has([], "esc"), !model.selection.isEmpty { model.selection = [] }
+        else if has(.cmd, "a") { Self.list(in: content)?.selectAll(nil) }
+        else if has(.cmd, "c") {
+            let rows = model.selectedRows.compactMap { r in r.item.map { (path: $0, isFolder: r.file == nil) } }
+            guard !rows.isEmpty else { return false }
+            Cargo.copy(rows, on: model.host)
+        } else if has(.cmd, "v") {
+            guard let drop = model.view?.drop, let cargo = Cargo.read(.general) else { return false }
+            model.take(cargo, into: drop, moving: false)
+        } else { return false }
+        return true
     }
 }
 
@@ -95,9 +114,9 @@ struct BlockPane: View {
     @ObservedObject var prefs: Preferences
     @State private var colors = Ghostty.App.shownColors()
     @State private var opacity = 1.0
-    /// An action that waits for a yes.
-    @State private var asked: BlockView.Action?
     @FocusState private var filtering: Bool
+    /// For what an action asks where there is no list to type it in.
+    @State private var typed = ""
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var isDark: Bool { NSColor(colors.ground).usingColorSpace(.sRGB).map { $0.luminance < 0.5 } ?? true }
@@ -116,14 +135,28 @@ struct BlockPane: View {
         .onReceive(NotificationCenter.default.publisher(for: .contermConfigReloaded)) { _ in recolour() }
         .onChange(of: prefs.lightGlass) { recolour() }
         .onChange(of: model.focused) { filtering = model.filter != nil }
-        .confirmationDialog(asked?.confirm ?? "", isPresented: .init(get: { asked != nil }, set: { if !$0 { asked = nil } }), presenting: asked) { a in
-            Button(a.title, role: .destructive) { model.call(a.call) }
+        .confirmationDialog(model.confirming?.action.confirm ?? "", isPresented: .init(get: { model.confirming != nil }, set: { if !$0 { model.confirming = nil } }),
+                            presenting: model.confirming) { a in
+            Button(a.action.title, role: .destructive) { model.go(on: a) }
         }
+        // In a list the name is typed where it will be.
+        .alert(model.asking?.action.title ?? "", isPresented: .init(get: { model.asking != nil && !hasList }, set: { if !$0 { model.asking = nil } })) {
+            TextField("", text: $typed)
+            Button("OK") { model.answer(typed) }
+            Button("Cancel", role: .cancel) { model.asking = nil }
+        }
+        .onChange(of: model.asking) { _, a in typed = a.flatMap { a in a.action.into.flatMap { a.action.call.args?[$0]?.text } } ?? "" }
     }
 
     private func recolour() {
         colors = Ghostty.App.shownColors()
         opacity = TerminalSheet.currentOpacity(of: colors)
+    }
+
+    /// Whether there is a table, which there is for a new row too.
+    private var hasList: Bool {
+        guard let v = model.view, v.known.isEmpty, v.text == nil, !model.ended else { return false }
+        return v.rows != nil || v.drop != nil
     }
 
     // MARK: Parts
@@ -142,15 +175,21 @@ struct BlockPane: View {
             } else {
                 // The pill above has the title, unless pills are off.
                 if !prefs.showPaneTitleBar, let title = model.view?.title { Text(title).fontWeight(.medium).lineLimit(1) }
-                if let detail = model.view?.detail {
+                if let detail = model.arriving > 0 ? "Copying \(model.arriving == 1 ? "1 item" : "\(model.arriving) items")" : model.view?.detail {
                     Text(detail).foregroundStyle(.secondary).lineLimit(1).contentTransition(.numericText())
                 }
                 Spacer(minLength: 0)
             }
-            if let actions = model.view?.actions, !actions.isEmpty {
+            let actions = model.view?.actions ?? [], canLook = model.view?.rows?.contains { $0.view == true } == true
+            if !actions.isEmpty || canLook {
                 GlassGroup {
                     HStack(spacing: Theme.ui(2)) {
-                        ForEach(Array(actions.enumerated()), id: \.offset) { _, a in button(a) }
+                        ForEach(actions.numbered, id: \.id) { button($0.action) }
+                        if canLook {
+                            GlassButton(symbol: "sidebar.right", help: "Preview (space)", size: Glass.chip) { model.looksCloser.toggle() }
+                                .background(Circle().fill(Color.primary.opacity(model.looksCloser ? 0.14 : 0)).padding(2))
+                                .accessibilityAddTraits(model.looksCloser ? .isSelected : [])
+                        }
                     }
                     .padding(.horizontal, Theme.ui(3))
                     .paneChip()
@@ -162,19 +201,18 @@ struct BlockPane: View {
         .frame(height: Glass.chip)
         .padding(.horizontal, Theme.ui(12)).padding(.bottom, Theme.ui(6))
         .animation(reduceMotion ? nil : Theme.Spring.snappy, value: model.view?.detail)
+        .animation(reduceMotion ? nil : Theme.Spring.snappy, value: model.view?.actions?.count)
     }
 
     @ViewBuilder private func button(_ a: BlockView.Action) -> some View {
         if let symbol = BlockView.symbol(a.icon) {
-            GlassButton(symbol: symbol, help: a.title, size: Glass.chip) { press(a) }
+            GlassButton(symbol: symbol, help: a.hint, size: Glass.chip) { model.perform(a) }
                 .background(Circle().fill(Color.primary.opacity(a.on == true ? 0.14 : 0)).padding(2))
                 .accessibilityAddTraits(a.on == true ? .isSelected : [])
         } else {
-            Button(a.title) { press(a) }.buttonStyle(.plain).padding(.horizontal, Theme.ui(8))
+            Button(a.title) { model.perform(a) }.buttonStyle(.plain).padding(.horizontal, Theme.ui(8))
         }
     }
-
-    private func press(_ a: BlockView.Action) { if a.confirm == nil { model.call(a.call) } else { asked = a } }
 
     private func notice(_ text: String) -> some View {
         Label(text, systemImage: "exclamationmark.triangle")
@@ -187,9 +225,17 @@ struct BlockPane: View {
         if model.ended {
             quiet("This block has ended", "xmark.circle")
         } else if let v = model.view {
-            if !v.known.isEmpty { BlockParts(model: model, parts: v.known, links: v.links != false, press: press) }
-            else if v.rows != nil {
-                if model.rows.isEmpty { quiet("Nothing matches", "magnifyingglass") } else { list }
+            if !v.known.isEmpty { BlockParts(model: model, parts: v.known, links: v.links != false) }
+            else if hasList {
+                BlockSides(model: model) {
+                    // Under what there is to say of an empty one, for it can be dropped on.
+                    ZStack {
+                        BlockTable(model: model)
+                        if model.rows.isEmpty, model.asking == nil {
+                            quiet(v.rows == nil ? v.note ?? "Nothing to show" : "Nothing matches", v.rows == nil ? "tray" : "magnifyingglass").allowsHitTesting(false)
+                        }
+                    }
+                }
             } else if let text = v.text {
                 ScrollView {
                     Text(text).font(.system(size: Theme.ui(12), design: .monospaced)).textSelection(.enabled)
@@ -210,55 +256,20 @@ struct BlockPane: View {
         .padding(Theme.ui(20))
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
+}
 
-    private var list: some View {
-        List(model.rows, selection: $model.selection) { r in
-            row(r).listRowSeparator(.hidden)
-        }
-        .listStyle(.inset)
-        .scrollContentBackground(.hidden)
-        .contextMenu(forSelectionType: String.self) { ids in
-            if let r = one(ids) { menu(r) }
-        } primaryAction: { ids in
-            if let r = one(ids) { model.open(r) }
-        }
+extension [BlockView.Action] {
+    /// By title, so that one that comes doesn't make others out of those after
+    /// it; and where a block gives two the same, by which of them it is.
+    var numbered: [(id: String, action: BlockView.Action)] {
+        var seen: [String: Int] = [:]
+        return map { a in seen[a.title, default: 0] += 1; return ("\(seen[a.title]!) \(a.title)", a) }
     }
+}
 
-    private func one(_ ids: Set<String>) -> BlockView.Row? { ids.first.flatMap { id in model.rows.first { $0.id == id } } }
-
-    @ViewBuilder private func row(_ r: BlockView.Row) -> some View {
-        let line = HStack(spacing: Theme.ui(8)) {
-            if let symbol = BlockView.symbol(r.icon) {
-                Image(systemName: symbol).foregroundStyle(.secondary).frame(width: Theme.ui(18))
-            }
-            Text(r.title).lineLimit(1).truncationMode(.middle)
-            Spacer(minLength: Theme.ui(8))
-            if let detail = r.detail { Text(detail).foregroundStyle(.secondary).monospacedDigit().lineLimit(1).layoutPriority(-1) }
-        }
-        .font(.system(size: Theme.ui(12.5)))
-        .accessibilityElement(children: .combine)
-        // Onto a terminal, for its path; elsewhere, the file itself.
-        if model.host == nil, let file = r.file { line.onDrag { NSItemProvider(object: URL(fileURLWithPath: file) as NSURL) } } else { line }
-    }
-
-    @ViewBuilder private func menu(_ r: BlockView.Row) -> some View {
-        if r.call != nil { Button("Open") { model.open(r) } } else if r.pane != nil { Button("Go There") { model.open(r) } } else if r.file != nil {
-            Button(model.host == nil ? "Open" : "Download") { model.open(r) }
-        }
-        if let file = r.file {
-            if model.host == nil {
-                Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: file)]) }
-            }
-            Button("Copy Path") {
-                NSPasteboard.general.clearContents()
-                NSPasteboard.general.setString(file, forType: .string)
-            }
-        }
-        if let actions = r.actions, !actions.isEmpty {
-            Divider()
-            ForEach(Array(actions.enumerated()), id: \.offset) { _, a in Button(a.title) { press(a) } }
-        }
-    }
+extension BlockView.Action {
+    /// What it does, and the key for it.
+    var hint: String { title + (key.flatMap { try? KeyChord(parsing: $0) }.map { " (\($0.symbols))" } ?? "") }
 }
 
 private extension TerminalColors {

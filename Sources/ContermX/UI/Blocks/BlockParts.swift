@@ -1,6 +1,8 @@
 import AppKit
 import CxCore
+import QuickLookUI
 import SwiftUI
+import UniformTypeIdentifiers
 
 /// A view of several parts, one below the other. A page that is all there is
 /// fills the pane.
@@ -8,11 +10,17 @@ struct BlockParts: View {
     @ObservedObject var model: BlockModel
     let parts: [BlockView.Part]
     var links = true
-    let press: (BlockView.Action) -> Void
+    /// Beside a list, where one picture has all of the room there is.
+    var fills = false
 
     var body: some View {
         if parts.count == 1, parts[0].kind == BlockView.Kind.page.rawValue, parts[0].height == nil {
             PagePart(model: model, part: parts[0], margin: 14)
+        } else if parts.count == 1, fills, [BlockView.Kind.image, .file].map(\.rawValue).contains(parts[0].kind) {
+            Group {
+                if parts[0].kind == BlockView.Kind.image.rawValue { ImagePart(model: model, part: parts[0]) } else { FilePart(model: model, part: parts[0]) }
+            }
+            .padding(Theme.ui(14)).frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
             ScrollView {
                 VStack(alignment: .leading, spacing: Theme.ui(14)) {
@@ -42,6 +50,7 @@ struct BlockParts: View {
             case .rows: rows(p.rows ?? [])
             case .meter: ProgressView(value: p.value ?? 0).tint(.primary).accessibilityLabel(p.title ?? "")
             case .field: FieldPart(model: model, part: p)
+            case .file: FilePart(model: model, part: p).frame(height: p.height ?? 360)
             case nil: EmptyView()
             }
         }
@@ -61,7 +70,7 @@ struct BlockParts: View {
                     .lineLimit(1).frame(minHeight: Theme.ui(24)).contentShape(.rect)
                 }
                 .buttonStyle(.plain).allowsHitTesting(isUsed)
-                .contextMenu { ForEach(Array((r.actions ?? []).enumerated()), id: \.offset) { _, a in Button(a.title) { press(a) } } }
+                .contextMenu { ForEach(Array((r.actions ?? []).enumerated()), id: \.offset) { _, a in Button(a.title) { model.perform(a) } } }
             }
         }
     }
@@ -172,7 +181,7 @@ private struct ImagePart: View {
                     .frame(maxWidth: image.size.width, maxHeight: min(image.size.height, part.height ?? 420), alignment: .leading)
                     .clipShape(.rect(cornerRadius: Theme.ui(10), style: .continuous))
             } else if let problem { Label(problem, systemImage: "photo").foregroundStyle(.secondary) }
-            else { Color.clear.frame(height: Theme.ui(60)) }
+            else { OnItsWay().frame(height: Theme.ui(60)) }
         }
         .accessibilityLabel(part.about ?? "")
         .task(id: key) {
@@ -184,4 +193,94 @@ private struct ImagePart: View {
             } catch { image = nil; problem = error.localizedDescription }
         }
     }
+}
+
+/// A file as the Mac shows it: a page of a document, a film, a font.
+private struct FilePart: View {
+    @ObservedObject var model: BlockModel
+    let part: BlockView.Part
+    @State private var shown: URL?
+    @State private var problem: String?
+    /// One of another machine, for as long as it is shown.
+    @State private var fetched: URL?
+
+    var body: some View {
+        ZStack {
+            if let shown { QuickLook(url: shown, version: part.version ?? "").clipShape(.rect(cornerRadius: Theme.ui(8), style: .continuous)) }
+            else if let problem {
+                VStack(spacing: Theme.ui(8)) {
+                    Image(systemName: "doc").font(.system(size: Theme.ui(20)))
+                    Text(problem).multilineTextAlignment(.center)
+                }
+                .foregroundStyle(.secondary)
+            } else { OnItsWay() }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .accessibilityLabel(part.about ?? "")
+        .task(id: "\(part.file ?? "") \(part.version ?? "")") { await show() }
+        .onDisappear(perform: forget)
+    }
+
+    private func forget() {
+        if let fetched { try? FileManager.default.removeItem(at: fetched) }
+        fetched = nil
+    }
+    private static func reason(_ e: any Error) -> String {
+        let why = (e as? CxSocket.Failure)?.description ?? e.localizedDescription
+        return why.hasPrefix("more than ") ? "It is larger than \(why.dropFirst(10)). Download it to look at it" : why
+    }
+    private func show() async {
+        guard let file = part.file, file.hasPrefix("/") else { return }
+        problem = nil
+        guard let host = model.host else { shown = URL(fileURLWithPath: file); return }
+        shown = nil
+        forget()
+        // What it is, only the other machine has said. So it is one of a few
+        // kinds here, whatever is in it.
+        let ext = (file as NSString).pathExtension
+        guard let type = UTType(filenameExtension: ext), [.pdf, .audiovisualContent].contains(where: type.conforms(to:)) else {
+            problem = "Download it to look at it"
+            return
+        }
+        do {
+            let to = try await FarFiles.fetch(file, from: host, as: ext)
+            fetched = to
+            shown = to
+        } catch { if !Task.isCancelled { problem = Self.reason(error) } }
+    }
+}
+
+/// Where something of another machine will be. What comes at once needs no sign.
+private struct OnItsWay: View {
+    @State private var takesLong = false
+
+    var body: some View {
+        ZStack {
+            if takesLong { DotMotion(.handover, size: Theme.ui(24)).foregroundStyle(.secondary).accessibilityLabel("Loading") }
+        }
+        .frame(maxWidth: .infinity)
+        .task {
+            try? await Task.sleep(for: .milliseconds(400))
+            takesLong = !Task.isCancelled
+        }
+    }
+}
+
+private struct QuickLook: NSViewRepresentable {
+    let url: URL, version: String
+    final class Shown { var key = "" }
+    func makeCoordinator() -> Shown { Shown() }
+    func makeNSView(context: Context) -> QLPreviewView {
+        let v = QLPreviewView(frame: .zero, style: .compact)!
+        v.autostarts = false
+        v.shouldCloseWithWindow = false
+        return v
+    }
+    func updateNSView(_ v: QLPreviewView, context: Context) {
+        let key = url.path + " " + version
+        guard context.coordinator.key != key else { return }
+        context.coordinator.key = key
+        v.previewItem = url as NSURL
+    }
+    static func dismantleNSView(_ v: QLPreviewView, coordinator: Shown) { v.close() }
 }
