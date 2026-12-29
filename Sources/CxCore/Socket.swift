@@ -40,15 +40,18 @@ public enum CxSocket {
         }
     }
 
-    /// A connected blocking socket, or nil when no server is listening.
-    public static func connect(_ path: String = path) throws -> Int32? {
+    /// A connected socket, or nil when nobody is listening. `waits`: it blocks,
+    /// in this too: Linux has who connects wait for one that is busy.
+    public static func connect(_ path: String = path, waits: Bool = true) throws -> Int32? {
         let fd = cx_socket()
         guard fd >= 0 else { throw Failure("socket: \(String(cString: strerror(errno)))") }
-        let rc = try withAddress(path) { sysConnect(fd, $0, $1) }
+        if !waits { _ = fcntl(fd, F_SETFL, fcntl(fd, F_GETFL) | O_NONBLOCK) }
+        let rc: Int32
+        do { rc = try withAddress(path) { sysConnect(fd, $0, $1) } } catch { close(fd); throw error }
         if rc == 0 { return fd }
         let e = errno
         close(fd)
-        if e == ENOENT || e == ECONNREFUSED { return nil }
+        if e == ENOENT || e == ECONNREFUSED || e == EAGAIN && !waits { return nil }
         throw Failure("connect \(path): \(String(cString: strerror(e)))")
     }
 

@@ -24,7 +24,8 @@ extension BlockContract {
         methods: [
             .init("read", "Its screen and history as text", .look,
                   takes: [.init("lines", .integer, "Only the screen, and at most so many lines from its end"),
-                          .init("colors", .flag, "With `lines`: with the sequences that colour it")],
+                          .init("colors", .flag, "With `lines`: with the sequences that colour it"),
+                          .init("as_is", .flag, "Leaves a program that an app draws itself in peace; what it last drew here may be old")],
                   gives: [.init("text", .text, "What it shows", required: true)]),
             .init("wait", "Waits until something happens", .look, takes: [
                 .init("until", .text, "The prompt is back (idle, unless given), an agent stops working, the shell ends, or text appears",

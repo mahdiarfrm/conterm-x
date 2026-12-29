@@ -32,6 +32,7 @@ public enum Cx {
         case detach = 0x44  // D: server -> client, another client took over
         case event = 0x45   // E: server -> client, after `watch`
         case viewers = 0x56 // V: server -> client of a program's stream, Int32: how many look at its terminal
+        case typed = 0x54   // T: client of a program's stream -> server: some of what it sends was typed by the user
     }
 
     public struct Size: Codable, Equatable, Sendable {
@@ -125,6 +126,10 @@ public enum Cx {
         /// events too. `read`: with its colours, which an older server leaves
         /// out.
         public var on: Bool?
+        /// `read`: what the terminal has as it is, at once. Otherwise a program
+        /// that an app draws itself first draws its terminal again, and that app
+        /// shows this for a moment.
+        public var asIs: Bool?
         /// `attach`, `send`, `watch`: the phone or tablet that asks, by an ID it
         /// made up. Files for the user go to the one they typed on last.
         public var device: String?

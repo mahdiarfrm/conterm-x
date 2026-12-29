@@ -17,8 +17,11 @@ local function now()
            line = at[1], column = vim.fn.charcol("."), modified = isFile and vim.bo.modified, unsaved = unsaved,
            mode = vim.api.nvim_get_mode().mode }
 end
+-- Neovim 0.9 has these by other names. It isn't drawn by an app, but has to say
+-- what it is for that.
+local uv, run = vim.uv or vim.loop, vim.system or vim.fn.jobstart
 local function call(method, name, value)
-  pcall(vim.system, { "cx", "block", "call", vim.env.CX_PANE, method, name .. "=" .. value })
+  pcall(run, { "cx", "block", "call", vim.env.CX_PANE, method, name .. "=" .. value })
 end
 local function report()
   local text = vim.json.encode(now())
@@ -28,7 +31,7 @@ end
 -- may take a while; an app that draws it can then begin at once.
 call("report", "now", vim.json.encode { server = vim.v.servername, program = vim.v.progpath })
 local function soon()
-  if timer then timer:stop() else timer = vim.uv.new_timer() end
+  if timer then timer:stop() else timer = uv.new_timer() end
   timer:start(120, 0, vim.schedule_wrap(report))
 end
 -- Names its tab after the file. What the user's own configuration says of the

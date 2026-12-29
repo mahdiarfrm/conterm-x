@@ -57,14 +57,17 @@ import Testing
         return all
     }
 
-    private func opened() throws -> (Harness, String, String) {
-        let h = try Harness(home: true), dir = h.dir.path + "/.config/conterm-x/blocks", at = h.dir.path + "/own.sock"
+    private func opened(env: [String: String] = [:]) throws -> (Harness, String, String) {
+        let h = try Harness(home: true, env: env), dir = h.dir.path + "/.config/conterm-x/blocks", at = h.dir.path + "/own.sock"
         try FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
         try Self.own.write(toFile: dir + "/own.lua", atomically: true, encoding: .utf8)
+        return (h, try open(h, at: at), at)
+    }
+    private func open(_ h: Harness, at: String) throws -> String {
         var r = Cx.Request(op: .block)
         r.block = .init(.open, type: "own", args: .object(["at": .text(at)]), session: try h.start().session)
         let a = try h.call(r)
-        return (h, try #require(a.block, "\(a.error ?? "")"), at)
+        return try #require(a.block, "\(a.error ?? "")")
     }
     private func ask(_ h: Harness, _ id: String, _ name: String = "own", _ size: Cx.Size = .init(cols: 90, rows: 30)) throws -> ServerTests.Attached {
         let a = ServerTests.Attached(fd: try #require(try CxSocket.connect(h.socket)))
@@ -150,6 +153,14 @@ import Testing
         #expect(try viewers(a) == 1)
         #expect(try h.text(id).contains("got one"))
         #expect(try viewers(a) == 0)
+        // A preview takes it as it is: the next thing to be heard is of a terminal.
+        var r = Cx.Request(op: .read, id: id)
+        r.asIs = true
+        #expect(try h.call(r).text?.contains("got one") == true)
+        let t = try h.attach(id)
+        #expect(try viewers(a) == 1)
+        t.type("two\r")
+        _ = try t.until("got two")
     }
 
     /// More than the other side takes at once; who sends it waits.
@@ -203,6 +214,51 @@ import Testing
         try h.waitText(id, "up")
         try h.send(id, "\u{4}")
         #expect(try answer(a).ok == false)
+    }
+
+    /// One that is too old for it, or listens at a place that can't be.
+    @Test func whoNeverListens() throws {
+        // Nobody has bound the path.
+        let (h, id, _) = try opened(env: ["CX_STREAM_PATIENCE": "0.4"])
+        #expect(try answer(try ask(h, id)).error?.contains("doesn't say where it listens") == true)
+        let far = try open(h, at: "/tmp/" + String(repeating: "x", count: 200))
+        #expect(try answer(try ask(h, far)).error?.contains("too long") == true)
+    }
+
+    /// Files for the user go where they typed last, an editor included.
+    @Test func whatWasTypedIsTold() throws {
+        let (h, id, at) = try opened(), l = try Listener(at)
+        func watch(_ device: String?) throws -> ServerTests.Attached {
+            let a = ServerTests.Attached(fd: try #require(try CxSocket.connect(h.socket)))
+            var r = Cx.Request(op: .watch); r.device = device; r.label = device == nil ? "app" : nil
+            _ = CxSocket.writeAll(a.fd, try Cx.frame(json: r))
+            _ = try a.next()
+            return a
+        }
+        func hasFile(_ a: ServerTests.Attached) throws -> Bool {
+            while let (kind, d) = try a.next(timeoutMS: 400) {
+                if kind == .event, try JSONDecoder().decode(Cx.Event.self, from: d).event == .browse { return true }
+            }
+            return false
+        }
+        let file = h.dir.appendingPathComponent("a.png")
+        try Data(count: 10).write(to: file)
+        let mac = try watch(nil), phone = try watch("phone"), a = try ask(h, id)
+        #expect(try answer(a).ok)
+        let c = try l.accepted()
+        defer { close(c) }
+        var r = Cx.Request(op: .send, id: id); r.device = "phone"; r.text = " "
+        _ = try h.call(r)
+        // What an editor says by itself is no typing.
+        a.type("hello")
+        _ = read(c, 5)
+        _ = try h.cx(["open", file.path])
+        #expect(try hasFile(phone) && !hasFile(mac))
+        _ = CxSocket.writeAll(a.fd, Cx.frame(.typed, Data()))
+        a.type("x")
+        _ = read(c, 1)
+        _ = try h.cx(["open", file.path])
+        #expect(try hasFile(mac) && !hasFile(phone))
     }
 
     /// After an update of the server the program is still there to be asked.

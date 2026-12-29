@@ -160,15 +160,20 @@ extension Client {
         let b = try server.blocks[id].orThrow(noPane(id))
         let at = try (b.contract.streams.first { $0.name == name }?.at).orThrow("a \(b.contract.type) has no stream “\(name)”")
         var found: (Int32, Pane)?
+        let since = Date()
         later({ [weak b] in
             guard let b else { return .failure(.init("the block was closed")) }
             if let p = b.problem { return .failure(.init(p)) }
             guard let t = b.terminal else { return nil }
             // It says where in its own time, and listens there a little later.
             guard t.pid > 0 else { return .failure(.init("its program has ended")) }
-            guard let path = b.state[at]?.text, let fd = try? CxSocket.connect(path) else { return nil }
-            found = (fd, t)
-            return .success(.null)
+            do {
+                if let path = b.state[at]?.text, !path.isEmpty, let fd = try CxSocket.connect(path, waits: false) {
+                    found = (fd, t)
+                    return .success(.null)
+                }
+            } catch { return .failure(.init("\(error)")) }
+            return since.timeIntervalSinceNow > -Self.patience ? nil : .failure(.init("its program doesn't say where it listens"))
         }) { [weak self] r in
             guard let self else { if let found { sysClose(found.0) }; return }
             switch r {
@@ -181,6 +186,10 @@ extension Client {
         }
         return nil
     }
+
+    /// One that never says where it listens may be too old for it. Who asked can
+    /// then do something else.
+    private static let patience = Double(ProcessInfo.processInfo.environment["CX_STREAM_PATIENCE"] ?? "") ?? 10
 
     private func noPane(_ id: String?) -> BlockFailure { .init("no such pane: \(id ?? "")") }
 
@@ -457,7 +466,7 @@ extension Client {
         case .wait: ["until": .text((r.until ?? .idle).rawValue), "text": text]
         case .label: ["name": r.label.map { .text($0) }]
         case .report: ["phase": .text(r.agent?.phase.rawValue ?? "end"), "tool": r.agent.map { .text($0.tool) }]
-        default: ["lines": r.lines.map { .integer($0) }, "colors": r.on.map { .flag($0) }]
+        default: ["lines": r.lines.map { .integer($0) }, "colors": r.on.map { .flag($0) }, "as_is": r.asIs.map { .flag($0) }]
         }
         call(p, name, .object(some: args)) { [weak self] in
             guard let self else { return }

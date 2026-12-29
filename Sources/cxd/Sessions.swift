@@ -142,7 +142,7 @@ final class Sessions {
         let mine = s.panes.compactMap { live[$0] }
         s.live = mine.count + (s.hosts?.keys.filter { live[$0] == nil }.count ?? 0)
         s.attached = mine.filter { $0.isShown }.count
-        let streams = Dictionary(uniqueKeysWithValues: mine.compactMap { b in b.placedStreams.map { (b.id, $0) } })
+        let streams = Dictionary(mine.compactMap { b in b.placedStreams.map { (b.id, $0) } }) { a, _ in a }
         s.streams = streams.isEmpty ? nil : streams
         let agents = mine.compactMap(\.agent)
         s.agent = agents.first { $0.phase == .attention } ?? agents.first { $0.phase == .working } ?? agents.first

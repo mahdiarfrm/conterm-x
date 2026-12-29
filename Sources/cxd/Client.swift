@@ -165,6 +165,7 @@ final class Client {
             if !Pane.isAnswer(payload), !Pane.isMotion(payload) { server.typedOn = device }
             full = pane
             pane?.input(payload, from: self)
+        case .typed: if guest == nil { server.typedOn = device }
         case .resize: if let s = Cx.Size(data: payload) { pane?.resize(s, for: self) }
         case .json:
             guard let r = try? JSONDecoder().decode(Cx.Request.self, from: payload) else {
