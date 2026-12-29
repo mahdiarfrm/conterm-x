@@ -176,14 +176,15 @@ import Testing
         var got = Data()
         while got.count < all.count, let (kind, d) = try a.next() { if kind == .output { got.append(d) } }
         #expect(got == all)
+        let fd = a.fd
         let types = Thread {
-            for i in stride(from: 0, to: all.count, by: 1 << 20) { _ = CxSocket.writeAll(a.fd, Cx.frame(.input, all[i..<min(i + 1 << 20, all.count)])) }
+            for i in stride(from: 0, to: all.count, by: 1 << 20) { _ = CxSocket.writeAll(fd, Cx.frame(.input, all[i..<min(i + 1 << 20, all.count)])) }
         }
         types.start()
         usleep(500_000)
         // The server has time for others meanwhile.
         #expect(try h.call(.init(op: .ping)).ok)
-        #expect(read(c, all.count) == all)
+        #expect(withExtendedLifetime(a) { read(c, all.count) } == all)
     }
 
     @Test func itsEnd() throws {
