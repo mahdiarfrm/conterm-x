@@ -10,8 +10,8 @@ import Testing
         .deletingLastPathComponent().appendingPathComponent("Resources/blocks/files.lua").path
 
     /// `files` is put where anyone's blocks go, so it has nothing they haven't.
-    private func harness(_ more: [String: String] = [:]) throws -> Harness {
-        let h = try Harness(home: true)
+    private func harness(_ more: [String: String] = [:], env: [String: String] = [:]) throws -> Harness {
+        let h = try Harness(home: true, env: env)
         let dir = h.dir.path + "/.config/conterm-x/blocks"
         try FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
         try FileManager.default.copyItem(atPath: Self.files, toPath: dir + "/files.lua")
@@ -82,6 +82,145 @@ import Testing
         #expect(try view(h, id).rows?.contains { $0.title == "new.txt" } == true)
     }
 
+    @Test func filesManagesFiles() throws {
+        let trash = "/tmp/cxt-trash-\(UUID().uuidString.prefix(8))"
+        defer { try? FileManager.default.removeItem(atPath: trash) }
+        let h = try harness(env: ["CX_TRASH": trash]), work = h.real + "/work"
+        let id = try #require(try ask(h, .init(.open, type: "files", folder: work)).block)
+        func has(_ name: String) -> Bool { FileManager.default.fileExists(atPath: work + "/" + name) }
+        func titles() throws -> [String] { try view(h, id).rows?.map(\.title) ?? [] }
+        func action(_ title: String, _ row: String? = nil) throws -> BlockView.Action {
+            let v = try view(h, id)
+            return try #require((row == nil ? v.actions : v.rows?.first { $0.id == row }?.actions)?.first { $0.title == title }, "\(title)")
+        }
+        /// With another name than the one it proposes.
+        func typed(_ a: BlockView.Action, _ s: String) throws -> Cx.Reply {
+            try ask(h, .init(.call, id: id, method: a.call.method, args: a.call.filled(#require(a.into), s)))
+        }
+        func undo(_ what: String) throws { #expect(try call(h, id, action("Undo " + what).call).ok) }
+
+        #expect(try view(h, id).actions?.contains { $0.title.hasPrefix("Undo") } == false)
+        var r = try typed(action("New Folder"), "new")
+        #expect(r.ok && r.result?["row"]?.text == "new" && has("new"))
+        // Its view is there at once, not when the folder is looked at again.
+        #expect(try titles() == ["new", "sub", "main.swift", "note.txt"])
+        #expect(try !typed(action("New Folder"), "new").ok && !typed(action("New Folder"), "a/b").ok && !typed(action("New Folder"), " ").ok)
+        r = try typed(action("Rename…", "note.txt"), "notes.md")
+        #expect(r.ok && r.result?["row"]?.text == "notes.md" && has("notes.md") && !has("note.txt"))
+        r = try typed(action("Rename…", "notes.md"), "main.swift")
+        #expect(!r.ok && r.error == "there is a “main.swift” already", "\(r.error ?? "")")
+
+        // Several at once.
+        let rows = try #require(view(h, id).rows)
+        let both = BlockView.Action.common(to: rows.filter { ["new", "main.swift"].contains($0.id) })
+        #expect(both.map(\.title) == ["Move to Trash"] && both.first?.call.args?["paths"]?.items.count == 2)
+        #expect(try call(h, id, both.first?.call).ok)
+        #expect(try titles() == ["sub", "notes.md"] && FileManager.default.fileExists(atPath: trash + "/files/main.swift"))
+        try undo("Move to Trash")
+        #expect(try titles() == ["new", "sub", "main.swift", "notes.md"])
+        #expect(try FileManager.default.contentsOfDirectory(atPath: trash + "/info").isEmpty)
+
+        // Onto a folder, and into the one that is shown.
+        let sub = try #require(rows.first { $0.id == "sub" }?.drop), here = try #require(view(h, id).drop)
+        #expect(try call(h, id, sub.filled([work + "/main.swift"], moving: true)).ok && has("sub/main.swift") && !has("main.swift"))
+        #expect(try call(h, id, here.filled([work + "/sub/main.swift", work + "/notes.md"])).ok && has("sub/main.swift") && has("main.swift") && has("notes 2.md"))
+        // From another machine they come by way of a folder of their own.
+        let lot = h.real + "/.cache/conterm-x/uploads/0a1b2c3d"
+        try FileManager.default.createDirectory(atPath: lot, withIntermediateDirectories: true)
+        try "far".write(toFile: lot + "/far.txt", atomically: true, encoding: .utf8)
+        #expect(try call(h, id, here.filled([lot + "/far.txt"], moving: true)).ok && has("far.txt") && !FileManager.default.fileExists(atPath: lot))
+        try undo("Copy of 1 item")
+        #expect(!has("far.txt") && FileManager.default.fileExists(atPath: trash + "/files/far.txt"))
+        try undo("Copy of 2 items")
+        #expect(!has("main.swift") && !has("notes 2.md") && has("sub/main.swift"))
+        try undo("Move of 1 item")
+        #expect(has("main.swift") && !has("sub/main.swift"))
+        try undo("Rename")
+        #expect(has("note.txt"))
+        try undo("New Folder")
+        #expect(!has("new"))
+        // One that can't be taken back now can be once nothing is in the way,
+        // with what it hadn't come to.
+        #expect(try call(h, id, .init("trash", .object(["paths": .list([.text(work + "/main.swift"), .text(work + "/note.txt")])]))).ok)
+        try "other".write(toFile: work + "/main.swift", atomically: true, encoding: .utf8)
+        #expect(try call(h, id, .init("undo")).error == "there is a “main.swift” already" && has("note.txt"))
+        try FileManager.default.removeItem(atPath: work + "/main.swift")
+        try undo("Move to Trash")
+        #expect(has("main.swift"))
+        // And one that never can be again isn't in the way of those before it.
+        #expect(try typed(action("New Folder"), "first").ok && typed(action("New Folder"), "second").ok)
+        try FileManager.default.removeItem(atPath: work + "/second")
+        #expect(try !call(h, id, .init("undo")).ok && has("first"))
+        try undo("New Folder")
+        #expect(!has("first"))
+        #expect(try view(h, id).actions?.contains { $0.title.hasPrefix("Undo") } == false && !ask(h, .init(.call, id: id, method: "undo")).ok)
+    }
+
+    /// A copy goes on without the pane it was begun in, or half of it would stay.
+    @Test func workOnFilesOutlivesItsBlock() throws {
+        let h = try harness(), work = h.real + "/work", fm = FileManager.default
+        try fm.createDirectory(atPath: work + "/many", withIntermediateDirectories: true)
+        for i in 0..<3000 { fm.createFile(atPath: work + "/many/\(i)", contents: Data("x".utf8)) }
+        let id = try #require(try ask(h, .init(.open, type: "files", folder: work)).block)
+        _ = try view(h, id)
+        let socket = h.socket
+        Thread.detachNewThread {
+            var r = Cx.Request(op: .block)
+            r.block = .init(.call, id: id, method: "take", args: .object(["paths": .list([.text(work + "/many")]), "to": .text("sub")]))
+            if let fd = try? CxSocket.connect(socket) { _ = try? CxSocket.call(fd, r, timeoutMS: 5000); close(fd) }
+        }
+        try h.wait("begun") { try !fm.contentsOfDirectory(atPath: work + "/sub").isEmpty }
+        #expect(try ask(h, .init(.close, id: id)).ok)
+        try h.wait("all of it") { (try? fm.contentsOfDirectory(atPath: work + "/sub/many").count) == 3000 }
+        #expect(try fm.contentsOfDirectory(atPath: work + "/sub") == ["many"])
+    }
+
+    @Test func aFileCanBeLookedAt() throws {
+        let h = try harness(), work = h.real + "/work"
+        try Data([0x25, 0x50, 0x44, 0x46, 0, 1]).write(to: URL(fileURLWithPath: work + "/a.pdf"))
+        try Data([0x68, 0xE9, 0x0D, 0x0A, 0x1B]).write(to: URL(fileURLWithPath: work + "/latin.txt"))
+        try (1...500).map { "line \($0)" }.joined(separator: "\n").write(toFile: work + "/long.txt", atomically: true, encoding: .utf8)
+        try String(repeating: "é", count: 40_000).write(toFile: work + "/wide.txt", atomically: true, encoding: .utf8)
+        try "".write(toFile: work + "/empty", atomically: true, encoding: .utf8)
+        try "# Hello".write(toFile: work + "/README.md", atomically: true, encoding: .utf8)
+        try "x".write(toFile: work + "/a.png", atomically: true, encoding: .utf8)
+        let id = try #require(try ask(h, .init(.open, type: "files", folder: work)).block)
+        func look(_ name: String) throws -> BlockView {
+            let r = try ask(h, .init(.call, id: id, method: "view", args: .object(["of": .text(name)])))
+            #expect(r.ok, "\(name): \(r.error ?? "")")
+            return try BlockView(#require(r.result), of: #require(ask(h, .init(.inspect, id: id)).contract))
+        }
+        #expect(try view(h, id).rows?.first { $0.id == "sub" }?.view == nil && view(h, id).rows?.last?.view == true)
+        #expect(try look("note.txt").parts?.map(\.text) == ["hello"] && look("note.txt").detail?.hasPrefix("5 bytes · ") == true)
+        #expect(try look("README.md").parts?.first?.kind == "prose" && look("a.png").parts?.first?.file == work + "/a.png")
+        #expect(try look("a.pdf").parts?.first?.kind == "file" && look("empty").note == "Empty file")
+        #expect(try look("latin.txt").parts?.first?.text == "h?\n")
+        let long = try look("long.txt")
+        #expect(long.parts?.first?.text?.hasSuffix("line 400") == true && long.detail?.hasSuffix(" · the first 400 lines") == true)
+        let wide = try look("wide.txt").parts?.first?.text
+        #expect(wide?.count == 32 * 1024 && wide?.allSatisfy { $0 == "é" } == true)
+        #expect(try !ask(h, .init(.call, id: id, method: "view", args: .object(["of": .text("gone")]))).ok)
+    }
+
+    @Test func aViewSaysWhatCanBeTypedAndDropped() throws {
+        let c = BlockContract(type: "t", about: "t", methods: [
+            .init("name", "", .act, takes: [.init("to", .text, "", required: true), .init("all", .list, ""), .init("move", .flag, "")]), BlockView.method,
+        ])
+        func why(_ s: String) throws -> String? {
+            let v = try JSONDecoder().decode(JSON.self, from: Data(#"{"title":"x","actions":[{"title":"A","call":{"method":"name","args":{"to":"b"}}\#(s)}"#.utf8))
+            do { _ = try BlockView(v, of: c); return nil } catch { return "\(error)" }
+        }
+        #expect(try why(#","into":"to","key":"cmd+shift+n"}]"#) == nil)
+        #expect(try why(#","into":"all"}]"#) == "name takes no text “all” for what is typed")
+        #expect(try why(#","many":"to"}]"#) == "name takes no list “to” for several rows")
+        #expect(try why(#","many":"all","into":"to"}]"#) == "“A” can have only one of into and many")
+        #expect(try why(#","key":"n"}]"#)?.contains("needs cmd or ctrl") == true)
+        #expect(try why(#","key":"cmd+"}]"#)?.hasPrefix("the key of “A”") == true)
+        #expect(try why(#"}],"drop":{"call":{"method":"name","args":{"to":"b"}},"into":"all","move":"move"}"#) == nil)
+        #expect(try why(#"}],"drop":{"call":{"method":"name","args":{"to":"b"}},"into":"files"}"#)?.contains("files") == true)
+        #expect(try why(#"}],"drop":{"call":{"method":"name","args":{"to":"b"}},"into":"all","move":"to"}"#) != nil)
+    }
+
     @Test func blocksArePutLikePanes() throws {
         let h = try harness(["quiet": #"return { about = "Unseen.", methods = {} }"#])
         let shell = try h.cx(["new", "box", "--cwd", h.real + "/work"]).out
@@ -122,14 +261,30 @@ import Testing
     }
 
     @Test func aTerminalDrawsABlock() throws {
-        let h = try harness()
+        let h = try harness(env: ["CX_TRASH": "/nowhere"])
         let id = try h.cx(["block", "open", "files", "--cwd", h.real + "/work"]).out
         let p = try h.start("cx attach \(id); echo LEFT-$?").pane
         let a = try h.attach(p)
         try h.waitText(p, "note.txt  5 bytes")
         a.type("\r"); try h.waitText(p, "Empty folder")
         a.type("\u{7f}"); try h.waitText(p, "note.txt")
-        a.type("3"); try h.waitText(p, ".git")
+        a.type("4"); try h.waitText(p, ".git")
+        // What it asks for is typed below, over what it proposes.
+        a.type("3"); try h.waitText(p, "New Folder  New Folder▏")
+        a.type(String(repeating: "\u{7f}", count: 10) + "new\r"); try h.waitText(p, "Undo New Folder")
+        #expect(FileManager.default.fileExists(atPath: h.real + "/work/new"))
+        // It is selected then, and what can be done with a row is there too.
+        a.type("5"); try h.waitText(p, "Rename…  new▏")
+        a.type("er\r"); try h.waitText(p, "newer")
+        // The numbers of the others are the same as before.
+        a.type("4"); try h.wait("hidden again") { try !view(h, id).rows!.contains { $0.title == ".git" } }
+        a.type("\u{1b}[F "); try h.waitText(p, "› note.txt")
+        try h.waitText(p, "hello")
+        a.type(" "); try h.waitText(p, "main.swift")
+        // What is gone isn't looked at any longer.
+        a.type(" "); try h.waitText(p, "hello")
+        try FileManager.default.removeItem(atPath: h.real + "/work/note.txt")
+        try h.waitText(p, "main.swift")
         #expect(try h.cx(["block", "close", id]).code == 0)
         try h.waitText(p, "LEFT-0")
     }
