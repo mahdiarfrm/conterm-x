@@ -24,6 +24,9 @@ protocol PaneContent: AnyObject {
     /// Larger or smaller text; nil is the size that is set. False for what has
     /// one size only.
     func enlarge(by points: Double?) -> Bool
+    /// Text that goes where the cursor is, as if it was pasted. False for what
+    /// has no place for it.
+    func insert(_ text: String) -> Bool
     /// Files that were dropped on it and have arrived on its machine. False for
     /// what has no use for them.
     func take(files: [String]) -> Bool
@@ -32,6 +35,7 @@ protocol PaneContent: AnyObject {
 extension PaneContent {
     func setVisible(_ on: Bool) {}
     func enlarge(by points: Double?) -> Bool { false }
+    func insert(_ text: String) -> Bool { false }
     func take(files: [String]) -> Bool { false }
 }
 
@@ -48,6 +52,7 @@ extension Ghostty.SurfaceController: PaneContent {
     func enlarge(by points: Double?) -> Bool {
         performBindingAction(points.map { $0 > 0 ? "increase_font_size:\(Int($0))" : "decrease_font_size:\(Int(-$0))" } ?? "reset_font_size")
     }
+    func insert(_ text: String) -> Bool { sendText(text); return true }
     /// Their paths are typed, one after the other.
     func take(files: [String]) -> Bool {
         for path in files { sendText(Upload.quoted(path) + " ") }

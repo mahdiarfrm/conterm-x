@@ -17,7 +17,7 @@ import CxCore
 ///   type:<text>  layout:<tabs>  light  dark  front  at:<seconds>
 ///   switcher, and in it focus:<n>
 ///   tabs[:<n>, picking one, or :far, the largest elsewhere], menu-bar[:open], also in the background
-/// or a session step: window  tab  split  block[:<type>]  session[:<id>]  label:<name>  detach
+/// or a session step: window  tab  split  block[:<type>]  editor  session[:<id>]  label:<name>  detach
 ///   new-on:<host>  connect:<host>  pick-host
 ///   close-window  close-pane  end-session  undo-close  zoom  quick  quit  drop:<file>
 /// or, also without a window: quit-completely, reopen as the Dock asks for it,
@@ -185,6 +185,7 @@ struct InspectionScript {
         case "tab":       state.newTab()
         case "split":     state.splitSelected(direction: .horizontal)
         case "block":     state.openBlock(arg ?? "files")
+        case "editor":    state.toggleEditor()
         case "split-down": state.splitSelected(direction: .vertical)
         case "session":
             DetachedSessions.shared.refresh()

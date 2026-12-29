@@ -265,12 +265,14 @@ extension CommandPalette {
     }
 
     func fileResultRow(_ f: CwdFile) -> Command {
-        Command(id: "file.\(f.path)", icon: "doc",
+        let editor = state.selectedTab?.paneTree.activePane?.content as? EditorHost
+        return Command(id: "file.\(f.path)", icon: "doc",
                 title: f.name,
-                subtitle: "File · \(Self.ageFormatter.localizedString(for: f.mtime, relativeTo: Date())) · types its path",
+                subtitle: "File · \(Self.ageFormatter.localizedString(for: f.mtime, relativeTo: Date())) · \(editor == nil ? "types its path" : "opens it here")",
                 shortcut: "",
-                run: { [weak state] in
+                run: { [weak state, weak editor] in
                     guard let state else { return }
+                    if let editor { _ = editor.take(files: [f.path]); return }
                     Self.insertInActivePane(state: state,
                                             text: shellQuote(f.path))
                 })
@@ -559,7 +561,15 @@ extension CommandPalette {
         assert(Set(list.map(\.id)).subtracting(scripted.map(\.id)) == Set(Self.catalog.map(\.id)))
         // Hidden commands (Settings → Palette) drop out of the ⌘K list;
         // their keyboard shortcuts / menu items still work.
-        return reordered(list + placedBeside).filter { !prefs.hiddenPaletteCommands.contains($0.id) }
+        return reordered(list + editor + placedBeside).filter { !prefs.hiddenPaletteCommands.contains($0.id) }
+    }
+
+    private var editor: [Command] {
+        guard let (_, isDrawn) = state.editorInFront else { return [] }
+        return [Command(id: "editor", icon: isDrawn ? "terminal" : "doc.text",
+                        title: isDrawn ? "Show Neovim as a Terminal" : "Show Neovim as an Editor",
+                        subtitle: "This pane; what is open stays open", also: "native nvim vim", shortcut: "",
+                        run: { state.toggleEditor() })]
     }
 
     /// A shell on each other machine, and a block of each type there is.

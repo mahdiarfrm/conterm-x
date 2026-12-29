@@ -550,7 +550,7 @@ extension CommandPalette {
         let pb = NSPasteboard.general
         pb.clearContents()
         pb.setString(entry.text, forType: .string)
-        state.selectedTab?.paneTree.activePane?.controller?.sendText(entry.text)
+        _ = state.selectedTab?.paneTree.activePane?.content?.insert(entry.text)
     }
 
     // MARK: - SSH hosts mode
@@ -767,6 +767,10 @@ extension CommandPalette {
     @MainActor
     static func runInNewTab(state: AppState, command: String) {
         state.togglePalette()
+        openTab(in: state, running: command)
+    }
+    @MainActor
+    private static func openTab(in state: AppState, running command: String) {
         let tab = state.addTab()
         // Pane controller mounts via SwiftUI's NSViewRepresentable
         // lifecycle; retry every 50ms until it's there.
@@ -796,11 +800,12 @@ extension CommandPalette {
     }
 
     /// Run `command` in the currently-active pane of the selected tab.
-    /// Newline appended so the shell executes it.
+    /// Newline appended so the shell executes it. A pane without a shell leaves
+    /// it to a new tab.
     @MainActor
     static func runInActivePane(state: AppState, command: String) {
-        guard let pane = state.selectedTab?.paneTree.activePane,
-              let ctrl = pane.controller else { return }
+        guard let pane = state.selectedTab?.paneTree.activePane, pane.content != nil else { return }
+        guard let ctrl = pane.controller else { return openTab(in: state, running: command) }
         ctrl.typeText(command)
         ctrl.sendReturn()
     }
@@ -810,8 +815,7 @@ extension CommandPalette {
     /// file paths) rather than execute.
     @MainActor
     static func insertInActivePane(state: AppState, text: String) {
-        guard let pane = state.selectedTab?.paneTree.activePane,
-              let ctrl = pane.controller else { return }
-        ctrl.typeText(text)
+        guard let content = state.selectedTab?.paneTree.activePane?.content else { return }
+        if let terminal = content as? Ghostty.SurfaceController { terminal.typeText(text) } else { _ = content.insert(text) }
     }
 }

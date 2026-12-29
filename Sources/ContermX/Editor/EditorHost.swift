@@ -60,6 +60,7 @@ final class EditorHost: PaneContent {
     }
     func setVisible(_ on: Bool) { view.setVisible(on) }
     func enlarge(by points: Double?) -> Bool { view.enlarge(by: points); return true }
+    func insert(_ text: String) -> Bool { model.paste(text); return true }
     func take(files: [String]) -> Bool {
         model.lua(EditorScript.call("open"), .list(files.map { .text($0) }))
         return true
@@ -67,6 +68,18 @@ final class EditorHost: PaneContent {
 }
 
 extension AppState {
+    /// The pane in front has a Neovim, and this is what is seen of it.
+    var editorInFront: (pane: Pane, isDrawn: Bool)? {
+        guard let pane = selectedTab?.paneTree.activePane, pane.type == nil, pane.streams.contains(EditorLink.stream), prefs.nativeEditor else { return nil }
+        return (pane, !pane.staysTerminal)
+    }
+    /// The terminal that Neovim also has, or the editor again.
+    func toggleEditor() {
+        guard let (pane, isDrawn) = editorInFront else { return }
+        pane.staysTerminal = isDrawn
+        reshow(pane)
+    }
+
     /// Shows something else in a pane whose program goes on, as its terminal
     /// for the editor.
     func reshow(_ pane: Pane) {
