@@ -165,7 +165,7 @@ struct InspectionScript {
         case "tailnet":   state.tailnetOpen = true
         case "transfers": Transfers.shared.open(in: state)
         case "alert":
-            state.ask(DropAlert(topic: "Sessions", title: "End “build”?",
+            state.ask(DropAlert(topic: "Sessions", title: arg ?? "End “build”?",
                                 message: "2 shells. Anything running in it stops.",
                                 tone: .bad, buttons: ["End Session", "Cancel"])) { _ in }
         case "dismiss":

@@ -278,7 +278,8 @@ extension View {
 }
 
 /// A label whose characters roll up out of a blur one after another, so
-/// the word assembles like rolling clock digits instead of typing out.
+/// the word assembles like rolling clock digits instead of typing out. It
+/// breaks into lines like any text.
 struct RollUpText: View {
     let text: String
     let font: Font
@@ -300,8 +301,9 @@ struct RollUpText: View {
     }
 
     var body: some View {
-        HStack(spacing: 0) {
-            ForEach(Array(text.enumerated()), id: \.offset) { i, ch in
+        let letters = Array(Self.shortened(text))
+        LetterLines(letters: letters) {
+            ForEach(Array(letters.enumerated()), id: \.offset) { i, ch in
                 Text(String(ch))
                     .font(font)
                     .foregroundStyle(color)
@@ -312,6 +314,66 @@ struct RollUpText: View {
         // Or it is read a letter at a time.
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(text)
+    }
+
+    /// A name can be as long as anyone likes. Its two ends tell the most.
+    static func shortened(_ text: String, to most: Int = 120) -> String {
+        text.count <= most ? text : text.prefix(most * 2 / 3) + "…" + text.suffix(most / 3 - 1)
+    }
+}
+
+/// Letters that are views of their own, in lines: broken between words, and in
+/// a word only if it is longer than a line, as an address can be.
+struct LetterLines: Layout {
+    let letters: [Character]
+    var spacing: CGFloat = 2
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let spots = place(subviews, in: proposal.width ?? .infinity)
+        return CGSize(width: spots.map(\.maxX).max() ?? 0, height: spots.map(\.maxY).max() ?? 0)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        for (view, spot) in zip(subviews, place(subviews, in: proposal.width ?? bounds.width)) {
+            view.place(at: CGPoint(x: bounds.minX + spot.minX, y: bounds.minY + spot.minY), proposal: .unspecified)
+        }
+    }
+
+    private func place(_ subviews: Subviews, in width: CGFloat) -> [CGRect] {
+        let sizes = subviews.map { $0.sizeThatFits(.unspecified) }, starts = Self.starts(of: letters, widths: sizes.map(\.width), in: width)
+        var x: CGFloat = 0, y: CGFloat = 0, line: CGFloat = 0
+        return sizes.enumerated().map { i, size in
+            if starts.contains(i) { (x, y, line) = (0, y + line + spacing, 0) }
+            defer { x += size.width; line = max(line, size.height) }
+            return CGRect(origin: CGPoint(x: x, y: y), size: size)
+        }
+    }
+
+    /// The letters that a new line begins with, besides the first.
+    static func starts(of letters: [Character], widths: [CGFloat], in width: CGFloat) -> Set<Int> {
+        var starts: Set<Int> = [], x: CGFloat = 0, i = 0
+        while i < letters.count {
+            // A space at the end of a line may stand over.
+            if letters[i].isWhitespace { x += widths[i]; i += 1; continue }
+            let end = letters[i...].firstIndex(where: \.isWhitespace) ?? letters.count
+            let word = widths[i..<end].reduce(0, +)
+            if x > 0, x + word > width { starts.insert(i); x = 0 }
+            if word <= width { x += word; i = end; continue }
+            var after = i
+            for j in i..<end {
+                if x + widths[j] > width, j > i {
+                    // Rather behind a mark than in a name.
+                    let at = after > i ? after : j
+                    starts.insert(at)
+                    x = widths[at..<j].reduce(0, +)
+                    i = at
+                }
+                x += widths[j]
+                if "@./-_:".contains(letters[j]) { after = j + 1 }
+            }
+            i = end
+        }
+        return starts
     }
 }
 
