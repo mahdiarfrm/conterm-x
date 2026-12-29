@@ -10,7 +10,7 @@ terminal, a list of files, or a block you write in Lua. Conterm X is derived fro
 [Install](#install) the disk image, or [build it](#build) from source. The iPhone
 and iPad app is in [conterm-x-ios](https://github.com/mahdiarfrm/conterm-x-ios).
 
-<img src="docs/assets/screens/x-window.png" alt="A window with tabs along the top and a terminal split in two">
+<img src="docs/assets/screens/x-window.png" alt="A window with tabs along the top and two panes: one runs tests, in the other an agent is at work, as the pill at the top of each says">
 
 This branch also builds an experimental edition whose server has the terminal
 engine of the Blood project; see [blood/README.md](blood/README.md).
@@ -26,7 +26,8 @@ engine of the Blood project; see [blood/README.md](blood/README.md).
 - **Other machines.** Run a window's shells on another Mac or Linux machine over
   Tailscale, which is built in, or over SSH. Copy files both ways and open the
   other machine's ports in your browser. One window can have panes from several
-  machines.
+  machines. After an `ssh` that you typed in a pane, `⇧⌘E` and `⌥⌘E` open the
+  files and the Neovim of that machine.
 - **Transfers.** Files on their way to and from other machines are in a list with
   their progress, in the app and with `cx transfers`. Pause, resume or stop them.
   After a lost connection a copy goes on from what has arrived.
@@ -53,8 +54,10 @@ engine of the Blood project; see [blood/README.md](blood/README.md).
   another machine: smooth scrolling, the Mac's shortcuts, and the command line,
   messages and completions as part of the window.
 - **The window.** Tabs on top or in a sidebar, splits, tab groups, an overview of
-  all tabs, find, themes, and a command palette on `⌘K`. Actions have quiet
-  sounds, which Settings → General turns down or off.
+  all tabs, find, themes, and a command palette on `⌘K`. A pill at the top of each
+  pane says what goes on in it, such as a build, a copy or a lost connection, also
+  after `ssh`. Actions have quiet sounds, which Settings → General turns down or
+  off.
 
 | | |
 |---|---|
