@@ -96,7 +96,7 @@
       <p class="lead">Conterm X is built around sessions, and a terminal is one of the things that a session can hold.</p>
       <ul>
         <li><canvas class="move" data-figure="stack" aria-hidden="true"></canvas><h3><a href="guide/sessions.html">Sessions</a></h3><p>Tabs and splits under one name, kept by the server. Each has a history you can go back in.</p></li>
-        <li><canvas class="move" data-figure="build" aria-hidden="true"></canvas><h3><a href="guide/blocks.html">Blocks</a></h3><p>What a pane can be: a terminal, a list of files, or something you write in Lua.</p></li>
+        <li><canvas class="move" data-figure="build" aria-hidden="true"></canvas><h3><a href="guide/blocks.html">Blocks</a></h3><p>What a pane can be: a terminal, your Neovim, a list of files, or something you write in Lua.</p></li>
         <li><canvas class="move" data-figure="agent" aria-hidden="true"></canvas><h3><a href="guide/agent-status.html">Needs You</a></h3><p>The agents that wait for an answer, from every machine you are connected to, in one list.</p></li>
         <li><canvas class="move" data-figure="twist" aria-hidden="true"></canvas><h3><a href="guide/sessions.html">Switcher</a></h3><p>Every session on every machine, with its screen as it is now.</p></li>
         <li><canvas class="move" data-figure="handover" aria-hidden="true"></canvas><h3><a href="guide/files.html">Transfers</a></h3><p>Files on their way between machines. Pause one and go on later, also after a lost connection.</p></li>
@@ -246,6 +246,21 @@ cx -S myhost open api</code></pre></div><figcaption><strong>Put it on a server.<
       <p><strong>Say what there is to see.</strong> Lists, text, images, meters, fields and web pages. Each app draws them its own way, and <code>cx</code> draws them as text.</p>
       <p><strong>Put a program in it.</strong> Give a dev server its own restart button. It keeps the screen, the history and everything else a terminal has.</p>
       <p><strong>Use it from anywhere.</strong> Its methods can be called from a script, by an agent or from another machine. <a href="guide/blocks.html">How to write one</a>, or <a href="guide/find-plugins.html">find one</a></p>
+    </div>
+  </section>
+
+  <section class="room night" id="neovim" aria-labelledby="neovim-title">
+    <div class="wide">
+      <h2 id="neovim-title">Your Neovim, drawn by the app</h2>
+      <p class="lead">One of the blocks that come with it is an editor: the Neovim you have, with your configuration and plugins, on this Mac or on a server. Close the window and it goes on.</p>
+    </div>
+    <div class="pair alone">
+      <img class="on-mac left" src="assets/screens/x-neovim.png?v=0.26.0" width="1200" height="750" loading="lazy" alt="Neovim in a Conterm X window, split in two. An option is being typed in its command line, with a list of completions above it">
+    </div>
+    <div class="wide three">
+      <p><strong>With the keys of a Mac.</strong> Scrolling follows your fingers. ⌘C, ⌘V, ⌘Z and ⌘S work in every mode, and the other mouse button opens a menu.</p>
+      <p><strong>Nothing to press Enter for.</strong> The command line, messages, completions and tabs belong to the window. Questions have buttons.</p>
+      <p><strong>A terminal when you want one.</strong> ⌘K switches between the two, and other apps and phones see the same Neovim. <a href="guide/neovim.html">How it works</a></p>
     </div>
   </section>
 
