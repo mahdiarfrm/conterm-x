@@ -20,8 +20,7 @@ public enum CxRemote {
     """
 
     public static func isValid(_ host: String) -> Bool {
-        // A leading dash would be read by ssh as an option.
-        !host.isEmpty && !host.hasPrefix("-") && !host.contains { $0.isWhitespace || $0 == "\0" } && (!host.hasPrefix("ssh://") || SSHDial(address: host) != nil)
+        tailnetName(host) != nil ? !host.contains { $0.isWhitespace || $0 == "\0" } : SSHDial(address: host) != nil
     }
 
     /// The name in `ts://name`.
@@ -34,10 +33,12 @@ public enum CxRemote {
     }
     /// For `ssh`, up to the command it is to run there.
     private static func words(_ host: String) -> [String] {
-        host.hasPrefix("ssh://") ? SSHDial(address: host)?.words ?? ["--", host] : ["--", host]
+        SSHDial(address: host)?.words ?? ["--", host]
     }
     /// In a command line to be typed.
-    static func quoted(_ host: String) -> String { host.contains { "?&~".contains($0) } ? "'\(host)'" : host }
+    static func quoted(_ host: String) -> String {
+        host.unicodeScalars.allSatisfy { CharacterSet.alphanumerics.contains($0) || "@:/._-".unicodeScalars.contains($0) } ? host : "'\(host)'"
+    }
 
     private static func greeted(_ fd: Int32, by name: String, timeout: Int) throws -> Int32 {
         var wait = timeval(tv_sec: timeout, tv_usec: 0)

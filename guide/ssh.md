@@ -57,6 +57,10 @@ show it.
 No terminal is made on the host for it, and nothing stays installed in your
 login files. What those files print before `cx` answers is skipped.
 
+The names of a user, a host and a jump host have letters, digits and a few signs
+such as `.`, `-`, `_` and `@`. One with a `$`, a quote or a semicolon is refused
+as "not a host", because `ssh` gives some of them to a shell.
+
 ### Where cx is looked for
 
 `cx` need not be on the `PATH` of the host. The first of these that exists is
