@@ -332,6 +332,10 @@ final class Server {
         guard !new.isEmpty else { return }
         told[b.id] = .object(now)
         happened(b, "changed", .object(["state": .object(new)]))
+        // Apps have the streams from the lists, and draw the pane by them.
+        if b.contract.streams.contains(where: { s in s.at.map { (before[$0]?.text == "") != (now[$0]?.text == "") } == true }), let session = sessions.session(of: b.id) {
+            tell(Cx.Event(.arranged, pane: b.id, session: session))
+        }
     }
     private func happened(_ b: any Block, _ name: String, _ data: JSON) {
         var e = Cx.Event(.block, session: sessions.session(of: b.id))

@@ -181,6 +181,31 @@ import Testing
         #expect(try String(contentsOfFile: file, encoding: .utf8) == "one\na \"b\" \\\\ 'c'\nd\nthree\n")
     }
 
+    /// Without Neovim it says what to do, and goes on once there is one.
+    @Test(.enabled(if: TerminalBlockTests.nvim != nil)) func aMissingNeovimIsExplained() throws {
+        let code = try String(contentsOfFile: Self.ours + "/nvim.lua", encoding: .utf8), late = "/tmp/cxt-nvim-\(UUID().uuidString.prefix(8))"
+        defer { unlink(late) }
+        let h = try harness(["nvim": code.replacingOccurrences(of: "\"nvim --cmd", with: "\"\(late) --clean --cmd")]), pane = try h.start().pane
+        let id = try h.cx(["edit", "work/note.txt"], pane: pane).out
+        try h.waitText(id, "Then press Return.")
+        #expect(try h.text(id).contains("Neovim is not installed here"))
+        #expect(try h.cx(["nvim", "files"], pane: pane).out.contains("there is no nvim on this machine"))
+        // Pressed too early, it says so again.
+        try h.send(id, "\r")
+        try h.wait("the advice again") { try h.text(id).contains("Then press Return.") && h.cx(["nvim", "files"], pane: pane).out.contains("there is no nvim") }
+        // An app shows the terminal as long as there is nothing else.
+        func streams() throws -> [String]? { try h.call(.init(op: .sessions)).sessions?.lazy.compactMap { $0.streams?[id] }.first }
+        #expect(try streams() == [])
+        #expect(symlink(try #require(TerminalBlockTests.nvim), late) == 0)
+        try h.wait("Neovim") {
+            if try h.text(id).contains("Then press Return.") { try h.send(id, "\r") }
+            return try h.cx(["nvim", "files"], pane: pane).out.contains("note.txt")
+        }
+        #expect(try streams() == ["nvim"])
+        let quit = try h.cx(["nvim", "quit"], pane: pane)
+        #expect(quit.code == 0, "\(quit.out)")
+    }
+
     /// As `EDITOR`: it comes back when the file has been closed.
     @Test(.enabled(if: TerminalBlockTests.nvim != nil)) func anEditorIsWaitedFor() throws {
         let code = try String(contentsOfFile: Self.ours + "/nvim.lua", encoding: .utf8)

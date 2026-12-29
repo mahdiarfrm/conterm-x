@@ -34,6 +34,21 @@ import Testing
         #expect(pane.agent.phase == .idle)
     }
 
+    /// Without a Neovim its pane is a terminal, and an editor once there is one.
+    @Test func itIsDrawnAsWhatIsThere() throws {
+        let (state, pane, _) = try shown()
+        // The connection was refused before the list said why.
+        pane.staysTerminal = true
+        state.set(streams: [], of: pane)
+        #expect(!pane.isEditor(state.prefs))
+        state.set(streams: [EditorLink.stream], of: pane)
+        #expect(pane.isEditor(state.prefs))
+        // Asked for, the terminal stays.
+        pane.staysTerminal = true
+        state.set(streams: [EditorLink.stream], of: pane)
+        #expect(!pane.isEditor(state.prefs))
+    }
+
     /// Neovim would go on drawing for a viewer that nobody sees.
     @Test func aClosedTabLetsGoOfIt() throws {
         let (state, pane, host) = try shown(), wire = Wire()

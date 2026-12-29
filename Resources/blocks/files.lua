@@ -240,9 +240,12 @@ local function edit(self, path, done)
     for _, b in ipairs(cx.block.list()) do if b.id == new then state = b.state end end
     if state and not state.server and state.running and tries < 30 then return end
     stop()
+    local none = "there is no nvim on this machine, or not where your shell looks"
+    -- The pane says how to get one, and waits for it.
+    if state and state.server == "" then return done(nil, none) end
     if state and (state.server or state.running) then has_editor = true return done { pane = new } end
     if state then cx.block.close(new) end
-    done(nil, "there is no nvim on this machine, or not where your shell looks")
+    done(nil, none)
   end)
 end
 

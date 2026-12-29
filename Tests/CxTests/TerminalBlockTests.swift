@@ -423,11 +423,10 @@ import Testing
         #expect(r.code == 0, "\(r.out)")
     }
 
-    /// What the shell says of it stays to be read.
+    /// In the pane as well as to who calls it.
     @Test func aMachineWithoutNeovimSaysSo() throws {
         let h = try editor("no-such-nvim"), id = try open(h, "nvim")
-        try h.waitText(id, "no-such-nvim")
-        try soon("its end") { try state(h, id)?["status"] != nil || state(h, id)?["running"]?.flag == false }
+        try h.waitText(id, "Neovim is not installed here")
         let r = try call(h, id, "lines", [:])
         #expect(!r.ok && r.error?.contains("no nvim") == true, "\(r)")
     }

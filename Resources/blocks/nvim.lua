@@ -155,13 +155,17 @@ local function quoted(text) return "'" .. text:gsub("'", "'\\''") .. "'" end
 
 -- Whether the shell found no Neovim.
 local missing = false
+-- Runs in its place then, until Return is pressed. In sh, as the user's own
+-- shell may read a line in another way.
+local advice = [[sh -c 'if command -v brew >/dev/null; then how="Install it with: brew install neovim"; else how="Install it with the package manager of this machine."; fi
+printf "\033[H\033[2J\033[3J\n  Neovim is not installed here, or not where your shell looks.\n\n  %s\n\n  Then press Return." "$how"; read -r _']]
 
 --- Runs f when Neovim can be asked, which takes a moment after it was opened.
 local function ready(self, done, f)
   local tries, stop = 0, nil
   local function look()
-    if self.state.server then f()
-    elseif missing then done(nil, "there is no nvim on this machine, or not where your shell looks")
+    if missing then done(nil, "there is no nvim on this machine, or not where your shell looks")
+    elseif self.state.server then f()
     elseif tries >= 50 then done(nil, "Neovim doesn't start")
     else return false end
     if stop then stop() end
@@ -230,7 +234,7 @@ return {
     { "changed", "list", "Their names; empty for one that has none" },
     { "new", "flag", "Whether the file in front is one that hasn't been written yet" },
     { "mode", "text", "Neovim's mode: n, i, v and so on" },
-    { "server", "text", "The address of Neovim's own socket" },
+    { "server", "text", "The address of Neovim's own socket; empty if no Neovim was found" },
     { "program", "text", "Where the running Neovim is" },
   },
   streams = { nvim = { "Neovim's own language, for an app that draws it itself", at = "server" } },
@@ -250,9 +254,13 @@ return {
   end,
   on = {
     ended = function(self, e)
-      -- A shell says so when it has no such program; that stays to be read.
+      if missing then return self:start() end
+      -- A shell says so when it has no such program.
       missing = e.status == 127
-      if not missing then self:finish() end
+      if not missing then return self:finish() end
+      -- Nothing that an app could draw.
+      self:set { server = "" }
+      self:start(advice)
     end,
   },
   methods = {

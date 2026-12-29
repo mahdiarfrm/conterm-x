@@ -6,7 +6,8 @@ configuration and plugins, on this Mac or on any machine you can reach. Like a
 shell, it goes on in the server when its window closes.
 
 Neovim has to be installed on the machine. The app works with version 0.10 and
-later; an older one is shown as a terminal.
+later; an older one is shown as a terminal. Where there is none, the pane says how
+to install it, and goes on with your file when you press Return after that.
 
 ## Open it
 

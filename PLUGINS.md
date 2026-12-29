@@ -675,7 +675,8 @@ return {
 ```
 
 `at` is the field of the state with the path of a Unix socket on the block's
-machine, which the block sets once it knows it. An app that asks for the stream is
+machine, which the block sets once it knows it, or to an empty text while there is
+nothing to draw: then the terminal is shown. An app that asks for the stream is
 connected with the socket, over the network too. Everything else goes on as with
 any terminal: other viewers, `cx attach` and `cx read` have the program's own
 screen, and the pane has the size that all who show it agree on. An app that

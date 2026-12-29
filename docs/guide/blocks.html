@@ -314,7 +314,7 @@ return { about = "The logs of the shop.", terminal = "tail -f ~/shop/log/*.log" 
   terminal = "nvim",
   <i>-- …</i>
 }</code></pre></div>
-<p><code class=whole>at</code> is the field of the state with the path of a Unix socket on the block's machine, which the block sets once it knows it. An app that asks for the stream is connected with the socket, over the network too. Everything else goes on as with any terminal: other viewers, <code class=whole>cx attach</code> and <code class=whole>cx read</code> have the program's own screen, and the pane has the size that all who show it agree on. An app that doesn't know the stream shows the terminal.</p>
+<p><code class=whole>at</code> is the field of the state with the path of a Unix socket on the block's machine, which the block sets once it knows it, or to an empty text while there is nothing to draw: then the terminal is shown. An app that asks for the stream is connected with the socket, over the network too. Everything else goes on as with any terminal: other viewers, <code class=whole>cx attach</code> and <code class=whole>cx read</code> have the program's own screen, and the pane has the size that all who show it agree on. An app that doesn't know the stream shows the terminal.</p>
 <p>Whoever has the socket can do what the program can. People a session is shared with don't get it.</p>
 <h2 id="the-terminal-itself"><a href="#the-terminal-itself">The terminal itself</a></h2>
 <p>The terminal is such a file too, <code class=whole>terminal.lua</code>. One of yours in <code>~/.config/conterm-x/blocks</code> takes its place in every new tab and split and with <code class=whole>cx new</code>:</p>

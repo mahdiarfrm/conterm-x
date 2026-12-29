@@ -163,7 +163,8 @@ extension Client {
     /// Connects it with the socket of a block's program, once that has one.
     private func attach(to name: String, of id: String, _ size: Cx.Size) throws -> Cx.Reply? {
         let b = try server.blocks[id].orThrow(noPane(id))
-        let at = try (b.contract.streams.first { $0.name == name }?.at).orThrow("a \(b.contract.type) has no stream “\(name)”")
+        let stream = b.contract.streams.first { $0.name == name }
+        let at = try (stream?.at).orThrow("a \(b.contract.type) has no stream “\(name)”")
         var found: (Int32, Pane)?
         let since = Date()
         later({ [weak b] in
@@ -172,6 +173,7 @@ extension Client {
             guard let t = b.terminal else { return nil }
             // It says where in its own time, and listens there a little later.
             guard t.pid > 0 else { return .failure(.init("its program has ended")) }
+            if let stream, b.isWithout(stream) { return .failure(.init("its program can only be shown as a terminal now")) }
             do {
                 if let path = b.state[at]?.text, !path.isEmpty, let fd = try CxSocket.connect(path, waits: false) {
                     found = (fd, t)
