@@ -150,17 +150,15 @@ extension EditorView {
         onActivate()
         window?.makeFirstResponder(self)
         // ⌃ and a click is the other button on a Mac.
-        press(e.modifierFlags.contains(.control) ? .right : .left, e)
+        if e.modifierFlags.contains(.control) { askForMenu(target(cell(e)), e) } else { press(.left, e) }
     }
     override func mouseDragged(with e: NSEvent) { drag(e) }
     override func mouseUp(with e: NSEvent) { release(e) }
     override func rightMouseDown(with e: NSEvent) {
         onActivate()
         window?.makeFirstResponder(self)
-        press(.right, e)
+        askForMenu(target(cell(e)), e)
     }
-    override func rightMouseDragged(with e: NSEvent) { drag(e) }
-    override func rightMouseUp(with e: NSEvent) { release(e) }
     override func otherMouseDown(with e: NSEvent) { press(e.buttonNumber == 3 ? .x1 : e.buttonNumber == 4 ? .x2 : .middle, e) }
     override func otherMouseDragged(with e: NSEvent) { drag(e) }
     override func otherMouseUp(with e: NSEvent) { release(e) }

@@ -223,6 +223,51 @@ import Testing
         #expect(abs(v.cursorFrame.minX - EditorView.inset.left - 25 * c.width) < 1 && abs(v.cursorFrame.minY - EditorView.inset.top - 5 * c.height) < 1)
     }
 
+    @Test func theOtherButtonShowsItsMenu() async throws {
+        let (v, w, n) = try await editor(["one two", "three four", "five"])
+        defer { n.stop(); w.close() }
+        let m = v.model, window = try #require(m.screen.stack.first { $0 != 1 })
+        func entries(_ row: Int, _ column: Int) async throws -> [EditorView.Entry] {
+            m.mouse(.move, "", [], grid: window, row: row, column: column)
+            return try await ask(m, EditorScript.call("menu")).list.compactMap(EditorView.Entry.init)
+        }
+        _ = try await ask(m, """
+        vim.cmd([[anoremenu PopUp.Mine.Deep\\ one <Cmd>let g:hit = 'deep'<CR>]])
+        vim.cmd([[anoremenu PopUp.Off <Nop>]]) vim.cmd([[amenu disable PopUp.Off]])
+        """)
+        // The cursor goes to where the click is.
+        var all = try await entries(1, 6)
+        #expect(try await ask(m, "return vim.api.nvim_win_get_cursor(0)").list.map(\.integer) == [2, 6])
+        #expect(all.contains { $0.name == "Paste" && $0.use == .paste } && all.contains { $0.name == "Select All" && $0.use == .all })
+        #expect(!all.contains { ["Cut", "Off", "Go to definition", "How-to disable mouse"].contains($0.name) })
+        #expect(all.last?.isLine == false && all.first?.isLine == false)
+        let mine = try #require(all.first { $0.name == "Mine" }?.entries?.first)
+        #expect(mine.name == "Deep one")
+        let menu = v.menu(all), item = try #require(menu.items.first { $0.title == "Mine" }?.submenu?.items.first)
+        #expect(menu.items.first { $0.title == "Select All" }?.keyEquivalent == "a")
+        _ = NSApp.sendAction(try #require(item.action), to: item.target, from: item)
+        try await drawn(m)
+        #expect(try await ask(m, "return vim.g.hit").text == "deep")
+
+        // In what is selected it stays, and outside of it nothing is any more.
+        key(v, "g", 5); key(v, "g", 5); key(v, "0", 29); key(v, "v", 9); key(v, "e", 14)
+        try await drawn(m)
+        all = try await entries(0, 1)
+        #expect(all.contains { $0.name == "Cut" && $0.use == .cut } && all.contains { $0.name == "Copy" && $0.use == .copy })
+        #expect(try await ask(m, "return ContermXView.selected()").text == "one")
+        all = try await entries(2, 1)
+        #expect(!all.contains { $0.name == "Cut" })
+        #expect(try await ask(m, "return vim.api.nvim_get_mode().mode").text == "n")
+
+        // One that the user has mapped is theirs, as is one on a status line.
+        _ = try await ask(m, "vim.o.laststatus = 2")
+        try await drawn(m)
+        m.mouse(.move, "", [], grid: 1, row: v.model.screen.grids[window]?.rows.count ?? 0, column: 3)
+        #expect(try await ask(m, EditorScript.call("menu")) == .null)
+        _ = try await ask(m, "vim.keymap.set('n', '<RightMouse>', '<Nop>')")
+        #expect(try await entries(0, 1).isEmpty)
+    }
+
     /// Or what lies over everything to dim it would have a frame around it.
     @Test func whatCoversAllReachesTheEdge() async throws {
         let (v, w, n) = try await editor(["one", "two"])

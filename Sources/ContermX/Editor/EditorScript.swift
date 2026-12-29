@@ -54,17 +54,77 @@ enum EditorScript {
       vim.cmd.stopinsert()
       vim.schedule(function() pcall(vim.cmd, redo and "silent redo" or "silent undo") end)
     end
+    -- The mode as the functions about mappings know it.
+    local function mapmode()
+      local mode = vim.api.nvim_get_mode().mode
+      return mode:sub(1, 2) == "no" and "o" or ({ v = "x", V = "x", ["\22"] = "x", S = "s", ["\19"] = "s", R = "i" })[mode:sub(1, 1)] or mode:sub(1, 1)
+    end
     -- What keys with the Command key do in every text field of a Mac.
     local usual = { ["<D-Left>"] = "<Home>", ["<D-Right>"] = "<End>", ["<D-Up>"] = "<C-Home>", ["<D-Down>"] = "<C-End>" }
     -- Such a key: the user's own mapping goes first. One that nobody has a use
     -- for is dropped, or insert mode would write its name.
     function view.command(key, name)
-      local mode = vim.api.nvim_get_mode().mode
-      local kind = mode:sub(1, 2) == "no" and "o" or ({ v = "x", V = "x", ["\22"] = "x", S = "s", ["\19"] = "s", R = "i" })[mode:sub(1, 1)] or mode:sub(1, 1)
+      local kind = mapmode()
       if vim.fn.maparg(key, kind) ~= "" then vim.api.nvim_input(key) return end
       if name and view[name] then return view[name]() end
       if key == "<D-BS>" and kind == "i" then vim.api.nvim_input("<C-u>") return end
       if usual[key] then vim.api.nvim_input(usual[key]) end
+    end
+    -- The entries of the menu PopUp for where the pointer is. Nil leaves the
+    -- click to Neovim. The cursor goes there first, unless that is in what is
+    -- selected: as 'mousemodel' "popup_setpos" says, and as on a Mac.
+    function view.menu()
+      local kind, at = mapmode(), vim.fn.getmousepos()
+      if not ({ n = 1, x = 1, s = 1, i = 1 })[kind] or vim.o.mousemodel:sub(1, 5) ~= "popup" or at.winid == 0 or at.line == 0 then return end
+      local buf = vim.api.nvim_win_get_buf(at.winid)
+      local mapped = vim.api.nvim_buf_call(buf, function()
+        return vim.fn.maparg("<RightMouse>", kind) ~= "" or vim.fn.maparg("<RightRelease>", kind) ~= ""
+      end)
+      if mapped then return end
+      local shape, here, inside = visual(), vim.api.nvim_get_current_win() == at.winid, false
+      if shape and here then
+        for _, r in ipairs(vim.fn.getregionpos(vim.fn.getpos("v"), vim.fn.getpos("."), { type = shape })) do
+          if r[1][2] == at.line and (shape == "V" or at.column >= r[1][3] and at.column <= r[2][3]) then inside = true end
+        end
+      end
+      if not inside then
+        if shape then vim.cmd("normal! \27") kind = "n" end
+        if not here then
+          if kind == "i" then vim.cmd.stopinsert() kind = "n" end
+          vim.api.nvim_set_current_win(at.winid)
+        end
+        pcall(vim.api.nvim_win_set_cursor, at.winid, { at.line, math.max(0, at.column - 1) })
+      end
+      local mode = (kind == "x" or kind == "s") and "v" or kind
+      -- Whose entries depend on what is under the cursor say so now.
+      pcall(vim.api.nvim_exec_autocmds, "MenuPopup", { pattern = mode, modeline = false })
+      local uses = { Cut = "cut", Copy = "copy", Paste = "paste", ["Select All"] = "all" }
+      local function entries(of)
+        local out = {}
+        for _, i in ipairs(of or {}) do
+          local does, line = (i.mappings or {})[mode], i.name:match("^%-.*%-$")
+          if i.hidden == 1 then
+          elseif i.submenus then
+            local more = entries(i.submenus)
+            if #more > 0 then out[#out + 1] = { name = i.name, entries = more } end
+          elseif line then
+            if #out > 0 and out[#out].name ~= "-" then out[#out + 1] = { name = "-" } end
+          -- One tells how to be rid of this menu in a terminal.
+          elseif does and does.enabled ~= 0 and not does.rhs:find("disable-mouse", 1, true) then
+            local use = uses[i.name]
+            if use and use ~= "all" and not does.rhs:find('"[+*]') then use = nil end
+            out[#out + 1] = { name = i.name, use = use, keys = does.rhs, mapped = does.noremap == 0 }
+          end
+        end
+        if #out > 0 and out[#out].name == "-" then out[#out] = nil end
+        return out
+      end
+      local all = {}
+      for _, m in ipairs(vim.fn.menu_get("PopUp", mode)) do vim.list_extend(all, entries(m.submenus)) end
+      return all
+    end
+    function view.pick(keys, mapped)
+      vim.api.nvim_feedkeys(vim.api.nvim_replace_termcodes(keys, true, true, true), mapped and "m" or "n", false)
     end
     function view.save()
       if vim.bo.buftype ~= "" then return end
