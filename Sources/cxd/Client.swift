@@ -68,8 +68,12 @@ final class Client {
 
     /// One that has stopped reading is let go rather than remembered for.
     func sendEvent(_ d: Data) {
-        if writer.pending > 1 << 20 { close() } else { send(.event, d) }
+        // Counted only while much is on its way, which can be an answer.
+        if writer.pending <= 1 << 20 { late = 0 }
+        late += d.count
+        if late > 1 << 20 { close() } else { send(.event, d) }
     }
+    private var late = 0
 
     /// How much may wait to be read before no more is answered. One of the
     /// user's own is only kept from using up the machine by mistake.
