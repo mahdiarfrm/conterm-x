@@ -343,7 +343,8 @@ same thing, and a `title`; and if wanted `detail`, `icon`, `actions`, and one of
 the file is copied there first, and the pane is shown on that device.
 
 `instead`, a call, is done in place of opening the `file` of a row. The file can
-still be opened with the other mouse button.
+still be opened with the other mouse button. A phone shows the row's `view`, if
+it has one, and has the call in the menu of the row only as one of its `actions`.
 
 `path` in a row is the full path of a file or folder that the row stands for, so
 that it can be dragged from there and its path be copied. For a row with `file`
