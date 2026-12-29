@@ -5,18 +5,18 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
         <title>ContermX</title>
         <sparkle:bundleIdentifier>app.conterm.ContermX</sparkle:bundleIdentifier>
         <item>
-            <title>0.26.0</title>
-            <pubDate>Tue, 29 Dec 2026 06:34:13 +0330</pubDate>
-            <link>https://github.com/mahdiarfrm/conterm-x/releases/tag/v0.26.0</link>
-            <sparkle:version>18</sparkle:version>
-            <sparkle:shortVersionString>0.26.0</sparkle:shortVersionString>
+            <title>0.27.0</title>
+            <pubDate>Tue, 29 Dec 2026 16:08:04 +0330</pubDate>
+            <link>https://github.com/mahdiarfrm/conterm-x/releases/tag/v0.27.0</link>
+            <sparkle:version>19</sparkle:version>
+            <sparkle:shortVersionString>0.27.0</sparkle:shortVersionString>
             <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
             <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
-            <description sparkle:format="markdown"><![CDATA[Conterm X 0.26.0, a macOS terminal whose shells outlive its windows. Requires a Mac with Apple silicon and macOS 14 or later; Liquid Glass needs macOS 26. It goes with version 0.24.0 of the iPhone and iPad app, which has no changes.
+            <description sparkle:format="markdown"><![CDATA[Conterm X 0.27.0, a macOS terminal whose shells outlive its windows. Requires a Mac with Apple silicon and macOS 14 or later; Liquid Glass needs macOS 26. It goes with version 0.24.0 of the iPhone and iPad app, which has no changes: there, a files block lists folders and shows files as before.
 
 ### Install
 
-1. Open `ContermX-0.26.0.dmg` and drag ContermX onto Applications.
+1. Open `ContermX-0.27.0.dmg` and drag ContermX onto Applications.
 2. Open it. The app isn't notarized by Apple, so macOS stops it the first time: click **Done**, then choose **Open Anyway** in System Settings → Privacy & Security.
 
 Versions 0.9.0 and later offer this update by themselves. From an older one, quit Conterm X and drag the new app onto Applications. Your shells keep running.
@@ -29,25 +29,28 @@ An update keeps the running server, and macOS goes on counting it as part of the
 
 ### New
 
-- The app draws Neovim itself. A pane of the `nvim` block has your own Neovim, with your configuration and plugins, on this Mac or another machine: scrolling follows the trackpad, `⌘C`, `⌘V`, `⌘Z`, `⌘S` and others work in every mode, and the other mouse button opens Neovim's menu as one of the Mac.
-- Its command line, messages, completions and tabs are part of the window. Questions have buttons, the output of a command can be scrolled and selected, and nothing asks you to press Enter. What a plugin draws itself looks as it does in a terminal.
-- What you copy in a Neovim on another machine is on this Mac's clipboard too. That machine can't read this one's.
-- `⌘K` switches a Neovim between editor and terminal, and Settings → Terminal turns the editor off. It needs Neovim 0.10 or later. The guide has [a page about it](https://mahdiarfrm.github.io/conterm-x/guide/neovim.html).
-- A tab whose shell is on another machine, also over `ssh`, shows that machine's symbol. One that nothing is known of has a globe.
+- The files block is a file manager. It shows what is in a file beside the list: text and code, Markdown, pictures, PDFs and films.
+- Rename with F2, make a folder with `⇧⌘N`, move to the Trash with `⌘⌫`, and take back each step with `⌘Z`. No file is ever replaced: a copy whose name is taken gets a number.
+- `⌘E` opens a file in Neovim beside the list, on the machine the file is on.
+- Drag files between the Finder, a files block and a terminal, also from one machine to another. Such a copy is among the transfers and can be paused. `⌘C` and `⌘V` copy files as well.
+- Blocks written in Lua can do all of this too: ask for a text, take files that are dropped, show a row closer, and change files without replacing any.
 
 ### Changed
 
-- The note at the top of the window stays long enough to be read, longer for a question, with a light in its colour moving behind it. Several come one after the other.
-- `⌘K`: a line of your shell history chosen in a pane that has no shell runs in a new tab. A file chosen in an editor opens there.
+- When another machine stops answering, the app shows it: in the pane, on its tab, and at the machine's name. It asks as soon as this Mac wakes, and makes the connection again by itself. Before, a pane could stand still for minutes without a sign. `cx attach` does the same in a terminal.
+- On a tailnet, a lost connection is tried again at least every 20 seconds, instead of up to every 2 minutes.
 
 ### Fixed
 
-- Going to another machine and back opened the first tab of the session, or one with an agent in it, instead of the tab you left.
+- After sleep, an agent on another machine was still shown at work after it was done.
+- After switching to a session on another machine, its panes and tabs didn't show what their agents do until something changed.
+- An agent that had been waiting for an answer for a long time could be notified again.
+- A tab kept its old width when its name became known later.
 ]]></description>
-            <enclosure url="https://github.com/mahdiarfrm/conterm-x/releases/download/v0.26.0/ContermX-0.26.0.dmg" length="138174236" type="application/octet-stream" sparkle:edSignature="oOybB02CM6KW+OTD8xJztwE3YlTwtVgzi6vPOvk7gqDWHBFZjPxfLTgjSC3m4vzEWQggBm9mh0bxfp8ltAG2CQ=="></enclosure>
+            <enclosure url="https://github.com/mahdiarfrm/conterm-x/releases/download/v0.27.0/ContermX-0.27.0.dmg" length="138714019" type="application/octet-stream" sparkle:edSignature="OzcBWDpofohnGrJOYuYinaNvqCl3CnfpVBTaxKc5x3ct7Tskm2IpOFOWZ5AHpjSukAZFAU4/xkTxOznhkgfoDg=="></enclosure>
         </item>
     </channel>
 </rss><!-- sparkle-signatures:
-edSignature: GVB+exD7AewLv1tD12psZlaSPY78i9R1GlMyxgIqVjbqAEtWbMqkwqJ+VqbBD3LiYIPzgGnABxWCmwIKVi4kBA==
-length: 4139
+edSignature: N4vjNNZKFrP+k6Zj8qGyb8OjLYaJEkoJm2iYbLdxWeAklx9W/lNtlHGy5Am/sh+sCteVq28gfwU6+PlWD4KsBA==
+length: 4242
 -->
