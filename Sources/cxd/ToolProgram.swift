@@ -24,7 +24,7 @@ final class ToolProgram<Say: Decodable> {
     init(_ words: [String], env more: [String: String?] = [:]) throws {
         let env = ProcessInfo.processInfo.environment
         var its = CxTools.basicEnvironment()
-        for k in ["CONTERM_STATE_HOME", "CX_INIT", "CX_BLOCK_STRICT"] { its[k] = env[k] }
+        for k in ["CONTERM_STATE_HOME", "CX_INIT", "CX_BLOCK_STRICT", "CX_TRASH", "XDG_DATA_HOME"] { its[k] = env[k] }
         its["CX_SOCKET"] = CxSocket.path
         for (k, v) in more { its[k] = v }
         its["PATH"] = (its["PATH"] ?? "/usr/bin:/bin:/usr/sbin:/sbin") + ":" + CxTools.directory

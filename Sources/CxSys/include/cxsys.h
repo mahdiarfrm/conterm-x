@@ -44,4 +44,8 @@ int cx_is_own_address(const char *address);
 /// Takes signals whatever whoever started us had blocked. Call it first.
 void cx_unblock_signals(void);
 
+/// Renames, but never over something that is there. Returns 0, or an errno
+/// value: EEXIST for that.
+int cx_rename_new(const char *from, const char *to);
+
 #endif

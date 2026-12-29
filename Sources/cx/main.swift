@@ -684,6 +684,7 @@ do {
     case "block" where args.first == "host":
         guard args.count == 3 else { fail("block host is for the server", 64) }
         BlockPipe.host(args[1], folder: args[2])
+    case "block" where args == ["work"]: PluginScreen.workOnFiles()
     case "block": try blockCommand(parse(["--cwd", "--timeout", "--beside", "--down", "-s", "--on"]), json: json)
     case "read":
         let a = parse(["--lines"])
