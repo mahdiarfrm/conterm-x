@@ -458,6 +458,50 @@ import Testing
         #expect(try await ask(m, "return vim.o.cmdheight").integer == 3)
     }
 
+    /// Answers as a Neovim that waits for a key after its start.
+    @MainActor private final class Waiting: @MainActor EditorWire {
+        let model: EditorModel, saysBlocking: Bool, mode: String
+        var keys: [String] = [], isAttached = false, words = NvimWire.Reader()
+        init(_ m: EditorModel, mode: String, saysBlocking: Bool) { model = m; self.mode = mode; self.saysBlocking = saysBlocking }
+        func send(_ d: Data) {
+            for s in (try? words.push(d)) ?? [] {
+                switch s {
+                case .question(let n, let what, let a):
+                    var r = NvimValue.null
+                    switch what {
+                    case "nvim_get_mode": r = .map(["mode": .text(keys.isEmpty ? mode : "n"), "blocking": .flag(keys.isEmpty && saysBlocking)])
+                    case "nvim_exec2" where a[0].text == "messages": r = .map(["output": "E5113: it is broken"])
+                    case "nvim_ui_attach": isAttached = true
+                    default: break
+                    }
+                    model.hear(.said([.answer(n, .success(r))]))
+                case .notice("nvim_input", let a): keys.append(a[0].text ?? "")
+                default: break
+                }
+            }
+        }
+        func resize(_ s: Cx.Size) {}
+        func stop() {}
+    }
+    @Test(arguments: [true, false]) func aMistakeAtTheStartIsShown(saysBlocking: Bool) async throws {
+        let m = EditorModel(), wire = Waiting(m, mode: "r", saysBlocking: saysBlocking)
+        m.link = wire
+        m.hear(.joined); m.hear(.viewers(0))
+        try await until("it goes on") { !m.screen.notes.isEmpty }
+        #expect(wire.keys == ["<CR>"])
+        #expect(wire.isAttached)
+        #expect(m.screen.notes.map(\.message.text.plain) == ["E5113: it is broken"])
+    }
+    @Test func aQuestionAtTheStartIsTheTerminals() async throws {
+        let m = EditorModel(), wire = Waiting(m, mode: "r?", saysBlocking: true)
+        var why: String?
+        m.onEnd = { why = $0 }
+        m.link = wire
+        m.hear(.joined); m.hear(.viewers(0))
+        #expect(why != nil)
+        #expect(wire.keys.isEmpty && !wire.isAttached)
+    }
+
     @Test func whatAnotherMachineCopiesComesHere() async throws {
         let (v, w, n) = try await editor(["one", "two"], isAway: true)
         defer { n.stop(); w.close() }

@@ -104,15 +104,38 @@ final class EditorModel {
         joins += 1
         let isAlone = isShared == false, number = joins
         guard isAlone, !wasAlone else { return join(isAlone) }
-        // First what room there will be, or all of it is drawn twice.
-        lua(EditorScript.room) { [weak self] r in
-            guard let self, joins == number else { return }
-            if case .success(let v) = r {
-                lineRows = min(max(v["line"]?.integer ?? 0, 0), 20)
-                knowsLineRows = true
-                tabsAtFirst = [.none, .plain, .drawn([], [:])][min(max(v["tabs"]?.integer ?? 0, 0), 2)]
+        letGo(number) { [weak self] hasWaited in
+            // First what room there will be, or all of it is drawn twice.
+            guard let self else { return }
+            lua(EditorScript.room) { [weak self] r in
+                guard let self, joins == number else { return }
+                if case .success(let v) = r {
+                    lineRows = min(max(v["line"]?.integer ?? 0, 0), 20)
+                    knowsLineRows = true
+                    tabsAtFirst = [.none, .plain, .drawn([], [:])][min(max(v["tabs"]?.integer ?? 0, 0), 2)]
+                }
+                join(true)
+                guard hasWaited else { return }
+                call("nvim_exec2", "messages", .map(["output": true])) { [weak self] r in
+                    guard let self, joins == number, case .success(let v) = r, let said = v["output"]?.text, !said.isEmpty else { return }
+                    screen.apply(.message(NvimMessage(kind: "echo", text: NvimText(plain: said))))
+                    onChange(.notes)
+                }
             }
-            join(true)
+        }
+    }
+    /// A Neovim that had something to say as it started, such as a mistake in
+    /// the user's configuration, waits for a key and answers nothing until then.
+    /// It said it only to its terminal, so it is asked for once it goes on.
+    private func letGo(_ number: Int, _ tries: Int = 0, _ then: @escaping (_ hasWaited: Bool) -> Void) {
+        call("nvim_get_mode") { [weak self] r in
+            guard let self, joins == number else { return }
+            // Some versions don't call it blocking.
+            guard case .success(let m) = r, let mode = m["mode"]?.text, mode.hasPrefix("r") else { return then(tries > 0) }
+            // A question, as about a file that is open elsewhere, is for the user.
+            guard mode != "r?", tries < 100 else { return onEnd("it waits for an answer") }
+            input(mode == "rm" ? "G" : "<CR>")
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.03) { [weak self] in self?.letGo(number, tries + 1, then) }
         }
     }
     private func join(_ isAlone: Bool) {
