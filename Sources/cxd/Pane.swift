@@ -740,6 +740,7 @@ final class Pane {
         i.running = running
         i.command = activity.command
         i.exitCode = activity.exitCode
+        i.began = running && !isProgram ? activity.began?.timeIntervalSince1970 : nil
         i.work = told?.work
         i.agent = activity.agent
         i.label = label

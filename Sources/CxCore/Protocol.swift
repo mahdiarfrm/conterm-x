@@ -380,6 +380,8 @@ public enum Cx {
         /// The last command the shell reported, and how it ended.
         public var command: String?
         public var exitCode: Int32?
+        /// When that was started, if it still runs, in seconds since 1970.
+        public var began: Double?
         /// What it is at, unless somebody sits at that.
         public var work: Work?
         public var agent: Agent?
