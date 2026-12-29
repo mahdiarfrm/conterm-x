@@ -41,9 +41,10 @@ and iPad app is in [conterm-x-ios](https://github.com/mahdiarfrm/conterm-x-ios).
 - **Blocks.** A pane needn't be a terminal. A block is one Lua file that says what
   there is to see, as lists, text, images, web pages, meters and fields, and what
   can be done; it may also run a program on a screen of its own. The Mac and
-  iPhone apps draw it, `cx` can call it, and a list of files comes with the app.
-  Settings installs plugins with more of them from git, after showing what each
-  asks for.
+  iPhone apps draw it, and `cx` can call it. One for files comes with the app: it
+  previews them, renames them, moves them to the Trash and takes what is dropped
+  on it, also from another machine. Settings installs plugins with more of them
+  from git, after showing what each asks for.
 - **Neovim.** The app draws a Neovim with your own configuration, on this Mac or
   another machine: smooth scrolling, the Mac's shortcuts, and the command line,
   messages and completions as part of the window.
