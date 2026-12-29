@@ -149,10 +149,11 @@ extension AppState {
     /// In a pane, as it asks for the password. It closes if all went well, and the
     /// keyboard is back in the one above.
     private func giveKey(to address: String, below pane: Pane) {
+        guard let line = Self.keyLine(address) else { return Sounds.play(.error) }
         var r = Cx.Request(op: .split)
         r.id = pane.id.uuidString
         r.axis = .vertical
-        r.text = Self.keyLine(address)
+        r.text = line
         CxServer.send(r) { [weak self] a in
             switch a.map({ $0.pane.flatMap(UUID.init(uuidString:)) }) {
             case .success(let id?): if self?.pane(id: id) != nil { self?.goTo(id) } else { self?.awaited = id }
@@ -161,7 +162,7 @@ extension AppState {
             }
         }
     }
-    nonisolated static func keyLine(_ address: String) -> String {
-        (["ssh-copy-id"] + SSHDial(machine: address).copyIDWords.map(Upload.quoted)).joined(separator: " ") + " && exit"
+    nonisolated static func keyLine(_ address: String) -> String? {
+        SSHDial(address: address).map { (["ssh-copy-id"] + $0.copyIDWords.map(Upload.quoted)).joined(separator: " ") + " && exit" }
     }
 }

@@ -383,8 +383,8 @@ final class LuaCommands {
                 let (status, output) = try Far.output(h, cwd.map { "cd \(Arguments.quoted($0)) && \(line)" } ?? line)
                 return .table(["status": .int(Int(status)), "output": .string(output)])
             }
-            let argv = host.map { h in
-                CxRemote.commandLine(h, cwd.map { "cd \(Arguments.quoted($0)) && \(line)" } ?? line)
+            let argv = try host.map { h in
+                try CxRemote.commandLine(h, cwd.map { "cd \(Arguments.quoted($0)) && \(line)" } ?? line)
             } ?? ["/bin/sh", "-c", line]
             let (status, output) = try execute(argv, cwd: host == nil ? cwd : nil)
             // So ends ssh when it can't get there, and so may the command. Only

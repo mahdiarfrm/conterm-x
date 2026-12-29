@@ -60,8 +60,14 @@ public struct SSHDial: Equatable, Sendable {
     private var isPlain: Bool {
         func only(_ s: String?, _ more: String) -> Bool {
             guard let s else { return true }
-            return !s.isEmpty && !s.hasPrefix("-") && s.unicodeScalars.allSatisfy { CharacterSet.alphanumerics.contains($0) || more.unicodeScalars.contains($0) }
+            func among(_ c: Unicode.Scalar, _ signs: String) -> Bool { CharacterSet.alphanumerics.contains(c) || signs.unicodeScalars.contains(c) }
+            // At the start, a dash makes an option and a `#` a comment.
+            return s.unicodeScalars.first.map { among($0, "._:[") } ?? false && s.unicodeScalars.allSatisfy { among($0, more) }
         }
+        // One stands before the name in a Windows domain. Anywhere else it could
+        // take the meaning from a quote.
+        let slashes = (user ?? "").split(separator: "\\", omittingEmptySubsequences: false).dropFirst()
+        guard slashes.allSatisfy({ $0.first.map { $0.isLetter || $0.isNumber } ?? false }) else { return false }
         return only(host, ":.,_-%+/") && only(user, "@._+-\\%#:")
             && (port.map { !$0.isEmpty && $0.utf8.allSatisfy { (0x30...0x39).contains($0) } } ?? true)
             && !(identity ?? "").unicodeScalars.contains { $0.properties.generalCategory == .control || "\"$`\\".unicodeScalars.contains($0) }

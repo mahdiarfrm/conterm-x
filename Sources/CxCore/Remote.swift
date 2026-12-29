@@ -31,9 +31,11 @@ public enum CxRemote {
     public static func display(_ host: String) -> String {
         tailnetName(host) ?? (host.hasPrefix("ssh://") ? SSHDial(address: host)?.name : nil) ?? host
     }
-    /// For `ssh`, up to the command it is to run there.
-    private static func words(_ host: String) -> [String] {
-        SSHDial(address: host)?.words ?? ["--", host]
+    /// For `ssh`, up to the command it is to run there. Whoever asks, there are
+    /// none for what isn't a name.
+    private static func words(_ host: String) throws -> [String] {
+        guard let dial = SSHDial(address: host) else { throw CxSocket.Failure("not a host: \(host)") }
+        return dial.words
     }
     /// In a command line to be typed.
     static func quoted(_ host: String) -> String {
@@ -86,7 +88,7 @@ public enum CxRemote {
         try? FileManager.default.createDirectory(atPath: NSHomeDirectory() + "/.ssh", withIntermediateDirectories: false,
                                                  attributes: [.posixPermissions: 0o700])
         var fd: Int32 = -1, errors: Int32 = -1
-        let argv = [ssh] + arguments(host, unattended: unattended, timeout: timeout) + words(host) + [command]
+        let argv = try [ssh] + arguments(host, unattended: unattended, timeout: timeout) + words(host) + [command]
         let pid = withCStrings(argv) { a in
             withCStrings(ProcessInfo.processInfo.environment.map { "\($0)=\($1)" }) { e in
                 unattended ? cx_spawn_piped(ssh, a, e, &fd, &errors) : cx_spawn_piped(ssh, a, e, &fd, nil)
@@ -140,8 +142,8 @@ public enum CxRemote {
     }
 
     /// How to run a command line on `host`, over the connection already there.
-    public static func commandLine(_ host: String, _ command: String) -> [String] {
-        [ssh] + arguments(host, unattended: true) + words(host) + [command]
+    public static func commandLine(_ host: String, _ command: String) throws -> [String] {
+        try [ssh] + arguments(host, unattended: true) + words(host) + [command]
     }
 
     /// Runs a line of `sh` on `host` and returns what it printed. The line may
@@ -156,7 +158,7 @@ public enum CxRemote {
         } ?? host
         let p = Process(), out = Pipe()
         p.executableURL = URL(fileURLWithPath: ssh)
-        p.arguments = arguments(host, unattended: false) + words(host) + ["exec sh -c '\(line)'"]
+        p.arguments = try arguments(host, unattended: false) + words(host) + ["exec sh -c '\(line)'"]
         p.standardInput = input
         p.standardOutput = out
         do { try p.run() } catch { throw CxSocket.Failure("cannot run \(ssh): \(error.localizedDescription)") }
