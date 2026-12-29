@@ -177,6 +177,11 @@ import SwiftUI
         var waiting: [Task<Void, Never>] = []
         for tab in state.tabs {
             for pane in tab.paneTree.root.leaves() {
+                if let editor = pane.content as? EditorHost {
+                    let scale = editor.view.window?.backingScaleFactor ?? 2
+                    pictures[pane.id] = editor.view.picture(scale: tab.id == first ? scale : scale / 2)
+                    continue
+                }
                 if tab.id == first {
                     if let surface = TerminalPicture.surface(of: pane.controller?.view?.layer) {
                         pictures[pane.id] = Self.picture(surface, scale: 1)

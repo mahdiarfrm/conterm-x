@@ -169,6 +169,25 @@ final class EditorView: NSView {
         if on { if isBehind { show(); settle(); arrange() }; blink() } else { stop(); settle(); cursor.removeAnimation(forKey: "blink") }
     }
 
+    /// What it shows, also while it is out of sight.
+    func picture(scale: CGFloat) -> CGImage? {
+        guard model.isShown, let layer, bounds.width > 1, bounds.height > 1,
+              let g = CGContext(data: nil, width: Int(bounds.width * scale), height: Int(bounds.height * scale), bitsPerComponent: 8, bytesPerRow: 0,
+                                space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
+        if isBehind {
+            isVisible = true
+            show(); settle()
+            isVisible = false; isBehind = true
+        }
+        // A context counts from the bottom, and takes layers in the order they
+        // were added.
+        g.scaleBy(x: scale, y: -scale)
+        g.translateBy(x: 0, y: -bounds.height)
+        still { stage.sublayers?.sort { $0.zPosition < $1.zPosition } }
+        layer.render(in: g)
+        return g.makeImage()
+    }
+
     /// What VoiceOver was told last.
     var told: (text: String, cursor: ScreenLines.Cell)?, isTelling = false
 

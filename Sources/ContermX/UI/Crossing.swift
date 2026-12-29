@@ -27,8 +27,9 @@ final class CrossingModel: ObservableObject {
     static let travel = 0.3
 
     func start(to name: String, _ tab: FarTab? = nil, from: CGRect = .zero, in state: AppState) {
-        let shown = state.selectedTab?.paneTree.activePane?.controller?.view?.layer
-        way = Way(name: name, tab: tab, from: from, ground: TerminalPicture.surface(of: shown).flatMap(Self.corner))
+        let pane = state.selectedTab?.paneTree.activePane, painter = (pane?.content as? EditorHost)?.view.painter
+        let ground = painter.map { Color(cgColor: $0.color($0.background)) } ?? TerminalPicture.surface(of: pane?.controller?.view?.layer).flatMap(Self.corner)
+        way = Way(name: name, tab: tab, from: from, ground: ground)
         NSApp.keyWindow?.makeFirstResponder(nil)
     }
 

@@ -78,16 +78,7 @@ import Testing
     }
     private func picture(_ v: EditorView, _ name: String) throws {
         guard let to = ProcessInfo.processInfo.environment["CX_TEST_PICTURES"] else { return }
-        let s: CGFloat = 2, w = Int(v.bounds.width * s), h = Int(v.bounds.height * s)
-        let g = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
-        g.scaleBy(x: s, y: s)
-        // This context counts from the bottom, the view from its top.
-        g.translateBy(x: 0, y: v.bounds.height); g.scaleBy(x: 1, y: -1)
-        // Which draws in the order that layers were added, not by their height.
-        let stage = v.stage
-        stage.sublayers = stage.sublayers!.sorted { $0.zPosition < $1.zPosition }
-        v.layer!.render(in: g)
-        try NSBitmapImageRep(cgImage: g.makeImage()!).representation(using: .png, properties: [:])!.write(to: URL(fileURLWithPath: to + "/\(name).png"))
+        try NSBitmapImageRep(cgImage: #require(v.picture(scale: 2))).representation(using: .png, properties: [:])!.write(to: URL(fileURLWithPath: to + "/\(name).png"))
     }
 
     @Test func typingAndTheMacsKeys() async throws {
@@ -477,6 +468,18 @@ import Testing
         try await until("the command line") { v.panels.bar?.content.at.column == 7 }
         #expect(v.accessibilityValue() as? String == ":set nu")
         #expect(v.accessibilityLabel() == "Command line")
+    }
+
+    @Test func itsPictureIsThereOutOfSight() async throws {
+        let (v, w, n) = try await editor(["before"])
+        defer { n.stop(); w.close() }
+        v.setVisible(false)
+        let before = try #require(v.picture(scale: 1)?.dataProvider?.data as Data?)
+        v.model.call("nvim_buf_set_lines", 0, 0, -1, false, ["something else"]); try await drawn(v.model)
+        let after = try #require(v.picture(scale: 1))
+        #expect((after.width, after.height) == (Int(v.bounds.width), Int(v.bounds.height)))
+        #expect(after.dataProvider?.data as Data? != before)
+        #expect(!v.isVisible)
     }
 
     /// Answers as a Neovim that waits for a key after its start.

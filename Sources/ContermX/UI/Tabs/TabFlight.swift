@@ -26,22 +26,28 @@ final class TabFlight {
                   window.isOnActiveSpace, !window.styleMask.contains(.fullScreen), let content = window.contentView else { return nil }
             frame = window.frame
             appearance = window.effectiveAppearance
-            image = Self.draw(content, tab.paneTree.root.leaves().compactMap { $0.controller?.view })
+            let panes = tab.paneTree.root.leaves()
+            image = Self.draw(content, panes.compactMap { $0.controller?.view }, panes.compactMap { ($0.content as? EditorHost)?.view })
         }
 
-        @MainActor private static func draw(_ content: NSView, _ terminals: [NSView]) -> CGImage? {
+        @MainActor private static func draw(_ content: NSView, _ terminals: [NSView], _ editors: [EditorView]) -> CGImage? {
             guard content.bounds.width > 1, let rep = content.bitmapImageRepForCachingDisplay(in: content.bounds) else { return nil }
             content.cacheDisplay(in: content.bounds, to: rep)
             guard let into = NSGraphicsContext(bitmapImageRep: rep)?.cgContext else { return rep.cgImage }
-            let painter = CIContext(options: [.cacheIntermediates: false])
-            for view in terminals {
-                guard view.window === content.window, let surface = TerminalPicture.surface(of: view.layer) else { continue }
-                let image = CIImage(ioSurface: surface)
-                guard let image = painter.createCGImage(image, from: image.extent.integral) else { continue }
+            func put(_ image: CGImage, over view: NSView) {
                 var at = content.convert(view.bounds, from: view)
                 if content.isFlipped { at.origin.y = content.bounds.height - at.maxY }
                 into.clear(at)
                 into.draw(image, in: at)
+            }
+            let painter = CIContext(options: [.cacheIntermediates: false])
+            for view in terminals {
+                guard view.window === content.window, let surface = TerminalPicture.surface(of: view.layer) else { continue }
+                let image = CIImage(ioSurface: surface)
+                if let image = painter.createCGImage(image, from: image.extent.integral) { put(image, over: view) }
+            }
+            for view in editors where view.window === content.window {
+                if let image = view.picture(scale: content.window?.backingScaleFactor ?? 2) { put(image, over: view) }
             }
             return rep.cgImage
         }
