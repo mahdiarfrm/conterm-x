@@ -7,9 +7,14 @@ import PackageDescription
 let terminal: [Target.Dependency] = []
 let serverLibraries: [LinkerSetting] = [.linkedLibrary("ghostty-vt")]
 let appTargets: [Target] = []
+let isBlood = false
 #else
+// CONTERM_ENGINE=blood gives the server the terminal of the Blood project,
+// from scripts/build-blood.sh, in place of Ghostty's. Windows are Ghostty's
+// with either: what the server sends them are a terminal's own bytes.
+let isBlood = Context.environment["CONTERM_ENGINE"] == "blood"
 let terminal: [Target.Dependency] = ["GhosttyVTLib"]
-let serverLibraries: [LinkerSetting] = [.linkedLibrary("c++")]
+let serverLibraries: [LinkerSetting] = isBlood ? [] : [.linkedLibrary("c++")]
 let appTargets: [Target] = [
     .executableTarget(
         name: "ContermX",
@@ -48,10 +53,9 @@ let appTargets: [Target] = [
     // The headless terminal, built by scripts/build-vt.sh from the same
     // Ghostty commit. Never linked into the app: both archives carry
     // Ghostty's internals and would collide.
-    .binaryTarget(
-        name: "GhosttyVTLib",
-        path: "GhosttyVTLib.xcframework"
-    ),
+    isBlood
+        ? .binaryTarget(name: "BloodVTLib", path: "BloodVTLib.xcframework")
+        : .binaryTarget(name: "GhosttyVTLib", path: "GhosttyVTLib.xcframework"),
     .testTarget(
         name: "ContermXTests",
         dependencies: ["ContermX", "GhosttyKit"],
@@ -66,11 +70,9 @@ let package = Package(
         .macOS(.v14),
     ],
     targets: appTargets + [
-        .target(
-            name: "GhosttyVT",
-            dependencies: terminal,
-            path: "Sources/GhosttyVT"
-        ),
+        isBlood
+            ? .target(name: "CBlood", dependencies: ["BloodVTLib"], path: "Sources/CBlood")
+            : .target(name: "GhosttyVT", dependencies: terminal, path: "Sources/GhosttyVT"),
         .target(
             name: "CxSys",
             path: "Sources/CxSys"
@@ -100,8 +102,9 @@ let package = Package(
         ),
         .executableTarget(
             name: "cxd",
-            dependencies: ["CxCore", "CxSys", "GhosttyVT"],
+            dependencies: ["CxCore", "CxSys", isBlood ? "CBlood" : "GhosttyVT"],
             path: "Sources/cxd",
+            exclude: [isBlood ? "Screen.swift" : "ScreenBlood.swift"],
             swiftSettings: [.swiftLanguageMode(.v5)],
             linkerSettings: serverLibraries
         ),

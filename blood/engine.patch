@@ -1,0 +1,142 @@
+diff --color -ruN orig/pkg/vt/format.blood tree/pkg/vt/format.blood
+--- orig/pkg/vt/format.blood	2026-12-29 05:27:32
++++ tree/pkg/vt/format.blood	2026-12-29 05:39:32
+@@ -81,14 +81,14 @@
+         let rip: u64 = loc.row_in_page.to_u64()
+         let wrapped: bool = if cm_cache_load(mut cache, s.pages, pid) {
+             let m: RowMeta = std.buf.get<RowMeta>(cache.page.meta, rip)
+-            let w: bool = m.is_wrapped()
+             let row_cols: u64 = line_size_effective_cols(s.cols, m.line_size())
++            let w: bool = m.is_wrapped() && !sv_is_blank(cache.page, loc.cell_off, row_cols)
+             fm_plain_row_page(cache.page, loc.cell_off, row_cols, m.used_cols.to_u64(), r + 1u64 < total && w, mut out)
+             w
+         } else {
+             let m: RowMeta = std.buf.get<RowMeta>(s.pages.pages[pid].meta, rip)
+-            let w: bool = m.is_wrapped()
+             let row_cols: u64 = line_size_effective_cols(s.cols, m.line_size())
++            let w: bool = m.is_wrapped() && !sv_is_blank(s.pages.pages[pid], loc.cell_off, row_cols)
+             fm_plain_row_page(s.pages.pages[pid], loc.cell_off, row_cols, m.used_cols.to_u64(), r + 1u64 < total && w, mut out)
+             w
+         }
+@@ -1160,6 +1160,12 @@
+ }
+ 
+ priv fn fm_vt_screen_into(s: Screen, max_scrollback_rows: u64, modes: Modes, mut out: std.bytes.Bytes) {
++    let gc_mode: bool = true
++    fm_vt_rows_into(s, max_scrollback_rows, mut gc_mode, mut out)
++    fm_vt_state_into(s, modes, mut gc_mode, mut out)
++}
++
++priv fn fm_vt_rows_into(s: Screen, max_scrollback_rows: u64, mut gc_mode: bool, mut out: std.bytes.Bytes) {
+     let sb: u64 = s.scrollback_len()
+     let start: u64 = if sb > max_scrollback_rows { sb - max_scrollback_rows } else { 0u64 }
+     let total: u64 = if s.has_scrollback { s.pages.total_rows } else { s.rows }
+@@ -1168,7 +1174,6 @@
+     out.reserve(if est > 4_194_304u64 { 4_194_304u64 } else { est })
+     // A fresh terminal begins with DEC mode 2027 (grapheme clustering) enabled.
+     let cache: PageReadCache = cm_cache_new()
+-    let gc_mode: bool = true
+     let prev_wrapped: bool = false
+     let prev_wh: Option<WideHeadSeed> = .None
+     let r: u64 = start
+@@ -1219,6 +1224,9 @@
+         }
+         r = next_r
+     }
++}
++
++priv fn fm_vt_state_into(s: Screen, modes: Modes, mut gc_mode: bool, mut out: std.bytes.Bytes) {
+     let custom_margins: bool = fm_has_custom_margins(s, modes)
+     let sv_outside_margins: bool = if s.saved is .Some(sv_chk) {
+         let m_left: u64 = s.effective_left(modes)
+@@ -1301,9 +1309,12 @@
+         .Underline => if cur.blink { 3u64 } else { 4u64 },
+         .Bar => if cur.blink { 5u64 } else { 6u64 },
+     }
+-    out.push_str("\x1b[")
+-    out.push_u64(ps)
+-    out.push_str(" q")
++    // Without one of its own the reader keeps the shape its user chose.
++    if ps != 2u64 {
++        out.push_str("\x1b[")
++        out.push_u64(ps)
++        out.push_str(" q")
++    }
+     if cur.visible && modes.cursor_visible {
+         out.push_str("\x1b[?25h")
+     } else {
+diff --color -ruN orig/pkg/vt/ops.blood tree/pkg/vt/ops.blood
+--- orig/pkg/vt/ops.blood	2026-12-29 05:27:32
++++ tree/pkg/vt/ops.blood	2026-12-29 05:39:32
+@@ -2069,6 +2069,9 @@
+         width_override
+     } else if cp >= 0x20u32 && cp < 0x7Fu32 {
+         1u64
++    } else if modes.grapheme_cluster && cp >= 0x1F1E6u32 && cp <= 0x1F1FFu32 {
++        // Half a flag takes the room of a whole one, as in libghostty-vt.
++        2u64
+     } else if cp < 0x110000u32 && (cp < 0xD800u32 || cp > 0xDFFFu32) {
+         ui.tokens.scalar_width(cp)
+     } else {
+@@ -3701,7 +3704,10 @@
+         palette.reset(.Cursor)
+         sink.push_event(.PaletteChanged { target: .Cursor, color: .None })
+     } else if cmd == 133u64 {
+-        if has_rest { op_dispatch_osc133(mut s, modes, mut sink, rest) }
++        if has_rest {
++            op_dispatch_osc133(mut s, modes, mut sink, rest)
++            sink.push_event(.Semantic(std.bytes.to_str(rest) ?? ""))
++        }
+     } else if osc_ext_handles_cmd(cmd) {
+         if has_rest || cmd == 117u64 || cmd == 119u64 {
+             op_dispatch_osc_ext(mut sink, mut palette, cmd, term, rest)
+diff --color -ruN orig/pkg/vt/package.blood tree/pkg/vt/package.blood
+--- orig/pkg/vt/package.blood	2026-12-29 05:27:32
++++ tree/pkg/vt/package.blood	2026-12-29 05:39:32
+@@ -6,7 +6,6 @@
+     name: "vt"
+     src: "."
+     deps: [Dep { name: "ui.tokens" }]
+-    test_deps: [Dep { name: "terminal", caps: [.Env] }]
+     caps: []
+     test_caps: [.Env]
+ }
+diff --color -ruN orig/pkg/vt/terminal.blood tree/pkg/vt/terminal.blood
+--- orig/pkg/vt/terminal.blood	2026-12-29 05:27:32
++++ tree/pkg/vt/terminal.blood	2026-12-29 05:39:32
+@@ -63,6 +63,8 @@
+     Cwd(str),
+     Reply(std.bytes.Bytes),
+     PromptMark(PromptEvent),
++    /// `OSC 133` as it came, after its number: the options carry the command.
++    Semantic(str),
+     PaletteChanged { target: ColorTarget, color: Option<Rgb> },
+     OscExt(OscExtEvent),
+     TmuxControl(TmuxCcEvent),
+@@ -104,6 +106,7 @@
+             .Cwd(sa) => if b is .Cwd(sb) { sa == sb } else { false },
+             .Reply(ba) => if b is .Reply(bb) { std.bytes.eq(ba.view_of(), bb.view_of()) } else { false },
+             .PromptMark(pa) => if b is .PromptMark(pb) { pa == pb } else { false },
++            .Semantic(sa) => if b is .Semantic(sb) { sa == sb } else { false },
+             .PaletteChanged { target: ta, color: ca } => {
+                 if b is .PaletteChanged { target: tb, color: cb } { ta == tb && ca == cb } else { false }
+             },
+@@ -122,6 +125,7 @@
+             .Cwd(t) => show_tuple_variant("Cwd", t, mut s),
+             .Reply(b) => { s.push("Reply(len="); std.Show.show(b.len(), mut s); s.push(")") },
+             .PromptMark(p) => show_tuple_variant("PromptMark", p, mut s),
++            .Semantic(p) => show_tuple_variant("Semantic", p, mut s),
+             .PaletteChanged { target, color } => show_pair_variant("PaletteChanged", "target", target, "color", color, mut s),
+             .OscExt(o) => show_tuple_variant("OscExt", o, mut s),
+             .TmuxControl(tc) => show_tuple_variant("TmuxControl", tc, mut s),
+@@ -129,8 +133,8 @@
+     }
+ }
+ 
+-pub const MAX_QUEUED_EVENTS: u64 = 1024u64
+-pub const MAX_QUEUED_REPLIES: u64 = 256u64
++pub const MAX_QUEUED_EVENTS: u64 = 65_536u64
++pub const MAX_QUEUED_REPLIES: u64 = 32_768u64
+ pub const MAX_QUEUED_TMUX: u64 = 65_536u64
+ /// Aggregate payload-byte budget for undrained `Event.Reply` entries (1 MiB), keeping coalesced
+ /// variable-length replies bounded well below a 4 MiB host outbound queue before `drain_events`.

@@ -1,0 +1,61 @@
+namespace conterm.vt
+
+fn small() -> Term { open_term(20, 4, 100_000) }
+
+fn check_event(t: Term, at: u64, kind: i32, value: i32, text: str) {
+    assert t.waiting[at].kind == kind
+    assert t.waiting[at].value == value
+    assert std.bytes.eq(t.waiting[at].text.view_of(), text)
+}
+
+fn screen_of(t: Term) -> std.bytes.Bytes {
+    let b = std.bytes.Bytes.new()
+    t.vt.replay_into(true, true, mut b)
+    b
+}
+
+test "marks carry the command and the exit code" {
+    let t = small()
+    t.feed("\x1b]133;P;k=i\x07\x1b]133;P;k=s\x07\x1b]133;B\x07\x1b]133;C;cmdline_url=ls%20-l\x07\x1b]133;D;-3;aid=1\x07\x1b]133;D\x07")
+    assert t.waiting.len() == 5
+    check_event(t, 0, EVENT_PROMPT, 0, "")
+    check_event(t, 1, EVENT_INPUT, 0, "")
+    check_event(t, 2, EVENT_OUTPUT, 0, "ls -l")
+    check_event(t, 3, EVENT_FINISHED, -3, "")
+    check_event(t, 4, EVENT_FINISHED, NO_VALUE, "")
+}
+
+test "only what a server knows is answered" {
+    let t = small()
+    t.feed("\x1b]11;?\x07\x1b[?996n\x1b[c\x1b]9;done\x07")
+    assert t.waiting.len() == 2
+    check_event(t, 0, EVENT_REPLY, 0, "\x1b[?62;22c")
+    check_event(t, 1, EVENT_NOTIFICATION, 0, "done")
+}
+
+test "an unfinished sequence goes on in a snapshot and a clone" {
+    let t = small()
+    t.feed("one\r\n\x1b(0\x1b[?1049h\x1b[Hq\x1b[3")
+    assert std.bytes.eq(t.unfinished.view_of(), "\x1b[3")
+    let bytes = t.snapshot()
+    let s = restored(bytes.view_of(), 100_000) ?? small()
+    let c = t.copied()
+    let rest = "1mr\x1b[?1049l"
+    t.feed(rest)
+    s.feed(rest)
+    c.feed(rest)
+    let whole = screen_of(t)
+    assert std.bytes.eq(screen_of(s).view_of(), whole.view_of())
+    assert std.bytes.eq(screen_of(c).view_of(), whole.view_of())
+    assert std.bytes.eq(s.vt.all_plain().view_of(), "one")
+}
+
+test "a freed handle, an impossible size and a foreign snapshot are refused" {
+    let h = c_new(20, 4, 100_000)
+    assert h != 0
+    c_free(h)
+    assert c_feed(h, "x") == CVT_ERR_HANDLE
+    assert c_new(0, 4, 0) == 0
+    assert c_new(4_000_000_000, 4, 0) == 0
+    assert c_from_snapshot("GHOSTTY snapshot of another engine", 100_000) == 0
+}

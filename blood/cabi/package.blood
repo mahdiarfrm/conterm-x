@@ -1,0 +1,12 @@
+/// The C ABI over `vt` for a server that keeps terminals without showing them.
+Package {
+    name: "conterm.vt"
+    src: "."
+    caps: []
+    deps: [Dep { name: "vt" }]
+    ffi: Ffi { symbols: ["cvt_*"] }
+    batches: [
+        Batch { name: "tests", marks: [.Test, .Leaf], include: ["cabi/*_tests.blood"] }
+        Batch { name: "cabi", include: ["cabi/*.blood"], exclude: ["cabi/*_tests.blood"] }
+    ]
+}

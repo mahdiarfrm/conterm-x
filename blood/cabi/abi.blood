@@ -1,0 +1,459 @@
+/// Terminals behind opaque handles. Any thread may use a handle, one at a time: a call that meets
+/// another one inside the same handle answers `CVT_ERR_HANDLE`.
+///
+/// Text and bytes come in two steps: a call makes them and answers their length, and `cvt_take`
+/// copies them out. Nothing is rendered twice, and no pointer into the library leaves it.
+namespace conterm.vt
+
+const CVT_ERR_HANDLE: i64 = -1
+const CVT_ERR_ARGUMENT: i64 = -2
+
+const EVENT_REPLY: i32 = 1
+const EVENT_PROMPT: i32 = 2
+const EVENT_INPUT: i32 = 3
+const EVENT_OUTPUT: i32 = 4
+const EVENT_FINISHED: i32 = 5
+const EVENT_NOTIFICATION: i32 = 6
+const EVENT_BELL: i32 = 7
+
+/// `finished` without an exit code.
+const NO_VALUE: i32 = -2_147_483_648
+
+const FORMAT_STATE: u32 = 1
+const FORMAT_MODES: u32 = 2
+
+const STRING_TITLE: u32 = 0
+const STRING_PWD: u32 = 1
+
+/// How much of an unfinished sequence is kept. A longer one can't be handed on.
+const MAX_UNFINISHED: u64 = 1_048_576
+
+/// A pty has no more columns or rows than this.
+const MAX_SIDE: u32 = 65_535
+
+const SNAPSHOT_MAGIC: [u8; 8] = b"CVTSNAP1"
+
+pub struct Waiting {
+    kind: i32
+    value: i32
+    text: std.bytes.Bytes
+}
+
+pub struct Term {
+    vt: vt.Terminal
+    history: u64
+    unfinished: std.bytes.Bytes
+    unfinished_lost: bool
+    waiting: Vec<Waiting>
+    next: u64
+    made: std.bytes.Bytes
+}
+
+@repr(C) @derive(Copy)
+pub struct cvt_info {
+    cols: u32
+    rows: u32
+    cursor_x: u32
+    cursor_y: u32
+    pending_wrap: u32
+    cursor_visible: u32
+    alternate: u32
+    unfinished: u32
+    kitty_flags: u32
+    reserved: u32
+    history_rows: u64
+    cell_bytes: u64
+}
+
+fn open_term(cols: u32, rows: u32, history: u64) -> Term {
+    Term {
+        vt: vt.Terminal.with_config(vt.Config {
+            size: vt.GridSize.new(rows.to_u64(), cols.to_u64()),
+            scrollback: .Bytes(history),
+            color_scheme: .Dark,
+        }),
+        history,
+        unfinished: std.bytes.Bytes.new(),
+        unfinished_lost: false,
+        waiting: [],
+        next: 0,
+        made: std.bytes.Bytes.new(),
+    }
+}
+
+fn is_size(cols: u32, rows: u32) -> bool {
+    cols > 0 && rows > 0 && cols <= MAX_SIDE && rows <= MAX_SIDE
+}
+
+@export("cvt_new")
+pub fn c_new(cols: u32, rows: u32, history_bytes: u64) -> u64 {
+    if !is_size(cols, rows) { return 0 }
+    std.hot.try_box_new_shared<Term>(open_term(cols, rows, history_bytes)).ok() ?? 0
+}
+
+@export("cvt_free")
+pub fn c_free(handle: u64) {
+    let _ = std.hot.try_box_drop<Term>(handle)
+}
+
+/// Answers how many events wait for `cvt_event`.
+@export("cvt_feed")
+pub fn c_feed(handle: u64, bytes: [u8]) -> i64 {
+    std.hot.try_with_box_mut<Term, i64>(handle, { mut t =>
+        t.feed(bytes)
+        (t.waiting.len() - t.next).to_i64()
+    }) ?? CVT_ERR_HANDLE
+}
+
+fn Term.feed(mut t: Term, bytes: [u8]) {
+    t.vt.feed(bytes)
+    t.keep_unfinished(bytes)
+    if t.vt.sink.events.len() > 0 { t.collect() }
+}
+
+fn Term.keep_unfinished(mut t: Term, bytes: [u8]) {
+    if t.vt.at_ground() {
+        if t.unfinished.len() > 0 { t.unfinished.clear() }
+        t.unfinished_lost = false
+        return
+    }
+    if t.unfinished.len() == 0 && !t.unfinished_lost {
+        let from = t.vt.unfinished_from(bytes)
+        t.hold(bytes[from..])
+        return
+    }
+    // The one that was open may have ended, and another begun, in these bytes.
+    if t.unfinished_lost {
+        let from = t.vt.unfinished_from(bytes)
+        if from > 0 || (bytes.len() > 0 && bytes[0] == 0x1B) {
+            t.unfinished_lost = false
+            t.hold(bytes[from..])
+        }
+        return
+    }
+    let all = std.mem.take(mut t.unfinished)
+    all.push_bytes(bytes)
+    let from = t.vt.unfinished_from(all.view_of())
+    if from == 0 && all.len() <= MAX_UNFINISHED {
+        t.unfinished = move all
+    } else {
+        t.hold(all.view_of()[from..])
+    }
+}
+
+fn Term.hold(mut t: Term, bytes: [u8]) {
+    t.unfinished.clear()
+    if bytes.len() > MAX_UNFINISHED {
+        t.unfinished_lost = true
+    } else {
+        t.unfinished.push_bytes(bytes)
+    }
+}
+
+fn Term.collect(mut t: Term) {
+    if t.next == t.waiting.len() {
+        t.waiting.clear()
+        t.next = 0
+    }
+    let events: Vec<vt.Event> = []
+    t.vt.drain_events(mut events)
+    for e in move events {
+        match move e {
+            .Reply(b) => {
+                // A server has no colours of its own to tell of; the terminal that shows the
+                // screen answers for those.
+                if !tells_colours(b) {
+                    t.waiting.push(Waiting { kind: EVENT_REPLY, value: 0, text: move b })
+                }
+            },
+            .Bell => { t.waiting.push(Waiting { kind: EVENT_BELL, value: 0, text: std.bytes.Bytes.new() }) },
+            .Semantic(s) => { t.semantic(s) },
+            .OscExt(.Notification { title: _, body }) => {
+                let text = std.bytes.Bytes.new()
+                text.push_str(body)
+                t.waiting.push(Waiting { kind: EVENT_NOTIFICATION, value: 0, text: move text })
+            },
+            _ => {},
+        }
+    }
+}
+
+fn tells_colours(b: [u8]) -> bool {
+    (b.len() > 1 && b[1] == ']') || (b.len() > 6 && std.bytes.eq(b[..7], "\x1b[?997;"))
+}
+
+/// `OSC 133`: the step, then options separated by semicolons.
+fn Term.semantic(mut t: Term, s: str) {
+    let b: [u8] = s
+    if b.len() == 0 || (b.len() > 1 && b[1] != ';') { return }
+    let text = std.bytes.Bytes.new()
+    let kind: i32 = 0
+    let value: i32 = 0
+    match b[0] {
+        'A' | 'N' | 'P' => {
+            // Continuation and right-hand prompts are part of one that was announced.
+            let k = option_of(b, "k")
+            if k.len() > 0 && k[0] != 'i' { return }
+            kind = EVENT_PROMPT
+        },
+        'B' | 'I' => { kind = EVENT_INPUT },
+        'C' => {
+            kind = EVENT_OUTPUT
+            let url = option_of(b, "cmdline_url")
+            if url.len() > 0 {
+                push_unescaped(url, mut text)
+            } else {
+                text.push_bytes(option_of(b, "cmdline"))
+            }
+        },
+        'D' => {
+            kind = EVENT_FINISHED
+            value = exit_code(b)
+        },
+        _ => { return },
+    }
+    t.waiting.push(Waiting { kind, value, text: move text })
+}
+
+fn option_of(b: [u8], name: str) -> [u8] {
+    let i: u64 = 0
+    while i < b.len() {
+        let end = i
+        while end < b.len() && b[end] != ';' { end += 1 }
+        let part = b[i..end]
+        if part.len() > name.len() && part[name.len()] == '=' && std.bytes.eq(part[..name.len()], name) {
+            return part[name.len() + 1..]
+        }
+        i = end + 1
+    }
+    b[b.len()..]
+}
+
+fn exit_code(b: [u8]) -> i32 {
+    let i: u64 = 2
+    let n: i64 = 0
+    let negative = i < b.len() && b[i] == '-'
+    if negative { i += 1 }
+    let from = i
+    while i < b.len() && b[i] >= '0' && b[i] <= '9' && n < 1_000_000_000 {
+        n = n * 10 + (b[i] - '0').to_i64()
+        i += 1
+    }
+    if i == from || (i < b.len() && b[i] != ';') { return NO_VALUE }
+    (if negative { 0 - n } else { n }).to_i32()
+}
+
+fn hex(c: u8) -> u8 {
+    if c >= '0' && c <= '9' { c - '0' }
+    else if c >= 'a' && c <= 'f' { c - 'a' + 10 }
+    else if c >= 'A' && c <= 'F' { c - 'A' + 10 }
+    else { 255 }
+}
+
+fn push_unescaped(b: [u8], mut out: std.bytes.Bytes) {
+    let i: u64 = 0
+    while i < b.len() {
+        if b[i] == '%' && i + 2 < b.len() && hex(b[i + 1]) < 16 && hex(b[i + 2]) < 16 {
+            out.push_byte(hex(b[i + 1]) * 16 + hex(b[i + 2]))
+            i += 3
+        } else {
+            out.push_byte(b[i])
+            i += 1
+        }
+    }
+}
+
+/// The oldest waiting event: its kind and value, and as the answer the length of its text, for
+/// `cvt_take`. Negative when there is none.
+@export("cvt_event")
+pub fn c_event(handle: u64, mut kind: i32, mut value: i32) -> i64 {
+    kind = 0
+    value = 0
+    let (k, v, n) = std.hot.try_with_box_mut<Term, (i32, i32, i64)>(handle, { mut t =>
+        if t.next >= t.waiting.len() {
+            (0, 0, -1)
+        } else {
+            let at = t.next
+            t.next += 1
+            t.made = std.mem.take(mut t.waiting[at].text)
+            (t.waiting[at].kind, t.waiting[at].value, t.made.len().to_i64())
+        }
+    }) ?? (0, 0, CVT_ERR_HANDLE)
+    kind = k
+    value = v
+    n
+}
+
+/// Copies out what the last call made, and forgets it. Answers how much there was.
+@export("cvt_take")
+pub fn c_take(handle: u64, mut out: [u8]) -> i64 {
+    let made = std.hot.try_with_box_mut<Term, std.bytes.Bytes>(handle, { mut t => std.mem.take(mut t.made) })
+    let .Some(b) = move made else { return CVT_ERR_HANDLE }
+    let n = std.num.min<u64>(b.len(), out.len())
+    let _ = std.slice.copy_bytes(mut out, b.view_of()[..n])
+    b.len().to_i64()
+}
+
+fn Term.keep(mut t: Term, move b: std.bytes.Bytes) -> i64 {
+    t.made = move b
+    t.made.len().to_i64()
+}
+
+/// Cell sizes in pixels, or 0 where they aren't known.
+@export("cvt_resize")
+pub fn c_resize(handle: u64, cols: u32, rows: u32, cell_width: u32, cell_height: u32) -> i64 {
+    if !is_size(cols, rows) { return CVT_ERR_ARGUMENT }
+    std.hot.try_with_box_mut<Term, i64>(handle, { mut t =>
+        let px: Option<vt.PixelSize> = if cell_width > 0 && cell_height > 0 && cell_width <= 4096 && cell_height <= 4096 {
+            .Some(vt.PixelSize.new(cols * cell_width, rows * cell_height))
+        } else {
+            .None
+        }
+        t.vt.resize_with_pixels(vt.GridSize.new(rows.to_u64(), cols.to_u64()), px)
+        if t.vt.sink.events.len() > 0 { t.collect() }
+        (t.waiting.len() - t.next).to_i64()
+    }) ?? CVT_ERR_HANDLE
+}
+
+fn flag(b: bool) -> u32 { if b { 1 } else { 0 } }
+
+@export("cvt_get_info")
+pub fn c_info(handle: u64, mut out: cvt_info) -> i64 {
+    let .Some(i) = std.hot.try_with_box<Term, cvt_info>(handle, { t =>
+        let c = t.vt.cursor()
+        cvt_info {
+            cols: t.vt.cols().to_u32(),
+            rows: t.vt.rows().to_u32(),
+            cursor_x: c.col.to_u32(),
+            cursor_y: c.row.to_u32(),
+            pending_wrap: flag(c.pending_wrap),
+            cursor_visible: flag(t.vt.modes().cursor_visible),
+            alternate: flag(t.vt.is_alt_screen()),
+            unfinished: flag(!t.vt.at_ground()),
+            kitty_flags: t.vt.kitty_flags().bits().to_u32(),
+            reserved: 0,
+            history_rows: t.vt.scrollback_len(),
+            cell_bytes: t.vt.allocated_cell_bytes(),
+        }
+    }) else { return CVT_ERR_HANDLE }
+    out = i
+    0
+}
+
+@export("cvt_string")
+pub fn c_string(handle: u64, which: u32) -> i64 {
+    std.hot.try_with_box_mut<Term, i64>(handle, { mut t =>
+        let b = std.bytes.Bytes.new()
+        if which == STRING_TITLE { b.push_str(t.vt.title()) }
+        if which == STRING_PWD { b.push_str(t.vt.cwd()) }
+        t.keep(move b)
+    }) ?? CVT_ERR_HANDLE
+}
+
+/// The start of a sequence that the bytes fed so far left open.
+@export("cvt_unfinished")
+pub fn c_unfinished(handle: u64) -> i64 {
+    std.hot.try_with_box_mut<Term, i64>(handle, { mut t =>
+        t.keep(t.unfinished.clone())
+    }) ?? CVT_ERR_HANDLE
+}
+
+/// Rows of the active screen as text.
+@export("cvt_rows")
+pub fn c_rows(handle: u64, from: u32, rows: u32, unwrap: bool) -> i64 {
+    std.hot.try_with_box_mut<Term, i64>(handle, { mut t =>
+        t.keep(t.vt.rows_plain(from.to_u64(), rows.to_u64(), unwrap))
+    }) ?? CVT_ERR_HANDLE
+}
+
+/// One row of the active screen with its colours.
+@export("cvt_row_styled")
+pub fn c_row_styled(handle: u64, row: u32) -> i64 {
+    std.hot.try_with_box_mut<Term, i64>(handle, { mut t =>
+        t.keep(t.vt.row_styled(row.to_u64()))
+    }) ?? CVT_ERR_HANDLE
+}
+
+/// History and screen of the active screen as text.
+@export("cvt_text")
+pub fn c_text(handle: u64) -> i64 {
+    std.hot.try_with_box_mut<Term, i64>(handle, { mut t =>
+        t.keep(t.vt.all_plain())
+    }) ?? CVT_ERR_HANDLE
+}
+
+/// History and screen of the active screen as bytes for a terminal that was just cleared.
+@export("cvt_replay")
+pub fn c_replay(handle: u64, what: u32) -> i64 {
+    std.hot.try_with_box_mut<Term, i64>(handle, { mut t =>
+        let b = std.bytes.Bytes.new()
+        t.vt.replay_into((what & FORMAT_STATE) != 0, (what & FORMAT_MODES) != 0, mut b)
+        t.keep(move b)
+    }) ?? CVT_ERR_HANDLE
+}
+
+fn Term.copied(t: Term) -> Term {
+    Term {
+        vt: t.vt.clone(),
+        history: t.history,
+        unfinished: t.unfinished.clone(),
+        unfinished_lost: t.unfinished_lost,
+        waiting: [],
+        next: 0,
+        made: std.bytes.Bytes.new(),
+    }
+}
+
+@export("cvt_clone")
+pub fn c_clone(handle: u64) -> u64 {
+    let copy = std.hot.try_with_box<Term, Term>(handle, { t => t.copied() })
+    let .Some(c) = move copy else { return 0 }
+    std.hot.try_box_new_shared<Term>(move c).ok() ?? 0
+}
+
+/// Everything another process needs to go on with this terminal: its size, then the bytes that
+/// draw it. The history of the shell comes before the alternate screen.
+fn Term.snapshot(t: Term) -> std.bytes.Bytes {
+    let b = std.bytes.Bytes.new()
+    b.push_bytes(SNAPSHOT_MAGIC)
+    b.push_u32_le(t.vt.cols().to_u32())
+    b.push_u32_le(t.vt.rows().to_u32())
+    if t.vt.is_alt_screen() { t.vt.replay_primary_into(mut b) }
+    t.vt.replay_into(true, true, mut b)
+    push_osc(mut b, "2", t.vt.title())
+    push_osc(mut b, "7", t.vt.cwd())
+    b.push_bytes(t.unfinished)
+    b
+}
+
+@export("cvt_snapshot")
+pub fn c_snapshot(handle: u64) -> i64 {
+    std.hot.try_with_box_mut<Term, i64>(handle, { mut t => t.keep(t.snapshot()) }) ?? CVT_ERR_HANDLE
+}
+
+fn push_osc(mut b: std.bytes.Bytes, number: str, text: str) {
+    if text.len() == 0 { return }
+    b.push_str("\x1b]")
+    b.push_str(number)
+    b.push_byte(';')
+    b.push_str(text)
+    b.push_str("\x1b\\")
+}
+
+fn restored(bytes: [u8], history_bytes: u64) -> Option<Term> {
+    if bytes.len() < 16 || !std.bytes.eq(bytes[..8], SNAPSHOT_MAGIC) { return .None }
+    let cols = std.bytes.load_u32_le(bytes, 8)
+    let rows = std.bytes.load_u32_le(bytes, 12)
+    if !is_size(cols, rows) { return .None }
+    let t = open_term(cols, rows, history_bytes)
+    t.feed(bytes[16..])
+    t.waiting.clear()
+    t.next = 0
+    .Some(move t)
+}
+
+@export("cvt_from_snapshot")
+pub fn c_from_snapshot(bytes: [u8], history_bytes: u64) -> u64 {
+    let .Some(t) = restored(bytes, history_bytes) else { return 0 }
+    std.hot.try_box_new_shared<Term>(move t).ok() ?? 0
+}

@@ -1,0 +1,226 @@
+/// What a server that keeps the screen of a shell needs beyond `Terminal`'s own readers: parts of
+/// the active screen, and the state a second terminal has to be told about.
+namespace vt
+
+/// `rows` of the active screen from `from` as text, without trailing blanks. `unwrap` joins a
+/// line that was broken only by the width.
+pub fn Terminal.rows_plain(t: Terminal, from: u64, rows: u64, unwrap: bool) -> std.bytes.Bytes {
+    let out = std.bytes.Bytes.new()
+    let s = active_screen(t)
+    let end = if rows >= s.rows || from + rows > s.rows { s.rows } else { from + rows }
+    let r: u64 = from
+    while r < end {
+        let loc = s.pages.locate(s.live_abs_row(r))
+        let pid = loc.page_id.to_u64()
+        let m = std.buf.get<RowMeta>(s.pages.pages[pid].meta, loc.row_in_page.to_u64())
+        let cols = line_size_effective_cols(s.cols, m.line_size())
+        let joined = unwrap && r + 1 < end && m.is_wrapped() && !sv_is_blank(s.pages.pages[pid], loc.cell_off, cols)
+        fm_plain_row_page(s.pages.pages[pid], loc.cell_off, cols, m.used_cols.to_u64(), joined, mut out)
+        if r + 1 < end && !joined { out.push_byte('\n') }
+        r += 1
+    }
+    sv_trim_lines(mut out)
+    out
+}
+
+/// The history and the screen as text, a line that was broken only by the width in one piece.
+pub fn Terminal.all_plain(t: Terminal) -> std.bytes.Bytes {
+    let out = std.bytes.Bytes.new()
+    let s = active_screen(t)
+    fm_plain_screen_into(s, s.scrollback_len(), mut out)
+    sv_trim_lines(mut out)
+    out
+}
+
+/// A row without text can still be marked as wrapped, after it was erased or when the cursor was
+/// moved to its end. It doesn't belong to the line below. Spaces that were written are text.
+fn sv_is_blank(p: Page, cell_off: u64, cols: u64) -> bool {
+    let cells: [u64] = std.buf.slice<u64>(p.cells, cell_off, cell_off + cols)
+    for raw in cells {
+        let c = Cell.from_raw(raw)
+        if c.tag_bits() == TAG_GRAPHEME || (c.tag_bits() == TAG_CODEPOINT && c.codepoint() != 0) { return false }
+    }
+    true
+}
+
+/// Blank rows below the text aren't part of it.
+priv fn sv_trim_lines(mut out: std.bytes.Bytes) {
+    let n = out.len()
+    let b = out.view_of()
+    while n > 0 && b[n - 1] == '\n' { n -= 1 }
+    out.truncate(n)
+}
+
+/// One row of the active screen with its colours and links and nothing that moves the cursor, so
+/// that it can be shown anywhere.
+pub fn Terminal.row_styled(t: Terminal, row: u64) -> std.bytes.Bytes {
+    let out = std.bytes.Bytes.new()
+    let s = active_screen(t)
+    if row >= s.rows { return out }
+    let loc = s.pages.locate(s.live_abs_row(row))
+    let pid = loc.page_id.to_u64()
+    let m = std.buf.get<RowMeta>(s.pages.pages[pid].meta, loc.row_in_page.to_u64())
+    let cols = line_size_effective_cols(s.cols, m.line_size())
+    let cells: [u64] = std.buf.slice<u64>(s.pages.pages[pid].cells, loc.cell_off, loc.cell_off + cols)
+    let last = trim_vt_trailing(s.pages.pages[pid], cells, cols)
+    let cur: Style = Style.default()
+    let link: u16 = 0
+    let col: u64 = 0
+    while col < last {
+        let c = Cell.from_raw(cells[col])
+        let wb = c.width_bits()
+        if wb != WIDE_TAIL && wb != WIDE_HEAD {
+            let id: u16 = if c.has_hyperlink() {
+                s.pages.pages[pid].links.get_id_for_cell((loc.cell_off + col).to_u32())
+            } else {
+                0
+            }
+            if id != link {
+                if link != 0 { fm_emit_osc8_close(mut out) }
+                if id != 0 {
+                    if s.pages.pages[pid].links.links.get_view(id.to_u64()) is .Some(l) {
+                        fm_emit_osc8_open(mut out, l.id, l.uri)
+                    }
+                }
+                link = id
+            }
+            let style = fm_style_at(s.pages.pages[pid], c)
+            if style != cur {
+                fm_emit_sgr_delta(cur, style, mut out)
+                cur = style
+            }
+            fm_plain_row_page(s.pages.pages[pid], loc.cell_off + col, 1, 1, true, mut out)
+        }
+        col += 1
+    }
+    if link != 0 { fm_emit_osc8_close(mut out) }
+    if !cur.is_default() { out.push_str("\x1b[0m") }
+    out
+}
+
+/// History and screen of the active screen. With `state` also its cursor, pen, margins and
+/// keyboard flags; with `modes` what programs switched on, and the alternate screen itself.
+/// The reader is a terminal that was just cleared.
+pub fn Terminal.replay_into(t: Terminal, state: bool, modes: bool, mut out: std.bytes.Bytes) {
+    let s = active_screen(t)
+    if modes {
+        if t.modes.screen is .Alternate {
+            // It starts with the pen and the charsets of the screen it covers, and both share the
+            // margins: those of the first would scroll the lines of the second away.
+            out.push_str("\x1b[?1049h\x1b[?69l\x1b[r\x1b[0m\x1b[0\"q\x1b(B\x1b)B\x1b*B\x1b+B\x0f\x1b[H\x1b[2J")
+        }
+        sv_push_tabs(s, mut out)
+    }
+    let m = if modes { t.modes } else { Modes.default() }
+    let gc_mode: bool = true
+    fm_vt_rows_into(s, s.scrollback_len(), mut gc_mode, mut out)
+    if !state {
+        fm_set_gc_mode(mut gc_mode, true, mut out)
+        return
+    }
+    fm_vt_state_into(s, m, mut gc_mode, mut out)
+    s.kitty.push_replay(mut out)
+    if s.active_link is .Some(l) { fm_emit_osc8_open(mut out, l.id, l.uri) }
+    if modes { sv_push_modes(m, mut out) }
+}
+
+priv fn sv_push_tabs(s: Screen, mut out: std.bytes.Bytes) {
+    let usual = true
+    for c in 0..s.cols {
+        if s.has_tab(c) != (c > 0 && c % 8 == 0) {
+            usual = false
+            break
+        }
+    }
+    if usual { return }
+    out.push_str("\x1b[3g")
+    for c in 0..s.cols {
+        if s.has_tab(c) {
+            out.push_str("\x1b[")
+            out.push_u64(c + 1)
+            out.push_str("G\x1bH")
+        }
+    }
+    out.push_byte('\r')
+}
+
+priv fn sv_push_mode(mut out: std.bytes.Bytes, mode: u64, on: bool) {
+    out.push_str("\x1b[?")
+    out.push_u64(mode)
+    out.push_byte(if on { 'h' } else { 'l' })
+}
+
+/// None of these moves the cursor. Origin, wrap, margins, 2027 and the cursor's own modes are
+/// written with the state of the screen, which depends on them.
+priv fn sv_push_modes(m: Modes, mut out: std.bytes.Bytes) {
+    if m.app_cursor { sv_push_mode(mut out, 1, true) }
+    if m.reverse_video { sv_push_mode(mut out, 5, true) }
+    let tracking: [u64; 4] = [9, 1000, 1002, 1003]
+    for t in tracking { if m.has_mouse_tracking_bit(t) { sv_push_mode(mut out, t, true) } }
+    let encoding: [u64; 4] = [1005, 1006, 1015, 1016]
+    for e in encoding { if m.has_mouse_encoding_bit(e) { sv_push_mode(mut out, e, true) } }
+    if m.focus_events { sv_push_mode(mut out, 1004, true) }
+    if !m.alt_scroll { sv_push_mode(mut out, 1007, false) }
+    if m.bracketed_paste { sv_push_mode(mut out, 2004, true) }
+    if m.sixel_display { sv_push_mode(mut out, 80, true) }
+    if m.color_scheme_reports { sv_push_mode(mut out, 2031, true) }
+    if m.in_band_resize { sv_push_mode(mut out, 2048, true) }
+    if m.win32_input { sv_push_mode(mut out, 9001, true) }
+    if m.insert_mode { out.push_str("\x1b[4h") }
+    if !m.bidi_implicit { out.push_str("\x1b[8l") }
+    if m.newline_mode { out.push_str("\x1b[20h") }
+    if m.app_keypad { out.push_str("\x1b=") }
+    match m.modify_other_keys {
+        .Off => {},
+        .Other => { out.push_str("\x1b[>4;1m") },
+        .All => { out.push_str("\x1b[>4;2m") },
+    }
+    // Last: from here on the reader may hold back what it draws.
+    if m.sync_output { sv_push_mode(mut out, 2026, true) }
+}
+
+/// Whether the last byte fed ended a character or sequence.
+pub fn Terminal.at_ground(t: Terminal) -> bool {
+    (t.parser.state is .Ground) && t.parser.utf8_need == 0
+}
+
+/// Where in `bytes`, everything since the parser last was at rest, the unfinished sequence
+/// starts. An `ESC` ends whatever came before it, except in a string, where it may be the first
+/// half of the terminator.
+pub fn Terminal.unfinished_from(t: Terminal, bytes: [u8]) -> u64 {
+    let i: u64 = bytes.len()
+    if t.parser.state is .Ground {
+        while i > 0 {
+            i -= 1
+            if bytes[i] >= 0xC0 { return i }
+        }
+        return 0
+    }
+    let skip = (t.parser.state is .DcsEsc) || (t.parser.state is .SosPmApcEsc)
+    while i > 0 {
+        i -= 1
+        if bytes[i] == 0x1B {
+            if !skip { return i }
+            skip = false
+        }
+    }
+    0
+}
+
+/// The flags programs pushed, oldest first, so that popping them works the same.
+pub fn KittyStack.push_replay(k: KittyStack, mut out: std.bytes.Bytes) {
+    let i: u64 = 0
+    while i < k.len.to_u64() {
+        out.push_str("\x1b[>")
+        out.push_u64(k.entries[i].to_u64())
+        out.push_byte('u')
+        i += 1
+    }
+}
+
+/// The shell's screen and history behind the alternate one.
+pub fn Terminal.replay_primary_into(t: Terminal, mut out: std.bytes.Bytes) {
+    fm_vt_screen_into(t.primary, t.primary.scrollback_len(), Modes.default(), mut out)
+    t.primary.kitty.push_replay(mut out)
+    out.push_str("\x1b[0m")
+}
