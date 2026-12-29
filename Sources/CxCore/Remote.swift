@@ -150,16 +150,19 @@ public enum CxRemote {
     public static func proxy(server: String) throws -> Never {
         let fd = try CxSocket.connectOrStart(server: server)
         guard CxSocket.writeAll(STDOUT_FILENO, Data(greeting.utf8)) else { exit(1) }
+        // Each way by itself: a program that reads slowly holds up what is typed,
+        // and not what it says.
+        Thread.detachNewThread { relay(from: fd, to: STDOUT_FILENO) }
+        relay(from: STDIN_FILENO, to: fd)
+    }
+    private static func relay(from: Int32, to: Int32) -> Never {
         var buf = [UInt8](repeating: 0, count: 65536)
-        var fds = [pollfd(fd: STDIN_FILENO, events: Int16(POLLIN), revents: 0),
-                   pollfd(fd: fd, events: Int16(POLLIN), revents: 0)]
         while true {
-            if poll(&fds, 2, -1) < 0 { if errno == EINTR { continue }; exit(1) }
-            for (i, out) in [(0, fd), (1, STDOUT_FILENO)] where fds[i].revents != 0 {
-                let n = read(fds[i].fd, &buf, buf.count)
-                if n < 0 && (errno == EINTR || errno == EAGAIN) { continue }
-                guard n > 0, CxSocket.writeAll(out, Data(buf[0..<n])) else { exit(0) }
-            }
+            var p = pollfd(fd: from, events: Int16(POLLIN), revents: 0)
+            _ = poll(&p, 1, -1)
+            let n = read(from, &buf, buf.count)
+            if n < 0 && (errno == EINTR || errno == EAGAIN) { continue }
+            guard n > 0, CxSocket.writeAll(to, Data(buf[0..<n])) else { exit(0) }
         }
     }
 }
