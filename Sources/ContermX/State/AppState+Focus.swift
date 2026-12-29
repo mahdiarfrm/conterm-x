@@ -4,8 +4,12 @@ import SwiftUI
 
 /// Who has the keyboard, and which terminals are drawn at all.
 extension AppState {
+    /// Test copies are looked at in pictures, also while the display is off.
+    private static let isAlwaysSeen = ProcessInfo.processInfo.environment["CONTERM_SEEN"] != nil
+    private var isWindowSeen: Bool { Self.isAlwaysSeen || ownWindow?.occlusionState.contains(.visible) ?? true }
+
     func syncSurfaceOcclusion() {
-        let windowVisible = ownWindow?.occlusionState.contains(.visible) ?? true
+        let windowVisible = isWindowSeen
         occlusionGeneration &+= 1
         if windowVisible {
             applySurfaceVisibility(windowVisible: true)
@@ -23,8 +27,7 @@ extension AppState {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { [weak self] in
             MainActor.assumeIsolated {
                 guard let self, self.occlusionGeneration == gen else { return }
-                let stillHidden = !(self.ownWindow?
-                    .occlusionState.contains(.visible) ?? true)
+                let stillHidden = !self.isWindowSeen
                 clog("conterm: occlusion re-check stillHidden=\(stillHidden)")
                 self.applySurfaceVisibility(windowVisible: !stillHidden)
             }
@@ -68,7 +71,7 @@ extension AppState {
     /// the renderer was paused across sleep, so its last presented frame
     /// is stale until cell content next changes.
     func forceRedrawVisibleSurfaces() {
-        guard ownWindow?.occlusionState.contains(.visible) ?? true else { return }
+        guard isWindowSeen else { return }
         for tab in tabs {
             // The selected tab, plus any pane mounted away in a dock or a
             // floating window — a terminal docked from another tab is on
