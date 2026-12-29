@@ -53,4 +53,11 @@ void cx_unblock_signals(void);
 /// value: EEXIST for that.
 int cx_rename_new(const char *from, const char *to);
 
+/// The programs of a process group, at most `n` of them. How many there are.
+int cx_group(pid_t group, pid_t *pids, int n);
+/// What a program was started with, each word ended by a zero byte, and the
+/// folder it is in. Sets `size` to what there is of the words. 0, or -1 for one
+/// that is gone or another user's, and for more words than fit.
+int cx_program(pid_t pid, char *words, size_t *size, char *folder, size_t folder_size);
+
 #endif

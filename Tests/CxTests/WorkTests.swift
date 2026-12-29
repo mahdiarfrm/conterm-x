@@ -86,6 +86,33 @@ import Testing
             #expect(!CxRemote.isValid(bad), "\(bad)")
         }
     }
+
+    /// The program is asked, as an alias or a script says nothing of it.
+    @Test func whereAnSSHInAPaneLeads() throws {
+        let h = try ServerTests.Harness()
+        func way(_ p: String) throws -> String? { try h.call(.init(op: .way, id: p)).text }
+        // Something that only has the name of it: sh takes what follows its script
+        // for arguments.
+        try Data("""
+        go() { bash -c 'exec -a ssh /bin/sh -c "echo ready; sleep 30; true" '"$*"; }
+        """.utf8).write(to: URL(fileURLWithPath: h.dir.path + "/go"))
+        func run(_ line: String) throws -> String {
+            let p = try h.start().pane
+            #expect(try way(p) == nil)
+            try h.send(p, ". \(h.dir.path)/go; \(line)\r")
+            try h.waitText(p, "\nready")
+            return p
+        }
+        let p = try run("cd /usr; go -p 2222 -i key bob@box")
+        #expect(try way(p) == "ssh://bob@box:2222?key=/usr/key")
+        try h.send(p, "\u{3}")
+        try h.wait("it is over") { try way(p) == nil }
+        // One that shows nothing of the machine.
+        #expect(try way(run("go -N bob@box")) == nil)
+        // As `git` does it: in the group of another program.
+        #expect(try way(run("sh -c '. \(h.dir.path)/go; go git@hub git-receive-pack x; true'")) == nil)
+        #expect(try !h.call(.init(op: .way, id: "no such pane")).ok)
+    }
 }
 
 /// What the server tells of a command that goes on.

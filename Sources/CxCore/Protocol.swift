@@ -83,7 +83,9 @@ public enum Cx {
                                                       // A copy kept up to date on another machine.
                                                       mirror,
                                                       // Files on their way to or from another machine.
-                                                      transfers }
+                                                      transfers,
+                                                      // Where an `ssh` in a pane leads.
+                                                      way }
         public var v = Cx.protocolVersion
         public var op: Op
         public var id: String?

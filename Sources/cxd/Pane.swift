@@ -505,6 +505,12 @@ final class Pane {
 
     /// Whether a program other than the shell holds the terminal.
     private var foreground: Bool { guard pid > 0 else { return false }; let g = tcgetpgrp(fd); return g > 0 && g != pid }
+    /// Where the `ssh` leads that has the terminal.
+    var way: SSHDial? {
+        let group = tcgetpgrp(fd)
+        guard pid > 0, group > 0 else { return nil }
+        return Program.all(in: group).lazy.compactMap { $0.way(in: group) }.first
+    }
     var running: Bool { isProgram ? pid > 0 : activity.running(foreground: foreground) }
 
     /// Types a command as soon as the shell is ready for one: at its first

@@ -301,6 +301,7 @@ written is under [Blocks](blocks.md).
 | `pack` | `id`, `known` | `parcel`: what is kept of the session `id`, for `unpack` on another machine. What is in it can differ in each version. With `known`, from an earlier reply to `mirror`, only what is new since, and nothing if that is nothing |
 | `mirror` | `id`, `text`, `host`, `label`, `parcel` | depends on `text`. Without it: `mirrors`, the copies sent from here and kept here. `start` and `stop`: sends the session `id` to `host`, or no longer. For a copy kept here, with its `id`: `known` and `keep` (with a `parcel`) reply `known`, `open` replies `session`, `remove` deletes it |
 | `transfers` | `id`, `text`, `transfer`, `teller` | depends on `text`. Without it: `transfers`, the files on their way to or from this machine and the last that are over. `pause`, `resume`, `stop` and `remove`: does that to the one with the `id`; `remove` without one takes all that are over off the list. `follow`: `transfers`, and then an event for each change, with the `transfer` as it is now or the ID of one that was `removed`. `tell` and `job` are for `cx cp`, which tells the server how its copy goes |
+| `way` | `id` | `text`, where the `ssh` that runs in the pane leads, as `cx -S` takes it: `sam@build`, or `ssh://sam@build:2222?key=/home/sam/key&jump=gate`. Missing if none runs there |
 | `unpack` | `parcel`, `elsewhere` | `session`, the ID of the copy. With `elsewhere`, for one fetched from another machine, no command it names is kept |
 
 ## Machines and devices
