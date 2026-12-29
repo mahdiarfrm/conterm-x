@@ -49,7 +49,7 @@ extension Server {
     /// pane of theirs: the others ask the app for something, or tell of a
     /// change that other sessions are part of.
     func tells(_ guest: String, of e: Cx.Event) -> Bool {
-        guard [.opened, .exited, .command, .agent, .output, .block].contains(e.event), let id = e.pane else { return false }
+        guard [.opened, .exited, .command, .work, .agent, .output, .block].contains(e.event), let id = e.pane else { return false }
         return share(guest, of: id) != nil
     }
 

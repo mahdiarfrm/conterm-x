@@ -161,7 +161,7 @@ final class Screen {
     private static func screenText(_ t: GhosttyTerminal?, from top: Int, rows: Int?) -> String? {
         part(t, from: top, rows: rows, as: GHOSTTY_FORMATTER_FORMAT_PLAIN).map { String(decoding: $0, as: UTF8.self) }
     }
-    private static func part(_ term: GhosttyTerminal?, from top: Int, rows wanted: Int?, as emit: GhosttyFormatterFormat, unwrap: Bool? = nil) -> Data? {
+    private static func part(_ term: GhosttyTerminal?, from top: Int, rows wanted: Int?, columns: UInt16? = nil, as emit: GhosttyFormatterFormat, unwrap: Bool? = nil) -> Data? {
         let cols = number(term, GHOSTTY_TERMINAL_DATA_COLS), rows = Int(number(term, GHOSTTY_TERMINAL_DATA_ROWS))
         let below = min(top + (wanted ?? rows), rows)
         guard cols > 0, below > top else { return nil }
@@ -172,7 +172,7 @@ final class Screen {
             r.size = MemoryLayout<GhosttyGridRef>.size
             return ghostty_terminal_grid_ref(term, p, &r) == GHOSTTY_SUCCESS ? r : nil
         }
-        guard let from = ref(0, top), let to = ref(cols - 1, below - 1) else { return nil }
+        guard let from = ref(0, top), let to = ref(min(columns ?? cols, cols) - 1, below - 1) else { return nil }
         var s = GhosttySelection()
         s.size = MemoryLayout<GhosttySelection>.size
         s.start = from
@@ -206,6 +206,18 @@ final class Screen {
         ghostty_terminal_get(term, GHOSTTY_TERMINAL_DATA_CURSOR_Y, &y)
         return screenText(rows: prompt ? Int(y) : nil)?.split(whereSeparator: \.isNewline).lazy.reversed()
             .map { $0.trimmingCharacters(in: .whitespaces) }.first { !$0.isEmpty }.map { String($0.prefix(120)) }
+    }
+
+    /// The cursor's row up to the cursor.
+    var beforeCursor: String {
+        let x = Self.number(term, GHOSTTY_TERMINAL_DATA_CURSOR_X), y = Int(Self.number(term, GHOSTTY_TERMINAL_DATA_CURSOR_Y))
+        guard x > 0 else { return "" }
+        return Self.part(term, from: y, rows: 1, columns: x, as: GHOSTTY_FORMATTER_FORMAT_PLAIN).map { String(decoding: $0, as: UTF8.self) } ?? ""
+    }
+    /// The line the cursor is in, with all the rows it takes.
+    var cursorLine: String {
+        let rows = Int(Self.number(term, GHOSTTY_TERMINAL_DATA_CURSOR_Y)) + 1
+        return screenText(rows: rows)?.components(separatedBy: "\n").last ?? ""
     }
 
     /// A picture of at most so many rows of the screen, for a terminal that is

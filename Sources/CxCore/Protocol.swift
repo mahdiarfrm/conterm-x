@@ -169,6 +169,8 @@ public enum Cx {
         public var confirms: Bool?
         /// `watch`: tells of blocks that are no terminals too, besides panes.
         public var others: Bool?
+        /// `watch`: `work` events too.
+        public var work: Bool?
         /// `watch`: first what happened after this number in this journal.
         public var after: UInt64?
         public var journal: String?
@@ -309,6 +311,9 @@ public enum Cx {
             /// A pane printed something. At most one every two seconds for each
             /// pane, and only to a `watch` with `on` set.
             case output
+            /// A command goes on for longer than a moment, or one that did is
+            /// over. Only to a `watch` with `work` set.
+            case work
         }
         public var event: Kind
         /// Its place in the server's journal; higher than any before, not always
@@ -334,6 +339,7 @@ public enum Cx {
         public var changed: Double?
         /// `browse`: how large the file is.
         public var bytes: Int64?
+        public var work: Work?
         /// `block`: which one, what its contract calls the event, and what that
         /// gives.
         public var block: String?
@@ -342,6 +348,20 @@ public enum Cx {
         public init(_ event: Kind, pane: String? = nil, session: String? = nil) {
             self.event = event; self.pane = pane; self.session = session
         }
+    }
+
+    /// A command that has gone on for longer than a moment.
+    public struct Work: Codable, Sendable, Equatable {
+        /// The line it was started with. One typed in an `ssh` is read from the
+        /// screen; it isn't known then how it ends.
+        public var command: String
+        /// For how many seconds, by the clock of its own machine.
+        public var ran: Double
+        public var isOver: Bool?
+        public var exitCode: Int32?
+        /// It was typed in a shell that the pane's own is not aware of.
+        public var isFar: Bool?
+        public init(command: String, ran: Double) { self.command = command; self.ran = ran }
     }
 
     public struct PaneInfo: Codable, Sendable {
@@ -358,6 +378,8 @@ public enum Cx {
         /// The last command the shell reported, and how it ended.
         public var command: String?
         public var exitCode: Int32?
+        /// What it is at, unless somebody sits at that.
+        public var work: Work?
         public var agent: Agent?
         /// The name it was given.
         public var label: String?

@@ -1,0 +1,155 @@
+@testable import CxCore
+import Foundation
+import Testing
+
+@Suite struct WorkNameTests {
+    @Test(arguments: [
+        ("swift build", WorkName.Kind.build, "Building"), ("cd app && make -j8", .build, "Building"), ("make test", .test, "Testing"),
+        ("npm run build", .build, "Building"), ("npm run test:unit", .test, "Testing"), ("npm i", .install, "Installing"), ("yarn", .install, "Installing"),
+        ("npm run dev", .serve, "Serving"), ("python3 -m http.server 8000", .serve, "Serving"), ("python3 -m pytest -q", .test, "Testing"), ("uv run pytest", .test, "Testing"),
+        ("sudo -u root apt-get update", .install, "Installing"), ("brew install wget", .install, "Installing"), ("FOO=1 cargo test", .test, "Testing"),
+        ("curl -LO https://example.com/a.iso", .download, "Downloading"), ("rsync -a a/ b:/c", .copy, "Copying"), ("tar xzf a.tgz", .copy, "Unpacking"),
+        ("git push origin main", .git, "Pushing"), ("git clone https://example.com/a", .git, "Cloning"), ("git status", .git, "git status"),
+        ("cat big.log | grep error", .search, "Searching"), ("rg TODO", .search, "Searching"), ("docker build .", .build, "Building"), ("docker compose up", .serve, "Serving"),
+        ("terraform apply", .remote, "Applying"), ("ssh box make -C /srv", .build, "Building"), ("ssh box uptime", .other, "uptime"),
+        ("python3 train.py --lr 0.1", .other, "train.py"), ("./scripts/deploy.sh prod", .remote, "Deploying"), ("bash scripts/build.sh", .build, "Building"),
+        ("sleep 20", .other, "Waiting"), ("mytool --token abc", .other, "mytool"), ("kubectl -n prod apply -f x", .remote, "Applying"), ("kubectl -n prod get pods", .remote, "kubectl"), ("swift build 2>&1 | tee log", .build, "Building"),
+    ]) func isNamedByWhatItDoes(_ line: String, _ kind: WorkName.Kind, _ title: String) {
+        #expect(WorkName(of: line) == WorkName(kind, title), "\(line)")
+    }
+
+    @Test(arguments: ["vim a.txt", "less log", "git log", "git add -p", "man ls", "ssh box", "ssh -t box", "python3", "node", "psql", "claude", "bash", "sudo -i", "sudo vim /etc/hosts",
+                      "docker exec -it web bash", "kubectl logs -f x", "tail -f a.log", "cat a | less", "tmux", "", "cd /tmp", "  "])
+    func whatSomebodySitsAtIsNoWork(_ line: String) { #expect(WorkName(of: line) == nil, "\(line)") }
+
+    /// What stands on a command line can be long or secret.
+    @Test func aNameIsShortAndHoldsNoValues() {
+        #expect(WorkName(of: "deploytool 'a very secret thing'")?.title == "deploytool")
+        #expect(WorkName(of: "thing user=me,password=hunter2")?.title == "thing")
+        #expect((WorkName(of: "a-program-with-quite-a-long-name subcommand")?.title.count ?? 99) <= 28)
+    }
+}
+
+@Suite struct ShellLineTests {
+    @Test func aLineIsReadAsItsCommands() {
+        #expect(ShellLine.commands(in: "A=1 sudo -u bob env B=2 make 'x && y' 2>&1 | tee \"a b\"; ls &") == [["make", "x && y", "2>&1"], ["tee", "a b"], ["ls"]])
+        #expect(ShellLine.commands(in: "timeout 10 nice -n 5 swift test") == [["swift", "test"]])
+        #expect(ShellLine.commands(in: "sudo -i") == [["sudo", "-i"]])
+        #expect(ShellLine.commands(in: "echo 'open") == [["echo", "open"]])
+    }
+
+    @Test func aShellElsewhereIsKnown() {
+        for line in ["ssh box", "ssh -p 22 bob@box", "mosh box", "cd x; ssh box", "bash", "zsh -l", "sudo -s", "su - bob", "docker exec -it web sh", "kubectl exec -it pod -- bash", "tailscale ssh box"] {
+            #expect(ShellLine.opensShell(line), "\(line)")
+        }
+        for line in ["ssh box uptime", "ssh", "bash run.sh", "bash -c ls", "docker exec web ls", "docker ps", "make", "sudo make"] {
+            #expect(!ShellLine.opensShell(line), "\(line)")
+        }
+    }
+
+    @Test func aDialGivesOneWordForTheMachine() {
+        #expect(SSHDial(["ssh", "-p", "2222", "bob@box"])?.address == "ssh://bob@box:2222")
+        #expect(SSHDial(["ssh", "ssh://bob@box:2222"]) == SSHDial(["ssh", "-p", "2222", "bob@box"]))
+        #expect(SSHDial(["ssh", "box", "make", "-j8"])?.command == ["make", "-j8"])
+        #expect(SSHDial(["ssh", "box"])?.address == "box")
+        #expect(SSHDial(["scp", "a", "b"]) == nil)
+    }
+}
+
+/// What the server tells of a command that goes on.
+@Suite struct WorkEventTests {
+    typealias Harness = ServerTests.Harness
+
+    private final class Ear {
+        let a: ServerTests.Attached
+        init(_ h: Harness, work: Bool = true) throws {
+            a = ServerTests.Attached(fd: try #require(try CxSocket.connect(h.socket)))
+            var r = Cx.Request(op: .watch); r.work = work
+            _ = CxSocket.writeAll(a.fd, try Cx.frame(json: r))
+            _ = try a.next()
+        }
+        /// The next word on work, if one comes in time.
+        func next(_ ms: Int32 = 4500) throws -> Cx.Work? {
+            while let (_, d) = try a.next(timeoutMS: ms) {
+                let e = try JSONDecoder().decode(Cx.Event.self, from: d)
+                if e.event == .work { return e.work }
+            }
+            return nil
+        }
+    }
+    private func work(_ h: Harness, _ id: String) throws -> Cx.Work? { try h.call(.init(op: .list)).panes?.first { $0.id == id }?.work }
+
+    /// A shell at the other end of an `ssh`, with the prompt it would have there.
+    private func far(_ h: Harness, prompt: String = "bob@far:~$ ", greeting: String = "") throws -> String {
+        try Harness.script("#!/bin/sh\n\(greeting)\nexec env PS1='\(prompt)' ENV= /bin/sh -i\n", at: h.dir.path + "/ssh")
+        try "PATH=\(h.dir.path):$PATH\nPS1='here %% '\n".write(toFile: h.dir.path + "/.zshrc", atomically: true, encoding: .utf8)
+        let p = try h.start().pane
+        try h.waitText(p, "here %")
+        try h.send(p, "ssh far\r")
+        try h.waitText(p, prompt.trimmingCharacters(in: .whitespaces))
+        return p
+    }
+
+    @Test func onlyWhatTakesLongerIsTold() throws {
+        let h = try Harness()
+        try "PS1='here %% '\n".write(toFile: h.dir.path + "/.zshrc", atomically: true, encoding: .utf8)
+        let ear = try Ear(h), deaf = try Ear(h, work: false), p = try h.start().pane
+        try h.waitText(p, "here %")
+        try h.send(p, "true\r")
+        try h.wait("the prompt again") { try h.text(p).components(separatedBy: "here %").count == 3 }
+        try h.send(p, "sleep 3; false\r")
+        let begins = try #require(try ear.next())
+        #expect(begins.command == "sleep 3; false" && begins.isOver == nil && (2...3).contains(begins.ran) && begins.isFar == nil)
+        #expect(try work(h, p)?.command == "sleep 3; false")
+        let ends = try #require(try ear.next())
+        #expect(ends.isOver == true && ends.exitCode == 1 && ends.command == "sleep 3; false" && (2.9...4).contains(ends.ran))
+        #expect(try work(h, p) == nil)
+        #expect(try deaf.next(300) == nil)
+    }
+
+    @Test func aCommandInAnSSHIsReadFromTheScreen() throws {
+        let h = try Harness(), ear = try Ear(h), p = try far(h)
+        // Typed a key at a time, as by hand.
+        for key in "sleep 2.6" { try h.send(p, String(key)); usleep(4000) }
+        try h.send(p, "\r")
+        let begins = try #require(try ear.next())
+        #expect(begins.command == "sleep 2.6" && begins.isFar == true && begins.ran >= 2)
+        let ends = try #require(try ear.next())
+        #expect(ends.isOver == true && ends.exitCode == nil && (2.5...3.6).contains(ends.ran))
+        // The next one, in another folder.
+        try h.send(p, "PS1='bob@far:/tmp$ '\r")
+        try h.waitText(p, "/tmp$")
+        try h.send(p, "sleep 30\r")
+        #expect(try ear.next()?.command == "sleep 30")
+        // ⌃C ends it as well.
+        try h.send(p, "\u{3}")
+        #expect(try ear.next()?.isOver == true)
+    }
+
+    /// Nothing is taken for a command that wasn't typed at a shell's prompt, and
+    /// never what isn't shown.
+    @Test func whatIsAskedForIsNoCommand() throws {
+        let h = try Harness(), ear = try Ear(h)
+        try Harness.script("#!/bin/sh\nprintf 'password: '; stty -echo; read x; stty echo; echo; printf 'Go on (yes/no)? '; read y; echo welcome; sleep 20\n", at: h.dir.path + "/ssh")
+        try "PATH=\(h.dir.path):$PATH\nPS1='here %% '\n".write(toFile: h.dir.path + "/.zshrc", atomically: true, encoding: .utf8)
+        let p = try h.start().pane
+        try h.waitText(p, "here %")
+        try h.send(p, "ssh far\r")
+        try h.waitText(p, "password:")
+        try h.send(p, "hunter2\r")
+        try h.waitText(p, "(yes/no)?")
+        try h.send(p, "yes\r")
+        try h.waitText(p, "welcome")
+        #expect(try ear.next(2600) == nil)
+    }
+
+    @Test func aQuestionOfAProgramIsNotTakenForACommand() throws {
+        let h = try Harness(), ear = try Ear(h), p = try far(h)
+        try h.send(p, "read -p 'Name> ' x; sleep 20\r")
+        try h.waitText(p, "Name>")
+        try h.send(p, "make everything\r")
+        let told = try #require(try ear.next())
+        #expect(told.command.hasPrefix("read -p"))
+        #expect(try ear.next(2600) == nil)
+    }
+}

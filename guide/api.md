@@ -223,6 +223,7 @@ comes in a frame of the kind `E`, with the JSON described under
 | `blocks` | the events of blocks, instead of those of panes |
 | `others` | those of panes, and also of blocks that are no terminals |
 | `on` | events named `output` too: a pane has printed something. They have its last `line`, its `title` and `changed`, and come at most every two seconds for each pane |
+| `work` | events named `work` too: a command has gone on for two seconds, or one that did is over. They have `work` with its `command`, for how many seconds it `ran`, and once it `isOver` its `exitCode`, if that is known. `isFar` means that it was typed in an `ssh` and read from the screen |
 | `after`, `journal` | first what came after this number of this journal |
 
 The reply has `journal` and `number`, and `missed` if you gave `after`. The
