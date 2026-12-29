@@ -5,22 +5,24 @@ import CxCore
 /// shows how it goes, and gets their paths there typed once they arrive.
 @MainActor
 struct Upload {
+    /// The machine they come from, if it isn't this Mac.
+    var from: String?
     let paths: [String]
     let pane: Pane
     let notifications: NotificationStore?
     private let transfer = Transfer()
 
-    init(paths: [String], pane: Pane, notifications: NotificationStore?) {
-        self.paths = paths; self.pane = pane; self.notifications = notifications
+    init(_ cargo: Cargo, pane: Pane, notifications: NotificationStore?) {
+        paths = cargo.paths; from = cargo.host; self.pane = pane; self.notifications = notifications
     }
 
     private var names: [String] { paths.map { ($0 as NSString).lastPathComponent } }
     private var label: String { names.count == 1 ? names[0] : "\(names.count) files" }
 
-    /// To a machine the app has a connection with.
-    func overConnection(to host: String) {
+    /// To a machine the app has a connection with, or to this Mac.
+    func overConnection(to host: String?) {
         show(.uploading)
-        FarFiles.upload(paths, to: host, transfer: transfer) { r in
+        FarFiles.carry(.init(host: from, paths: paths), to: host, transfer: transfer) { r in
             guard !transfer.isCancelled else { return }
             switch r {
             case .success(let there): arrived(there)
@@ -91,7 +93,7 @@ struct Upload {
 
     private func failed(_ why: String) {
         show(.failed)
-        notifications?.post(tool: .generic, title: "Upload failed", message: why)
+        notifications?.post(tool: .generic, title: "Copy failed", message: why)
     }
 
     /// Nil once it was called off.

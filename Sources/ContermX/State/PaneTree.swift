@@ -105,7 +105,7 @@ final class Pane: ObservableObject, Identifiable {
     }
 
     /// Live scp state for a file dropped on this (SSH) pane, rendered
-    /// as a pane badge. Set by AppState.uploadDroppedFiles; cleared
+    /// as a pane badge. Set by AppState.uploadDropped; cleared
     /// shortly after the transfer settles.
     struct Upload: Equatable {
         enum Phase: Equatable { case uploading, done, failed }

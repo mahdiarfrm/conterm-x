@@ -238,9 +238,9 @@ func makePaneSurface(pane: Pane,
     controller.onClip = { [weak pane] pasted, text in
         pane?.clip = Pane.Clip(pasted: pasted, text: text)
     }
-    controller.onFileDrop = { [weak pane, weak state] paths in
+    controller.onFileDrop = { [weak pane, weak state] cargo in
         guard let pane, let state else { return false }
-        return state.uploadDroppedFiles(paths, to: pane)
+        return state.uploadDropped(cargo, to: pane)
     }
     controller.onCommandFinished = { [weak pane, weak owningTab, weak state, notifications, prefs] exitCode, durationNs in
         DispatchQueue.main.async {

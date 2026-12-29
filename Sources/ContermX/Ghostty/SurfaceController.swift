@@ -119,7 +119,7 @@ extension Ghostty {
         /// Dropped file paths, offered before the local path-paste.
         /// Returns true when consumed (SSH panes upload via scp);
         /// false lets the drop fall through to the plain paste.
-        var onFileDrop: (([String]) -> Bool)?
+        var onFileDrop: ((Cargo) -> Bool)?
         /// Something was typed or pasted here.
         var wasUsed = false
 

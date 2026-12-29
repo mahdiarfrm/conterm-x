@@ -235,6 +235,8 @@ final class Copier: @unchecked Sendable {
     private let control = Control()
     /// Whether it waits for the user when the connection is lost, or ends.
     private let patient: Bool, hidden: Bool, resumed: Bool
+    /// More than this isn't copied at all.
+    private let most: Int64?
     private var tellers: [Teller] = []
     private var hasBegun = false
     /// When the first bytes went. Getting through to a machine isn't counted: a
@@ -246,7 +248,8 @@ final class Copier: @unchecked Sendable {
     private var folder: String? { job.folder }
     private var part: String { Cx.Transfer.partName(transfer.id) }
 
-    init(_ job: Cx.Transfer.Job, resuming t: Cx.Transfer? = nil, patient: Bool, hidden: Bool) {
+    init(_ job: Cx.Transfer.Job, resuming t: Cx.Transfer? = nil, patient: Bool, hidden: Bool, most: Int64? = nil) {
+        self.most = most
         self.job = job; self.patient = patient; self.hidden = hidden
         resumed = t != nil
         sources = job.from.map { Place($0) }
@@ -577,6 +580,7 @@ final class Copier: @unchecked Sendable {
         var found: [Source] = []
         for i in sources.indices { found.append(try look(at: i)) }
         let all = try Self.sum(found.map(\.size))
+        if let most, all > most { throw CxSocket.Failure("more than \(TransferWords.size(most))") }
         change { t in
             t.bytes = all
             t.isFolder = found.count == 1 && found[0].isFolder ? true : nil
@@ -806,7 +810,7 @@ func copy(_ a: Arguments) throws {
         guard !job.recursive else { fail("--keep is for files, not with -r", 64) }
         job.keeps = true
     }
-    let landed = try Copier(job, patient: a.flags.contains("--wait"), hidden: a.flags.contains("--hidden")).run()
+    let landed = try Copier(job, patient: a.flags.contains("--wait"), hidden: a.flags.contains("--hidden"), most: a.values["--most"]?.last.flatMap(Int64.init)).run()
     if json { try printJSON(landed) } else { for l in landed { print(l) } }
 }
 

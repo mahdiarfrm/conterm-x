@@ -171,16 +171,16 @@ struct UploadBadge: View {
         switch upload.phase {
         case .uploading:
             Button(action: cancel) {
-                PaneNote(text: compact ? nil : "Uploading \(upload.label)…", end: "xmark", isEndLit: hovering) { DotMotion(.handover, size: Theme.ui(16)) }
+                PaneNote(text: compact ? nil : "Copying \(upload.label)…", end: "xmark", isEndLit: hovering) { DotMotion(.handover, size: Theme.ui(16)) }
             }
             .buttonStyle(.press)
             .onHover { hovering = $0 }
             .help("Cancel the upload")
-            .accessibilityLabel("Uploading \(upload.label). Cancel")
+            .accessibilityLabel("Copying \(upload.label). Cancel")
         case .done:
-            PaneNote(text: compact ? nil : "Uploaded \(upload.label)") { ResultMark(failed: false) }
+            PaneNote(text: compact ? nil : "Copied \(upload.label)") { ResultMark(failed: false) }
         case .failed:
-            PaneNote(text: compact ? nil : "Upload failed") { ResultMark(failed: true) }
+            PaneNote(text: compact ? nil : "Copy failed") { ResultMark(failed: true) }
         }
     }
 }

@@ -301,7 +301,7 @@ struct Arguments {
 
     /// With `text`, the words from that one on are text: one that begins with a
     /// dash is taken as it is and not for an option nobody knows.
-    static let valued: Set = ["--lines", "--at", "--cwd", "-e", "-s", "--timeout", "--text", "--tool", "--to", "--allow", "--label", "--host", "--after", "--beside", "--on", "--with", "--for", "--continue"]
+    static let valued: Set = ["--lines", "--at", "--cwd", "-e", "-s", "--timeout", "--text", "--tool", "--to", "--allow", "--label", "--host", "--after", "--beside", "--on", "--with", "--for", "--continue", "--most"]
     init(_ a: [String], flags allowed: Set<String>, text: Int? = nil) {
         var i = 0
         while i < a.count {
@@ -794,7 +794,7 @@ do {
         }
         guard try ask(r).text != nil else { fail("no app is showing this machine") }
         try finished()
-    case "cp": try copy(parse(["-r", "--progress", "--wait", "--keep", "--hidden", "--continue"]))
+    case "cp": try copy(parse(["-r", "--progress", "--wait", "--keep", "--hidden", "--continue", "--most"]))
     case "transfers": try transfersCommand(parse())
     case "forward": try forward(parse(["--to", "--share", "--open"]))
     case "server": try serverCommand(parse(["--force", "--lines"]))
