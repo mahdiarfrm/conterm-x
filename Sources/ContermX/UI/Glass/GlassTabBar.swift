@@ -162,10 +162,13 @@ struct TabBubble: View {
     var tint: Color?
     @EnvironmentObject var state: AppState
     @EnvironmentObject var tabGroups: TabGroupStore
+    @ObservedObject private var cutOff = CutOffPanes.shared
     @Environment(\.accessibilityReduceMotion) private var still
     @Environment(\.controlActiveState) private var active
     @State private var hovering = false
 
+    /// Something turns in it, which needs its room.
+    private var turns: Bool { tab.agentPhase == .working || cutOff.contains(tab) }
     private var selected: Bool { state.selectedID == tab.id }
     private var number: Int { (state.keeper.tabs.firstIndex { $0.id == tab.id } ?? 0) + 1 }
     private var isAway: Bool { state.isAway(tab) }
@@ -190,9 +193,11 @@ struct TabBubble: View {
     var body: some View {
         HStack(spacing: Theme.ui(7)) {
             if isAway, !narrow || tab.agentTool == nil { AwayMark() }
-            if !(narrow && tab.agentPhase == .working) { TabMark(tab: tab, asks: false) }
+            if !(narrow && turns) { TabMark(tab: tab, asks: false) }
             if narrow, isAway, tab.agentTool == nil {
                 EmptyView()
+            } else if narrow, cutOff.contains(tab) {
+                LinkMark()
             } else if narrow, tab.agentPhase == .working {
                 DotSphere(size: Theme.ui(18))
             } else if narrow, tab.agentTool == nil {
@@ -211,10 +216,10 @@ struct TabBubble: View {
         .foregroundStyle(selected ? .primary : .secondary)
         .opacity(isAway && !selected ? 0.7 : 1)
         .padding(.leading, narrow ? 0 : Self.side)
-        .padding(.trailing, narrow ? 0 : tight && !hovering && tab.agentPhase != .working ? Self.side : Self.trailing)
+        .padding(.trailing, narrow ? 0 : tight && !hovering && !turns ? Self.side : Self.trailing)
         .frame(width: width, height: Glass.bar)
         .overlay(alignment: .trailing) {
-            if !narrow, hovering || !tight || tab.agentPhase == .working {
+            if !narrow, hovering || !tight || turns {
                 TabEnd(tab: tab, number: number, hovering: hovering && closes).frame(width: Self.trailing).padding(.trailing, Theme.ui(3))
             }
         }
@@ -262,13 +267,14 @@ struct Landing<S: InsettableShape>: ViewModifier {
     }
 }
 
-/// A tab's end: the agent at work in it or else its shortcut at rest, and the
-/// way to close it under the pointer.
+/// A tab's end: that its machine is being reached again, the agent at work in it
+/// or else its shortcut at rest, and the way to close it under the pointer.
 struct TabEnd: View {
     @ObservedObject var tab: Tab
     let number: Int
     let hovering: Bool
     @ObservedObject private var command = CommandKey.shared
+    @ObservedObject private var cutOff = CutOffPanes.shared
     @Environment(\.accessibilityReduceMotion) private var still
 
     var body: some View {
@@ -276,6 +282,8 @@ struct TabEnd: View {
             if hovering {
                 Image(systemName: "xmark").font(.system(size: Theme.ui(9.5), weight: .bold)).foregroundStyle(.secondary)
                     .transition(swap)
+            } else if cutOff.contains(tab) {
+                LinkMark().transition(swap)
             } else if tab.agentPhase == .working {
                 DotSphere(size: Theme.ui(18)).transition(swap)
             } else if number <= 9, command.isHeld {
@@ -285,6 +293,7 @@ struct TabEnd: View {
         }
         .animation(Theme.Spring.snappy, value: hovering)
         .animation(Theme.Spring.snappy, value: tab.agentPhase)
+        .animation(Theme.Spring.snappy, value: cutOff.contains(tab))
         .animation(.easeOut(duration: 0.15), value: command.isHeld)
     }
 
@@ -496,8 +505,10 @@ struct PlaceTitle: View {
     @ObservedObject private var net = TailnetModel.shared
     @ObservedObject private var icons = MachineIcons.shared
     @ObservedObject private var news = News.shared
+    @ObservedObject private var remote = RemoteHosts.shared
     @State private var hovering = false
 
+    private var isSilent: Bool { state.host.map { remote.silent.contains($0) } ?? false }
     private var name: String { state.host.map(CxRemote.display) ?? "This Mac" }
     var body: some View {
         // In a session that has no tab here: this is the way to it.
@@ -507,8 +518,8 @@ struct PlaceTitle: View {
                 Image(systemName: icons.symbol(state.host)).font(.system(size: Theme.ui(14), weight: .medium))
                     .contentTransition(.symbolEffect(.replace))
                 VStack(alignment: .leading, spacing: 0) {
-                    Text(name).font(.system(size: Theme.ui(state.sessionLabel == nil ? 13 : 12), weight: .bold))
-                    if let label = state.sessionLabel {
+                    Text(name).font(.system(size: Theme.ui(state.sessionLabel == nil && !isSilent ? 13 : 12), weight: .bold))
+                    if let label = isSilent ? "Reconnecting…" : state.sessionLabel {
                         Text(label).font(.system(size: Theme.ui(10), weight: .medium)).foregroundStyle(.secondary)
                     }
                 }
@@ -517,12 +528,14 @@ struct PlaceTitle: View {
                 // In as much room as the mark takes: the tabs beside it mustn't
                 // move when there is news.
                 ZStack(alignment: .leading) {
-                    if let word { NewsMark(word: word, size: Theme.ui(14)).transition(.scale(scale: 0.4).combined(with: .opacity)) }
+                    if isSilent { LinkMark(size: 14).transition(.scale(scale: 0.4).combined(with: .opacity)) }
+                    else if let word { NewsMark(word: word, size: Theme.ui(14)).transition(.scale(scale: 0.4).combined(with: .opacity)) }
                     else { Image(systemName: "chevron.down").font(.system(size: Theme.ui(8.5), weight: .bold)).foregroundStyle(.secondary).opacity(hovering ? 1 : 0.6) }
                 }
                 .frame(width: Theme.ui(14), alignment: .leading)
             }
             .animation(Theme.Spring.snappy, value: word?.id)
+            .animation(Theme.Spring.snappy, value: isSilent)
             .frame(maxWidth: Theme.ui(190))
             .padding(.leading, Theme.ui(4))
             .padding(.trailing, Theme.ui(7))
@@ -540,8 +553,8 @@ struct PlaceTitle: View {
             Divider()
             MachineIconMenu(host: state.host)
         }
-        .help(said ?? "On \(name). Go to another session or machine")
-        .accessibilityLabel(["Machine: \(name)", said].compactMap { $0 }.joined(separator: ". "))
+        .help(isSilent ? "\(name) doesn't answer. Trying to reach it again" : said ?? "On \(name). Go to another session or machine")
+        .accessibilityLabel(["Machine: \(name)", isSilent ? "not connected" : nil, said].compactMap { $0 }.joined(separator: ". "))
         .keepsTailscaleCurrent()
     }
 }

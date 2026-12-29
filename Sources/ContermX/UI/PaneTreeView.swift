@@ -108,7 +108,10 @@ func makePaneSurface(pane: Pane,
         DispatchQueue.main.async {
             if newTitle.contains("\u{FFFD}") { return }
             if let link = Cx.Link(rawValue: newTitle) {
+                // Of a `cx` that was typed, when the pane's shell is here.
+                guard let machine else { return }
                 if pane?.link != link { pane?.link = link }
+                if link == .connected { RemoteHosts.shared.isThere(machine) }
                 return
             }
             if newTitle == Cx.drawn { pane?.drawn = Date(); return }
@@ -1094,6 +1097,10 @@ struct PaneChrome: View {
         return nil
     }
 
+    private var farName: String { MachineName.text(machine) }
+    /// The machine its shell is on, when that is another.
+    private var machine: String? { owner.flatMap { $0.state.host(of: pane) } }
+
     private func openTools(_ run: AgentToolRun?) {
         owner?.state.openAgentTools(paneID: pane.id, runID: run?.id)
     }
@@ -1173,7 +1180,11 @@ struct PaneChrome: View {
         // Less than the gap between them: apart at rest, one body on the way.
         GlassGroup(spacing: Theme.ui(6)) {
             HStack(spacing: Theme.ui(8)) {
-                if pane.agent.phase != .idle {
+                if pane.isCutOff {
+                    // Of its agent nothing is known now.
+                    PaneNote(text: compact ? nil : pane.link == .quiet ? "No answer from \(farName)" : pane.link == .lost ? "Not connected" : "Reconnecting…") { LinkMark(size: 16) }
+                        .transition(chipTransition)
+                } else if pane.agent.phase != .idle {
                     if finishedTools > 0, !compact {
                         GlassButton(symbol: "list.bullet.rectangle", help: "What the agent did in this pane",
                                     count: finishedTools, size: Glass.chip) { openTools(nil) }
@@ -1249,11 +1260,12 @@ struct PaneChrome: View {
 
             // No ground of its own: the text beside it may be ssh asking for
             // a password.
-            PaneConnection(link: pane.link)
+            PaneConnection(pane: pane, machine: machine)
             chips
         }
         .environment(\.overStreamingPane, pane.agent.phase == .working)
         .animation(motion(Theme.Spring.snappy), value: pane.agent.phase)
+        .animation(motion(Theme.Spring.snappy), value: pane.link)
         .animation(motion(Theme.Spring.bouncy), value: pane.cwd)
         .animation(motion(Theme.Spring.bouncy), value: pane.remoteHost)
         .animation(motion(Theme.Spring.bouncy), value: pane.upload)
