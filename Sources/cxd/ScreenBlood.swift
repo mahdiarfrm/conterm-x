@@ -146,6 +146,22 @@ final class Screen {
             .map { $0.trimmingCharacters(in: .whitespaces) }.first { !$0.isEmpty }.map { String($0.prefix(120)) }
     }
 
+    /// The cursor's row up to the cursor.
+    var beforeCursor: String {
+        let i = info
+        var x = 0
+        let row = Self.text(Self.made(term, cvt_rows(term, i.cursor_y, 1, false))).prefix {
+            x += TextCells.width(String($0))
+            return x <= i.cursor_x
+        }
+        // Blanks at the end aren't part of a row, also not of one that is cut.
+        return String(row.reversed().drop { $0 == " " }.reversed())
+    }
+    /// The line the cursor is in, with all the rows it takes.
+    var cursorLine: String {
+        screenText(rows: Int(info.cursor_y) + 1).components(separatedBy: "\n").last ?? ""
+    }
+
     /// A picture of at most so many rows of the screen, for a terminal that is
     /// too low for all of it: down to the last line or the cursor.
     func picture(rows: Int) -> Data {
