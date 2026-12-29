@@ -145,7 +145,7 @@ import Testing
         let p = try h.start().pane
         try h.waitText(p, "here %")
         try h.send(p, "ssh far\r")
-        try h.waitText(p, prompt.trimmingCharacters(in: .whitespaces))
+        try h.waitText(p, prompt.prefix { $0 != "\u{1b}" }.trimmingCharacters(in: .whitespaces))
         return p
     }
 
@@ -182,6 +182,15 @@ import Testing
         #expect(try ear.next()?.command == "sleep 30")
         // ⌃C ends it as well.
         try h.send(p, "\u{3}")
+        #expect(try ear.next()?.isOver == true)
+    }
+
+    /// What stands at the right edge comes after the cursor, and a wide letter
+    /// takes two columns.
+    @Test func aPromptEndsAtTheCursor() throws {
+        let h = try Harness(), ear = try Ear(h), p = try far(h, prompt: "日本:~$ \u{1b}7\u{1b}[60G12:30\u{1b}8")
+        try h.send(p, "sleep 2.6\r")
+        #expect(try ear.next()?.command == "sleep 2.6")
         #expect(try ear.next()?.isOver == true)
     }
 
