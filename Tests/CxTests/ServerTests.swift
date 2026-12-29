@@ -436,6 +436,19 @@ import Testing
         #expect(try h.call(.init(op: .list)).panes?.first?.pid == pid)
     }
 
+    /// An app that was started in a pane of another copy has that one's tools.
+    @Test func aShellFindsTheToolsOfItsOwnServer() throws {
+        let h = try Harness(), other = h.dir.path + "/other"
+        try FileManager.default.createDirectory(atPath: other, withIntermediateDirectories: true)
+        for tool in ["cx", "cxd"] { try Harness.script("#!/bin/sh\n", at: other + "/" + tool) }
+        var r = Cx.Request(op: .new)
+        r.size = .init(cols: 200, rows: 24); r.cwd = h.dir.path
+        r.env = h.env.merging(["PATH": "/usr/bin:\(other):/bin"]) { $1 }
+        let id = try #require(try h.call(r).pane), a = try h.attach(id, .init(cols: 200, rows: 24))
+        a.type("echo \"is:$(command -v cx).\"\n")
+        _ = try a.until("is:\(URL(fileURLWithPath: Harness.bin).resolvingSymlinksInPath().path)/cx.")
+    }
+
     /// Output that arrives while nobody is attached is in the next replay.
     @Test func workContinuesDetached() throws {
         let h = try Harness()
