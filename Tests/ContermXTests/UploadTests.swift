@@ -2,6 +2,10 @@ import Testing
 @testable import ContermX
 
 struct UploadTests {
+    @Test func itGoesWhereTheShellIs() {
+        #expect([nil, "~", "~/a b", "/srv"].map(Upload.place) == ["", "", "a b/", "/srv/"])
+    }
+
     @Test func pathsAreSafeInAShell() {
         #expect(Upload.quoted("/srv/app/a-1.txt") == "/srv/app/a-1.txt")
         #expect(Upload.quoted("/srv/a b$(id).txt") == "'/srv/a b$(id).txt'")

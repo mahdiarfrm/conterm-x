@@ -195,7 +195,7 @@ copied there first, and the path of the copy is typed:
 | The pane is | How it is copied | Where it goes |
 | --- | --- | --- |
 | on a machine with Conterm X | over the connection there is | `~/.cache/conterm-x/uploads/`, in a folder for each drop |
-| an `ssh` session you started yourself | with `scp` | the folder the remote shell is in if it reports one, else your home folder there |
+| an `ssh` session you started yourself | with `scp` | the folder the remote shell is in if it says so, by a report or in its title, else your home folder there |
 
 Folders are copied with all that is in them. While it runs the pane says
 "Copying", then "Copied" or "Copy failed". Click "Copying" to cancel.
