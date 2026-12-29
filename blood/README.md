@@ -1,6 +1,6 @@
 # The Blood edition
 
-Conterm X Blood is Conterm X with the terminal of the
+ContermXB-experimental is Conterm X with the terminal of the
 [Blood](https://github.com/anomalyco/blood) project, version 0.0.26, in every place
 where the usual app has Ghostty's:
 
@@ -22,7 +22,7 @@ EDITION=blood CONFIG=release bash scripts/build.sh
 
 This needs a Mac with Apple silicon, macOS 14.4 and Xcode. It downloads the Blood
 compiler (checked against a pinned hash) and the sources of its packages (a pinned
-commit), and leaves `ContermXBlood.app`. For the tests:
+commit), and leaves `ContermXB-experimental.app`. For the tests:
 
 ```
 bash scripts/build-blood.sh

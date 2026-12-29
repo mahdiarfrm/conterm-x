@@ -11,7 +11,7 @@ CONFIG="${CONFIG:-release}"
 EDITION="${EDITION:-}"
 NAME=ContermX BUILD=.build ID=app.conterm.ContermX TOOL_ID=app.conterm-x ICONS=ICONS_FINAL
 if [[ "$EDITION" == blood ]]; then
-    NAME=ContermXBlood BUILD=.build-blood ID+=.blood TOOL_ID+=.blood ICONS=blood/icons
+    NAME=ContermXB-experimental BUILD=.build-blood ID+=.blood TOOL_ID+=.blood ICONS=blood/icons
     export CONTERM_ENGINE=blood
 elif [[ -n "$EDITION" ]]; then
     echo "There is no edition “$EDITION”." >&2; exit 1
@@ -70,7 +70,7 @@ if [[ "$EDITION" == blood ]]; then
     for key in CFBundleURLTypes SUFeedURL SUPublicEDKey; do
         plutil -remove "$key" "$APP/Contents/Info.plist"
     done
-    for pair in "CFBundleName=Conterm X Blood" "CFBundleDisplayName=Conterm X Blood" "CFBundleIdentifier=$ID" \
+    for pair in "CFBundleName=ContermXB-experimental" "CFBundleDisplayName=ContermXB-experimental" "CFBundleIdentifier=$ID" \
                 "LSMinimumSystemVersion=14.4" "CXStateHome=~/.conterm-x-blood" "CXEngine=$(sed -n 's/^VERSION=//p' scripts/build-blood.sh)"; do
         plutil -replace "${pair%%=*}" -string "${pair#*=}" "$APP/Contents/Info.plist"
     done
