@@ -40,7 +40,9 @@ extension Pane: BuiltInBlock {
         switch method {
         case "read":
             let isColored = args["colors"]?.flag == true
-            done(["text": .text(args["lines"]?.integer.map { isColored ? screen.coloredText(last: $0) : screen.visibleText(last: $0) } ?? screen.plainText)])
+            look { [self] in
+                done(["text": .text(args["lines"]?.integer.map { isColored ? screen.coloredText(last: $0) : screen.visibleText(last: $0) } ?? screen.plainText)])
+            }
         case "wait": wait(args, client, answer)
         case "send":
             input(Data(((args["text"]?.text ?? "") + (args["enter"]?.flag == true ? "\r" : "")).utf8))
@@ -95,6 +97,7 @@ extension Pane: BuiltInBlock {
                 guard pendingCommand == nil, !activity.agentWorking, activity.agent != nil || !running else { return nil }
                 phase = activity.agent.map { .text($0.phase.rawValue) }
             case .text:
+                look {}
                 guard outputs != seen else { return nil }
                 seen = outputs
                 guard screen.plainText.contains(text) else { return nil }

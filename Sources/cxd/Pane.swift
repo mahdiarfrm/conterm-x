@@ -377,8 +377,13 @@ final class Pane {
     /// Until the program says what it is.
     func call(it name: String) { inject("\u{1b}]2;\(name)\u{07}") }
 
-    func attach(_ new: Client, size: Cx.Size) {
-        viewers.add(new, size: size)
+    /// Has its program draw the terminal, if it leaves that to apps, and then
+    /// goes on.
+    func look(_ then: @escaping () -> Void) { viewers.look(then) }
+
+    /// `apart`: for one that draws the program itself.
+    func attach(_ new: Client, size: Cx.Size, apart: Bool = false) {
+        viewers.add(new, size: size, apart: apart)
         // The screen says nothing of an agent's state, so an app that just
         // drew the pane is told once it has.
         if activity.agent != nil {
@@ -413,6 +418,8 @@ final class Pane {
     /// change of servers loses nothing.
     var isQuiet: Bool { typedAt.timeIntervalSinceNow < -2 && writer.pending == 0 && pendingCommand == nil && !capture.isOn }
     private var typedAt = Date.distantPast
+    /// The same of what its program was told over a socket of its own.
+    func toldByItsOwn() { typedAt = Date() }
 
     /// Esc or ⌃C, as sent to a program with or without the keyboard protocol of
     /// Kitty. More than that may be the start of an arrow key.

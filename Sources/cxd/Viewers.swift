@@ -4,17 +4,25 @@ import Foundation
 /// The terminals that show a pane. All show the same, as wide as the narrowest
 /// and as high as the one in use. Those that can't, for being too low or too
 /// slow, are sent pictures of the screen instead of what the program prints.
+///
+/// One that draws the program itself, over a stream of the program's own, has a
+/// say in the size like the others and is sent nothing of the terminal. The
+/// program may leave its terminal empty while nobody looks at it, so such a
+/// viewer is told how many do.
 final class Viewers {
     private struct Viewer {
         let client: Client
         var size: Cx.Size
+        /// Draws the program itself.
+        var isApart = false
         /// Has fewer rows than the pane. What the program prints would be
         /// scrambled there.
         var isLow = false
         /// Reads slower than the program prints. It gets everything anew once
         /// the program is quiet.
         var isBehind = false
-        var follows: Bool { !isLow && !isBehind }
+        var follows: Bool { !isLow && !isBehind && !isApart }
+        var isPictured: Bool { !follows && !isApart }
         var pending: Int { client.writer.pending }
     }
     /// The last is the one in use: it answers the program's questions, which
@@ -37,18 +45,20 @@ final class Viewers {
     /// Whether what the program asks reaches a terminal that will answer. With
     /// none, or with one that is behind and hasn't seen the question, the
     /// server answers.
-    var answers: Bool { all.last.map { !$0.isBehind } ?? false }
+    var answers: Bool { all.last.map { !$0.isBehind && !$0.isApart } ?? false }
 
     private func index(_ c: Client) -> Int? { all.firstIndex { $0.client === c } }
 
     // MARK: Coming and going
 
-    func add(_ new: Client, size: Cx.Size) {
+    func add(_ new: Client, size: Cx.Size, apart: Bool = false) {
         all.removeAll { $0.client === new }
+        defer { tellTerminals() }
         // The last is the one in use, which a guest never is.
-        all.insert(Viewer(client: new, size: size), at: new.guest == nil ? all.count : 0)
+        all.insert(Viewer(client: new, size: size, isApart: apart), at: new.guest == nil ? all.count : 0)
         let before = self.size()
         fit()
+        if apart { return }
         new.writer.onDrain = { [weak self, weak new] in
             guard let self else { return }
             if let new, new.writer.pending == 0, let i = index(new), all[i].isBehind {
@@ -86,6 +96,52 @@ final class Viewers {
         all.remove(at: i)
         fit()
         letGo()
+        tellTerminals()
+    }
+
+    // MARK: Those that draw the program themselves
+
+    private var terminals = 0
+    private func tellTerminals() {
+        terminals = all.count { !$0.isApart } + (isGlancing ? 1 : 0)
+        let d = withUnsafeBytes(of: Int32(terminals).littleEndian) { Data($0) }
+        for v in all where v.isApart && toldTerminals[ObjectIdentifier(v.client)] != terminals { v.client.send(.viewers, d) }
+        toldTerminals = Dictionary(uniqueKeysWithValues: all.filter(\.isApart).map { (ObjectIdentifier($0.client), terminals) })
+    }
+    private var toldTerminals: [ObjectIdentifier: Int] = [:]
+
+    /// Until when somebody without a terminal of theirs reads the screen.
+    private var glance = Date.distantPast
+    private var isGlancing = false
+    /// Has the program draw its terminal for who is about to read what is on the
+    /// screen, and says when it has. At once if it is drawn anyway.
+    func look(_ then: @escaping () -> Void) {
+        guard all.contains(where: \.isApart), !all.contains(where: { !$0.isApart }) else { return then() }
+        glance = Date(timeIntervalSinceNow: 3)
+        guard !isGlancing else { return then() }
+        isGlancing = true
+        let before = shown
+        tellTerminals()
+        endGlance()
+        awaitDrawing(before, Date(), then)
+    }
+    private func endGlance() {
+        DispatchQueue.main.asyncAfter(deadline: .now() + max(0.1, glance.timeIntervalSinceNow)) { [weak self] in
+            guard let self else { return }
+            guard glance.timeIntervalSinceNow <= 0 else { return endGlance() }
+            isGlancing = false
+            tellTerminals()
+        }
+    }
+    /// Until it has printed something and is quiet. It may have nothing to
+    /// print, or be busy.
+    private func awaitDrawing(_ before: Int, _ since: Date, _ then: @escaping () -> Void) {
+        let now = shown
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.03) { [weak self] in
+            guard let self else { return then() }
+            let waited = -since.timeIntervalSinceNow
+            if shown != before && shown == now && !screen.midSequence || waited > 0.6 { then() } else { awaitDrawing(before, since, then) }
+        }
     }
 
     /// There will be no more to see.
@@ -129,7 +185,7 @@ final class Viewers {
         all.append(v)
         fit()
         // It showed the pane at another height, with its lines elsewhere.
-        if size().rows != before.rows, !v.isLow, let now = all.last { redraw(now) }
+        if size().rows != before.rows, !v.isLow, !v.isApart, let now = all.last { redraw(now) }
         return true
     }
 
@@ -141,7 +197,7 @@ final class Viewers {
             onSize(s)
         }
         let size = size()
-        for i in all.indices {
+        for i in all.indices where !all[i].isApart {
             // Only a guest can be narrower: what doesn't fit is left out rather
             // than put on the next line.
             let isLow = all[i].size.rows < size.rows || all[i].size.cols < size.cols
@@ -179,7 +235,7 @@ final class Viewers {
     /// Shows the end of the screen to those that don't follow. At most so often:
     /// nobody types there.
     private func picture() {
-        guard !isPicturing, all.contains(where: { !$0.follows }) else { return }
+        guard !isPicturing, all.contains(where: \.isPictured) else { return }
         isPicturing = true
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { [weak self] in
             guard let self else { return }
@@ -187,7 +243,7 @@ final class Viewers {
             // One that hasn't drawn the last yet gets the next. One that is
             // behind says when it has room: it may never.
             var waits = false
-            for v in all where !v.follows {
+            for v in all where v.isPictured {
                 if v.pending == 0 { v.client.send(.output, screen.picture(rows: Int(v.size.rows))) } else if !v.isBehind { waits = true }
             }
             if waits { picture() }

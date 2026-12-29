@@ -488,7 +488,7 @@ final class Server {
         guard !b.isShown else { throw BlockFailure("that pane is not in a session") }
         // One on its own becomes a session to be split.
         let session = UUID().uuidString
-        _ = try sessions.add(.init(pane: b.id, cwd: b.state["folder"]?.text, type: b.placedType), to: session, label: nil,
+        _ = try sessions.add(.init(pane: b.id, cwd: b.state["folder"]?.text, type: b.placedType, streams: b.placedStreams), to: session, label: nil,
                              title: b.state["title"]?.text ?? b.untitled)
         return session
     }
@@ -496,7 +496,7 @@ final class Server {
     /// Shows a block in a session, beside a pane or in a tab of its own.
     func place(_ b: any Block, in session: String, beside: (any Block)?, axis: Cx.Axis?, cwd: String?, label: String? = nil, title: String) throws {
         let place = Cx.Placement(pane: b.id, beside: beside?.id, axis: beside == nil ? nil : axis ?? .horizontal, cwd: cwd,
-                                 type: b.placedType)
+                                 type: b.placedType, streams: b.placedStreams)
         try record(place, in: session, label: label, title: title)
     }
 

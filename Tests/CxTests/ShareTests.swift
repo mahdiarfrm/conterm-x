@@ -98,6 +98,10 @@ import Testing
             r.block?.id = t.hidden.pane; r.block?.type = "terminal"
             #expect(try !t.ask(r).ok, "\(verb)")
         }
+        // A program's own socket would let them do more than type.
+        var own = Cx.Request(op: .attach, id: t.shown.pane)
+        own.stream = "nvim"
+        #expect(try t.ask(own).error?.contains("not for a guest") == true)
         #expect(try t.h.call(.init(op: .list)).panes?.count == 2)
     }
 

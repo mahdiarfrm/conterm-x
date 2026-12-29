@@ -24,6 +24,9 @@ local function report()
   local text = vim.json.encode(now())
   if text ~= last then last = text call("report", "now", text) end
 end
+-- Where it listens can be told before the user's configuration is read, which
+-- may take a while; an app that draws it can then begin at once.
+call("report", "now", vim.json.encode { server = vim.v.servername, program = vim.v.progpath })
 local function soon()
   if timer then timer:stop() else timer = vim.uv.new_timer() end
   timer:start(120, 0, vim.schedule_wrap(report))
@@ -123,7 +126,7 @@ local function full(self, path)
 end
 
 return {
-  api = 1,
+  api = 2,
   about = "Neovim, which can be told what to open and says what it has open.",
   takes = {
     { "file", "text", "The file or folder to begin with" },
@@ -139,6 +142,7 @@ return {
     { "server", "text", "The address of Neovim's own socket" },
     { "program", "text", "Where the running Neovim is" },
   },
+  streams = { nvim = { "Neovim's own language, for an app that draws it itself", at = "server" } },
   events = { saved = { "A file has been written", gives = { { "file", "text", "The file", required = true } } } },
   terminal = function(self)
     -- After a restart of the machine it takes up the file that was in front.

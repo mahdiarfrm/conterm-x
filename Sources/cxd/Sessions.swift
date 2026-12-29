@@ -142,6 +142,8 @@ final class Sessions {
         let mine = s.panes.compactMap { live[$0] }
         s.live = mine.count + (s.hosts?.keys.filter { live[$0] == nil }.count ?? 0)
         s.attached = mine.filter { $0.isShown }.count
+        let streams = Dictionary(uniqueKeysWithValues: mine.compactMap { b in b.placedStreams.map { (b.id, $0) } })
+        s.streams = streams.isEmpty ? nil : streams
         let agents = mine.compactMap(\.agent)
         s.agent = agents.first { $0.phase == .attention } ?? agents.first { $0.phase == .working } ?? agents.first
         return s
@@ -163,7 +165,7 @@ final class Sessions {
         var s = s
         let old = records[id], seen = s.revision ?? 0, isNumbered = s.revision != nil, settled = Set(s.settled ?? [])
         s.id = id
-        s.live = nil; s.attached = nil; s.agent = nil
+        s.live = nil; s.attached = nil; s.agent = nil; s.streams = nil
         s.settled = nil; s.added = nil; s.regroups = nil; s.changes = nil
         s.layout = s.layout ?? old?.layout
         // Kept on another machine, which numbers its changes itself. This is a

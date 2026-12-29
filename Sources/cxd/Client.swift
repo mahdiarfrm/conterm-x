@@ -9,6 +9,8 @@ final class Client {
     private var reader: FileWatch?
     private weak var pane: Pane?
     var isAttached: Bool { pane != nil }
+    /// What it draws the pane's program from, if it does that itself.
+    private var socket: ProgramSocket?
     private var closing = false
     var watching = false
     /// Told of transfers, and of nothing else.
@@ -73,7 +75,9 @@ final class Client {
     private var isHeld = false
     private func hold() {
         guard !isHeld, !closing else { return }
-        if let full, full.isFull({ [weak self] in self?.release(); self?.goOnSoon() }) {
+        let goOn = { [weak self] in self?.release(); self?.goOnSoon() }
+        if socket?.isFull({ goOn() }) == true { return stopReading() }
+        if let full, full.isFull({ goOn() }) {
             stopReading()
             return
         }
@@ -148,6 +152,10 @@ final class Client {
     private func handle(_ kind: Cx.Kind, _ payload: Data) {
         switch kind {
         case .input:
+            if let socket {
+                pane?.toldByItsOwn()
+                return socket.write(payload)
+            }
             if let guest {
                 // What their terminal says by itself would answer for the user's.
                 guard let pane, server.share(guest, of: pane.id)?.typing == true, !Pane.isAnswer(payload) else { return }
@@ -173,9 +181,28 @@ final class Client {
     /// One at a time: the one before would go on being sent.
     func show(_ p: Pane, _ size: Cx.Size) {
         guard !closing else { return }
+        leave(for: p)
+        p.attach(self, size: size)
+    }
+    private func leave(for p: Pane?) {
+        socket?.close()
+        socket = nil
         if let old = pane, old !== p { old.detach(self) }
         pane = p
-        p.attach(self, size: size)
+    }
+
+    /// Lends it the connection to the program that is in the pane.
+    func show(_ p: Pane, over fd: Int32, _ size: Cx.Size) {
+        guard !closing else { sysClose(fd); return }
+        leave(for: p)
+        socket = ProgramSocket(fd, for: self) { [weak self, weak p] in
+            // It closes that a moment before it ends, and then the pane says how.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
+                guard let self, let p, self.pane === p else { return }
+                self.closeAfterFlush()
+            }
+        }
+        p.attach(self, size: size, apart: true)
     }
 
     /// The one way to a block's methods.
@@ -282,8 +309,7 @@ final class Client {
 
     private func close() {
         closing = true
-        pane?.detach(self)
-        pane = nil
+        leave(for: nil)
         // One that is held can't be let go of.
         release()
         writer.cancel()

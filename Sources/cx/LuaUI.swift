@@ -416,7 +416,7 @@ end
 local function named(t, more)
   local out = {}
   for name, d in pairs(t or {}) do
-    if type(name) ~= "string" or type(d) ~= "table" then error("methods and events are given by name, each as a table", 0) end
+    if type(name) ~= "string" or type(d) ~= "table" then error("methods, events and streams are given by name, each as a table", 0) end
     local v = { name = name, about = d[1], gives = fields(d.gives) }
     if more then more(v, d) end
     out[#out + 1] = v
@@ -489,13 +489,14 @@ local function serve(d, kind)
     hears[#hears + 1] = name
   end
   local known, unknown = {}, {}
-  for k in ("api about takes state methods events view open close terminal on"):gmatch("%S+") do known[k] = true end
+  for k in ("api about takes state methods events streams view open close terminal on"):gmatch("%S+") do known[k] = true end
   for k in pairs(d) do if not known[k] then unknown[#unknown + 1] = tostring(k) end end
   table.sort(unknown)
   call("block-contract", {
     api = d.api, unknown = unknown, terminal = d.terminal ~= nil, hears = hears,
     declares = isDeclared(d) and declared(d.terminal, 0) or nil,
     type = kind, about = d.about, takes = fields(d.takes), state = fields(d.state), events = named(d.events),
+    streams = named(d.streams, function(v, s) v.at = s.at end),
     methods = named(d.methods, function(v, m)
       if type(m.run) ~= "function" then error(v.name .. " has no run = function(self, args) … end", 0) end
       v.effect, v.takes = m.effect, fields(m.takes)

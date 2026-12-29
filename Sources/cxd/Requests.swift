@@ -124,6 +124,7 @@ extension Client {
     private func attach(_ r: Cx.Request) throws -> Cx.Reply? {
         let id = r.id ?? "", size = r.size ?? Cx.Size(cols: 80, rows: 24)
         guard !id.isEmpty else { throw BlockFailure("attach needs a pane id") }
+        if let name = r.stream { return try attach(to: name, of: id, size) }
         if let b = server.blocks[id] {
             // A shell must not take the place of a block of another type.
             guard b.contract.isAttachable else {
@@ -151,6 +152,33 @@ extension Client {
         let p = try there ?? server.open(id: id, size: size, cwd: r.cwd, env: r.env ?? CxTools.basicEnvironment())
         reply(with { $0.created = there == nil })
         show(p, size)
+        return nil
+    }
+
+    /// Connects it with the socket of a block's program, once that has one.
+    private func attach(to name: String, of id: String, _ size: Cx.Size) throws -> Cx.Reply? {
+        let b = try server.blocks[id].orThrow(noPane(id))
+        let at = try (b.contract.streams.first { $0.name == name }?.at).orThrow("a \(b.contract.type) has no stream “\(name)”")
+        var found: (Int32, Pane)?
+        later({ [weak b] in
+            guard let b else { return .failure(.init("the block was closed")) }
+            if let p = b.problem { return .failure(.init(p)) }
+            guard let t = b.terminal else { return nil }
+            // It says where in its own time, and listens there a little later.
+            guard t.pid > 0 else { return .failure(.init("its program has ended")) }
+            guard let path = b.state[at]?.text, let fd = try? CxSocket.connect(path) else { return nil }
+            found = (fd, t)
+            return .success(.null)
+        }) { [weak self] r in
+            guard let self else { if let found { sysClose(found.0) }; return }
+            switch r {
+            case .success:
+                guard let (fd, t) = found else { return }
+                reply(with { $0.created = false })
+                show(t, over: fd, size)
+            case .failure(let e): reply(.init(ok: false, error: e.description))
+            }
+        }
         return nil
     }
 

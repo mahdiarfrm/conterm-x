@@ -64,7 +64,8 @@ extension Server {
         case .ping, .list, .sessions, .watch: return .success(r)
         case .session: return shares.current(guest).contains { $0.session == r.id } ? .success(r) : .failure(no)
         case .attach:
-            guard let id = r.id, share(guest, of: id) != nil else { return .failure(no) }
+            // A program's own socket can do whatever the program can.
+            guard let id = r.id, share(guest, of: id) != nil, r.stream == nil else { return .failure(no) }
             // Or a shell would be started for one that is gone.
             r.existingOnly = true
             return .success(r)

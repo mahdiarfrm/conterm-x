@@ -132,7 +132,7 @@ extension Server {
     private func pack(_ s: Cx.SessionInfo) throws -> Data { try encoded(parcel(s)) }
     private func parcel(_ record: Cx.SessionInfo) -> Parcel {
         var s = record
-        s.live = nil; s.attached = nil; s.agent = nil
+        s.live = nil; s.attached = nil; s.agent = nil; s.streams = nil
         var out = Parcel(home: Self.home, session: s, panes: [], blocks: [])
         for p in s.panes where s.hosts?[p] == nil {
             blocks[p]?.save(to: self)

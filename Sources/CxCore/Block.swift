@@ -77,13 +77,18 @@ public struct BlockContract: Codable, Sendable, Equatable {
     /// Bytes without an end, over a connection of their own.
     public struct Stream: Codable, Sendable, Equatable {
         public var name: String, about: String
-        public init(_ name: String, _ about: String) { self.name = name; self.about = about }
+        /// The field of the state that says where the program's own socket is.
+        /// Nil for the terminal, which is the server's.
+        public var at: String?
+        public init(_ name: String, _ about: String, at: String? = nil) { self.name = name; self.about = about; self.at = at }
     }
+    /// Those that the block's program has by itself, by name.
+    public var programStreams: [String] { streams.filter { $0.at != nil }.map(\.name) }
 
     /// The version of what a block and those who use it can count on: the fields
     /// here, the parts of a view, and what a file can say and call. What a
     /// version has stays as it is; each addition makes the next one.
-    public static let version = 1
+    public static let version = 2
 
     public var type: String, about: String
     /// The version it was made for. Nil from a server of before there were any.
@@ -144,6 +149,12 @@ public struct BlockContract: Codable, Sendable, Equatable {
             guard Self.isName(e.name) else { return "“\(e.name)” can't be the name of an event; use a-z, 0-9, - and _" }
             if Self.common.contains(where: { $0.name == e.name }) { return "every block has the event “\(e.name)” already" }
             if let p = fields(e.gives, "what \(e.name) gives") { return p }
+        }
+        if Set(streams.map(\.name)).count < streams.count { return "streams names something twice, or the terminal, which is there by itself" }
+        for s in streams where s.at != nil {
+            guard Self.isName(s.name) else { return "“\(s.name)” can't be the name of a stream; use a-z, 0-9, - and _" }
+            guard isAttachable else { return "streams are of the program in a terminal, and there is none: add terminal = …" }
+            guard state.contains(where: { $0.name == s.at && $0.kind == .text }) else { return "\(s.name) is said to be at \(s.at ?? ""), which is no text in the state" }
         }
         return nil
     }

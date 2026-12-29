@@ -398,6 +398,25 @@ import Testing
         try soon("its end") { try state(h, id) == nil }
     }
 
+    /// An app that draws it asks Neovim itself, over the server.
+    @Test(.enabled(if: nvim != nil)) func neovimCanBeDrawnByAnApp() throws {
+        let h = try editor("\(#require(Self.nvim)) --clean"), id = try open(h, "nvim")
+        let a = ServerTests.Attached(fd: try #require(try CxSocket.connect(h.socket)))
+        var r = Cx.Request(op: .attach, id: id)
+        r.stream = "nvim"; r.size = .init(cols: 90, rows: 30)
+        _ = CxSocket.writeAll(a.fd, try Cx.frame(json: r))
+        let (_, d) = try #require(try a.next())
+        #expect(try JSONDecoder().decode(Cx.Reply.self, from: d).ok)
+        // [0, 1, "nvim_eval", ["6*7"]] in MessagePack, and [1, 1, nil, 42].
+        _ = CxSocket.writeAll(a.fd, Cx.frame(.input, Data([0x94, 0, 1, 0xA9] + "nvim_eval".utf8 + [0x91, 0xA3] + "6*7".utf8)))
+        while let (kind, d) = try a.next() {
+            guard kind == .output else { continue }
+            #expect(d == Data([0x94, 1, 1, 0xC0, 42]))
+            return
+        }
+        Issue.record("no answer")
+    }
+
     @Test(.enabled(if: nvim != nil)) func theNeovimBlockKeepsToTheContract() throws {
         let h = try editor("\(#require(Self.nvim)) --clean")
         let r = try h.cx(["block", "check", h.dir.path + "/.config/conterm-x/blocks/nvim.lua"])

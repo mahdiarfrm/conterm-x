@@ -185,7 +185,7 @@ yours with the same name replaces it.
 
 ### Versions
 
-`api = 1` in a file says which version of this contract it was written for. A
+`api = 2` in a file says which version of this contract it was written for. A
 version keeps what it has; what is added later makes the next one. Conterm X runs
 files for its own version and all before it. One for a later version is refused
 with a request to update, rather than failing somewhere in between. A file
@@ -194,7 +194,8 @@ prints the version.
 
 | Version | Has |
 | --- | --- |
-| 1 | everything on this page |
+| 1 | everything on this page, but for what is said to be newer |
+| 2 | `streams` |
 
 ### Fields
 
@@ -464,6 +465,33 @@ field of the state or an event can't have a name that the terminal uses.
 The program goes on when the server ends or is updated, and when the block's own
 process does. After a restart of the machine the block is there again with its
 history, and `terminal` is asked anew.
+
+### A program that an app can draw
+
+Some programs have a socket of their own and a language to say what is on their
+screen. With `streams` a block lends that socket to apps that speak the language,
+from version 2 of the contract on:
+
+```lua
+return {
+  api = 2,
+  about = "Neovim.",
+  state = { { "server", "text", "Where it listens" } },
+  streams = { nvim = { "Neovim's own language, for an app that draws it", at = "server" } },
+  terminal = "nvim",
+  -- …
+}
+```
+
+`at` is the field of the state with the path of a Unix socket on the block's
+machine, which the block sets once it knows it. An app that asks for the stream is
+connected with the socket, over the network too. Everything else goes on as with
+any terminal: other viewers, `cx attach` and `cx read` have the program's own
+screen, and the pane has the size that all who show it agree on. An app that
+doesn't know the stream shows the terminal.
+
+Whoever has the socket can do what the program can. People a session is shared
+with don't get it.
 
 ### The terminal itself
 

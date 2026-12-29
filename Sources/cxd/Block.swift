@@ -54,6 +54,7 @@ extension Block {
     /// What a layout calls it. What can be attached to needs no name there: any
     /// terminal can show it.
     var placedType: String? { contract.isAttachable ? nil : contract.type }
+    var placedStreams: [String]? { contract.programStreams.isEmpty ? nil : contract.programStreams }
     var savesChanges: Bool { true }
     var untitled: String { contract.type }
     var listedType: String? { contract.type }

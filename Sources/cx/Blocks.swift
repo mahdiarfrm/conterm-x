@@ -203,6 +203,16 @@ final class BlockPipe {
             return try .init(name, about, gives: fields(e["gives"], "what \(name) gives"))
         }
         if d["terminal"]?.isTrue == true { c.streams = [BlockContract.terminalStream] }
+        for s in d["streams"]?.list ?? [] {
+            let name = s["name"]?.string ?? ""
+            guard let about = s["about"]?.string, let at = s["at"]?.string else {
+                throw LuaFailure(text: "write a stream as \(name) = { \"What it is\", at = \"the field of the state with the path of its socket\" }")
+            }
+            c.streams.append(.init(name, about, at: at))
+        }
+        if c.streams.contains(where: { $0.at != nil }), let api = c.api, api < 2 {
+            throw LuaFailure(text: "streams came with version 2 of the contract: write api = 2")
+        }
         if let p = c.problem { throw LuaFailure(text: p) }
         return c
     }

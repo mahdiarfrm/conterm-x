@@ -31,6 +31,7 @@ public enum Cx {
         case exit = 0x58    // X: server -> client, Int32 status
         case detach = 0x44  // D: server -> client, another client took over
         case event = 0x45   // E: server -> client, after `watch`
+        case viewers = 0x56 // V: server -> client of a program's stream, Int32: how many look at its terminal
     }
 
     public struct Size: Codable, Equatable, Sendable {
@@ -89,6 +90,10 @@ public enum Cx {
         public var env: [String: String]?
         /// Attach only if the pane is already running.
         public var existingOnly: Bool?
+        /// `attach`: not to the terminal but to this other stream of the block's
+        /// contract. Only what has said that there is one can be asked for it: an
+        /// older server gives the terminal.
+        public var stream: String?
         public var text: String?
         /// The record `put` stores.
         public var session: SessionInfo?
@@ -205,8 +210,10 @@ public enum Cx {
         /// The machine it runs on, when not the one that keeps the session. As
         /// `cx -S` takes it, from where the session is looked at.
         public var host: String?
-        public init(pane: String, beside: String? = nil, axis: Axis? = nil, cwd: String? = nil, type: String? = nil, host: String? = nil) {
-            self.pane = pane; self.beside = beside; self.axis = axis; self.cwd = cwd; self.type = type; self.host = host
+        /// What a terminal has besides, for an app that can draw its program.
+        public var streams: [String]?
+        public init(pane: String, beside: String? = nil, axis: Axis? = nil, cwd: String? = nil, type: String? = nil, host: String? = nil, streams: [String]? = nil) {
+            self.pane = pane; self.beside = beside; self.axis = axis; self.cwd = cwd; self.type = type; self.host = host; self.streams = streams
         }
     }
 
@@ -409,6 +416,9 @@ public enum Cx {
         public var host: String?
         /// The agent in it that most wants the user, if there is one.
         public var agent: Agent?
+        /// The streams that panes of it have besides their terminal, for an app
+        /// that can draw the program itself. Filled in by the server too.
+        public var streams: [String: [String]]?
         public init(id: String, label: String?, title: String, cwd: String?, tabs: Int,
                     panes: [String], open: Bool, updated: Date = Date(), layout: Data? = nil) {
             self.id = id; self.label = label; self.title = title; self.cwd = cwd
