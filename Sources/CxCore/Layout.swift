@@ -167,6 +167,8 @@ public struct LayoutChange: Codable, Equatable, Sendable {
     public var type: String?
     /// See `Placement.host`.
     public var host: String?
+    /// See `Placement.streams`.
+    public var streams: [String]?
     /// Of the tab it gets.
     public var title: String?
     public var direction: Direction?
@@ -219,7 +221,7 @@ public struct LayoutChange: Codable, Equatable, Sendable {
         }
     }
 
-    public var placement: Cx.Placement? { pane.map { .init(pane: $0, beside: other, axis: axis, cwd: cwd, type: type, host: host) } }
+    public var placement: Cx.Placement? { pane.map { .init(pane: $0, beside: other, axis: axis, cwd: cwd, type: type, host: host, streams: streams) } }
 }
 
 extension Arrangement {

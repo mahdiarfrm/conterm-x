@@ -108,6 +108,28 @@ import Testing
         try h.wait("the new size") { try h.call(.init(op: .list)).panes?.first { $0.id == id }?.size.cols == 70 }
     }
 
+    /// Or it would show the terminal first, and the program a moment later.
+    @Test func aWindowIsToldWithThePane() throws {
+        let (h, _, _) = try opened()
+        let fd = try #require(try CxSocket.connect(h.socket))
+        defer { close(fd) }
+        _ = CxSocket.writeAll(fd, try Cx.frame(json: Cx.Request(op: .watch)))
+        var r = Cx.Request(op: .block)
+        r.block = .init(.open, type: "own", args: .object(["at": .text(h.dir.path + "/other.sock")]), session: try h.start().session)
+        let id = try #require(try h.call(r).block)
+        var frames = Cx.Parser()
+        while true {
+            let d = read(fd, 1)
+            try #require(!d.isEmpty, "the pane has no place")
+            frames.push(d)
+            guard let (kind, payload) = try frames.next(), kind == .event else { continue }
+            let e = try JSONDecoder().decode(Cx.Event.self, from: payload)
+            guard e.event == .placed, e.pane == id else { continue }
+            #expect(e.placement?.streams == ["own"] && e.change?.placement?.streams == ["own"])
+            return
+        }
+    }
+
     /// Who draws the program is told whether anybody sees its terminal, so that
     /// it can leave that empty.
     @Test func itIsToldWhoLooksAtTheTerminal() throws {

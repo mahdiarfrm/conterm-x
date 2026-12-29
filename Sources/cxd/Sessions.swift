@@ -311,7 +311,9 @@ final class Sessions {
     func add(_ p: Cx.Placement, to id: String, label: String?, title: String) throws -> LayoutChange? {
         var s = records[id] ?? Cx.SessionInfo(id: id, label: label, title: title, cwd: p.cwd, tabs: 0, panes: [], open: false)
         var all = layout(of: s)
-        let made = make(.init(.place, p.pane, other: p.beside, axis: p.axis, cwd: p.cwd, type: p.type, host: p.host, title: title), &s, &all)
+        var c = LayoutChange(.place, p.pane, other: p.beside, axis: p.axis, cwd: p.cwd, type: p.type, host: p.host, title: title)
+        c.streams = p.streams
+        let made = make(c, &s, &all)
         s.updated = Date()
         try store(s, all)
         return made
