@@ -12,6 +12,8 @@ sub get { my $f = "$D/$_[0]"; open(my $h, '<', $f) or return $_[1] // ''; local 
 sub put { my $f = "$D/$_[0]"; open(my $h, '>', "$f.$$") or die; print $h $_[1]; close $h; rename "$f.$$", $f }
 sub add { open(my $h, '>>', "$D/$_[0]") or die; print $h "$_[1]\n" }
 my $marker = "$o{dir}/signed-in";
+my $life = \*STDIN;
+if ($o{life}) { $life = IO::Socket::UNIX->new(Peer => $o{life}) or exit 1 }
 add('starts', join(' ', $$, map({ "$_=$o{$_}" } sort keys %o), map({ "env:$_" } sort keys %ENV)));
 exit 1 if -e "$D/crash";
 put('state', 'off') unless -e $marker;
@@ -66,13 +68,13 @@ sub serve {
         }
     }
 }
-my $s = IO::Select->new($l, \*STDIN);
+my $s = IO::Select->new($l, $life);
 while (1) {
     for my $r ($s->can_read) {
         # With cxd gone, so is this.
-        if ($r != $l) { my $x; next if sysread(STDIN, $x, 64); unlink $o{socket}; exit 0 }
+        if ($r != $l) { my $x; next if sysread($life, $x, 64); unlink $o{socket}; exit 0 }
         my $c = $l->accept or next;
-        if (!fork) { close $l; close STDIN; serve($c); exit 0 }
+        if (!fork) { close $l; close $life; serve($c); exit 0 }
         close $c;
     }
 }

@@ -24,6 +24,13 @@ public enum CxTools {
         return URL(fileURLWithPath: me).resolvingSymlinksInPath().deletingLastPathComponent().path
     }()
 
+    /// The app they came in, by its identifier.
+    static func app(of tools: String = directory) -> String? {
+        let contents = URL(fileURLWithPath: tools).deletingLastPathComponent()
+        guard contents.lastPathComponent == "Contents", let d = try? Data(contentsOf: contents.appendingPathComponent("Info.plist")) else { return nil }
+        return (try? PropertyListSerialization.propertyList(from: d, format: nil) as? [String: Any])?["CFBundleIdentifier"] as? String
+    }
+
     /// What a shell needs when no pane of the app's is there to copy from: the
     /// user's basics, and the terminal the app will show it in. Nothing else of
     /// the caller's, which may be an agent with variables of its own.

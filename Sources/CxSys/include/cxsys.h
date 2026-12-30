@@ -10,6 +10,8 @@ int cx_socket(void);
 void cx_no_sigpipe(int fd);
 /// Who is at the other end of a local socket. Returns 0, or -1.
 int cx_peer_uid(int fd, uid_t *uid);
+/// The process at the other end of a local socket, or -1.
+pid_t cx_peer_pid(int fd);
 
 /// Runs a program with its stdin and stdout on one end of a socket and gives
 /// back the other; `err_fd`, if wanted, reads its stderr. Returns the pid, or

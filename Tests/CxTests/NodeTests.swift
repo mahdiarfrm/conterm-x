@@ -265,6 +265,36 @@ import Testing
         #expect(try n.cx("server", "stop", "--force").code == 0)
     }
 
+    #if os(macOS)
+    /// As with the user's own server: launchd starts it, and it still comes back
+    /// and leaves as it should.
+    @Test func launchdCanStartIt() throws {
+        // What launchd starts may not read the user's documents, where this can be.
+        let fake = "/tmp/cxt-fake-\(UUID().uuidString.prefix(8))"
+        try FileManager.default.copyItem(atPath: Net.fake, toPath: fake)
+        defer { try? FileManager.default.removeItem(atPath: fake) }
+        let n = try Net(more: ["CX_LAUNCHD": "1", "CX_TAILNET_HELPER": fake])
+        let label = "gui/\(getuid())/" + CxLaunchd.label(fake, socket: n.h.socket)
+        func isKnown() -> Bool { withCStrings(["/bin/launchctl", "print", label]) { cx_run_quietly("/bin/launchctl", $0) } == 0 }
+        defer { if isKnown() { CxLaunchd.forgetHelper(fake, for: n.h.socket) } }
+        try n.signIn()
+        #expect(isKnown() && n.starts.last?.contains("life=") == true && n.starts.last?.contains("TS_AUTHKEY") == false)
+        #expect(try n.cx("-S", "ts://box", "ls").code == 0)
+        let was = n.pid
+        sysKill(was, SIGKILL)
+        try n.h.wait("another") { n.pid != was }
+        try n.h.wait("listening again") { try n.info().listening }
+        let now = n.pid
+        #expect(try n.h.call(.init(op: .logout)).ok)
+        try n.h.wait("gone") { sysKill(now, 0) != 0 && !isKnown() }
+        // And with the server.
+        try n.signIn(open: false)
+        let last = n.pid
+        #expect(try n.cx("server", "stop", "--force").code == 0)
+        try n.h.wait("gone too") { sysKill(last, 0) != 0 }
+    }
+    #endif
+
     @Test(arguments: [false, true]) func signsOut(offline: Bool) throws {
         let n = try Net()
         try n.signIn()

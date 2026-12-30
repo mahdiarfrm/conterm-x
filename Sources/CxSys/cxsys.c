@@ -12,6 +12,9 @@
 #include <termios.h>
 #include <unistd.h>
 #ifdef __APPLE__
+#include <sys/un.h>
+#endif
+#ifdef __APPLE__
 #include <util.h>
 #else
 #include <pty.h>
@@ -69,6 +72,18 @@ int cx_peer_uid(int fd, uid_t *uid) {
     if (getsockopt(fd, SOL_SOCKET, SO_PEERCRED, &c, &n) != 0) return -1;
     *uid = c.uid;
     return 0;
+#endif
+}
+
+pid_t cx_peer_pid(int fd) {
+#ifdef __APPLE__
+    pid_t pid = -1;
+    socklen_t n = sizeof pid;
+    return getsockopt(fd, SOL_LOCAL, LOCAL_PEERPID, &pid, &n) == 0 ? pid : -1;
+#else
+    struct ucred c;
+    socklen_t n = sizeof c;
+    return getsockopt(fd, SOL_SOCKET, SO_PEERCRED, &c, &n) == 0 ? c.pid : -1;
 #endif
 }
 

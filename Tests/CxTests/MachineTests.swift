@@ -349,6 +349,19 @@ import Testing
         #expect(env == ["CX_IDLE_EXIT": "5", "LANG": "en_US.UTF-8", "LC_ALL": "C", "HTTPS_PROXY": "p", "CX_SOCKET": "/new"])
     }
 
+    /// macOS asks for the network of an app, and of what says it belongs to one.
+    @Test func whatHelpsTheServerBelongsToTheApp() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString), contents = dir.appendingPathComponent("A.app/Contents")
+        try FileManager.default.createDirectory(at: contents, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        try PropertyListSerialization.data(fromPropertyList: ["CFBundleIdentifier": "org.example.a"], format: .xml, options: 0)
+            .write(to: contents.appendingPathComponent("Info.plist"))
+        #expect(CxTools.app(of: contents.path + "/Helpers") == "org.example.a" && CxTools.app(of: dir.path + "/bin") == nil)
+        let job = CxLaunchd.helper(["/a/cx-tailnet", "--x"], for: CxSocket.usual, app: "org.example.a", environment: [:], log: "/l")
+        #expect(job["AssociatedBundleIdentifiers"] as? String == "org.example.a" && job["Label"] as? String == "app.conterm-x.cx-tailnet")
+        #expect(job["ProgramArguments"] as? [String] == ["/a/cx-tailnet", "--x"])
+    }
+
     @Test func eachSocketHasAJobOfItsOwn() {
         #expect(CxLaunchd.label("/a/cxd", socket: CxSocket.usual) == "app.conterm-x.cxd")
         #expect(CxLaunchd.label("/a/cxd", socket: "/t/a") != CxLaunchd.label("/a/cxd", socket: "/t/b"))

@@ -1,4 +1,4 @@
-// cx-tailnet is started by cxd and ends with it.
+// cx-tailnet is started by cxd, or by launchd for it, and ends with it.
 package main
 
 import (
@@ -25,6 +25,7 @@ func main() {
 	host := flag.String("hostname", "conterm-x", "this machine's name on the tailnet")
 	control := flag.String("control-url", "", "a control server other than Tailscale's")
 	deliver := flag.String("deliver", "", "the socket callers are handed to")
+	life := flag.String("life", "", "a socket of cxd's: when it hangs up there, or on standard input without one, this ends")
 	verbose := flag.Bool("verbose", false, "for developers: print what Tailscale's library says, private parts included")
 	flag.Parse()
 	if *verbose {
@@ -33,6 +34,15 @@ func main() {
 	if *dir == "" || *socket == "" || flag.NArg() > 0 {
 		flag.Usage()
 		os.Exit(2)
+	}
+	held := io.Reader(os.Stdin)
+	if *life != "" {
+		// First of all: one that comes too late is not wanted any more.
+		conn, err := net.Dial("unix", *life)
+		if err != nil {
+			log.Fatal(err)
+		}
+		held = conn
 	}
 	c, err := core.New(*dir, *host, *control, *deliver)
 	if err != nil {
@@ -51,7 +61,7 @@ func main() {
 		log.Fatal(err)
 	}
 	end := func() { l.Close(); c.Stop(); os.Exit(0) }
-	go func() { io.Copy(io.Discard, os.Stdin); end() }()
+	go func() { io.Copy(io.Discard, held); end() }()
 	sig := make(chan os.Signal, 1)
 	signal.Notify(sig, syscall.SIGTERM, syscall.SIGINT)
 	go func() { <-sig; end() }()

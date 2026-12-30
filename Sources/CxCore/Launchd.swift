@@ -2,13 +2,13 @@
 import CxSys
 import Foundation
 
-/// Has launchd start a server. macOS counts what an app starts itself as part of
+/// Has launchd start a server, and what a server needs beside it. macOS counts what an app starts itself as part of
 /// that app for good: after it has quit, the Dock lists the app as running in the
 /// background, and its button to stop that would end every shell.
-enum CxLaunchd {
+public enum CxLaunchd {
     /// A private server is somebody's test, and would leave its job behind;
     /// CX_LAUNCHD=1 tries this with one.
-    static func isWanted(_ socket: String) -> Bool {
+    public static func isWanted(_ socket: String) -> Bool {
         if ProcessInfo.processInfo.environment["CX_LAUNCHD"] == "1" { return true }
         // Another home than the user's is a test's too, and launchd wouldn't pass it on.
         guard (socket as NSString).deletingLastPathComponent == (CxSocket.usual as NSString).deletingLastPathComponent else { return false }
@@ -57,13 +57,40 @@ enum CxLaunchd {
             // One that has ended stays known, with the program and environment of then.
             _ = run(["bootout", domain + "/" + label])
         }
-        let file = NSTemporaryDirectory() + label + "." + UUID().uuidString + ".plist"
-        let job = job(label, server, environment: environment(ProcessInfo.processInfo.environment, socket: socket), log: log)
+        return bootstrap(job(label, server, environment: environment(ProcessInfo.processInfo.environment, socket: socket), log: log))
+    }
+
+    /// A program that works for the server at `socket`, as a job that says which
+    /// app it belongs to. macOS then lets it do what the user has allowed that
+    /// app. Below a server, which belongs to none, it wouldn't even be asked for.
+    /// It has to find out by itself when the server is gone.
+    static func helper(_ arguments: [String], for socket: String, app: String?, environment: [String: String], log: String) -> [String: Any] {
+        var job: [String: Any] = ["Label": label(arguments[0], socket: socket), "ProgramArguments": arguments, "EnvironmentVariables": environment,
+                                  "RunAtLoad": true, "ProcessType": "Interactive", "StandardErrorPath": log]
+        job["AssociatedBundleIdentifiers"] = app
+        return job
+    }
+    /// False when launchd doesn't take it. Not on the main queue: one that is
+    /// still there from before is waited for.
+    public static func startHelper(_ arguments: [String], for socket: String, environment: [String: String]) -> Bool {
+        let job = helper(arguments, for: socket, app: CxTools.app(), environment: environment, log: (socket as NSString).deletingLastPathComponent + "/cxd.log")
+        let label = "gui/\(getuid())/" + label(arguments[0], socket: socket)
+        for _ in 0..<50 where run(["print", label]) == 0 {
+            _ = run(["bootout", label])
+            usleep(50_000)
+        }
+        return bootstrap(job)
+    }
+    /// launchd remembers one that has ended.
+    public static func forgetHelper(_ program: String, for socket: String) { _ = run(["bootout", "gui/\(getuid())/" + label(program, socket: socket)]) }
+
+    private static func bootstrap(_ job: [String: Any]) -> Bool {
+        let file = NSTemporaryDirectory() + (job["Label"] as? String ?? "") + "." + UUID().uuidString + ".plist"
         guard let data = try? PropertyListSerialization.data(fromPropertyList: job, format: .xml, options: 0),
               FileManager.default.createFile(atPath: file, contents: data, attributes: [.posixPermissions: 0o600]) else { return false }
         // launchd has read it by the time it answers.
         defer { unlink(file) }
-        return run(["bootstrap", domain, file]) == 0
+        return run(["bootstrap", "gui/\(getuid())", file]) == 0
     }
 
     private static func run(_ arguments: [String]) -> Int32 {

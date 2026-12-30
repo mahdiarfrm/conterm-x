@@ -28,6 +28,11 @@ never the machine you are on.
 The program is `cx-tailnet`, which the [server](server.md) starts and watches.
 If it stops, the server starts it again.
 
+macOS asks once whether Conterm X may find devices on local networks. Allow it:
+machines on the same network then reach each other directly. Without it everything
+goes through one of Tailscale's relays on the internet, which works and is slower.
+It is in System Settings > Privacy & Security > Local Network.
+
 ## Sign in
 
 In the app: Settings › Machines, **Sign in with Tailscale**. Finish on the page
@@ -231,6 +236,10 @@ that should answer.
 | `nobody signed in in time; try again` | The 15 minutes are over |
 | `this copy of Conterm X came without its own Tailscale` | It was built without `cx-tailnet`. Use the Tailscale app, or a release |
 | `tailscale: turned off on this machine by …` | An administrator did. See [the policy file](security.md#the-policy-file) |
+
+**It works, but slowly.** Two Macs on the same network may be connected through a
+relay. On both, look at System Settings > Privacy & Security > Local Network:
+Conterm X has to be turned on there.
 
 **It worked until you logged out.** The server ended with your login. On a Mac,
 turn on **Start the server at login**. On Linux, see [at login and after

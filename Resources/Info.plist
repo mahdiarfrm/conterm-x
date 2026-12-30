@@ -58,6 +58,8 @@
 	<true/>
 	<key>NSHumanReadableCopyright</key>
 	<string>© 2026 Mahdiyar Faramarzpour. MIT License.</string>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>Conterm X reaches your other machines directly when they are on the same network, instead of through a relay on the internet.</string>
 	<key>NSNetworkVolumesUsageDescription</key>
 	<string>Conterm X is a terminal: your shell and the tools it runs (git, kubectl, helm, claude) read files here on your behalf.</string>
 	<key>NSPrincipalClass</key>

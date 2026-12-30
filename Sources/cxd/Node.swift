@@ -7,7 +7,7 @@ import SystemConfiguration
 
 /// Looks after `cx-tailnet`: started when the user signs in or has signed in,
 /// started again when it falls over, and gone with this server, whose end of
-/// its stdin closes. Everything here is on the main queue.
+/// a connection to it closes. Everything here is on the main queue.
 final class Node {
     private(set) var status = TailNode.Status()
     /// It is to be running: signed in, or about to be.
@@ -18,7 +18,7 @@ final class Node {
     /// A caller, its introduction still unread.
     var onArrival: ((Int32) -> Void)?
 
-    private struct Run { let pid: pid_t; let stdin: Int32; let began = Date(); var ready = false; var asked = false; let watch: ExitWatch }
+    private struct Run { let pid: pid_t; let life: Int32; let began = Date(); var ready = false; var asked = false; let watch: ExitWatch }
     private var run: Run?
     private var failures = 0
     private var again: DispatchWorkItem?
@@ -26,6 +26,11 @@ final class Node {
     private var door: Door?
     private var whenGone: [() -> Void] = []
     private let work = DispatchQueue(label: "tailnet-node", attributes: .concurrent)
+    /// It was asked of launchd, and is to come in by this.
+    private var coming: (door: Door, patience: DispatchWorkItem)?
+    /// What launchd is told, in order.
+    private let jobs = DispatchQueue(label: "tailnet-node.jobs")
+    private var hasJob = false
     /// A page nobody goes to is not waited for all day.
     private let waits = Double(ProcessInfo.processInfo.environment["CX_LOGIN_WAIT"] ?? "") ?? 900
 
@@ -34,7 +39,7 @@ final class Node {
 
     func start() {
         wanted = true
-        guard run == nil, whenGone.isEmpty else { return }
+        guard run == nil, coming == nil, whenGone.isEmpty else { return }
         again?.cancel(); again = nil
         guard let program = TailNode.helper() else {
             return say(.init(problem: "this copy of Conterm X came without its own Tailscale"))
@@ -55,12 +60,55 @@ final class Node {
                 // A test network has no TLS for its relay.
                 || TailNode.control != nil && k == "TS_DEBUG_USE_DERP_HTTP"
         }
-        var fd: Int32 = -1
-        let pid = withCStrings(argv) { a in withCStrings(env.map { "\($0)=\($1)" }) { e in cx_spawn_piped(program, a, e, &fd, nil) } }
-        guard pid > 0 else { return fell("Tailscale could not be started: \(String(cString: strerror(errno)))") }
-        log("tailscale: started as pid \(pid)")
-        run = Run(pid: pid, stdin: fd, watch: ExitWatch(pid) { [weak self] in self?.ended(pid) })
         if status.state == .off { say(.init(state: .starting)) }
+        #if os(macOS)
+        if CxLaunchd.isWanted(CxSocket.path), startApart(argv, env) { return }
+        #endif
+        startBelow(argv, env)
+    }
+
+    private func startBelow(_ argv: [String], _ env: [String: String]) {
+        var fd: Int32 = -1
+        let pid = withCStrings(argv) { a in withCStrings(env.map { "\($0)=\($1)" }) { e in cx_spawn_piped(argv[0], a, e, &fd, nil) } }
+        guard pid > 0 else { return fell("Tailscale could not be started: \(String(cString: strerror(errno)))") }
+        began(pid, fd)
+    }
+
+    #if os(macOS)
+    /// As a job of launchd that belongs to the app. Only what does may speak to
+    /// the machines on the local network: to the others the way would lead
+    /// through a relay, which can be in another country.
+    private func startApart(_ argv: [String], _ env: [String: String]) -> Bool {
+        let path = TailNode.home + "/l"
+        guard let door = try? Door(path, { [weak self] c in self?.came(c) }) else { return false }
+        func instead(_ why: String) {
+            guard let c = coming, c.door === door else { return }
+            log("tailscale: \(why); starting it here")
+            c.patience.cancel(); door.close(); coming = nil
+            if wanted, whenGone.isEmpty { startBelow(argv, env) }
+        }
+        let patience = DispatchWorkItem { instead("launchd didn't start it") }
+        coming = (door, patience)
+        hasJob = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + 10, execute: patience)
+        let server = CxSocket.path
+        jobs.async {
+            guard !CxLaunchd.startHelper(argv + ["--life", path], for: server, environment: env) else { return }
+            DispatchQueue.main.async { instead("launchd didn't take it") }
+        }
+        return true
+    }
+    private func came(_ c: Int32) {
+        let pid = cx_peer_pid(c)
+        guard let waited = coming, pid > 0 else { sysClose(c); return }
+        waited.patience.cancel(); waited.door.close(); coming = nil
+        began(pid, c)
+    }
+    #endif
+
+    private func began(_ pid: pid_t, _ life: Int32) {
+        log("tailscale: started as pid \(pid)")
+        run = Run(pid: pid, life: life, watch: ExitWatch(pid) { [weak self] in self?.ended(pid) })
         follow(pid)
     }
 
@@ -174,15 +222,18 @@ final class Node {
         again?.cancel(); again = nil
         failures = 0
         whenGone.append(then)
+        if let c = coming { c.patience.cancel(); c.door.close(); coming = nil }
         if run == nil { gone() } else { end() }
     }
 
     private func end() {
         guard let r = run else { return }
-        shutdown(r.stdin, Int32(SHUT_RDWR))
+        shutdown(r.life, Int32(SHUT_RDWR))
         for (after, how) in [(3.0, SIGTERM), (5.0, SIGKILL)] {
             DispatchQueue.main.asyncAfter(deadline: .now() + after) { [weak self] in
-                if self?.run?.pid == r.pid { sysKill(r.pid, how) }
+                guard let self, run?.pid == r.pid else { return }
+                // One of launchd's may have gone before anybody watched it.
+                if sysKill(r.pid, how) != 0 { ended(r.pid) }
             }
         }
     }
@@ -192,7 +243,7 @@ final class Node {
         var s: Int32 = 0
         waitpid(pid, &s, 0)
         r.watch.cancel()
-        sysClose(r.stdin)
+        sysClose(r.life)
         run = nil
         log("tailscale: pid \(pid) ended")
         guard wanted, whenGone.isEmpty else { return gone() }
@@ -202,6 +253,13 @@ final class Node {
 
     private func gone() {
         door?.close(); door = nil
+        #if os(macOS)
+        if hasJob, let program = TailNode.helper() {
+            hasJob = false
+            let server = CxSocket.path
+            jobs.async { CxLaunchd.forgetHelper(program, for: server) }
+        }
+        #endif
         status = .init()
         let all = whenGone
         whenGone = []
