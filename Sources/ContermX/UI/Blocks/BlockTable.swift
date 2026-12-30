@@ -138,9 +138,14 @@ extension BlockTable {
             }
             // A row that moves loses the keyboard, and with it what is typed.
             let isStill = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion || table.window == nil || asked != nil
+            func places(_ all: [CollectionDifference<String>.Change]) -> IndexSet {
+                IndexSet(all.map { switch $0 { case .remove(let i, _, _), .insert(let i, _, _): i } })
+            }
+            // All at once: each is counted as the list was before, or will be
+            // after, and one by one they would be off by those that went first.
             table.beginUpdates()
-            for c in changes.removals { if case .remove(let i, _, _) = c { table.removeRows(at: [i], withAnimation: isStill ? [] : [.effectFade, .slideUp]) } }
-            for c in changes.insertions { if case .insert(let i, _, _) = c { table.insertRows(at: [i], withAnimation: isStill ? [] : [.effectFade, .slideDown]) } }
+            table.removeRows(at: places(changes.removals), withAnimation: isStill ? [] : [.effectFade, .slideUp])
+            table.insertRows(at: places(changes.insertions), withAnimation: isStill ? [] : [.effectFade, .slideDown])
             table.endUpdates()
             let was = Dictionary(old.map { ($0.id, $0) }) { a, _ in a }
             for (i, r) in new.enumerated() where r.id != kept && was[r.id].map({ $0 != r }) == true {

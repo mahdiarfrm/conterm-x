@@ -403,6 +403,26 @@ import Testing
         #expect(!s.model.looksCloser)
     }
 
+    /// Several that go at once, also the last ones, are as many fewer in the table.
+    @Test func aGroupGoesWithItsRows() throws {
+        let s = written(), t = s.rows.table
+        func now(_ rows: String) throws -> [String] {
+            s.view = #"{"title":"shop","rows":[\#(rows)]}"#
+            s.model.refresh()
+            s.rows.update()
+            s.window.contentView!.layoutSubtreeIfNeeded()
+            #expect(t.numberOfRows == s.rows.rows.count)
+            return s.rows.rows.indices.map { ((t.view(atColumn: 0, row: $0, makeIfNecessary: true) as? BlockTable.Note)?.textField?.stringValue).map { "\($0)" } ?? s.rows.rows[$0].title }
+        }
+        let first = #"{"id":"1","title":"First","group":"Failing"}"#, last = #"{"id":"9","title":"Last","group":"Commands"}"#
+        #expect(try now(first) == ["Failing", "First"])
+        #expect(try now(last) == ["Commands", "Last"])
+        #expect(try now(first + "," + last) == ["Failing", "First", "Commands", "Last"])
+        #expect(try now(last) == ["Commands", "Last"])
+        #expect(try now(#"{"id":"3","title":"Third","group":"Next"},{"id":"1","title":"First","group":"Needs You"}"#) == ["Next", "Third", "Needs You", "First"])
+        #expect(try now("") == [])
+    }
+
     @Test func whatAnActionAsksIsWrittenBelow() throws {
         let s = written(), m = s.model
         m.written = "half a thought"
