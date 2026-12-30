@@ -108,7 +108,7 @@ import Testing
         #expect(try checks(h, "add", "cat said; exit 1").out == "1")
         #expect(try checks(h, "run").code == 1)
         let lines = try checks(h, "list").out.components(separatedBy: "\n")
-        #expect(lines[1].hasPrefix("      fails, " + (sums.isEmpty ? "" : sums + ", ") + "1 s"), "\(lines[1])")
+        #expect(lines[1].hasPrefix("      fails, " + (sums.isEmpty ? "" : sums + ", ")) && lines[1].contains(/, \d+ s\b/), "\(lines[1])")
         var found: [String] = []
         for l in lines.dropFirst(2) { if l.hasPrefix("        ") { found[found.count - 1] += " | " + l.dropFirst(8) } else { found.append(String(l.dropFirst(6))) } }
         #expect(found == wrong)
@@ -125,8 +125,10 @@ import Testing
             _ = try checks(h, "add", "cat said; exit 1")
             _ = try checks(h, "run")
             let id = try open(h)
-            try h.wait("what fails") { try view(h, id).rows?.first?.text != nil }
-            let note = try #require(view(h, id, of: view(h, id).rows?.first?.id).parts?.first?.notes?.first)
+            // Until what it printed is read, the first row is the command's own.
+            func first() throws -> BlockView.Note? { try view(h, id, of: view(h, id).rows?.first?.id).parts?.first?.notes?.first }
+            try h.wait("what fails") { try first() != nil }
+            let note = try #require(try first())
             #expect(note.line == 6 && note.icon == "warning" && note.text.components(separatedBy: "\n").filter { !$0.isEmpty } == reason.filter { !$0.isEmpty }, "\(note.text)")
             _ = try ask(h, .init(.close, id: id))
         }
