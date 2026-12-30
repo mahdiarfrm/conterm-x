@@ -71,7 +71,6 @@
 <p>If there is none, the app makes one with comments in it. Each line is a name, an equals sign and a value, and a line that starts with <code class=whole>#</code> is a comment:</p>
 <div class="code"><pre tabindex="0"><code>font-family = JetBrains Mono
 font-size = 14
-window-padding-balance = true
 window-padding-x = 12
 scrollback-limit-bytes = 100000000
 keybind = super+shift+home=scroll_to_top</code></pre></div>
@@ -81,7 +80,7 @@ keybind = super+shift+home=scroll_to_top</code></pre></div>
 <p>The file isn't read by itself when you save it. <code class=whole>init.lua</code>, which is for <a href="init.html">actions and keys</a>, is another file, and that one is.</p>
 <h3 id="what-the-app-sets-differently"><a href="#what-the-app-sets-differently">What the app sets differently</a></h3>
 <p>These differ from Ghostty's defaults. Your file can change them:</p>
-<div class="table"><table><thead><tr><th>Name</th><th>In Conterm X</th></tr></thead><tbody><tr><td><code>macos-option-as-alt</code></td><td><code class=whole>true</code>: ⌥ works as Alt in the terminal</td></tr><tr><td><code class=whole>copy-on-select</code></td><td><code class=whole>clipboard</code>: selecting text copies it</td></tr><tr><td><code class=whole>window-padding-x</code></td><td><code class=whole>8</code></td></tr><tr><td><code class=whole>window-padding-y</code></td><td>room for the pill at the top, <code class=whole>6</code> at the bottom</td></tr><tr><td><code>background-opacity</code></td><td><code class=whole>0.70</code> with a dark tint and <code class=whole>0.82</code> with a light one. <code class=whole>1</code> with Solid background behind text, the Solid material, or Reduce Transparency in macOS</td></tr><tr><td>the colours</td><td>those of the theme Conterm X, unless the file has colours of its own</td></tr></tbody></table></div>
+<div class="table"><table><thead><tr><th>Name</th><th>In Conterm X</th></tr></thead><tbody><tr><td><code>macos-option-as-alt</code></td><td><code class=whole>true</code>: ⌥ works as Alt in the terminal</td></tr><tr><td><code class=whole>copy-on-select</code></td><td><code class=whole>clipboard</code>: selecting text copies it</td></tr><tr><td><code class=whole>window-padding-x</code></td><td><code class=whole>8</code></td></tr><tr><td><code class=whole>window-padding-y</code></td><td>room for the pill at the top, <code class=whole>6</code> at the bottom. Yours counts too, but the room for the pill stays, and <code>window-padding-balance</code> is off, as long as there are pills</td></tr><tr><td><code>background-opacity</code></td><td><code class=whole>0.70</code> with a dark tint and <code class=whole>0.82</code> with a light one. <code class=whole>1</code> with Solid background behind text, the Solid material, or Reduce Transparency in macOS</td></tr><tr><td>the colours</td><td>those of the theme Conterm X, unless the file has colours of its own</td></tr></tbody></table></div>
 <p>These decide in which folder a new terminal starts, and are on: <code>window-inherit-working-directory</code>, <code>tab-inherit-working-directory</code> and <code>split-inherit-working-directory</code>. With one off, <code class=whole>working-directory</code> counts.</p>
 <h3 id="what-your-file-can-t-change"><a href="#what-your-file-can-t-change">What your file can't change</a></h3>
 <p>The app sets these after your file:</p>
