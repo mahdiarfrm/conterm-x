@@ -387,8 +387,8 @@ import Testing
     @Test func theMenuIsAboutWhatIsMeant() {
         let s = Stage(host: "box"), m = NSMenu()
         s.rows.fill(m, for: Array(s.rows.rows[1...1]))
-        #expect(m.items.map(\.title) == ["Download", "", "Rename…", "Move to Trash", "", "Copy", "Copy Path"])
-        #expect(m.items[3].keyEquivalent == "\u{8}" && m.items[3].keyEquivalentModifierMask == .command)
+        #expect(m.items.map(\.title) == ["Open", "Download", "", "Rename…", "Move to Trash", "", "Copy", "Copy Path"])
+        #expect(m.items[4].keyEquivalent == "\u{8}" && m.items[4].keyEquivalentModifierMask == .command)
         s.rows.fill(m, for: s.rows.rows)
         #expect(m.items.map(\.title) == ["Move to Trash", "", "Copy", "Copy Paths"])
         let near = Stage()

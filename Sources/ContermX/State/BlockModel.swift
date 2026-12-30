@@ -83,7 +83,10 @@ import CxCore
 
     typealias Answer = @MainActor (Result<Cx.Reply, any Error>) -> Void
     /// How its machine is asked.
-    var send: (BlockRequest, @escaping Answer) -> Void
+    var send: (BlockRequest, @escaping Answer) -> Void {
+        // Who puts another in its place means all that is asked.
+        didSet { sendAside = nil; sendTogether = nil }
+    }
     /// On another machine, a look at a row doesn't wait for what the list is
     /// asked, and what it is asked together goes there on one trip.
     private var sendAside: ((BlockRequest, @escaping Answer) -> Void)?
