@@ -69,6 +69,7 @@ Times are in seconds, and can have a fraction.
 | Function | Returns |
 | --- | --- |
 | `cx.panes()` | a list of the running panes, each a table with the fields of [`cx ls --json`](commands.md#cx-ls) |
+| `cx.agents(OPTIONS)` | a list of the agents that run, each with `pane`, `tool`, `phase`, `title`, `folder`, `began`, `since`, when it came to that phase, and `changed`, when it last printed something. The most likely one is first: `meant`, a pane; those in the tab of `near`, a pane or block; the one that printed last. With `folder` only those that work in it |
 | `cx.sessions()` | a list of the sessions, with the fields of [`cx sessions --json`](commands.md#cx-sessions) |
 | `cx.layout(SESSION)` | a list of the tabs with their splits, as [`cx layout`](commands.md#cx-layout) prints it |
 | `cx.timeline(SESSION, LINES)` | what happened in a session, as [`cx timeline --json`](commands.md#cx-timeline) prints it |

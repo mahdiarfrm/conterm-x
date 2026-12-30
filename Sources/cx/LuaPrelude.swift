@@ -90,6 +90,42 @@ local function make(host)
 
   function cx.sessions() local v = call("sessions", {}) return v end
   function cx.panes() local v = call("panes", {}) return v end
+  --- The agents that run, each { pane, tool, phase, title, folder, began, since, changed }
+  --- with `since`, when it came to that phase, the one that is most likely meant first: `meant`, a pane; then those in the tab
+  --- of `near`, a pane or a block; then the one that last did something. With
+  --- `folder` only those that work in it.
+  function cx.agents(o)
+    o = options(o)
+    -- A shell can have come there through a link that macOS has for it.
+    local function place(p) return (p:gsub("^/private/", "/"):gsub("(.)/$", "%1")) end
+    local root, out, near = o.folder and place(o.folder), {}, {}
+    for _, p in ipairs(call("panes", {})) do
+      local at = p.cwd and place(p.cwd)
+      if p.agent and (not root or p.id == o.meant or at and (at == root or root == "/" or at:sub(1, #root + 1) == root .. "/")) then
+        out[#out + 1] = { pane = p.id, tool = p.agent.tool, phase = p.agent.phase, title = p.label or p.title, folder = p.cwd,
+                          began = p.began, since = p.agentSince, changed = p.changed }
+      end
+    end
+    local session
+    for _, b in ipairs(#out > 1 and o.near and call("blocks", { verb = "list" }) or {}) do if b.id == o.near then session = b.session end end
+    for _, tab in ipairs(session and call("layout", { session = session }) or {}) do
+      local here, ids = false, {}
+      local function go(t)
+        if not t then return end
+        if t.pane then ids[#ids + 1] = t.pane here = here or t.pane == o.near return end
+        go(t.first) go(t.second)
+      end
+      go(tab.tree)
+      if here then for _, id in ipairs(ids) do near[id] = true end end
+    end
+    local function score(a) return (a.pane == o.meant and 2e12 or near[a.pane] and 1e12 or 0) + (a.changed or 0) end
+    table.sort(out, function(a, b)
+      local x, y = score(a), score(b)
+      if x ~= y then return x > y end
+      return a.pane < b.pane
+    end)
+    return out
+  end
   function cx.kill(pane) call("kill", { pane = pane }) end
   function cx.finish(session) call("finish", { session = session }) end
   function cx.focus(pane) call("focus", { pane = pane }) end

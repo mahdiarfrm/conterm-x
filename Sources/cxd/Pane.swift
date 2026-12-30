@@ -432,9 +432,12 @@ final class Pane {
         guard d.count < 16, d.last == UInt8(ascii: "u") else { return false }
         return ["\u{1b}[27u", "\u{1b}[27;", "\u{1b}[99;5"].contains { d.starts(with: Data($0.utf8)) }
     }
+    /// What is typed at the prompt of the agent in it.
+    private(set) var prompted = TypedLine()
     func input(_ d: Data) {
         typedAt = Date()
         if !screen.onAlternate { far.typed(d) { screen.beforeCursor } }
+        if activity.agent != nil { prompted.typed(d) } else if !prompted.isEmpty { prompted.forget() }
         if d.contains(0x0D) || d.contains(0x0A) { activity.submitted() }
         if Self.breaksOff(d) { activity.escaped() }
         writer.write(d)
@@ -750,6 +753,7 @@ final class Pane {
         i.began = running && !isProgram ? activity.began?.timeIntervalSince1970 : nil
         i.work = told?.work
         i.agent = activity.agent
+        i.agentSince = activity.phased?.timeIntervalSince1970
         i.label = label
         i.viewers = viewers.count
         i.line = line

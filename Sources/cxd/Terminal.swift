@@ -56,6 +56,7 @@ extension Pane: BuiltInBlock {
             })).trimmingCharacters(in: .whitespacesAndNewlines)
             guard !text.isEmpty else { return refuse("there is nothing to say") }
             if let why = whyNotTold { return refuse(why) }
+            if args["gently"]?.flag == true, !prompted.isEmpty { return refuse("something is typed there that wasn't sent") }
             input(Data("\u{1b}[200~\(text)\u{1b}[201~".utf8))
             // With the paste, Return would be a part of it.
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { [self] in

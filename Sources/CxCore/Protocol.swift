@@ -385,6 +385,8 @@ public enum Cx {
         /// What it is at, unless somebody sits at that.
         public var work: Work?
         public var agent: Agent?
+        /// When that came to the phase it is in, in seconds since 1970.
+        public var agentSince: Double?
         /// The name it was given.
         public var label: String?
         /// The type of its block, when that is another than the terminal.

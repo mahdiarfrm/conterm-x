@@ -118,8 +118,14 @@ public struct TerminalInput: Sendable {
         }
         if final == UInt8(ascii: "Z") { return .key("shift-tab") }
         let n = text.split(separator: ";", omittingEmptySubsequences: false).map { Int($0) }
-        guard let name = final == UInt8(ascii: "~") ? n.first.flatMap({ $0 }).flatMap({ numbers[$0] }) : letters[final] else { return nil }
         let held = max(0, (n.count > 1 ? n[1] ?? 1 : 1) - 1)
-        return .key((held & 4 != 0 ? "ctrl-" : "") + (held & 2 != 0 ? "alt-" : "") + (held & 1 != 0 ? "shift-" : "") + name)
+        let with = (held & 4 != 0 ? "ctrl-" : "") + (held & 2 != 0 ? "alt-" : "") + (held & 1 != 0 ? "shift-" : "")
+        // As a program is told that asked for the keyboard protocol of Kitty.
+        if final == UInt8(ascii: "u") {
+            guard let code = n.first ?? nil, let c = UInt8(exactly: code), let (k, _) = key([c], all: true), !k.hasPrefix("ctrl-") || c == 0x1B else { return nil }
+            return .key(with + (c == 0x1B ? "esc" : k))
+        }
+        guard let name = final == UInt8(ascii: "~") ? n.first.flatMap({ $0 }).flatMap({ numbers[$0] }) : letters[final] else { return nil }
+        return .key(with + name)
     }
 }

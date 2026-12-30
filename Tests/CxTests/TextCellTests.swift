@@ -69,6 +69,6 @@ import Testing
             == [.click(x: 2, y: 4, button: "left"), .wheel(x: 0, y: 0, up: false), .click(x: 8, y: 0, button: "right")])
         #expect(read("\u{1b}[200~a\u{1b}[Ab\nc\u{1b}[201~d") == [.paste("a\u{1b}[Ab\nc"), .key("d")])
         // Unknown ones are nothing, not text.
-        #expect(read("\u{1b}[99;1u\u{1b}[?1;2cz") == [.key("z")])
+        #expect(read("\u{1b}[99;5u\u{1b}[97u\u{1b}[?1;2cz") == [.key("ctrl-c"), .key("a"), .key("z")])
     }
 }

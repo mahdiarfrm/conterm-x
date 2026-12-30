@@ -37,6 +37,7 @@ extension BlockContract {
             ]),
             .init("say", "Gives the agent in it a message, and sends it. Refused where that could be taken for something else: with no agent there, or one that has asked something", .act, takes: [
                 .init("text", .text, "The message", required: true),
+                .init("gently", .flag, "Refused too while something is typed there that wasn't sent, which it would become a part of"),
             ]),
             .init("keys", "Presses keys", .act, takes: [
                 .init("keys", .list, "Their names in order: enter, tab, esc, up, ctrl-c and so on", required: true),

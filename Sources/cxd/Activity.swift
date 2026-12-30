@@ -24,13 +24,23 @@ final class Activity {
         /// The agent's turn is over, and agents of its own go on in the
         /// background. They wake it when they are done.
         fileprivate var waits: Bool?
+        fileprivate var phased: Date?
     }
     private(set) var state: State
     init(_ state: State = State()) { self.state = state }
 
     private(set) var command: String? { get { state.command } set { state.command = newValue } }
     private(set) var exitCode: Int32? { get { state.exitCode } set { state.exitCode = newValue } }
-    private(set) var agent: Cx.Agent? { get { state.agent } set { state.agent = newValue } }
+    private(set) var agent: Cx.Agent? {
+        get { state.agent }
+        set {
+            if newValue?.phase != state.agent?.phase || newValue?.tool != state.agent?.tool { state.phased = newValue.map { _ in Date() } }
+            state.agent = newValue
+        }
+    }
+    /// When the agent came to what it does now. A turn can be over before anybody
+    /// has looked twice.
+    var phased: Date? { state.phased }
     private var status: ProgramStatus { get { state.status } set { state.status = newValue } }
     private(set) var finished: Int { get { state.finished } set { state.finished = newValue } }
     private(set) var reports: Bool { get { state.reports } set { state.reports = newValue } }
