@@ -273,10 +273,19 @@ final class Preferences: ObservableObject {
     /// How large the chrome around the terminal is drawn, as a multiple. The
     /// terminal's own font size is separate and untouched. `Theme.ui(_:)` reads
     /// this key; chrome that hasn't been migrated to it yet is unaffected.
+    private var scaleSettles: Task<Void, Never>?
     @Published var uiScale: Double {
         didSet {
             ud.set(uiScale, forKey: K.uiScale)
             Theme.reloadUIScale()
+            // The terminals leave room for a pill of this size. A slider passes
+            // many on its way.
+            guard oldValue != uiScale else { return }
+            scaleSettles?.cancel()
+            scaleSettles = Task {
+                try? await Task.sleep(for: .milliseconds(300))
+                if !Task.isCancelled { (NSApp?.delegate as? AppDelegate)?.reloadConfigAndReapplyBlur() }
+            }
         }
     }
     /// Seconds to wait after a new tab's surface mounts before typing an
