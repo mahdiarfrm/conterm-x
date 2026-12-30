@@ -32,7 +32,8 @@ struct ActionPill: View {
     @Environment(\.accessibilityReduceMotion) private var still
 
     /// What the pane's width allows. Where the pane is goes first, then the
-    /// words for what goes on, and in the end all buttons but one.
+    /// words for what goes on, and in the end all buttons but one. So no word is
+    /// ever cut: where one has no room, a narrower one of these is shown.
     enum Room: CaseIterable {
         case all, words, marks, one
         var isCompact: Bool { self == .marks || self == .one }
@@ -146,7 +147,7 @@ struct ActionPill: View {
                     .font(.system(size: Theme.ui(12), weight: .medium))
                     .foregroundStyle(isActive && !alone && state == .place ? .primary : .secondary)
                     .lineLimit(1)
-                    .truncationMode(.middle)
+                    .fixedSize()
                     .contentTransition(.numericText(countsDown: wentUp))
             }
             // The other panes are out of sight, so this stays while it is so.
@@ -243,7 +244,7 @@ private struct PillWords: View {
                 .monospacedDigit()
                 .foregroundStyle(.primary)
                 .lineLimit(1)
-                .truncationMode(.middle)
+                .fixedSize()
                 .contentTransition(.numericText())
         }
     }
