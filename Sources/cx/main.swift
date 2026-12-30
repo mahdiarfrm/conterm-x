@@ -263,7 +263,7 @@ private func find(_ arg: String) throws -> (id: String, machine: String?) {
 func link(to what: String?) throws -> String {
     let panes = try ask(.init(op: .list)).panes ?? []
     let name = try host ?? SessionLink.here(tailnet: ask(.init(op: .server), timeout: 8).server?.tailnet.name)
-    if let what, let s = (try ask(.init(op: .sessions)).sessions ?? []).first(where: { $0.label == what || $0.id == what }) {
+    if let what, let s = try sessionsNow().first(where: { $0.label == what || $0.id == what }) {
         return SessionLink(machine: name, session: s.id).text
     }
     let id = try what.map { w in panes.contains { $0.id.hasPrefix(w.uppercased()) } ? try resolve(w) : try resolveSession(w) } ?? here()
@@ -273,7 +273,7 @@ func link(to what: String?) throws -> String {
 
 /// Shows what a link names, here or on the machine `-S` gave.
 func follow(_ l: SessionLink) throws {
-    let there = try ask(.init(op: .sessions)).sessions ?? []
+    let there = try sessionsNow()
     guard there.contains(where: { $0.id == l.session }) else {
         fail(host == nil ? "that session is on \(l.machine); use cx -S with its host" : "that session is not on \(host ?? "")", 3)
     }
@@ -281,18 +281,19 @@ func follow(_ l: SessionLink) throws {
     if let p = l.pane, try ask(.init(op: .list)).panes?.contains(where: { $0.id == p }) == true { try show(.focus, p) } else { try show(.show, l.session) }
 }
 
+private func sessionsNow() throws -> [Cx.SessionInfo] { try ask(.init(op: .sessions)).sessions ?? [] }
+
 func resolveSession(_ arg: String) throws -> String {
-    let all = try ask(.init(op: .sessions)).sessions ?? []
-    let named = all.filter { $0.label == arg }
-    if named.count > 1 { fail("\(named.count) sessions are named \(arg)", 3) }
-    return named.first?.id ?? pick(arg, from: all.map(\.id), "session")
+    let all = try sessionsNow(), meant = Cx.SessionInfo.called(arg, in: all)
+    if meant.count > 1 { fail("\(meant.count) sessions are named \(arg)", 3) }
+    return meant.first?.id ?? pick(arg, from: all.map(\.id), "session")
 }
 
 /// A session, or the one that the given pane is in.
 private func sessionToOpenIn(_ arg: String) throws -> String {
-    let all = try ask(.init(op: .sessions)).sessions ?? []
+    let all = try sessionsNow()
     let fits = { (id: String) in arg.count >= 4 && id.lowercased().hasPrefix(arg.lowercased()) }
-    if !all.contains(where: { $0.label == arg || fits($0.id) }) {
+    if Cx.SessionInfo.called(arg, in: all).isEmpty, !all.contains(where: { fits($0.id) }) {
         let panes = try ask(.init(op: .list)).panes ?? []
         let inside = Set(panes.filter { $0.label == arg || fits($0.id) }.compactMap(\.session)
             + all.filter { $0.hosts?.keys.contains(where: fits) == true }.map(\.id))
@@ -767,7 +768,7 @@ do {
         let all = r.sessions ?? []
         if json { try printJSON(all); break }
         for s in all {
-            print("\(s.id)  \(s.open ? "open" : "detached")  tabs \(s.tabs)  running \(s.live ?? 0)/\(s.panes.count)  \(s.name)")
+            print("\(s.id)  \(s.open ? "open" : "detached")  tabs \(s.tabs)  running \(s.live ?? 0)/\(s.panes.count)  \(s.number.map { "#\($0) " } ?? "")\(s.name)")
         }
     case "events": try events(parse(["--blocks", "--after"]))
     case "block" where args.first == "host":

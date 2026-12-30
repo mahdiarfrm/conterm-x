@@ -161,9 +161,9 @@ final class LuaCommands {
             return s
         }
         let all = try ask(.init(op: .sessions), host).sessions ?? []
-        let named = all.filter { $0.label == s }
-        guard named.count < 2 else { throw a.failure("\(named.count) sessions are named \(s)") }
-        return try named.first?.id ?? match(s, all.map(\.id), "session", a)
+        let meant = Cx.SessionInfo.called(s, in: all)
+        guard meant.count < 2 else { throw a.failure("\(meant.count) sessions are named \(s)") }
+        return try meant.first?.id ?? match(s, all.map(\.id), "session", a)
     }
 
     private func start(_ op: Cx.Request.Op, _ a: Asked, _ host: String?, command: String? = nil,

@@ -29,9 +29,20 @@ final class Sessions {
                 continue
             }
             records[s.id] = s
+        }
+        // An older server gave no numbers. What was left longest ago is likely the oldest.
+        for s in records.values.filter({ $0.host == nil && $0.number == nil }).sorted(by: { $0.updated < $1.updated }) {
+            do { try store(s) } catch { cxd.log("cannot save session \(s.id): \(error)") }
+        }
+        for s in Array(records.values) {
             if s.host == nil { resume(s) }
             takeOver(records[s.id] ?? s)
         }
+    }
+
+    private var freeNumber: Int {
+        let taken = Set(records.values.compactMap(\.number))
+        return (1...).first { !taken.contains($0) }!
     }
 
     /// Of an older server, which left it to the app to put what is new into the
@@ -392,6 +403,9 @@ final class Sessions {
     }
     private func store(_ s: Cx.SessionInfo) throws {
         let id = s.id
+        var s = s
+        // Not the sender's to say. One on another machine has its number there.
+        s.number = s.host == nil ? records[id]?.number ?? freeNumber : nil
         disk.write(file(id), json: s)
         records[id] = s
         onStored?()

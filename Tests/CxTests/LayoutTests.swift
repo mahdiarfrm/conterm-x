@@ -143,6 +143,42 @@ extension ServerTests {
         #expect(FileManager.default.contents(atPath: h.socket + "-sessions/\(broken).json.unreadable") == Data("{".utf8))
     }
 
+    /// People tell sessions apart by it, so it never changes hands while one is there.
+    @Test func aSessionKeepsItsNumber() throws {
+        let h = try Harness()
+        func numbers() throws -> [String: Int] {
+            Dictionary(uniqueKeysWithValues: try h.call(.init(op: .sessions)).sessions?.map { ($0.name, $0.number ?? 0) } ?? [])
+        }
+        for name in ["one", "two", "three"] { #expect(try h.cx(["new", name]).code == 0) }
+        #expect(try numbers() == ["one": 1, "two": 2, "three": 3])
+        #expect(try h.cx(["sessions"]).out.contains("#2 two"))
+        #expect(try h.cx(["rename", "2", "second"]).code == 0 && h.cx(["end", "#1"]).code == 0)
+        try h.replaceServer()
+        #expect(try numbers() == ["second": 2, "three": 3])
+        // A window can't give it one, and the lowest that is free comes next.
+        let s = try #require(try h.call(.init(op: .sessions)).sessions?.first { $0.number == 3 })
+        var window = try stored(h, s.id)
+        window.number = 9
+        _ = try put(h, window)
+        #expect(try h.cx(["new", "3"]).code == 0)
+        #expect(try numbers() == ["second": 2, "three": 3, "3": 1])
+        // A name comes before a number.
+        #expect(try h.cx(["rename", "3", "first"]).code == 0)
+        #expect(try numbers() == ["second": 2, "three": 3, "first": 1])
+    }
+
+    @Test func sessionsOfAnOlderServerAreNumberedByAge() throws {
+        let h = try Harness(), ids = (0..<3).map { _ in UUID().uuidString }
+        try FileManager.default.createDirectory(atPath: h.socket + "-sessions", withIntermediateDirectories: true)
+        try h.replaceServer {
+            for (i, id) in ids.enumerated() {
+                let s = Cx.SessionInfo(id: id, label: nil, title: "t", cwd: nil, tabs: 1, panes: [UUID().uuidString], open: true, updated: Date(timeIntervalSince1970: 100 - Double(i)))
+                try JSONEncoder().encode(s).write(to: URL(fileURLWithPath: h.socket + "-sessions/\(id).json"))
+            }
+        }
+        #expect(try ids.map { try stored(h, $0).number } == [3, 2, 1])
+    }
+
     @Test func aNoteOfAnotherMachineKeepsItsNumber() throws {
         let h = try Harness()
         var s = Cx.SessionInfo(id: UUID().uuidString, label: nil, title: "t", cwd: nil, tabs: 0, panes: [], open: true,

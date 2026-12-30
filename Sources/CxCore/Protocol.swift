@@ -409,6 +409,9 @@ public enum Cx {
     /// Tabs and panes that belong together: one window's worth.
     public struct SessionInfo: Codable, Sendable, Identifiable, Equatable {
         public var id: String
+        /// Among those on its machine, for as long as it exists: the lowest that
+        /// was free when it was made. Given by the server.
+        public var number: Int?
         /// The name the user gave it, if any.
         public var label: String?
         /// What to call it otherwise.
@@ -463,6 +466,14 @@ public enum Cx {
             self.updated = updated; self.layout = layout
         }
         public var name: String { label ?? title }
+
+        /// Those that a word typed for a session can mean: the ones with that
+        /// name, or the one with that number, also as "#2".
+        public static func called(_ word: String, in all: [SessionInfo]) -> [SessionInfo] {
+            let named = all.filter { $0.label == word }
+            guard named.isEmpty, let n = Int(word.hasPrefix("#") ? String(word.dropFirst()) : word) else { return named }
+            return all.filter { $0.number == n }
+        }
     }
 
     public struct TailnetInfo: Codable, Sendable, Equatable {

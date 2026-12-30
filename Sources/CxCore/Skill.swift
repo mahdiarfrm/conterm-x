@@ -175,7 +175,7 @@ public enum CxSkill {
 
     ```sh
     cx ls --json          # every pane: id, session, cwd, running, command, exitCode, agent
-    cx sessions --json    # every session: id, label, open, panes
+    cx sessions --json    # every session: id, number, label, open, panes
     cx read PANE --lines 50
     ```
 

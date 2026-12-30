@@ -6,7 +6,8 @@ statuses mean is under [The command line](cx.md).
 
 In the syntax, square brackets mean that a part can be left out, `|` stands
 between choices, and `...` means that there can be more. `PANE` and `SESSION`
-are an ID, the start of one, or a name. Examples keep the ID of a pane in `P`.
+are an ID, the start of one, or a name, and `SESSION` can be its number as well,
+as `2` or `#2`. Examples keep the ID of a pane in `P`.
 
 Unless something else is said, a command ends with 0 when it is done, 1 when it
 was refused, 2 when there is no such thing, 3 when a name fits several and 64
@@ -62,13 +63,14 @@ cx sessions
 ```
 
 One line for each session, the last changed first: its ID, whether it is open in
-a window, how many tabs it has, how many of its panes are running, and its name.
+a window, how many tabs it has, how many of its panes are running, its number and
+its name.
 
 ```
-B81D07E4-2C3F-4A90-8E16-5F9A3D60C7B2  open  tabs 2  running 3/3  build
+B81D07E4-2C3F-4A90-8E16-5F9A3D60C7B2  open  tabs 2  running 3/3  #2 build
 ```
 
-With `--json`: `id`, `label` (the name it was given), `title` (what it is called
+With `--json`: `id`, `number`, `label` (the name it was given), `title` (what it is called
 otherwise), `cwd`, `tabs`, `panes` (IDs), `hosts` (the machine of each pane that
 runs elsewhere), `open`, `live` and `attached` (how many panes run, and how many
 are shown), `agent` (the one that most wants you), `updated`, and `revision`,
