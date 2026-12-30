@@ -5,18 +5,18 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
         <title>ContermX</title>
         <sparkle:bundleIdentifier>app.conterm.ContermX</sparkle:bundleIdentifier>
         <item>
-            <title>0.30.0</title>
-            <pubDate>Wed, 30 Dec 2026 05:07:55 +0330</pubDate>
-            <link>https://github.com/mahdiarfrm/conterm-x/releases/tag/v0.30.0</link>
-            <sparkle:version>22</sparkle:version>
-            <sparkle:shortVersionString>0.30.0</sparkle:shortVersionString>
+            <title>0.31.0</title>
+            <pubDate>Wed, 30 Dec 2026 19:50:43 +0330</pubDate>
+            <link>https://github.com/mahdiarfrm/conterm-x/releases/tag/v0.31.0</link>
+            <sparkle:version>23</sparkle:version>
+            <sparkle:shortVersionString>0.31.0</sparkle:shortVersionString>
             <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
             <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
-            <description sparkle:format="markdown"><![CDATA[Conterm X 0.30.0, a macOS terminal whose shells outlive its windows. Requires a Mac with Apple silicon and macOS 14 or later; Liquid Glass needs macOS 26. It goes with version 0.25.0 of the iPhone and iPad app.
+            <description sparkle:format="markdown"><![CDATA[Conterm X 0.31.0, a macOS terminal whose shells outlive its windows. Requires a Mac with Apple silicon and macOS 14 or later; Liquid Glass needs macOS 26. It goes with version 0.29.0 of the iPhone and iPad app.
 
 ### Install
 
-1. Open `ContermX-0.30.0.dmg` and drag ContermX onto Applications.
+1. Open `ContermX-0.31.0.dmg` and drag ContermX onto Applications.
 2. Open it. The app isn't notarized by Apple, so macOS stops it the first time: click **Done**, then choose **Open Anyway** in System Settings → Privacy & Security.
 
 Versions 0.9.0 and later offer this update by themselves. From an older one, quit Conterm X and drag the new app onto Applications. Your shells keep running.
@@ -25,32 +25,37 @@ From 0.18.0 the server updates itself too, and no shell ends. Coming from an ear
 
 On Debian and Ubuntu, add the apt repository as described in the [README](https://github.com/mahdiarfrm/conterm-x#readme). The other files here belong to it.
 
-An update keeps the running server, and macOS goes on counting it as part of the Conterm X that started it. The Dock can therefore still offer to stop it, which would end your shells, until you have logged in again once.
+If you use Tailscale, macOS may ask once whether Conterm X may find devices on local networks. Allow it, and two Macs in one place connect directly.
 
 ### New
 
-- **Review** shows what an agent changed, beside it: `⇧⌘R`, or `cx review`. It lists the files since the agent began, with what it has committed since, and the changes of the one that is selected.
-- Click a line, or press Return on it, and write a comment. `⇧⌘S` sends all comments to the agent as one message.
-- `⌘Return` marks a file as seen and goes on to the next. **Mark Reviewed** ticks all of them; from then on you see what is new.
-- Review works on other machines too. If Conterm X is missing or too old there, you are offered an installation or an update. An agent inside an `ssh` that you typed can't be sent a message, so there the comments are copied.
-- Blocks can show changes with notes on their lines, and put a text on the clipboard. The [contract](https://github.com/mahdiarfrm/conterm-x/blob/main/PLUGINS.md) is version 5.
-- `cx ls --json` says when the command of a pane began.
+- **To Do** keeps a list for a folder: `⇧⌘L`, or `cx todo`. **Give to Claude** lets an agent go through it one by one; if it has a question, it asks and goes on with the next.
+- **Checks** runs your tests each time an agent ends its turn: `⇧⌘U`, or `cx checks`. What fails is listed with the reason and the line, and `⌘Return` gives it back to the agent.
+- **Sessions have numbers.** Each has one on its machine, shown before its name in the switcher, in All Tabs, in the sidebar, in the bar and on the iPhone. Type it in the switcher to choose the session, or use it with `cx`: `cx open 2`.
+- In the switcher `⌘R` renames a session, `⌘⌫` ends it and `⌘Return` opens it in a new window. All Tabs has buttons for the first two.
+- The session that you are in is marked **Here**.
+- Blocks can have groups, a field to write in, a journal for each folder and notifications. The [contract](https://github.com/mahdiarfrm/conterm-x/blob/main/PLUGINS.md) is version 6.
 
 ### Changed
 
-- All sounds are lower and softer. Nothing rings or slides any more.
-- The agent center counts the lines of new files as git does.
+- A block on another machine opens with a word at once, and keeps its connection. A file in Review shows several times sooner over a slow line.
+- Two Macs on one network reach each other directly over Tailscale, no longer by way of a relay, once both have this version.
+- A file opened in the file manager or in Review stays in Conterm X: in Neovim, or in the preview. The menu of a right-click opens it in another app.
+- All Tabs keeps the tabs of a session together.
 
 ### Fixed
 
-- A question with a long title was cut off at both sides.
-
-The iPhone and iPad app lists the files of a review, but doesn't show the changes yet.
+- A file from another machine arrived without its pop-up when the copy took less than a second.
+- `.ts` files opened in an app for videos, such as Telegram.
+- `⇧⌘R` did nothing with a keyboard layout that isn't Latin.
+- A tab in a window of its own went back when the main window went to another session or machine.
+- The address and the globe of a tab with `ssh`, and the names of Claude's tabs, were lost after going to another machine and back.
+- The pill of a pane: words were cut off, "Needs you" lost its colour in a window behind others, the bubble of a tool stayed after the tool had ended, and a failed copy was told twice.
 ]]></description>
-            <enclosure url="https://github.com/mahdiarfrm/conterm-x/releases/download/v0.30.0/ContermX-0.30.0.dmg" length="139728698" type="application/octet-stream" sparkle:edSignature="IZfsTdEVQ7dGChpvXtAqCIxLi7cpb6YHuE16w6ESSDA0PqnuGYLhP+p28BpNgNN/HfKmG1lxQXN5zejPSZNqCw=="></enclosure>
+            <enclosure url="https://github.com/mahdiarfrm/conterm-x/releases/download/v0.31.0/ContermX-0.31.0.dmg" length="140210352" type="application/octet-stream" sparkle:edSignature="fbt2QJIAMgCoo4E6ZDPOgv7pJAd4aAX01Lh0pX028oai8402IikbojraBuUk9w9HKejhs9YghIDdbc3PNlsEAg=="></enclosure>
         </item>
     </channel>
 </rss><!-- sparkle-signatures:
-edSignature: wUVvWA1oYE/f/BYAbHrW47TvAUDeuKi+xpD6A9L+kUDe+x8uRZIsr/JDxW9To/shbWWXoNt/T9D5hUaWnwS2CA==
-length: 3842
+edSignature: uKh+MoK3U4ORemJOjp8imB01YlaTwxmk2f7isUtB4xK/RPMWB4lJt4nZtu00yaD9JSIxKgnFPCgcuog2LgMmDg==
+length: 4669
 -->
