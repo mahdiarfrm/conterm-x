@@ -252,7 +252,14 @@ final class Pane {
         // Only now, so nothing from before is taken for news.
         screen.listen()
         screen.onMark = { [weak self] in self?.marked($0) }
-        screen.onNotify = { [weak self] in self?.activity.notified($0) }
+        screen.onNotify = { [weak self] body in
+            guard let self else { return }
+            if let r = body.range(of: "conterm-agent:") {
+                let parts = body[r.upperBound...].split(separator: ":", maxSplits: 2)
+                if parts.count == 3, parts[1] == "tool" { self.onTool?(String(parts[2])) }
+            }
+            self.activity.notified(body)
+        }
         activity.screen = { [weak self] in self?.screen.shown ?? "" }
         listen()
     }
@@ -584,6 +591,8 @@ final class Pane {
     /// Told when a command has gone on for longer than a moment, and when one
     /// that was told of is over.
     var onWork: ((Cx.Work) -> Void)?
+    /// Told of each tool that an agent calls, in the words of its hook.
+    var onTool: ((String) -> Void)?
     private var told: Doing?
     private struct Doing: Equatable {
         let command: String, began: Date, isFar: Bool

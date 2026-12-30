@@ -246,12 +246,23 @@ final class Server {
             guard let self, let p else { return }
             var e = Cx.Event(.work, pane: p.id, session: self.sessions.session(of: p.id))
             e.work = work
-            guard let d = try? JSONEncoder().encode(e) else { return }
-            for c in self.clients.values where c.watchesWork && c.topics.contains(.pane) && c.hears(e) { c.sendEvent(d) }
+            self.pass(e) { $0.watchesWork }
+        }
+        p.onTool = { [weak self, weak p] call in
+            guard let self, let p else { return }
+            var e = Cx.Event(.tool, pane: p.id, session: self.sessions.session(of: p.id))
+            e.text = call
+            self.pass(e) { $0.watchesTools }
         }
         p.onOutput = { [weak self, weak b] in if let self, let b { self.printed(b) } }
         if file != nil { p.onState = { [weak b] in b?.onState?() } }
         p.sharesName = { [weak self, weak p] name in self?.panes.values.first { $0.label == name && $0 !== p }?.id }
+    }
+
+    /// To those that asked for its kind. The journal doesn't keep it.
+    private func pass(_ e: Cx.Event, to wants: (Client) -> Bool) {
+        guard let d = try? JSONEncoder().encode(e) else { return }
+        for c in clients.values where wants(c) && c.topics.contains(.pane) && c.hears(e) { c.sendEvent(d) }
     }
 
     /// The first program of a block's terminal, with what was on its screen

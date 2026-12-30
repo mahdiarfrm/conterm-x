@@ -54,6 +54,7 @@ extension Client {
         watching = true
         watchesOutput = r.on == true
         watchesWork = r.work == true
+        watchesTools = r.tools == true
         topics = r.blocks == true ? [.terminal, .other] : r.others == true ? [.pane, .other] : [.pane]
         isApp = r.label == "app"
         server.checkIdle()

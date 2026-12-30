@@ -39,6 +39,7 @@ final class ServerEvents {
         r.label = "app"
         r.others = true
         r.work = true
+        r.tools = true
         guard let frame = try? Cx.frame(json: r), CxSocket.writeAll(fd, frame) else { close(fd); return }
         _ = fcntl(fd, F_SETFL, O_NONBLOCK)
         parser = Cx.Parser()

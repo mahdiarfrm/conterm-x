@@ -19,6 +19,7 @@ final class Client {
     var toldTransfers: Set<String> = []
     var watchesOutput = false
     var watchesWork = false
+    var watchesTools = false
     /// Told of blocks of every type, and not of panes besides.
     var topics: Set<Topic> = [.pane]
     var isApp = false

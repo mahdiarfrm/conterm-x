@@ -173,6 +173,8 @@ public enum Cx {
         public var others: Bool?
         /// `watch`: `work` events too.
         public var work: Bool?
+        /// `watch`: `tool` events too.
+        public var tools: Bool?
         /// `watch`: first what happened after this number in this journal.
         public var after: UInt64?
         public var journal: String?
@@ -316,6 +318,9 @@ public enum Cx {
             /// A command goes on for longer than a moment, or one that did is
             /// over. Only to a `watch` with `work` set.
             case work
+            /// An agent calls a tool, or a call is over: `text` is what its hook
+            /// said. Only to a `watch` with `tools` set.
+            case tool
         }
         public var event: Kind
         /// Its place in the server's journal; higher than any before, not always

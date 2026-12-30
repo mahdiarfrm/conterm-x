@@ -197,7 +197,8 @@ func makePaneSurface(pane: Pane,
     }
     // The terminal passes on one report a second for the whole app, and what
     // hooks say isn't all there is to know. So the phase is the server's word, and
-    // only an app without one goes by this.
+    // only an app without one goes by this. It tells of tools as well, but an
+    // older one doesn't; hearing of a call twice does no harm.
     controller.onAgentNotify = { [weak pane, weak state] title, body in
         DispatchQueue.main.async {
             guard let pane else { return }

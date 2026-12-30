@@ -172,11 +172,18 @@ import Testing
 
     private final class Ear {
         let a: ServerTests.Attached
-        init(_ h: Harness, work: Bool = true) throws {
+        init(_ h: Harness, work: Bool = true, tools: Bool = false) throws {
             a = ServerTests.Attached(fd: try #require(try CxSocket.connect(h.socket)))
-            var r = Cx.Request(op: .watch); r.work = work
+            var r = Cx.Request(op: .watch); r.work = work; r.tools = tools
             _ = CxSocket.writeAll(a.fd, try Cx.frame(json: r))
             _ = try a.next()
+        }
+        func nextTool(_ ms: Int32 = 4500) throws -> String? {
+            while let (_, d) = try a.next(timeoutMS: ms) {
+                let e = try JSONDecoder().decode(Cx.Event.self, from: d)
+                if e.event == .tool { return e.text }
+            }
+            return nil
         }
         /// The next word on work, if one comes in time.
         func next(_ ms: Int32 = 4500) throws -> Cx.Work? {
@@ -215,6 +222,16 @@ import Testing
         #expect(ends.isOver == true && ends.exitCode == 1 && ends.command == "sleep 3; false" && (2.9...4).contains(ends.ran))
         #expect(try work(h, p) == nil)
         #expect(try deaf.next(300) == nil)
+    }
+
+    /// A terminal passes on one report a second, so an app would see a tool begin
+    /// and never end.
+    @Test func everyToolCallIsTold() throws {
+        let h = try Harness(), ear = try Ear(h, tools: true), deaf = try Ear(h), p = try h.start().pane
+        try h.waitText(p, "%")
+        try h.send(p, #"printf '\033]9;conterm-agent:claude:%s\007' prompt: tool:start:a1:Bash:bHM= tool:end:a1:ok tool:start:b2:Read: tool:end:b2:fail"# + "\r")
+        #expect(try (0..<4).map { _ in try ear.nextTool() } == ["start:a1:Bash:bHM=", "end:a1:ok", "start:b2:Read:", "end:b2:fail"])
+        #expect(try deaf.nextTool(300) == nil)
     }
 
     @Test func aCommandInAnSSHIsReadFromTheScreen() throws {

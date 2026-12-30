@@ -149,6 +149,11 @@ final class SessionCoordinator {
             if let wc, wc.state.sessionLabel != e.label { wc.state.sessionLabel = e.label }
         case .agent: agentReported(e, from: host)
         case .work: worked(e, on: host)
+        case .tool:
+            guard let id = e.pane.flatMap(UUID.init(uuidString:)), let pane = window(with: id, on: host)?.pane(id: id),
+                  pane.agent.phase != .idle, let call = e.text.flatMap(AgentToolEvent.parse) else { return }
+            pane.applyToolEvent(call)
+            AgentCenter.shared.scheduleToolEnrichment()
         case .exited:
             e.pane.map { heard.forget($0, on: host) }
             // A shell's own surface says when it ends; a block has none.
