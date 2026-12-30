@@ -476,13 +476,13 @@ extension BlockModel {
     /// say so itself. `isAsked`: it can't be opened without being told what of.
     private static let looks: [String: (title: String, symbol: String, isAsked: Bool)] = [
         "files": ("Files", "folder", false), "nvim": ("Neovim", "doc.text", false), "agents": ("Agents", "person", false),
-        "review": ("Review", "arrow.triangle.pull", false), "todo": ("To Do", "checklist", false), "preview": ("Preview", "server.rack", false), "log": ("Log", "doc.plaintext", true),
+        "review": ("Review", "arrow.triangle.pull", false), "todo": ("To Do", "checklist", false), "checks": ("Checks", "checkmark.seal", false), "preview": ("Preview", "server.rack", false), "log": ("Log", "doc.plaintext", true),
     ]
     static func name(of type: String) -> String { looks[type]?.title ?? type.prefix(1).uppercased() + type.dropFirst() }
     static func symbol(of type: String) -> String { looks[type]?.symbol ?? "square.dashed" }
     /// Those of a machine to choose from, the ones used most first.
     static func choices(on host: String?) -> [String] {
-        let all = types[host] ?? [], first = ["files", "nvim", "review", "todo"].filter(all.contains)
+        let all = types[host] ?? [], first = ["files", "nvim", "review", "todo", "checks"].filter(all.contains)
         return first + all.filter { !first.contains($0) && looks[$0]?.isAsked != true }
     }
 
@@ -674,7 +674,7 @@ extension AppState {
         }
         var args = args
         // Servers before 0.29 take their own `~` for a name; the block doesn't.
-        if ["files", "review", "todo"].contains(type), args["path"] == nil, let folder, folder.hasPrefix("~") { args["path"] = .text(folder) }
+        if ["files", "review", "todo", "checks"].contains(type), args["path"] == nil, let folder, folder.hasPrefix("~") { args["path"] = .text(folder) }
         BlockModel.ask(.init(.open, type: type, args: args.isEmpty ? nil : .object(args), folder: folder,
                              beside: pane.host == nil && address == nil ? pane.id.uuidString : nil), on: host) { [weak keeper, weak self] r in
             if address != nil { pane.reaching = nil }

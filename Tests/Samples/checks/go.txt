@@ -1,0 +1,27 @@
+--- FAIL: TestTwo (0.00s)
+    basket_test.go:12: Total = 4, want 8
+        both have to be paid
+--- FAIL: TestReceipt (0.00s)
+    --- FAIL: TestReceipt/second_line (0.00s)
+        basket_test.go:17: is missing
+FAIL
+FAIL	example.com/shop/basket	1.551s
+ok  	example.com/shop/sum	(cached)
+--- FAIL: TestOpen (0.00s)
+panic: assignment to entry in nil map [recovered, repanicked]
+
+goroutine 34 [running]:
+testing.tRunner.func1.2({0x1048b67d0, 0x1048f1120})
+	/opt/tools/go-dl/go/src/testing/testing.go:2125 +0x1a0
+testing.tRunner.func1()
+	/opt/tools/go-dl/go/src/testing/testing.go:2128 +0x2c8
+panic({0x1048b67d0?, 0x1048f1120?})
+	/opt/tools/go-dl/go/src/runtime/panic.go:859 +0x120
+example.com/shop/till.TestOpen(0x63b3424d4248?)
+	@ROOT@/till/till_test.go:7 +0x34
+testing.tRunner(0x63b3424d4248, 0x1048d3738)
+	/opt/tools/go-dl/go/src/testing/testing.go:2195 +0xc4
+created by testing.(*T).Run in goroutine 1
+	/opt/tools/go-dl/go/src/testing/testing.go:2260 +0x3b8
+FAIL	example.com/shop/till	1.027s
+FAIL

@@ -1,0 +1,62 @@
+Building for debugging...
+[Planning deferred tasks]
+[2 / 6] Shop
+[12 / 14] ShopTests-product
+[22 / 82]
+[32 / 82]
+[35 / 82]
+[43 / 82]
+[47 / 82]
+[52 / 82]
+[57 / 82]
+[58 / 82]
+[67 / 82]
+[69 / 82]
+[72 / 82]
+[74 / 82]
+[77 / 82]
+[78 / 82]
+[83 / 84] ShopTests-product
+Build complete! (3.38 sec)
+Test Suite 'All tests' started at 2026-12-30 13:42:35.781.
+Test Suite 'ShopTests.xctest' started at 2026-12-30 13:42:35.782.
+Test Suite 'OldTests' started at 2026-12-30 13:42:35.782.
+Test Case '-[ShopTests.OldTests testEmpty]' started.
+Test Case '-[ShopTests.OldTests testEmpty]' passed (0.000 seconds).
+Test Case '-[ShopTests.OldTests testSkipped]' started.
+@ROOT@/Tests/ShopTests/OldTests.swift:11: -[ShopTests.OldTests testSkipped] : Test skipped - needs a till
+Test Case '-[ShopTests.OldTests testSkipped]' skipped (0.000 seconds).
+Test Case '-[ShopTests.OldTests testThree]' started.
+@ROOT@/Tests/ShopTests/OldTests.swift:9: error: -[ShopTests.OldTests testThree] : XCTAssertEqual failed: ("2") is not equal to ("6") - three times two
+Test Case '-[ShopTests.OldTests testThree]' failed (0.094 seconds).
+Test Suite 'OldTests' failed at 2026-12-30 13:42:35.877.
+	 Executed 3 tests, with 1 test skipped and 1 failure (0 unexpected) in 0.095 (0.095) seconds
+Test Suite 'ShopTests.xctest' failed at 2026-12-30 13:42:35.877.
+	 Executed 3 tests, with 1 test skipped and 1 failure (0 unexpected) in 0.095 (0.095) seconds
+Test Suite 'All tests' failed at 2026-12-30 13:42:35.877.
+	 Executed 3 tests, with 1 test skipped and 1 failure (0 unexpected) in 0.095 (0.096) seconds
+◇ Test run started.
+↳ Testing Library Version: 2503
+↳ Target Platform: arm64e-apple-macos14.0
+◇ Suite BasketTests started.
+◇ Test oneOfAKind() started.
+➜ Test later() skipped: "not yet"
+◇ Test twoOfAKind() started.
+◇ Test "What is written on the receipt" started.
+◇ Test case passing 1 argument n → 2 to "What is written on the receipt" started.
+◇ Test case passing 1 argument n → 1 to "What is written on the receipt" started.
+✔ Test oneOfAKind() passed after 0.001 seconds.
+✘ Test twoOfAKind() recorded an issue at BasketTests.swift:9:9: Expectation failed: b.total == 8
+↳ both have to be paid
+↳ b.total == 8 → false
+↳   b.total → 4
+✘ Test "What is written on the receipt" recorded an issue with 1 argument n → 2 at BasketTests.swift:11:98: Expectation failed: n == 1
+↳ n == 1 → false
+↳   n → 2
+✘ Test twoOfAKind() failed after 0.001 seconds with 1 issue.
+✘ Test "What is written on the receipt" with 2 test cases failed after 0.001 seconds with 1 issue.
+✘ Suite BasketTests failed after 0.001 seconds with 2 issues.
+✘ Test run with 4 tests in 1 suite failed after 0.001 seconds with 2 issues.
+Note: Some test targets reported failures:
+  - ShopTests (XCTest)
+  - ShopTests (Swift Testing)

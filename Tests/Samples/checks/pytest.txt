@@ -1,0 +1,58 @@
+============================= test session starts ==============================
+platform darwin -- Python 3.9.6, pytest-8.4.2, pluggy-1.6.0
+rootdir: @ROOT@
+configfile: pyproject.toml
+collected 7 items
+
+tests/test_basket.py .F.FFsE                                             [100%]
+
+==================================== ERRORS ====================================
+_________________________ ERROR at setup of test_till __________________________
+
+    @pytest.fixture
+>   def till(): raise OSError("till is closed")
+E   OSError: till is closed
+
+tests/test_basket.py:17: OSError
+=================================== FAILURES ===================================
+___________________________________ test_two ___________________________________
+
+    def test_two():
+        prices = [4, 4]
+>       assert total(prices) == 8, "both have to be paid"
+E       AssertionError: both have to be paid
+E       assert 4 == 8
+E        +  where 4 = total([4, 4])
+
+tests/test_basket.py:7: AssertionError
+__________________________ TestReceipt.test_lines[2] ___________________________
+
+self = <test_basket.TestReceipt object at 0x10a292400>, n = 2
+
+    @pytest.mark.parametrize("n", [1, 2])
+    def test_lines(self, n):
+>       assert n == 1
+E       assert 2 == 1
+
+tests/test_basket.py:11: AssertionError
+___________________________________ test_pay ___________________________________
+
+    def test_pay():
+>       pay()
+
+tests/test_basket.py:13: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+    def pay():
+>       raise RuntimeError("no till")
+E       RuntimeError: no till
+
+basket.py:4: RuntimeError
+=========================== short test summary info ============================
+FAILED tests/test_basket.py::test_two - AssertionError: both have to be paid
+assert 4 == 8
+ +  where 4 = total([4, 4])
+FAILED tests/test_basket.py::TestReceipt::test_lines[2] - assert 2 == 1
+FAILED tests/test_basket.py::test_pay - RuntimeError: no till
+ERROR tests/test_basket.py::test_till - OSError: till is closed
+=============== 3 failed, 2 passed, 1 skipped, 1 error in 0.02s ================

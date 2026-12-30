@@ -1,0 +1,40 @@
+
+> test
+> jest
+
+PASS src/sum.test.js
+FAIL src/basket.test.js
+  ● Basket › two of a kind
+
+    expect(received).toBe(expected) // Object.is equality
+
+    Expected: 8
+    Received: 4
+
+      3 |   test("one of a kind", () => { expect(total([4])).toBe(4) })
+      4 |   test("two of a kind", () => {
+    > 5 |     expect(total([4, 4])).toBe(8)
+        |                           ^
+      6 |   })
+      7 |   test("pays", () => { pay() })
+      8 |   test.skip("later", () => {})
+
+      at Object.toBe (src/basket.test.js:5:27)
+
+  ● Basket › pays
+
+    TypeError: till is not a function
+
+      1 | exports.total = prices => prices[0] ?? 0
+    > 2 | exports.pay = () => { throw new TypeError("till is not a function") }
+        |                             ^
+      3 |
+
+      at exports.pay (src/basket.js:2:29)
+      at Object.pay (src/basket.test.js:7:24)
+
+Test Suites: 1 failed, 1 passed, 2 total
+Tests:       2 failed, 1 skipped, 1 todo, 2 passed, 6 total
+Snapshots:   0 total
+Time:        0.299 s
+Ran all test suites.

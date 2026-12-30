@@ -148,6 +148,7 @@ public enum CxSkill {
     - "show me the files", "open the file manager": `cx files [FOLDER or FILE]`; a FILE is selected there. "These files", "what I selected": `cx files selected`.
     - "show me what you changed", "let me review it": `cx review`. The user comments on lines there, and the comments come to you as a message.
     - "put it on the list", "what's left": `cx todo add 'what there is to do'`, `cx todo list`. "Go through the list": `cx todo next` prints one and how to say that it is done or that you have a question; go on until nothing is left. The list belongs to the folder and the user sees it.
+    - "run the checks", "does it work?": `cx checks run` runs the commands the user has set up for this folder, waits, and prints what fails and where. The user sees them in `cx checks`, where they run by themselves when you end your turn.
     - "open it in the editor", "show me that line": `cx edit FILE:LINE`. "What I marked in the editor": `cx nvim selected`.
     - "show me the page", "send me the file": `cx open URL-or-FILE`, with `--on phone` or `--on mac` if they name it. "On my other machine": `cx -S ts://NAME ...`.
 
@@ -226,6 +227,9 @@ public enum CxSkill {
     cx todo next                           # takes the next one, and says what to do when it is done
     cx todo done 3 'Rounds in Money.swift' # in a line, for the user
     cx todo ask 3 'Up or to even?'         # the user answers later, and it comes back with the answer; take the next one
+    cx checks run                          # the commands that show whether it works; fails if one does, and says what and where
+    cx checks list                         # how each went the last time
+    cx checks add 'npm test'               # one more, only if the user asks for it
     cx edit main.go:40                     # Neovim beside your pane, or the one of this tab, at a line
     cx nvim selected                       # the text the user has selected, with its file and lines
     cx nvim files                          # what is open there, and which has unsaved changes

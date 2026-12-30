@@ -1,0 +1,22 @@
+# example.com/shop/basket [example.com/shop/basket.test]
+basket/basket.go:9:28: cannot use "x" (untyped string constant) as int value in return statement
+FAIL	example.com/shop/basket [build failed]
+ok  	example.com/shop/sum	1.849s
+--- FAIL: TestOpen (0.00s)
+panic: assignment to entry in nil map [recovered, repanicked]
+
+goroutine 34 [running]:
+testing.tRunner.func1.2({0x10497e7d0, 0x1049b9120})
+	/opt/tools/go-dl/go/src/testing/testing.go:2125 +0x1a0
+testing.tRunner.func1()
+	/opt/tools/go-dl/go/src/testing/testing.go:2128 +0x2c8
+panic({0x10497e7d0?, 0x1049b9120?})
+	/opt/tools/go-dl/go/src/runtime/panic.go:859 +0x120
+example.com/shop/till.TestOpen(0x1d8dc5dd4248?)
+	@ROOT@/till/till_test.go:7 +0x34
+testing.tRunner(0x1d8dc5dd4248, 0x10499b738)
+	/opt/tools/go-dl/go/src/testing/testing.go:2195 +0xc4
+created by testing.(*T).Run in goroutine 1
+	/opt/tools/go-dl/go/src/testing/testing.go:2260 +0x3b8
+FAIL	example.com/shop/till	1.356s
+FAIL

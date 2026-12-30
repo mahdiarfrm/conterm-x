@@ -155,6 +155,7 @@ struct InspectionScript {
         case "session-panel": state.openSessionPanel(arg.flatMap(SessionPage.init) ?? .timeline)
         case "review":    state.showBlock("review")
         case "todo":      state.showBlock("todo")
+        case "checks":    state.showBlock("checks")
         case "sessions":
             state.paletteOpen = true
             state.paletteMode = .panes
@@ -410,7 +411,7 @@ struct InspectionScript {
     /// One with modifiers; letters only, by where they are on a US keyboard.
     private func press(_ c: KeyChord, in shown: NSWindow) {
         let codes: [String: UInt16] = ["a": 0, "s": 1, "d": 2, "h": 4, "g": 5, "x": 7, "y": 16, "r": 15, "n": 45, "l": 37,
-                                       "e": 14, "z": 6, "c": 8, "v": 9, "w": 13]
+                                       "e": 14, "z": 6, "c": 8, "v": 9, "w": 13, "u": 32]
         guard let window = NSApp.keyWindow ?? (AppDelegate.inBackground ? shown : nil), let code = codes[c.key] else {
             return clog("conterm: can't press \(c.key)")
         }

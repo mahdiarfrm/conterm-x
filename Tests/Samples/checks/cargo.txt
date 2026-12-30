@@ -1,0 +1,33 @@
+   Compiling shop v0.1.0 (@ROOT@)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.10s
+     Running unittests src/lib.rs (target/debug/build/shop/6f9ad75e0eda98d3/out/shop-6f9ad75e0eda98d3)
+
+running 4 tests
+test tests::later ... ignored
+test tests::one ... ok
+test tests::two ... FAILED
+test tests::pays ... FAILED
+
+failures:
+
+---- tests::two stdout ----
+
+thread 'tests::two' (6314838) panicked at src/lib.rs:10:9:
+assertion `left == right` failed: both have to be paid
+  left: 4
+ right: 8
+
+---- tests::pays stdout ----
+
+thread 'tests::pays' (6314837) panicked at src/lib.rs:13:29:
+no till
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    tests::pays
+    tests::two
+
+test result: FAILED. 1 passed; 2 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+error: test failed, to rerun pass `--lib`

@@ -1,0 +1,15 @@
+Building for debugging...
+[Planning deferred tasks]
+[28 / 51] Shop
+error: SwiftCompile normal arm64 failed with a nonzero exit code. Command line:     cd @ROOT@
+    
+@ROOT@/Sources/Shop/Basket.swift:7:18: error: cannot convert value of type 'String' to specified type 'Int'
+5 |     public var total: Int { prices.first ?? 0 }
+6 | }
+7 | let wrong: Int = "x"
+  |                  `- error: cannot convert value of type 'String' to specified type 'Int'
+8 | 
+Failed frontend command:
+/usr/bin/swift-frontend -frontend -emit-module
+error: Build failed
+error: fatalError

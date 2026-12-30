@@ -1,0 +1,54 @@
+
+> test
+> vitest
+
+
+ RUN  v5.1.2 @ROOT@
+
+ ✓ src/sum.test.js (1 test) 1ms
+ ❯ src/basket.test.js (5 tests | 2 failed | 1 skipped | 1 todo) 4ms
+   ❯ Basket (5)
+     ✓ one of a kind 1ms
+     × two of a kind 2ms
+     × pays 0ms
+     ↓ later
+     □ discounts
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  src/basket.test.js > Basket > two of a kind
+AssertionError: expected 4 to be 8 // Object.is equality
+
+- Expected
++ Received
+
+- 8
++ 4
+
+ ❯ src/basket.test.js:6:27
+      4|   test("one of a kind", () => { expect(total([4])).toBe(4) })
+      5|   test("two of a kind", () => {
+      6|     expect(total([4, 4])).toBe(8)
+       |                           ^
+      7|   })
+      8|   test("pays", () => { pay() })
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯
+
+ FAIL  src/basket.test.js > Basket > pays
+TypeError: till is not a function
+ ❯ pay src/basket.js:2:34
+      1| export const total = prices => prices[0] ?? 0
+      2| export const pay = () => { throw new TypeError("till is not a function…
+       |                                  ^
+      3|
+ ❯ src/basket.test.js:8:24
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/2]⎯
+
+
+ Test Files  1 failed | 1 passed (2)
+      Tests  2 failed | 2 passed | 1 skipped | 1 todo (6)
+   Start at  13:42:47
+   Duration  77ms (transform 56%, import 22%, tests 13%, worker 8%)
+

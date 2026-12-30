@@ -440,6 +440,11 @@ extension CommandPalette {
                     subtitle: "What there is to do in this folder, for you and its agents",
                     also: "list tasks queue block", shortcut: "⇧⌘L",
                     run: { state.showBlock("todo") }),
+            Command(id: "checks", icon: "checkmark.seal",
+                    title: "Checks",
+                    subtitle: "Runs the tests when an agent is done, and shows what fails",
+                    also: "tests build run ci block", shortcut: "⇧⌘U",
+                    run: { state.showBlock("checks") }),
             Command(id: "agent_tools", icon: "list.bullet.rectangle",
                     title: "Agent Calls",
                     subtitle: "What the agent in this pane ran: terraform, kubectl, docker, ssh…",
@@ -599,7 +604,7 @@ extension CommandPalette {
                     subtitle: "Beside this pane, in the same session", shortcut: "",
                     run: { state.splitSelected(direction: .horizontal, on: host) })
         }
-        return shells + BlockModel.choices(on: here).filter { !["files", "review", "todo"].contains($0) }.map { type in
+        return shells + BlockModel.choices(on: here).filter { !["files", "review", "todo", "checks"].contains($0) }.map { type in
             Command(id: "block.\(type)", icon: BlockModel.symbol(of: type), title: BlockModel.name(of: type),
                     subtitle: type == "nvim" ? "Edit files beside this pane" : "A block, beside this pane",
                     also: type == "nvim" ? "show nvim vim editor edit" : "show block \(type)", shortcut: type == "nvim" ? "⌥⌘E" : "",
@@ -647,6 +652,7 @@ extension CommandPalette {
         ("agent_next",       "Next Agent That Needs You",          "bell.badge"),
         ("agent_changes",    "Review Changes",              "arrow.triangle.pull"),
         ("todo",             "To Do",                       "checklist"),
+        ("checks",           "Checks",                      "checkmark.seal"),
         ("agent_tools",      "Agent Calls",                 "list.bullet.rectangle"),
         ("briefing",         "While You Were Away",         "sun.horizon"),
         ("new_tab",          "New Tab",                     "plus.square.on.square"),
