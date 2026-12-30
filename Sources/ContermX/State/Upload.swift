@@ -9,11 +9,14 @@ struct Upload {
     var from: String?
     let paths: [String]
     let pane: Pane
+    /// Where the pane is found. On show, its pill says how it went, and no
+    /// message besides.
+    let place: PanePlace?
     let notifications: NotificationStore?
     private let transfer = Transfer()
 
-    init(_ cargo: Cargo, pane: Pane, notifications: NotificationStore?) {
-        paths = cargo.paths; from = cargo.host; self.pane = pane; self.notifications = notifications
+    init(_ cargo: Cargo, pane: Pane, at place: PanePlace?, notifications: NotificationStore?) {
+        paths = cargo.paths; from = cargo.host; self.pane = pane; self.place = place; self.notifications = notifications
     }
 
     private var names: [String] { paths.map { ($0 as NSString).lastPathComponent } }
@@ -59,7 +62,7 @@ struct Upload {
             guard status == 0 else { return failed(Self.reason(said, status: status, target: target)) }
             // Quoted, a `~` would be a name; but the shell is in that folder.
             arrived(names.map { name in folder.flatMap { $0.hasPrefix("/") ? $0 + "/" + name : nil } ?? name })
-            notifications?.post(tool: .generic, title: "Uploaded to \(target)", message: "\(names.joined(separator: ", ")) → \(folder ?? "~")")
+            notifications?.post(tool: .generic, title: "Uploaded to \(target)", message: "\(names.joined(separator: ", ")) → \(folder ?? "~")", pane: place)
         }
     }
 
@@ -100,7 +103,8 @@ struct Upload {
 
     private func failed(_ why: String) {
         show(.failed)
-        notifications?.post(tool: .generic, title: "Copy failed", message: why, sound: .error)
+        if !why.isEmpty { pane.clip = .init(note: why, symbol: "exclamationmark.triangle", failed: true) }
+        notifications?.post(tool: .generic, title: "Copy failed", message: why, pane: place, sound: .error)
     }
 
     /// Nil once it was called off.

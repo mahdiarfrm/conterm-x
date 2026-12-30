@@ -385,7 +385,7 @@ final class AppState: ObservableObject {
     /// both are here.
     func uploadDropped(_ cargo: Cargo, to pane: Pane) -> Bool {
         guard !cargo.paths.isEmpty else { return false }
-        let upload = Upload(cargo, pane: pane, notifications: notificationStore)
+        let upload = Upload(cargo, pane: pane, at: panePlace(pane), notifications: notificationStore)
         if let from = cargo.host {
             // The shell went on from there to a machine that only `scp` knows,
             // and that takes files of this Mac.
