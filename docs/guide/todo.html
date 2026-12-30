@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>A list of what there is to do · Conterm X</title>
+<meta name="description" content="⇧⌘L opens To Do beside the pane: a list for the folder you are in. Write down what comes to mind while an agent works, and let it go through the list by itself, one thing at a time. Pressed again, ⇧⌘L goes back to the pane. It is also in Tools › To Do and in the command palette.">
+<meta name="theme-color" content="#000000">
+<meta name="color-scheme" content="dark">
+<link rel="icon" href="../assets/icon.png">
+<link rel="stylesheet" href="guide.css">
+<script>document.documentElement.className = "js"</script>
+<script src="guide.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header>
+<a class="logo" href="../index.html"><img src="../assets/text-logo.png" alt="Conterm X" width="1190" height="380"></a>
+<button id="menu" type="button" aria-expanded="false" aria-controls="pages">Pages</button>
+</header>
+<div class="columns">
+<nav id="pages" aria-label="Guide">
+<div class="search" hidden><input id="find" type="search" placeholder="Search" aria-label="Search the guide" autocomplete="off" spellcheck="false"><ol id="found" hidden></ol></div>
+<div id="all"><h2>Begin</h2><ul><li><a href="index.html">Get started</a></li><li><a href="concepts.html">How it works</a></li></ul><h2>In the app</h2><ul><li><a href="window.html">The window</a></li><li><a href="sessions.html">Sessions</a></li><li><a href="share.html">Share a session</a></li><li><a href="restore.html">Restarts and crashes</a></li><li><a href="files.html">Files, ports and links</a></li><li><a href="neovim.html">Neovim</a></li><li><a href="agent-status.html">Agents at work</a></li><li><a href="todo.html" aria-current="page">A list of what there is to do</a></li><li><a href="shortcuts.html">Keyboard shortcuts</a></li><li><a href="design.html">Why the window looks as it does</a></li></ul><h2>Other machines</h2><ul><li><a href="machines.html">Other machines</a></li><li><a href="tailscale.html">Tailscale</a></li><li><a href="ssh.html">SSH</a></li><li><a href="phone.html">iPhone and iPad</a></li><li><a href="linux.html">Linux hosts</a></li><li><a href="server.html">The server</a></li></ul><h2>Automate</h2><ul><li><a href="cx.html">The command line</a></li><li><a href="recipes.html">Shell recipes</a></li><li><a href="agents.html">AI agents</a></li><li><a href="mcp.html">MCP</a></li><li><a href="init.html">Actions and keys</a></li><li><a href="lua.html">Lua scripts</a></li><li><a href="events.html">Events</a></li></ul><h2>Extend</h2><ul><li><a href="find-plugins.html">Find and install plugins</a></li><li><a href="blocks.html">Blocks</a></li><li><a href="plugins.html">Plugins</a></li><li><a href="resume.html">For programs in a terminal</a></li></ul><h2>Look up</h2><ul><li><a href="commands.html">Commands</a></li><li><a href="settings.html">Settings</a></li><li><a href="actions.html">Actions</a></li><li><a href="lua-reference.html">Lua functions</a></li><li><a href="api.html">Server requests</a></li><li><a href="paths.html">Files and environment</a></li></ul><h2>Trust and trouble</h2><ul><li><a href="security.html">Security and privacy</a></li><li><a href="troubleshooting.html">Troubleshooting</a></li></ul></div>
+</nav>
+<main id="main">
+<h1>A list of what there is to do</h1>
+<p>⇧⌘L opens To Do beside the pane: a list for the folder you are in. Write down what comes to mind while an agent works, and let it go through the list by itself, one thing at a time. Pressed again, ⇧⌘L goes back to the pane. It is also in Tools › To Do and in the command palette.</p>
+<p>A git repository has one list, wherever you are in it, and its worktrees share it. Any other folder has its own, or that of a folder above it which has one. The list is kept on the machine the folder is on, also when the block is closed, the app has quit or the machine has restarted.</p>
+<h2 id="write-something-down"><a href="#write-something-down">Write something down</a></h2>
+<p>Type at the bottom and press Return. With ⇧Return the text goes on in a new line; the first line is what the list shows. Paste a picture or drop files there, and they go with what you write next. What isn't in the folder is copied, so a screenshot can be thrown away.</p>
+<p>Without opening the list, type several words in the command palette and choose <strong>Add “…” to To Do</strong>, or in a shell:</p>
+<div class="code"><pre tabindex="0"><code>cx todo add Round the total to whole cents
+cx todo list</code></pre></div>
+<div class="table"><table><tbody><tr><td>Go into the list, and back to the field</td><td>↑ and ↓, or Esc</td></tr><tr><td>Edit it, answer it, go to its agent, or see what was changed for it</td><td>Return, or two clicks</td></tr><tr><td>Tick it off</td><td>click its circle</td></tr><tr><td>Send it to the agent now</td><td>⌘Return</td></tr><tr><td>Do it first</td><td>⌘↑</td></tr><tr><td>Take it off the list, and put it back</td><td>⌘⌫ and ⌘Z</td></tr><tr><td>See all of its text and its files</td><td>Space</td></tr></tbody></table></div>
+<h2 id="let-an-agent-do-them"><a href="#let-an-agent-do-them">Let an agent do them</a></h2>
+<p><strong>Give to Claude</strong> hands the first one to the agent that works in the folder, and the next one when that is done. The agent is told how to say that it is done, or that it has a question, so there is nothing to set up. If several agents work there, it is the one in the same tab.</p>
+<p>It gets nothing while it works or asks something, or while you have typed something at its prompt that you didn't send. It stops with <strong>Pause</strong>, when the list is closed, or when the agent ends. Several agents can work on one list; no two get the same.</p>
+<p>What an agent is on is under one of these:</p>
+<div class="table"><table><tbody><tr><td>Needs You</td><td>it has a question, or it stopped without a word on whether it is done. A question comes as a notification too, and the agent goes on with the next one. Your answer puts it first again</td></tr><tr><td>On It</td><td>it is being done</td></tr><tr><td>Next</td><td>it waits</td></tr><tr><td>Done</td><td>with what the agent says it did, and how many lines were added and removed meanwhile</td></tr></tbody></table></div>
+<p>Return on something that is done opens <a href="agent-status.html#review-what-an-agent-changed">Review</a> with what was changed from the time it was given to the agent until it was done. That is everything that changed in the repository in that time, also by you or another agent. To know it, Conterm X keeps the state of the files at both moments beside the list; your repository isn't touched. New files of more than 1 MB and changed ones of more than 8 MB are left out, and so are new files if there are more than 500.</p>
+<h2 id="from-the-agent"><a href="#from-the-agent">From the agent</a></h2>
+<p>An agent with the <a href="agents.html">skill</a> knows the list. Tell it “put it on the list” or “go through the list”. These are its commands:</p>
+<div class="code"><pre tabindex="0"><code>cx todo next                            <i># takes the next one, and says what to do</i>
+cx todo done 3 'Rounds in Money.swift'
+cx todo ask 3 'Up, or to even?'</code></pre></div>
+<p>Take a list along with a script: <code>cx todo list all --json</code>. All commands are in the <a href="commands.html#cx-todo">reference</a>.</p>
+<footer><div class="turn"><a class="before" href="agent-status.html"><span>Before</span>Agents at work</a><a class="after" href="shortcuts.html"><span>Next</span>Keyboard shortcuts</a></div><p><a href="https://github.com/mahdiarfrm/conterm-x/blob/main/guide/todo.md">Source of this page</a></p></footer>
+</main>
+<aside aria-label="On this page"><h2>On this page</h2><ul><li><a href="#write-something-down">Write something down</a></li><li><a href="#let-an-agent-do-them">Let an agent do them</a></li><li><a href="#from-the-agent">From the agent</a></li></ul></aside>
+</div>
+</body>
+</html>
