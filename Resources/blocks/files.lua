@@ -308,7 +308,7 @@ end
 local function row(self, f)
   local path = under(self.state.folder, f.name)
   local r = { id = f.name, title = f.name, actions = {
-    { title = "Rename…", icon = "edit", key = "f2", into = "name", call = { method = "rename", args = { path = path, name = f.name } } },
+    { title = "Rename…", icon = "rename", key = "f2", into = "name", call = { method = "rename", args = { path = path, name = f.name } } },
     { title = "Move to Trash", icon = "remove", key = "cmd+backspace", many = "paths", call = { method = "trash", args = { paths = { path } } } },
   } }
   if f.kind == "folder" then
@@ -319,7 +319,7 @@ local function row(self, f)
     r.detail, r.file, r.view = size(f.size), path, true
     if r.icon ~= "image" and r.icon ~= "archive" and not closed[extension(f.name)] then
       local call = { method = "edit", args = { path = path } }
-      table.insert(r.actions, 1, { title = "Open in Neovim", icon = "code", key = "cmd+e", call = call })
+      table.insert(r.actions, 1, { title = "Open in Neovim", icon = "edit", key = "cmd+e", call = call })
       -- Without one the block shows the text itself.
       if has_editor ~= false then r.instead = call end
     end

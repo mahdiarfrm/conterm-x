@@ -464,7 +464,7 @@ local function closer(self, path)
   end
   if f.from then out.detail = out.detail .. " from " .. f.from end
   if not gone[f.status] then
-    if not f.isBinary then out.actions[#out.actions + 1] = { title = "Open in Neovim", icon = "code", key = "cmd+e", call = { method = "edit", args = { path = path } } } end
+    if not f.isBinary then out.actions[#out.actions + 1] = { title = "Open in Neovim", icon = "edit", key = "cmd+e", call = { method = "edit", args = { path = path } } } end
     local ext = (path:match("%.([^./]+)$") or ""):lower()
     if f.isBinary and ("png jpg jpeg gif heic webp tiff icns bmp"):find(ext, 1, true) and ext ~= "" then
       out.parts = { { kind = "image", file = self.state.folder .. "/" .. path, version = tostring(self.state.version), height = 2000, about = "The picture " .. name_of(path) } }
@@ -740,7 +740,7 @@ return {
         if not (whole and whole.isBinary) then
           local call = { method = "edit", args = { path = f.path } }
           r.instead = has_editor == false and { method = "show", args = { path = f.path } } or call
-          r.actions[#r.actions + 1] = { title = "Open in Neovim", icon = "code", key = "cmd+e", call = call }
+          r.actions[#r.actions + 1] = { title = "Open in Neovim", icon = "edit", key = "cmd+e", call = call }
         end
       end
       rows[i] = r

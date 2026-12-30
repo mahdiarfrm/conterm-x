@@ -294,7 +294,7 @@ public struct BlockView: Codable, Equatable, Sendable {
     public static func symbol(_ icon: String?) -> String? { icon.flatMap { symbols[$0] } }
     public static let symbols = [
         "folder": "folder", "file": "doc", "image": "photo", "code": "chevron.left.forwardslash.chevron.right", "archive": "archivebox",
-        "home": "house", "up": "arrow.up", "add": "plus", "remove": "trash", "edit": "pencil", "refresh": "arrow.clockwise",
+        "home": "house", "up": "arrow.up", "add": "plus", "remove": "trash", "edit": "pencil", "rename": "character.cursor.ibeam", "refresh": "arrow.clockwise",
         "search": "magnifyingglass", "show": "eye", "hide": "eye.slash", "play": "play", "pause": "pause", "stop": "stop",
         "link": "link", "person": "person", "clock": "clock", "calendar": "calendar", "check": "checkmark", "warning": "exclamationmark.triangle",
         "star": "star", "terminal": "terminal", "branch": "arrow.triangle.branch", "settings": "gearshape", "server": "server.rack",
