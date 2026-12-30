@@ -263,6 +263,19 @@ local function give(self, it, to, gently, done)
   end)
 end
 
+--- Why the next one has to wait, if it does: what was just done is looked at by
+--- the checks of the folder before anything else changes it.
+local function unproven(self, a)
+  local ok, blocks = pcall(cx.block.list)
+  for _, b in ipairs(ok and blocks or {}) do
+    local s = b.state
+    if b.type == "checks" and s.folder == self.state.folder and s.auto and #(s.checks or {}) > 0 then
+      if s.phase == "running" or (s.judged or 0) < a.since then return "the checks run first" end
+      if s.phase == "failed" then return "the checks fail" end
+    end
+  end
+end
+
 --- Gives the next one to each agent that takes them by itself and has nothing to do.
 local function hand(self)
   if isGiving then return end
@@ -277,6 +290,8 @@ local function hand(self)
     for _, it in ipairs(with("on")) do isBusy = isBusy or it.pane == pane end
     local it = with("next")[1]
     if it and not isBusy and a.phase == "ready" and os.time() - a.since >= 3 then
+      holds = unproven(self, a)
+      if holds then return publish(self) end
       return give(self, it, a, true, function(why)
         -- The next one is looked for at the next beat.
         if why and why ~= taken then holds = why publish(self) end
