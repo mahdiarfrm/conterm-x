@@ -35,7 +35,7 @@ struct ChangesPart: View {
                         .equatable()
                     }
                     ForEach(notes[l.id] ?? []) { n in
-                        NoteCard(model: model, reader: reader, note: n, isElsewhere: !reader.isAtItsLine(n, below: l.id))
+                        NoteCard(model: model, reader: reader, note: n, isElsewhere: !reader.changes.isAtItsLine(n, below: l.id))
                     }
                     if reader.writing?.about == .line(l.id) { Composer(reader: reader) }
                 }

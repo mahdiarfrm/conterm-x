@@ -90,7 +90,7 @@ import Testing
         #expect(place("between") == "func b()" && place("after") == "eleven")
         let gap = try #require(r.changes.lines.first { $0.kind == .gap })
         let between = try note("between", 7), new = try note("new", 2)
-        #expect(!r.isAtItsLine(between, below: gap.id) && r.isAtItsLine(new, below: 2))
+        #expect(!r.changes.isAtItsLine(between, below: gap.id) && r.changes.isAtItsLine(new, below: 2))
     }
 
     @Test func whatIsSaidGetsToTheBlock() async throws {

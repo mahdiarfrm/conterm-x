@@ -98,6 +98,44 @@ public struct Changes: Equatable, Sendable {
         return (head..<(a.count - tail), head..<(b.count - tail))
     }
 
+    // MARK: What is said about them
+
+    /// Where a line is among others: the nearest one that says the same, or
+    /// else the one that is there now.
+    public static func place(of i: Int, in old: Changes, now: Changes) -> Int? {
+        guard old.lines.indices.contains(i), !now.lines.isEmpty else { return nil }
+        let l = old.lines[i], isOld = l.kind == .removed, number = (isOld ? l.old : l.new) ?? 0
+        func away(_ x: Line) -> Int { abs(((isOld ? x.old : x.new) ?? .max / 2) - number) }
+        let can = now.lines.filter { $0.kind != .gap && ($0.kind == .removed) == isOld }
+        return (can.filter { $0.text == l.text }.min { away($0) < away($1) } ?? can.min { away($0) < away($1) })?.id
+            ?? min(i, now.lines.count - 1)
+    }
+    /// Notes by the line they are below; those without one are above all, at -1.
+    /// One whose line isn't shown is where that would be.
+    public func places(of notes: [BlockView.Note]) -> [Int: [BlockView.Note]] {
+        Dictionary(grouping: notes) { n in
+            guard let line = n.line else { return -1 }
+            let isOld = n.was == true
+            var last = -1
+            for l in lines {
+                guard let number = isOld ? l.old : l.new else {
+                    // What isn't shown here is before the next number.
+                    if l.kind == .gap { last = l.id }
+                    continue
+                }
+                if number == line { if !isOld || l.kind == .removed { return l.id } }
+                if number > line { return last }
+                last = l.id
+            }
+            return last
+        }
+    }
+    /// Whether a note is below its own line.
+    public func isAtItsLine(_ n: BlockView.Note, below i: Int) -> Bool {
+        guard lines.indices.contains(i) else { return false }
+        return n.was == true ? lines[i].old == n.line : lines[i].new == n.line
+    }
+
     public var added: Int { lines.reduce(0) { $0 + ($1.kind == .added ? 1 : 0) } }
     public var removed: Int { lines.reduce(0) { $0 + ($1.kind == .removed ? 1 : 0) } }
     /// Where each change begins: the first line of those that belong together.
@@ -105,5 +143,16 @@ public struct Changes: Equatable, Sendable {
         lines.indices.filter { i in
             [.added, .removed].contains(lines[i].kind) && (i == 0 || ![.added, .removed].contains(lines[i - 1].kind))
         }
+    }
+}
+
+extension BlockView.Part {
+    /// What is called to say something about a line of its changes.
+    public func call(saying text: String, about l: Changes.Line) -> BlockView.Call? {
+        let isOld = l.kind == .removed
+        guard let call, let into, let at, let number = isOld ? l.old : l.new else { return nil }
+        var args: [String: JSON] = [into: .text(text), at: .integer(number)]
+        if isOld, let was { args[was] = .flag(true) }
+        return .init(call.method, call.filled(args))
     }
 }

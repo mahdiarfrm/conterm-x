@@ -51,53 +51,18 @@ import Foundation
             if isInside { begin(fromBelow: comesFromBelow) }
             comesFromBelow = false
         } else if changes != old {
-            at = at.flatMap { Self.place(of: $0, in: old, now: changes) }
+            at = at.flatMap { Changes.place(of: $0, in: old, now: changes) }
             if case .line(let i) = writing?.about {
-                if let now = Self.place(of: i, in: old, now: changes) { writing?.about = .line(now) } else { writing = nil }
+                if let now = Changes.place(of: i, in: old, now: changes) { writing?.about = .line(now) } else { writing = nil }
             }
         }
         if case .note(let id) = writing?.about, note(id) == nil { writing = nil }
     }
 
-    /// Where a line is among others: the nearest one that says the same, or
-    /// else the one that is there now.
-    static func place(of i: Int, in old: Changes, now: Changes) -> Int? {
-        guard old.lines.indices.contains(i), !now.lines.isEmpty else { return nil }
-        let l = old.lines[i], isOld = l.kind == .removed, number = (isOld ? l.old : l.new) ?? 0
-        func away(_ x: Changes.Line) -> Int { abs(((isOld ? x.old : x.new) ?? .max / 2) - number) }
-        let can = now.lines.filter { $0.kind != .gap && ($0.kind == .removed) == isOld }
-        return (can.filter { $0.text == l.text }.min { away($0) < away($1) } ?? can.min { away($0) < away($1) })?.id
-            ?? min(i, now.lines.count - 1)
-    }
-
     func note(_ id: String) -> BlockView.Note? { part?.notes?.first { $0.id == id } }
 
-    /// The notes by the line they are below; those without one are above all,
-    /// at -1. One whose line isn't shown is where that would be.
-    var notes: [Int: [BlockView.Note]] {
-        Dictionary(grouping: part?.notes ?? []) { n in
-            guard let line = n.line else { return -1 }
-            let isOld = n.was == true
-            var last = -1
-            for l in changes.lines {
-                guard let number = isOld ? l.old : l.new else {
-                    // What isn't shown here is before the next number.
-                    if l.kind == .gap { last = l.id }
-                    continue
-                }
-                if number == line { if !isOld || l.kind == .removed { return l.id } }
-                if number > line { return last }
-                last = l.id
-            }
-            return last
-        }
-    }
-    /// Whether a note is below its own line.
-    func isAtItsLine(_ n: BlockView.Note, below i: Int) -> Bool {
-        guard changes.lines.indices.contains(i) else { return false }
-        let l = changes.lines[i]
-        return n.was == true ? l.old == n.line : l.new == n.line
-    }
+    /// The notes by the line they are below, at -1 those that have none.
+    var notes: [Int: [BlockView.Note]] { changes.places(of: part?.notes ?? []) }
 
     // MARK: Going through them
 
@@ -162,12 +127,7 @@ import Foundation
     private func call(for about: Writing.About, _ text: String) -> BlockView.Call? {
         switch about {
         case .line(let i):
-            guard let part, let c = part.call, let into = part.into, let at = part.at, changes.lines.indices.contains(i) else { return nil }
-            let l = changes.lines[i], isOld = l.kind == .removed
-            guard let number = isOld ? l.old : l.new else { return nil }
-            var args: [String: JSON] = [into: .text(text), at: .integer(number)]
-            if isOld, let was = part.was { args[was] = .flag(true) }
-            return .init(c.method, c.filled(args))
+            return changes.lines.indices.contains(i) ? part?.call(saying: text, about: changes.lines[i]) : nil
         case .note(let id):
             guard let a = note(id)?.actions?.first(where: { $0.into != nil }), let into = a.into else { return nil }
             return .init(a.call.method, a.call.filled(into, text))

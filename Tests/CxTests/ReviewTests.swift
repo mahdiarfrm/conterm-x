@@ -54,6 +54,38 @@ import Testing
         #expect(Changes("@@ -1 +1,2 @@\n-let a = 1\n+let a = 2\n+let b = 1\n").lines.allSatisfy { $0.changed == nil })
     }
 
+    private func note(_ id: String, _ line: Int?, was: Bool = false) -> BlockView.Note {
+        let all: [String: JSON?] = ["id": .text(id), "text": .text(id), "line": line.map { .integer($0) }, "was": was ? .flag(true) : nil]
+        return try! JSONDecoder().decode(BlockView.Note.self, from: JSONEncoder().encode(JSON.object(some: all)))
+    }
+    @Test func notesAreBelowTheirLines() {
+        //                0    1    2    3    4    5     6
+        let c = Changes("@@ -1,2 +1,3 @@\n a\n+b\n c\n@@ -10,3 +11,2 @@\n x\n-y\n z\n")
+        let all = c.places(of: [note("none", nil), note("b", 2), note("y", 11, was: true), note("z", 12), note("hidden", 7), note("after", 90)])
+        #expect(all.mapValues { $0.map(\.id) } == [-1: ["none"], 1: ["b"], 5: ["y"], 6: ["z", "after"], 3: ["hidden"]])
+        #expect(c.isAtItsLine(note("b", 2), below: 1) && !c.isAtItsLine(note("hidden", 7), below: 3) && !c.isAtItsLine(note("b", 2), below: 99))
+    }
+
+    /// What is said stays with its line while the file goes on changing.
+    @Test func aLineIsFoundAgain() {
+        let old = Changes("@@ -1,2 +1,3 @@\n a\n+b\n c\n")
+        #expect(Changes.place(of: 1, in: old, now: Changes("@@ -1,2 +1,4 @@\n+new\n a\n+b\n c\n")) == 2)
+        // It says something else now, and is still the one that is meant.
+        #expect(Changes.place(of: 1, in: old, now: Changes("@@ -1,2 +1,3 @@\n a\n+bb\n c\n")) == 1)
+        #expect(Changes.place(of: 1, in: old, now: Changes("")) == nil && Changes.place(of: 9, in: old, now: old) == nil)
+    }
+
+    @Test func aRemovedLineIsNamedAsItWas() throws {
+        let c = Changes("@@ -4 +4 @@\n-old\n+new\n")
+        var p = BlockView.Part(.changes)
+        #expect(p.call(saying: "Why?", about: c.lines[1]) == nil)
+        p.call = .init("comment", .object(["path": .text("a")])); p.into = "text"; p.at = "line"; p.was = "was"
+        #expect(p.call(saying: "Why?", about: c.lines[1])?.args == .object(["path": .text("a"), "text": .text("Why?"), "line": .integer(4), "was": .flag(true)]))
+        #expect(p.call(saying: "Why?", about: c.lines[2])?.args == .object(["path": .text("a"), "text": .text("Why?"), "line": .integer(4)]))
+        // Lines that aren't shown are none to speak of.
+        #expect(c.lines[0].kind == .gap && p.call(saying: "Why?", about: c.lines[0]) == nil)
+    }
+
     // MARK: The block
 
     private func git(_ dir: String, _ args: String...) throws {
