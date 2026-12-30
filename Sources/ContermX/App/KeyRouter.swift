@@ -47,7 +47,7 @@ final class KeyRouter {
     // MARK: What is in front
 
     private func crossing(_ event: NSEvent, _ state: AppState) -> Answer {
-        let key = event.modifierFlags.intersection(.deviceIndependentFlagsMask).contains(.command) ? event.charactersIgnoringModifiers?.lowercased() : nil
+        let key = event.modifierFlags.contains(.command) ? event.key : nil
         switch Self.onTheWay(isUnderWay: state.crossing.way != nil, isArriving: state.isArriving, isEscape: event.keyCode == 53, command: key) {
         case .none: return .next
         case .pass: return .passed
@@ -123,7 +123,7 @@ final class KeyRouter {
         case .notForText: break
         }
         guard event.modifierFlags.contains(.command) else { return .passed }
-        switch event.charactersIgnoringModifiers?.lowercased() {
+        switch event.key {
         case "w", ",": state.settingsOpen = false; return .taken
         // The palette is the way to everything else, so also out of here.
         case "k": state.settingsOpen = false; return .next
@@ -329,5 +329,11 @@ final class KeyRouter {
 private extension NSEvent {
     /// With these modifiers and no other.
     func has(_ flags: NSEvent.ModifierFlags) -> Bool { modifierFlags.intersection([.command, .option, .control, .shift]) == flags }
-    var key: String { charactersIgnoringModifiers?.lowercased() ?? "" }
+    /// The letter of a shortcut. Under a layout of another script, such as
+    /// Persian, that is the one the layout has for ⌘, as in every app's menus.
+    var key: String {
+        let typed = charactersIgnoringModifiers?.lowercased() ?? ""
+        guard modifierFlags.contains(.command), let c = typed.unicodeScalars.first, !c.isASCII else { return typed }
+        return characters(byApplyingModifiers: .command)?.lowercased() ?? typed
+    }
 }
