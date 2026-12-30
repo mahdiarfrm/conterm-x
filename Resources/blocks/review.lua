@@ -432,7 +432,7 @@ local function closer(self, path)
   local seen = is_seen(self, f)
   local out = { title = path, icon = icons[f.status] or "file", detail = sums(f) .. (words[f.status] and " · " .. words[f.status] or ""), actions = {} }
   if not self.state.to then
-    out.actions[1] = { title = seen and "Not Seen" or "Seen", icon = "check", on = seen, key = "cmd+enter", call = { method = "seen", args = { paths = { path }, on = not seen } } }
+    out.actions[1] = { title = "Seen", icon = "check", on = seen, key = "cmd+enter", call = { method = "seen", args = { paths = { path }, on = not seen } } }
   end
   if f.from then out.detail = out.detail .. " from " .. f.from end
   if not gone[f.status] then
