@@ -197,10 +197,13 @@ import Testing
         #expect(try todo(h, "change", "1", "Other words").contains("Claude is on it already"))
         // Taken by hand it is the same one until it is done.
         #expect(try todo(h, "add", "Second") == "2" && todo(h, "next", pane: pane).hasPrefix("First\n\n(Number 1 on the list of shop."))
-        try todo(h, "done", "1", pane: pane).write(toFile: "/dev/null", atomically: false, encoding: .utf8)
-        // The agent ends, and another one is started in its place.
+        // The agent ends, and another one is started in its place. It has the first
+        // until then, or it would be given the second. Return comes after the text,
+        // and before that nothing ends at a sign for it.
+        try h.wait("its line") { try h.text(pane).components(separatedBy: "cx todo done 1").count > 2 }
         a.type("\u{4}")
         try h.wait("its end") { try h.call(.init(op: .list)).panes?.first?.running == false }
+        #expect(try todo(h, "done", "1").isEmpty)
         try h.wait("that nobody takes them", timeout: 12) { try view(h, id).actions?.map(\.title) == ["Clear Done"] }
         try h.send(pane, "printf '\\e]9;conterm-agent:claude:start:/t.jsonl\\a'; cat\r")
         try h.wait("the other", timeout: 12) { try view(h, id).actions?.map(\.title) == ["Give to Claude", "Clear Done"] }
