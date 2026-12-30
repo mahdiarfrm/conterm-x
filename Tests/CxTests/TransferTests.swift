@@ -48,7 +48,7 @@ import Testing
             p.executableURL = URL(fileURLWithPath: Harness.bin + "/cx")
             p.arguments = ["cp"] + a
             p.currentDirectoryURL = here.dir
-            p.environment = here.env.merging(env) { $1 }.merging(["CX_SOCKET": here.socket]) { $1 }
+            p.environment = here.env.merging(env) { $1 }.merging(["CX_SOCKET": here.socket, "HOME": here.dir.path]) { $1 }
             p.standardOutput = out; p.standardError = out
             try p.run()
             return (p, out)
@@ -85,12 +85,28 @@ import Testing
         }
     }
 
-    @Test func bothMachinesSeeItAndAQuickOneIsNotShown() throws {
+    /// Whoever is sent something hears of it, also if it was there at once. Who
+    /// sends it knows.
+    @Test func theOtherMachineHearsOfAQuickOne() throws {
         let t = try Two()
-        _ = try t.make("small", 1000, in: t.here)
-        #expect(t.said(try t.copy("small", "box:in/")).hasSuffix("/in/small\n"))
-        #expect(try t.only(t.here) == nil && t.only(t.there) == nil)
+        _ = try t.make("small", 1000, in: t.here); _ = try t.make("none", 0, in: t.here); _ = try t.make("theirs", 1000, in: t.there)
+        for n in ["small", "none"] {
+            #expect(t.said(try t.copy(n, "box:in/")).hasSuffix("/in/\(n)\n"))
+            let a = try #require(try t.only(t.there))
+            #expect(a.name == n && a.state == .done && a.isIncoming && a.paths?.first?.hasSuffix("/in/\(n)") == true)
+        }
+        #expect(try t.only(t.here) == nil)
+        // And here, if it comes here.
+        #expect(t.said(try t.copy("box:theirs", "in/")).hasSuffix("/in/theirs\n"))
+        #expect(try t.only(t.here)?.name == "theirs")
+        #expect(try t.only(t.there)?.name == "none")
+        // What a program puts aside is nobody's news.
+        for to in ["box:.cache/x/", "box:/tmp/\(UUID().uuidString)"] { _ = t.said(try t.copy("small", to)) }
+        #expect(try t.only(t.there)?.name == "none")
+    }
 
+    @Test func bothMachinesSeeIt() throws {
+        let t = try Two()
         let d = try t.make("big", 8_000_000, in: t.here)
         let c = try t.copy("big", "box:in/")
         let a = try t.waitFor(t.here, "it, here") { $0.moved > 0 }

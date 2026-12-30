@@ -121,7 +121,8 @@ private final class Control: @unchecked Sendable {
 
 /// Tells one server how it goes, and hears from it what the user wants.
 private final class Teller: @unchecked Sendable {
-    private let host: String?, end: Cx.TransferTeller.End, copier: Copier
+    let host: String?, end: Cx.TransferTeller.End
+    private let copier: Copier
     private let lock = NSCondition()
     /// `told`: it may have heard of it, whether or not its answer has come.
     private var attached = false, wasAttached = false, told = false, over = false, leaving = false
@@ -138,12 +139,13 @@ private final class Teller: @unchecked Sendable {
     func waitToAttach(_ s: Double) {
         lock.withLock { let end = Date(timeIntervalSinceNow: s); while !attached, !over, lock.wait(until: end) {} }
     }
-    /// Until it has been told the last of it.
-    func finish(by end: Date) {
+    /// Until it has been told the last of it. `atAll`: also if it hasn't heard of
+    /// it before, unless it can't be reached.
+    func finish(by end: Date, atAll: Bool) {
         lock.withLock {
             leaving = true
             lock.broadcast()
-            while !over, told, lock.wait(until: end) {}
+            while !over, told || atAll, lock.wait(until: end) {}
         }
     }
 
@@ -237,7 +239,9 @@ final class Copier: @unchecked Sendable {
     private let patient: Bool, hidden: Bool, resumed: Bool
     /// More than this isn't copied at all.
     private let most: Int64?
+    /// Who is told, which begins on whatever thread there is a reason to.
     private var tellers: [Teller] = []
+    private let telling = NSLock()
     private var hasBegun = false
     /// When the first bytes went. Getting through to a machine isn't counted: a
     /// small file would be shown for the time that takes.
@@ -312,15 +316,22 @@ final class Copier: @unchecked Sendable {
             return (true, moving!.timeIntervalSinceNow < -0.8 && n != transfer.bytes)
         }
         guard tells else { return }
-        if tellers.isEmpty, isSlow { startTelling() }
+        if isSlow { startTelling() } else if !target.isAside { startTelling(arrival: true) }
         draw()
     }
-    /// Only of one that takes a while, and that is between two machines.
-    private func startTelling() {
-        guard !hidden, tellers.isEmpty, target.host != nil || sources.contains(where: { $0.host != nil }) else { return }
-        tellers = [Teller(.home, nil, self)]
-        if let t = target.host { tellers.append(Teller(.to, t, self)) }
-        for h in Set(sources.compactMap(\.host)) where h != target.host { tellers.append(Teller(.from, h, self)) }
+    /// Of one that is between two machines, once it takes a while. Of its
+    /// `arrival` the machine it goes to hears however quick it is: somebody is
+    /// sent something there, and has nothing else to know it by.
+    private func startTelling(arrival: Bool = false) {
+        guard !hidden, target.host != nil || sources.contains(where: { $0.host != nil }) else { return }
+        func tell(_ end: Cx.TransferTeller.End, _ host: String?) {
+            if !tellers.contains(where: { $0.end == end && $0.host == host }) { tellers.append(Teller(end, host, self)) }
+        }
+        telling.withLock {
+            if !arrival || target.host == nil { tell(.home, nil) }
+            if let t = target.host { tell(.to, t) }
+            if !arrival { for h in Set(sources.compactMap(\.host)) where h != target.host { tell(.from, h) } }
+        }
     }
 
     /// Another `cx` has the transfer that this one was started to look after.
@@ -354,7 +365,10 @@ final class Copier: @unchecked Sendable {
     }
     private func wished(_ w: Control.Wish) {
         switch w {
-        case .pause: change { $0.state = .paused; $0.reason = nil }
+        case .pause:
+            change { $0.state = .paused; $0.reason = nil }
+            // Held at the other end, before this one knew of it.
+            startTelling()
         case .run: change { $0.state = .running; $0.reason = nil }
         case .stop: break
         }
@@ -449,7 +463,7 @@ final class Copier: @unchecked Sendable {
         if patient { return }
         // The server keeps it from here on. Without one that knows of it nobody
         // would ever ask for what is there.
-        let home = tellers.first
+        let home = telling.withLock { tellers.first { $0.end == .home } }
         home?.waitToAttach(2)
         endLine()
         guard let home, home.isAttached else { clean(); throw CxSocket.Failure("the connection was lost; nothing was changed") }
@@ -467,8 +481,15 @@ final class Copier: @unchecked Sendable {
         }
         if s == .done { endLine() }
         // The other machine may not answer any more; it finds out by itself.
-        let limit = Date(timeIntervalSinceNow: 5)
-        for t in tellers { t.finish(by: limit) }
+        let limit = Date(timeIntervalSinceNow: 5), arrives = s == .done && !target.isAside
+        // With nothing in it, no bytes have gone.
+        if arrives { startTelling(arrival: true) }
+        // What came to nothing is news at both ends, if it was at one.
+        let isKnown = telling.withLock { !tellers.isEmpty }
+        if isKnown, s != .done { startTelling() }
+        for t in telling.withLock({ tellers }) {
+            t.finish(by: limit, atAll: s == .done ? arrives && (t.end == .to || target.host == nil) : t.end == .home)
+        }
     }
     /// Takes away what isn't whole. Not for long: nobody may be there. Under
     /// another name, as one that is started again uses the same.

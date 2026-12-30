@@ -62,6 +62,20 @@ import Testing
         #expect(all.fresh.isEmpty && !all.isWorthAButton && all.all.count == 1)
     }
 
+    /// A small file has arrived before the first word of it.
+    @Test func aQuickOneIsSeenWhenItIsHere() {
+        let all = Transfers()
+        all.take(.init(transfer: transfer("a", .done, 100)))
+        #expect(all.fresh == ["a"])
+        // What was sent from here is no news to who sent it.
+        var sent = transfer("b", .done, 100)
+        sent.to = "studio"; sent.from = nil
+        all.take(.init(transfer: sent))
+        // Nor is what the server has kept from before.
+        all.take(.init(transfer: transfer("c", .done, 100)), isNews: false)
+        #expect(all.fresh == ["a"])
+    }
+
     @Test func itsSizeMayNotBeKnown() {
         #expect(Transfers.fraction([transfer("a", .running, 1, of: nil)]) == nil)
         #expect(Transfers.fraction([transfer("a", .running, 0, of: 0)]) == 0)

@@ -51,7 +51,8 @@ final class Transfers: ObservableObject {
     /// Off the terminal; it goes on, and stays in the list.
     func dismiss(_ id: String) { fresh.removeAll { $0 == id } }
 
-    func take(_ n: Cx.TransferNews) {
+    /// `isNews`: it happens now, and isn't what the server had when it was asked.
+    func take(_ n: Cx.TransferNews, isNews: Bool = true) {
         if let id = n.removed { return drop(id) }
         guard let t = n.transfer else { return }
         let was = all.first { $0.id == t.id }
@@ -60,6 +61,8 @@ final class Transfers: ObservableObject {
         // Also with the list open, which may be in another window. In the same one
         // it covers them, and they go when it closes.
         if t.state == .running, was == nil || was?.isActive == false { fresh.removeAll { $0 == t.id }; fresh.insert(t.id, at: 0) }
+        // A small file is through before anybody hears of it, and is here all the same.
+        if t.state == .done, was == nil, isNews, t.isIncoming, lately(t) { fresh.insert(t.id, at: 0) }
         // One that waits or failed has something to ask.
         if t.state == .failed || t.state == .paused && t.reason != nil, was != nil, !fresh.contains(t.id) { fresh.insert(t.id, at: 0) }
         fresh = Array(fresh.prefix(3))
@@ -71,8 +74,15 @@ final class Transfers: ObservableObject {
     private func retire(_ id: String, after s: Double) {
         DispatchQueue.main.asyncAfter(deadline: .now() + s) { [weak self] in
             guard let self, all.first(where: { $0.id == id })?.isActive != true else { return }
-            if isHovered { retire(id, after: 2) } else { dismiss(id) }
+            // Its time begins when somebody can see it.
+            if !isInView() { unseen.insert(id) } else if isHovered { retire(id, after: 2) } else { dismiss(id) }
         }
+    }
+    var isInView: () -> Bool = { NSApp?.isActive ?? true }
+    private var unseen: Set<String> = []
+    func cameIntoView() {
+        for id in unseen { retire(id, after: 6) }
+        unseen = []
     }
     private func drop(_ id: String) {
         all.removeAll { $0.id == id }
@@ -191,6 +201,6 @@ final class Transfers: ObservableObject {
     /// The list as it is now. One that has begun already shows itself as well.
     private func all(_ now: [Cx.Transfer]) {
         for t in all where local[t.id] == nil && !now.contains(where: { $0.id == t.id }) { drop(t.id) }
-        for t in now { take(.init(transfer: t)) }
+        for t in now { take(.init(transfer: t), isNews: false) }
     }
 }

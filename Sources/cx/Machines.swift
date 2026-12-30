@@ -36,6 +36,17 @@ struct Place {
         if path.hasPrefix("~/") { return "\"$HOME\"/" + quote(String(path.dropFirst(2))) }
         return path.hasPrefix("-") ? quote("./" + path) : quote(path)
     }
+    /// Where programs put what nobody is to come across: a temporary or a hidden folder.
+    var isAside: Bool {
+        var path = path
+        if host == nil, let home = realpath(ProcessInfo.processInfo.environment["HOME"] ?? NSHomeDirectory(), nil) {
+            defer { free(home) }
+            let inside = String(cString: home) + "/"
+            if path.hasPrefix(inside) { path.removeFirst(inside.count) }
+        }
+        return ["/tmp/", "/private/", "/var/"].contains { (path + "/").hasPrefix($0) }
+            || path.split(separator: "/").contains { $0.hasPrefix(".") && $0 != "." && $0 != ".." }
+    }
     var name: String {
         let n = (path as NSString).lastPathComponent
         return ["", ".", "..", "~", "/"].contains(n) ? "files" : n

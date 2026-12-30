@@ -258,9 +258,11 @@ In a terminal, a copy that takes longer than about a second shows how far it is.
 
 ## Transfers
 
-A copy between two machines that takes longer than about a second shows itself
-in Conterm X on both of them, whoever began it: you with a drop, `cx cp`,
-`cx open` with a file on another machine, or an agent. A machine shows it if its
+A copy between two machines shows itself in Conterm X on the one it goes to,
+whoever began it: you with a drop, `cx cp`, `cx open` with a file on another
+machine, or an agent. If it takes longer than about a second, it is shown on the
+other one too. What is copied to a temporary or hidden folder isn't news to
+anybody and is left out while it is quick. A machine shows it if its
 own Conterm X is new enough. You see its name, the other machine, how much of it
 has arrived, how fast, and about how long is left.
 

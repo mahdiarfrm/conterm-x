@@ -168,7 +168,10 @@ extension AppDelegate {
     }
 
     /// The Dock was clicked, a notification was, or ⌘⇥ chose the app.
-    func applicationDidBecomeActive(_ notification: Notification) { comeBack() }
+    func applicationDidBecomeActive(_ notification: Notification) {
+        comeBack()
+        Transfers.shared.cameIntoView()
+    }
 
     /// To an agent's pane from outside the windows. A session that no window
     /// shows gets one.
