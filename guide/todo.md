@@ -43,7 +43,8 @@ it has a question, so there is nothing to set up. If several agents work there, 
 is the one in the same tab.
 
 It gets nothing while it works or asks something, or while you have typed something
-at its prompt that you didn't send. It stops with **Pause**, when the list is closed,
+at its prompt that you didn't send. With [Checks](checks.md) open it gets nothing until
+those have run, and nothing while they fail. It stops with **Pause**, when the list is closed,
 or when the agent ends. Several agents can work on one list; no two get the same.
 
 What an agent is on is under one of these:

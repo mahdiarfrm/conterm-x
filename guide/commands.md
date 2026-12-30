@@ -424,6 +424,27 @@ not.
 With the list open, `cx block call ID send id=N` gives one to the agent, and
 `cx block call ID work` begins to give it one after the other.
 
+### cx checks
+
+```
+cx checks [FOLDER] [agent=PANE] [--new] [--down] [--beside PANE | -s SESSION] [--on HOST]
+cx checks METHOD [VALUE]... [--cwd FOLDER] [--on HOST]
+```
+
+Shows the [commands that say whether it works](checks.md) in a folder. A method works
+on those of the folder it is typed in, or of `--cwd`, whether they are shown anywhere
+or not.
+
+| Method | |
+| --- | --- |
+| `run [N...]` | runs all of them, or these, waits, and prints what fails. Its status is 1 if one does. If Checks is open for the folder, they run there. `--timeout S` waits no longer than that |
+| `list` | how each went the last time, with what fails |
+| `add COMMAND` | adds one and prints its number. With `run=true` it runs too |
+| `change N COMMAND`, `remove N...`, `undo` | changes one, takes some away, puts back what was taken away last |
+| `output N` | the end of what one printed |
+| `stop` | stops what runs |
+| `auto on=false` | doesn't run them when an agent is done; `auto` alone does again |
+
 ### cx edit
 
 ```

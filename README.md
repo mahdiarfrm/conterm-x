@@ -40,6 +40,7 @@ and iPad app is in [conterm-x-ios](https://github.com/mahdiarfrm/conterm-x-ios).
   agent changed in its git repository, line by line; comment on lines and send
   the comments to the agent as one message. `⇧⌘L` keeps a list of what there is to
   do in a folder, which an agent goes through one by one, with its questions for you.
+  `⇧⌘U` runs your tests when an agent is done, and shows what fails and where.
 - **A command line.** `cx` opens panes, runs commands in them and returns their
   output and status. `cx mcp` offers the same to apps that speak MCP.
 - **Blocks.** A pane needn't be a terminal. A block is one Lua file that says what

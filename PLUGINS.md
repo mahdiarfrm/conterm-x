@@ -191,6 +191,7 @@ cx block close $B
 | [`nvim`](Resources/blocks/nvim.lua) | `file` and `line` if wanted | Neovim, which has to be on the machine. Its state is the file in front, the cursor, the mode and what isn't saved; its methods are `open`, `files`, `selected`, `lines`, `replace`, `command`, `save` and `quit`, and it tells the event `saved` |
 | [`review`](Resources/blocks/review.lua) | `path`, `since` and `agent` if wanted | what was changed in a git repository, and comments on lines for the agent that works there. Its methods are `go`, `list`, `changes`, `select`, `seen`, `reviewed`, `commits`, `comment`, `change`, `remove`, `comments`, `send`, `copy`, `clear` and `edit`, and it tells the events `sent` and `reviewed` |
 | [`todo`](Resources/blocks/todo.lua) | `path` and `agent` if wanted | what there is to do in a folder, for you and the agents there. Its methods are `go`, `list`, `add`, `next`, `done`, `ask`, `answer`, `change`, `first`, `tick`, `again`, `remove`, `undo`, `clear`, `send`, `work`, `attach`, `detach` and `review`, and it tells the events `asks` and `done` |
+| [`checks`](Resources/blocks/checks.lua) | `path` and `agent` if wanted | the commands that show whether something works, run when an agent is done, and what fails. Its methods are `go`, `list`, `run`, `stop`, `add`, `change`, `remove`, `undo`, `refuse`, `auto`, `output`, `select`, `give`, `copy`, `edit` and `review`, and it tells the events `passed` and `failed` |
 
 ```sh
 cx preview 5173
@@ -227,7 +228,7 @@ prints the version.
 | 3 | `into`, `many` and `key` of an action, `drop`, `path` and `view` of a row, the kind of part `file`, `row` and `pane` in what a method gives, and `ui.copy` and [the others that change files](#changing-files) |
 | 4 | `again`, `unsaved` and `path` in [As a command](#as-a-command), `place` and `choose` of a view, and `instead` of a row |
 | 5 | the kind of part `changes`, the icon `check-all`, `link` in what `ui.files` gives, `copy` in what a method gives, and `say` of a terminal |
-| 6 | `kept` and `pane` in [As a command](#as-a-command), [`ui.store`](#what-is-kept-for-a-folder), `self:notify`, `field` and `aside` of a view, `text`, `group` and `mark` of a row, `enter` as a `key`, the icons `circle`, `circle-check` and `working`, and `gently` with `say` of a terminal |
+| 6 | `kept` and `pane` in [As a command](#as-a-command), [`ui.store`](#what-is-kept-for-a-folder), `self:notify`, `field` and `aside` of a view, `text`, `group` and `mark` of a row, `enter` as a `key`, `icon` of a note, `long` of a method, the icons `circle`, `circle-check`, `working` and `testing`, and `gently` with `say` of a terminal |
 
 ### Fields
 
@@ -242,6 +243,7 @@ or out is held to them, and a mistake is reported with the line it was made on.
 | `close(self)` | runs when it is closed for good |
 | `run(self, args, done)` | a method. It returns its result, or `self.later` and calls `done(result)` or `done(nil, "why not")` afterwards |
 | `effect` | of a method: `"look"` if it changes nothing, `"end"` if it ends something, `"act"` unless given |
+| `long` | of a method: `true` if it answers when its work is done, however long that takes. `cx TYPE METHOD` then waits without an end |
 | `self:set { … }`, `self:clear(name, …)` | change the state, which is told as the event `changed` |
 | `self:tell(event, data)` | tells an event of its own |
 | `self:notify(title, text, { asks = true })` | tells the user, wherever they are, as an agent that is done does. With `asks` it is something they have to see to, and `pane` is the one to go to when it isn't the block's own |
@@ -249,7 +251,8 @@ or out is held to them, and a mistake is reported with the line it was made on.
 | `self:finish()` | ends the block for good |
 
 `ui.exec`, `ui.after`, `ui.every` and `ui.files` work in a block; use `ui.exec`
-rather than `cx.exec`, which holds up its other calls.
+rather than `cx.exec`, which holds up its other calls. Stopping a command, or closing
+the block, ends all that the command has started.
 
 ### As a command
 
@@ -307,7 +310,7 @@ decide again. So two blocks, or a block and a command, never undo each other's w
 all that have something in them. An entry can be up to 256 KB.
 
 With `kept = true`, `cx TYPE METHOD` opens a block for that one call and
-closes it again. It is for the folder that the command is typed in, or that of
+closes it again, also if whoever typed it stops waiting. It is for the folder that the command is typed in, or that of
 `--cwd`. Methods that need the store have to wait until `open` is done if that takes time.
 [`todo`](Resources/blocks/todo.lua) is made like this.
 
@@ -415,10 +418,12 @@ and change the state when it differs. If the state has a text field `folder`, a
 terminal split off the block starts there.
 
 The icons are `add`, `archive`, `branch`, `calendar`, `check`, `check-all`,
-`circle`, `circle-check`, `clock`, `code`, `download`, `edit`, `file`, `folder`, `hide`, `home`, `image`,
-`link`, `message`, `new-folder`, `pause`, `person`, `play`, `refresh`, `remove`,
-`search`, `server`, `settings`, `show`, `star`, `stop`, `terminal`, `undo`, `up`,
-`upload`, `warning`, `working`. Another name shows none.
+`circle`, `circle-check`, `clock`, `code`, `download`, `edit`, `file`, `folder`,
+`hide`, `home`, `image`, `link`, `message`, `new-folder`, `pause`, `person`, `play`,
+`refresh`, `remove`, `search`, `server`, `settings`, `show`, `star`, `stop`,
+`terminal`, `testing`, `undo`, `up`, `upload`, `warning`, `working`. Another name
+shows none. In a row that is read, `working` and `testing` move: the first is for an
+agent at work, the other for anything else that runs.
 
 ### A way through it
 
@@ -614,7 +619,8 @@ that is set if the line was removed: its number is then that in the file before.
 
 `notes` is a list of what there is to say. Each has an `id` of its own and `text`;
 `line`, the number of the line it goes below, with `was = true` for one that was
-removed, and without `line` it is above all; and if wanted `detail` and `actions`.
+removed, and without `line` it is above all; and if wanted `detail`, `actions` and
+`icon`, which it shows instead of the bubble of something that was said.
 
 ```lua
 { kind = "changes", text = diff,
@@ -783,7 +789,7 @@ It speaks first, and says what it is:
 ```
 
 The contract has the shape that `cx block inspect --json` prints. `methods` can say
-`effect`, `takes` and `gives`, and `events` has `name`, `about` and `gives`. With
+`effect`, `long`, `takes` and `gives`, and `events` has `name`, `about` and `gives`. With
 `"terminal": true` the block has a terminal, and `"hears": ["ended"]` names what it
 wants to hear of it.
 
