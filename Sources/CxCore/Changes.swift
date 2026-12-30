@@ -100,15 +100,14 @@ public struct Changes: Equatable, Sendable {
 
     // MARK: What is said about them
 
-    /// Where a line is among others: the nearest one that says the same, or
-    /// else the one that is there now.
-    public static func place(of i: Int, in old: Changes, now: Changes) -> Int? {
-        guard old.lines.indices.contains(i), !now.lines.isEmpty else { return nil }
-        let l = old.lines[i], isOld = l.kind == .removed, number = (isOld ? l.old : l.new) ?? 0
+    /// Where a line of an earlier reading is now: the nearest one that says the
+    /// same, or else the one that is there instead. Nil once there are none.
+    public func place(of l: Line) -> Int? {
+        let isOld = l.kind == .removed, number = (isOld ? l.old : l.new) ?? 0
         func away(_ x: Line) -> Int { abs(((isOld ? x.old : x.new) ?? .max / 2) - number) }
-        let can = now.lines.filter { $0.kind != .gap && ($0.kind == .removed) == isOld }
-        return (can.filter { $0.text == l.text }.min { away($0) < away($1) } ?? can.min { away($0) < away($1) })?.id
-            ?? min(i, now.lines.count - 1)
+        let all = lines.filter { $0.kind != .gap }, can = all.filter { ($0.kind == .removed) == isOld }
+        return (can.filter { $0.text == l.text }.min { away($0) < away($1) } ?? can.min { away($0) < away($1) }
+            ?? all.min { abs($0.id - l.id) < abs($1.id - l.id) })?.id
     }
     /// Notes by the line they are below; those without one are above all, at -1.
     /// One whose line isn't shown is where that would be.

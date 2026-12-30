@@ -51,13 +51,15 @@ import Foundation
             if isInside { begin(fromBelow: comesFromBelow) }
             comesFromBelow = false
         } else if changes != old {
-            at = at.flatMap { Changes.place(of: $0, in: old, now: changes) }
+            at = at.flatMap { place(of: $0, in: old) }
             if case .line(let i) = writing?.about {
-                if let now = Changes.place(of: i, in: old, now: changes) { writing?.about = .line(now) } else { writing = nil }
+                if let now = place(of: i, in: old) { writing?.about = .line(now) } else { writing = nil }
             }
         }
         if case .note(let id) = writing?.about, note(id) == nil { writing = nil }
     }
+
+    private func place(of i: Int, in old: Changes) -> Int? { old.lines.indices.contains(i) ? changes.place(of: old.lines[i]) : nil }
 
     func note(_ id: String) -> BlockView.Note? { part?.notes?.first { $0.id == id } }
 

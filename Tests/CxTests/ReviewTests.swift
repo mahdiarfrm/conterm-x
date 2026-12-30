@@ -69,10 +69,12 @@ import Testing
     /// What is said stays with its line while the file goes on changing.
     @Test func aLineIsFoundAgain() {
         let old = Changes("@@ -1,2 +1,3 @@\n a\n+b\n c\n")
-        #expect(Changes.place(of: 1, in: old, now: Changes("@@ -1,2 +1,4 @@\n+new\n a\n+b\n c\n")) == 2)
+        func now(_ text: String, _ i: Int = 1) -> Int? { Changes(text).place(of: old.lines[i]) }
+        #expect(now("@@ -1,2 +1,4 @@\n+new\n a\n+b\n c\n") == 2)
         // It says something else now, and is still the one that is meant.
-        #expect(Changes.place(of: 1, in: old, now: Changes("@@ -1,2 +1,3 @@\n a\n+bb\n c\n")) == 1)
-        #expect(Changes.place(of: 1, in: old, now: Changes("")) == nil && Changes.place(of: 9, in: old, now: old) == nil)
+        #expect(now("@@ -1,2 +1,3 @@\n a\n+bb\n c\n") == 1 && now("") == nil)
+        // With no line of its kind left it goes to another, but to none that is hidden.
+        #expect(now("@@ -9 +8,0 @@\n-z\n", 0) == 1)
     }
 
     @Test func aRemovedLineIsNamedAsItWas() throws {
