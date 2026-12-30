@@ -101,6 +101,10 @@ extension AppState {
                 away[id] = nil
                 out.state?.ownWindow?.close()
             }
+            // Out of sight it was only open for them.
+            guard !hasTabsOut, !isClosed, let wc = (NSApp.delegate as? AppDelegate)?.controller(of: self), wc.isResting else { return }
+            rememberTabWindows()
+            wc.window.close()
         }
     }
 
