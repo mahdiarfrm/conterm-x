@@ -2,9 +2,9 @@ import Foundation
 
 extension Sounds {
     /// What each of the app's sounds is, written down as notes. A material stands
-    /// for a kind of thing: glass for going from tab to tab, felt for tabs that come
-    /// and go and for news, wood for panes, a drop for what is carried, air for what
-    /// opens and closes.
+    /// for a kind of thing: felt for tabs, the clipboard, a choice and news, wood for
+    /// panes and lists, air for what opens and closes. Nothing rings like glass, which
+    /// is a doorbell's sound, and no tone slides, which is a cartoon's.
     enum Effect: Int, CaseIterable, Comparable {
         // From the least telling to the most.
         case click, move, folder, toggle, paneSwitch, tabSwitch
@@ -29,37 +29,33 @@ extension Sounds {
         /// or a fifth apart: a chord that climbs is a fanfare, and it comes all day.
         func score(at place: Int = 0) -> Score {
             let p = max(0, min(place, places - 1))
-            func glass(_ n: Int, _ ring: Double, _ gain: Double, at: Double = 0) -> Note { Note(.glass, Scale.note(n), ring: ring, gain: gain, at: at) }
             func wood(_ n: Int, _ ring: Double, _ gain: Double, at: Double = 0) -> Note { Note(.wood, Scale.note(n), ring: ring, gain: gain, at: at) }
             func felt(_ n: Int, _ ring: Double, _ gain: Double, at: Double = 0) -> Note { Note(.felt, Scale.note(n), ring: ring, gain: gain, at: at) }
-            func drop(_ n: Int, to: Int, _ ring: Double, _ gain: Double, at: Double = 0) -> Note {
-                Note(.drop(to: Scale.note(to)), Scale.note(n), ring: ring, gain: gain, at: at)
-            }
             func air(_ from: Double, _ to: Double, _ long: Double, _ gain: Double, at: Double = 0) -> Note { Note(.air(to: to), from, ring: long, gain: gain, at: at) }
             let notes: [Note] = switch self {
             case .click: [wood(10, 0.010, 0.13)]
             // Down a list, down the scale.
             case .move: [wood(10 - p, 0.012, 0.115)]
             case .folder: [wood(5, 0.022, 0.12), wood(7, 0.026, 0.10, at: 0.045)]
-            case .toggle: [wood(7, 0.012, 0.16), glass(10, 0.020, 0.10, at: 0.032)]
+            case .toggle: [wood(5, 0.012, 0.17), wood(3, 0.018, 0.13, at: 0.032)]
             case .paneSwitch: [wood(3 + p, 0.034, 0.20)]
-            case .tabSwitch: [glass(5 + p, 0.045, 0.13)]
-            case .open: [air(700, 2_600, 0.13, 0.16), glass(8, 0.050, 0.10, at: 0.055)]
-            case .close: [air(2_400, 600, 0.12, 0.14), wood(5, 0.036, 0.13, at: 0.050)]
-            case .confirm: [glass(8, 0.040, 0.11), glass(10, 0.070, 0.11, at: 0.048)]
-            case .zoom: [drop(3, to: 8, 0.055, 0.15), air(500, 2_000, 0.14, 0.12)]
+            case .tabSwitch: [felt(p, 0.030, 0.21)]
+            case .open: [air(300, 900, 0.14, 0.15), felt(3, 0.045, 0.15, at: 0.045)]
+            case .close: [air(850, 280, 0.13, 0.14), felt(1, 0.042, 0.18, at: 0.040)]
+            case .confirm: [felt(3, 0.045, 0.21)]
+            case .zoom: [air(280, 800, 0.15, 0.15), felt(1, 0.040, 0.14, at: 0.030)]
             // The new one has its own note, and one from below leads to it.
             case .paneAdd: [wood(1 + p, 0.022, 0.15), wood(3 + p, 0.042, 0.22, at: 0.050)]
             case .paneRemove: [wood(3 + p, 0.022, 0.18), wood(1 + p, 0.034, 0.18, at: 0.052)]
-            // The note that going to it has, an octave lower.
+            // The note that going to it has.
             case .tabAdd: [air(300, 800, 0.10, 0.10), felt(p, 0.055, 0.17, at: 0.030)]
             case .tabRemove: [felt(p, 0.030, 0.23), air(700, 260, 0.10, 0.09, at: 0.010)]
             // Lifted off, and set down again.
-            case .copy: [drop(8, to: 11, 0.030, 0.22), glass(13, 0.060, 0.12, at: 0.062)]
-            case .paste: [drop(11, to: 6, 0.026, 0.15), wood(3, 0.046, 0.18, at: 0.062), wood(-2, 0.040, 0.08, at: 0.062)]
-            case .send: [air(600, 3_200, 0.20, 0.17), drop(5, to: 10, 0.070, 0.12, at: 0.030)]
+            case .copy: [wood(3, 0.012, 0.18), felt(5, 0.045, 0.20, at: 0.050)]
+            case .paste: [felt(5, 0.022, 0.15), wood(1, 0.036, 0.21, at: 0.055)]
+            case .send: [air(320, 1_100, 0.20, 0.17), felt(3, 0.060, 0.12, at: 0.060)]
             // It comes down, and lies.
-            case .arrive: [drop(6, to: 3, 0.035, 0.12), felt(0, 0.110, 0.175, at: 0.075)]
+            case .arrive: [air(900, 320, 0.11, 0.12), felt(0, 0.110, 0.185, at: 0.070)]
             case .connect: [felt(1, 0.060, 0.15), felt(3, 0.110, 0.16, at: 0.110)]
             case .disconnect: [felt(3, 0.060, 0.16), felt(1, 0.110, 0.16, at: 0.110)]
             // Both at once, as two strings.

@@ -39,6 +39,19 @@ import Testing
         }
     }
 
+    /// Only a line in a list, a tick of some milliseconds, may be higher.
+    @Test func nothingIsSharp() {
+        for effect in Sounds.Effect.allCases where effect != .click && effect != .move {
+            for note in (0..<effect.places).flatMap({ effect.score(at: $0).notes }) {
+                let highest = if case .air(let to) = note.kind { max(note.pitch, to) } else { note.pitch }
+                #expect(highest <= 1_100, "\(effect)")
+            }
+        }
+        for effect in [Sounds.Effect.copy, .paste, .open, .close, .confirm, .toggle, .zoom, .send] {
+            #expect(effect.score().notes.allSatisfy { if case .air = $0.kind { true } else { $0.pitch < 600 } }, "\(effect)")
+        }
+    }
+
     @Test func theNextInARowIsHigherAndAsLoud() {
         for effect in [Sounds.Effect.tabSwitch, .paneSwitch] {
             let notes = (0..<effect.places).map { effect.score(at: $0).notes[0] }

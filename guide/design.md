@@ -83,11 +83,9 @@ only one out of tune.
 
 | It sounds like | For |
 | --- | --- |
-| Glass | going from tab to tab |
-| Felt | a tab that comes or goes, and news: a command that is done, a copy that has arrived, an agent that needs you |
+| Felt | tabs, the clipboard, a choice in the palette, and news: a command that is done, a copy that has arrived, an agent that needs you |
 | Wood | panes and lists |
-| A drop | the clipboard and files: up when something is copied, down and landed when it is pasted |
-| Air | what opens and closes |
+| Air | what opens and closes, All Tabs too, and a file on its way |
 
 Each tab in the row has a note of its own, the first the lowest, and so has each
 pane of a tab. So you hear how far along you went. A new one is led to its note,

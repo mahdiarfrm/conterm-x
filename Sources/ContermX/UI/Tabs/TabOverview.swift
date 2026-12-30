@@ -41,7 +41,7 @@ import SwiftUI
         Elsewhere.shared.look(for: state, shown: true)
         photograph(state, first: id)
         stage = .zoomed
-        Sounds.play(.zoom)
+        Sounds.play(.open)
         NSApp.keyWindow?.makeFirstResponder(nil)
     }
 
@@ -100,7 +100,7 @@ import SwiftUI
         front = id
         focus = id
         if state.selectedID != id { state.select(id) }
-        Sounds.play(.zoom)
+        Sounds.play(.close)
         withAnimation(still ? .easeOut(duration: 0.15) : .spring(response: 0.36, dampingFraction: 0.92)) { stage = .zoomed }
         DispatchQueue.main.asyncAfter(deadline: .now() + (still ? 0.16 : 0.38)) {
             guard self.run == mine else { return }
