@@ -8,7 +8,7 @@ extension AppDelegate {
     static let actionSelectors: [String: Selector] = [
         "new-window": #selector(newWindow), "new-tab": #selector(newTab), "close": #selector(closeActive),
         "close-window": #selector(closeWindow), "split-right": #selector(splitRight), "split-down": #selector(splitDown), "files": #selector(openFiles), "editor": #selector(openEditor),
-        "review": #selector(reviewChanges),
+        "review": #selector(reviewChanges), "todo": #selector(openToDo),
         "next-tab": #selector(selectNextTab), "previous-tab": #selector(selectPreviousTab), "all-tabs": #selector(showAllTabs),
         "palette": #selector(togglePalette), "find": #selector(showSearch), "sessions": #selector(goToSession),
         "history": #selector(showShellHistory), "clipboard": #selector(showClipboardHistory), "hosts": #selector(connectToHost),
@@ -207,6 +207,7 @@ extension AppDelegate {
     @objc func openFiles(_ sender: Any?)         { state.toggleBlock("files") }
     @objc func openEditor(_ sender: Any?)        { state.toggleBlock("nvim") }
     @objc func reviewChanges(_ sender: Any?)     { state.toggleBlock("review") }
+    @objc func openToDo(_ sender: Any?)          { state.toggleBlock("todo") }
     @objc func splitDown(_ sender: Any?)         { state.splitSelected(direction: .vertical) }
     @objc func paneLeft(_ sender: Any?)          { state.focusPane(.left) }
     @objc func paneRight(_ sender: Any?)         { state.focusPane(.right) }

@@ -38,7 +38,8 @@ and iPad app is in [conterm-x-ios](https://github.com/mahdiarfrm/conterm-x-ios).
   working or needs you, also for sessions without a window. After a sound, the
   tab or session it came from glows until you look at it. `⇧⌘R` shows what an
   agent changed in its git repository, line by line; comment on lines and send
-  the comments to the agent as one message.
+  the comments to the agent as one message. `⇧⌘L` keeps a list of what there is to
+  do in a folder, which an agent goes through one by one, with its questions for you.
 - **A command line.** `cx` opens panes, runs commands in them and returns their
   output and status. `cx mcp` offers the same to apps that speak MCP.
 - **Blocks.** A pane needn't be a terminal. A block is one Lua file that says what

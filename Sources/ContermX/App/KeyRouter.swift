@@ -276,6 +276,7 @@ final class KeyRouter {
             case "o": state.switcher.toggle(state); return .taken
             case "e": state.toggleBlock("files"); return .taken
             case "r": state.toggleBlock("review"); return .taken
+            case "l": state.toggleBlock("todo"); return .taken
             default: break
             }
             if event.keyCode == 36 || event.keyCode == 76, state.toggleZoom() { return .taken }

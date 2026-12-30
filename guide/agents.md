@@ -79,6 +79,8 @@ Say it in terms of the terminal. "This pane" is the one the agent runs in.
 - "Show me the page", for something it serves.
 - "Show me what you changed." It opens [Review](agent-status.md#review-what-an-agent-changed),
   where you comment on lines and send the comments back.
+- "Put it on the list" and "go through the list", for [what there is to do](todo.md)
+  in the folder.
 - "Send me the report", for a file. It is offered on the phone or computer you
   typed on last.
 - "Build it on studio", for [another machine](machines.md).

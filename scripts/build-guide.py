@@ -12,7 +12,7 @@ SOURCE = "https://github.com/mahdiarfrm/conterm-x/blob/main/"
 RAW = "https://raw.githubusercontent.com/mahdiarfrm/conterm-x/main/"
 PAGES = [
     ("Begin", ["index", "concepts"]),
-    ("In the app", ["window", "sessions", "share", "restore", "files", "neovim", "agent-status", "shortcuts", "design"]),
+    ("In the app", ["window", "sessions", "share", "restore", "files", "neovim", "agent-status", "todo", "shortcuts", "design"]),
     ("Other machines", ["machines", "tailscale", "ssh", "phone", "linux", "server"]),
     ("Automate", ["cx", "recipes", "agents", "mcp", "init", "lua", "events"]),
     ("Extend", ["find-plugins", "blocks", "plugins", "resume"]),

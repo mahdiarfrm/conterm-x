@@ -147,6 +147,7 @@ public enum CxSkill {
     - "start another agent on this": `P=$(cx split -- claude)`, `cx wait $P --agent`, then `cx send $P 'the task'; cx key $P enter`.
     - "show me the files", "open the file manager": `cx files [FOLDER or FILE]`; a FILE is selected there. "These files", "what I selected": `cx files selected`.
     - "show me what you changed", "let me review it": `cx review`. The user comments on lines there, and the comments come to you as a message.
+    - "put it on the list", "what's left": `cx todo add 'what there is to do'`, `cx todo list`. "Go through the list": `cx todo next` prints one and how to say that it is done or that you have a question; go on until nothing is left. The list belongs to the folder and the user sees it.
     - "open it in the editor", "show me that line": `cx edit FILE:LINE`. "What I marked in the editor": `cx nvim selected`.
     - "show me the page", "send me the file": `cx open URL-or-FILE`, with `--on phone` or `--on mac` if they name it. "On my other machine": `cx -S ts://NAME ...`.
 
@@ -220,6 +221,11 @@ public enum CxSkill {
     cx files select a.txt b.txt            # points at files for the user
     cx review                              # what was changed in this repository since you began, for the user to go through
     cx review comments                     # what the user has said about lines there and not sent yet
+    cx todo add 'Round to whole cents'     # onto the list of this folder; prints its number
+    cx todo list                           # what is left: waits for an answer, being done, next
+    cx todo next                           # takes the next one, and says what to do when it is done
+    cx todo done 3 'Rounds in Money.swift' # in a line, for the user
+    cx todo ask 3 'Up or to even?'         # the user answers later, and it comes back with the answer; take the next one
     cx edit main.go:40                     # Neovim beside your pane, or the one of this tab, at a line
     cx nvim selected                       # the text the user has selected, with its file and lines
     cx nvim files                          # what is open there, and which has unsaved changes

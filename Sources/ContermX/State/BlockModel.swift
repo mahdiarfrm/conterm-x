@@ -476,13 +476,13 @@ extension BlockModel {
     /// say so itself. `isAsked`: it can't be opened without being told what of.
     private static let looks: [String: (title: String, symbol: String, isAsked: Bool)] = [
         "files": ("Files", "folder", false), "nvim": ("Neovim", "doc.text", false), "agents": ("Agents", "person", false),
-        "review": ("Review", "arrow.triangle.pull", false), "preview": ("Preview", "server.rack", false), "log": ("Log", "doc.plaintext", true),
+        "review": ("Review", "arrow.triangle.pull", false), "todo": ("To Do", "checklist", false), "preview": ("Preview", "server.rack", false), "log": ("Log", "doc.plaintext", true),
     ]
     static func name(of type: String) -> String { looks[type]?.title ?? type.prefix(1).uppercased() + type.dropFirst() }
     static func symbol(of type: String) -> String { looks[type]?.symbol ?? "square.dashed" }
     /// Those of a machine to choose from, the ones used most first.
     static func choices(on host: String?) -> [String] {
-        let all = types[host] ?? [], first = ["files", "nvim", "review"].filter(all.contains)
+        let all = types[host] ?? [], first = ["files", "nvim", "review", "todo"].filter(all.contains)
         return first + all.filter { !first.contains($0) && looks[$0]?.isAsked != true }
     }
 
@@ -593,6 +593,29 @@ extension AppState {
         there.state.shower(of: there.tab).showBlock("review", args)
     }
 
+    /// Puts something on the list of the active pane's folder, which doesn't have
+    /// to be open for that.
+    func addToDo(_ text: String) {
+        guard let pane = selectedTab?.paneTree.activePane else { return Sounds.play(.error) }
+        whereabouts(of: pane) { [weak self] at in
+            guard let self else { return }
+            let host: String?, folder: String?
+            switch at {
+            case .own: (host, folder) = (self.host(of: pane), self.host(of: pane) != nil || !pane.cwdIsRemote ? pane.cwd : nil)
+            case .reached(let a, let f): (host, folder) = (a, f)
+            case .outOfReach(let why): pane.clip = .init(note: why, symbol: "network.slash", failed: true); return
+            }
+            BlockModel.ask(.init(.call, type: "todo", method: "add", args: .object(["text": .text(text)]), folder: folder ?? "~"), on: host) { r in
+                let why: String? = switch r {
+                case .success(let reply) where reply.ok: nil
+                case .success(let reply): host != nil && Self.isTooOld(reply.error) ? "Conterm X there is older and has no To Do" : reply.error ?? "It wasn't added"
+                case .failure(let e): "\(e)"
+                }
+                pane.clip = .init(note: why ?? "Added to To Do", symbol: why == nil ? "checklist" : "exclamationmark.triangle", failed: why != nil)
+            }
+        }
+    }
+
     /// Shows something in the block of a type that is in this tab, or in a new
     /// one beside the active pane.
     func showBlock(_ type: String, _ args: [String: JSON] = [:]) {
@@ -651,7 +674,7 @@ extension AppState {
         }
         var args = args
         // Servers before 0.29 take their own `~` for a name; the block doesn't.
-        if ["files", "review"].contains(type), args["path"] == nil, let folder, folder.hasPrefix("~") { args["path"] = .text(folder) }
+        if ["files", "review", "todo"].contains(type), args["path"] == nil, let folder, folder.hasPrefix("~") { args["path"] = .text(folder) }
         BlockModel.ask(.init(.open, type: type, args: args.isEmpty ? nil : .object(args), folder: folder,
                              beside: pane.host == nil && address == nil ? pane.id.uuidString : nil), on: host) { [weak keeper, weak self] r in
             if address != nil { pane.reaching = nil }

@@ -398,6 +398,32 @@ cx review comment src/main.go 40 'Close the file too'
 cx review send
 ```
 
+### cx todo
+
+```
+cx todo [FOLDER] [agent=PANE] [--new] [--down] [--beside PANE | -s SESSION] [--on HOST]
+cx todo METHOD [VALUE]... [--cwd FOLDER] [--on HOST]
+```
+
+Shows the [list of what there is to do](todo.md) in a folder. A method works on the
+list of the folder it is typed in, or of `--cwd`, whether it is shown anywhere or
+not.
+
+| Method | |
+| --- | --- |
+| `add TEXT...` | puts something on the list and prints its number. `files=PATH` adds a file |
+| `list` | what is left. With `all` also what is done |
+| `next` | takes the next one and prints it, with what to run when it is done |
+| `done N [TEXT...]` | says that one is done, and what was done |
+| `ask N TEXT...` | asks what has to be known first |
+| `answer N TEXT...` | answers that. The one is the next then |
+| `change N TEXT...` | puts it in other words |
+| `first N...`, `tick N...`, `again N...`, `remove N...` | puts some before the others, marks them as done, puts them back among those to do, or takes them off |
+| `undo`, `clear` | puts back what was taken off last; takes off all that is done |
+
+With the list open, `cx block call ID send id=N` gives one to the agent, and
+`cx block call ID work` begins to give it one after the other.
+
 ### cx edit
 
 ```

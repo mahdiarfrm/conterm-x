@@ -253,7 +253,16 @@ extension CommandPalette {
         let ranked = topPicks.map(\.cmd) + rest.map(\.cmd)
         let band: Range<Int>? = topPicks.isEmpty ? nil : 0 ..< topPicks.count
 
-        return (rows: ranked, recentBand: band)
+        return (rows: ranked + (toDoRow(q).map { [$0] } ?? []), recentBand: band)
+    }
+
+    /// Several words can be something to do, and nothing has to be opened to
+    /// write it down. It is the last one: whoever looks for something meant that.
+    private func toDoRow(_ q: String) -> Command? {
+        let text = q.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard text.contains(" "), text.count > 5 else { return nil }
+        return Command(id: "todo.add", icon: "plus.circle", title: "Add “\(text)” to To Do",
+                       subtitle: "Onto the list of this folder", shortcut: "", run: { [weak state] in state?.addToDo(text) })
     }
 
     func sshResultRow(_ host: SSHHost) -> Command {
@@ -426,6 +435,11 @@ extension CommandPalette {
                     subtitle: "What an agent changed in this repository, and comments for it",
                     also: "diff git block", shortcut: "⇧⌘R",
                     run: { state.showBlock("review") }),
+            Command(id: "todo", icon: "checklist",
+                    title: "To Do",
+                    subtitle: "What there is to do in this folder, for you and its agents",
+                    also: "list tasks queue block", shortcut: "⇧⌘L",
+                    run: { state.showBlock("todo") }),
             Command(id: "agent_tools", icon: "list.bullet.rectangle",
                     title: "Agent Calls",
                     subtitle: "What the agent in this pane ran: terraform, kubectl, docker, ssh…",
@@ -585,7 +599,7 @@ extension CommandPalette {
                     subtitle: "Beside this pane, in the same session", shortcut: "",
                     run: { state.splitSelected(direction: .horizontal, on: host) })
         }
-        return shells + BlockModel.choices(on: here).filter { !["files", "review"].contains($0) }.map { type in
+        return shells + BlockModel.choices(on: here).filter { !["files", "review", "todo"].contains($0) }.map { type in
             Command(id: "block.\(type)", icon: BlockModel.symbol(of: type), title: BlockModel.name(of: type),
                     subtitle: type == "nvim" ? "Edit files beside this pane" : "A block, beside this pane",
                     also: type == "nvim" ? "show nvim vim editor edit" : "show block \(type)", shortcut: type == "nvim" ? "⌥⌘E" : "",
@@ -632,6 +646,7 @@ extension CommandPalette {
         ("agents",           "Agents",                      RobotGlyph.iconName),
         ("agent_next",       "Next Agent That Needs You",          "bell.badge"),
         ("agent_changes",    "Review Changes",              "arrow.triangle.pull"),
+        ("todo",             "To Do",                       "checklist"),
         ("agent_tools",      "Agent Calls",                 "list.bullet.rectangle"),
         ("briefing",         "While You Were Away",         "sun.horizon"),
         ("new_tab",          "New Tab",                     "plus.square.on.square"),

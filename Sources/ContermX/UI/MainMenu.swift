@@ -261,6 +261,9 @@ enum MainMenu {
         menu.addItem(item("Review Changes",
                           action: #selector(AppDelegate.reviewChanges(_:)),
                           key: "r", modifiers: [.command, .shift], target: delegate))
+        menu.addItem(item("To Do",
+                          action: #selector(AppDelegate.openToDo(_:)),
+                          key: "l", modifiers: [.command, .shift], target: delegate))
         menu.addItem(.separator())
         menu.addItem(item("Machines…",
                           action: #selector(AppDelegate.connectToHost(_:)), target: delegate))
