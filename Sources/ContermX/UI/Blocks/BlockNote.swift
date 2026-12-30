@@ -34,7 +34,7 @@ extension BlockTable {
         private let icon = NSImageView(), mark = NSButton(), name = Note.label(Note.nameFont, most: 4), text = Note.label(Note.textFont, most: 3), detail = NSTextField(labelWithString: "")
         var onMark: (() -> Void)?
         /// An agent is at it, which looks here as it does everywhere.
-        private var motion: NSView?
+        private var motion: NSView?, moving: DotFigure?
 
         private static let nameFont = NSFont.systemFont(ofSize: Theme.ui(12.5)), textFont = NSFont.systemFont(ofSize: Theme.ui(11.5))
         private static let detailFont = NSFont.monospacedDigitSystemFont(ofSize: Theme.ui(11.5), weight: .regular)
@@ -80,9 +80,11 @@ extension BlockTable {
             icon.image = image
             mark.image = image
             mark.isHidden = r.marking == nil
-            if (r.icon == "working") != (motion != nil) {
+            let figure: DotFigure? = switch r.icon { case "working": .sphere; case "testing": .check; default: nil }
+            if figure != moving {
+                moving = figure
                 motion?.removeFromSuperview()
-                motion = r.icon == "working" ? NSHostingView(rootView: DotSphere(size: Theme.ui(16)).accessibilityHidden(true)) : nil
+                motion = figure.map { NSHostingView(rootView: DotMotion($0, size: Theme.ui(16))) }
                 motion.map(addSubview)
             }
             icon.isHidden = r.marking != nil || motion != nil

@@ -111,6 +111,8 @@ public struct BlockView: Codable, Equatable, Sendable {
         /// that `was` there, in the file before. Without one it is above all.
         public var line: Int?, was: Bool?
         public var text: String, detail: String?
+        /// What it shows instead of a bubble, if nobody has said it.
+        public var icon: String?
         public var actions: [Action]?
     }
     /// One of several things that a view shows, one below the other.
@@ -297,7 +299,7 @@ public struct BlockView: Codable, Equatable, Sendable {
         "link": "link", "person": "person", "clock": "clock", "calendar": "calendar", "check": "checkmark", "warning": "exclamationmark.triangle",
         "star": "star", "terminal": "terminal", "branch": "arrow.triangle.branch", "settings": "gearshape", "server": "server.rack",
         "message": "bubble", "download": "arrow.down.circle", "upload": "arrow.up.circle",
-        "new-folder": "folder.badge.plus", "undo": "arrow.uturn.backward", "check-all": "checkmark.rectangle.stack", "circle": "circle", "circle-check": "checkmark.circle", "working": "circle.dotted",
+        "new-folder": "folder.badge.plus", "undo": "arrow.uturn.backward", "check-all": "checkmark.rectangle.stack", "circle": "circle", "circle-check": "checkmark.circle", "working": "circle.dotted", "testing": "circle.dotted",
     ]
 }
 

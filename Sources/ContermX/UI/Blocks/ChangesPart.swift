@@ -136,7 +136,7 @@ private struct NoteCard: View {
         if reader.writing?.about == .note(note.id) { Composer(reader: reader) }
         else {
             HStack(alignment: .firstTextBaseline, spacing: Theme.ui(8)) {
-                Image(systemName: "bubble").font(.system(size: Theme.ui(10.5))).foregroundStyle(.secondary)
+                Image(systemName: BlockView.symbol(note.icon) ?? "bubble").font(.system(size: Theme.ui(10.5))).foregroundStyle(.secondary)
                 VStack(alignment: .leading, spacing: Theme.ui(2)) {
                     Text(note.text).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
                     let about = [isElsewhere ? note.line.map { "Line \($0)" } : nil, note.detail].compactMap { $0 }
