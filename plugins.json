@@ -1,9 +1,9 @@
 [
   {
-    "name": "todo",
-    "about": "A list of things to do, kept with the session",
+    "name": "checklist",
+    "about": "Steps to tick off, kept with the session",
     "address": "https://github.com/mahdiarfrm/conterm-x",
-    "path": "examples/todo",
+    "path": "examples/checklist",
     "needs": [],
     "by": "Conterm X"
   },

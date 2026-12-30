@@ -373,7 +373,7 @@ import Testing
     }
 
     /// Those of the page of plugins that are kept here.
-    @Test(arguments: ["todo/blocks/todo.lua", "usage/blocks/usage.py"]) func theExamplesPassTheCheck(_ file: String) throws {
+    @Test(arguments: ["checklist/blocks/checklist.lua", "usage/blocks/usage.py"]) func theExamplesPassTheCheck(_ file: String) throws {
         let examples = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().path + "/examples/"
         // Not every machine has the language of each.
         if file.hasSuffix(".py"), access("/usr/bin/python3", X_OK) != 0 { return }
@@ -385,13 +385,19 @@ import Testing
     @Test func aNewOnePassesTheCheck() throws {
         let h = try Harness(home: true)
         #expect(try h.cx(["plugin", "new", "Bad Name"]).code != 0)
-        let r = try h.cx(["plugin", "new", "todo", "--json"])
+        // One that would be hidden by what there is.
+        let own = h.dir.path + "/.config/conterm-x/blocks"
+        try FileManager.default.createDirectory(atPath: own, withIntermediateDirectories: true)
+        try "return {}".write(toFile: own + "/mine.lua", atomically: true, encoding: .utf8)
+        let mine = try h.cx(["plugin", "new", "mine"])
+        #expect(mine.code != 0 && mine.out.contains("there is a block named mine already") && !FileManager.default.fileExists(atPath: "mine"))
+        let r = try h.cx(["plugin", "new", "groceries", "--json"])
         let dir = try #require(try JSONDecoder().decode([String: String].self, from: Data(r.out.utf8))["path"])
         defer { try? FileManager.default.removeItem(atPath: dir) }
-        #expect(try h.cx(["block", "check", dir + "/blocks/todo.lua"]).code == 0)
+        #expect(try h.cx(["block", "check", dir + "/blocks/groceries.lua"]).code == 0)
         try commit(dir)
         #expect(try h.cx(["plugin", "install", dir]).code == 0)
-        let id = try h.cx(["block", "open", "todo"]).out
+        let id = try h.cx(["block", "open", "groceries"]).out
         #expect(try h.cx(["block", "call", id, "add", "text=milk"]).code == 0)
         #expect(try h.cx(["block", "call", id, "view"]).out.contains("milk"))
     }

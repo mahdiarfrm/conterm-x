@@ -83,16 +83,20 @@ enum PluginStore {
         } catch { try? fm.removeItem(atPath: temporary); throw error }
     }
 
+    /// What there is of a kind, the user's own, those that come with Conterm X
+    /// and those of plugins, apart from the one of this name.
+    private static func names(_ kind: String, besides plugin: String) -> [String] {
+        let config = (CxConfig.path as NSString).deletingLastPathComponent, ours = (CxTools.directory as NSString).deletingLastPathComponent + "/Resources"
+        let isBlocks = kind == "blocks", others = InstalledPlugin.all.filter { $0.name != plugin }
+        return (PluginFiles.list(config + "/" + kind, programs: isBlocks) + PluginFiles.list(ours + "/" + kind, programs: isBlocks)
+            + others.flatMap { $0.files(kind) }).map(\.name) + (isBlocks ? ["terminal"] : [])
+    }
     /// One that is there already would hide it.
     private static func taken(_ f: Fetched) -> String? {
-        let config = (CxConfig.path as NSString).deletingLastPathComponent, ours = (CxTools.directory as NSString).deletingLastPathComponent + "/Resources"
-        let others = InstalledPlugin.all.filter { $0.name != f.manifest.name }
-        for kind in ["blocks", "plugins"] {
-            let is_blocks = kind == "blocks"
-            let there = (PluginFiles.list(config + "/" + kind, programs: is_blocks) + PluginFiles.list(ours + "/" + kind, programs: is_blocks)
-                + others.flatMap { $0.files(kind) }).map(\.name) + (is_blocks ? ["terminal"] : [])
-            if let n = PluginFiles.list(f.root + "/" + kind, programs: is_blocks).first(where: { there.contains($0.name) }) {
-                return "there is a \(is_blocks ? "block" : "plugin") named \(n.name) already"
+        for (kind, one) in [("blocks", "block"), ("plugins", "plugin")] {
+            let there = names(kind, besides: f.manifest.name)
+            if let n = PluginFiles.list(f.root + "/" + kind, programs: kind == "blocks").first(where: { there.contains($0.name) }) {
+                return "there is a \(one) named \(n.name) already"
             }
         }
         return nil
@@ -173,6 +177,8 @@ enum PluginStore {
 
     static func create(_ name: String) throws -> String {
         guard BlockContract.isName(name) else { throw BlockFailure("a name is of small letters, digits, - and _, and starts with a letter") }
+        // Made with it, it couldn't be installed here.
+        guard !names("blocks", besides: name).contains(name) else { throw BlockFailure("there is a block named \(name) already; choose another name") }
         let dir = FileManager.default.currentDirectoryPath + "/" + name
         guard !FileManager.default.fileExists(atPath: dir) else { throw BlockFailure("there is a \(name) here already") }
         try FileManager.default.createDirectory(atPath: dir + "/blocks", withIntermediateDirectories: true)

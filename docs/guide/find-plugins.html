@@ -26,13 +26,13 @@
 <main id="main">
 <h1>Find and install plugins</h1>
 <p>A plugin is a folder in a git repository, with <a href="blocks.html">blocks</a>, <a href="plugins.html">screens</a> or both. Conterm X fetches it with git, tells you what it asks for and installs it when you allow that.</p>
-<div class="code"><pre tabindex="0"><code>cx plugin install https://github.com/mahdiarfrm/conterm-x --path examples/todo
-cx block open todo --beside $CX_PANE</code></pre></div>
+<div class="code"><pre tabindex="0"><code>cx plugin install https://github.com/mahdiarfrm/conterm-x --path examples/checklist
+cx block open checklist --beside $CX_PANE</code></pre></div>
 <p><strong>Settings ▸ Plugins</strong> does the same without the command line.</p>
 <h2 id="plugins-to-try"><a href="#plugins-to-try">Plugins to try</a></h2>
-<h3 id="todo"><a href="#todo">todo</a></h3>
-<p>A list of things to do, kept with the session. By Conterm X. Asks for nothing.</p>
-<div class="code"><pre tabindex="0"><code>cx plugin install https://github.com/mahdiarfrm/conterm-x --path examples/todo</code></pre></div>
+<h3 id="checklist"><a href="#checklist">checklist</a></h3>
+<p>Steps to tick off, kept with the session. By Conterm X. Asks for nothing.</p>
+<div class="code"><pre tabindex="0"><code>cx plugin install https://github.com/mahdiarfrm/conterm-x --path examples/checklist</code></pre></div>
 <h3 id="usage"><a href="#usage">usage</a></h3>
 <p>How busy the machine is and how full its disk. An example of a block in Python. By Conterm X. Asks for <code class=whole>run</code>.</p>
 <div class="code"><pre tabindex="0"><code>cx plugin install https://github.com/mahdiarfrm/conterm-x --path examples/usage</code></pre></div>
@@ -45,9 +45,9 @@ cx block open todo --beside $CX_PANE</code></pre></div>
 <p>Files that you put in <code>~/.config/conterm-x/blocks</code> or <code class=whole>plugins</code> yourself have no limits. They count as yours.</p>
 <h2 id="update-and-remove"><a href="#update-and-remove">Update and remove</a></h2>
 <div class="code"><pre tabindex="0"><code>cx plugin show            <i># what is installed, from where and what it may do</i>
-cx plugin look todo       <i># what is new, without installing it</i>
+cx plugin look checklist  <i># what is new, without installing it</i>
 cx plugin update          <i># all of them, or those you name</i>
-cx plugin remove todo</code></pre></div>
+cx plugin remove checklist</code></pre></div>
 <p>What is installed is one commit. Nothing changes until you update. An update that asks for more than you allowed asks again, and leaves the old one in place if you say no. A block that is open goes on with the old file until its program starts again; close it and open it anew to have the new one at once.</p>
 <p>In a script, where nobody can answer, name what you allow: <code class=whole>--allow look,read</code>. A tag or branch is chosen with <code class=whole>--ref v1.2</code>.</p>
 <h2 id="publish-your-own"><a href="#publish-your-own">Publish your own</a></h2>

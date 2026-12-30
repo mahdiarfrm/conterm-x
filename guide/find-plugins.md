@@ -5,8 +5,8 @@ or both. Conterm X fetches it with git, tells you what it asks for and installs
 it when you allow that.
 
 ```sh
-cx plugin install https://github.com/mahdiarfrm/conterm-x --path examples/todo
-cx block open todo --beside $CX_PANE
+cx plugin install https://github.com/mahdiarfrm/conterm-x --path examples/checklist
+cx block open checklist --beside $CX_PANE
 ```
 
 **Settings ▸ Plugins** does the same without the command line.
@@ -52,9 +52,9 @@ limits. They count as yours.
 
 ```sh
 cx plugin show            # what is installed, from where and what it may do
-cx plugin look todo       # what is new, without installing it
+cx plugin look checklist  # what is new, without installing it
 cx plugin update          # all of them, or those you name
-cx plugin remove todo
+cx plugin remove checklist
 ```
 
 What is installed is one commit. Nothing changes until you update. An update

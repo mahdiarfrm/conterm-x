@@ -1,5 +1,5 @@
--- Things to do, beside the shell they are about. It needs nothing outside of
--- itself: the state of a block is kept by the server.
+-- Steps to tick off, beside the shell they are about. It needs nothing outside
+-- of itself: the state of a block is kept by the server.
 local function without(items, id)
   local out = {}
   for _, t in ipairs(items) do if t.id ~= id then out[#out + 1] = t end end
@@ -8,7 +8,7 @@ end
 
 return {
   api = 1,
-  about = "A list of things to do",
+  about = "Steps to tick off",
   state = {
     { "items", "list", "Each with id, text and done", required = true },
     { "last", "integer", "The last id given", required = true },
@@ -16,7 +16,7 @@ return {
   events = { finished = { "Everything on the list is done" } },
   methods = {
     add = {
-      "Add something to do",
+      "Add a step",
       takes = { { "text", "text", "What", required = true } },
       gives = { { "id", "text", "Its id", required = true } },
       run = function(self, args)
@@ -63,10 +63,10 @@ return {
       }
     end
     return {
-      title = "To Do", icon = "check", detail = #rows > 0 and left .. " left" or nil,
-      note = #rows == 0 and "Nothing to do yet." or nil,
+      title = "Checklist", icon = "check", detail = #rows > 0 and left .. " left" or nil,
+      note = #rows == 0 and "Nothing is on it yet." or nil,
       parts = {
-        { kind = "field", title = "Something to do", into = "text", call = { method = "add" } },
+        { kind = "field", title = "A step", into = "text", call = { method = "add" } },
         { kind = "rows", rows = rows },
       },
     }
