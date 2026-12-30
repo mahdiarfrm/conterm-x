@@ -328,9 +328,10 @@ extension BlockTable.Rows: NSMenuDelegate {
         }
         let one = all.count == 1 ? all[0] : nil
         if let one, one.isUsed {
-            add(one.call != nil ? "Open" : one.pane != nil ? "Go There" : model.host == nil || one.instead != nil ? "Open" : "Download") { [model] in model.open(one) }
-            if one.call == nil, one.instead != nil, let file = one.file {
-                add(model.host == nil ? Self.opener(of: file).map { "Open in \($0)" } ?? "Open in Its App" : "Download") { [model] in model.openFile(of: one) }
+            let isShown = one.call != nil || one.instead != nil || one.view == true
+            if isShown || one.pane != nil { add(isShown ? "Open" : "Go There") { [model] in model.open(one) } }
+            if one.call == nil, let file = one.file {
+                add(model.host == nil ? UsualApp.name(for: URL(fileURLWithPath: file)).map { "Open in \($0)" } ?? "Open in Its App" : "Download") { [model] in model.openFile(of: one) }
             }
         }
         let actions = all.isEmpty ? (model.view?.actions ?? []).filter { $0.into != nil || $0.key != nil } : BlockView.Action.common(to: all)
@@ -345,10 +346,6 @@ extension BlockTable.Rows: NSMenuDelegate {
             NSPasteboard.general.clearContents()
             NSPasteboard.general.setString(items.joined(separator: "\n"), forType: .string)
         }
-    }
-    /// The app that the Mac opens a file with.
-    private static func opener(of file: String) -> String? {
-        NSWorkspace.shared.urlForApplication(toOpen: URL(fileURLWithPath: file)).map { FileManager.default.displayName(atPath: $0.path) }
     }
     func copy(_ all: [BlockView.Row]) {
         Cargo.copy(all.compactMap { r in r.item.map { ($0, r.file == nil) } }, on: model.host)

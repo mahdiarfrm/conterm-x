@@ -18,6 +18,22 @@ local function plain(s)
   return (s:gsub("\r\n", "\n"):gsub("[\1-\8\11-\31\127]", ""))
 end
 
+--- Has the block of a type that is in the same tab do it, or opens one for it.
+local function beside(self, kind, method, args)
+  local all, session = {}, nil
+  for _, b in ipairs(cx.block.list()) do
+    if b.id == self.id then session = b.session end
+    if b.type == kind and (kind ~= "nvim" or b.state.running) then all[b.id] = true end
+  end
+  local function has(t, id) return t and (t.pane == id or has(t.first, id) or has(t.second, id)) end
+  for _, tab in ipairs(session and cx.layout(session) or {}) do
+    if has(tab.tree, self.id) then
+      for id in pairs(all) do if has(tab.tree, id) then cx.block.call(id, method, args) return id end end
+    end
+  end
+  return cx.block.open(kind, args, { cwd = self.state.folder, beside = session and self.id or nil })
+end
+
 -- MARK: Asking git
 
 -- Read only, and without the programs that a repository can name for watching and
@@ -220,6 +236,17 @@ end
 
 -- The files with their patches, by path; what the state has is only the list.
 local files, last, head, prints = nil, nil, "", {}
+
+-- Whether there is a Neovim here: nil until the shell has said so, which may
+-- take it a moment.
+local has_editor
+local function look_for_editor(self)
+  ui.exec({ os.getenv("SHELL") or "/bin/sh", "-lc", "command -v nvim" }, {}, function(status)
+    local was = has_editor
+    has_editor = status == 0
+    if has_editor ~= was and files then self:set { version = self.state.version + 1 } end
+  end)
+end
 local function print_now(f)
   local p = prints[f.path]
   if not p or p.of ~= f.hunks then p = { of = f.hunks, is = f.status .. print_of(f.hunks) } prints[f.path] = p end
@@ -444,6 +471,11 @@ local function closer(self, path)
       return out
     end
   end
+  if f.isBinary and not gone[f.status] then
+    out.parts = { { kind = "file", file = self.state.folder .. "/" .. path, version = tostring(self.state.version), about = name_of(path) } }
+    out.note = "This is no text"
+    return out
+  end
   if f.hunks == "" then
     out.note = f.isBinary and "This is no text" or f.isLink and "A link" or f.status == "A" and "Empty file" or f.status == "D" and "It was empty" or "Its lines are the same"
     return out
@@ -512,6 +544,7 @@ return {
     sent = { "Comments were sent", gives = { { "count", "integer", "How many", required = true }, { "text", "text", "All of them, as they were sent", required = true } } },
   },
   open = function(self, args, back)
+    look_for_editor(self)
     if not back then
       self:set { folder = args.path or self.folder, base = "", since = "", commits = false, files = {}, count = 0, added = 0, removed = 0, selected = {},
                  seen = {}, comments = {}, version = 0 }
@@ -673,18 +706,14 @@ return {
       run = function(self, args)
         local f = changed(self, args.path)
         if gone[f.status] then error(f.path .. " is deleted", 0) end
-        local what = { file = self.state.folder .. "/" .. f.path, line = args.line or first(f) }
-        local all, session, there = {}, nil, nil
-        for _, b in ipairs(cx.block.list()) do
-          if b.id == self.id then session = b.session end
-          if b.type == "nvim" and b.state.running then all[b.id] = true end
-        end
-        local function has(t, id) return t and (t.pane == id or has(t.first, id) or has(t.second, id)) end
-        for _, tab in ipairs(session and cx.layout(session) or {}) do
-          if has(tab.tree, self.id) then for id in pairs(all) do if has(tab.tree, id) then there = id end end end
-        end
-        if there then cx.block.call(there, "open", what) return { pane = there } end
-        return { pane = cx.block.open("nvim", what, { cwd = self.state.folder, beside = session and self.id or nil }) }
+        return { pane = beside(self, "nvim", "open", { file = self.state.folder .. "/" .. f.path, line = args.line or first(f) }) }
+      end },
+    show = { "Shows a file in the file manager, where it is without the changes", takes = { where },
+      gives = { { "pane", "text", "The pane of the files", required = true } },
+      run = function(self, args)
+        local f = changed(self, args.path)
+        if gone[f.status] then error(f.path .. " is deleted", 0) end
+        return { pane = beside(self, "files", "go", { path = self.state.folder .. "/" .. f.path }) }
       end },
   },
   view = function(self, args)
@@ -710,7 +739,7 @@ return {
         r.file = s.folder .. "/" .. f.path
         if not (whole and whole.isBinary) then
           local call = { method = "edit", args = { path = f.path } }
-          r.instead = call
+          r.instead = has_editor == false and { method = "show", args = { path = f.path } } or call
           r.actions[#r.actions + 1] = { title = "Open in Neovim", icon = "code", key = "cmd+e", call = call }
         end
       end

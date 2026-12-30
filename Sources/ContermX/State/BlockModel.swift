@@ -60,9 +60,12 @@ import CxCore
     @Published var looksCloser: Bool {
         didSet {
             if !isUsual { InstanceState.defaults.set(!looksCloser, forKey: Self.withoutPreview(type)) }
+            if !looksCloser { fills = false }
             look()
         }
     }
+    /// The closer look has the whole pane: the file it shows was opened.
+    @Published var fills = false
     /// It is set to what the block has it, as nobody has chosen.
     private var isUsual = false
     private static func withoutPreview(_ type: String) -> String { "conterm.blocks.withoutPreview" + (type == "files" ? "" : "." + type) }
@@ -81,13 +84,13 @@ import CxCore
     typealias Answer = @MainActor (Result<Cx.Reply, any Error>) -> Void
     /// How its machine is asked.
     var send: (BlockRequest, @escaping Answer) -> Void
-    private var isAsking = false, again = false
-    private var contract: BlockContract?
-    private static let all = NSHashTable<BlockModel>.weakObjects()
     /// On another machine, a look at a row doesn't wait for what the list is
     /// asked, and what it is asked together goes there on one trip.
     private var sendAside: ((BlockRequest, @escaping Answer) -> Void)?
     private var sendTogether: (([BlockRequest], @escaping @MainActor (Result<[Cx.Reply], any Error>) -> Void) -> Void)?
+    private var isAsking = false, again = false
+    private var contract: BlockContract?
+    private static let all = NSHashTable<BlockModel>.weakObjects()
 
     init(id: UUID, type: String, host: String?) {
         self.id = id; self.type = type; self.host = host
@@ -111,14 +114,14 @@ import CxCore
         Self.all.add(self)
     }
 
-    var rows: [BlockView.Row] {
-        let all = view?.rows ?? []
-        guard let filter, !filter.isEmpty else { return all }
     private nonisolated static let aside = " aside"
     isolated deinit {
         if let host { for l in ["", Self.aside] { RemoteHosts.shared.leave(id.uuidString + l, on: host) } }
     }
 
+    var rows: [BlockView.Row] {
+        let all = view?.rows ?? []
+        guard let filter, !filter.isEmpty else { return all }
         return all.filter { $0.title.localizedCaseInsensitiveContains(filter) }
     }
 
@@ -164,9 +167,6 @@ import CxCore
             ask(look) { [weak self] r in self?.settle(r, contract, before) }
         }
     }
-
-    private func settle(_ r: Result<Cx.Reply, any Error>, _ contract: BlockContract? = nil, _ before: Int = 0) {
-        switch r {
     /// What the block is, or nil and the end of it.
     private func hear(_ r: Result<Cx.Reply, any Error>) -> BlockContract? {
         guard case .success(let info) = r, info.ok else { settle(r); return nil }
@@ -176,6 +176,9 @@ import CxCore
         settle(.failure(CxSocket.Failure("\(type) has nothing to show")))
         return nil
     }
+
+    private func settle(_ r: Result<Cx.Reply, any Error>, _ contract: BlockContract? = nil, _ before: Int = 0) {
+        switch r {
         case .success(let reply) where reply.ok:
             do {
                 guard let contract, let v = reply.result else { break }
@@ -269,33 +272,30 @@ import CxCore
 
     // MARK: A closer look
 
+    /// What was shown of rows, to be there at once for who comes back to one.
+    private var looks: [String: BlockView] = [:]
     /// Asks for what is shown of the selected row. The first time not at once:
     /// the click may be the first of two, which open it.
     private func look(after wait: Double? = nil) {
-    /// What was shown of rows, to be there at once for who comes back to one.
-    private var looks: [String: BlockView] = [:]
         looking?.cancel()
         let chosen = selectedRows
-        guard looksCloser, !chosen.isEmpty else { if closer != nil { closer = nil }; return }
+        guard looksCloser || fills, !chosen.isEmpty else { if closer != nil { closer = nil }; fills = false; return }
         guard chosen.count == 1, let row = chosen.first, row.view == true else {
+            fills = false
             // Once there it stays, or the list would jump at every folder.
             if closer != nil { closer = .init(row: nil, view: Self.summary(of: chosen)) }
             return
         }
         let wait = wait ?? (closer == nil ? 0.22 : 0.05)
+        if closer != nil, closer?.row != row.id, let known = looks[row.id] { closer = .init(row: row.id, view: known) }
         looking = Task { [weak self] in
             try? await Task.sleep(for: .seconds(wait))
             guard !Task.isCancelled, let self else { return }
             let r = await closeLook(at: row)
-        if closer != nil, closer?.row != row.id, let known = looks[row.id] { closer = .init(row: row.id, view: known) }
             guard !Task.isCancelled else { return }
             let new: BlockView
             do { new = try r.get() } catch { new = BlockView(title: row.title, note: "\(error)") }
             if closer != .init(row: row.id, view: new) { closer = .init(row: row.id, view: new) }
-        }
-    }
-    /// Whether the keyboard can go from the list into changes beside it.
-    var showsChanges: Bool { closer.map { $0.row != nil && $0.row == selected?.id && $0.view.changes != nil } ?? false }
             // From far away the next one is on its way before anybody gets there.
             guard host != nil, let i = rows.firstIndex(where: { $0.id == row.id }), i + 1 < rows.count, rows[i + 1].view == true, looks[rows[i + 1].id] == nil else { return }
             _ = await closeLook(at: rows[i + 1])
@@ -309,11 +309,15 @@ import CxCore
             let said = try r.get()
             guard said.ok else { throw CxSocket.Failure(said.error ?? "It gave no answer") }
             return try BlockView(said.result ?? .null, of: contract)
-    /// To the next change, and after the last one of a row to those of the next.
+        }
         // Some hold a whole file.
         if looks.count >= 50 { looks = [:] }
         looks[row.id] = try? new.get()
         return new
+    }
+    /// Whether the keyboard can go from the list into changes beside it.
+    var showsChanges: Bool { closer.map { $0.row != nil && $0.row == selected?.id && $0.view.changes != nil } ?? false }
+    /// To the next change, and after the last one of a row to those of the next.
     func toChange(forward: Bool) -> Bool {
         if reader.toChange(forward: forward) { return true }
         guard let i = rows.firstIndex(where: { $0.id == selected?.id }) else { return false }
@@ -451,15 +455,24 @@ import CxCore
     func open(_ row: BlockView.Row) {
         if let c = row.call ?? row.instead { return call(c) }
         if let pane = row.pane { return go(to: pane) }
-        openFile(of: row)
+        // Here, and not in an app that nobody has asked for.
+        guard row.view == true else { return openFile(of: row) }
+        if selection != [row.id] { selection = [row.id] }
+        fills = true
+        look(after: 0)
     }
-    /// Where the Mac would open it.
+    /// Back to the list.
+    func shrink() {
+        fills = false
+        look(after: 0)
+    }
+    /// In the app the Mac has for it.
     func openFile(of row: BlockView.Row) {
         guard let file = row.file, file.hasPrefix("/") else { return }
         // One of another machine is copied here and shown, never opened: what
         // it is, only that machine has said.
         guard host == nil else { return FarFiles.open(file, from: host) { [weak self] in self?.problem = "\($0). \($1)" } }
-        if !NSWorkspace.shared.open(URL(fileURLWithPath: file)) { Sounds.play(.error) }
+        if !UsualApp.open(URL(fileURLWithPath: file)) { Sounds.play(.error) }
     }
 
     /// Brings the pane to the front, with its session if no window has it open.
@@ -705,25 +718,25 @@ extension AppState {
 
     private func open(_ type: String, _ args: [String: JSON], beside pane: Pane, _ at: Whereabouts, isUpdated: Bool = false) {
         let keeper = keeper, host, folder: String?, address: String?
+        // Pressed again while it is on its way.
+        guard pane.reaching == nil else { return }
         switch at {
         case .own:
             (host, address) = (self.host(of: pane), nil)
             // One of a machine that the server isn't on, as a container is.
             folder = host != nil || !pane.cwdIsRemote ? pane.cwd : nil
+            if host != nil { pane.reaching = .init(name: BlockModel.name(of: type), opens: true) }
         case .reached(let a, let f):
             (host, folder, address) = (a, f, a)
             pane.reaching = .init(name: CxRemote.display(a))
         case .outOfReach(let why): pane.clip = .init(note: why, symbol: "network.slash", failed: true); return
         }
         var args = args
-        // Pressed again while it is on its way.
-        guard pane.reaching == nil else { return }
         // Servers before 0.29 take their own `~` for a name; the block doesn't.
         if ["files", "review", "todo", "checks"].contains(type), args["path"] == nil, let folder, folder.hasPrefix("~") { args["path"] = .text(folder) }
         BlockModel.ask(.init(.open, type: type, args: args.isEmpty ? nil : .object(args), folder: folder,
                              beside: pane.host == nil && address == nil ? pane.id.uuidString : nil), on: host) { [weak keeper, weak self] r in
             if host != nil { pane.reaching = nil }
-            if host != nil { pane.reaching = .init(name: BlockModel.name(of: type), opens: true) }
             guard let keeper else { return }
             switch r {
             case .success(let reply) where reply.ok:

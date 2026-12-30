@@ -126,7 +126,8 @@ final class BlockHost: NSView {
             else { return has([], "right") }
             return true
         }
-        if has([], "enter", "right"), model.showsChanges { reader.enter() }
+        if model.fills, has([], "esc", "space", "left", "backspace") || has(.cmd, "up") { model.shrink() }
+        else if has([], "enter", "right"), model.showsChanges { reader.enter() }
         else if model.asksBelow, model.selection.isEmpty && has([], "enter", "esc") || has([], "down") && model.selected?.id == model.rows.last?.id { toEntry() }
         else if has([], "enter") || has(.cmd, "down") { model.selected.map(model.press) }
         else if has([], "backspace") || has(.cmd, "up") || has([], "left") { model.view?.back.map({ model.call($0) }) }

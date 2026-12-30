@@ -104,9 +104,9 @@ import Testing
 
     private func harness() throws -> Harness {
         let h = try Harness(home: true), dir = h.dir.path + "/.config/conterm-x/blocks", repo = h.dir.path + "/repo"
-        let ours = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().path + "/Resources/blocks/review.lua"
+        let ours = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().path + "/Resources/blocks/"
         for d in [dir, repo + "/sub"] { try FileManager.default.createDirectory(atPath: d, withIntermediateDirectories: true) }
-        try FileManager.default.copyItem(atPath: ours, toPath: dir + "/review.lua")
+        for b in ["review.lua", "files.lua"] { try FileManager.default.copyItem(atPath: ours + b, toPath: dir + "/" + b) }
         try git(repo, "init", "-q", "-b", "main")
         try put(h, "main.txt", (1...30).map { "line \($0)\n" }.joined())
         try put(h, "old.txt", "a\nb\nc\nd\ne\n"); try put(h, "gone.txt", "x\n")
@@ -167,6 +167,19 @@ import Testing
         #expect(try Changes(#require(view(h, id, of: "gone.txt").parts?.first?.text)).lines.map(\.old) == [1])
         // What git is asked leaves nothing behind.
         #expect(!FileManager.default.fileExists(atPath: repo + "/.git/index.lock"))
+    }
+
+    /// Without a Neovim its file is shown in the file manager.
+    @Test(.enabled(if: hasGit)) func aFileIsShownWhereItIs() throws {
+        let h = try harness()
+        try put(h, "main.txt", "changed\n")
+        let id = try open(h)
+        let files = try #require(call(h, id, "show", ["path": .text("main.txt")])["pane"]?.text)
+        #expect(try ask(h, .init(.list)).blocks?.first { $0.id == files }?.type == "files")
+        try h.wait("the file") { try self.state(h, files)?["selected"]?.items.compactMap(\.text) == ["main.txt"] }
+        try FileManager.default.removeItem(atPath: h.dir.path + "/repo/gone.txt")
+        try h.wait("the change") { try self.files(h, id).contains { $0.hasPrefix("D gone.txt") } }
+        #expect(try refusal(h, id, "show", ["path": .text("gone.txt")]).contains("is deleted"))
     }
 
     @Test(.enabled(if: hasGit)) func commentsFollowTheirLine() throws {

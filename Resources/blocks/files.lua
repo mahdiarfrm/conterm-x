@@ -179,11 +179,14 @@ end
 
 -- The Neovim this one has opened last.
 local mine
--- Whether there is one to open. The shell knows, which may take it a moment.
-local has_editor = false
+-- Whether there is one to open: nil until the shell has said so, which may take
+-- it a moment.
+local has_editor
 local function look_for_editor(self)
   ui.exec({ os.getenv("SHELL") or "/bin/sh", "-lc", "command -v nvim" }, {}, function(status)
-    if status == 0 and not has_editor then has_editor = true self:set { version = self.state.version + 1 } end
+    local was = has_editor
+    has_editor = status == 0
+    if has_editor ~= was then self:set { version = self.state.version + 1 } end
   end)
 end
 --- Where a pane is in a tab: what part of its width and height it has.
@@ -243,9 +246,11 @@ local function edit(self, path, done)
     stop()
     local none = "there is no nvim on this machine, or not where your shell looks"
     -- The pane says how to get one, and waits for it.
-    if state and state.server == "" then return done(nil, none) end
+    if state and state.server == "" then has_editor = false return done(nil, none) end
     if state and (state.server or state.running) then has_editor = true return done { pane = new } end
     if state then cx.block.close(new) end
+    has_editor = false
+    self:set { version = self.state.version + 1 }
     done(nil, none)
   end)
 end
@@ -315,7 +320,8 @@ local function row(self, f)
     if r.icon ~= "image" and r.icon ~= "archive" and not closed[extension(f.name)] then
       local call = { method = "edit", args = { path = path } }
       table.insert(r.actions, 1, { title = "Open in Neovim", icon = "code", key = "cmd+e", call = call })
-      if has_editor then r.instead = call end
+      -- Without one the block shows the text itself.
+      if has_editor ~= false then r.instead = call end
     end
   else r.icon, r.path, r.detail = "settings", path, "not a file" end
   return r

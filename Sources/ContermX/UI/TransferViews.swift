@@ -113,7 +113,7 @@ struct TransferRow: View {
         case .done:
             let here = Transfers.arrived(transfer)
             if !here.isEmpty { DropIconButton(symbol: "magnifyingglass", help: "Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting(here) } }
-            if let u = Transfers.toOpen(transfer) { Button("Open") { NSWorkspace.shared.open(u) }.buttonStyle(.drop) }
+            if let u = Transfers.toOpen(transfer) { Button("Open") { UsualApp.open(u) }.buttonStyle(.drop) }
         }
         if let dismiss { DropIconButton(symbol: "minus", help: transfer.isActive ? "Hide. It goes on" : "Hide", action: dismiss) }
     }
@@ -124,7 +124,7 @@ struct TransferRow: View {
         if transfer.isActive { Button("Stop") { all.stop(transfer) } }
         else {
             let here = Transfers.arrived(transfer)
-            if let u = Transfers.toOpen(transfer) { Button("Open") { NSWorkspace.shared.open(u) } }
+            if let u = Transfers.toOpen(transfer) { Button("Open") { UsualApp.open(u) } }
             if !here.isEmpty { Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting(here) } }
             if transfer.canRestart == true { Button("Try Again") { all.resume(transfer) } }
             Divider()

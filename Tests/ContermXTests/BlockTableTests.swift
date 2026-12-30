@@ -255,6 +255,39 @@ import Testing
         #expect(s.calls == [c])
     }
 
+    /// A file with nothing else to open it is shown in the block, and no app of
+    /// the Mac is asked.
+    @Test func aFileOpensInTheBlock() async throws {
+        let s = Stage(), was = s.model.looksCloser
+        s.model.looksCloser = false
+        defer { s.model.looksCloser = was }
+        s.model.open(try #require(s.model.rows.first { $0.id == "a.txt" }))
+        for _ in 0..<200 where s.model.closer == nil { try await Task.sleep(for: .milliseconds(10)) }
+        #expect(s.model.fills && s.model.closer?.row == "a.txt" && s.model.selection == ["a.txt"] && s.calls.isEmpty)
+        // The next one in the same place, as in Quick Look.
+        s.model.selection = ["b.txt"]
+        for _ in 0..<200 where s.model.closer?.row != "b.txt" { try await Task.sleep(for: .milliseconds(10)) }
+        #expect(s.model.fills && s.model.closer?.row == "b.txt")
+        s.model.shrink()
+        #expect(!s.model.fills && s.model.closer == nil && s.model.selection == ["b.txt"])
+        // A folder has nothing to show, and the list is there again.
+        s.model.open(try #require(s.model.rows.first { $0.id == "b.txt" }))
+        s.model.selection = ["sub"]
+        #expect(!s.model.fills)
+    }
+
+    /// macOS takes the `.ts` of TypeScript for a film.
+    @Test func sourcesAreNoFilms() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let code = dir.appendingPathComponent("a.ts"), film = dir.appendingPathComponent("b.ts")
+        try Data("export const a = 1\n".utf8).write(to: code)
+        try Data([0x47, 0, 0, 0x10, 0]).write(to: film)
+        #expect(UsualApp.of(code) == NSWorkspace.shared.urlForApplication(toOpen: .plainText))
+        #expect(UsualApp.of(film) == NSWorkspace.shared.urlForApplication(toOpen: film))
+    }
+
     @Test func theNextOneIsSelected() {
         let s = Stage()
         s.model.selection = ["a.txt"]

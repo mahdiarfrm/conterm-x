@@ -3,7 +3,8 @@ import CxCore
 import SwiftUI
 
 /// A list, and beside it what there is to see of the row that is selected. In a
-/// narrow pane that is below the list, and in a small one it isn't shown.
+/// narrow pane that is below the list, and in a small one it isn't shown. Of a
+/// row that was opened it has all the room, until one goes back to the list.
 struct BlockSides<Content: View>: View {
     @ObservedObject var model: BlockModel
     @ViewBuilder let list: Content
@@ -28,19 +29,27 @@ struct BlockSides<Content: View>: View {
 
     var body: some View {
         GeometryReader { room in
-            let place = Self.place(in: room.size), closer = place == .none ? nil : model.closer
+            let place = Self.place(in: room.size), fills = model.fills && model.closer != nil
+            let closer = place == .none && !fills ? nil : model.closer
             let all = place == .beside ? room.size.width : room.size.height
-            let part = closer == nil ? all : max(Theme.ui(150), min(all - Theme.ui(180), all * share))
+            let part = fills ? 0 : closer == nil ? all : max(Theme.ui(150), min(all - Theme.ui(180), all * share))
             let layout = place == .beside ? AnyLayout(HStackLayout(spacing: 0)) : AnyLayout(VStackLayout(spacing: 0))
             layout {
-                list.frame(width: place == .beside ? part : nil, height: place == .beside ? nil : part)
+                // It keeps its width: narrower, its rows would be laid out anew on the way.
+                list.frame(width: place == .beside ? max(part, Theme.ui(150)) : nil, height: place == .beside ? nil : max(part, Theme.ui(150)))
+                    .frame(width: place == .beside ? part : nil, height: place == .beside ? nil : part, alignment: place == .beside ? .trailing : .bottom)
+                    .clipped()
+                    .opacity(fills ? 0 : 1)
+                    .allowsHitTesting(!fills)
+                    .accessibilityHidden(fills)
                 if let closer {
-                    divider(place, all)
+                    if !fills { divider(place, all) }
                     BlockCloser(model: model, closer: closer)
                         .transition(.move(edge: place == .beside ? .trailing : .bottom).combined(with: .opacity))
                 }
             }
             .animation(reduceMotion ? nil : Theme.Spring.snappy, value: closer == nil)
+            .animation(reduceMotion ? nil : Theme.Spring.snappy, value: fills)
         }
         .clipped()
     }
@@ -85,6 +94,7 @@ private struct BlockCloser: View {
         let v = closer.view
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: Theme.ui(8)) {
+                if model.fills { GlassButton(symbol: "chevron.left", help: "Back to the list (esc)", size: Glass.chip) { model.shrink() }.paneChip() }
                 VStack(alignment: .leading, spacing: Theme.ui(1)) {
                     Text(v.title).fontWeight(.medium).lineLimit(1).truncationMode(.middle)
                     if let d = v.detail { Text(d).foregroundStyle(.secondary).monospacedDigit().lineLimit(1).font(.system(size: Theme.ui(11))) }

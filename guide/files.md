@@ -36,8 +36,8 @@ press ⇧⌘G, to type a path; that of a file selects the file.
 | Go to the folder above | the arrow at the top, or ⌫ or ←. The folder you leave is selected |
 | Go to any folder | click it in the path, or ⇧⌘G and type |
 | Find a name in the list | ⌘F, then type |
-| Open a file | double-click it, or press ↩. Text opens in [Neovim](neovim.md) if it is installed, anything else in its usual app |
-| Open a text in its usual app | right-click it |
+| Open a file | double-click it, or press ↩. Text opens in [Neovim](neovim.md) if it is installed. Without it, and for anything else, the preview takes the whole block; Esc goes back to the list |
+| Open a file in another app | right-click it: the menu names the app |
 | Look into a file | select it. Space hides the preview, and shows it again |
 | Edit it in Neovim | ⌘E too, whatever ↩ does |
 | Rename it | F2, type the name, ↩. Esc leaves it as it is |
@@ -108,8 +108,8 @@ folder.
 ### Files of another machine
 
 In a block that is on another machine, a text opens in the Neovim of that
-machine, if it has one. No other file opens. **Download**, a double-click or ↩
-copies it to the Downloads folder of this Mac and shows it in
+machine, if it has one, and anything else in the block. **Download**, in the menu
+of a right-click, copies it to the Downloads folder of this Mac and shows it in
 the Finder. What a file is, only the other machine has said, so opening it is
 left to you. A file that is there already isn't replaced: the new one is named
 `report 2.pdf`.
