@@ -90,12 +90,7 @@ extension Ghostty {
                 clog("conterm: loaded bundled Ghostty default \(bundled)")
             } else {
                 clog("conterm: ghostty-default.conf not found — relying on libghostty compiled defaults")
-                let tmp = NSTemporaryDirectory() + "conterm-defaults.conf"
-                if (try? App.defaultConfigText.write(toFile: tmp,
-                                                      atomically: true,
-                                                      encoding: .utf8)) != nil {
-                    tmp.withCString { ghostty_config_load_file(cfg, $0) }
-                }
+                App.load(App.defaultConfigText, as: "defaults", into: cfg)
             }
 
             // Ghostty's own config is not loaded: a `config-file` line in
@@ -316,18 +311,7 @@ extension Ghostty {
                     if !TerminalSheet.isSet(inConfig: InstanceState.configPath("config")) {
                         lines.append("background-opacity = \(TerminalSheet.currentOpacity(of: TerminalColors(lines: lines)))")
                     }
-                    // Unique temp file: several windows can hold
-                    // different themes, and their configs are built
-                    // independently of each other. The load parses the
-                    // file synchronously, so it can go straight away.
-                    let path = NSTemporaryDirectory()
-                        + "conterm-window-theme-\(UUID().uuidString).conf"
-                    if (try? lines.joined(separator: "\n")
-                        .write(toFile: path, atomically: true,
-                               encoding: .utf8)) != nil {
-                        path.withCString { ghostty_config_load_file(cfg, $0) }
-                        try? FileManager.default.removeItem(atPath: path)
-                    }
+                    App.load(lines.joined(separator: "\n"), as: "window-theme", into: cfg)
                 }
             }
             ghostty_config_finalize(cfg)
@@ -448,15 +432,21 @@ extension Ghostty {
                 : TerminalColors(lines: defaults)
         }
 
-        /// Writes the current `firstwordText()` to a temp file and
-        /// loads it into the given `ghostty_config_t`.
+        /// libghostty reads settings only from files. Each text gets one of its
+        /// own: another copy of the app may start at the same moment, as after a
+        /// login, and windows can have different themes. It is read at once, so
+        /// the file can go straight away.
+        nonisolated static func load(_ text: String, as name: String, into cfg: ghostty_config_t) {
+            let path = NSTemporaryDirectory() + "conterm-\(name)-\(UUID().uuidString).conf"
+            guard (try? text.write(toFile: path, atomically: true, encoding: .utf8)) != nil else { return }
+            path.withCString { ghostty_config_load_file(cfg, $0) }
+            try? FileManager.default.removeItem(atPath: path)
+        }
+
+        /// Loads the current `firstwordText()` into the given `ghostty_config_t`.
         nonisolated static func writeAndLoadFirstword(into cfg: ghostty_config_t, defaultColors: Bool = true) {
-            let path = NSTemporaryDirectory() + "conterm-firstword.conf"
             let colors = defaultColors ? defaultColorLines() : []
-            if (try? firstwordText(colors: colors, opacity: TerminalSheet.currentOpacity(of: shownColors(colors))).write(toFile: path, atomically: true,
-                                            encoding: .utf8)) != nil {
-                path.withCString { ghostty_config_load_file(cfg, $0) }
-            }
+            load(firstwordText(colors: colors, opacity: TerminalSheet.currentOpacity(of: shownColors(colors))), as: "firstword", into: cfg)
         }
 
         /// The strip at the top is the pill's, whatever the user's config says:
@@ -609,16 +599,10 @@ extension Ghostty {
             """
         }
 
-        /// Writes the current `lastwordText()` to a temp file and
-        /// loads it into the given `ghostty_config_t`. Overwrites the
-        /// file on every call so a preference change picked up by
-        /// `reloadConfig()` produces fresh content.
+        /// Loads the current `lastwordText()` into the given `ghostty_config_t`:
+        /// made anew each time, as `reloadConfig()` picks up changed preferences.
         nonisolated static func writeAndLoadLastword(into cfg: ghostty_config_t) {
-            let path = NSTemporaryDirectory() + "conterm-lastword.conf"
-            if (try? lastwordText().write(toFile: path, atomically: true,
-                                           encoding: .utf8)) != nil {
-                path.withCString { ghostty_config_load_file(cfg, $0) }
-            }
+            load(lastwordText(), as: "lastword", into: cfg)
         }
 
         /// Loads the Conterm X user config with its `config-file` includes
