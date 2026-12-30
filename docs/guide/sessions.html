@@ -34,14 +34,17 @@
 <p>⇧⌘\ shows them all, by the machine that keeps them; see <a href="window.html#all-tabs-at-a-glance">All tabs at a glance</a>. With the tabs at the side, they are listed under the tabs too. Click one, and the window goes over to it. What the window showed before runs on. To have both, right-click and choose <strong>Open in New Window</strong>. <strong>Sessions</strong> in <code class=whole>⌘K</code> leads to the switcher as well. That also has those in which nothing runs any more. Those start again when you open them.</p>
 <p>A session opens at the tab and pane that were last worked in, from whichever machine that was. A tab in it with <a href="agent-status.html#where-a-sound-came-from">news</a> glows, and a click on the message itself goes to its pane.</p>
 <p>What was last seen of a session fills the window at once, out of focus, and its terminals take over when all of them show their screens. For one on another machine that takes a moment. Esc calls it off.</p>
-<p>A session without a name goes by what is in it: an agent's conversation, the program that runs, or the folder.</p>
+<p>Each has a <a href="#tell-them-apart">number and a name</a> to tell it by.</p>
 <p>A window you opened and leave without a key typed in it doesn't leave a session behind. One where anything was used, named or split does, and so does one whose shell took more than five seconds to be ready.</p>
 <p>Quitting the app ends none of them. The windows that were open come back when you open it again after Quit Completely, unless you turn that off in Settings ▸ General.</p>
 <div class="code"><pre tabindex="0"><code>cx sessions                           <i># all of them</i>
 cx open build                         <i># show one in the app</i></code></pre></div>
-<h2 id="name-it"><a href="#name-it">Name it</a></h2>
-<p><strong>Rename Session</strong> is in <code class=whole>⌘K</code>. A name can stand for the session in every command. Panes can have names as well:</p>
-<div class="code"><pre tabindex="0"><code>cx rename build "nightly build"
+<h2 id="tell-them-apart"><a href="#tell-them-apart">Tell them apart</a></h2>
+<p>A session gets a number when it is made: the lowest that is free on its machine. It keeps it until it is ended, and has the same one on every Mac and phone that shows it. The number is before its name in the switcher, in <a href="window.html#all-tabs-at-a-glance">All Tabs</a>, in the sidebar and under the name of the machine at the left of the tabs.</p>
+<p>Without a name of its own, a session goes by what is in it: an agent's conversation, the program that runs, or the folder. To give it one, choose it in the switcher and press ⌘R, or point at its name in All Tabs and click the pencil. Type the name and press ↩. An empty one takes it away again. <strong>Rename Session</strong> in <code class=whole>⌘K</code> does it for the session of the window.</p>
+<p>Both can stand for the session in every command. Panes can have names as well:</p>
+<div class="code"><pre tabindex="0"><code>cx open 2                             <i># by its number</i>
+cx rename 2 "nightly build"
 cx label $CX_PANE tests               <i># from now on `cx run tests '…'` works</i>
 cx label tests                        <i># without a name, takes it away</i></code></pre></div>
 <h2 id="change-how-it-is-arranged"><a href="#change-how-it-is-arranged">Change how it is arranged</a></h2>
@@ -69,7 +72,7 @@ cx branch build --at 1h               <i># another session, as this one was then
 <p>A session is gone once its last shell has ended. What a restart does is under <a href="restore.html">Restarts and crashes</a>.</p>
 <footer><div class="turn"><a class="before" href="window.html"><span>Before</span>The window</a><a class="after" href="share.html"><span>Next</span>Share a session</a></div><p><a href="https://github.com/mahdiarfrm/conterm-x/blob/main/guide/sessions.md">Source of this page</a></p></footer>
 </main>
-<aside aria-label="On this page"><h2>On this page</h2><ul><li><a href="#start-one">Start one</a></li><li><a href="#find-and-open-one">Find and open one</a></li><li><a href="#name-it">Name it</a></li><li><a href="#change-how-it-is-arranged">Change how it is arranged</a></li><li><a href="#go-back">Go back</a></li><li><a href="#show-it-in-two-places">Show it in two places</a></li><li><a href="#end-it">End it</a></li></ul></aside>
+<aside aria-label="On this page"><h2>On this page</h2><ul><li><a href="#start-one">Start one</a></li><li><a href="#find-and-open-one">Find and open one</a></li><li><a href="#tell-them-apart">Tell them apart</a></li><li><a href="#change-how-it-is-arranged">Change how it is arranged</a></li><li><a href="#go-back">Go back</a></li><li><a href="#show-it-in-two-places">Show it in two places</a></li><li><a href="#end-it">End it</a></li></ul></aside>
 </div>
 </body>
 </html>

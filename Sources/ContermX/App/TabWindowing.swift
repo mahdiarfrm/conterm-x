@@ -1,4 +1,5 @@
 import AppKit
+import CxCore
 
 /// The windows that show one tab of another window; see `AppState.home`. They
 /// are not among `windows`, whose every member stands for a session.
@@ -6,6 +7,9 @@ extension AppDelegate {
     var allWindows: [WindowController] { windows + tabWindows }
     /// Without those of sessions that run on out of sight.
     var shownWindows: [WindowController] { windows.filter { !$0.isResting } }
+    func shows(_ s: Cx.SessionInfo) -> Bool {
+        shownWindows.contains { $0.state.sessionID.uuidString == s.id && $0.state.host == s.host }
+    }
 
     func tabWindow(_ window: NSWindow?) -> WindowController? { window.flatMap { w in tabWindows.first { $0.window === w } } }
 

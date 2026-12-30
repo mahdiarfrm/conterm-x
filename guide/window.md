@@ -235,22 +235,25 @@ back.
 ## All tabs at a glance
 
 ⇧⌘\, or the button beside the traffic lights, shows every tab within reach. The
-machine you are on comes first, with the tabs of this window, then each other
-machine you have used. Each tab is shown with its panes as they are arranged.
-Those of other sessions are kept up to date. An orange dot marks an agent that waits for you.
+machine you are on comes first, then each other machine you have used. Each tab is
+shown with its panes as they are arranged. Those of other sessions are kept up to
+date. An orange dot marks an agent that waits for you.
 
-For another machine, the session you would come to by going there is at the top.
-The rest are in two groups: **In Other Windows** are sessions that a window
-shows somewhere, **In the Background** those that no window shows. They run on
-until you end them: right-click one and choose **End Session**. For the session
-of the window you are in, it is in the menu of the session's name or of the All
-Tabs button.
+The tabs of a session are together under its [number and
+name](sessions.md#tell-them-apart), and the line beside them goes as far as they do.
+The session of this window comes first and is marked **Here**. The others follow by
+their number, so each is where it was the last time. If one is in a window
+already, it says so, and a click on a tab of it brings that window to the front.
+
+Point at a session's name for the buttons to rename and to end it.
 
 | Key | What it does |
 | --- | --- |
 | Arrows | move between tabs |
 | ↩ or Space | goes to the chosen one |
 | ⌘W | closes the chosen one, if it is this window's |
+| ⌘R | renames the session it is in |
+| ⌘⌫ | ends that session, after asking |
 | Esc | goes back |
 
 A tab of another session takes the window there. At the top right you can choose
@@ -261,22 +264,29 @@ one machine to see alone. **Go to Session** beside it opens the switcher.
 Once there is another session or machine to go to, the name of the machine you
 are on stands at the left of the tabs. Click it, or press ⇧⌘O in any layout, to
 see every session under its machine, with a small picture of its screens and what goes on in it: which agent
-waits or works and on what, which program runs, or since when it is idle. Those
+waits or works and on what, which program runs, or since when it is idle. Before its
+name is the [number](sessions.md#tell-them-apart) of the session, which is also under the
+name of the machine in the bar. Those
 that wait for you have an orange dot. The one in this window is marked **Here** and
 is always at the top of its machine; below it come those that wait for you.
 
 Beside the list is a larger picture of the chosen session and of its other tabs,
-if the window has room for it. Click a tab there to go straight to it.
+if the window has room for it. Click a tab there to go straight to it. The buttons
+above it rename the session, open it in a new window and end it.
 
 | Key | What it does |
 | --- | --- |
 | Letters | show only sessions and machines with that in their name |
+| A number | chooses the session with that number |
 | ↑ and ↓ | choose another |
 | ↩ | goes to the chosen one, in this window |
-| Tab | marks one of its tabs beside the list, if it has several; ↩ or Space goes there |
+| ⌘↩ | opens it in a new window |
+| ⌘R | renames it |
+| ⌘⌫ | ends it, after asking if something runs in it |
+| Tab | marks one of the buttons and tabs beside the list; ↩ or Space presses it |
 | Esc | clears what you typed, then closes |
 
-The context menu of a session opens it in a new window or ends it. Machines on
+Machines on
 your Tailscale network that you haven't used yet are at the end, with
 **Connect**: it goes to the session that is open in a window there, or else to
 the one with the most panes. A new one is started only if the machine has none.

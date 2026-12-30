@@ -512,6 +512,13 @@ struct PlaceTitle: View {
 
     private var isSilent: Bool { state.host.map { remote.silent.contains($0) } ?? false }
     private var name: String { state.host.map(CxRemote.display) ?? "This Mac" }
+    /// What an unnamed one goes by changes with what is done in it, and with
+    /// that the width of this and the place of every tab.
+    private var session: String? {
+        let number = detached.session(of: state)?.number
+        return state.sessionLabel.map { l in number.map { "\($0) · \(l)" } ?? l } ?? number.map { "Session \($0)" }
+    }
+
     var body: some View {
         // In a session that has no tab here: this is the way to it.
         let word = news.elsewhere(than: state), said = word.map { [$0.title, $0.whereabouts].compactMap { $0 }.joined(separator: ", ") }
@@ -520,8 +527,8 @@ struct PlaceTitle: View {
                 Image(systemName: icons.symbol(state.host)).font(.system(size: Theme.ui(14), weight: .medium))
                     .contentTransition(.symbolEffect(.replace))
                 VStack(alignment: .leading, spacing: 0) {
-                    Text(name).font(.system(size: Theme.ui(state.sessionLabel == nil && !isSilent ? 13 : 12), weight: .bold))
-                    if let label = isSilent ? "Reconnecting…" : state.sessionLabel {
+                    Text(name).font(.system(size: Theme.ui(session == nil && !isSilent ? 13 : 12), weight: .bold))
+                    if let label = isSilent ? "Reconnecting…" : session {
                         Text(label).font(.system(size: Theme.ui(10), weight: .medium)).foregroundStyle(.secondary)
                     }
                 }

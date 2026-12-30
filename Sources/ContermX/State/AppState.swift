@@ -55,6 +55,7 @@ final class AppState: ObservableObject {
     /// The layout button is showing all three.
     let tabOverview = TabOverviewModel()
     let switcher = SwitcherModel()
+    let naming = SessionNaming()
     let crossing = CrossingModel()
     let signals = SignalModel()
     let searchStops = PanelStops()

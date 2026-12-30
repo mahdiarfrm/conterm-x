@@ -32,8 +32,7 @@ What was last seen of a session fills the window at once, out of focus, and its
 terminals take over when all of them show their screens. For one on another
 machine that takes a moment. Esc calls it off.
 
-A session without a name goes by what is in it: an agent's conversation, the
-program that runs, or the folder.
+Each has a [number and a name](#tell-them-apart) to tell it by.
 
 A window you opened and leave without a key typed in it doesn't leave a session
 behind. One where anything was used, named or split does, and so does one whose
@@ -47,13 +46,25 @@ cx sessions                           # all of them
 cx open build                         # show one in the app
 ```
 
-## Name it
+## Tell them apart
 
-**Rename Session** is in `⌘K`. A name can stand for the session in every
-command. Panes can have names as well:
+A session gets a number when it is made: the lowest that is free on its machine. It
+keeps it until it is ended, and has the same one on every Mac and phone that shows
+it. The number is before its name in the switcher, in [All
+Tabs](window.md#all-tabs-at-a-glance), in the sidebar and under the name of the
+machine at the left of the tabs.
+
+Without a name of its own, a session goes by what is in it: an agent's
+conversation, the program that runs, or the folder. To give it one, choose it in
+the switcher and press ⌘R, or point at its name in All Tabs and click the pencil.
+Type the name and press ↩. An empty one takes it away again. **Rename Session** in
+`⌘K` does it for the session of the window.
+
+Both can stand for the session in every command. Panes can have names as well:
 
 ```sh
-cx rename build "nightly build"
+cx open 2                             # by its number
+cx rename 2 "nightly build"
 cx label $CX_PANE tests               # from now on `cx run tests '…'` works
 cx label tests                        # without a name, takes it away
 ```

@@ -541,7 +541,7 @@ private struct SwitcherPresenter: View {
         PanelPresenter(item: model.isOpen ? true : nil, alignment: .topLeading,
                        insets: EdgeInsets(top: PanelInsets.popover.top, leading: leading, bottom: 24, trailing: 2 * Glass.gap),
                        dim: 0, onDismiss: { model.close() }) { _ in
-            Switcher(model: model)
+            Switcher(model: model, naming: state.naming)
         }
         .onChange(of: model.isOpen) { _, open in if !open { state.focusActiveSurface() } }
     }

@@ -56,6 +56,22 @@ struct SwitcherTests {
         #expect(rows.sorted { SessionNews.order($0, $1) { $0.id == "told" ? told : nil } }.map(\.id) == ["asks", "told", "open"])
     }
 
+    @MainActor @Test func aNameIsGivenInPlace() throws {
+        let naming = SessionNaming(), s = try session("s", #","label":"shop","number":2"#)
+        naming.begin(s)
+        #expect(naming.session == s && naming.draft == "shop")
+        naming.end(keeping: false)
+        #expect(!naming.isOn && naming.ends == 1)
+        // A shell without a record has nothing that could keep one.
+        naming.begin(try session("a"))
+        #expect(!naming.isOn)
+    }
+
+    @MainActor @Test func aSessionIsFoundByItsNumber() throws {
+        let s = try session("s", #","number":12"#)
+        #expect(DetachedSessions.matches(s, "12") && DetachedSessions.matches(s, "term") && !DetachedSessions.matches(s, "2"))
+    }
+
     @MainActor @Test func theFocusStaysOnWhatIsListed() {
         let model = SwitcherModel()
         model.order = ["a", "b", "c"]

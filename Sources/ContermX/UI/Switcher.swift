@@ -62,6 +62,15 @@ final class SwitcherModel: ObservableObject {
     func key(_ event: NSEvent, _ state: AppState) -> Bool {
         rests()
         if stops.key(event) { return true }
+        if event.modifierFlags.contains(.command), let s = focus.flatMap(Self.session) {
+            switch event.keyCode {
+            case 15: rename(s, state); return true
+            case 36, 76: openApart(s, state); return true
+            // In the field it takes away what was typed.
+            case 51 where query.isEmpty: end(s, state); return true
+            default: break
+            }
+        }
         switch event.keyCode {
         case 53: query.isEmpty ? close() : (query = "")
         case 125, 126:
@@ -77,17 +86,39 @@ final class SwitcherModel: ObservableObject {
 
     /// Where the picture of the chosen session is in the window.
     var preview = CGRect.zero
+    /// Whether there is room for it, and with it for what can be done to the session.
+    var hasPreview = false
 
     func go(_ id: String, _ state: AppState) {
         guard let app = NSApp.delegate as? AppDelegate else { return }
         close()
-        if let s = DetachedSessions.shared.machines.flatMap(\.sessions).first(where: { $0.id == id }) {
+        if let s = Self.session(id) {
             guard s.id != state.sessionID.uuidString else { return }
             app.openSession(s, from: preview, instead: state)
         } else {
             state.crossing.start(to: CxRemote.display(id), in: state)
             app.connect(to: id, instead: state)
         }
+    }
+
+    private static func session(_ id: String) -> Cx.SessionInfo? { DetachedSessions.shared.machines.flatMap(\.sessions).first { $0.id == id } }
+
+    func rename(_ s: Cx.SessionInfo, _ state: AppState) {
+        guard SessionNaming.canName(s) else { return }
+        if hasPreview { focus = s.id; return state.naming.begin(s) }
+        close()
+        state.beginRenameSession(.init(id: s.id, label: s.label, title: s.title))
+    }
+
+    func openApart(_ s: Cx.SessionInfo, _ state: AppState) {
+        guard s.id != state.sessionID.uuidString else { return }
+        close()
+        (NSApp.delegate as? AppDelegate)?.openSession(s)
+    }
+
+    /// The list stays, for the next one.
+    func end(_ s: Cx.SessionInfo, _ state: AppState) {
+        if s.id == state.sessionID.uuidString { close(); state.askToEndSession() } else { DetachedSessions.confirmEnd(s) }
     }
 }
 
@@ -152,6 +183,7 @@ struct SessionNews: Equatable {
 struct Switcher: View {
     @EnvironmentObject private var state: AppState
     @ObservedObject var model: SwitcherModel
+    @ObservedObject var naming: SessionNaming
     @ObservedObject private var detached = DetachedSessions.shared
     @ObservedObject private var elsewhere = Elsewhere.shared
     @ObservedObject private var net = TailnetModel.shared
@@ -170,7 +202,7 @@ struct Switcher: View {
         let here = detached.machines.filter { $0.host == state.host }, rest = detached.machines.filter { $0.host != state.host }
         return (here + rest).compactMap { m in
             let isNamed = matches(MachineName.text(m.host))
-            let all = m.error == nil ? m.sessions.filter { isNamed || matches(SessionNews($0, panes($0)).title) } : []
+            let all = m.error == nil ? m.sessions.filter { isNamed || isNumber($0) || matches(title(of: $0)) } : []
             return all.isEmpty && !isNamed ? nil : Group(machine: m, sessions: SessionNews.listed(all, here: state.sessionID.uuidString) { news.word(of: $0.panes) })
         }
     }
@@ -179,13 +211,17 @@ struct Switcher: View {
         net.machines.filter { $0.state == .ready }.map(\.host)
             .filter { h in !detached.machines.contains { $0.host == h } && matches(MachineName.text(h)) }
     }
+    /// A number is one of a session, not that of its tabs in "and 2 more".
+    private func title(of s: Cx.SessionInfo) -> String { Int(model.query) != nil ? s.label ?? "" : SessionNews(s, panes(s)).title }
+    private func isNumber(_ s: Cx.SessionInfo) -> Bool { s.number.map(String.init) == model.query }
     private func matches(_ s: String) -> Bool { model.query.isEmpty || s.localizedCaseInsensitiveContains(model.query) }
 
     var body: some View {
         let groups = groups, unused = unused
         HStack(alignment: .top, spacing: Glass.gap) {
             VStack(spacing: 0) {
-                NeonCaretField(text: $model.query, placeholder: "Go to…", fontSize: Theme.ui(14), lightBackground: scheme == .light)
+                NeonCaretField(text: $model.query, placeholder: "Go to name or number…", fontSize: Theme.ui(14), lightBackground: scheme == .light)
+                    .id(naming.ends)
                     .frame(height: Theme.ui(22))
                     .padding(.horizontal, Drop.inset)
                     .padding(.vertical, 13)
@@ -211,7 +247,7 @@ struct Switcher: View {
                                 }
                                 .buttonStyle(.press)
                                 .id(host)
-                                .onHover { if $0 { model.hover(host) } }
+                                .onHover { if $0, !naming.isOn { model.hover(host) } }
                             }
                             if groups.isEmpty && unused.isEmpty { DropStatement(symbol: "magnifyingglass", title: "Nothing matches").frame(maxWidth: .infinity) }
                         }
@@ -229,15 +265,18 @@ struct Switcher: View {
             .glassPanel()
             if let s = groups.flatMap(\.sessions).first(where: { $0.id == model.focus }) {
                 let tabs = elsewhere.tabs(of: s)
-                // As large as the window has room for beside the list.
-                if let width = [440.0, 300].first(where: { Theme.ui(350) + Glass.gap + $0 + 24 <= state.tabOverview.paneArea.width }) {
-                    preview(s, tabs, width).transition(.opacity)
-                }
+                if let width = roomForPreview { preview(s, tabs, width).transition(.opacity) }
             }
         }
         .panelStops(model.stops)
         .animation(Theme.Spring.snappy, value: model.focus)
         .onAppear { model.order = order(groups, unused) }
+        .onDisappear { naming.end(keeping: false) }
+        .onChange(of: roomForPreview != nil, initial: true) { _, has in model.hasPreview = has }
+        // Its number is all that was typed, whatever else has that in its name.
+        .onChange(of: model.query) {
+            if let s = groups.flatMap(\.sessions).first(where: isNumber) { model.focus = s.id }
+        }
         .onChange(of: model.focus) { _, id in
             // The keyboard stays in the field, so VoiceOver isn't told of the row.
             let s = groups.flatMap(\.sessions).first { $0.id == id }
@@ -256,8 +295,13 @@ struct Switcher: View {
         }
     }
 
+    /// As large as the window has room for beside the list.
+    private var roomForPreview: CGFloat? {
+        [440, 300].first { Theme.ui(350) + Glass.gap + $0 + 24 <= state.tabOverview.paneArea.width }
+    }
+
     private func preview(_ s: Cx.SessionInfo, _ tabs: [FarTab], _ width: CGFloat) -> some View {
-        SwitcherPreview(session: s, tabs: tabs, width: width) { tab in
+        SwitcherPreview(session: s, tabs: tabs, width: width, model: model, naming: naming) { tab in
             model.close()
             (NSApp.delegate as? AppDelegate)?.openTab(tab, from: model.preview, instead: state)
         } placed: { model.preview = $0 }
@@ -290,14 +334,10 @@ struct Switcher: View {
             HStack(spacing: 11) {
                 SessionThumb(session: s, tab: elsewhere.opening(s, at: word?.place?.pane), size: CGSize(width: 74, height: 46), isHere: isHere)
                 VStack(alignment: .leading, spacing: 2) {
-                    HStack(spacing: 5) {
+                    HStack(spacing: 6) {
+                        SessionNumber(number: s.number)
                         Text(news.title).font(Drop.display(13)).lineLimit(1)
-                        if isHere {
-                            Text("Here").font(Drop.display(10.5, .semibold)).foregroundStyle(scheme == .dark ? Color.black : .white)
-                                .padding(.horizontal, 6).frame(height: 16)
-                                .background(Capsule().fill(Color.primary.opacity(0.85)))
-                                .fixedSize()
-                        }
+                        if isHere { HereMark() }
                     }
                     HStack(spacing: 5) {
                         if let agent = news.agent { AgentMark(tool: agent, size: 11) }
@@ -319,21 +359,15 @@ struct Switcher: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.press)
-        .onHover { if $0 { model.hover(s.id) } }
+        .onHover { if $0, !naming.isOn { model.hover(s.id) } }
         .contextMenu {
-            Button("Open in New Window") { model.close(); (NSApp.delegate as? AppDelegate)?.openSession(s) }.disabled(isHere)
-            // A lone shell has no record to hold a name.
-            if s.panes != [s.id] {
-                Button("Rename…") {
-                    model.close()
-                    state.beginRenameSession(.init(id: s.id, label: s.label, title: s.title))
-                }
-            }
+            Button("Open in New Window") { model.openApart(s, state) }.disabled(isHere)
+            if SessionNaming.canName(s) { Button("Rename…") { model.rename(s, state) } }
             Divider()
-            Button("End Session…", role: .destructive) { model.close(); DetachedSessions.confirmEnd(s) }.disabled(isHere)
+            Button("End Session…", role: .destructive) { model.end(s, state) }
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(news.title), \(news.agent.map { $0.displayName + ", " } ?? "")\(news.line)\(isHere ? ", shown here" : "")")
+        .accessibilityLabel("\(s.number.map { "\($0), " } ?? "")\(news.title), \(news.agent.map { $0.displayName + ", " } ?? "")\(news.line)\(isHere ? ", shown here" : "")")
         .accessibilityAddTraits(focused ? [.isButton, .isSelected] : .isButton)
         .accessibilityAction { model.go(s.id, state) }
     }
@@ -368,9 +402,12 @@ private struct SwitcherPreview: View {
     let session: Cx.SessionInfo
     let tabs: [FarTab]
     let width: CGFloat
+    let model: SwitcherModel
+    @ObservedObject var naming: SessionNaming
     let open: (FarTab) -> Void
     /// Where the large picture is, for it to grow from there.
     let placed: (CGRect) -> Void
+    @EnvironmentObject private var state: AppState
     @ObservedObject private var elsewhere = Elsewhere.shared
     @Environment(PanelStops.self) private var stops: PanelStops?
     @State private var over: UUID?
@@ -378,6 +415,7 @@ private struct SwitcherPreview: View {
     var body: some View {
         let big = tabs.first { $0.id == over } ?? elsewhere.opening(session)
         VStack(alignment: .leading, spacing: 10) {
+            heading
             if let big {
                 card(big, CGSize(width: width, height: (width * 0.625).rounded()), corner: 12)
                     .background(GeometryReader { geo in
@@ -416,6 +454,27 @@ private struct SwitcherPreview: View {
         .glassPanel()
         .onChange(of: session.id) { over = nil }
         .onChange(of: stops?.at) { _, at in if let t = tabs.first(where: { $0.id.uuidString == at }) { over = t.id } }
+    }
+
+    /// Which one it is, and what can be done to it.
+    private var heading: some View {
+        HStack(spacing: 2) {
+            SessionTitle(session: session, naming: naming)
+                .contentShape(Rectangle())
+                .onTapGesture(count: 2) { model.rename(session, state) }
+            Spacer(minLength: 8)
+            if !naming.isOn {
+                if SessionNaming.canName(session) { act("pencil", "Rename (⌘R)") { model.rename(session, state) } }
+                if session.id != state.sessionID.uuidString { act("macwindow.badge.plus", "Open in New Window (⌘↩)") { model.openApart(session, state) } }
+                act("power", "End Session… (⌘⌫)") { model.end(session, state) }
+            }
+        }
+        .padding(.leading, 4)
+        .frame(height: 26)
+    }
+
+    private func act(_ symbol: String, _ name: String, _ action: @escaping () -> Void) -> some View {
+        GlassButton(symbol: symbol, help: name, size: 28, action: action).panelStop(name, name, in: Circle(), press: action)
     }
 
     private var counts: String {

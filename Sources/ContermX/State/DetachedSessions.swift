@@ -308,7 +308,19 @@ final class DetachedSessions: ObservableObject {
     }
 
     static func matches(_ s: Cx.SessionInfo, _ query: String) -> Bool {
-        query.isEmpty || [s.name, s.title, s.cwd ?? "", s.host ?? ""].contains { $0.localizedCaseInsensitiveContains(query) }
+        query.isEmpty || s.number.map(String.init) == query
+            || [s.name, s.title, s.cwd ?? "", s.host ?? ""].contains { $0.localizedCaseInsensitiveContains(query) }
+    }
+
+    /// Where it is on a screen already, if anywhere.
+    static func whereabouts(_ s: Cx.SessionInfo) -> String? {
+        if (NSApp?.delegate as? AppDelegate)?.shows(s) == true { return "in another window" }
+        return s.host != nil && s.open ? "open there" : (s.attached ?? 0) > 0 ? "in use elsewhere" : nil
+    }
+
+    /// The window's own, as its server has it.
+    func session(of state: AppState) -> Cx.SessionInfo? {
+        machines.first { $0.host == state.host }?.sessions.first { $0.id == state.sessionID.uuidString }
     }
 
     /// "3 tabs · 5 shells", or what is left of it.

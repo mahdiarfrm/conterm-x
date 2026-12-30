@@ -40,11 +40,13 @@ struct MachineSections: View {
 private struct CurrentSession: View {
     let done: () -> Void
     @EnvironmentObject private var state: AppState
+    @ObservedObject private var detached = DetachedSessions.shared
 
     var body: some View {
         VStack(spacing: Theme.ui(2)) {
             HStack(spacing: SidebarRow.gap) {
                 Image(systemName: "macwindow").font(.system(size: Theme.ui(11.5), weight: .medium)).frame(width: SidebarRow.icon)
+                SessionNumber(number: detached.session(of: state)?.number, size: Theme.ui(15))
                 Text(state.sessionLabel ?? "This Window").font(.system(size: Theme.ui(12.5), weight: .semibold)).lineLimit(1)
                 Spacer(minLength: 0)
                 Menu { SessionMenuItems() } label: {
@@ -130,9 +132,7 @@ private struct SessionListRow: View {
     @State private var hovering = false
 
     private var isCurrent: Bool { state.sessionID.uuidString == session.id && state.host == session.host }
-    private var isInAWindow: Bool {
-        (NSApp.delegate as? AppDelegate)?.shownWindows.contains { $0.state.sessionID.uuidString == session.id && $0.state.host == session.host } == true
-    }
+    private var isInAWindow: Bool { (NSApp.delegate as? AppDelegate)?.shows(session) == true }
 
     private var word: News.Word? { news.word(of: session.panes) }
 
@@ -145,7 +145,11 @@ private struct SessionListRow: View {
                 }
                 .frame(width: SidebarRow.icon)
                 VStack(alignment: .leading, spacing: Theme.ui(1)) {
-                    Text(session.name).font(.system(size: Theme.ui(12.5), weight: .medium)).foregroundStyle(.primary)
+                    HStack(spacing: Theme.ui(5)) {
+                        SessionNumber(number: session.number, size: Theme.ui(15))
+                        Text(session.name).font(.system(size: Theme.ui(12.5), weight: .medium))
+                    }
+                    .foregroundStyle(.primary)
                     Text(detail).font(.system(size: Theme.ui(11))).foregroundStyle(.secondary)
                 }
                 .lineLimit(1)
@@ -187,8 +191,7 @@ private struct SessionListRow: View {
         var here = session
         // It is under its machine's name.
         here.host = nil
-        let place = isCurrent ? nil : isInAWindow ? "in another window"
-            : session.host != nil && session.open ? "open there" : (session.attached ?? 0) > 0 ? "in use elsewhere" : nil
+        let place = isCurrent ? nil : DetachedSessions.whereabouts(session)
         return [word?.title ?? DetachedSessions.summary(here), place].compactMap { $0 }.joined(separator: " · ")
     }
 }

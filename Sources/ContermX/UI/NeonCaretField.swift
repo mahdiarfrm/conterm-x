@@ -21,6 +21,8 @@ struct NeonCaretField: NSViewRepresentable {
     /// NSView's own `effectiveAppearance` doesn't follow the light-glass
     /// setting on the palette overlay, so it's passed in explicitly.
     var lightBackground: Bool = false
+    /// What is in it at first is there to be typed over.
+    var startsSelected = false
     var onSubmit: () -> Void = {}
     var onUp: () -> Void = {}
     var onDown: () -> Void = {}
@@ -79,6 +81,7 @@ struct NeonCaretField: NSViewRepresentable {
                 guard let tv, let w = tv.window,
                       w.firstResponder !== tv else { return }
                 w.makeFirstResponder(tv)
+                if startsSelected { tv.selectAll(nil) }
             }
         }
         return tv

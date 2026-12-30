@@ -26,6 +26,15 @@ import Testing
         }
     }
 
+    /// One tab each would otherwise take a line each.
+    @Test func smallSessionsShareALine() {
+        #expect(TabOverviewLayout.lines([1, 1, 2, 1], [], columns: 4) == [[0, 1, 2], [3]])
+        #expect(TabOverviewLayout.lines([1, 1, 1], [2], columns: 4) == [[0, 1], [2]])
+        #expect(TabOverviewLayout.lines([6, 1, 0, 2], [2], columns: 3) == [[0], [1], [2, 3]])
+        let l = TabOverviewLayout(sections: [1, 2], width: 1200, height: 600, aspect: 0.6)
+        #expect(l.lines == [[0, 1]] && l.width(of: 2) == 2 * l.card.width + TabOverviewLayout.gap)
+    }
+
     @Test func aWipedFrameIsBlank() throws {
         let surface = try #require(IOSurfaceCreate([
             kIOSurfaceWidth: 64, kIOSurfaceHeight: 32, kIOSurfaceBytesPerElement: 4,

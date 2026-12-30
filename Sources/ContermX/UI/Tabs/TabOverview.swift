@@ -68,6 +68,11 @@ import SwiftUI
         guard stage == .grid else { return }
         guard state.tabs.contains(where: { $0.id == id }) else {
             guard let tab = far[id] else { return }
+            // One that a window shows comes forward there, and nothing changes here.
+            if let app = NSApp.delegate as? AppDelegate, app.shows(tab.session) {
+                leave(to: state.selectedID ?? id, state)
+                return app.openTab(tab)
+            }
             // The window goes over to it, and the overview with what it showed.
             run += 1
             let mine = run
@@ -79,8 +84,7 @@ import SwiftUI
                 guard self.run == mine else { return }
                 (NSApp.delegate as? AppDelegate)?.openTab(tab, instead: state)
             }
-            // Still here: it is shown in another window, or its machine didn't
-            // answer.
+            // Still here: its machine didn't answer.
             DispatchQueue.main.asyncAfter(deadline: .now() + 4) {
                 if self.run == mine { self.stay(state) }
             }
@@ -134,6 +138,8 @@ import SwiftUI
         case (124, false): move(.right)
         case (125, false): move(.down)
         case (126, false): move(.up)
+        case (15, true): if let s = session(state) { state.naming.begin(s) }
+        case (51, true): if let s = session(state) { end(s, state) }
         case (13, true):
             guard let tab = state.tabs.first(where: { $0.id == focus }) else { return true }
             close(tab, state)
@@ -141,6 +147,15 @@ import SwiftUI
         default: return !command
         }
         return true
+    }
+
+    /// The one that the chosen tab is in.
+    private func session(_ state: AppState) -> Cx.SessionInfo? {
+        focus.flatMap { far[$0]?.session } ?? DetachedSessions.shared.session(of: state)
+    }
+
+    func end(_ s: Cx.SessionInfo, _ state: AppState) {
+        if s.id == state.sessionID.uuidString { state.askToEndSession() } else { DetachedSessions.confirmEnd(s) }
     }
 
     func close(_ tab: Tab, _ state: AppState) {
@@ -241,35 +256,57 @@ import SwiftUI
 
 /// Mounts the overview while it is open.
 struct TabOverviewHost: View {
+    @EnvironmentObject private var state: AppState
     @ObservedObject var model: TabOverviewModel
-    var body: some View { if model.isOpen { TabOverview(model: model, stage: model.stage, focus: model.focus) } }
+    var body: some View { if model.isOpen { TabOverview(model: model, naming: state.naming, stage: model.stage, focus: model.focus) } }
 }
 
 /// How many cards go side by side, and how large.
 struct TabOverviewLayout: Equatable {
     let columns: Int
     let card: CGSize
+    /// The sections, those that fit beside each other in one line.
+    let lines: [[Int]]
     static let gap: CGFloat = 24
     static let margin: CGFloat = 40
     static let caption: CGFloat = 34
 
     /// Few tabs get large cards, many smaller ones, down to where a terminal
-    /// still looks like itself. `aspect` is a card's height for its width.
-    init(sections: [Int], width: CGFloat, height: CGFloat, aspect: CGFloat) {
+    /// still looks like itself. `aspect` is a card's height for its width,
+    /// `starts` are the sections that have to begin a line.
+    init(sections: [Int], starts: Set<Int> = [], width: CGFloat, height: CGFloat, aspect: CGFloat) {
         // Side by side, sections of one or two leave room for the next.
         let most = max(sections.count > 1 ? max(sections.reduce(0, +), 3) : sections.first ?? 1, 1)
         var best = (1, CGFloat(0))
         for n in 1...max(1, min(6, most)) {
             let w = min((width - 2 * Self.margin - CGFloat(n - 1) * Self.gap) / CGFloat(n), 420)
             guard w >= 180 || n == 1 else { break }
-            let rows = sections.reduce(0) { $0 + ($1 + n - 1) / n }
-            let tall = CGFloat(rows) * (w * aspect + Self.caption + Self.gap) + CGFloat(sections.count) * 30
+            let lines = Self.lines(sections, starts, columns: n)
+            let rows = lines.reduce(0) { $0 + ($1.map { (sections[$0] + n - 1) / n }.max() ?? 0) }
+            let tall = CGFloat(rows) * (w * aspect + Self.caption + Self.gap) + CGFloat(lines.count) * 34
             // The first that shows everything is the largest that does.
             best = (n, max(w, 120))
             if tall <= height { break }
         }
         columns = best.0
         card = CGSize(width: best.1, height: best.1 * aspect)
+        lines = Self.lines(sections, starts, columns: best.0)
+    }
+
+    static func lines(_ sections: [Int], _ starts: Set<Int>, columns: Int) -> [[Int]] {
+        var out: [[Int]] = [], free = 0
+        for (i, n) in sections.enumerated() {
+            if out.isEmpty || n > free || starts.contains(i) { out.append([]); free = columns }
+            out[out.count - 1].append(i)
+            free -= n
+        }
+        return out
+    }
+
+    /// How wide so many cards are together, in as many rows as they need.
+    func width(of cards: Int) -> CGFloat {
+        let n = CGFloat(max(1, min(cards, columns)))
+        return n * card.width + (n - 1) * Self.gap
     }
 
     func rows<T>(_ items: [T]) -> [[T]] {
@@ -281,6 +318,7 @@ struct TabOverview: View {
     @EnvironmentObject var state: AppState
     @EnvironmentObject var tabGroups: TabGroupStore
     let model: TabOverviewModel
+    let naming: SessionNaming
     let stage: TabOverviewModel.Stage
     let focus: UUID?
     static let space = "overview"
@@ -298,24 +336,32 @@ struct TabOverview: View {
         let id: String
         /// Above the first of each machine.
         var machine: DetachedSessions.Machine?
-        var title: String?
+        /// Whose tabs they are, above the first of them. None while it is the
+        /// only one there is.
+        var session: Cx.SessionInfo?
         var group: TabGroup?
         var cards: [Card]
+        /// Whether nothing may stand before it in its line.
+        var startsLine = false
+        var hasHeading: Bool { session != nil || group != nil }
     }
 
     /// The window's own tabs, loose and by group.
     private var own: [Section] {
-        ([(nil, state.tabs.filter { tabGroups.group(id: $0.groupID) == nil })]
+        var parts = ([(nil, state.tabs.filter { tabGroups.group(id: $0.groupID) == nil })]
             + tabGroups.groups.map { g in (g, state.tabs.filter { $0.groupID == g.id }) })
             .filter { !$0.1.isEmpty }
-            .map { (g: TabGroup?, tabs) in
-                Section(id: "own" + (g?.id.uuidString ?? ""), title: g?.name ?? (hasOthers ? state.sessionLabel ?? "This Window" : nil),
-                        group: g, cards: tabs.map(Card.tab))
-            }
+            .map { (g: TabGroup?, tabs) in Section(id: "own" + (g?.id.uuidString ?? ""), group: g, cards: tabs.map(Card.tab)) }
+        if hasOthers, !parts.isEmpty { parts[0].session = detached.session(of: state) ?? unheard }
+        return parts
+    }
+    /// The window's session, before its server has told of it.
+    private var unheard: Cx.SessionInfo {
+        .init(id: state.sessionID.uuidString, label: state.sessionLabel, title: "This Window", cwd: nil, tabs: state.tabs.count, panes: [], open: true)
     }
 
     private var others: [Cx.SessionInfo] {
-        detached.machines.filter { $0.error == nil }.flatMap(\.sessions).filter { ($0.live ?? 0) > 0 && !Elsewhere.isShown($0) }
+        detached.machines.filter { $0.error == nil }.flatMap(\.sessions).filter { $0.isRunning && $0.id != state.sessionID.uuidString }
     }
     private var hasOthers: Bool { !others.isEmpty || detached.machines.count > 1 }
 
@@ -325,18 +371,18 @@ struct TabOverview: View {
         let here = detached.machines.filter { $0.host == state.host }, rest = detached.machines.filter { $0.host != state.host }
         let list = here.isEmpty ? [.init(host: state.host, error: nil, sessions: [])] + rest : here + rest
         return list.filter { model.only == .all || model.only == .machine($0.host) }.flatMap { m -> [Section] in
-            var parts = m.host == state.host ? own : []
-            var more = m.error == nil ? others.filter { $0.host == m.host } : []
-            // Where "Go to" leads comes first, as this machine's window does.
-            if parts.isEmpty {
-                let main = DetachedSessions.first(of: more, on: m.host, last: DetachedSessions.last(on: m.host))
-                more.removeAll { $0.id == main?.id }
-                parts.append(Section(id: m.id + "/main", title: main?.label, cards: main.map(elsewhere.tabs(of:))?.map(Card.far) ?? []))
+            let mine = m.host == state.host ? own : []
+            // By number, so that each is found where it was.
+            let more = (m.error == nil ? others.filter { $0.host == m.host } : []).enumerated()
+                .sorted { ($0.element.number ?? .max, $0.offset) < ($1.element.number ?? .max, $1.offset) }.map(\.element)
+            var parts = mine + more.map { s in Section(id: m.id + "/" + s.id, session: s, cards: elsewhere.tabs(of: s).map(Card.far)) }.filter { !$0.cards.isEmpty }
+            // What comes after a group of tabs isn't in it.
+            if mine.count > 1, parts.count > mine.count { parts[mine.count].startsLine = true }
+            if detached.machines.count > 1 {
+                if parts.isEmpty { parts.append(Section(id: m.id, cards: [])) }
+                parts[0].machine = m
+                parts[0].startsLine = true
             }
-            for (title, list) in [("In Other Windows", more.filter(\.open)), ("In the Background", more.filter { !$0.open })] where !list.isEmpty {
-                parts.append(Section(id: m.id + "/" + title, title: title, cards: list.flatMap(elsewhere.tabs(of:)).map(Card.far)))
-            }
-            if detached.machines.count > 1 { parts[0].machine = m }
             return parts
         }
     }
@@ -344,10 +390,14 @@ struct TabOverview: View {
     var body: some View {
         GeometryReader { geo in
             let sections = sections, area = model.paneArea
-            let layout = TabOverviewLayout(sections: sections.map(\.cards.count), width: geo.size.width,
+            let layout = TabOverviewLayout(sections: sections.map(\.cards.count), starts: Set(sections.indices.filter { sections[$0].startsLine }), width: geo.size.width,
                                            height: geo.size.height - Self.top - 24,
                                            aspect: area.width > 0 ? min(max(area.height / area.width, 0.4), 1) : 0.62)
-            let rows = sections.map { layout.rows($0.cards) }
+            let lines = layout.lines.map { $0.map { sections[$0] } }
+            let rows = lines.flatMap { line in
+                let parts = line.map { layout.rows($0.cards.map(\.id)) }
+                return (0..<(parts.map(\.count).max() ?? 0)).map { r in parts.flatMap { $0.indices.contains(r) ? $0[r] : [] } }
+            }
             ZStack(alignment: .top) {
                 Rectangle().fill(.regularMaterial)
                     .overlay(Color.black.opacity(0.18))
@@ -357,24 +407,11 @@ struct TabOverview: View {
                 ScrollViewReader { scroll in
                     ScrollView {
                         VStack(alignment: .leading, spacing: TabOverviewLayout.gap) {
-                            ForEach(Array(sections.enumerated()), id: \.element.id) { i, section in
+                            ForEach(Array(lines.enumerated()), id: \.element.first?.id) { i, line in
                                 VStack(alignment: .leading, spacing: 12) {
-                                    if let m = section.machine { machine(m).padding(.top, i == 0 ? 0 : 14) }
-                                    if sections.count > 1, section.title != nil { heading(section) }
-                                    ForEach(rows[i], id: \.first?.id) { row in
-                                        HStack(spacing: TabOverviewLayout.gap) {
-                                            ForEach(row) { card in
-                                                Group {
-                                                    switch card {
-                                                    case .tab(let t):
-                                                        TabCard(tab: t, tree: t.paneTree, model: model, stage: stage, focused: focus == t.id, size: layout.card)
-                                                    case .far(let f):
-                                                        FarCard(tab: f, model: model, stage: stage, focused: focus == f.id, size: layout.card)
-                                                    }
-                                                }
-                                                .id(card.id)
-                                            }
-                                        }
+                                    if let m = line.first?.machine { machine(m).padding(.top, i == 0 ? 0 : 14) }
+                                    HStack(alignment: .bottom, spacing: TabOverviewLayout.gap) {
+                                        ForEach(line) { self.section($0, layout, isAlone: sections.count == 1) }
                                     }
                                 }
                             }
@@ -395,10 +432,11 @@ struct TabOverview: View {
             }
             .coordinateSpace(name: Self.space)
             .onAppear {
-                model.show(rows.flatMap { $0.map { $0.map(\.id) } }, far(in: sections))
+                model.show(rows, far(in: sections))
                 model.appeared()
             }
-            .onChange(of: rows.flatMap { $0.map { $0.map(\.id) } }) { _, ids in model.show(ids, far(in: sections)) }
+            .onChange(of: rows) { _, ids in model.show(ids, far(in: sections)) }
+            .onDisappear { naming.end(keeping: false) }
             // A machine that answers late brings sessions of its own.
             .onChange(of: detached.machines) { elsewhere.fetch(shown: true) }
             .task {
@@ -442,14 +480,27 @@ struct TabOverview: View {
         .accessibilityAddTraits(.isHeader)
     }
 
-    private func heading(_ s: Section) -> some View {
-        HStack(spacing: 7) {
-            if let group = s.group { Circle().fill(TabGroup.color(forKey: group.colorKey)).frame(width: 8, height: 8) }
-            Text(s.title ?? "").font(.system(size: 13, weight: .semibold))
-            Text("\(s.cards.count)").font(.system(size: 12)).foregroundStyle(.secondary).monospacedDigit()
+    private func section(_ s: Section, _ layout: TabOverviewLayout, isAlone: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            if s.hasHeading, !isAlone {
+                SectionHeading(session: s.session, group: s.group, isHere: s.session?.id == state.sessionID.uuidString, model: model, naming: naming)
+                    .frame(width: layout.width(of: s.cards.count))
+                    .opacity(stage == .grid ? 1 : 0)
+            }
+            ForEach(layout.rows(s.cards), id: \.first?.id) { row in
+                HStack(spacing: TabOverviewLayout.gap) {
+                    ForEach(row) { card in
+                        Group {
+                            switch card {
+                            case .tab(let t): TabCard(tab: t, tree: t.paneTree, model: model, stage: stage, focused: focus == t.id, size: layout.card)
+                            case .far(let f): FarCard(tab: f, model: model, stage: stage, focused: focus == f.id, size: layout.card)
+                            }
+                        }
+                        .id(card.id)
+                    }
+                }
+            }
         }
-        .opacity(stage == .grid ? 1 : 0)
-        .accessibilityAddTraits(.isHeader)
     }
 
     private var controls: some View {
@@ -466,6 +517,64 @@ struct TabOverview: View {
         }
         .padding(.trailing, Glass.gap)
         .padding(.top, GlassTabBar.topInset)
+    }
+}
+
+/// Which session the tabs below are in, as far as its line goes, and what can be
+/// done to it.
+private struct SectionHeading: View {
+    let session: Cx.SessionInfo?
+    let group: TabGroup?
+    let isHere: Bool
+    let model: TabOverviewModel
+    @ObservedObject var naming: SessionNaming
+    @EnvironmentObject private var state: AppState
+    @State private var hovering = false
+
+    var body: some View {
+        HStack(spacing: 8) {
+            if let session {
+                SessionTitle(session: session, naming: naming)
+                    .layoutPriority(1)
+                    .onTapGesture(count: 2) { naming.begin(session) }
+                if isHere { HereMark() } else if let place = DetachedSessions.whereabouts(session) {
+                    Text(place).font(.system(size: 12)).foregroundStyle(.secondary).lineLimit(1)
+                }
+            }
+            if let group {
+                Circle().fill(TabGroup.color(forKey: group.colorKey)).frame(width: 8, height: 8)
+                Text(group.name).font(.system(size: 13, weight: .semibold)).lineLimit(1)
+            }
+            Rectangle().fill(Color.primary.opacity(0.16)).frame(height: 1).frame(minWidth: 0)
+            if let session, hovering, !naming.isOn {
+                HStack(spacing: 0) {
+                    if SessionNaming.canName(session) { GlassButton(symbol: "pencil", help: "Rename (⌘R)", size: 26) { naming.begin(session) } }
+                    GlassButton(symbol: "power", help: "End Session… (⌘⌫)", size: 26) { model.end(session, state) }
+                }
+                .transition(.opacity)
+            }
+        }
+        .frame(height: 24)
+        .contentShape(Rectangle())
+        .onHover { hovering = $0 }
+        .animation(Theme.Spring.snappy, value: hovering)
+        .contextMenu {
+            if isHere { SessionMenuItems() }
+            else if let session {
+                Button("Open in New Window") { (NSApp.delegate as? AppDelegate)?.openSession(session) }
+                if SessionNaming.canName(session) { Button("Rename…") { naming.begin(session) } }
+                Divider()
+                Button("End Session…", role: .destructive) { model.end(session, state) }
+            }
+        }
+        .accessibilityElement(children: naming.isOn ? .contain : .combine)
+        .accessibilityAddTraits(.isHeader)
+        .accessibilityActions {
+            if let session {
+                Button("Rename…") { naming.begin(session) }
+                Button("End Session…") { model.end(session, state) }
+            }
+        }
     }
 }
 
@@ -514,7 +623,11 @@ private struct FarCard: View {
 
     private var inGrid: Bool { stage == .grid }
     private var zooms: Bool { model.front == tab.id && !still }
-    private var detail: String? { tab.session.label ?? (tab.panes.count > 1 ? "\(tab.panes.count) panes" : nil) }
+    private var detail: String? { tab.panes.count > 1 ? "\(tab.panes.count) panes" : nil }
+    /// The only tab of a session that nobody named has its name above it already.
+    private var name: String {
+        tab.name != tab.session.name ? tab.name : SessionNews(tab.session, tab.panes.compactMap { DetachedSessions.shared.pane($0, on: tab.session.host) }).line
+    }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -535,7 +648,7 @@ private struct FarCard: View {
                 .accessibilityHidden(true)
             HStack(spacing: 6) {
                 if let agent = tab.pane?.agent { AgentMark(tool: AgentTool(rawValue: agent.tool) ?? .generic, size: 14) }
-                Text(tab.name).font(.system(size: 12.5, weight: .medium)).lineLimit(1)
+                Text(name).font(.system(size: 12.5, weight: .medium)).lineLimit(1)
                 if let detail { Text(detail).font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1) }
                 switch tab.pane?.agent?.phase {
                 case .attention: Circle().fill(Glass.attention).frame(width: 7, height: 7)
