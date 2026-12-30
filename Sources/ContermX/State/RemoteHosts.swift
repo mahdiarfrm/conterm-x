@@ -35,7 +35,10 @@ final class RemoteHosts: ObservableObject {
     var onRecord: ((String, Cx.SessionInfo) -> Void)?
 
     private static let key = "conterm.remoteHosts"
-    private struct Lane: Hashable { var name: String, onlyOwn: Bool }
+    private struct Lane: Hashable {
+        var name: String, onlyOwn: Bool
+        var isOfBlock: Bool { name != "" && name != "now" }
+    }
     private var lines: [String: [Lane: HostLine]] = [:]
     private var watches: [String: HostWatch] = [:]
     private var refreshing: Set<String> = []
@@ -108,8 +111,9 @@ final class RemoteHosts: ObservableObject {
         // Found by its name, which may be another's by now.
         let lane = Lane(name: name, onlyOwn: automatic.contains(host))
         if let l = lines[host]?[lane] { return l }
-        // An ssh is a program of its own for as long as it is kept.
-        let l = HostLine("\(host) \(name)", keeps: CxRemote.tailnetName(host) == nil ? 30 : 90) { try CxRemote.connect(host, unattended: true, onlyOwn: lane.onlyOwn) }
+        // An ssh is a program of its own for as long as it is kept, and a server
+        // allows ten in one login unless told otherwise. Each block has lanes.
+        let l = HostLine("\(host) \(name)", keeps: CxRemote.tailnetName(host) != nil ? 90 : lane.isOfBlock ? 5 : 30) { try CxRemote.connect(host, unattended: true, onlyOwn: lane.onlyOwn) }
         lines[host, default: [:]][lane] = l
         return l
     }
