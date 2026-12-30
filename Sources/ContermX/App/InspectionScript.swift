@@ -98,7 +98,7 @@ struct InspectionScript {
             return m.performActionForItem(at: m.indexOfItem(withTitle: arg!))
         default: break
         }
-        if let wc = app.windows.last { step(name, arg, in: wc) }
+        if let wc = app.shownWindows.last ?? app.windows.last { step(name, arg, in: wc) }
     }
 
     private func step(_ name: String, _ arg: String?, in wc: WindowController) {
@@ -303,7 +303,7 @@ struct InspectionScript {
                 }
                 return "\(i + 1)\(tab.id == s.selectedID ? "*" : "")\(s.isAway(tab) ? " out" : "") [\(panes.joined(separator: "; "))]"
             }
-            return "window #\(wc.window.windowNumber)\(s.home == nil ? "" : " of a tab") “\(wc.window.title)” \(NSStringFromRect(wc.window.frame))\(wc.window.isKeyWindow ? " key" : ""): \(tabs.joined(separator: ", "))"
+            return "window #\(wc.window.windowNumber)\(s.home == nil ? "" : " of a tab")\(wc.isResting ? " resting" : "") “\(wc.window.title)” \(NSStringFromRect(wc.window.frame))\(wc.window.isKeyWindow ? " key" : ""): \(tabs.joined(separator: ", "))"
         }.joined(separator: " | ")
     }
 

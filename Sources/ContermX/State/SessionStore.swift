@@ -60,6 +60,8 @@ enum SessionStore {
         /// What the programs of its panes offer beside their terminal, by pane;
         /// on that way too.
         var streams: [String: [String]]? = nil
+        /// Its window was not on screen, only those that tabs of it are in.
+        var rests: Bool? = nil
     }
 
     struct Group: Codable, Equatable {
@@ -410,7 +412,8 @@ enum SessionStore {
             sessionID: wc.state.sessionID.uuidString,
             label: wc.state.sessionLabel,
             host: wc.state.host,
-            groups: groups(of: tabs, in: TabGroupStore.shared.groups)
+            groups: groups(of: tabs, in: TabGroupStore.shared.groups),
+            rests: wc.isResting && wc.state.hasTabsOut ? true : nil
         )
     }
 

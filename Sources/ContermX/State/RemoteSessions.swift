@@ -123,9 +123,8 @@ extension AppDelegate {
         if windows.contains(where: { $0.state.host == nil && $0.state.sessionID.uuidString == link.session }) || CxServer.session(link.session) != nil {
             if let info = CxServer.session(link.session) { openSession(info) }
             guard let wc = windows.first(where: { $0.state.host == nil && $0.state.sessionID.uuidString == link.session }) else { return }
-            wc.window.makeKeyAndOrderFront(nil)
+            bring(wc, to: pane)
             NSApp.activate(ignoringOtherApps: true)
-            if let pane { wc.state.jumpToPane(pane) }
             return
         }
         if let host = RemoteHosts.shared.hosts.keys.sorted().first(where: link.isOn) {
@@ -144,17 +143,16 @@ extension AppDelegate {
         guard CxRemote.isValid(host) else { turnBack(old); return Sounds.play(.error) }
         // Closed a moment ago, it would end while it is on its way back.
         if let id { ClosedSessions.shared.release(id) }
-        let show = { [weak self] () -> Bool in
+        let show = { [weak self] (old: AppState?) -> Bool in
             guard let self, let wc = windows.first(where: { wc in
                 wc.state.host == host && (wc.state.sessionID.uuidString == id
                     || pane.flatMap(UUID.init(uuidString:)).flatMap(wc.state.pane(id:)) != nil)
             }) else { return false }
-            wc.window.makeKeyAndOrderFront(nil)
+            bring(wc, to: pane.flatMap(UUID.init(uuidString:)), instead: old)
             if activate { NSApp.activate(ignoringOtherApps: true) }
-            if let pane = pane.flatMap(UUID.init(uuidString:)) { wc.state.jumpToPane(pane) }
             return true
         }
-        if show() { return turnBack(old) }
+        if show(old) { return }
         cross(old, to: DetachedSessions.shared.machines.first { $0.host == host }?.sessions.first { $0.id == id }, on: host, at: pane.flatMap(UUID.init(uuidString:)), from: from)
         let isWanted = trip(of: old)
         RemoteHosts.shared.refresh(host)
@@ -163,7 +161,7 @@ extension AppDelegate {
             // A window that is no longer to go there has another way by now, or none.
             guard let self, isWanted() else { return }
             // The window that comes takes the picture with it.
-            guard !show() else { return turnBack(old) }
+            guard !show(old) else { return }
             switch r {
             case .failure(let e):
                 turnBack(old)
@@ -182,7 +180,7 @@ extension AppDelegate {
                 }
                 openNewWindow(restore: SessionStore.aim(window, at: pane.flatMap(UUID.init(uuidString:))), instead: controller(of: old))
                 CxServer.layoutChanged()
-                _ = show()
+                _ = show(nil)
             }
         }
     }

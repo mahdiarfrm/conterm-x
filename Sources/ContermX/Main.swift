@@ -52,7 +52,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
            let wc = allWindows.first(where: { $0.window === key }) {
             return wc.state
         }
-        return (frontTerminal ?? windows.first)?.state
+        return (frontTerminal ?? shownWindows.first ?? windows.first)?.state
     }
 
     /// The terminal window nearest the front, for when Settings or About is
@@ -64,7 +64,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
     }
 
     var window: NSWindow? {
-        NSApp.keyWindow ?? windows.first?.window
+        NSApp.keyWindow ?? (shownWindows.first ?? windows.first)?.window
     }
 
     /// Reload the libghostty config (picking up an edited
@@ -181,7 +181,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
             for (i, entry) in SessionStore.loadWindows().enumerated() {
                 openNewWindow(
                     showLaunchOverlay: i == 0 && prefs.shouldShowLaunchOverlay,
-                    restore: entry
+                    restore: entry,
+                    rests: entry.rests == true
                 )
             }
         }
@@ -235,13 +236,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
     @discardableResult
     func openNewWindow(showLaunchOverlay: Bool = false,
                         restore: SessionStore.Window? = nil,
+                        rests: Bool = false,
                         instead old: WindowController? = nil) -> WindowController {
         comeBack(orNew: false)
         if let id = restore?.sessionID { ClosedSessions.shared.release("\(id)") }
         var restore = restore
         if let old { restore?.frame = NSStringFromRect(old.window.frame) }
-        // Nothing of the old one closes the window any more.
-        old?.state.ownWindow = nil
+        let given = old.map(giveUpWindow)
         let wc = WindowController(
             prefs: prefs,
             ghostty: ghostty,
@@ -251,15 +252,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
             tabGroups: tabGroups,
             showLaunchOverlay: showLaunchOverlay,
             restore: restore,
-            insteadOf: old?.state,
-            in: old?.window
+            insteadOf: old,
+            in: given,
+            rests: rests
         )
         // Gone back to before anything was done in it, it still counts as new.
         wc.state.isFresh = restore?.sessionID.map { DetachedSessions.unused.remove($0) != nil } ?? true
         windows.append(wc)
         // Before anything counts who waits: they would seem to begin anew.
         sessions.catchUp()
-        Sounds.play(old == nil ? .open : .tabSwitch)
+        if !rests { Sounds.play(old == nil ? .open : .tabSwitch) }
         DetachedSessions.shared.refreshSoon()
         watchRemoteHosts()
         // Per-window close confirmation routes through windowShouldClose
@@ -267,6 +269,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         wc.window.delegate = self
         if let old { leave(old) }
         reopenTabWindows(of: wc.state)
+        // What it stayed for is gone.
+        if wc.isResting, !wc.state.hasTabsOut { wc.window.makeKeyAndOrderFront(nil) }
         clog("conterm: openNewWindow #\(wc.window.windowNumber) → windows=\(windows.count) nsappWindows=\(NSApp.windows.count)")
         return wc
     }
@@ -277,11 +281,52 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
                          showLaunchOverlay: false, showing: (tab, home), frame: frame)
     }
 
+    /// The window of a session, for another one.
+    private func giveUpWindow(_ old: WindowController) -> NSWindow {
+        guard old.state.hasTabsOut else {
+            // Nothing of it closes the window any more.
+            old.state.ownWindow = nil
+            return old.window
+        }
+        // In full screen it has a size that no other window may have.
+        let was = old.window.frame, isFull = old.window.styleMask.contains(.fullScreen)
+        return old.stepAside(at: isFull ? was : TabWindows.frame(was.size, droppedAt: nil, from: was, others: allWindows.map(\.window.frame), screens: NSScreen.screens.map(\.visibleFrame)))
+    }
+
     /// The window has gone over to another session. What it showed runs on, and
-    /// is still in sight while it fades.
+    /// is still in sight while it fades. With tabs in windows of their own the
+    /// session stays open here, and they stay where they are.
     private func leave(_ old: WindowController) {
-        old.state.closeOutcome = .detach
-        settle(old, after: WindowController.faded)
+        guard old.isResting else {
+            old.state.closeOutcome = .detach
+            return settle(old, after: WindowController.faded)
+        }
+        old.window.delegate = self
+        // An answer that is still on its way is for the window it had.
+        old.state.trip += 1
+        old.state.answerDropAlert()
+        Transfers.shared.closed(old.state)
+        DetachedSessions.remember(old.state.sessionID.uuidString, on: old.state.host)
+        CxServer.layoutChanged()
+    }
+
+    /// Brings a session that is open here into sight, at that pane. Without a
+    /// window on screen it takes the one of `old`, or else its own.
+    func bring(_ wc: WindowController, to pane: UUID? = nil, instead old: AppState? = nil) {
+        defer { if let pane { wc.state.jumpToPane(pane) } }
+        if wc.isResting {
+            // A tab that is out can be seen without the rest.
+            if let pane, wc.state.tabs.contains(where: { wc.state.isAway($0) && $0.paneTree.root.findLeaf(of: pane) != nil }) { return turnBack(old) }
+            if let old = controller(of: old), old !== wc {
+                wc.take(giveUpWindow(old), from: old)
+                wc.window.delegate = self
+                leave(old)
+                return Sounds.play(.tabSwitch)
+            }
+        }
+        if wc.window.isMiniaturized { wc.window.deminiaturize(nil) }
+        wc.window.makeKeyAndOrderFront(nil)
+        turnBack(old)
     }
 
     /// Every way of closing ends here. `closeTab` leaves the last tab as it is,
@@ -353,7 +398,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
     private func presentBriefingIfDue() {
         guard Briefing.shared.shouldPresent else { return }
         Briefing.shared.shouldPresent = false
-        let target = windows.first { $0.window.isKeyWindow } ?? windows.first
+        let target = windows.first { $0.window.isKeyWindow } ?? shownWindows.first
         guard let target, !target.state.briefingOpen else { return }
         target.state.openBriefing()
     }
@@ -434,9 +479,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         comeBack(orNew: false)
         if let host = info.host { return openRemoteSession(info.id, pane: pane?.uuidString, on: host, from: from, instead: old) }
         if let wc = windows.first(where: { $0.state.sessionID.uuidString == info.id }) {
-            wc.window.makeKeyAndOrderFront(nil)
-            if let pane { wc.state.jumpToPane(pane) }
-            return turnBack(old)
+            return bring(wc, to: pane, instead: old)
         }
         let stored = CxServer.session(info.id)
         guard let window = stored.flatMap(SessionStore.window(from:))
@@ -455,9 +498,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
     /// The pane, in the window that has it or else in this one.
     func show(_ place: PanePlace, instead old: AppState) {
         if let wc = windows.first(where: { $0.state.pane(id: place.pane) != nil }) {
-            old.crossing.stop(old)
-            wc.window.makeKeyAndOrderFront(nil)
-            return wc.state.jumpToPane(place.pane)
+            return bring(wc, to: place.pane, instead: old)
         }
         guard let session = place.session else { return old.crossing.stop(old) }
         if let host = place.host { return openRemoteSession(session, pane: place.pane.uuidString, on: host, instead: old) }

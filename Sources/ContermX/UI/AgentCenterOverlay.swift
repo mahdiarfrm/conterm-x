@@ -364,7 +364,7 @@ private struct BackgroundSessionsBand: View {
             Button {
                 guard let wc = (NSApp.delegate as? AppDelegate)?.windows
                     .first(where: { $0.window.isKeyWindow })
-                    ?? (NSApp.delegate as? AppDelegate)?.windows.first
+                    ?? (NSApp.delegate as? AppDelegate)?.shownWindows.first
                 else { return }
                 BackgroundAgents.shared.resume(session, in: wc.state)
             } label: {

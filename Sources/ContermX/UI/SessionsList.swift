@@ -131,7 +131,7 @@ private struct SessionListRow: View {
 
     private var isCurrent: Bool { state.sessionID.uuidString == session.id && state.host == session.host }
     private var isInAWindow: Bool {
-        (NSApp.delegate as? AppDelegate)?.windows.contains { $0.state.sessionID.uuidString == session.id && $0.state.host == session.host } == true
+        (NSApp.delegate as? AppDelegate)?.shownWindows.contains { $0.state.sessionID.uuidString == session.id && $0.state.host == session.host } == true
     }
 
     private var word: News.Word? { news.word(of: session.panes) }

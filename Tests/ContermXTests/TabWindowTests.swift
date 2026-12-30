@@ -177,6 +177,19 @@ import Testing
         #expect(screens[0].contains(TabWindows.frame(restoring: above, from: home, screens: screens)))
     }
 
+    /// Its session runs on while its window shows another one: nothing can be
+    /// dropped on a bar that nobody sees.
+    @Test func aSessionOutOfSightKeepsItsTabsOutAndHasNoBar() {
+        let home = window(tabs: 2), free = moveOut(1, of: home)
+        let unseen = NSWindow(contentRect: .init(x: 0, y: 0, width: 800, height: 600), styleMask: [.titled], backing: .buffered, defer: true)
+        unseen.isReleasedWhenClosed = false
+        home.ownWindow = unseen
+        #expect(home.hasTabsOut && free.home === home)
+        #expect(home.tabStrip.isNull && TabWindows.isPulledOut(.init(x: 400, y: 590), of: home.tabStrip))
+        home.takeBack(home.tabs[1])
+        #expect(!home.hasTabsOut)
+    }
+
     @Test func aSlipOfTheHandLeavesATabInTheBar() {
         let bar = CGRect(x: 100, y: 760, width: 1000, height: 40)
         #expect(!TabWindows.isPulledOut(CGPoint(x: 500, y: 780), of: bar))

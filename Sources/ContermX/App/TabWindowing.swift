@@ -4,6 +4,8 @@ import AppKit
 /// are not among `windows`, whose every member stands for a session.
 extension AppDelegate {
     var allWindows: [WindowController] { windows + tabWindows }
+    /// Without those of sessions that run on out of sight.
+    var shownWindows: [WindowController] { windows.filter { !$0.isResting } }
 
     func tabWindow(_ window: NSWindow?) -> WindowController? { window.flatMap { w in tabWindows.first { $0.window === w } } }
 
@@ -47,6 +49,8 @@ extension AppDelegate {
     }
 
     func bringBack(_ tab: Tab, to home: AppState) {
+        // Asked for, unlike a window that is closed: it is to be seen there.
+        if let wc = controller(of: home), wc.isResting { bring(wc) }
         // The rest is done in `settleTabWindow`, as for every way of closing it.
         home.away[tab.id]?.state?.ownWindow?.close()
     }
@@ -56,6 +60,13 @@ extension AppDelegate {
     func settleTabWindow(_ wc: WindowController) {
         tabWindows.removeAll { $0 === wc }
         guard let home = wc.state.home, let tab = wc.state.tabs.first, home.isAway(tab), !home.isClosed else { return }
+        if let wc = controller(of: home), wc.isResting {
+            home.takeBack(tab)
+            home.rememberTabWindows()
+            // Nothing keeps it here any more. It runs on, and is in the list of sessions.
+            if !home.hasTabsOut { wc.window.close() }
+            return
+        }
         // Before its terminals move over.
         let departure = TabFlight.Departure(wc, tab)
         home.takeBack(tab)

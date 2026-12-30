@@ -95,6 +95,10 @@ In the tab's own window:
 last one, as ⌘Q does at once: the window shrinks into its tab. Closing this
 window never ends a shell.
 
+Go to another session or machine in the window it came from, and the tab's window
+stays where it is. The session runs on out of sight until you go back to it, or
+until its last tab window is closed.
+
 Close the window it came from, and the tab's window goes with it. Open the
 session again, also after quitting, and both are where they were. Which tabs are
 out is remembered by this Mac only: another Mac or an iPhone on the same session

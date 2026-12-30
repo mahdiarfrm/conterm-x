@@ -159,7 +159,7 @@ extension AppDelegate {
         for w in away.windows {
             guard let record = w.restored(known: known, stored: { CxServer.session($0).flatMap(SessionStore.window(from:)) }) else { continue }
             if w.isFresh, let id = record.sessionID { DetachedSessions.unused.insert(id) }
-            let wc = openNewWindow(restore: record)
+            let wc = openNewWindow(restore: record, rests: record.rests == true)
             if w.isMiniaturized { wc.window.miniaturize(nil) }
         }
         if orNew, windows.isEmpty, !reopenClosedSession() { openNewWindow() }
@@ -179,9 +179,7 @@ extension AppDelegate {
         comeBack(orNew: false)
         if !Self.inBackground { NSApp.activate(ignoringOtherApps: true) }
         if let wc = windows.first(where: { $0.state.pane(id: place.pane) != nil }) {
-            if wc.window.isMiniaturized { wc.window.deminiaturize(nil) }
-            wc.window.makeKeyAndOrderFront(nil)
-            return wc.state.jumpToPane(place.pane)
+            return bring(wc, to: place.pane)
         }
         if let host = place.host { return openRemoteSession(place.session, pane: place.pane.uuidString, on: host, activate: !Self.inBackground) }
         guard let info = place.session.flatMap(CxServer.session) else {

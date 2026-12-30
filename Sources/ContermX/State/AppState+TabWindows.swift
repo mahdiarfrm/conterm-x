@@ -10,6 +10,8 @@ extension AppState {
 
     func isAway(_ tab: Tab) -> Bool { away[tab.id] != nil }
 
+    var hasTabsOut: Bool { away.values.contains { $0.state != nil } }
+
     /// The tab in front is one that is out, seen from either window.
     var isOut: Bool { home != nil || chosenTab.map(isAway) == true }
 
@@ -104,7 +106,7 @@ extension AppState {
 
     /// Where the tabs are listed, on the screen.
     var tabStrip: CGRect {
-        guard let window = ownWindow else { return .zero }
+        guard let window = ownWindow, window.isVisible else { return .null }
         let f = window.frame
         guard prefs.tabOrientation == .horizontal else {
             return CGRect(x: f.minX, y: f.minY, width: prefs.sidebarWidth + 8, height: f.height)
