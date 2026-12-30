@@ -269,7 +269,7 @@ import Testing
         try h.wait("all of it") { try files(h, id).count == 2 }
         try put(h, "main.txt", "short\nagain\n")
         try h.wait("another change", timeout: 12) { try files(h, id).first == "M main.txt +2 -30" }
-        func ticks() throws -> [Bool]? { try view(h, id).rows?.map { $0.icon == "check" } }
+        func ticks() throws -> [Bool]? { try view(h, id).rows?.filter { $0.group == nil }.map { $0.icon == "check" } }
         try call(h, id, "reviewed")
         #expect(try files(h, id) == ["M main.txt +1 -0", "A new.txt +1 -0"] && ticks() == [true, true])
         #expect(try state(h, id)?["ahead"]?.flag == false && view(h, id).detail?.hasSuffix("all seen") == true)
@@ -288,13 +288,53 @@ import Testing
         #expect(try files(h, id) == ["A late.txt +1 -0", "M main.txt +1 -0", "A new.txt +1 -0"] && ticks() == [false, true, true])
         #expect(try view(h, id).detail?.hasSuffix("since your review") == true)
         try call(h, id, "reviewed")
-        #expect(try files(h, id) == [] && view(h, id).note == "Nothing has changed since your review")
+        let none = try view(h, id)
+        #expect(try files(h, id) == [] && none.detail == "Nothing has changed since your review" && none.rows?.map(\.title) == ["fourth", "third", "second", "first"])
         try call(h, id, "go", ["since": .text("main~3")])
         #expect(try files(h, id).count == 3 && state(h, id)?["since"]?.text == "main~3")
         #expect(try refusal(h, id, "go", ["since": .text("nowhere")]).contains("no commit or branch “nowhere”"))
         #expect(try refusal(h, id, "go", ["since": .text("--output=/tmp/x")]).contains("no commit or branch"))
         #expect(try refusal(h, id, "go", ["path": .text("/")]).contains("/ is in no git repository"))
         #expect(try files(h, id).count == 3)
+    }
+
+    @Test(.enabled(if: hasGit)) func whatWasCommittedBefore() throws {
+        let h = try harness(), repo = h.dir.path + "/repo"
+        try git(repo, "mv", "old.txt", "a new name.txt")
+        try put(h, "main.txt", "short\n")
+        try git(repo, "commit", "-qam", "second\n\nAnd why.")
+        try put(h, "main.txt", "short\nagain\n")
+        let id = try open(h)
+        try h.wait("the commits") { try view(h, id).rows?.count == 3 }
+        let rows = try #require(view(h, id).rows), commit = rows[1]
+        #expect(rows.map(\.title) == ["main.txt", "second", "first"] && rows.map(\.group) == [nil, "Commits", "Commits"])
+        #expect(try call(h, id, "history")["commits"]?.items.map { $0["what"]?.text } == ["second", "first"])
+        // Beside the list: what it says of itself, and its files.
+        #expect(try call(h, id, "select", ["paths": .list([.text(commit.id)])])["row"]?.text == commit.id)
+        try h.wait("what it did") { try view(h, id, of: commit.id).parts != nil }
+        let look = try view(h, id, of: commit.id)
+        #expect(look.title == "second" && look.detail?.hasPrefix("2 files · Demo · ") == true && look.parts?.first?.text == "And why.")
+        #expect(look.parts?.last?.rows?.map { "\($0.title) \($0.detail ?? "")" } == ["a new name.txt +0 −0", "main.txt +1 −30"])
+        // Opened, it is shown as any other changes are.
+        let open = try #require(commit.call)
+        _ = try ask(h, .init(.call, id: id, method: open.method, args: open.args))
+        #expect(try files(h, id) == ["R a new name.txt +0 -0", "M main.txt +1 -30"])
+        let then = try view(h, id)
+        #expect(then.back?.method == "back" && then.rows?.count == 2 && then.detail?.hasSuffix(" second") == true && then.actions?.isEmpty == true)
+        // Asked for what is there now, or told to go back, it does.
+        #expect(try call(h, id, "back")["row"]?.text == commit.id)
+        #expect(try files(h, id) == ["M main.txt +1 -0"] && view(h, id).back == nil && state(h, id)?["to"] == nil)
+        // The first of all was compared with nothing.
+        try call(h, id, "commit", ["commit": .text("HEAD~1")])
+        #expect(try files(h, id) == ["A gone.txt +1 -0", "A main.txt +30 -0", "A old.txt +5 -0"])
+        try call(h, id, "go")
+        #expect(try files(h, id) == ["M main.txt +1 -0"] && view(h, id).back == nil)
+        #expect(try refusal(h, id, "back").contains("what is there now"))
+        for bad in ["nowhere", "--output=/tmp/x"] { #expect(try refusal(h, id, "commit", ["commit": .text(bad)]).contains("no commit “\(bad)”")) }
+        // One that is made meanwhile comes first.
+        try git(repo, "commit", "-qam", "third")
+        try h.wait("the new one", timeout: 12) { try view(h, id).rows?.map(\.title) == ["third", "second", "first"] }
+        #expect(try view(h, id).detail == "Nothing has changed")
     }
 
     @Test(.enabled(if: hasGit)) func commentsGoToTheAgent() throws {

@@ -391,8 +391,8 @@ cx review METHOD [VALUE]...
 Shows what was changed in a git repository in the review block of the tab, or in
 a new one beside the pane: everything since the agent that runs there began, or
 since `COMMIT`. The methods are `list`, `changes`, `comment`, `comments`, `send`, `copy`,
-`change`, `remove`, `clear`, `select`, `seen`, `reviewed`, `commits`, `edit` and
-`go`. See [Review what an agent changed](agent-status.md#review-what-an-agent-changed).
+`change`, `remove`, `clear`, `select`, `seen`, `reviewed`, `commits`, `history`,
+`commit`, `back`, `edit` and `go`. See [Review what an agent changed](agent-status.md#review-what-an-agent-changed).
 
 ```sh
 cx review since=main

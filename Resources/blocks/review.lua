@@ -3,8 +3,8 @@
 -- nothing that isn't there for every block: see "Blocks" in PLUGINS.md.
 local ui = cx.ui
 -- How many files are listed; of one file how many bytes and lines are shown; and
--- how much is read of files that git doesn't know yet.
-local most, bytes, lines, fresh = 400, 256 * 1024, 3000, 4 * 1024 * 1024
+-- how much is read of files that git doesn't know yet. How many commits are listed.
+local most, bytes, lines, fresh, back_to = 400, 256 * 1024, 3000, 4 * 1024 * 1024, 30
 
 local function name_of(path) return path:match("[^/]+$") or path end
 -- Without who says so. What it is about can have a colon too.
@@ -74,6 +74,27 @@ printf '%s\0%s\0' "$h" "$n"
 printf '\0'
 g diff --no-ext-diff --no-textconv --no-color --src-prefix=a/ --dst-prefix=b/ --ignore-submodules=dirty -M --raw -z -p "$b" ${2:+"$2"} --
 ]]
+
+-- The last commits, each with its short name, what came before it, when, who and
+-- what for. What the first of all is compared with is an empty folder.
+local log = [[
+case "$2" in -*) exit 2;; esac
+e=$(g hash-object -t tree /dev/null)
+g log --no-show-signature --no-color -n "$1" --format="%H%x00%h%x00%P%x00%ct%x00%an%x00%s%x00$e%x00" "$2" --
+]]
+-- One of them: all that was said of it, and how much of each file it changed.
+local about = [[
+g log --no-show-signature --no-color -1 --format=%B "$2" --; printf '\0'
+g diff --no-ext-diff --no-textconv --ignore-submodules=dirty -M --numstat -z "$1" "$2" --
+]]
+local function commits_in(out)
+  local all, at = {}, 1
+  for id, short, parents, when, who, what, none in out:gmatch("%s*(%x+)%z(%x+)%z([%x ]*)%z(%d+)%z([^%z]*)%z([^%z]*)%z(%x+)%z") do
+    all[at] = { id = id, short = short, from = parents:match("%x+") or none, when = tonumber(when), who = plain(who), what = plain(what) }
+    at = at + 1
+  end
+  return all
+end
 
 --- A name as git writes it in the head of a patch when it has odd characters.
 local function unquoted(s)
@@ -232,6 +253,69 @@ local function print_of(s)
   return ("%x-%x"):format(#s, h)
 end
 
+-- MARK: What was committed before
+
+-- The last commits, and which one was the last then; and of those that were
+-- looked at what they did, by id.
+local past, past_of, told = {}, nil, {}
+local mark = "commit "
+local function past_one(id) for _, c in ipairs(past) do if mark .. c.id == id then return c end end end
+local function look_back(self, now)
+  if now == past_of then return end
+  past_of = now
+  if now == "" then past, told = {}, {} return end
+  ask(self.state.folder, log, { tostring(back_to), now }, function(status, out)
+    if past_of ~= now then return end
+    past = status == 0 and commits_in(out) or {}
+    self:set { version = self.state.version + 1 }
+  end)
+end
+--- The day, or of today the time.
+local function when(t)
+  if os.date("%Y%j", t) == os.date("%Y%j") then return os.date("%H:%M", t) end
+  return (os.date(os.date("%Y", t) == os.date("%Y") and "%d %b" or "%d %b %Y", t):gsub("^0", ""))
+end
+local function open_commit(c) return { method = "commit", args = { commit = c.id } } end
+
+--- What there is to see of a commit: what was said of it, and its files.
+local function of_commit(self, c)
+  local out = { title = c.what, icon = "branch", detail = c.who .. " · " .. os.date("%d %b %Y %H:%M", c.when):gsub("^0", "") .. " · " .. c.short,
+                actions = { { title = "Show Its Changes", icon = "changes", call = open_commit(c) } } }
+  local t = told[c.id]
+  if not t then
+    told[c.id] = {}
+    ask(self.state.folder, about, { c.from, c.id }, function(status, said)
+      local words, rest = said:match("^([^%z]*)%z(.*)$")
+      if status ~= 0 or not words then told[c.id] = { note = "git gave no answer" }
+      else
+        local files, at = {}, 1
+        while true do
+          local added, removed, path, e = rest:match("^(%S+)\t(%S+)\t([^%z]*)%z()", at)
+          if not added then break end
+          -- A new name comes after the old one, and both on their own.
+          if path == "" then path, e = rest:match("^[^%z]*%z([^%z]*)%z()", e) end
+          if not path then break end
+          files[#files + 1] = { path = plain(path), is = added == "-" and "binary" or "+" .. added .. " −" .. removed }
+          at = e
+        end
+        told[c.id] = { words = plain(words):match("^%s*(.-)%s*$"), files = files }
+      end
+      self:set { version = self.state.version + 1 }
+    end)
+  elseif t.files then
+    local rows = {}
+    for i, f in ipairs(t.files) do if i <= 100 then rows[i] = { id = f.path, title = f.path, detail = f.is } end end
+    out.detail = counted(#t.files, "file") .. " · " .. out.detail
+    out.parts = {}
+    -- The first line of it is the title.
+    local more = t.words:match("^[^\n]*\n%s*(.+)$")
+    if more then out.parts[1] = { kind = "text", text = more } end
+    if #rows > 0 then out.parts[#out.parts + 1] = { kind = "rows", rows = rows } end
+    if #out.parts == 0 then out.parts, out.note = nil, "It changed no file" end
+  else out.note = t.note or "Reading the commit" end
+  return out
+end
+
 -- MARK: What there is
 
 -- The files with their patches, by path; what the state has is only the list.
@@ -337,6 +421,7 @@ local function look(self)
       if now then self:clear("problem") else self:set { problem = "git gave no answer in " .. self.state.folder } end
       follow(self)
     end
+    if now and to == "" then look_back(self, now.head) end
     -- One of them may look again, and wait for that.
     local done = waiting
     waiting = {}
@@ -358,6 +443,16 @@ local function tick(self)
   if os.time() - looked >= math.max(isBusy and 2 or 8, took * 10) then look(self) end
 end
 
+--- From a commit back to what is there now, compared as it was before.
+local function leave(self, done)
+  local was = self.state.was
+  self:clear("to", "objects", "was")
+  self:set { base = was.base, since = was.since, commits = was.commits, selected = {} }
+  last = nil
+  waiting[#waiting + 1] = function() done() end
+  look(self)
+end
+
 --- Goes to the repository that a folder is in. `args`: what the block was opened
 --- with, or is told to go to.
 local function go(self, folder, args, done)
@@ -376,6 +471,7 @@ local function go(self, folder, args, done)
     local who, began = agent { id = self.id, state = { folder = root, meant = meant } }
     -- Asked for again, it goes on from where it is: from what was reviewed.
     if root == self.state.folder and files and not since and (not meant or meant == self.state.meant) then
+      if self.state.was then return leave(self, done) end
       waiting[#waiting + 1] = function() done() end
       return look(self)
     end
@@ -388,6 +484,7 @@ local function go(self, folder, args, done)
       if root ~= self.state.folder then self:set { comments = {}, seen = {}, selected = {} } end
       self:set { folder = root, base = base, commits = base ~= "", since = args.called or since ~= "" and since or base ~= "" and "agent" or "" }
       if to then self:set { to = other, objects = args.objects or "", selected = {} } else self:clear("to", "objects") end
+      if to and args.was then self:set { was = args.was } else self:clear("was") end
       if meant then self:set { meant = meant } end
       if who then self:set { agent = who } else self:clear("agent") end
       last = nil
@@ -525,13 +622,14 @@ return {
     { "since", "text", "What that is: agent, a commit or a branch as it was given, or empty after a review", required = true },
     { "to", "text", "What is compared with it, when that isn’t what is there now" },
     { "objects", "text", "Where git finds more objects" },
+    { "was", "object", "What was shown before a commit was opened, to go back to" },
     { "commits", "flag", "Whether what is committed since then is shown too", required = true },
     { "ahead", "flag", "Whether anything is" },
     { "files", "list", "Each with path, status as git has it, added, removed, and from, its name before", required = true },
     { "count", "integer", "How many there are, of which the first 400 are listed", required = true },
     { "added", "integer", "How many lines are new", required = true },
     { "removed", "integer", "How many lines are gone", required = true },
-    { "selected", "list", "The paths of what is selected" },
+    { "selected", "list", "The paths of what is selected, and the rows of commits" },
     { "seen", "object", "What of the files was seen, by path", required = true },
     { "comments", "list", "Each with id, path, line, was, code, text, and if so sent and gone, when the line has changed", required = true },
     { "agent", "object", "Who gets the comments: pane, tool, phase" },
@@ -566,6 +664,33 @@ return {
       end },
     commits = { "Shows what is committed too, or only what isn't", takes = { { "on", "flag", "Whether to show it", required = true } },
       run = function(self, args) self:set { commits = args.on } look(self) end },
+    history = { "The last commits, the newest first", effect = "look",
+      gives = { { "commits", "list", "Each with id, short, its short name, what, who and when, in seconds since 1970", required = true } },
+      run = function()
+        local out = {}
+        for i, c in ipairs(past) do out[i] = { id = c.id, short = c.short, what = c.what, who = c.who, when = c.when } end
+        return { commits = out }
+      end },
+    commit = { "Shows what a commit changed, until `back`", takes = { { "commit", "text", "Its name, or another way to say it to git, as HEAD~2", required = true } },
+      run = function(self, args, done)
+        ask(self.state.folder, log, { "1", args.commit }, function(status, out)
+          local c, s = status == 0 and commits_in(out)[1], self.state
+          if not c then return done(nil, "there is no commit “" .. args.commit .. "”") end
+          local was = s.was or not s.to and { base = s.base, since = s.since, commits = s.commits } or nil
+          if was then was.commit = c.id end
+          go(self, s.folder, { since = c.from .. ".." .. c.id, called = c.short .. " " .. c.what, was = was }, function(why)
+            if why then done(nil, why) else done {} end
+          end)
+        end)
+        return self.later
+      end },
+    back = { "Goes back from a commit to what is there now", gives = { { "row", "text", "The commit" } },
+      run = function(self, _, done)
+        local was = self.state.was
+        if not was then error("this is what is there now", 0) end
+        leave(self, function() done { row = mark .. was.commit } end)
+        return self.later
+      end },
     list = { "What has changed", effect = "look", gives = { { "files", "list", "Each with path, status, added and removed", required = true } },
       run = function(self) return { files = self.state.files } end },
     changes = { "The changes of a file, as git diff writes them", effect = "look", takes = { where }, gives = { { "text", "text", "They", required = true } },
@@ -574,8 +699,8 @@ return {
       run = function(self, args)
         local out = {}
         for i, p in ipairs(args.paths) do
-          out[i] = changed(self, p).path
-          local isListed = false
+          local isListed = past_one(p) ~= nil
+          out[i] = isListed and p or changed(self, p).path
           for _, f in ipairs(self.state.files) do isListed = isListed or f.path == out[i] end
           if not isListed then error(out[i] .. " isn't among the first " .. most, 0) end
         end
@@ -717,7 +842,10 @@ return {
       end },
   },
   view = function(self, args)
-    if args.of then return closer(self, args.of) end
+    if args.of then
+      local c = past_one(args.of)
+      return c and of_commit(self, c) or closer(self, args.of)
+    end
     local s, new = self.state, #unsent(self)
     local rows, said_of, left, called_so = {}, {}, 0, {}
     for _, f in ipairs(s.files) do called_so[name_of(f.path)] = (called_so[name_of(f.path)] or 0) + 1 end
@@ -745,26 +873,34 @@ return {
       end
       rows[i] = r
     end
+    local n = #rows
+    -- What was committed is there to be looked at when nothing else is.
+    for _, c in ipairs(files and not s.to and not s.problem and past or {}) do
+      rows[#rows + 1] = { id = mark .. c.id, title = c.what, detail = when(c.when), icon = "branch", group = "Commits", view = true, call = open_commit(c),
+                          actions = { { title = "Show Its Changes", icon = "changes", call = open_commit(c) } } }
+    end
     local actions, who = {}, s.agent and called(s.agent.tool)
     if new > 0 then
       -- An agent in an ssh that somebody typed can't be told from here.
       actions[1] = { title = (who and "Send " or "Copy ") .. counted(new, "Comment") .. (who and " to " .. who or ""), key = "cmd+shift+s",
                      call = { method = who and "send" or "copy" } }
     end
-    if s.to then actions[#actions + 1] = { title = "All Changes", call = { method = "go", args = { since = "" } } }
-    elseif #rows > 0 and (left > 0 or s.ahead) then actions[#actions + 1] = { title = "Mark Reviewed", icon = "check-all", call = { method = "reviewed" } } end
+    if s.to and not s.was then actions[#actions + 1] = { title = "All Changes", call = { method = "go", args = { since = "" } } }
+    elseif not s.to and n > 0 and (left > 0 or s.ahead) then actions[#actions + 1] = { title = "Mark Reviewed", icon = "check-all", call = { method = "reviewed" } } end
     if s.ahead then actions[#actions + 1] = { title = "Commits Too", icon = "branch", on = s.commits, call = { method = "commits", args = { on = not s.commits } } } end
     local since = s.to and s.since or s.commits and (s.since == "agent" and "since " .. (who or "the agent") .. " began" or s.since == "" and "since your review" or "since " .. s.since) or "not committed"
     local detail
-    if #rows > 0 then
-      detail = (s.count > #rows and ("the first %d of %d files"):format(#rows, s.count) or counted(s.count, "file")) .. " · +" .. s.added .. " −" .. s.removed
+    local none = "Nothing has changed" .. (s.commits and " " .. since or "")
+    if n == 0 and #rows > 0 then detail = none
+    elseif n > 0 then
+      detail = (s.count > n and ("the first %d of %d files"):format(n, s.count) or counted(s.count, "file")) .. " · +" .. s.added .. " −" .. s.removed
         .. " · " .. (left == 0 and not s.to and "all seen" or since)
     end
     return {
-      title = name_of(s.folder), icon = "changes", detail = detail,
+      title = name_of(s.folder), icon = "changes", detail = detail, back = s.was and { method = "back" } or nil,
       choose = { call = { method = "select" }, into = "paths", at = "selected" },
       rows = #rows > 0 and rows or nil,
-      note = s.problem and s.problem:gsub("^%l", string.upper) or not files and "Reading the changes" or "Nothing has changed" .. (s.commits and " " .. since or ""),
+      note = s.problem and s.problem:gsub("^%l", string.upper) or not files and "Reading the changes" or none,
       actions = actions,
     }
   end,

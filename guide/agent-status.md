@@ -242,6 +242,11 @@ the agent has asked something they stay where they are, as they would be taken f
 the answer. Afterwards a comment says **Sent**, and **Changed since** once its line is
 another.
 
+Below the files are the last 30 commits, also when nothing has changed. Select one
+to see what was said of it and which files it changed. Return or a double-click
+shows its changes, and the arrow at the top or ⌫ goes back. While a commit is
+shown it can be commented on like anything else.
+
 After an `ssh` that you typed, the changes are those on that machine, but the agent
 there can't be sent anything. The button is **Copy Comments** then: paste them into
 the agent's prompt.
@@ -267,6 +272,8 @@ In a pane on another machine it is opened there, if that machine has Conterm X
 
 ```sh
 cx review since=main                       # all that is new on this branch
+cx review commit HEAD~2                    # what one commit changed
+cx review back                             # what is there now, again
 cx review comment src/main.go 40 'Close the file too'
 cx review comments                         # what is to be sent, as text
 cx review send
