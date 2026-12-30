@@ -104,8 +104,9 @@ final class Elsewhere: ObservableObject {
                 for (id, reply) in zip(quick, r.dropFirst(several.count)) { texts[id] = reply.text.map(Self.end) }
                 for id in slow {
                     // That one block doesn't answer says nothing of the machine. Its
-                    // answer may still come, in the place of the next one's.
-                    guard let r = try? CxSocket.call(fd, Self.screen(of: id)) else { break }
+                    // answer may still come and would be taken for the next one's, so
+                    // nothing more is asked on this connection.
+                    guard let r = try? CxSocket.call(fd, Self.screen(of: id)) else { shutdown(fd, SHUT_RDWR); break }
                     texts[id] = r.text.map(Self.end)
                 }
                 return (r.prefix(several.count).flatMap { $0.sessions ?? [] }, texts)

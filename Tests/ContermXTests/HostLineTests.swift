@@ -72,6 +72,17 @@ import Testing
         #expect(far.made == 2)
     }
 
+    /// Who has what it needs without the last answer ends the connection itself.
+    @Test func oneThatIsOwedAnAnswerCanBeEnded() async {
+        let far = Far(), l = HostLine("t") { try far.connect() }
+        let kept = await withCheckedContinuation { c in
+            l.ask({ fd in shutdown(fd, SHUT_RDWR); return true }) { c.resume(returning: (try? $0.get()) == true) }
+        }
+        #expect(kept)
+        #expect(await ask(l))
+        #expect(far.made == 2)
+    }
+
     @Test func itIsNotKeptForEver() async throws {
         let far = Far(), l = HostLine("t", keeps: 0.1) { try far.connect() }
         #expect(await ask(l))
