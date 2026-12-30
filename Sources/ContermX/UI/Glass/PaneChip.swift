@@ -31,6 +31,7 @@ private struct PaneChip<S: Shape>: ViewModifier {
     let shape: S
     @Environment(\.overStreamingPane) private var streaming
     @Environment(\.accessibilityReduceTransparency) private var opaque
+    @Environment(\.controlActiveState) private var window
     @State private var saving = false
 
     func body(content: Content) -> some View {
@@ -43,7 +44,10 @@ private struct PaneChip<S: Shape>: ViewModifier {
             } else if #available(macOS 26, *), !opaque {
                 // A terminal is flat and dark, and bare glass all but
                 // vanishes on it; a breath of white gives it a body.
-                content.contrasting(in: shape).glassEffect(.regular.tint(tint?.opacity(0.45) ?? .white.opacity(0.08)).interactive(), in: shape)
+                // The system takes the colour out of glass in a window behind
+                // others, where it is needed most.
+                content.background(tint?.opacity(window == .inactive ? 0.4 : 0) ?? .clear, in: shape)
+                    .contrasting(in: shape).glassEffect(.regular.tint(tint?.opacity(0.45) ?? .white.opacity(0.08)).interactive(), in: shape)
             } else {
                 content.glassBubble(tint.map { .tinted($0) } ?? .plain, in: shape)
             }
