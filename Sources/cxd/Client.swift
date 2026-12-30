@@ -223,11 +223,15 @@ final class Client {
         let path = try BlockFiles.path(type)
         var one: FileBlock?
         one = FileBlock(path: path, args: .null, folder: q.folder) { [weak self] r in
-            func done(_ r: Result<JSON, BlockFailure>) { answer(r); one?.isPassing = true; one?.close(); one = nil }
+            func done(_ r: Result<JSON, BlockFailure>) {
+                if let one { self?.passing[ObjectIdentifier(one)] = nil }
+                answer(r); one?.isPassing = true; one?.close(); one = nil
+            }
             switch r {
             case .failure(let e): answer(.failure(e)); one = nil
             case .success(let b):
-                guard let self else { return done(.failure(.init("nobody waits for it"))) }
+                guard let self, !closing else { return done(.failure(.init("nobody waits for it"))) }
+                passing[ObjectIdentifier(b)] = b
                 b.onEvent = { [weak server, weak b] in if let b { server?.noticed(b, $0, $1) } }
                 guard b.contract.kept == true else { return done(.failure(.init("a \(b.contract.type) has to be open for that; name one"))) }
                 call(b, q.method ?? "", q.args ?? .null, done)
@@ -235,6 +239,10 @@ final class Client {
         }
         _ = one
     }
+
+    /// The blocks that are there for one call of this client. Without it nobody
+    /// waits for them, and what they have begun is to end.
+    private var passing: [ObjectIdentifier: FileBlock] = [:]
 
     /// The one way to a block's methods.
     func call(_ b: any Block, _ method: String, _ args: JSON, _ answer: @escaping BlockAnswer) {
@@ -346,6 +354,9 @@ final class Client {
     private func close() {
         closing = true
         leave(for: nil)
+        let left = passing.values
+        passing = [:]
+        left.forEach { $0.close() }
         // One that is held can't be let go of.
         release()
         writer.cancel()

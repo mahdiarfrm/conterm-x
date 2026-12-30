@@ -72,8 +72,10 @@ public struct BlockContract: Codable, Sendable, Equatable {
 
     public struct Method: Codable, Sendable, Equatable {
         public var name: String, about: String, effect: Effect, takes: [Field], gives: [Field]
-        public init(_ name: String, _ about: String, _ effect: Effect, takes: [Field] = [], gives: [Field] = []) {
-            self.name = name; self.about = about; self.effect = effect; self.takes = takes; self.gives = gives
+        /// It answers when its work is done, however long that takes.
+        public var long: Bool?
+        public init(_ name: String, _ about: String, _ effect: Effect, takes: [Field] = [], gives: [Field] = [], long: Bool? = nil) {
+            self.name = name; self.about = about; self.effect = effect; self.takes = takes; self.gives = gives; self.long = long
         }
     }
     public struct Event: Codable, Sendable, Equatable {

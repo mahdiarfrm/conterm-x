@@ -233,7 +233,8 @@ private func useKept(_ type: String, _ c: BlockContract, _ name: String, _ a: Ar
         for f in m.takes where f.pane == true && args[f.name] == nil { args[f.name] = .text(me) }
         q.args = .object(args)
     }
-    try printResult(on(there ?? host) { try blockRequest(q, timeout: a.number("--timeout") ?? 60) }.result ?? .object([:]), json: json, byLine: true)
+    let most = a.number("--timeout") ?? (m.long == true ? nil : 60)
+    try printResult(on(there ?? host) { try blockRequest(q, timeout: most) }.result ?? .object([:]), json: json, byLine: true)
 }
 
 /// A method of the block that is meant, or its end.

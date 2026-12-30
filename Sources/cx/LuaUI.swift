@@ -551,7 +551,7 @@ local function serve(d, kind)
     streams = named(d.streams, function(v, s) v.at = s.at end),
     methods = named(d.methods, function(v, m)
       if type(m.run) ~= "function" then error(v.name .. " has no run = function(self, args) … end", 0) end
-      v.effect, v.takes = m.effect, fields(m.takes)
+      v.effect, v.takes, v.long = m.effect, fields(m.takes), m.long
     end),
   })
   local self = setmetatable({ state = {}, program = d.terminal }, block)

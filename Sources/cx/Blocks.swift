@@ -226,7 +226,10 @@ final class BlockPipe {
             guard let effect = BlockContract.Effect(rawValue: m["effect"]?.string ?? "act") else {
                 throw LuaFailure(text: "the effect of \(name) must be look, act or end")
             }
-            return try .init(name, about, effect, takes: fields(m["takes"], "what \(name) takes"), gives: fields(m["gives"], "what \(name) gives"))
+            let long = m["long"]?.isTrue == true
+            if long, let api = c.api, api < 6 { throw LuaFailure(text: "long came with version 6 of the contract: write api = 6") }
+            return try .init(name, about, effect, takes: fields(m["takes"], "what \(name) takes"), gives: fields(m["gives"], "what \(name) gives"),
+                             long: long ? true : nil)
         }
         c.events = try (d["events"]?.list ?? []).map { e in
             let name = e["name"]?.string ?? ""
