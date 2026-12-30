@@ -15,6 +15,11 @@ import Testing
         #expect(next(0, .left) == nil && next(0, .up) == nil && next(4, .right) == nil && next(4, .down) == nil)
     }
 
+    @Test func theNextTakesThePlaceOfWhatIsGone() {
+        #expect([1, 4].nearest(to: 2, from: [1, 2, 3, 4]) == 4 && [1, 2].nearest(to: 4, from: [1, 2, 3, 4]) == 2)
+        #expect([1, 4].nearest(to: 4, from: [1, 2, 3, 4]) == 4 && [1, 4].nearest(to: 7, from: [1, 2, 3, 4]) == nil && [].nearest(to: 1, from: [1]) == nil)
+    }
+
     @Test func cardsFitTheWindow() {
         for sections in [[1], [2], [5], [3, 4], [12, 7, 9]] {
             for width in [CGFloat(480), 1056, 2200] {

@@ -83,6 +83,22 @@ struct SwitcherTests {
         #expect(model.focus == "c")
     }
 
+    @MainActor @Test func theNextOneTakesThePlaceOfOneThatEnded() {
+        let model = SwitcherModel()
+        model.order = ["a", "b", "c"]
+        model.focus = "b"
+        model.order = ["a", "c"]
+        #expect(model.focus == "c")
+        model.order = ["a"]
+        #expect(model.focus == "a")
+        // By what is typed, the best one.
+        model.order = ["a", "b", "c"]
+        model.focus = "b"
+        model.query = "x"
+        model.order = ["a", "c"]
+        #expect(model.focus == "a")
+    }
+
     @MainActor @Test func aPointerAtRestLeavesTheFocusAlone() {
         let model = SwitcherModel()
         model.order = ["a", "b"]

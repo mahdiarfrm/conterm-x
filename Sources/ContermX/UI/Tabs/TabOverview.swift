@@ -50,6 +50,8 @@ import SwiftUI
     }
 
     fileprivate func show(_ rows: [[UUID]], _ far: [UUID: FarTab]) {
+        // The next one takes the place of one that has ended.
+        if let focus, let near = rows.flatMap(\.self).nearest(to: focus, from: self.rows.flatMap(\.self)), near != focus { self.focus = near }
         self.rows = rows
         self.far = far
     }

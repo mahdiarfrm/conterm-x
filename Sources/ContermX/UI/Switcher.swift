@@ -16,7 +16,15 @@ final class SwitcherModel: ObservableObject {
     /// The button it drops from, in the window.
     var origin = CGRect.zero
     /// As listed, for the arrow keys.
-    var order: [String] = [] { didSet { if order != oldValue { settle() } } }
+    var order: [String] = [] {
+        didSet {
+            guard order != oldValue else { return }
+            // The next one takes the place of one that has ended, and the best
+            // one that of what no longer fits the words.
+            if query.isEmpty, let focus { self.focus = order.nearest(to: focus, from: oldValue) }
+            settle()
+        }
+    }
 
     /// The tabs beside the list, and a machine to try again.
     let stops = PanelStops()
@@ -119,6 +127,16 @@ final class SwitcherModel: ObservableObject {
     /// The list stays, for the next one.
     func end(_ s: Cx.SessionInfo, _ state: AppState) {
         if s.id == state.sessionID.uuidString { close(); state.askToEndSession() } else { DetachedSessions.confirmEnd(s) }
+    }
+}
+
+extension Array where Element: Hashable {
+    /// The same one, or that which has moved to its place in what was `old`.
+    func nearest(to e: Element, from old: [Element]) -> Element? {
+        if contains(e) { return e }
+        guard let i = old.firstIndex(of: e) else { return nil }
+        let left = Set(self)
+        return old[i...].first(where: left.contains) ?? old[..<i].last(where: left.contains)
     }
 }
 
