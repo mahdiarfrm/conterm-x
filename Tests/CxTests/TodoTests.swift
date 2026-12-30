@@ -91,10 +91,11 @@ import Testing
         let h = try harness(), id = try open(h)
         let done = DispatchGroup(), lock = NSLock()
         nonisolated(unsafe) var numbers: [String] = []
+        nonisolated(unsafe) let there = h
         for i in 0..<8 {
             done.enter()
             Thread.detachNewThread {
-                let n = (try? self.todo(h, "add", "thing \(i)")) ?? ""
+                let n = (try? self.todo(there, "add", "thing \(i)")) ?? ""
                 lock.withLock { numbers.append(n) }
                 done.leave()
             }
