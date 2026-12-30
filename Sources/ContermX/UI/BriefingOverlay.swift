@@ -107,7 +107,7 @@ struct BriefingOverlay: View {
                 ForEach(work, id: \.root) { snap in
                     DropRow(action: { state.closeBriefing(); state.review(snap.root) }) {
                         HStack(spacing: 12) {
-                            Image(systemName: "arrow.triangle.pull")
+                            Image(systemName: "plusminus")
                                 .font(.system(size: 13, weight: .medium))
                                 .foregroundStyle(.secondary)
                                 .frame(width: 20)

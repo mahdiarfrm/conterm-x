@@ -228,7 +228,7 @@ prints the version.
 | 3 | `into`, `many` and `key` of an action, `drop`, `path` and `view` of a row, the kind of part `file`, `row` and `pane` in what a method gives, and `ui.copy` and [the others that change files](#changing-files) |
 | 4 | `again`, `unsaved` and `path` in [As a command](#as-a-command), `place` and `choose` of a view, and `instead` of a row |
 | 5 | the kind of part `changes`, the icon `check-all`, `link` in what `ui.files` gives, `copy` in what a method gives, and `say` of a terminal |
-| 6 | `kept` and `pane` in [As a command](#as-a-command), [`ui.store`](#what-is-kept-for-a-folder), `self:notify`, `field` and `aside` of a view, `text`, `group` and `mark` of a row, `enter` as a `key`, `icon` of a note, `long` of a method, the icons `circle`, `circle-check`, `working` and `testing`, and `gently` with `say` of a terminal |
+| 6 | `kept` and `pane` in [As a command](#as-a-command), [`ui.store`](#what-is-kept-for-a-folder), `self:notify`, `field` and `aside` of a view, `text`, `group` and `mark` of a row, `enter` as a `key`, `icon` of a note, `long` of a method, the icons `changes`, `checklist`, `circle`, `circle-check`, `testing`, `verified` and `working`, and `gently` with `say` of a terminal |
 
 ### Fields
 
@@ -417,12 +417,12 @@ what it depends on. For something outside, such as a folder, look with `ui.every
 and change the state when it differs. If the state has a text field `folder`, a
 terminal split off the block starts there.
 
-The icons are `add`, `archive`, `branch`, `calendar`, `check`, `check-all`,
-`circle`, `circle-check`, `clock`, `code`, `download`, `edit`, `file`, `folder`,
-`hide`, `home`, `image`, `link`, `message`, `new-folder`, `pause`, `person`, `play`,
-`refresh`, `remove`, `search`, `server`, `settings`, `show`, `star`, `stop`,
-`terminal`, `testing`, `undo`, `up`, `upload`, `warning`, `working`. Another name
-shows none. In a row that is read, `working` and `testing` move: the first is for an
+The icons are `add`, `archive`, `branch`, `calendar`, `changes`, `check`,
+`check-all`, `checklist`, `circle`, `circle-check`, `clock`, `code`, `download`,
+`edit`, `file`, `folder`, `hide`, `home`, `image`, `link`, `message`, `new-folder`,
+`pause`, `person`, `play`, `refresh`, `remove`, `search`, `server`, `settings`,
+`show`, `star`, `stop`, `terminal`, `testing`, `undo`, `up`, `upload`, `verified`,
+`warning`, `working`. Another name shows none. In a row that is read, `working` and `testing` move: the first is for an
 agent at work, the other for anything else that runs.
 
 ### A way through it

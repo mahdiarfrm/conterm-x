@@ -416,7 +416,7 @@ local function seen(self, args)
     return { title = "Number " .. it.id, detail = (it.by and "from " .. called(it.by) .. ", " or "") .. ago(it.at), parts = parts }
   end
   local s, rows, left, asked = self.state, {}, 0, 0
-  if not store then return { title = s.name, icon = "check-all", note = s.problem and s.problem:gsub("^%l", string.upper) or "" } end
+  if not store then return { title = s.name, icon = "checklist", note = s.problem and s.problem:gsub("^%l", string.upper) or "" } end
   local who = best and called(best.tool)
   local takes = best and working[best.pane]
   local function row(it, group, icon, text, detail, actions, mark)
@@ -453,7 +453,7 @@ local function seen(self, args)
   for i, it in ipairs(done) do
     if i > most then break end
     local actions = {}
-    if it.to then actions[1] = { title = "Review", icon = "branch", key = "enter", call = { method = "review", args = { id = it.id } } } end
+    if it.to then actions[1] = { title = "Review", icon = "changes", key = "enter", call = { method = "review", args = { id = it.id } } } end
     actions[#actions + 1] = again(it, "Not Done")
     row(it, "Done", "circle-check", it.said, it.to and "+" .. it.added .. " −" .. it.removed or ago(it.since), actions, "Not Done")
   end
@@ -469,7 +469,7 @@ local function seen(self, args)
   if #done > 0 then actions[#actions + 1] = { title = "Clear Done", icon = "archive", call = { method = "clear" } } end
   local open = left + #on + asked
   return {
-    title = s.name, icon = "check-all",
+    title = s.name, icon = "checklist",
     detail = holds and takes and "Waits: " .. holds or #rows > 0 and (open == 0 and "all done" or open .. " to do" .. (asked > 0 and ", " .. asked .. (asked == 1 and " needs you" or " need you") or "")) or nil,
     rows = #rows > 0 and rows or nil, note = "What comes to mind while " .. (who or "an agent") .. " works:\nwrite it down here",
     field = { title = "Add something to do", call = { method = "add" }, into = "text" },

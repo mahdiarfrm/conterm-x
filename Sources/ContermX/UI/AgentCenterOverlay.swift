@@ -624,7 +624,7 @@ private struct AgentRowView: View {
         if let snap = worktree.snapshot(forCwd: entry.cwd), !snap.isEmpty {
             Button { onJump(); entry.owningState?.review(snap.root, by: entry.pane) } label: {
                 HStack(spacing: Theme.ui(7)) {
-                    Image(systemName: "arrow.triangle.pull")
+                    Image(systemName: "plusminus")
                         .font(.system(size: Theme.ui(10), weight: .semibold))
                         .foregroundStyle(Theme.textSecondary)
                     Text(changesLabel(snap))

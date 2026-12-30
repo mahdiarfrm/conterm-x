@@ -299,7 +299,7 @@ public struct BlockView: Codable, Equatable, Sendable {
         "link": "link", "person": "person", "clock": "clock", "calendar": "calendar", "check": "checkmark", "warning": "exclamationmark.triangle",
         "star": "star", "terminal": "terminal", "branch": "arrow.triangle.branch", "settings": "gearshape", "server": "server.rack",
         "message": "bubble", "download": "arrow.down.circle", "upload": "arrow.up.circle",
-        "new-folder": "folder.badge.plus", "undo": "arrow.uturn.backward", "check-all": "checkmark.rectangle.stack", "circle": "circle", "circle-check": "checkmark.circle", "working": "circle.dotted", "testing": "circle.dotted",
+        "new-folder": "folder.badge.plus", "undo": "arrow.uturn.backward", "check-all": "checkmark.rectangle.stack", "changes": "plusminus", "checklist": "checklist", "verified": "checkmark.seal", "circle": "circle", "circle-check": "checkmark.circle", "working": "circle.dotted", "testing": "circle.dotted",
     ]
 }
 

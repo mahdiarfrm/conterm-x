@@ -761,7 +761,7 @@ return {
         .. " · " .. (left == 0 and not s.to and "all seen" or since)
     end
     return {
-      title = name_of(s.folder), icon = "branch", detail = detail,
+      title = name_of(s.folder), icon = "changes", detail = detail,
       choose = { call = { method = "select" }, into = "paths", at = "selected" },
       rows = #rows > 0 and rows or nil,
       note = s.problem and s.problem:gsub("^%l", string.upper) or not files and "Reading the changes" or "Nothing has changed" .. (s.commits and " " .. since or ""),

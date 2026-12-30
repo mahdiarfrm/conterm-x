@@ -71,7 +71,7 @@ struct ActionPill: View {
                         button("rectangle.split.1x2", "Split down (⇧⌘D)", .split(.vertical))
                     }
                     if offersFiles { button("folder", "Files (⇧⌘E)", .files) }
-                    if offersReview, !compact { button("arrow.triangle.pull", "Review changes (⇧⌘R)", .review) }
+                    if offersReview, !compact { button("plusminus", "Review changes (⇧⌘R)", .review) }
                     if !compact || !offersFiles { button("magnifyingglass", "Find (⌘F)", .find) }
                     if cwd != nil, !compact { button("doc.on.doc", "Copy the folder's path", .copyPath) }
                 }

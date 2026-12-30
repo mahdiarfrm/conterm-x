@@ -1222,7 +1222,7 @@ end
 local function seen_now(self, args)
   if args.of then return closer(self, args.of) end
   local s, rows, who, list = self.state, {}, best and called(best.tool), failing()
-  if not store then return { title = s.name, icon = "check-all", note = s.problem and s.problem:gsub("^%l", string.upper) or "" } end
+  if not store then return { title = s.name, icon = "verified", note = s.problem and s.problem:gsub("^%l", string.upper) or "" } end
   local given, fresh = {}, 0
   for _, id in ipairs(s.given or {}) do given[id] = true end
   for i, f in ipairs(list) do
@@ -1270,7 +1270,7 @@ local function seen_now(self, args)
     elseif s.phase == "new" or s.changed then actions[1] = { title = "Run", call = { method = "run" } } end
     if not isOn and s.phase ~= "new" then actions[#actions + 1] = { title = "Run Again", icon = "refresh", key = "cmd+r", call = { method = "run" } } end
     actions[#actions + 1] = { title = "Run When " .. (who and who:gsub("^t", "T") or "an Agent") .. " Is Done", icon = "clock", on = s.auto, call = { method = "auto", args = { on = not s.auto } } }
-    if isBad and good and s.repository ~= "" then actions[#actions + 1] = { title = "Review What Changed Since It Passed", icon = "branch", call = { method = "review" } } end
+    if isBad and good and s.repository ~= "" then actions[#actions + 1] = { title = "Review What Changed Since It Passed", icon = "changes", call = { method = "review" } } end
   end
   if gone then actions[#actions + 1] = { title = "Put Back", icon = "undo", key = "cmd+z", call = { method = "undo" } } end
   local detail
@@ -1282,7 +1282,7 @@ local function seen_now(self, args)
     detail = table.concat(out, " · ")
   elseif #s.checks > 0 and s.auto then detail = "runs when " .. (who or "an agent") .. " is done" end
   return {
-    title = s.name, icon = "check-all", detail = detail, rows = #rows > 0 and rows or nil, actions = actions,
+    title = s.name, icon = "verified", detail = detail, rows = #rows > 0 and rows or nil, actions = actions,
     choose = { call = { method = "select" }, into = "ids", at = "selected" },
     note = "Add the command that shows whether it works.\nIt runs each time " .. (who or "an agent") .. " is done",
     field = { title = #s.offers > 0 and #s.checks == 0 and "Or another command" or "Add a command, such as npm test", call = { method = "add", args = { run = true } }, into = "line" },

@@ -537,7 +537,7 @@ extension BlockModel {
     /// say so itself. `isAsked`: it can't be opened without being told what of.
     private static let looks: [String: (title: String, symbol: String, isAsked: Bool)] = [
         "files": ("Files", "folder", false), "nvim": ("Neovim", "doc.text", false), "agents": ("Agents", "person", false),
-        "review": ("Review", "arrow.triangle.pull", false), "todo": ("To Do", "checklist", false), "checks": ("Checks", "checkmark.seal", false), "preview": ("Preview", "server.rack", false), "log": ("Log", "doc.plaintext", true),
+        "review": ("Review", "plusminus", false), "todo": ("To Do", "checklist", false), "checks": ("Checks", "checkmark.seal", false), "preview": ("Preview", "server.rack", false), "log": ("Log", "doc.plaintext", true),
     ]
     static func name(of type: String) -> String { looks[type]?.title ?? type.prefix(1).uppercased() + type.dropFirst() }
     static func symbol(of type: String) -> String { looks[type]?.symbol ?? "square.dashed" }
