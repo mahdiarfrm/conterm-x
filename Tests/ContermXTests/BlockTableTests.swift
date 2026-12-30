@@ -13,15 +13,15 @@ import Testing
     @MainActor private final class Stage {
         let model: BlockModel, rows: BlockTable.Rows, window: NSWindow
         private(set) var calls: [BlockView.Call] = []
-        var view: String, gives: JSON?
+        var view: String, gives: JSON?, refuses: String?
         static let contract = BlockContract(type: "files", about: "t", methods: [
             .init("take", "", .act, takes: [.init("paths", .list, "", required: true), .init("to", .text, ""), .init("move", .flag, "")]),
             .init("rename", "", .act, takes: [.init("path", .text, ""), .init("name", .text, "")]),
             .init("trash", "", .end, takes: [.init("paths", .list, "")]), .init("go", "", .act, takes: [.init("path", .text, "")]), BlockView.method,
         ])
 
-        init(host: String? = nil, folder: String = "/w", _ names: [String] = ["sub/", "a.txt", "b.txt"]) {
-            model = BlockModel(id: UUID(), type: "files", host: host)
+        init(host: String? = nil, contract: BlockContract = Stage.contract, folder: String = "/w", _ names: [String] = ["sub/", "a.txt", "b.txt"]) {
+            model = BlockModel(id: UUID(), type: contract.type, host: host)
             rows = BlockTable.Rows(model)
             view = Self.view(folder, names)
             window = NSWindow(contentRect: .init(x: 0, y: 0, width: 400, height: 300), styleMask: .borderless, backing: .buffered, defer: true)
@@ -31,10 +31,12 @@ import Testing
             model.send = { [unowned self] q, then in
                 var r = Cx.Reply(ok: true)
                 switch q.verb {
-                case .inspect: r.contract = Self.contract
+                case .inspect: r.contract = contract
                 case .call where q.method == "view" && q.args?["of"] != nil: r.result = .object(["title": q.args!["of"]!, "text": .text("inside")])
                 case .call where q.method == "view": r.result = try? JSONDecoder().decode(JSON.self, from: Data(view.utf8))
-                default: calls.append(.init(q.method ?? "", q.args)); r.result = gives
+                default:
+                    calls.append(.init(q.method ?? "", q.args)); r.result = gives
+                    if let refuses { r = Cx.Reply(ok: false); r.error = refuses }
                 }
                 then(.success(r))
             }
@@ -359,5 +361,90 @@ import Testing
         let near = Stage()
         near.rows.fill(m, for: Array(near.rows.rows[0...0]))
         #expect(m.items.map(\.title) == ["Open", "", "Rename…", "Move to Trash", "", "Show in Finder", "Copy", "Copy Path"])
+    }
+
+    // MARK: A list to write in
+
+    private static let list = #"""
+        {"title":"shop","aside":false,"field":{"title":"Add something","into":"text","call":{"method":"add"}},
+         "drop":{"call":{"method":"attach"},"into":"paths"},"rows":[
+          {"id":"1","title":"First","text":"Why?","group":"Needs You","icon":"message","view":true,
+           "actions":[{"title":"Answer","key":"enter","into":"text","call":{"method":"answer","args":{"id":"1","text":""}}}]},
+          {"id":"2","title":"Second, which is long enough to need more than the one line that there is for it in this window","group":"Next","icon":"circle","mark":"Done",
+           "actions":[{"title":"Edit","key":"enter","into":"text","call":{"method":"change","args":{"id":"2","text":"Second"}}},
+                      {"title":"Done","call":{"method":"tick","args":{"ids":["2"]}}}]},
+          {"id":"3","title":"Third","group":"Next","icon":"circle"}]}
+        """#
+    private static let listContract = BlockContract(type: "todo", about: "t", methods: [
+        .init("add", "", .act, takes: [.init("text", .text, "", required: true)]), .init("attach", "", .act, takes: [.init("paths", .list, "", required: true)]),
+        .init("answer", "", .act, takes: [.init("id", .text, ""), .init("text", .text, "")]), .init("change", "", .act, takes: [.init("id", .text, ""), .init("text", .text, "")]),
+        .init("tick", "", .act, takes: [.init("ids", .list, "")]), BlockView.method,
+    ])
+    private func written() -> Stage {
+        let s = Stage(contract: Self.listContract)
+        s.view = Self.list
+        s.model.refresh()
+        s.rows.update()
+        s.window.contentView!.layoutSubtreeIfNeeded()
+        return s
+    }
+
+    @Test func rowsStandUnderTheirGroup() throws {
+        let s = written(), t = s.rows.table
+        #expect(s.rows.rows.map(\.title).map { $0.prefix(6) } == ["Needs ", "First", "Next", "Second", "Third"])
+        // A heading is only read.
+        #expect([0, 1, 2, 3, 4].map { s.rows.tableView(t, shouldSelectRow: $0) } == [false, true, false, true, true])
+        t.selectAll(nil)
+        #expect(s.model.selection == ["1", "2", "3"])
+        #expect(t.view(atColumn: 0, row: 0, makeIfNecessary: true) is BlockTable.Heading && t.view(atColumn: 0, row: 1, makeIfNecessary: true) is BlockTable.Note)
+        // As high as what is in them.
+        let high = (0..<5).map { t.rect(ofRow: $0).height }
+        #expect(high[1] > high[4] && high[3] > high[4] && high[4] >= Theme.ui(24))
+        #expect(!s.model.looksCloser)
+    }
+
+    @Test func whatAnActionAsksIsWrittenBelow() throws {
+        let s = written(), m = s.model
+        m.written = "half a thought"
+        m.press(m.rows[0])
+        s.rows.update()
+        #expect(m.asking?.action.title == "Answer" && m.written.isEmpty)
+        m.written = " Because \n"
+        m.finishWriting()
+        #expect(s.calls == [.init("answer", .object(["id": .text("1"), "text": .text("Because")]))])
+        // What was begun before is there again.
+        #expect(m.asking == nil && m.written == "half a thought")
+        m.press(m.rows[1])
+        #expect(m.written == "Second")
+        m.leaveWriting()
+        #expect(m.asking == nil && m.written == "half a thought" && s.calls.count == 1)
+        m.finishWriting()
+        #expect(s.calls.last == .init("add", .object(["text": .text("half a thought")])) && m.written.isEmpty)
+        m.written = "  "
+        m.finishWriting()
+        #expect(s.calls.count == 2)
+    }
+
+    @Test func whatIsRefusedIsStillThere() {
+        let s = written(), m = s.model
+        s.refuses = "the list changes all the time"
+        m.written = "A thought"
+        m.finishWriting()
+        #expect(m.written == "A thought" && m.problem == s.refuses)
+        m.press(m.rows[0])
+        m.written = "An answer"
+        m.finishWriting()
+        #expect(m.asking?.row == "1" && m.written == "An answer")
+    }
+
+    @Test func aClickOnTheIconTicksItOff() throws {
+        let s = written()
+        let note = try #require(s.rows.table.view(atColumn: 0, row: 3, makeIfNecessary: true) as? BlockTable.Note)
+        let button = try #require(note.subviews.compactMap { $0 as? NSButton }.first)
+        #expect(!button.isHidden && button.toolTip == "Done")
+        button.performClick(nil)
+        #expect(s.calls == [.init("tick", .object(["ids": .list([.text("2")])]))])
+        let other = try #require(s.rows.table.view(atColumn: 0, row: 4, makeIfNecessary: true) as? BlockTable.Note)
+        #expect(other.subviews.compactMap { $0 as? NSButton }.first?.isHidden == true)
     }
 }

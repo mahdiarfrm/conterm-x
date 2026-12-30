@@ -164,7 +164,7 @@ private struct Composer: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: Theme.ui(8)) {
-            CommentField(text: reader.writing?.text ?? "", type: reader.type, finish: reader.finish, cancel: reader.cancel)
+            WritingField(text: reader.writing?.text ?? "", label: "Comment", type: reader.type, finish: reader.finish, cancel: reader.cancel)
                 .overlay(alignment: .topLeading) {
                     if reader.writing?.text.isEmpty != false { Text("Comment").foregroundStyle(.tertiary).allowsHitTesting(false).accessibilityHidden(true) }
                 }
@@ -179,75 +179,6 @@ private struct Composer: View {
         }
         .font(.system(size: Theme.ui(12)))
         .card()
-    }
-}
-
-/// A few lines of text, sent with Return. It has the keyboard as soon as it is
-/// there: a field of SwiftUI gets it a moment later, and what is typed until
-/// then would go to the list.
-private struct CommentField: NSViewRepresentable {
-    let text: String
-    let type: (String) -> Void, finish: () -> Void, cancel: () -> Void
-
-    final class Field: NSTextView {
-        override func viewDidMoveToWindow() {
-            super.viewDidMoveToWindow()
-            guard let window, window.firstResponder !== self else { return }
-            window.makeFirstResponder(self)
-            setSelectedRange(NSRange(location: (string as NSString).length, length: 0))
-        }
-        /// Beside its own layout, which is for the width it has: several are
-        /// tried before one is taken.
-        func height(for width: CGFloat) -> CGFloat {
-            // The last line counts too while nothing is in it.
-            let all = string.isEmpty || string.hasSuffix("\n") ? string + "x" : string
-            return (all as NSString).boundingRect(with: NSSize(width: width, height: .greatestFiniteMagnitude), options: [.usesLineFragmentOrigin, .usesFontLeading],
-                                                  attributes: [.font: font ?? .systemFont(ofSize: Theme.ui(12))]).height.rounded(.up)
-        }
-    }
-    @MainActor final class Keys: NSObject, NSTextViewDelegate {
-        var field: CommentField
-        init(_ field: CommentField) { self.field = field }
-        func textDidChange(_ n: Notification) { (n.object as? NSTextView).map { field.type($0.string) } }
-        func textView(_ v: NSTextView, doCommandBy command: Selector) -> Bool {
-            switch command {
-            case #selector(NSResponder.insertNewline(_:)):
-                if NSApp.currentEvent?.modifierFlags.contains(.shift) == true { v.insertNewlineIgnoringFieldEditor(nil) } else { field.finish() }
-            case #selector(NSResponder.cancelOperation(_:)): field.cancel()
-            // Out of it, as from any field; a tab in a comment is of no use.
-            case #selector(NSResponder.insertTab(_:)): v.window?.selectNextKeyView(nil)
-            case #selector(NSResponder.insertBacktab(_:)): v.window?.selectPreviousKeyView(nil)
-            default: return false
-            }
-            return true
-        }
-    }
-    func makeCoordinator() -> Keys { Keys(self) }
-
-    func makeNSView(context: Context) -> Field {
-        let v = Field(usingTextLayoutManager: false)
-        v.delegate = context.coordinator
-        v.isRichText = false
-        v.allowsUndo = true
-        v.drawsBackground = false
-        v.textContainerInset = .zero
-        v.textContainer?.lineFragmentPadding = 0
-        v.textContainer?.widthTracksTextView = true
-        v.isAutomaticQuoteSubstitutionEnabled = false
-        v.isAutomaticDashSubstitutionEnabled = false
-        v.font = .systemFont(ofSize: Theme.ui(12))
-        v.textColor = .labelColor
-        v.string = text
-        v.setAccessibilityLabel("Comment")
-        return v
-    }
-    func updateNSView(_ v: Field, context: Context) {
-        context.coordinator.field = self
-        if v.string != text, !v.hasMarkedText() { v.string = text }
-    }
-    func sizeThatFits(_ size: ProposedViewSize, nsView: Field, context: Context) -> CGSize? {
-        guard let w = size.width, w.isFinite, w > 0 else { return nil }
-        return CGSize(width: w, height: nsView.height(for: w))
     }
 }
 

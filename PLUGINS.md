@@ -190,6 +190,7 @@ cx block close $B
 | [`agents`](Resources/blocks/agents.lua) | nothing | the coding agents on the machine: which wait for you, which are done and which work. A touch goes to the agent's pane. The events are `waiting` and `done` |
 | [`nvim`](Resources/blocks/nvim.lua) | `file` and `line` if wanted | Neovim, which has to be on the machine. Its state is the file in front, the cursor, the mode and what isn't saved; its methods are `open`, `files`, `selected`, `lines`, `replace`, `command`, `save` and `quit`, and it tells the event `saved` |
 | [`review`](Resources/blocks/review.lua) | `path`, `since` and `agent` if wanted | what was changed in a git repository, and comments on lines for the agent that works there. Its methods are `go`, `list`, `changes`, `select`, `seen`, `reviewed`, `commits`, `comment`, `change`, `remove`, `comments`, `send`, `copy`, `clear` and `edit`, and it tells the events `sent` and `reviewed` |
+| [`todo`](Resources/blocks/todo.lua) | `path` and `agent` if wanted | what there is to do in a folder, for you and the agents there. Its methods are `go`, `list`, `add`, `next`, `done`, `ask`, `answer`, `change`, `first`, `tick`, `again`, `remove`, `undo`, `clear`, `send`, `work`, `attach`, `detach` and `review`, and it tells the events `asks` and `done` |
 
 ```sh
 cx preview 5173
@@ -212,7 +213,7 @@ yours with the same name replaces it.
 
 ### Versions
 
-`api = 5` in a file says which version of this contract it was written for. A
+`api = 6` in a file says which version of this contract it was written for. A
 version keeps what it has; what is added later makes the next one. Conterm X runs
 files for its own version and all before it. One for a later version is refused
 with a request to update, rather than failing somewhere in between. A file
@@ -226,6 +227,7 @@ prints the version.
 | 3 | `into`, `many` and `key` of an action, `drop`, `path` and `view` of a row, the kind of part `file`, `row` and `pane` in what a method gives, and `ui.copy` and [the others that change files](#changing-files) |
 | 4 | `again`, `unsaved` and `path` in [As a command](#as-a-command), `place` and `choose` of a view, and `instead` of a row |
 | 5 | the kind of part `changes`, the icon `check-all`, `link` in what `ui.files` gives, `copy` in what a method gives, and `say` of a terminal |
+| 6 | `kept` and `pane` in [As a command](#as-a-command), [`ui.store`](#what-is-kept-for-a-folder), `self:notify`, `field` and `aside` of a view, `text`, `group` and `mark` of a row, `enter` as a `key`, the icons `circle`, `circle-check` and `working`, and `gently` with `say` of a terminal |
 
 ### Fields
 
@@ -242,6 +244,7 @@ or out is held to them, and a mistake is reported with the line it was made on.
 | `effect` | of a method: `"look"` if it changes nothing, `"end"` if it ends something, `"act"` unless given |
 | `self:set { … }`, `self:clear(name, …)` | change the state, which is told as the event `changed` |
 | `self:tell(event, data)` | tells an event of its own |
+| `self:notify(title, text, { asks = true })` | tells the user, wherever they are, as an agent that is done does. With `asks` it is something they have to see to, and `pane` is the one to go to when it isn't the block's own |
 | `self.id`, `self.args`, `self.state`, `self.folder` | its ID, what it was opened with, its state to read, and the folder it was opened in |
 | `self:finish()` | ends the block for good |
 
@@ -255,13 +258,15 @@ The name of a type is a command of `cx`. `cx counter 5` opens the block above wi
 given in the order of the fields, or by name. The block that is meant is the one
 in the tab.
 
-Three things in a file make that work well:
+These in a file make that work well:
 
 | | |
 | --- | --- |
 | `path = true` | of a `text` field, or a `list`: it names files. Someone who types one in a folder means what it is from there, so the block gets the full path |
 | `again = "go"` | the method that gets the values when there is a block of the type in the tab already. It has to take what opening one takes. Without it, `cx TYPE` opens another each time |
 | `unsaved = { at = "changed", save = { method = "save" } }` | what would be lost if the block were closed now. `at` is a list in the state with the names of it, and `save` a call that saves all. The app asks before it closes such a pane, and `cx TYPE close` refuses |
+| `pane = true` | of a `text` field: it is the ID of a pane, and the one the command was typed in unless another is given |
+| `kept = true` | what the block shows is kept for a folder, and not in its state; see [below](#what-is-kept-for-a-folder). Its methods can be called with none open |
 
 ```lua
 -- ~/.config/conterm-x/blocks/page.lua
@@ -283,6 +288,28 @@ return {
   end,
 }
 ```
+
+### What is kept for a folder
+
+The state of a block goes with the block. For what has to stay, and what several of
+them share, there is a store: a list of entries that only grows.
+
+```lua
+local store = cx.ui.store("/Users/me/shop")   -- any name; each type has its own
+local new, last = store:read(0)               -- the entries after the first 0, and how many there are
+local n = store:add({ done = 3 }, last)       -- its number, or nil if another came after `last`
+```
+
+Write down what happened, and work out from it how things are. `add` with the
+number you have read up to is refused if somebody was quicker: read again and
+decide again. So two blocks, or a block and a command, never undo each other's work.
+`store.folder` is a folder for files that belong to it, and `cx.ui.stores()` has the names of
+all that have something in them. An entry can be up to 256 KB.
+
+With `kept = true`, `cx TYPE METHOD` opens a block for that one call and
+closes it again. It is for the folder that the command is typed in, or that of
+`--cwd`. Methods that need the store have to wait until `open` is done if that takes time.
+[`todo`](Resources/blocks/todo.lua) is made like this.
 
 ### Showing it
 
@@ -340,6 +367,8 @@ A view is a table with a `title`, and any of these:
 | `drop` | what takes files that are dropped or pasted here; see [Files dropped on it](#files-dropped-on-it) |
 | `place` | where it is in something larger; see [A way through it](#a-way-through-it) |
 | `choose` | what is told of the rows that are selected; see [A way through it](#a-way-through-it) |
+| `field` | `{ title, call, into }`: a field below all of it, for a block that is there to be written in. It has the keyboard first. What an action asks for with `into` is typed there too, and files that are pasted there go to `drop` |
+| `aside` | `false` if what a row has to show beside the list is shown only when it is asked for |
 
 A row has an `id` of its own, which stays the same as long as it stands for the
 same thing, and a `title`; and if wanted `detail`, `icon`, `actions`, and one of
@@ -350,6 +379,11 @@ the file is copied there first, and the pane is shown on that device.
 `instead`, a call, is done in place of opening the `file` of a row. The file can
 still be opened with the other mouse button. A phone shows the row's `view`, if
 it has one, and has the call in the menu of the row only as one of its `actions`.
+
+Rows that are more than a name have `text`, up to three lines below the title, and
+`group`: rows of the same group that follow each other stand under its name.
+The title of such a row has several lines if it needs them. `mark` is the title of one of the row's `actions`, which a
+click on its icon does, to tick something off.
 
 `path` in a row is the full path of a file or folder that the row stands for, so
 that it can be dragged from there and its path be copied. For a row with `file`
@@ -364,7 +398,7 @@ An action has a `title` and a `call`; and if wanted:
 | `confirm` | a question to ask before it is done |
 | `into` | the text argument of the call to ask for before it is done. What `args` has for it is there to be typed over, and has to be: a screen that can't ask makes the call as it is |
 | `many` | the list argument of the call that says which rows it is for. With several rows selected, those that all have the action get one call with their lists put together |
-| `key` | a shortcut as in `init.lua`, such as `cmd+e` or `f2`. It works while the block has the keyboard, for a row's action on what is selected. The app's own shortcuts go first, and a key that types something needs `cmd` or `ctrl` |
+| `key` | a shortcut as in `init.lua`, such as `cmd+e` or `f2`. It works while the block has the keyboard, for a row's action on what is selected. The app's own shortcuts go first, and a key that types something needs `cmd` or `ctrl`. `enter` is the one that Return and two clicks do |
 
 A call is `{ method = "…", args = { … } }`, one of the block's own methods. It is
 checked when the view is made, so a mistake in one is reported at once and not
@@ -381,10 +415,10 @@ and change the state when it differs. If the state has a text field `folder`, a
 terminal split off the block starts there.
 
 The icons are `add`, `archive`, `branch`, `calendar`, `check`, `check-all`,
-`clock`, `code`, `download`, `edit`, `file`, `folder`, `hide`, `home`, `image`,
+`circle`, `circle-check`, `clock`, `code`, `download`, `edit`, `file`, `folder`, `hide`, `home`, `image`,
 `link`, `message`, `new-folder`, `pause`, `person`, `play`, `refresh`, `remove`,
 `search`, `server`, `settings`, `show`, `star`, `stop`, `terminal`, `undo`, `up`,
-`upload`, `warning`. Another name shows none.
+`upload`, `warning`, `working`. Another name shows none.
 
 ### A way through it
 

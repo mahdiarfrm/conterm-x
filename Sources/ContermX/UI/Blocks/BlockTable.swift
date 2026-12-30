@@ -43,6 +43,10 @@ extension BlockTable {
         private weak var under: Line?
         /// The first row while something new gets its name there.
         private static let draft = "\0draft"
+        /// What stands above the rows of a group.
+        private static let heading = "\0group "
+        /// What is asked is typed over a row, unless there is a field for it.
+        private var asked: BlockModel.Asking? { model.asksBelow ? nil : model.asking }
         /// What a drag brings, read once.
         private var brought: (drag: Int, cargo: Cargo?)?
         private var springs: DispatchWorkItem?, sprung: String?
@@ -81,7 +85,7 @@ extension BlockTable {
 
         func update() {
             // Its cell is the user's until they are done with it.
-            let isTyping = asking != nil && asking == model.asking
+            let isTyping = asking != nil && asking == asked
             if let was = asking, !isTyping {
                 asking = nil
                 typing?.leave()
@@ -89,19 +93,33 @@ extension BlockTable {
                 typing = nil
             }
             let isNew = place != model.view?.whereabouts
-            var new = model.rows
-            if let a = model.asking, a.row == nil { new.insert(.init(id: Self.draft, title: a.action.title, icon: a.action.icon), at: 0) }
+            var new = Self.headed(model.rows)
+            if let a = asked, a.row == nil { new.insert(.init(id: Self.draft, title: a.action.title, icon: a.action.icon), at: 0) }
             isUpdating = true
             defer { isUpdating = false }
-            show(new, afresh: isNew, but: isTyping ? model.asking?.row ?? Self.draft : nil)
+            show(new, afresh: isNew, but: isTyping ? asked?.row ?? Self.draft : nil)
             place = model.view?.whereabouts
             let chosen = IndexSet(rows.indices.filter { model.selection.contains(rows[$0].id) })
             if table.selectedRowIndexes != chosen {
                 table.selectRowIndexes(chosen, byExtendingSelection: false)
                 if let i = chosen.first, chosen.count == 1 { table.scrollRowToVisible(i) }
             }
-            if let a = model.asking, asking == nil { type(a) }
+            if let a = asked, asking == nil { type(a) }
         }
+        private static func headed(_ all: [BlockView.Row]) -> [BlockView.Row] {
+            guard all.contains(where: { $0.group != nil }) else { return all }
+            var out: [BlockView.Row] = [], seen: [String: Int] = [:], group: String?
+            for r in all {
+                if let g = r.group, g != group {
+                    seen[g, default: 0] += 1
+                    out.append(.init(id: "\(heading)\(seen[g]!) \(g)", title: g))
+                }
+                group = r.group
+                out.append(r)
+            }
+            return out
+        }
+        private func isHeading(_ i: Int) -> Bool { rows[i].id.hasPrefix(Self.heading) }
 
         /// Rows that come and go are seen to, so that one that was put into the
         /// Trash isn't just missing. `kept`: the row that is typed in.
@@ -119,22 +137,47 @@ extension BlockTable {
                 return
             }
             // A row that moves loses the keyboard, and with it what is typed.
-            let isStill = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion || table.window == nil || model.asking != nil
+            let isStill = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion || table.window == nil || asked != nil
             table.beginUpdates()
             for c in changes.removals { if case .remove(let i, _, _) = c { table.removeRows(at: [i], withAnimation: isStill ? [] : [.effectFade, .slideUp]) } }
             for c in changes.insertions { if case .insert(let i, _, _) = c { table.insertRows(at: [i], withAnimation: isStill ? [] : [.effectFade, .slideDown]) } }
             table.endUpdates()
             let was = Dictionary(old.map { ($0.id, $0) }) { a, _ in a }
             for (i, r) in new.enumerated() where r.id != kept && was[r.id].map({ $0 != r }) == true {
-                (table.view(atColumn: 0, row: i, makeIfNecessary: false) as? Cell)?.show(r)
+                if was[r.id]?.isNote != r.isNote { table.reloadData(forRowIndexes: [i], columnIndexes: [0]); continue }
+                let cell = table.view(atColumn: 0, row: i, makeIfNecessary: false)
+                (cell as? Cell)?.show(r)
+                (cell as? Note).map { show(r, in: $0) }
             }
+            measure(isStill)
+            // What was just written is seen, also with many below it.
+            if model.asksBelow, table.window?.firstResponder !== table,
+               let i = new.lastIndex(where: { was[$0.id] == nil && !$0.id.hasPrefix("\0") }) { table.scrollRowToVisible(i) }
+        }
+
+        private func show(_ r: BlockView.Row, in cell: Note) {
+            cell.show(r)
+            cell.onMark = { [weak model] in r.marking.map { model?.perform($0, on: r.id) } }
+        }
+        /// The rows that are read are as high as their text at this width.
+        private func measure(_ isStill: Bool = true) {
+            guard rows.contains(where: \.isNote) else { return }
+            NSAnimationContext.runAnimationGroup { c in
+                if isStill { c.duration = 0 }
+                table.noteHeightOfRows(withIndexesChanged: IndexSet(rows.indices))
+            }
+        }
+        fileprivate func height(ofRow i: Int) -> CGFloat {
+            guard rows.indices.contains(i) else { return table.rowHeight }
+            if isHeading(i) { return Theme.ui(i == 0 ? 22 : 32) }
+            return rows[i].isNote ? Note.height(of: rows[i], in: table.tableColumns[0].width) : table.rowHeight
         }
 
         // MARK: What is done with them
 
         @objc private func open() {
-            guard rows.indices.contains(table.clickedRow) else { return }
-            model.open(rows[table.clickedRow])
+            guard rows.indices.contains(table.clickedRow), !isHeading(table.clickedRow) else { return }
+            model.press(rows[table.clickedRow])
         }
 
         private func type(_ a: BlockModel.Asking) {
@@ -164,7 +207,7 @@ extension BlockTable {
         /// Those a menu or a drag is about: the selected ones if it began at one
         /// of them.
         private func meant(by i: Int) -> [BlockView.Row] {
-            guard rows.indices.contains(i) else { return [] }
+            guard rows.indices.contains(i), !isHeading(i) else { return [] }
             return table.selectedRowIndexes.contains(i) ? table.selectedRowIndexes.map { rows[$0] } : [rows[i]]
         }
     }
@@ -176,18 +219,33 @@ extension BlockTable.Rows: NSTableViewDataSource, NSTableViewDelegate {
     func numberOfRows(in tableView: NSTableView) -> Int { rows.count }
 
     func tableView(_ t: NSTableView, viewFor column: NSTableColumn?, row i: Int) -> NSView? {
-        let id = NSUserInterfaceItemIdentifier("cell")
-        let cell = t.makeView(withIdentifier: id, owner: nil) as? BlockTable.Cell ?? { let c = BlockTable.Cell(); c.identifier = id; return c }()
-        cell.show(rows[i])
-        return cell
+        func cell<C: NSView>(_ name: String, _ new: () -> C) -> C {
+            let id = NSUserInterfaceItemIdentifier(name)
+            return t.makeView(withIdentifier: id, owner: nil) as? C ?? { let c = new(); c.identifier = id; return c }()
+        }
+        if isHeading(i) {
+            let c = cell("heading", BlockTable.Heading.init)
+            c.show(rows[i].title)
+            return c
+        }
+        if rows[i].isNote {
+            let c = cell("note", BlockTable.Note.init)
+            show(rows[i], in: c)
+            return c
+        }
+        let c = cell("cell", BlockTable.Cell.init)
+        c.show(rows[i])
+        return c
     }
+    func tableView(_ t: NSTableView, heightOfRow i: Int) -> CGFloat { height(ofRow: i) }
+    func tableViewColumnDidResize(_ n: Notification) { measure() }
     func tableView(_ t: NSTableView, rowViewForRow i: Int) -> NSTableRowView? { BlockTable.Line() }
-    func tableView(_ t: NSTableView, typeSelectStringFor column: NSTableColumn?, row i: Int) -> String? { rows[i].title }
-    func tableView(_ t: NSTableView, shouldSelectRow i: Int) -> Bool { rows[i].id != Self.draft }
+    func tableView(_ t: NSTableView, typeSelectStringFor column: NSTableColumn?, row i: Int) -> String? { isHeading(i) ? nil : rows[i].title }
+    func tableView(_ t: NSTableView, shouldSelectRow i: Int) -> Bool { rows[i].id != Self.draft && !isHeading(i) }
 
     func tableViewSelectionDidChange(_ n: Notification) {
         guard !isUpdating else { return }
-        model.selection = Set(table.selectedRowIndexes.map { rows[$0].id })
+        model.selection = Set(table.selectedRowIndexes.filter { !isHeading($0) }.map { rows[$0].id })
     }
 
     // MARK: Dragging

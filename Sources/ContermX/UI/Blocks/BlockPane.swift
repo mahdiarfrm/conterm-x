@@ -24,10 +24,16 @@ final class BlockHost: NSView {
         addSubview(content)
         // The list with the keyboard may be gone with the next view, and one
         // may come where there was none.
-        changes = model.$view.map { $0?.rows != nil }.combineLatest(model.$filter.combineLatest(model.$going) { $0 != nil || $1 != nil }).removeDuplicates { $0 == $1 }
+        changes = model.$view.map { ($0?.rows != nil ? 1 : 0) + ($0?.field != nil ? 2 : 0) }.combineLatest(model.$filter.combineLatest(model.$going) { $0 != nil || $1 != nil }).removeDuplicates { $0 == $1 }
             .sink { [weak self] _ in
                 DispatchQueue.main.async { DispatchQueue.main.async { if let self, self.holdsKeyboard { self.takeFocus() } } }
             }
+        model.onTurn = { [weak self] toList in
+            guard let self, window != nil else { return }
+            isInList = toList && !model.rows.isEmpty
+            // What is asked has yet to come, or to go.
+            DispatchQueue.main.async { if self.holdsKeyboard { self.takeFocus() } }
+        }
     }
     required init?(coder: NSCoder) { nil }
 
@@ -58,9 +64,15 @@ final class BlockHost: NSView {
     private var wasGiven = false
     private var holdsKeyboard: Bool { hasFocus || wasGiven && window?.firstResponder === window }
     private func responderChanged() {
-        guard wasGiven, let now = window?.firstResponder else { return }
+        guard let now = window?.firstResponder else { return }
+        if hasFocus { if now is BlockTable.Table { isInList = true } else if (now as? WritingField.Field)?.isEntry == true { isInList = false } }
+        guard wasGiven else { return }
         if now === window || now === content { takeFocus() } else if !hasFocus { wasGiven = false }
     }
+
+    /// Whether one was in the list last, of a block that has a field below it:
+    /// it is there to be written in, so that has the keyboard at first.
+    private var isInList = false
 
     /// To the list itself: SwiftUI moves the focus only within what already
     /// has the keyboard, and a terminal beside this would go on typing.
@@ -68,19 +80,25 @@ final class BlockHost: NSView {
         guard let window else { return }
         wasGiven = true
         // A name is being typed.
-        guard model.asking == nil || !hasFocus else { return }
+        guard model.asking == nil || model.asksBelow || !hasFocus else { return }
         guard model.filter == nil && model.going == nil else {
             if window.firstResponder is NSText, hasFocus { return }
             if !hasFocus { window.makeFirstResponder(self) }
             return model.focus()
         }
+        if model.asksBelow, !isInList || model.asking != nil, let entry = Self.find(WritingField.Field.self, in: content, where: \.isEntry) {
+            if window.firstResponder !== entry { window.makeFirstResponder(entry); entry.toEnd() }
+            return
+        }
         let list = Self.list(in: content) ?? self
         if window.firstResponder !== list { window.makeFirstResponder(list) }
     }
-    private static func list(in view: NSView) -> NSTableView? {
-        for v in view.subviews { if let t = v as? NSTableView ?? list(in: v) { return t } }
+    private static func list(in view: NSView) -> NSTableView? { find(NSTableView.self, in: view) }
+    private static func find<V: NSView>(_ kind: V.Type, in view: NSView, where isIt: (V) -> Bool = { _ in true }) -> V? {
+        for v in view.subviews { if let t = (v as? V).flatMap({ isIt($0) ? $0 : nil }) ?? find(kind, in: v, where: isIt) { return t } }
         return nil
     }
+    private func toEntry() { isInList = false; takeFocus() }
 
     // MARK: Keys
 
@@ -109,8 +127,9 @@ final class BlockHost: NSView {
             return true
         }
         if has([], "enter", "right"), model.showsChanges { reader.enter() }
-        else if has([], "enter") || has(.cmd, "down") { model.selected.map(model.open) }
-        else if has([], "backspace") || has(.cmd, "up") || has([], "left") { model.view?.back.map(model.call) }
+        else if model.asksBelow, model.selection.isEmpty && has([], "enter", "esc") || has([], "down") && model.selected?.id == model.rows.last?.id { toEntry() }
+        else if has([], "enter") || has(.cmd, "down") { model.selected.map(model.press) }
+        else if has([], "backspace") || has(.cmd, "up") || has([], "left") { model.view?.back.map({ model.call($0) }) }
         else if has([], "right") {
             // Into a folder, and never out of the list.
             guard let row = model.selected, row.call != nil else { return true }
@@ -155,6 +174,7 @@ struct BlockPane: View {
             header
             if let problem = model.problem, model.view != nil { notice(problem) }
             content.frame(maxWidth: .infinity, maxHeight: .infinity)
+            if let field = model.view?.field, !model.ended { BlockEntry(model: model, field: field) }
         }
         .padding(.top, CGFloat(Glass.paneTop))
         .background(colors.ground.opacity(opacity))
@@ -170,7 +190,7 @@ struct BlockPane: View {
             Button(a.action.title, role: .destructive) { model.go(on: a) }
         }
         // In a list the name is typed where it will be.
-        .alert(model.asking?.action.title ?? "", isPresented: .init(get: { model.asking != nil && !hasList }, set: { if !$0 { model.asking = nil } })) {
+        .alert(model.asking?.action.title ?? "", isPresented: .init(get: { model.asking != nil && !hasList && !model.asksBelow }, set: { if !$0 { model.asking = nil } })) {
             TextField("", text: $typed)
             Button("OK") { model.answer(typed) }
             Button("Cancel", role: .cancel) { model.asking = nil }
@@ -232,7 +252,7 @@ struct BlockPane: View {
 
     private func trail(_ place: BlockView.Place, _ hidden: Int) -> some View {
         // Before the spacer, which would take half of the room from the last step.
-        PlaceTrail(place: place, hidden: hidden, call: model.call) { model.going = place.typed ?? "" }.layoutPriority(1)
+        PlaceTrail(place: place, hidden: hidden, call: { model.call($0) }) { model.going = place.typed ?? "" }.layoutPriority(1)
     }
 
     @ViewBuilder private var back: some View {
@@ -259,7 +279,7 @@ struct BlockPane: View {
             TextField("Filter", text: .init(get: { model.filter ?? "" }, set: { model.filter = $0 }))
                 .textFieldStyle(.roundedBorder)
                 .focused($filtering)
-                .onSubmit { if let r = model.selected ?? model.rows.first { model.open(r) } }
+                .onSubmit { if let r = model.selected ?? model.rows.first { model.press(r) } }
                 .onExitCommand { model.filter = nil }
         }
     }

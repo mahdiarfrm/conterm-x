@@ -58,6 +58,11 @@ public struct BlockView: Codable, Equatable, Sendable {
         /// The same as long as it stands for the same thing.
         public var id: String
         public var title: String, detail: String?, icon: String?
+        /// More of it, in a line or two below the title.
+        public var text: String?
+        /// What it is one of. Rows of the same that follow each other are shown
+        /// under it.
+        public var group: String?
         public var call: Call?
         /// A file on the block's machine, by its full path. Without a `call`,
         /// touching the row opens it.
@@ -77,11 +82,26 @@ public struct BlockView: Codable, Equatable, Sendable {
         /// Called when it is touched, in place of opening its `file`. That can
         /// still be opened, as a second choice.
         public var instead: Call?
+        /// The title of the one of its actions that a click on its icon does, as
+        /// one ticks something off.
+        public var mark: String?
         public init(id: String, title: String, icon: String? = nil) { self.id = id; self.title = title; self.icon = icon }
         /// Whether touching it does anything.
         public var isUsed: Bool { call != nil || file != nil || pane != nil }
         /// The full path of what it stands for, if there is any.
         public var item: String? { (path ?? file).flatMap { $0.hasPrefix("/") ? $0 : nil } }
+        public var marking: Action? { mark.flatMap { m in actions?.first { $0.title == m } } }
+        /// What Return and two clicks do, unless they open what it stands for.
+        public var first: Action? { actions?.first { $0.key == "enter" } }
+    }
+    /// Where something is typed, below whatever there is to see. What an action
+    /// asks for is typed there too, and what is pasted there as files goes to
+    /// the `drop` of the view.
+    public struct Entry: Codable, Equatable, Sendable {
+        /// What it is for, in a few words, shown while it is empty.
+        public var title: String
+        /// Given what was typed in its argument `into`.
+        public var call: Call, into: String
     }
     /// Something said about a line.
     public struct Note: Codable, Equatable, Sendable, Identifiable {
@@ -140,6 +160,10 @@ public struct BlockView: Codable, Equatable, Sendable {
     public var back: Call?
     public var place: Place?
     public var choose: Choose?
+    public var field: Entry?
+    /// False if what a row has to show beside the list isn't shown before it is
+    /// asked for.
+    public var aside: Bool?
     public var actions: [Action]?
     public var rows: [Row]?
     /// For files that are dropped beside the rows.
@@ -164,9 +188,11 @@ public struct BlockView: Codable, Equatable, Sendable {
         .init("back", .object, "The call that goes back: method, args"),
         .init("actions", .list, "What can be done: title, icon, call, on, confirm, into, many, key"),
         .init("place", .object, "Where what it shows is: trail, a list of title and call, and typed, call, into to type it"),
-        .init("rows", .list, "A list to choose from: id, title, detail, icon, one of call, file and pane, instead, actions, path, drop, view"),
+        .init("rows", .list, "A list to choose from: id, title, detail, icon, text, group, one of call, file and pane, instead, actions, mark, path, drop, view"),
         .init("choose", .object, "What is told of the selected rows: call, into, at"),
         .init("drop", .object, "What takes files that are dropped on it: call, into, move"),
+        .init("field", .object, "Where something is typed, below all: title, call, into"),
+        .init("aside", .flag, "False if what a row has to show is only shown when it is asked for"),
         .init("text", .text, "Instead of rows, text to read"),
         .init("parts", .list, "Instead of both, several things: kind, which is text, prose, image, page, rows, meter, field, file or changes, and what that takes"),
         .init("note", .text, "Why there is nothing to see"),
@@ -214,6 +240,7 @@ public struct BlockView: Codable, Equatable, Sendable {
         }
         for r in rows { if let p = r.pane, UUID(uuidString: p) == nil { throw BlockFailure("the row “\(r.title)” needs the full ID of its pane") } }
         for call in [back].compactMap({ $0 }) + rows.compactMap(\.call) { _ = try c.method(call.method).takes.check(call.args ?? .null, of: call.method) }
+        for r in rows where r.mark != nil && r.marking == nil { throw BlockFailure("the row “\(r.title)” has no action “\(r.mark!)” for its mark") }
         for r in rows {
             guard let call = r.instead else { continue }
             guard r.file != nil else { throw BlockFailure("the row “\(r.title)” has instead, but no file") }
@@ -230,6 +257,11 @@ public struct BlockView: Codable, Equatable, Sendable {
             guard c.state.contains(where: { $0.name == choose.at && $0.kind == .list }) else {
                 throw BlockFailure("the state has no list “\(choose.at)” for the rows that are selected")
             }
+        }
+        if let field {
+            let m = try c.method(field.call.method)
+            try m.has(field.into, .text, for: "what is typed")
+            _ = try m.takes.check(field.call.filled(field.into, ""), of: m.name)
         }
         let notes = (parts ?? []).flatMap { $0.notes ?? [] }
         for a in (actions ?? []) + rows.flatMap({ $0.actions ?? [] }) + notes.flatMap({ $0.actions ?? [] }) { try a.check(c) }
@@ -265,7 +297,7 @@ public struct BlockView: Codable, Equatable, Sendable {
         "link": "link", "person": "person", "clock": "clock", "calendar": "calendar", "check": "checkmark", "warning": "exclamationmark.triangle",
         "star": "star", "terminal": "terminal", "branch": "arrow.triangle.branch", "settings": "gearshape", "server": "server.rack",
         "message": "bubble", "download": "arrow.down.circle", "upload": "arrow.up.circle",
-        "new-folder": "folder.badge.plus", "undo": "arrow.uturn.backward", "check-all": "checkmark.rectangle.stack",
+        "new-folder": "folder.badge.plus", "undo": "arrow.uturn.backward", "check-all": "checkmark.rectangle.stack", "circle": "circle", "circle-check": "checkmark.circle", "working": "circle.dotted",
     ]
 }
 
@@ -286,7 +318,8 @@ extension BlockView.Action {
             try m.has(many, .list, for: "several rows")
             guard into == nil else { throw BlockFailure("“\(title)” can have only one of into and many") }
         }
-        guard let key else { return }
+        // Return is what a touch does, for a row that has something to ask first.
+        guard let key, key != "enter" else { return }
         do { guard try !KeyChord(parsing: key).isTyping else { throw KeyChord.Problem("“\(key)” needs cmd or ctrl, since it types something") } }
         catch let e as KeyChord.Problem { throw BlockFailure("the key of “\(title)”: \(e)") }
     }
@@ -402,9 +435,14 @@ extension BlockView {
     /// The details under each other, as far as the names let them.
     private static func lines(of rows: [Row]) -> [String] {
         let width = min(rows.filter { $0.detail != nil }.map(\.title.count).max() ?? 0, 40)
-        return rows.map { r in
-            guard let detail = r.detail, !detail.isEmpty else { return "  " + r.title }
-            return "  " + r.title + String(repeating: " ", count: max(width - r.title.count, 0) + 2) + detail
+        var out: [String] = [], group: String?
+        for r in rows {
+            if let g = r.group, g != group { out += (out.isEmpty ? [] : [""]) + [g] }
+            group = r.group
+            let detail = r.detail.flatMap { $0.isEmpty ? nil : String(repeating: " ", count: max(width - r.title.count, 0) + 2) + $0 }
+            out.append("  " + r.title + (detail ?? ""))
+            out += (r.text ?? "").split(separator: "\n").map { "    " + $0 }
         }
+        return out
     }
 }

@@ -43,12 +43,28 @@ import CxCore
     private var told = 0, unanswered = 0
     /// The selection follows the block, or its rows; nobody has chosen.
     private var isFollowing = false
+    /// What is written in the field below the list and not sent yet, and there
+    /// too what an action asks for.
+    @Published private var draft = ""
+    @Published private var reply = ""
+    var asksBelow: Bool { view?.field != nil }
+    var written: String {
+        get { asking == nil ? draft : reply }
+        set { if asking == nil { draft = newValue } else { reply = newValue } }
+    }
+    /// The keyboard is wanted in the list, or in the field below it.
+    var onTurn: ((_ toList: Bool) -> Void)?
     /// The place is typed over, while it is not nil.
     @Published var going: String?
     /// Whether it is wanted, in every block of its type.
     @Published var looksCloser: Bool {
-        didSet { InstanceState.defaults.set(!looksCloser, forKey: Self.withoutPreview(type)); look() }
+        didSet {
+            if !isUsual { InstanceState.defaults.set(!looksCloser, forKey: Self.withoutPreview(type)) }
+            look()
+        }
     }
+    /// It is set to what the block has it, as nobody has chosen.
+    private var isUsual = false
     private static func withoutPreview(_ type: String) -> String { "conterm.blocks.withoutPreview" + (type == "files" ? "" : "." + type) }
     /// How many files are on their way here from another machine.
     @Published private(set) var arriving = 0
@@ -155,6 +171,11 @@ import CxCore
         }
         let old = view?.rows ?? []
         if view != new { view = new; if closer == nil { read() } }
+        if looksCloser != (new.aside != false), InstanceState.defaults.object(forKey: Self.withoutPreview(type)) == nil {
+            isUsual = true
+            looksCloser = new.aside != false
+            isUsual = false
+        }
         onView?(new)
         let there = Set((new.rows ?? []).map(\.id))
         if let row = next, there.contains(row) { next = nil; selection = [row] }
@@ -266,9 +287,11 @@ import CxCore
 
     // MARK: What is done with it
 
-    func call(_ c: BlockView.Call) {
+    /// `then` hears whether it was done.
+    func call(_ c: BlockView.Call, then: ((Bool) -> Void)? = nil) {
         ask(.init(.call, id: id.uuidString, method: c.method, args: c.args)) { [weak self] r in
             guard let self else { return }
+            defer { if case .success(let reply) = r { then?(reply.ok) } else { then?(false) } }
             switch r {
             case .success(let reply) where !reply.ok: Sounds.play(.error); problem = reply.error
             case .failure(let e): Sounds.play(.error); problem = "\(e)"
@@ -291,14 +314,43 @@ import CxCore
         if a.confirm != nil { confirming = .init(action: a, row: row) } else { go(on: .init(action: a, row: row)) }
     }
     /// Once there is nothing to confirm, or it is.
-    func go(on a: Asking) { if a.action.into != nil { asking = a } else { call(a.action.call) } }
-    func answer(_ text: String) {
+    func go(on a: Asking) {
+        guard let into = a.action.into else { return call(a.action.call) }
+        if asksBelow { reply = a.action.call.args?[into]?.text ?? "" }
+        asking = a
+        if asksBelow { onTurn?(false) }
+    }
+    /// Sends what is written below the list. It is there again if it was refused:
+    /// nobody writes the same twice gladly.
+    func finishWriting() {
+        let text = written.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty else { return }
+        if let asked = asking {
+            let was = reply
+            answer(text) { [weak self] isDone in
+                guard !isDone, let self, asking == nil else { return }
+                reply = was
+                asking = asked
+            }
+            return onTurn?(true) ?? ()
+        }
+        guard let f = view?.field else { return }
+        let was = draft
+        draft = ""
+        call(.init(f.call.method, f.call.filled(f.into, text))) { [weak self] isDone in if !isDone, let self, draft.isEmpty { draft = was } }
+    }
+    /// What was asked isn't answered after all.
+    func leaveWriting() {
+        asking = nil
+        onTurn?(true)
+    }
+    func answer(_ text: String, then: ((Bool) -> Void)? = nil) {
         guard let asked = asking, let into = asked.action.into else { return }
         asking = nil
         let was = asked.action.call.args?[into]?.text
         // With the name of a row left as it is, nothing is wanted.
         guard asked.row == nil || text != was else { return }
-        call(.init(asked.action.call.method, asked.action.call.filled(into, text)))
+        call(.init(asked.action.call.method, asked.action.call.filled(into, text)), then: then)
     }
 
     /// The first with this shortcut: of the selected rows, or of all.
@@ -349,6 +401,8 @@ import CxCore
         }
     }
 
+    /// Return, or two clicks.
+    func press(_ row: BlockView.Row) { if let a = row.first { perform(a, on: row.id) } else { open(row) } }
     func open(_ row: BlockView.Row) {
         if let c = row.call ?? row.instead { return call(c) }
         if let pane = row.pane { return go(to: pane) }

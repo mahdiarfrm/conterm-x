@@ -103,6 +103,24 @@ local function changed(p, out)
   end
 end
 
+--- Rows with the headings of their groups, and what they have to say below them.
+local function grouped(all)
+  local out, group = {}, nil
+  for _, r in ipairs(all) do
+    if r.group and r.group ~= group then
+      if #out > 0 then out[#out + 1] = { say = "" } end
+      out[#out + 1] = { say = { { r.group, bold = true, dim = true } } }
+    end
+    group = r.group
+    out[#out + 1] = r
+    for i, l in ipairs(r.text and wrapped(r.text, true) or {}) do
+      if i > 3 then break end
+      out[#out + 1] = { say = { "   ", { l, dim = true } } }
+    end
+  end
+  return out
+end
+
 --- The parts as rows of one list; those with `say` are only read.
 local function rows(parts)
   local out = {}
@@ -116,7 +134,7 @@ local function rows(parts)
         say(head and { head, bold = true } or l)
       end
     elseif p.kind == "rows" then
-      for _, r in ipairs(p.rows) do out[#out + 1] = r end
+      for _, r in ipairs(grouped(p.rows)) do out[#out + 1] = r end
     elseif p.kind == "changes" then changed(p, out)
     elseif p.kind == "image" or p.kind == "file" then
       out[#out + 1] = { title = "[" .. p.about .. "]", detail = p.file, file = p.file }
@@ -137,7 +155,7 @@ local function look(r)
   local v = ask("view", { of = r.id })
   if not v then closer, read = nil, nil return end
   closer, of = v, r
-  near.items = v.parts and rows(v.parts) or v.rows or {}
+  near.items = v.parts and rows(v.parts) or grouped(v.rows or {})
   if v.text and v.text ~= read then reader:show(v.text) end
   read = v.text
 end
@@ -176,9 +194,14 @@ local coming
 local function refresh()
   local v = ask("view")
   if not v then return end
-  if not view or view.title ~= v.title then list.selected, closer = 1, nil end
+  local isSame = view and view.title == v.title
+  if not isSame then list.selected, closer = 1, nil end
   view = v
-  list.items = v.parts and rows(v.parts) or v.rows or {}
+  -- Rows come and go above the selected one, which stays the one it is: what is
+  -- pressed next is meant for it.
+  local on = isSame and list:current()
+  list.items = v.parts and rows(v.parts) or grouped(v.rows or {})
+  for i, r in ipairs(on and on.id and list.items or {}) do if r.id == on.id then list.selected = i break end end
   local new
   for i, r in ipairs(coming and list.items or {}) do
     if r.id == coming then list.selected, coming, new = i, nil, r break end
@@ -216,7 +239,10 @@ list.row = function(r)
   end
   return { " ", { r.title, bold = r.icon == "folder" }, r.detail and { "  ", r.detail, dim = true } }
 end
+-- Set below, where actions are.
+local press
 list.open = function(r)
+  for _, a in ipairs(r.actions or {}) do if a.key == "enter" then press(a) return end end
   if r.drawn then typing = r.comment return end
   if r.field then typing = { field = r.field, text = r.typed or "", call = r.call, into = r.into } return end
   if r.call or r.instead then act(r.call or r.instead) elseif r.file or r.pane then
@@ -244,12 +270,18 @@ local function go()
   if p and p.call then typing = { title = "Go to", text = p.typed or "", call = p.call, into = p.into } return true end
 end
 
-local function press(a)
+function press(a)
   if a.confirm and sure ~= a.title then sure = a.title return end
   if a.into then
     sure = nil
     typing = { title = a.title, text = tostring((a.call.args or {})[a.into] or ""), call = a.call, into = a.into }
   else act(a.call) end
+end
+
+--- What the field at the end of the list is for.
+local function write()
+  local f = view and view.field
+  if f then sure, typing = nil, { title = f.title, text = "", call = f.call, into = f.into } return true end
 end
 
 -- The number of each action, which stays its own while others come and go:
@@ -292,7 +324,10 @@ local status = ui.run {
     if view.place and view.place.call and not sure then
       lines[1][#lines[1] + 1] = ui.text({ { "g ", bold = true }, { "Go to…", dim = true } }, { click = go })
     end
-    if typing and typing.title then lines = { { ui.text({ " ", { typing.title, bold = true }, "  ", typing.text, "▏" }) }, {} } end
+    if view.field and not sure then
+      lines[1][#lines[1] + 1] = ui.text({ { "a ", bold = true }, { view.field.title, dim = true } }, { click = write })
+    end
+    if typing and typing.title then lines = { { ui.text({ " ", { typing.title, bold = true }, "  ", (typing.text:gsub("\n", " ↵ ")), "▏" }) }, {} } end
     for _, keys in ipairs(lines) do keys.height = 1 end
     local v = closer or view
     return ui.column {
@@ -336,7 +371,7 @@ local status = ui.run {
     local a = n and view and numbered()[n]
     if a then press(a) return true end
     sure = nil
-    if k == "g" and go() then return true end
+    if k == "g" and go() or k == "a" and write() then return true end
     if k == "right" and not closer and now and now.call then act(now.call) return true end
     if view and view.back and (k == "backspace" or k == "left") then act(view.back) return true end
   end,
