@@ -60,8 +60,11 @@ public struct BlockContract: Codable, Sendable, Equatable {
         /// A text, or a list of them, that names files: whoever types one in a
         /// folder means what it is from there.
         public var path: Bool?
-        public init(_ name: String, _ kind: Kind, _ about: String, required: Bool? = nil, options: [String]? = nil, path: Bool? = nil) {
-            self.name = name; self.kind = kind; self.about = about; self.required = required; self.options = options; self.path = path
+        /// A text that names a pane: whoever types the command in one means that,
+        /// unless they name another.
+        public var pane: Bool?
+        public init(_ name: String, _ kind: Kind, _ about: String, required: Bool? = nil, options: [String]? = nil, path: Bool? = nil, pane: Bool? = nil) {
+            self.name = name; self.kind = kind; self.about = about; self.required = required; self.options = options; self.path = path; self.pane = pane
         }
     }
     /// What calling a method does to the world, for who has to allow it.
@@ -91,7 +94,7 @@ public struct BlockContract: Codable, Sendable, Equatable {
     /// The version of what a block and those who use it can count on: the fields
     /// here, the parts of a view, and what a file can say and call. What a
     /// version has stays as it is; each addition makes the next one.
-    public static let version = 5
+    public static let version = 6
 
     public var type: String, about: String
     /// The version it was made for. Nil from a server of before there were any.
@@ -110,6 +113,9 @@ public struct BlockContract: Codable, Sendable, Equatable {
         public init(at: String, save: BlockView.Call) { self.at = at; self.save = save }
     }
     public var unsaved: Unsaved?
+    /// What it has is in a store of its folder, so its methods need none that is
+    /// open: a command is for the folder that it is typed in.
+    public var kept: Bool?
     public var state: [Field]
     public var methods: [Method]
     public var events: [Event]
@@ -124,6 +130,10 @@ public struct BlockContract: Codable, Sendable, Equatable {
     public static let common = [
         Event("opened", "The block is there", gives: [Field("type", .text, "Its type", required: true)]),
         Event("changed", "Its state is another", gives: [Field("state", .object, "What is new in it; null for what is gone", required: true)]),
+        Event("notice", "It has something to tell the user", gives: [
+            Field("title", .text, "What", required: true), Field("text", .text, "More about it"), Field("asks", .flag, "Whether they have to do something about it"),
+            Field("pane", .text, "The pane it is about, when that isn't the block's own"),
+        ]),
         Event("closed", "The block is gone", gives: [Field("status", .integer, "How it ended, where that can be said")]),
     ]
 
@@ -172,7 +182,8 @@ public struct BlockContract: Codable, Sendable, Equatable {
         }
         for e in events {
             guard Self.isName(e.name) else { return "“\(e.name)” can't be the name of an event; use a-z, 0-9, - and _" }
-            if Self.common.contains(where: { $0.name == e.name }) { return "every block has the event “\(e.name)” already" }
+            // One that has it since before all had it goes on with its own.
+            if Self.common.contains(where: { $0.name == e.name }), e.name != "notice" || api ?? Self.version > 5 { return "every block has the event “\(e.name)” already" }
             if let p = fields(e.gives, "what \(e.name) gives") { return p }
         }
         if Set(streams.map(\.name)).count < streams.count { return "streams names something twice, or the terminal, which is there by itself" }
@@ -327,13 +338,14 @@ public struct BlockInfo: Codable, Sendable {
 public struct BlockRequest: Codable, Sendable {
     public enum Verb: String, Codable, Sendable { case types, list, inspect, open, call, close }
     public var verb: Verb
-    /// `inspect`, `open`: a type by name, or the full path of its file.
+    /// `inspect`, `open`: a type by name, or the full path of its file. `call`
+    /// without an `id`: one that is `kept`, for the folder.
     public var type: String?
     /// `inspect`, `call`, `close`: a block.
     public var id: String?
     public var method: String?
     public var args: JSON?
-    /// `open`: the folder it starts in.
+    /// `open`, and `call` by type: the folder it starts in.
     public var folder: String?
     /// `open`: where it is shown. Beside a pane, on the right unless `axis`
     /// says otherwise, or in a new tab of a session.

@@ -431,7 +431,7 @@ cx.ui = ui
 local function fields(t)
   local out = {}
   for i, f in ipairs(t or {}) do
-    out[i] = type(f) == "table" and { name = f[1], kind = f[2], about = f[3], required = f.required, options = f.options, path = f.path } or {}
+    out[i] = type(f) == "table" and { name = f[1], kind = f[2], about = f[3], required = f.required, options = f.options, path = f.path, pane = f.pane } or {}
   end
   return out
 end
@@ -460,6 +460,9 @@ function block:clear(...)
   for _, k in ipairs { ... } do self.state[k] = nil end
 end
 function block:tell(name, data) call("block-tell", { name = name, data = data }) end
+--- Tells the user something, wherever they are. `asks`: they have to do something
+--- about it. `pane`: the one to go to, when it isn't this block's.
+function block:notify(title, text, o) call("block-notify", { title = title, text = text, asks = o and o.asks, pane = o and o.pane }) end
 --- A program as the server wants it. A table without a command is the shell.
 local function declared(program, level)
   if type(program) == "string" then program = { command = program } end
@@ -484,6 +487,31 @@ function block:type(text, enter) call("block-type", { text = text, enter = enter
 function block:stop() call("block-stop", {}) end
 --- Ends the block for good.
 function block:finish() call("block-close", {}) end
+
+-- What blocks of a type keep for good, whoever has them open: a journal, which is
+-- only ever added to. It has a folder for files that belong to it.
+local store = {}
+store.__index = store
+--- The names there are stores of.
+function ui.stores() return call("block-stores", {}) end
+--- The store of this name. Each type has its own.
+function ui.store(name)
+  local v = call("block-store", { name = name })
+  return setmetatable({ name = name, folder = v.folder }, store)
+end
+--- What was added after the entry of this number, or all; and how many there are.
+function store:read(after)
+  local v = call("block-store-read", { name = self.name, after = after or 0 })
+  return v.entries, v.last
+end
+--- Adds an entry and gives its number. `seen` is the last that was read: with
+--- another one after it nothing is added, and there is no number. Whoever decides
+--- by what is there reads that first, and decides again.
+function store:add(entry, seen)
+  local n = call("block-store-add", { name = self.name, entry = entry, seen = seen })
+  return n or nil
+end
+
 --- Returned by a method whose answer comes later, by its third argument.
 block.later = setmetatable({}, { __name = "later" })
 
@@ -513,13 +541,13 @@ local function serve(d, kind)
     hears[#hears + 1] = name
   end
   local known, unknown = {}, {}
-  for k in ("api about takes again unsaved state methods events streams view open close terminal on"):gmatch("%S+") do known[k] = true end
+  for k in ("api about takes again unsaved kept state methods events streams view open close terminal on"):gmatch("%S+") do known[k] = true end
   for k in pairs(d) do if not known[k] then unknown[#unknown + 1] = tostring(k) end end
   table.sort(unknown)
   call("block-contract", {
     api = d.api, unknown = unknown, terminal = d.terminal ~= nil, hears = hears,
     declares = isDeclared(d) and declared(d.terminal, 0) or nil,
-    type = kind, about = d.about, takes = fields(d.takes), again = d.again, unsaved = d.unsaved, state = fields(d.state), events = named(d.events),
+    type = kind, about = d.about, takes = fields(d.takes), again = d.again, unsaved = d.unsaved, kept = d.kept, state = fields(d.state), events = named(d.events),
     streams = named(d.streams, function(v, s) v.at = s.at end),
     methods = named(d.methods, function(v, m)
       if type(m.run) ~= "function" then error(v.name .. " has no run = function(self, args) … end", 0) end

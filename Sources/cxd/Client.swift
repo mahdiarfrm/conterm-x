@@ -216,6 +216,26 @@ final class Client {
         p.attach(self, size: size, apart: true)
     }
 
+    /// For a type that keeps what it has in a store: a block is opened for this
+    /// one call. Nobody else gets to know it, and it leaves nothing behind.
+    private func callKept(_ q: BlockRequest, _ answer: @escaping BlockAnswer) throws {
+        guard let type = q.type else { throw BlockFailure("name a block, or a type") }
+        let path = try BlockFiles.path(type)
+        var one: FileBlock?
+        one = FileBlock(path: path, args: .null, folder: q.folder) { [weak self] r in
+            func done(_ r: Result<JSON, BlockFailure>) { answer(r); one?.isPassing = true; one?.close(); one = nil }
+            switch r {
+            case .failure(let e): answer(.failure(e)); one = nil
+            case .success(let b):
+                guard let self else { return done(.failure(.init("nobody waits for it"))) }
+                b.onEvent = { [weak server, weak b] in if let b { server?.noticed(b, $0, $1) } }
+                guard b.contract.kept == true else { return done(.failure(.init("a \(b.contract.type) has to be open for that; name one"))) }
+                call(b, q.method ?? "", q.args ?? .null, done)
+            }
+        }
+        _ = one
+    }
+
     /// The one way to a block's methods.
     func call(_ b: any Block, _ method: String, _ args: JSON, _ answer: @escaping BlockAnswer) {
         do {
@@ -287,6 +307,11 @@ final class Client {
                             in: session != nil || q.elsewhere == true ? .init(session: session, beside: beside, axis: q.axis) : nil) { [weak self] r in
                     guard self != nil else { return }
                     finish(r) { $0.block = $1; $0.session = session; $0.contract = self?.server.blocks[$1]?.contract }
+                }
+            case .call where q.id == nil:
+                try callKept(q) { [weak self] r in
+                    guard self != nil else { return }
+                    finish(r) { $0.result = $1 }
                 }
             case .call:
                 call(try block(), q.method ?? "", q.args ?? .null) { [weak self] r in

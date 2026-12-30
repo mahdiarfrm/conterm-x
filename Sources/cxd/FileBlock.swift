@@ -324,8 +324,10 @@ final class FileBlock: Block {
         // It is gone when its shell is, as a terminal would be.
         if let terminal, terminal.pid > 0 { terminal.kill() } else { terminal?.endViewers(); onClosed?(nil) }
     }
+    /// It was there for one call, so there is nothing for it to see to at its end.
+    var isPassing = false
     private func end() {
-        program?.close(asking: isReady)
+        program?.close(asking: isReady && !isPassing)
         life = .closed
         // What was to end it has, before it could say so.
         for (n, c) in calls where c.ends { calls[n] = nil; c.answer(.success(.object([:]))) }

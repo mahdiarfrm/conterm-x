@@ -113,6 +113,21 @@ final class BlockPipe {
                 s.start = try Self.program(a)
             }
         case "block-close": s.close = true
+        case "block-stores":
+            guard let contract else { throw LuaFailure(text: "a store belongs to a block") }
+            return .list(BlockJournal.names(of: contract.type).map(LuaValue.string))
+        case "block-store": return .table(["folder": .string(try store(a).folder)])
+        case "block-store-read":
+            let r = try store(a).read(after: a["after"]?.line ?? 0)
+            return .table(["entries": .list(r.entries.map(LuaValue.init)), "last": .int(r.last)])
+        case "block-store-add":
+            guard let e = a["entry"], case .object(let o) = e.json, !o.isEmpty else { throw LuaFailure(text: "an entry is a table with names") }
+            return try store(a).add(e.json, seen: a["seen"]?.line).map { .int($0) } ?? .bool(false)
+        case "block-notify":
+            s.event = "notice"
+            guard let title = a["title"]?.string, !title.isEmpty else { throw LuaFailure(text: "say what to tell: self:notify(\"Title\", \"More\")") }
+            s.data = .object(some: ["title": .text(title), "text": a["text"]?.string.map { .text($0) }, "asks": a["asks"]?.isTrue == true ? .flag(true) : nil,
+                                        "pane": a["pane"]?.string.map { .text($0) }])
         case "block-tell":
             let event = a["name"]?.string ?? ""
             s.event = event
@@ -151,6 +166,16 @@ final class BlockPipe {
         return .null
     }
 
+    private var stores: [String: BlockJournal] = [:]
+    private func store(_ a: LuaValue) throws -> BlockJournal {
+        guard let contract else { throw LuaFailure(text: "a store belongs to a block") }
+        guard let name = a["name"]?.string, !name.isEmpty else { throw LuaFailure(text: "a store needs a name") }
+        if let s = stores[name] { return s }
+        let s = try BlockJournal(type: contract.type, name: name)
+        stores[name] = s
+        return s
+    }
+
     /// Every new tab waits for this one, so there is nothing in it to go wrong later.
     private static func checkTerminal(_ p: BlockHost.Program?) throws {
         guard let p else { throw LuaFailure(text: "terminal.lua has about and terminal = { shell, folder, env }, and nothing else; a type of another name can do more") }
@@ -176,7 +201,7 @@ final class BlockPipe {
                 }
                 let options = f["options"]?.list.compactMap(\.string) ?? []
                 return .init(name, kind, about, required: f["required"]?.isTrue == true ? true : nil, options: options.isEmpty ? nil : options,
-                             path: f["path"]?.isTrue == true ? true : nil)
+                             path: f["path"]?.isTrue == true ? true : nil, pane: f["pane"]?.isTrue == true ? true : nil)
             }
         }
         var c = BlockContract(type: d["type"]?.string ?? "", about: d["about"]?.string ?? "")
@@ -228,6 +253,8 @@ final class BlockPipe {
         if c.again != nil || c.unsaved != nil, let api = c.api, api < 4 {
             throw LuaFailure(text: "again and unsaved came with version 4 of the contract: write api = 4")
         }
+        c.kept = d["kept"]?.isTrue == true ? true : nil
+        if c.kept != nil, let api = c.api, api < 6 { throw LuaFailure(text: "kept came with version 6 of the contract: write api = 6") }
         if let p = c.problem { throw LuaFailure(text: p) }
         return c
     }
@@ -339,7 +366,10 @@ func callBlock(_ b: BlockInfo, _ name: String, _ given: [String], literal: [Stri
         do { return try c.method(name) } catch { fail("\(error)", 64) }
     }
     let r = try blockRequest(.init(.call, id: b.id, method: name, args: arguments(given, literal: literal, m?.takes ?? [], name, from: folder, on: machine)), timeout: a.number("--timeout"))
-    let result = r.result ?? .object([:])
+    try printResult(r.result ?? .object([:]), json: json, byLine: byLine)
+}
+
+func printResult(_ result: JSON, json: Bool, byLine: Bool) throws {
     if json { return try printJSON(result) }
     var fields = result.fields
     // The row to select is for the app, and says nothing that the others don't.

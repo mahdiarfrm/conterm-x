@@ -344,8 +344,11 @@ final class Server {
             tell(Cx.Event(.arranged, pane: b.id, session: session))
         }
     }
+    /// Of a block that is there for one call, only what it has to tell the user
+    /// is for others.
+    func noticed(_ b: any Block, _ name: String, _ data: JSON) { if name == "notice" { happened(b, name, data) } }
     private func happened(_ b: any Block, _ name: String, _ data: JSON) {
-        var e = Cx.Event(.block, session: sessions.session(of: b.id))
+        var e = Cx.Event(.block, session: sessions.session(of: name == "notice" ? data["pane"]?.text ?? b.id : b.id))
         e.block = b.id; e.name = name; e.data = data
         tell(e, aboutTerminal: b.contract.isAttachable)
     }

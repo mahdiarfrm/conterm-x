@@ -205,7 +205,7 @@ import Testing
 
     // MARK: Events
 
-    private final class Watch {
+    final class Watch {
         let a: ServerTests.Attached
         var first: Cx.Reply?
         init(_ h: Harness, blocks: Bool = true, others: Bool = false, after: UInt64? = nil, journal: String? = nil) throws {

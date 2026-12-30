@@ -156,6 +156,7 @@ final class SessionCoordinator {
                window(with: id, on: host)?.pane(id: id)?.content?.seesItsEnd != true { closeEnded(id, on: host) }
         case .block:
             BlockModel.take(e, from: host)
+            if e.name == "notice" { noticed(e, from: host) }
             // One in a session of another machine: its own knows of no pane that ends.
             if e.name == "closed", let id = e.block.flatMap(UUID.init(uuidString:)),
                window(with: id, on: host)?.pane(id: id)?.host != nil { closeEnded(id, on: host) }
@@ -168,6 +169,15 @@ final class SessionCoordinator {
             FarFiles.open(what, from: host) { [weak self] in self?.app.notifications?.post(tool: .generic, title: $0, message: $1) }
         case .opened, .command, .connection, .output: break
         }
+    }
+
+    /// A block has something to say, which can be in a session without a window.
+    private func noticed(_ e: Cx.Event, from host: String?) {
+        guard let title = e.data?["title"]?.text, let id = (e.data?["pane"]?.text ?? e.block).flatMap(UUID.init(uuidString:)) else { return }
+        let state = window(with: id, on: host), pane = state?.pane(id: id)
+        guard pane != nil || InstanceState.ownsSession else { return }
+        app.notifications?.post(tool: .generic, briefing: .agent, title: title, message: e.data?["text"]?.text ?? "", place: pane.flatMap { state?.place(of: $0) },
+                                pane: .init(pane: id, session: e.session, host: host), sound: e.data?["asks"]?.flag == true ? .attention : .done)
     }
 
     private func worked(_ e: Cx.Event, on host: String?) {

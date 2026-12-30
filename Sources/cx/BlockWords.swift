@@ -22,8 +22,12 @@ func arguments(_ words: [String], literal: [String] = [], _ fields: [BlockContra
     var last: BlockContract.Field?
     var hasPlain = false
     func take(_ w: String, asIs: Bool) {
-        // A flag is meant only by its name, or by a yes or no.
-        let next = fields.first { out[$0.name] == nil && ($0.kind != .flag || !asIs && $0.read(w) != nil) }
+        // A flag is meant only by its name, or by a yes or no. So is a pane, and
+        // a list that may follow a text: that goes on to its end.
+        let next = fields.first {
+            out[$0.name] == nil && $0.pane != true && !($0.kind == .list && $0.required != true && last.map(isFree) == true)
+                && ($0.kind != .flag || !asIs && $0.read(w) != nil)
+        }
         if !asIs, let e = w.firstIndex(of: "=") {
             let name = String(w[..<e])
             if let f = fields.first(where: { $0.name == name }) {
@@ -33,7 +37,7 @@ func arguments(_ words: [String], literal: [String] = [], _ fields: [BlockContra
                     return
                 }
                 guard next.map(isFree) == true || last.map(isFree) == true else { fail("\(name) is given twice", 64) }
-            } else if BlockContract.isName(name), last?.kind != .text, !(hasPlain && next?.required == true && next.map(isFree) == true),
+            } else if BlockContract.isName(name), last?.kind != .text, !(w.contains(" ") && next.map(isFree) == true), !(hasPlain && next?.required == true && next.map(isFree) == true),
                       !FileManager.default.fileExists(atPath: w) {
                 // A slip of the pen, unless it is a part of a text or a file's name.
                 fail("\(what) has no \(name)\(its)", 64)
@@ -163,6 +167,9 @@ let typeOptions: Set = ["--new", "--down", "--beside", "--cwd", "-s", "--on", "-
 func typeCommand(_ type: String, _ a: Arguments, files: Bool = false, json: Bool) throws {
     let there = a.values["--on"]?.last
     guard let c = try on(there ?? host, { try blockRequest(.init(.inspect, type: type)).contract }) else { fail("the server gave no contract") }
+    if !files, c.kept == true, let name = a.words.first, c.methods.contains(where: { $0.name == name }) {
+        return try useKept(type, c, name, a, on: there, json: json)
+    }
     if !files, let name = a.words.first, name == "close" || c.methods.contains(where: { $0.name == name }) {
         // They say where a new one goes, and must not seem to choose one.
         if let o = ["--new", "--down", "--wait"].first(where: a.flags.contains) ?? ["-s", "--beside", "--cwd"].first(where: { a.values[$0] != nil }) {
@@ -209,6 +216,24 @@ func typeCommand(_ type: String, _ a: Arguments, files: Bool = false, json: Bool
         exit(try ask(r, timeout: a.number("--timeout")).exitCode ?? 0)
     }
     if json { try printJSON(["block": id]) } else if isatty(STDOUT_FILENO) != 1 { print(id) }
+}
+
+/// A method of a type that keeps what it has: for the folder this is typed in,
+/// whether any block of it is open or not.
+private func useKept(_ type: String, _ c: BlockContract, _ name: String, _ a: Arguments, on there: String?, json: Bool) throws {
+    if let o = ["--new", "--down", "--wait"].first(where: a.flags.contains) ?? ["-s", "--beside"].first(where: { a.values[$0] != nil }) {
+        fail("\(o) is for opening one", 64)
+    }
+    let typed = there == nil ? typedIn : nil
+    let folder = a.values["--cwd"]?.last.map { typed == nil ? $0 : URL(fileURLWithPath: ($0 as NSString).expandingTildeInPath).standardizedFileURL.path } ?? typed
+    let m = try c.method(name)
+    var q = BlockRequest(.call, type: type, method: name, args: arguments(Array(a.words.dropFirst()), literal: a.rest, m.takes, name, from: typed), folder: folder)
+    // A pane of this machine says nothing on another.
+    if there == nil, host == nil, let me = ProcessInfo.processInfo.environment["CX_PANE"], !me.isEmpty, var args = q.args?.fields {
+        for f in m.takes where f.pane == true && args[f.name] == nil { args[f.name] = .text(me) }
+        q.args = .object(args)
+    }
+    try printResult(on(there ?? host) { try blockRequest(q, timeout: a.number("--timeout") ?? 60) }.result ?? .object([:]), json: json, byLine: true)
 }
 
 /// A method of the block that is meant, or its end.
