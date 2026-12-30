@@ -228,7 +228,6 @@ import Testing
     /// and never end.
     @Test func everyToolCallIsTold() throws {
         let h = try Harness(), ear = try Ear(h, tools: true), deaf = try Ear(h), p = try h.start().pane
-        try h.waitText(p, "%")
         try h.send(p, #"printf '\033]9;conterm-agent:claude:%s\007' prompt: tool:start:a1:Bash:bHM= tool:end:a1:ok tool:start:b2:Read: tool:end:b2:fail"# + "\r")
         #expect(try (0..<4).map { _ in try ear.nextTool() } == ["start:a1:Bash:bHM=", "end:a1:ok", "start:b2:Read:", "end:b2:fail"])
         #expect(try deaf.nextTool(300) == nil)
