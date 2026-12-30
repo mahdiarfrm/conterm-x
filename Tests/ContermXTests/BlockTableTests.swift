@@ -14,6 +14,8 @@ import Testing
         let model: BlockModel, rows: BlockTable.Rows, window: NSWindow
         private(set) var calls: [BlockView.Call] = []
         var view: String, gives: JSON?, refuses: String?
+        /// Answers to a closer look that are held back, if they are to be.
+        var late: [() -> Void]?
         static let contract = BlockContract(type: "files", about: "t", methods: [
             .init("take", "", .act, takes: [.init("paths", .list, "", required: true), .init("to", .text, ""), .init("move", .flag, "")]),
             .init("rename", "", .act, takes: [.init("path", .text, ""), .init("name", .text, "")]),
@@ -32,7 +34,9 @@ import Testing
                 var r = Cx.Reply(ok: true)
                 switch q.verb {
                 case .inspect: r.contract = contract
-                case .call where q.method == "view" && q.args?["of"] != nil: r.result = .object(["title": q.args!["of"]!, "text": .text("inside")])
+                case .call where q.method == "view" && q.args?["of"] != nil: 
+                    r.result = .object(["title": q.args!["of"]!, "text": .text("inside")])
+                    if late != nil { return late!.append { then(.success(r)) } }
                 case .call where q.method == "view": r.result = try? JSONDecoder().decode(JSON.self, from: Data(view.utf8))
                 default:
                     calls.append(.init(q.method ?? "", q.args)); r.result = gives
@@ -331,6 +335,25 @@ import Testing
         try await shown("b.txt")
         s.model.looksCloser = false
         #expect(s.model.closer == nil)
+    }
+
+    /// What was on its way as the folder changed is of a file over there.
+    @Test func aLateLookIsNotOfTheNextFolder() async throws {
+        let s = Stage()
+        let was = s.model.looksCloser
+        s.model.looksCloser = true
+        defer { s.model.looksCloser = was }
+        s.late = []
+        s.model.selection = ["b.txt"]
+        for _ in 0..<200 where s.late?.isEmpty == true { try await Task.sleep(for: .milliseconds(10)) }
+        let late = try #require(s.late?.first)
+        s.shows(["a.txt", "b.txt"], in: "/w/sub")
+        late()
+        s.late = nil
+        s.model.selection = ["a.txt"]
+        for _ in 0..<200 where s.model.closer?.row != "a.txt" { try await Task.sleep(for: .milliseconds(10)) }
+        s.model.selection = ["b.txt"]
+        #expect(s.model.closer?.row == "a.txt")
     }
 
     @Test func aNameIsAskedFor() {

@@ -306,13 +306,15 @@ import CxCore
     }
     private func closeLook(at row: BlockView.Row) async -> Result<BlockView, any Error> {
         guard let contract else { return .failure(CxSocket.Failure("It gave no answer")) }
-        let q = BlockRequest(.call, id: id.uuidString, method: BlockView.method.name, args: .object(["of": .text(row.id)]))
+        let q = BlockRequest(.call, id: id.uuidString, method: BlockView.method.name, args: .object(["of": .text(row.id)])), place = view?.whereabouts
         let r: Result<Cx.Reply, any Error> = await withCheckedContinuation { done in (sendAside ?? send)(q) { done.resume(returning: $0) } }
         let new = Result {
             let said = try r.get()
             guard said.ok else { throw CxSocket.Failure(said.error ?? "It gave no answer") }
             return try BlockView(said.result ?? .null, of: contract)
         }
+        // A row over there can have the same name.
+        guard view?.whereabouts == place else { return new }
         // Some hold a whole file.
         if looks.count >= 50 { looks = [:] }
         looks[row.id] = try? new.get()
