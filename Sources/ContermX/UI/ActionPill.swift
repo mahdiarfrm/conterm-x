@@ -24,6 +24,10 @@ struct ActionPill: View {
     let dragPayload: String
     let onToggle: () -> Void
     let act: (Action) -> Void
+    /// Where the first button is, in the space of `HeldRow`, and that the pointer
+    /// has come to one of them.
+    let placed: (CGFloat) -> Void
+    let reached: () -> Void
     /// It isn't the files itself.
     let offersFiles: Bool
     /// An agent is in it, which changes files.
@@ -81,14 +85,20 @@ struct ActionPill: View {
                 .fixedSize()
                 .paneChip()
                 .glassPart("actions", in: space)
+                .modifier(held)
             }
             if open, !alone {
-                round(zoomed ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right",
-                      zoomed ? "Back to its place (⇧⌘↩)" : "Fill the tab (⇧⌘↩)", .zoom)
-                if room != .one { round("xmark", "Close pane (⌘W)", .close) }
+                let zoom = round(zoomed ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right",
+                                 zoomed ? "Back to its place (⇧⌘↩)" : "Fill the tab (⇧⌘↩)", .zoom)
+                if room != .one {
+                    zoom.onHover { if $0 { reached() } }
+                    round("xmark", "Close pane (⌘W)", .close).onHover { if $0 { reached() } }
+                } else { zoom.modifier(held) }
             }
         }
     }
+
+    private var held: HeldRow.First { .init(placed: placed, reached: reached) }
 
     private func button(_ symbol: String, _ help: String, _ action: Action) -> some View {
         GlassButton(symbol: symbol, help: help, size: Glass.chip) { act(action) }
@@ -164,6 +174,45 @@ struct ActionPill: View {
                     .fixedSize()
                     .transition(.opacity)
             }
+        }
+    }
+}
+
+/// The row at the top of a pane, in its middle. What stands in it changes its
+/// width as an agent works, which would move the buttons away from under the
+/// pointer, and another one there. So while the pointer is on them the first
+/// stays where it is, as far as the pane has room, and the rest makes way.
+struct HeldRow: Layout {
+    static let space = "held row"
+    /// Where the first button is to stay.
+    var at: CGFloat?
+
+    private struct FirstButton: AlignmentID {
+        static func defaultValue(in d: ViewDimensions) -> CGFloat { d[HorizontalAlignment.center] }
+    }
+    private static let first = HorizontalAlignment(FirstButton.self)
+
+    struct First: ViewModifier {
+        let placed: (CGFloat) -> Void, reached: () -> Void
+        func body(content: Content) -> some View {
+            content
+                .alignmentGuide(HeldRow.first) { $0[.leading] }
+                .onGeometryChange(for: CGFloat.self) { $0.frame(in: .named(HeldRow.space)).minX } action: { placed($0) }
+                .onHover { if $0 { reached() } }
+        }
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let own = subviews.first?.sizeThatFits(proposal) ?? .zero
+        return CGSize(width: proposal.width.map { $0.isFinite ? $0 : own.width } ?? own.width, height: own.height)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        for v in subviews {
+            let d = v.dimensions(in: proposal), room = bounds.width - d.width
+            var x = room / 2
+            if room > 0, let at, let first = d[explicit: Self.first] { x = min(max(at - first, 0), room) }
+            v.place(at: CGPoint(x: bounds.minX + x, y: bounds.minY), proposal: proposal)
         }
     }
 }

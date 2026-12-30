@@ -1076,7 +1076,11 @@ final class PaneChromeHost: NSHostingView<PaneChrome> {
 /// tells its `PaneChromeHost` of.
 struct PaneChrome: View {
     /// Where the row is, in the pane.
-    final class Reach { var row = CGRect.zero }
+    final class Reach {
+        var row = CGRect.zero
+        /// Where in it the first of the pill's buttons is.
+        fileprivate var buttons: CGFloat = 0
+    }
     private static let space = "chrome"
 
     @ObservedObject var pane: Pane
@@ -1101,6 +1105,8 @@ struct PaneChrome: View {
     @State private var ring = 0.0
     @State private var born = Date()
     @State private var pillHovered = false
+    /// Where the pill's buttons were when the pointer came to them.
+    @State private var held: CGFloat?
     /// Counts the pointer coming and going, so a late close can tell it is stale.
     @State private var left = 0
     /// The bubbles beside the agent's chip, one per kind in flight.
@@ -1194,23 +1200,28 @@ struct PaneChrome: View {
     /// The chips in one row at the pane's top, its own last, in the strip the
     /// terminal leaves free. A pane too narrow for the words keeps the marks.
     private var chips: some View {
-        ViewThatFits(in: .horizontal) {
-            ForEach(ActionPill.Room.allCases, id: \.self, content: chipRow)
-        }
-        .onHover { over in
-            guard !over else { left += 1; pillHovered = true; return }
-            // The pill changes width under the pointer; let it settle.
-            Task { @MainActor in
-                left += 1
-                let mine = left
-                try? await Task.sleep(for: .milliseconds(250))
-                if mine == left { pillHovered = false }
+        HeldRow(at: held) {
+            ViewThatFits(in: .horizontal) {
+                ForEach(ActionPill.Room.allCases, id: \.self, content: chipRow)
             }
+            .onHover(perform: hover)
+            .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(Self.space)) } action: { reach.row = $0 }
         }
-        .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(Self.space)) } action: { reach.row = $0 }
+        .coordinateSpace(.named(HeldRow.space))
         .padding(.top, 6).padding(.horizontal, 8)
         // One that is wider still doesn't make the pane's edge so too.
         .frame(minWidth: 0, maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+    }
+
+    private func hover(_ over: Bool) {
+        left += 1
+        guard !over else { pillHovered = true; return }
+        // The pill changes width under the pointer; let it settle.
+        let mine = left
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(250))
+            if mine == left { pillHovered = false; held = nil }
+        }
     }
 
     private var pillState: PillState { .of(pane, ended: ended, machine: farName) }
@@ -1239,7 +1250,7 @@ struct PaneChrome: View {
                                alone: isAlone, zoomed: isZoomed, isActive: isActive, open: !quick && (pillHovered || pane.pillPinned),
                                room: room, dragPayload: PaneDrag.payload(for: pane.id),
                                onToggle: { pane.pillPinned.toggle(); if !pane.pillPinned { pillHovered = false } },
-                               act: act, offersFiles: pane.type != "files", offersReview: pane.agent.phase != .idle)
+                               act: act, placed: { reach.buttons = $0 }, reached: { if held == nil { held = reach.buttons } }, offersFiles: pane.type != "files", offersReview: pane.agent.phase != .idle)
                         .transition(chipTransition)
                 }
                 Group {

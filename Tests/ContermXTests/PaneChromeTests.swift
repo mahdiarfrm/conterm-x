@@ -43,6 +43,55 @@ import Testing
     }
 }
 
+@MainActor @Suite struct HeldRowTests {
+    private final class Seen { var at: CGFloat = 0 }
+    private struct Row: View {
+        let words: CGFloat, held: CGFloat?, seen: Seen
+        var body: some View {
+            HeldRow(at: held) {
+                // As it is in a pane.
+                ViewThatFits(in: .horizontal) {
+                    GlassGroup(spacing: 6) {
+                        HStack(spacing: 8) {
+                            Color.red.frame(width: words, height: 20)
+                            HStack(spacing: 2) { Color.blue.frame(width: 90, height: 20) }.modifier(HeldRow.First(placed: { seen.at = $0 }, reached: {}))
+                            Color.green.frame(width: 20, height: 20)
+                        }
+                    }
+                }
+            }
+            .coordinateSpace(.named(HeldRow.space))
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        }
+    }
+
+    @Test func theButtonsStayUnderThePointer() {
+        _ = NSApplication.shared
+        let seen = Seen(), host = NSHostingView(rootView: Row(words: 60, held: nil, seen: seen))
+        host.sizingOptions = []
+        host.frame = NSRect(x: 0, y: 0, width: 400, height: 60)
+        let window = NSWindow(contentRect: host.frame, styleMask: [.titled], backing: .buffered, defer: false)
+        window.contentView = host
+        func first(_ words: CGFloat, _ held: CGFloat?, within: TimeInterval = 2) -> CGFloat {
+            seen.at = -1
+            host.rootView = Row(words: words, held: held, seen: seen)
+            let end = Date() + within
+            repeat { RunLoop.main.run(until: Date() + 0.03) } while seen.at < 0 && Date() < end
+            return seen.at < 0 ? .nan : seen.at
+        }
+        // In the middle: 400 less 187, halved, and the words and a gap before it.
+        #expect(first(61, nil) == 175.5)
+        #expect(first(121, nil) == 205.5)
+        // With another width of the words it doesn't move; `placed` isn't called then.
+        // Not waited for long, as other tests need the main thread meanwhile.
+        #expect(first(61, 180) == 180)
+        #expect(first(121, 180, within: 0.2).isNaN && first(20, 180, within: 0.2).isNaN)
+        // As far as there is room for the rest.
+        #expect(first(200, 180) == 208)
+        #expect(first(20, 390) == 282)
+    }
+}
+
 /// Which of all that goes on in a pane its pill tells.
 @MainActor @Suite struct PillStateTests {
     private func result(_ code: Int, _ seconds: Double) -> Pane.CommandResult { .init(exitCode: code, durationNs: UInt64(seconds * 1e9), at: Date()) }
