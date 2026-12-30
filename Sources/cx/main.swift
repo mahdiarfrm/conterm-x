@@ -786,7 +786,8 @@ do {
         if json { try printJSON(r) } else { print(r.text ?? "") }
     case "new":
         let a = parse(["--cwd", "-e"])
-        try start(.new, a, json: json) { $0.label = a.words.isEmpty ? nil : a.words.joined(separator: " ") }
+        let name = a.words.joined(separator: " ").trimmingCharacters(in: .whitespacesAndNewlines)
+        try start(.new, a, json: json) { $0.label = name.isEmpty ? nil : name }
     case "tab":
         let a = parse(["--cwd", "-e", "-s", "--on"])
         let session = try a.values["-s"]?.last.map(sessionToOpenIn) ?? {
