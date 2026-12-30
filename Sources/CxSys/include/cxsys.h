@@ -16,6 +16,11 @@ int cx_peer_uid(int fd, uid_t *uid);
 /// -1 with errno set.
 pid_t cx_spawn_piped(const char *path, char *const argv[], char *const envp[],
                      int *out_fd, int *err_fd);
+/// The same in a process group of its own, by whose number all that it starts
+/// can be ended with it. Not for what may ask something on the terminal: only
+/// the group in front can read there.
+pid_t cx_spawn_piped_group(const char *path, char *const argv[], char *const envp[],
+                           int *out_fd);
 
 /// Start `path` on a new pty as a session leader. Returns the pid and stores
 /// the pty's controlling side in `*out_fd`; -1 with errno set on failure.

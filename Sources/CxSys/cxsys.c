@@ -144,8 +144,8 @@ int cx_spawn_detached(const char *path, char *const argv[], char *const envp[],
     return rc;
 }
 
-pid_t cx_spawn_piped(const char *path, char *const argv[], char *const envp[],
-                     int *out_fd, int *err_fd) {
+static pid_t spawn_piped(const char *path, char *const argv[], char *const envp[],
+                         int *out_fd, int *err_fd, short more) {
     int s[2], e[2] = {-1, -1};
     if (socketpair(AF_UNIX, SOCK_STREAM, 0, s) != 0) return -1;
     if (err_fd && pipe(e) != 0) { close(s[0]); close(s[1]); return -1; }
@@ -163,7 +163,7 @@ pid_t cx_spawn_piped(const char *path, char *const argv[], char *const envp[],
     sigfillset(&all);
     posix_spawnattr_setsigmask(&at, &none);
     posix_spawnattr_setsigdefault(&at, &all);
-    posix_spawnattr_setflags(&at, POSIX_SPAWN_SETSIGMASK | POSIX_SPAWN_SETSIGDEF | CX_CLOEXEC_DEFAULT);
+    posix_spawnattr_setflags(&at, POSIX_SPAWN_SETSIGMASK | POSIX_SPAWN_SETSIGDEF | CX_CLOEXEC_DEFAULT | more);
     cloexec_all();
     pid_t pid;
     int rc = posix_spawn(&pid, path, &fa, &at, argv, envp);
@@ -181,6 +181,17 @@ pid_t cx_spawn_piped(const char *path, char *const argv[], char *const envp[],
     *out_fd = s[0];
     if (err_fd) *err_fd = e[0];
     return pid;
+}
+
+pid_t cx_spawn_piped(const char *path, char *const argv[], char *const envp[],
+                     int *out_fd, int *err_fd) {
+    return spawn_piped(path, argv, envp, out_fd, err_fd, 0);
+}
+
+pid_t cx_spawn_piped_group(const char *path, char *const argv[], char *const envp[],
+                           int *out_fd) {
+    // Group 0, which the attributes have from the start, is one of its own.
+    return spawn_piped(path, argv, envp, out_fd, NULL, POSIX_SPAWN_SETPGROUP);
 }
 
 pid_t cx_hold_spawn(const char *path, char *const argv[], char *const envp[], int *out_fd) {

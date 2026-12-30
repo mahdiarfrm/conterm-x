@@ -51,6 +51,10 @@ final class PluginScreen {
         let pid: pid_t
         /// Work on files, which goes on when nobody waits for it any more.
         var isWork = false
+        /// It has a process group of its own, with all that it has started.
+        var isGroup = false
+        /// Whom a signal is for that ends it.
+        var whole: pid_t { isGroup ? -pid : pid }
         var output = Data(), cut = false
     }
     private var jobs: [Int: Job] = [:]
@@ -245,10 +249,15 @@ final class PluginScreen {
         // Nobody would see the question under the drawing.
         env["GIT_TERMINAL_PROMPT"] = "0"
         var fd: Int32 = -1
-        let pid = withCStrings(argv) { a in withCStrings(env.map { "\($0)=\($1)" }) { e in cx_spawn_piped("/bin/sh", a, e, &fd, nil) } }
+        // Without a terminal nothing of it can ask there, and all that it starts
+        // is ended with it: a test run is a tree of processes.
+        let isGroup = screenFD < 0
+        let pid = withCStrings(argv) { a in withCStrings(env.map { "\($0)=\($1)" }) { e in
+            isGroup ? cx_spawn_piped_group("/bin/sh", a, e, &fd) : cx_spawn_piped("/bin/sh", a, e, &fd, nil)
+        } }
         guard pid > 0 else { throw LuaFailure(text: "cx.ui.exec: \(String(cString: strerror(errno)))") }
         last += 1
-        jobs[last] = Job(fd: fd, pid: pid)
+        jobs[last] = Job(fd: fd, pid: pid, isGroup: isGroup)
         return last
     }
 
@@ -260,7 +269,7 @@ final class PluginScreen {
             guard jobs[id]!.output.count > Self.most else { return }
             // More than anyone reads; without this `yes` would fill the memory.
             jobs[id]!.cut = true
-            kill(jobs[id]!.pid, SIGKILL)
+            kill(jobs[id]!.whole, SIGKILL)
         }
         close(jobs[id]!.fd)
         jobs[id]!.fd = -1
@@ -284,7 +293,8 @@ final class PluginScreen {
         guard let j = jobs.removeValue(forKey: id) else { return }
         if j.fd >= 0 { close(j.fd) }
         let pid = j.pid
-        guard !j.isWork else {
+        if j.isGroup { Self.end(group: pid) }
+        guard !j.isWork, !j.isGroup else {
             Thread.detachNewThread { var s: Int32 = 0; waitpid(pid, &s, 0) }
             return
         }
@@ -296,6 +306,17 @@ final class PluginScreen {
             kill(pid, SIGKILL)
             waitpid(pid, &s, 0)
         }
+    }
+    /// Ends all of a group, also what doesn't mind being asked to. This process
+    /// can be over before that is done, so another one sees to it.
+    private static func end(group: pid_t) {
+        kill(-group, SIGTERM)
+        let argv = ["/bin/sh", "-c", #"i=0; while kill -s 0 -- "$0" && [ $i -lt 20 ]; do sleep 0.1; i=$((i + 1)); done 2>/dev/null; [ $i -lt 20 ] || kill -s KILL -- "$0" 2>/dev/null"#, "-\(group)"]
+        var fd: Int32 = -1
+        let pid = withCStrings(argv) { a in withCStrings(["PATH=/usr/bin:/bin"]) { e in cx_spawn_piped_group("/bin/sh", a, e, &fd) } }
+        guard pid > 0 else { return }
+        close(fd)
+        Thread.detachNewThread { var s: Int32 = 0; waitpid(pid, &s, 0) }
     }
 
     /// Does something to files, which can take long, beside everything else. In
