@@ -328,6 +328,8 @@ struct TabOverview: View {
 
     @ObservedObject private var detached = DetachedSessions.shared
     @ObservedObject private var elsewhere = Elsewhere.shared
+    /// The session that gets another name, for which its heading is needed.
+    @State private var renamed: String?
 
     private enum Card: Identifiable {
         case tab(Tab), far(FarTab)
@@ -339,7 +341,7 @@ struct TabOverview: View {
         /// Above the first of each machine.
         var machine: DetachedSessions.Machine?
         /// Whose tabs they are, above the first of them. None while it is the
-        /// only one there is.
+        /// only one there is and keeps its name.
         var session: Cx.SessionInfo?
         var group: TabGroup?
         var cards: [Card]
@@ -354,7 +356,7 @@ struct TabOverview: View {
             + tabGroups.groups.map { g in (g, state.tabs.filter { $0.groupID == g.id }) })
             .filter { !$0.1.isEmpty }
             .map { (g: TabGroup?, tabs) in Section(id: "own" + (g?.id.uuidString ?? ""), group: g, cards: tabs.map(Card.tab)) }
-        if hasOthers, !parts.isEmpty { parts[0].session = detached.session(of: state) ?? unheard }
+        if hasOthers || renamed == state.sessionID.uuidString, !parts.isEmpty { parts[0].session = detached.session(of: state) ?? unheard }
         return parts
     }
     /// The window's session, before its server has told of it.
@@ -438,6 +440,7 @@ struct TabOverview: View {
                 model.appeared()
             }
             .onChange(of: rows) { _, ids in model.show(ids, far(in: sections)) }
+            .onReceive(naming.$session.map { $0?.id }.removeDuplicates()) { renamed = $0 }
             .onDisappear { naming.end(keeping: false) }
             // A machine that answers late brings sessions of its own.
             .onChange(of: detached.machines) { elsewhere.fetch(shown: true) }
@@ -484,7 +487,7 @@ struct TabOverview: View {
 
     private func section(_ s: Section, _ layout: TabOverviewLayout, isAlone: Bool) -> some View {
         VStack(alignment: .leading, spacing: 12) {
-            if s.hasHeading, !isAlone {
+            if s.hasHeading, !isAlone || renamed != nil && s.session?.id == renamed {
                 SectionHeading(session: s.session, group: s.group, isHere: s.session?.id == state.sessionID.uuidString, model: model, naming: naming)
                     .frame(width: layout.width(of: s.cards.count))
                     .opacity(stage == .grid ? 1 : 0)
