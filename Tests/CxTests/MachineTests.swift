@@ -233,6 +233,25 @@ import Testing
         #expect(try h.call(.init(op: .list)).panes?.first?.viewers == 2)
     }
 
+    /// Its command line was a title once, and the far shell has set another
+    /// since. An app that comes later wouldn't know of the machine.
+    @Test(arguments: [false, true]) func whoComesHearsWhereAnSSHLeads(_ farShellReports: Bool) throws {
+        let h = try ServerTests.Harness(), id = try h.start().pane
+        // `tail` stands in for it, and wants a file of that name.
+        try Data().write(to: h.dir.appendingPathComponent("me@203.0.113.7"))
+        let folder = farShellReports ? #"\033]7;kitty-shell-cwd://srv1/root\007"# : ""
+        try Data((#"printf '\033]2;me@srv1: ~\007"# + folder + #"THERE'"# + "\nexec -a ssh tail -f me@203.0.113.7\n").utf8).write(to: h.dir.appendingPathComponent("go"))
+        try h.send(id, "bash go\r")
+        try h.waitText(id, "THERE")
+        try h.wait("the ssh") { try h.call(.init(op: .way, id: id)).text == "me@203.0.113.7" }
+        let said = String(decoding: try h.attach(id).until("2;me@srv1: ~"), as: UTF8.self)
+        let dial = try #require(said.range(of: "]2;ssh -- me@203.0.113.7")).lowerBound
+        #expect(dial < (try #require(said.range(of: "]2;me@srv1: ~"))).lowerBound)
+        // The folders are told of as they were: here, and then over there.
+        if let here = said.range(of: "://\(ThisHost.name)/") { #expect(here.lowerBound < dial) } else { #expect(!farShellReports) }
+        if farShellReports { #expect(dial < (try #require(said.range(of: "://srv1/root"))).lowerBound) }
+    }
+
     @Test func programsReportTheirStatus() throws {
         let h = try ServerTests.Harness()
         let id = try h.start().pane
@@ -382,5 +401,13 @@ import Testing
     @Test func thePackageHasTheSameUnit() throws {
         let unit = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../../packaging/conterm-x.service")
         #expect(try Data(contentsOf: unit) == CxService.contents(server: CxService.packaged.server, log: "", isMac: false))
+    }
+}
+
+private enum ThisHost {
+    static var name: String {
+        var name = [CChar](repeating: 0, count: 256)
+        gethostname(&name, 255)
+        return String(cString: name)
     }
 }

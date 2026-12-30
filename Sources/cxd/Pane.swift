@@ -243,6 +243,7 @@ final class Pane {
 
     private func begin() {
         viewers.size = { [weak self] in self?.size ?? .init(cols: 80, rows: 24, xpix: 0, ypix: 0) }
+        viewers.away = { [weak self] in self.flatMap { p in p.way.map { ($0, p.startDir) } } }
         viewers.onSize = { [weak self] in self?.take($0) }
         viewers.onRoom = { [weak self] in DispatchQueue.main.async { self?.consume() } }
         screen.onReply = { [weak self] data in
@@ -734,9 +735,7 @@ final class Pane {
         let rest = reported[r.upperBound...]
         guard let slash = rest.firstIndex(of: "/") else { return nil }
         let host = rest[..<slash].lowercased()
-        var name = [CChar](repeating: 0, count: 256)
-        gethostname(&name, 255)
-        let mine = String(cString: name).lowercased()
+        let mine = ThisMachine.name.lowercased()
         func short(_ s: String) -> Substring { s.prefix { $0 != "." } }
         guard host.isEmpty || host == "localhost" || short(host) == short(mine) else { return nil }
         let path = String(rest[slash...])

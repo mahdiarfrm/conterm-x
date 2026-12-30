@@ -33,6 +33,8 @@ final class Viewers {
     /// The size of the pane, which they decide together.
     var size: () -> Cx.Size = { .init(cols: 80, rows: 24, xpix: 0, ypix: 0) }
     var onSize: (Cx.Size) -> Void = { _ in }
+    /// See `Screen.replay`.
+    var away: () -> (dial: SSHDial, folder: String?)? = { nil }
     /// The program may go on printing.
     var onRoom: () -> Void = {}
     /// Whether it has to wait until they have read more.
@@ -68,7 +70,7 @@ final class Viewers {
             if !all.contains(where: { $0.follows && $0.pending >= Pane.lowWater }) { letGo() }
         }
         letGo()
-        let replay = screen.replay(rows: size.rows)
+        let replay = screen.replay(rows: size.rows, away: away())
         // Half a sequence can't be closed: its end comes with the next output.
         guard !screen.midSequence else { return new.send(.output, replay) }
         // Shown in one go. Else the terminal is seen to fill, and then, if the
@@ -228,7 +230,7 @@ final class Viewers {
     /// Everything anew, for a terminal that has shown something else. One that
     /// is behind gets that anyway once it has caught up.
     private func redraw(_ v: Viewer) {
-        if !v.isBehind { v.client.send(.output, Data("\u{1b}c\u{1b}[3J".utf8) + screen.replay(rows: v.size.rows)) }
+        if !v.isBehind { v.client.send(.output, Data("\u{1b}c\u{1b}[3J".utf8) + screen.replay(rows: v.size.rows, away: away())) }
     }
 
     private var isPicturing = false

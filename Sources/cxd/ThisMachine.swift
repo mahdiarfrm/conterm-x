@@ -5,6 +5,12 @@ import IOKit
 #endif
 
 enum ThisMachine {
+    /// As its shells call it. On a Mac it may change with the network.
+    static var name: String {
+        var name = [CChar](repeating: 0, count: 256)
+        return gethostname(&name, name.count - 1) == 0 ? String(cString: name) : ""
+    }
+
     /// It doesn't change while the server runs.
     static let kind: MachineKind = {
         #if canImport(IOKit)

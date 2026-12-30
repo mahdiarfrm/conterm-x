@@ -264,10 +264,21 @@ final class Screen {
     /// Bytes that turn a fresh terminal into this one. Shared with a shorter
     /// one, a terminal has more rows than this screen: it is sent the screen as
     /// it would be with those, or the cursor would end up in another line.
-    func replay(rows wanted: UInt16? = nil) -> Data {
+    /// `away`: the `ssh` that has the terminal, and the folder it was started in.
+    /// Its command line was a title once, which is all that tells an app of it,
+    /// and has long been replaced.
+    func replay(rows wanted: UInt16? = nil, away: (dial: SSHDial, folder: String?)? = nil) -> Data {
         let size = Cx.Size(cols: Self.number(term, GHOSTTY_TERMINAL_DATA_COLS), rows: wanted ?? 0)
         let isTaller = size.rows > Self.number(term, GHOSTTY_TERMINAL_DATA_ROWS)
         var out = Data("\u{1b}[H\u{1b}[2J\u{1b}[3J".utf8)
+        let dialled = Data((away.map { "\u{1b}]2;\($0.dial.line)\u{1b}\\" } ?? "").utf8)
+        // All of it in the order it was said in: the folder here, the `ssh`, and
+        // the folder over there if that shell reports one.
+        let isFolderHere = pwd.map { Pane.localPath($0) != nil } ?? true
+        if !isFolderHere, let folder = away?.folder, !folder.unicodeScalars.contains(where: { $0.value < 32 }) {
+            out.append(Data("\u{1b}]7;kitty-shell-cwd://\(ThisMachine.name)\(folder)\u{1b}\\".utf8))
+        }
+        if !isFolderHere { out.append(dialled) }
         // The formatter writes only the active screen. With vim open that
         // would lose the shell's history behind it, so a clone leaves the
         // alternate screen and supplies the primary one first.
@@ -288,6 +299,7 @@ final class Screen {
         } else {
             out.append(Self.format(term, GHOSTTY_FORMATTER_FORMAT_VT))
         }
+        if isFolderHere { out.append(dialled) }
         if let title { out.append(Data("\u{1b}]2;\(title)\u{1b}\\".utf8)) }
         // A sequence cut in half at this moment finishes in the next output.
         var p: UnsafeMutablePointer<UInt8>?

@@ -183,6 +183,11 @@ public struct SSHDial: Equatable, Sendable {
         (identity.map { ["-i", $0] } ?? []) + (jump.map { ["-J", $0] } ?? []) + (port.map { ["-p", $0] } ?? []) + ["--", target]
     }
 
+    /// The command line that dials it, to be read as one that was typed.
+    public var line: String {
+        (["ssh"] + words).map { $0.contains(where: \.isWhitespace) || $0.contains("'") ? "\"\($0)\"" : $0 }.joined(separator: " ")
+    }
+
     /// For `ssh-copy-id`, which has no `-J`.
     public var copyIDWords: [String] {
         (identity.map { ["-i", $0] } ?? []) + (port.map { ["-p", $0] } ?? []) + (jump.map { ["-o", "ProxyJump=" + $0] } ?? []) + [target]
