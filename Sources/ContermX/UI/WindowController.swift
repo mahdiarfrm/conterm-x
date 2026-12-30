@@ -301,7 +301,8 @@ final class WindowController {
         before.frame = content.frame
         before.autoresizingMask = [.width, .height]
         frame.addSubview(before, positioned: .above, relativeTo: content)
-        let latest = Date() + within
+        // Nothing else may keep it once its window is given away.
+        let latest = Date() + within, left = leaving.state
         func look(_ leaving: WindowController?) {
             guard isGoing() else { return then() }
             guard ready() || Date() > latest else {
@@ -312,7 +313,7 @@ final class WindowController {
             then()
             // Layers with glass among them fade each by itself, and the ground
             // would shine through the panes on it. The new one has the same.
-            leaving?.state.isLeaving = true
+            left.isLeaving = true
             NSAnimationContext.runAnimationGroup { c in
                 c.duration = Self.fadeTime
                 c.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
