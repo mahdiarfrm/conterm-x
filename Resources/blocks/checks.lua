@@ -702,6 +702,9 @@ end
 
 -- What waits until it is known what it is about, and what was found there.
 local waiting, found = {}, {}
+-- Whether what failed in the last runs has been read, which takes a moment.
+-- Until then nothing is said of them.
+local isRead = false
 local publish
 
 local function go(self, folder, meant, done)
@@ -721,6 +724,7 @@ local function go(self, folder, meant, done)
     end
     self:set { folder = folder, repository = common, name = folder == os.getenv("HOME") and "Home" or name_of(folder) }
     if meant then self:set { meant = meant } end
+    isRead = false
     read()
     self:clear("problem")
     shell(folder, marks, {}, function(_, out)
@@ -735,7 +739,7 @@ end
 --- A method that needs the commands, which are found out while others go on.
 local function ready(f)
   return function(self, args, done)
-    if store then
+    if store and isRead then
       -- What was written elsewhere a moment ago counts here too.
       read()
       return f(self, args, done)
@@ -848,6 +852,24 @@ local function learn(self, it, from, done)
     faults[it.id], tails[it.id] = list, from.tail()
     done(r)
   end)
+end
+
+--- Reads what the last runs printed, and lets those go on that wait for it.
+local function recall(self, done)
+  faults, tails = {}, {}
+  local n = 0
+  local function one()
+    n = n + 1
+    local it = commands()[n]
+    if it and result(it) then return learn(self, it, reading(it.id), function() faults[it.id].at = result(it).at one() end) end
+    if it then return one() end
+    isRead = true
+    done()
+    local them = waiting
+    waiting = {}
+    for _, f in ipairs(them) do f() end
+  end
+  one()
 end
 
 -- Whether the files are others than those that were run, when that was looked at
@@ -1001,7 +1023,7 @@ local function compare(self, done)
 end
 
 local function watch(self)
-  if not store or not meet(self) then return end
+  if not store or not isRead or not meet(self) then return end
   local isNews = read()
   if job then
     -- It has gone on, and what is run isn't what there will be.
@@ -1066,6 +1088,7 @@ end
 
 local shown
 function publish(self)
+  if not isRead then return end
   local its, checks, isFine, isRun, at = commands(), {}, true, false, nil
   for i, it in ipairs(its) do
     local r = result(it)
@@ -1222,7 +1245,7 @@ end
 local function seen_now(self, args)
   if args.of then return closer(self, args.of) end
   local s, rows, who, list = self.state, {}, best and called(best.tool), failing()
-  if not store then return { title = s.name, icon = "verified", note = s.problem and s.problem:gsub("^%l", string.upper) or "" } end
+  if not store or not isRead then return { title = s.name, icon = "verified", note = s.problem and s.problem:gsub("^%l", string.upper) or "" } end
   local given, fresh = {}, 0
   for _, id in ipairs(s.given or {}) do given[id] = true end
   for i, f in ipairs(list) do
@@ -1345,33 +1368,24 @@ return {
     isFresh = not back
     go(self, folder, args.agent, function(why)
       if why then self:set { problem = why } end
-      local function begins()
+      if why then
         local them = waiting
         waiting = {}
         for _, f in ipairs(them) do f(why) end
+        return
       end
-      if why then return begins() end
       -- It was run by this block, which has been away since.
       if going and going.by == self.id then runs:add { ["do"] = "over", at = os.time(), by = self.id, stopped = true } read() end
-      local n = 0
-      local function one()
-        n = n + 1
-        local it = commands()[n]
-        if it and result(it) then learn(self, it, reading(it.id), function() faults[it.id].at = result(it).at one() end)
-        elseif it then one()
-        else
-          meet(self)
-          publish(self)
-          begins()
-          local beats = 0
-          ui.every(0.5, function()
-            beats = beats + 1
-            if job and job.from then job.from.more() if beats % 2 == 0 then publish(self) end end
-            if beats % 4 == 0 then watch(self) end
-          end)
-        end
-      end
-      one()
+      recall(self, function()
+        meet(self)
+        publish(self)
+        local beats = 0
+        ui.every(0.5, function()
+          beats = beats + 1
+          if job and job.from then job.from.more() if beats % 2 == 0 then publish(self) end end
+          if beats % 4 == 0 then watch(self) end
+        end)
+      end)
     end)
   end,
   close = function(self) if job then over(self, true) end end,
@@ -1381,9 +1395,11 @@ return {
         if job then over(self, true) end
         go(self, args.path or self.state.folder, args.agent, function(why)
           if why then return done(nil, why) end
-          meet(self)
-          publish(self)
-          done {}
+          recall(self, function()
+            meet(self)
+            publish(self)
+            done {}
+          end)
         end)
         return self.later
       end },
@@ -1504,7 +1520,7 @@ return {
       end) },
   },
   view = function(self, args, done)
-    if store or self.state.problem then return seen_now(self, args) end
+    if store and isRead or self.state.problem then return seen_now(self, args) end
     waiting[#waiting + 1] = function() done(seen_now(self, args)) end
     return self.later
   end,

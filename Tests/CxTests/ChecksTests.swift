@@ -339,6 +339,21 @@ import Testing
         try h.waitForDisk("blocks", id, has: "running")
         try h.restart(SIGKILL)
         try h.wait("what failed", timeout: 10) { try phase(h, id) == "failed" }
-        #expect(try rows(h, id) == was && view(h, id, of: view(h, id).rows?.first?.id).parts?.first?.kind == "changes")
+        #expect(try rows(h, id) == was)
+        #expect(try view(h, id, of: view(h, id).rows?.first?.id).parts?.first?.kind == "changes")
+    }
+
+    /// Two folders have a command with the same number, and each its own failures.
+    @Test func anotherFolderHasItsOwn() throws {
+        let h = try harness(), there = h.real + "/kiosk"
+        try FileManager.default.createDirectory(atPath: there, withIntermediateDirectories: true)
+        _ = try checks(h, "add", "echo 'state:1:1: error: it is shut'; exit 1", at: "kiosk"); _ = try checks(h, "run", at: "kiosk")
+        _ = try checks(h, "add", Self.test)
+        try write(h, "state", "bad\n")
+        let id = try open(h)
+        try h.wait("what fails", timeout: 12) { try phase(h, id) == "failed" }
+        #expect(try rows(h, id).first == "Failing|it is bad|")
+        try call(h, id, "go", ["path": .text(there)])
+        #expect(try rows(h, id).first == "Failing|it is shut|")
     }
 }
