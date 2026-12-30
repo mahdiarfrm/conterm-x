@@ -838,7 +838,7 @@ extension Ghostty {
         /// prompt-title hooks via OSC 7 (non-standard but very common
         /// in personal zsh configs). The path component (after the
         /// colon) is what we want to use as cwd.
-        static func looksLikeUserAtHostPath(_ s: String) -> Bool {
+        nonisolated static func looksLikeUserAtHostPath(_ s: String) -> Bool {
             guard let colonIdx = s.firstIndex(of: ":") else { return false }
             let prefix = s[s.startIndex..<colonIdx]
             guard prefix.contains("@") else { return false }

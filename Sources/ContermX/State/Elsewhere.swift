@@ -178,9 +178,10 @@ final class Elsewhere: ObservableObject {
 
     /// What the agent in it was asked for.
     nonisolated static func topic(of p: Cx.PaneInfo) -> String? {
-        guard p.agent != nil, let title = p.title else { return nil }
-        let topic: String? = if case .some(let t) = AgentTopic.inTitle(title) { t } else { title }
-        return topic.flatMap { ["claude", "claude code"].contains($0.lowercased()) ? nil : $0 }
+        guard let agent = p.agent, let title = p.title else { return nil }
+        let tool = AgentTool(rawValue: agent.tool) ?? .generic
+        if case .some(let topic) = AgentTopic.inTitle(title, of: tool, startedWith: p.command) { return topic }
+        return tool == .claude ? nil : title
     }
 
     /// What a shell is about: its agent's chat, the program in it or its folder.

@@ -71,7 +71,9 @@ func makePaneSurface(pane: Pane,
             let decoded = decodePwd(newPwd)
             if isPlausibleAbsolutePath(decoded.path) {
                 pane?.cwd = decoded.path
-                if let p = pane, p.agent.phase != .idle {
+                // A prompt means that the agent has ended, unless it is from what
+                // its server shows a terminal that has just come.
+                if let p = pane, p.agent.phase != .idle, p.drawn != nil || CxServer.toolPath == nil {
                     p.agent = .idle
                     owningTab?.recomputeAgentPhase()
                 }
@@ -135,7 +137,7 @@ func makePaneSurface(pane: Pane,
             } else if let pane, pane.programTitle != newTitle {
                 pane.programTitle = newTitle
             }
-            if let pane, pane.agent.phase != .idle, case .some(let topic) = AgentTopic.inTitle(newTitle),
+            if let pane, pane.agent.phase != .idle, case .some(let topic) = AgentTopic.inTitle(newTitle, of: pane.agent.tool),
                pane.agentTopic != topic {
                 pane.agentTopic = topic
             }

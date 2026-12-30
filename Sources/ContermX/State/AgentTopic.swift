@@ -12,9 +12,23 @@ enum AgentTopic {
     static func inTitle(_ title: String) -> String?? {
         guard let mark = title.unicodeScalars.first, isMark(mark) else { return nil }
         let name = title.dropFirst().trimmingCharacters(in: .whitespaces)
-        guard !name.isEmpty, name.lowercased() != "claude code", name.lowercased() != "claude" else { return .some(nil) }
+        guard !name.isEmpty, !isUnnamed(name) else { return .some(nil) }
         return .some(clipped(name))
     }
+
+    /// The same for a pane where an agent is open. Claude Code gives its chat's
+    /// name also without a mark. A title that a shell set before is a folder, or
+    /// the command line that the agent was started with.
+    static func inTitle(_ title: String, of tool: AgentTool, startedWith command: String? = nil) -> String?? {
+        if let marked = inTitle(title) { return marked }
+        let name = title.trimmingCharacters(in: .whitespaces)
+        guard tool == .claude, !name.isEmpty, name != command, !name.hasPrefix("/"), !name.hasPrefix("~"), !name.hasPrefix("…/"),
+              !Ghostty.SurfaceController.looksLikeUserAtHostPath(name),
+              !ShellLine.commands(in: name).contains(where: { $0[0].split(separator: "/").last?.hasPrefix("claude") == true }) else { return nil }
+        return .some(isUnnamed(name) ? nil : clipped(name))
+    }
+
+    private static func isUnnamed(_ name: String) -> Bool { ["claude", "claude code"].contains(name.lowercased()) }
 
     /// Claude's stars, and the parts of a spinner.
     private static func isMark(_ s: Unicode.Scalar) -> Bool {

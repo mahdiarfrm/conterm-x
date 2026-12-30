@@ -137,7 +137,7 @@ extension AppState {
         let prev = pane.agent.phase
         // The title can come before the agent does.
         if phase != .idle, pane.agentTopic == nil, let title = pane.programTitle,
-           case .some(let topic) = AgentTopic.inTitle(title) { pane.agentTopic = topic }
+           case .some(let topic) = AgentTopic.inTitle(title, of: tool) { pane.agentTopic = topic }
         AgentTopic.fill(pane)
         let breaks = stopped && phase == .ready && (prev == .working || prev == .attention)
         let next = AgentStatus(phase: breaks ? .interrupted : phase, tool: tool, progress: nil)

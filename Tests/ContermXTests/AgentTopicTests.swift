@@ -13,6 +13,17 @@ struct AgentTopicTests {
         #expect(AgentTopic.inTitle("") == nil)
     }
 
+    @Test func claudeNamesItsChatWithoutAMarkToo() {
+        func topic(_ title: String, _ command: String? = nil) -> String?? { AgentTopic.inTitle(title, of: .claude, startedWith: command) }
+        #expect(topic("Slow queries in the shop") == .some("Slow queries in the shop"))
+        #expect(topic("⠂ Fix the login") == .some("Fix the login"))
+        #expect(topic("Claude Code") == .some(nil))
+        // What the shell had called the pane before.
+        for t in ["~/code/api", "/srv", "me@mac:~/code/api", "claude --resume 42", "cd '/Users/me/api' && claude", "…/code/api/src"] { #expect(topic(t) == nil, "\(t)") }
+        #expect(topic("cl", "cl") == nil)
+        #expect(AgentTopic.inTitle("api", of: .codex) == nil)
+    }
+
     private func topic(_ lines: String...) -> String? {
         AgentTopic.topic(in: [Data(lines.joined(separator: "\n").utf8)])
     }
