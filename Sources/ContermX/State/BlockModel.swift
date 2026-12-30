@@ -84,11 +84,27 @@ import CxCore
     private var isAsking = false, again = false
     private var contract: BlockContract?
     private static let all = NSHashTable<BlockModel>.weakObjects()
+    /// On another machine, a look at a row doesn't wait for what the list is
+    /// asked, and what it is asked together goes there on one trip.
+    private var sendAside: ((BlockRequest, @escaping Answer) -> Void)?
+    private var sendTogether: (([BlockRequest], @escaping @MainActor (Result<[Cx.Reply], any Error>) -> Void) -> Void)?
 
     init(id: UUID, type: String, host: String?) {
         self.id = id; self.type = type; self.host = host
         looksCloser = !InstanceState.defaults.bool(forKey: Self.withoutPreview(type))
-        send = { Self.ask($0, on: host, then: $1) }
+        let lane = id.uuidString
+        send = { Self.ask($0, on: host, lane: lane, then: $1) }
+        if let host {
+            sendAside = { Self.ask($0, on: host, lane: lane + Self.aside, then: $1) }
+            sendTogether = { all, then in
+                let requests = all.map { q in
+                    var r = Cx.Request(op: .block)
+                    r.block = q
+                    return r
+                }
+                RemoteHosts.shared.ask(host, lane: lane, { try CxSocket.calls($0, requests, timeoutMS: 15_000) }, then: then)
+            }
+        }
         reader.send = { [weak self] c in
             do { _ = try await self?.result(of: c); return true } catch { Sounds.play(.error); self?.problem = "\(error)"; return false }
         }
@@ -98,6 +114,11 @@ import CxCore
     var rows: [BlockView.Row] {
         let all = view?.rows ?? []
         guard let filter, !filter.isEmpty else { return all }
+    private nonisolated static let aside = " aside"
+    isolated deinit {
+        if let host { for l in ["", Self.aside] { RemoteHosts.shared.leave(id.uuidString + l, on: host) } }
+    }
+
         return all.filter { $0.title.localizedCaseInsensitiveContains(filter) }
     }
 
@@ -128,19 +149,33 @@ import CxCore
         guard !isAsking else { again = true; return }
         isAsking = true
         let before = unanswered == 0 ? told : -1
-        ask(.init(.inspect, id: id.uuidString)) { [weak self] r in
-            guard let self, case .success(let info) = r, info.ok else { self?.settle(r); return }
-            if let now = info.blocks?.first?.state, now != state { state = now }
-            if let folder = state["folder"]?.text { onFolder?(folder) }
-            guard let contract = info.contract, contract.isVisible else {
-                return settle(.failure(CxSocket.Failure("\(type) has nothing to show")))
+        let inspect = BlockRequest(.inspect, id: id.uuidString), look = BlockRequest(.call, id: id.uuidString, method: BlockView.method.name)
+        if let sendTogether {
+            return sendTogether([inspect, look]) { [weak self] r in
+                guard let self else { return }
+                switch r {
+                case .failure(let e): settle(.failure(e))
+                case .success(let said): hear(.success(said[0])).map { self.settle(.success(said[1]), $0, before) }
+                }
             }
-            ask(.init(.call, id: id.uuidString, method: BlockView.method.name)) { [weak self] r in self?.settle(r, contract, before) }
+        }
+        ask(inspect) { [weak self] r in
+            guard let self, let contract = hear(r) else { return }
+            ask(look) { [weak self] r in self?.settle(r, contract, before) }
         }
     }
 
     private func settle(_ r: Result<Cx.Reply, any Error>, _ contract: BlockContract? = nil, _ before: Int = 0) {
         switch r {
+    /// What the block is, or nil and the end of it.
+    private func hear(_ r: Result<Cx.Reply, any Error>) -> BlockContract? {
+        guard case .success(let info) = r, info.ok else { settle(r); return nil }
+        if let now = info.blocks?.first?.state, now != state { state = now }
+        if let folder = state["folder"]?.text { onFolder?(folder) }
+        if let c = info.contract, c.isVisible { return c }
+        settle(.failure(CxSocket.Failure("\(type) has nothing to show")))
+        return nil
+    }
         case .success(let reply) where reply.ok:
             do {
                 guard let contract, let v = reply.result else { break }
@@ -165,7 +200,7 @@ import CxCore
         isFollowing = true
         defer { isFollowing = false }
         if view != nil, view?.whereabouts != new.whereabouts {
-            filter = nil; selection = []; asking = nil
+            filter = nil; selection = []; asking = nil; looks = [:]
             // Names of the place before, which can be there again.
             telling?.cancel(); telling = nil; chosen = nil
         }
@@ -237,6 +272,8 @@ import CxCore
     /// Asks for what is shown of the selected row. The first time not at once:
     /// the click may be the first of two, which open it.
     private func look(after wait: Double? = nil) {
+    /// What was shown of rows, to be there at once for who comes back to one.
+    private var looks: [String: BlockView] = [:]
         looking?.cancel()
         let chosen = selectedRows
         guard looksCloser, !chosen.isEmpty else { if closer != nil { closer = nil }; return }
@@ -248,21 +285,35 @@ import CxCore
         let wait = wait ?? (closer == nil ? 0.22 : 0.05)
         looking = Task { [weak self] in
             try? await Task.sleep(for: .seconds(wait))
-            guard !Task.isCancelled, let self, let contract else { return }
-            let r = await reply(to: .init(BlockView.method.name, .object(["of": .text(row.id)])))
+            guard !Task.isCancelled, let self else { return }
+            let r = await closeLook(at: row)
+        if closer != nil, closer?.row != row.id, let known = looks[row.id] { closer = .init(row: row.id, view: known) }
             guard !Task.isCancelled else { return }
             let new: BlockView
-            do {
-                let said = try r.get()
-                guard said.ok else { throw CxSocket.Failure(said.error ?? "It gave no answer") }
-                new = try BlockView(said.result ?? .null, of: contract)
-            } catch { new = BlockView(title: row.title, note: "\(error)") }
+            do { new = try r.get() } catch { new = BlockView(title: row.title, note: "\(error)") }
             if closer != .init(row: row.id, view: new) { closer = .init(row: row.id, view: new) }
         }
     }
     /// Whether the keyboard can go from the list into changes beside it.
     var showsChanges: Bool { closer.map { $0.row != nil && $0.row == selected?.id && $0.view.changes != nil } ?? false }
+            // From far away the next one is on its way before anybody gets there.
+            guard host != nil, let i = rows.firstIndex(where: { $0.id == row.id }), i + 1 < rows.count, rows[i + 1].view == true, looks[rows[i + 1].id] == nil else { return }
+            _ = await closeLook(at: rows[i + 1])
+        }
+    }
+    private func closeLook(at row: BlockView.Row) async -> Result<BlockView, any Error> {
+        guard let contract else { return .failure(CxSocket.Failure("It gave no answer")) }
+        let q = BlockRequest(.call, id: id.uuidString, method: BlockView.method.name, args: .object(["of": .text(row.id)]))
+        let r: Result<Cx.Reply, any Error> = await withCheckedContinuation { done in (sendAside ?? send)(q) { done.resume(returning: $0) } }
+        let new = Result {
+            let said = try r.get()
+            guard said.ok else { throw CxSocket.Failure(said.error ?? "It gave no answer") }
+            return try BlockView(said.result ?? .null, of: contract)
     /// To the next change, and after the last one of a row to those of the next.
+        // Some hold a whole file.
+        if looks.count >= 50 { looks = [:] }
+        looks[row.id] = try? new.get()
+        return new
     func toChange(forward: Bool) -> Bool {
         if reader.toChange(forward: forward) { return true }
         guard let i = rows.firstIndex(where: { $0.id == selected?.id }) else { return false }
@@ -279,12 +330,6 @@ import CxCore
         v.detail = rows.count == 1 ? rows[0].detail : nil
         return v
     }
-    private func reply(to c: BlockView.Call) async -> Result<Cx.Reply, any Error> {
-        await withCheckedContinuation { done in
-            ask(.init(.call, id: id.uuidString, method: c.method, args: c.args)) { done.resume(returning: $0) }
-        }
-    }
-
     // MARK: What is done with it
 
     /// `then` hears whether it was done.
@@ -442,10 +487,10 @@ import CxCore
     }
 
     private func ask(_ q: BlockRequest, then: @escaping Answer) { send(q, then) }
-    static func ask(_ q: BlockRequest, on host: String?, now: Bool = false, then: @escaping Answer) {
+    static func ask(_ q: BlockRequest, on host: String?, now: Bool = false, lane: String? = nil, then: @escaping Answer) {
         var r = Cx.Request(op: .block)
         r.block = q
-        if let host { RemoteHosts.shared.send(r, to: host, now: now, then: then) } else { CxServer.send(r, then: then) }
+        if let host { RemoteHosts.shared.send(r, to: host, now: now, lane: lane, then: then) } else { CxServer.send(r, then: then) }
     }
 
     /// The same for somebody who waits, but not longer than this many seconds.

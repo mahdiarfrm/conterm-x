@@ -2,8 +2,7 @@ import CxCore
 import Foundation
 
 /// The servers on other machines that sessions have been opened on. Each is
-/// asked in the background, one question at a time, so a slow or missing
-/// machine never holds up the app.
+/// asked in the background, so a slow or missing machine never holds up the app.
 @MainActor
 final class RemoteHosts: ObservableObject {
     static let shared = RemoteHosts()
@@ -23,7 +22,7 @@ final class RemoteHosts: ObservableObject {
     @Published private(set) var silent: Set<String> = []
     private func hear(_ host: String, _ isSilent: Bool) {
         guard silent.contains(host) != isSilent else { return }
-        if isSilent { silent.insert(host) } else { silent.remove(host) }
+        if isSilent { silent.insert(host); lines[host]?.values.forEach { $0.doubt() } } else { silent.remove(host) }
     }
 
     /// The machines to follow are others now.
@@ -36,7 +35,8 @@ final class RemoteHosts: ObservableObject {
     var onRecord: ((String, Cx.SessionInfo) -> Void)?
 
     private static let key = "conterm.remoteHosts"
-    private var queues: [String: DispatchQueue] = [:]
+    private struct Lane: Hashable { var name: String, onlyOwn: Bool }
+    private var lines: [String: [Lane: HostLine]] = [:]
     private var watches: [String: HostWatch] = [:]
     private var refreshing: Set<String> = []
     private var stale: Set<String> = []
@@ -91,20 +91,10 @@ final class RemoteHosts: ObservableObject {
     /// Runs `work` on a connection to `host`. It throws only when the machine
     /// can't be reached; a refusal is an answer.
     /// `now`: somebody waits for it, so it doesn't stand in line behind what is
-    /// fetched to be at hand.
-    func ask<T: Sendable>(_ host: String, now: Bool = false, _ work: @escaping @Sendable (Int32) throws -> T,
+    /// fetched to be at hand. `lane`: what it only has to wait for its own kind of.
+    func ask<T: Sendable>(_ host: String, now: Bool = false, lane: String? = nil, _ work: @escaping @Sendable (Int32) throws -> T,
                                   then: @escaping @MainActor (Result<T, any Error>) -> Void) {
-        let lane = now ? host + " now" : host
-        let queue = queues[lane] ?? DispatchQueue(label: "conterm.remote.\(lane)", qos: .userInitiated)
-        queues[lane] = queue
-        // Found by its name, which may be another's by now.
-        let onlyOwn = automatic.contains(host)
-        queue.async {
-            let result = Result<T, any Error> {
-                let fd = try CxRemote.connect(host, unattended: true, onlyOwn: onlyOwn)
-                defer { close(fd) }
-                return try work(fd)
-            }
+        line(to: host, lane ?? (now ? "now" : "")).ask(work) { result in
             DispatchQueue.main.async {
                 MainActor.assumeIsolated {
                     if case .failure(let e) = result { self.note(host, error: "\(e)") } else { self.note(host, error: nil) }
@@ -114,9 +104,21 @@ final class RemoteHosts: ObservableObject {
         }
     }
 
+    private func line(to host: String, _ name: String) -> HostLine {
+        // Found by its name, which may be another's by now.
+        let lane = Lane(name: name, onlyOwn: automatic.contains(host))
+        if let l = lines[host]?[lane] { return l }
+        // An ssh is a program of its own for as long as it is kept.
+        let l = HostLine("\(host) \(name)", keeps: CxRemote.tailnetName(host) == nil ? 30 : 90) { try CxRemote.connect(host, unattended: true, onlyOwn: lane.onlyOwn) }
+        lines[host, default: [:]][lane] = l
+        return l
+    }
+    /// Nobody will ask in this lane again.
+    func leave(_ lane: String, on host: String) { for own in [true, false] { lines[host]?[.init(name: lane, onlyOwn: own)] = nil } }
+
     /// The answer is the machine's own, a refusal included.
-    func send(_ r: Cx.Request, to host: String, now: Bool = false, then: @escaping @MainActor (Result<Cx.Reply, any Error>) -> Void) {
-        ask(host, now: now, { try CxSocket.call($0, r, timeoutMS: 15_000) }, then: then)
+    func send(_ r: Cx.Request, to host: String, now: Bool = false, lane: String? = nil, then: @escaping @MainActor (Result<Cx.Reply, any Error>) -> Void) {
+        ask(host, now: now, lane: lane, { try CxSocket.call($0, r, timeoutMS: 15_000) }, then: then)
     }
 
     private func note(_ host: String, error: String?) {
