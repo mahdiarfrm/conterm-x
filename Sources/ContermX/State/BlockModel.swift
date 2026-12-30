@@ -608,7 +608,7 @@ extension AppState {
             BlockModel.ask(.init(.call, type: "todo", method: "add", args: .object(["text": .text(text)]), folder: folder ?? "~"), on: host) { r in
                 let why: String? = switch r {
                 case .success(let reply) where reply.ok: nil
-                case .success(let reply): host != nil && Self.isTooOld(reply.error) ? "Conterm X there is older and has no To Do" : reply.error ?? "It wasn't added"
+                case .success(let reply): host != nil && (Self.isTooOld(reply.error) || reply.error?.hasPrefix("no such block") == true) ? "Conterm X there is older and has no To Do" : reply.error ?? "It wasn't added"
                 case .failure(let e): "\(e)"
                 }
                 pane.clip = .init(note: why ?? "Added to To Do", symbol: why == nil ? "checklist" : "exclamationmark.triangle", failed: why != nil)
