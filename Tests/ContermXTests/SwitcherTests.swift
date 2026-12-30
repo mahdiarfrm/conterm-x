@@ -36,6 +36,13 @@ struct SwitcherTests {
         #expect(rows.sorted { SessionNews.order($0, $1) }.map(\.id) == ["asks", "open", "new", "old"])
     }
 
+    /// Whatever goes on elsewhere, one sees first where one is.
+    @Test func theOneThatIsShownIsAtTheTop() throws {
+        let rows = [try session("old"), try session("here"), try session("asks", #","agent":{"tool":"claude","phase":"attention"}"#)]
+        #expect(SessionNews.listed(rows, here: "here").map(\.id) == ["here", "asks", "old"])
+        #expect(SessionNews.listed(rows, here: "elsewhere").first?.id == "asks")
+    }
+
     /// Not looked at yet, it is what the row is about, and right after those that ask.
     @MainActor @Test func whatHasNewsSaysSoAndComesSoon() throws {
         func word(_ tone: News.Word.Tone) -> News.Word {

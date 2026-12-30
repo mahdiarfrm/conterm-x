@@ -141,6 +141,12 @@ struct SessionNews: Equatable {
         }
         return rank(a) > rank(b)
     }
+    /// The one that the window shows is always at the top: from there the rest
+    /// is somewhere else.
+    static func listed(_ all: [Cx.SessionInfo], here: String, news: (Cx.SessionInfo) -> News.Word? = { _ in nil }) -> [Cx.SessionInfo] {
+        let sorted = all.sorted { order($0, $1, news: news) }
+        return sorted.filter { $0.id == here } + sorted.filter { $0.id != here }
+    }
 }
 
 struct Switcher: View {
@@ -165,7 +171,7 @@ struct Switcher: View {
         return (here + rest).compactMap { m in
             let isNamed = matches(MachineName.text(m.host))
             let all = m.error == nil ? m.sessions.filter { isNamed || matches(SessionNews($0, panes($0)).title) } : []
-            return all.isEmpty && !isNamed ? nil : Group(machine: m, sessions: all.sorted { SessionNews.order($0, $1) { news.word(of: $0.panes) } })
+            return all.isEmpty && !isNamed ? nil : Group(machine: m, sessions: SessionNews.listed(all, here: state.sessionID.uuidString) { news.word(of: $0.panes) })
         }
     }
     /// On the network and open to this one, and not used yet.
@@ -282,11 +288,16 @@ struct Switcher: View {
         let word = self.news.word(of: s.panes), news = SessionNews(s, panes(s), word: word), isHere = s.id == state.sessionID.uuidString, focused = model.focus == s.id
         return Button { model.go(s.id, state) } label: {
             HStack(spacing: 11) {
-                SessionThumb(session: s, tab: elsewhere.opening(s, at: word?.place?.pane), size: CGSize(width: 74, height: 46))
+                SessionThumb(session: s, tab: elsewhere.opening(s, at: word?.place?.pane), size: CGSize(width: 74, height: 46), isHere: isHere)
                 VStack(alignment: .leading, spacing: 2) {
                     HStack(spacing: 5) {
                         Text(news.title).font(Drop.display(13)).lineLimit(1)
-                        if isHere { Image(systemName: "checkmark").font(.system(size: 9.5, weight: .bold)).foregroundStyle(.secondary) }
+                        if isHere {
+                            Text("Here").font(Drop.display(10.5, .semibold)).foregroundStyle(scheme == .dark ? Color.black : .white)
+                                .padding(.horizontal, 6).frame(height: 16)
+                                .background(Capsule().fill(Color.primary.opacity(0.85)))
+                                .fixedSize()
+                        }
                     }
                     HStack(spacing: 5) {
                         if let agent = news.agent { AgentMark(tool: agent, size: 11) }
@@ -333,6 +344,7 @@ private struct SessionThumb: View {
     let session: Cx.SessionInfo
     let tab: FarTab?
     let size: CGSize
+    let isHere: Bool
     @ObservedObject private var elsewhere = Elsewhere.shared
     /// A whole screen this small is a grey texture. The starts of the last lines,
     /// larger, tell one session from another.
@@ -346,7 +358,7 @@ private struct SessionThumb: View {
         }
         .frame(width: size.width, height: size.height)
         .clipShape(shape)
-        .overlay { shape.strokeBorder(Color.primary.opacity(0.16), lineWidth: 0.5) }
+        .overlay { shape.strokeBorder(Color.primary.opacity(isHere ? 0.85 : 0.16), lineWidth: isHere ? 1.5 : 0.5) }
         .accessibilityHidden(true)
     }
 }

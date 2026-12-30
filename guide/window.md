@@ -258,8 +258,8 @@ Once there is another session or machine to go to, the name of the machine you
 are on stands at the left of the tabs. Click it, or press ⇧⌘O in any layout, to
 see every session under its machine, with a small picture of its screens and what goes on in it: which agent
 waits or works and on what, which program runs, or since when it is idle. Those
-that wait for you come first under their machine, with an orange dot. The one in
-this window has a check mark.
+that wait for you have an orange dot. The one in this window is marked **Here** and
+is always at the top of its machine; below it come those that wait for you.
 
 Beside the list is a larger picture of the chosen session and of its other tabs,
 if the window has room for it. Click a tab there to go straight to it.
