@@ -162,7 +162,8 @@ private struct SignalCapsule: View {
     private var word: News.Word { signal.word }
 
     var body: some View {
-        let from = CGPoint(x: area.midX, y: area.minY + Theme.ui(36)), color = word.tone.color(scheme)
+        // Below the pill, which may say more of the same.
+        let from = CGPoint(x: area.midX, y: area.minY + CGFloat(Glass.paneTop) + Theme.ui(30)), color = word.tone.color(scheme)
         let target: CGRect? = if case .flies(let r) = signal.way { r } else { nil }
         let flies = target != nil, to = target.map { CGPoint(x: $0.midX, y: $0.midY) } ?? from
         ZStack {

@@ -100,7 +100,7 @@ struct Upload {
 
     private func failed(_ why: String) {
         show(.failed)
-        notifications?.post(tool: .generic, title: "Copy failed", message: why)
+        notifications?.post(tool: .generic, title: "Copy failed", message: why, sound: .error)
     }
 
     /// Nil once it was called off.
