@@ -7,7 +7,8 @@ local ui = cx.ui
 local most, bytes, lines, fresh = 400, 256 * 1024, 3000, 4 * 1024 * 1024
 
 local function name_of(path) return path:match("[^/]+$") or path end
-local function reason(e) return (tostring(e):gsub("^.*: ", "")) end
+-- Without who says so. What it is about can have a colon too.
+local function reason(e) return (tostring(e):gsub("^cx[%w_.]*: ", ""):gsub("^%S+:%d+: ", "")) end
 local function counted(n, one, many) return n == 1 and "1 " .. one or n .. " " .. (many or one .. "s") end
 local function called(tool) return (tool == "generic" and "the agent" or tool:gsub("^%l", string.upper)) end
 

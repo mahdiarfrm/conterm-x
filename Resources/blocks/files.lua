@@ -58,7 +58,8 @@ local function checked(name)
   if name == "." or name == ".." or name:find("[/%z]") then error("“" .. name .. "” can't be a name", 0) end
   return name
 end
-local function reason(e) return (tostring(e):gsub("^.*: ", "")) end
+-- Without who says so. What it is about can have a colon too.
+local function reason(e) return (tostring(e):gsub("^cx[%w_.]*: ", ""):gsub("^%S+:%d+: ", "")) end
 
 --- What is shown of the folder, or why nothing can be.
 local function read(self)
