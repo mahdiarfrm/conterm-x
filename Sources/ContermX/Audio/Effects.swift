@@ -2,9 +2,10 @@ import Foundation
 
 extension Sounds {
     /// What each of the app's sounds is, written down as notes. A material stands
-    /// for a kind of thing: felt for tabs, the clipboard, a choice and news, wood for
-    /// panes and lists, air for what opens and closes. Nothing rings like glass, which
-    /// is a doorbell's sound, and no tone slides, which is a cartoon's.
+    /// for a kind of thing: felt for tabs, the clipboard, a choice, news and where the
+    /// keyboard goes, wood for panes that come and go and for lists, air for what opens
+    /// and closes. Nothing rings like glass, which is a doorbell's sound, and no tone
+    /// slides, which is a cartoon's.
     enum Effect: Int, CaseIterable, Comparable {
         // From the least telling to the most.
         case click, move, folder, toggle, paneSwitch, tabSwitch
@@ -19,7 +20,7 @@ extension Sounds {
         var places: Int {
             switch self {
             case .move: 5
-            case .paneSwitch, .paneAdd, .paneRemove: 6
+            case .paneAdd, .paneRemove: 6
             case .tabSwitch, .tabAdd, .tabRemove: 9
             default: 1
             }
@@ -38,7 +39,9 @@ extension Sounds {
             case .move: [wood(10 - p, 0.012, 0.115)]
             case .folder: [wood(5, 0.022, 0.12), wood(7, 0.026, 0.10, at: 0.045)]
             case .toggle: [wood(5, 0.012, 0.17), wood(3, 0.018, 0.13, at: 0.032)]
-            case .paneSwitch: [wood(3 + p, 0.034, 0.20)]
+            // The lightest touch, and the same for every pane: one goes to and fro between
+            // two all day, and with a note for each that is a tune.
+            case .paneSwitch: [felt(0, 0.022, 0.13)]
             case .tabSwitch: [felt(p, 0.030, 0.21)]
             case .open: [air(300, 900, 0.14, 0.15), felt(3, 0.045, 0.15, at: 0.045)]
             case .close: [air(850, 280, 0.13, 0.14), felt(1, 0.042, 0.18, at: 0.040)]

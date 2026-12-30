@@ -53,13 +53,17 @@ import Testing
     }
 
     @Test func theNextInARowIsHigherAndAsLoud() {
-        for effect in [Sounds.Effect.tabSwitch, .paneSwitch] {
-            let notes = (0..<effect.places).map { effect.score(at: $0).notes[0] }
-            #expect(zip(notes, notes.dropFirst()).allSatisfy { $0.pitch < $1.pitch }, "\(effect)")
-            // One further than there are notes for has the last.
-            #expect(effect.score(at: 40).notes[0].pitch == notes.last?.pitch)
-        }
+        let effect = Sounds.Effect.tabSwitch, notes = (0..<effect.places).map { effect.score(at: $0).notes[0] }
+        #expect(zip(notes, notes.dropFirst()).allSatisfy { $0.pitch < $1.pitch })
+        // One further than there are notes for has the last.
+        #expect(effect.score(at: 40).notes[0].pitch == notes.last?.pitch)
         #expect(Scale.note(5) == 2 * Scale.note(0) && Scale.note(-5) * 2 == Scale.note(0))
+    }
+
+    /// Heard more often than any other: one low note, softer than that of a tab.
+    @Test func goingToAPaneIsTheLightestTouch() throws {
+        let notes = Sounds.Effect.paneSwitch.score(at: 4).notes, tab = Sounds.Effect.tabSwitch.score().notes[0]
+        #expect(notes.count == 1 && notes[0].pitch < 300 && notes[0].gain < 0.7 * tab.gain && Sounds.Effect.paneSwitch.places == 1)
     }
 
     @Test func itIsTheSameEachTime() {
