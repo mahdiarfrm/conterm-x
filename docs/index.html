@@ -162,6 +162,21 @@
     </div>
   </section>
 
+  <section class="room night" id="review" aria-labelledby="review-title">
+    <div class="wide">
+      <h2 id="review-title">Read what it changed, and answer on the line</h2>
+      <p class="lead">An agent says that it is done. ⇧⌘R shows what it did, beside it: every file that was changed in its repository since it began, also what is committed by now.</p>
+    </div>
+    <div class="pair alone">
+      <img class="on-mac left" src="assets/screens/x-review.png?v=0.30.0" width="1200" height="750" loading="lazy" alt="A Conterm X window split in two. On the left an agent says what it has done, on the right are the files it changed and the lines of one of them, with a comment below a line">
+    </div>
+    <div class="wide three">
+      <p><strong>Comment where it is wrong.</strong> Click a line and write. ⇧⌘S sends all your comments to the agent as one message, each with its file and line.</p>
+      <p><strong>See only what is new.</strong> Tick off a file with ⌘Return. After <em>Mark Reviewed</em>, the next look begins where this one ended.</p>
+      <p><strong>On any machine.</strong> It works the same over Tailscale and SSH, and <code>cx review comments</code> prints what you wrote. <a href="guide/agent-status.html">How it works</a></p>
+    </div>
+  </section>
+
   <section class="room paper" id="phone" aria-labelledby="phone-title">
     <div class="wide">
       <canvas class="figure" data-figure="phone" aria-hidden="true"></canvas>
