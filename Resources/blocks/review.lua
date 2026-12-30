@@ -40,14 +40,22 @@ esac
 exit 0
 ]]
 
+-- The two sides of what was changed at some other time. Not all of it has to be in
+-- the repository.
+local range = [[
+[ -z "$3" ] || export GIT_ALTERNATE_OBJECT_DIRECTORIES="$3"
+for x in "$1" "$2"; do case "$x" in -*) exit 2;; esac; g rev-parse --verify --quiet "$x^{tree}" || exit 2; done
+]]
+
 -- All of it at once, so that the names and the lines are of the same moment.
 local changes = [[
+[ -z "$3" ] || export GIT_ALTERNATE_OBJECT_DIRECTORIES="$3"
 h=$(g rev-parse --verify --quiet HEAD); n=$(g symbolic-ref --short --quiet HEAD)
 b=$1; [ -n "$b" ] || b=$h; [ -n "$b" ] || b=$(g hash-object -t tree /dev/null)
 printf '%s\0%s\0' "$h" "$n"
-g ls-files --others --exclude-standard -z
+[ -n "$2" ] || g ls-files --others --exclude-standard -z
 printf '\0'
-g diff --no-ext-diff --no-textconv --no-color --src-prefix=a/ --dst-prefix=b/ --ignore-submodules=dirty -M --raw -z -p "$b" --
+g diff --no-ext-diff --no-textconv --no-color --src-prefix=a/ --dst-prefix=b/ --ignore-submodules=dirty -M --raw -z -p "$b" ${2:+"$2"} --
 ]]
 
 --- A name as git writes it in the head of a patch when it has odd characters.
@@ -259,37 +267,11 @@ end
 --- The agent to tell: the one it was opened for, or else one that works in this
 --- repository; rather in the same tab, and rather the one that was active last.
 local function agent(self)
-  local ok, panes = pcall(cx.panes)
+  local ok, all = pcall(cx.agents, { folder = self.state.folder, near = self.id, meant = self.state.meant })
   if not ok then return self.state.agent end
-  -- A shell can have come there through a link that macOS has for it.
-  local function place(p) return (p:gsub("^/private/", "/")) end
-  local root, near, all = place(self.state.folder), {}, {}
-  for _, p in ipairs(panes) do
-    local at = p.agent and p.cwd and place(p.cwd)
-    if p.agent and p.id == self.state.meant or at and (at == root or at:sub(1, #root + 1) == root .. "/") then all[#all + 1] = p end
-  end
-  for _, b in ipairs(#all > 1 and cx.block.list() or {}) do
-    if b.id == self.id and b.session then
-      local got, tabs = pcall(cx.layout, b.session)
-      for _, tab in ipairs(got and tabs or {}) do
-        local here, ids = false, {}
-        local function go(t)
-          if not t then return end
-          if t.pane then ids[#ids + 1] = t.pane here = here or t.pane == self.id return end
-          go(t.first) go(t.second)
-        end
-        go(tab.tree)
-        if here then for _, id in ipairs(ids) do near[id] = true end end
-      end
-    end
-  end
-  local best, score
-  for _, p in ipairs(all) do
-    local s = (p.id == self.state.meant and 2e12 or near[p.id] and 1e12 or 0) + (p.changed or 0)
-    if not score or s > score then best, score = p, s end
-  end
+  local best = all[1]
   if not best then return end
-  return { pane = best.id, tool = best.agent.tool, phase = best.agent.phase, title = #all > 1 and (best.label or best.title) or nil }, best.began
+  return { pane = best.pane, tool = best.tool, phase = best.phase, title = #all > 1 and best.title or nil }, best.began
 end
 local function same(a, b)
   for _, k in ipairs { "pane", "tool", "phase", "title" } do if (a or {})[k] ~= (b or {})[k] then return false end end
@@ -301,13 +283,13 @@ local busy, again, looked, took, news, waiting = false, false, 0, 0, 0, {}
 local function look(self)
   if busy then again = true return end
   busy, looked = true, os.time()
-  local base = self.state.commits and self.state.base or ""
-  ask(self.state.folder, changes, { base }, function(status, out, cut)
+  local base, to = self.state.commits and self.state.base or "", self.state.to or ""
+  ask(self.state.folder, changes, { base, to, self.state.objects or "" }, function(status, out, cut)
     busy, took = false, os.time() - looked
     if again then again = false return look(self) end
     local got = status == 0 or cut
     -- That commit may be gone, as after a rebase and some months.
-    if not got and base ~= "" then self:set { base = "", since = "", commits = false } return look(self) end
+    if not got and base ~= "" then self:clear("to", "objects") self:set { base = "", since = "", commits = false } return look(self) end
     local now = got and read(self.state.folder, out, cut) or nil
     -- Files that git doesn't know yet are not in what it says.
     local all = {}
@@ -323,7 +305,7 @@ local function look(self)
         if i <= most then list[i] = { path = f.path, from = f.from, status = f.status, added = f.added, removed = f.removed } end
       end
       self:set { files = list, count = now and #now.files or 0, added = added, removed = removed, branch = now and now.branch or "",
-                 ahead = now ~= nil and self.state.base ~= "" and now.head ~= self.state.base, version = self.state.version + 1 }
+                 ahead = now ~= nil and to == "" and self.state.base ~= "" and now.head ~= self.state.base, version = self.state.version + 1 }
       if now then self:clear("problem") else self:set { problem = "git gave no answer in " .. self.state.folder } end
       follow(self)
     end
@@ -342,12 +324,18 @@ local function tick(self)
     return look(self)
   end
   -- An open pane that nobody works in shouldn't keep the machine busy.
+  -- What was changed then stays what it was.
+  if self.state.to then return end
   local isBusy = who and who.phase == "working" or os.time() - news < 60
   if os.time() - looked >= math.max(isBusy and 2 or 8, took * 10) then look(self) end
 end
 
---- Goes to the repository that a folder is in. `since` is a commit or a branch.
-local function go(self, folder, since, meant, done)
+--- Goes to the repository that a folder is in. `args`: what the block was opened
+--- with, or is told to go to.
+local function go(self, folder, args, done)
+  local since, meant = args.since, args.agent
+  local from, to
+  if since then from, to = since:match("^(.-)%.%.%.?(.+)$") end
   if folder == "~" or folder:sub(1, 2) == "~/" then folder = (os.getenv("HOME") or "") .. folder:sub(2) end
   ask(folder, "LC_ALL=C git rev-parse --show-toplevel", {}, function(status, out)
     local root = out:match("^(.+)\n$")
@@ -363,12 +351,15 @@ local function go(self, folder, since, meant, done)
       waiting[#waiting + 1] = function() done() end
       return look(self)
     end
-    began = not since and began and os.date("!%Y-%m-%d %H:%M:%S +0000", math.floor(began))
-    ask(root, find, { since or "", began or "" }, function(status, out)
-      if status ~= 0 then return done("there is no commit or branch “" .. since .. "”") end
-      local base = out:match("^%x+") or ""
+    began = (since or "") == "" and began and os.date("!%Y-%m-%d %H:%M:%S +0000", math.floor(began))
+    ask(root, to and range or find, to and { from == "" and "HEAD" or from, to, args.objects or "" } or { since or "", began or "" }, function(status, out)
+      if status ~= 0 then
+        return done(args.objects and "git has thrown away what changed then" or "there is no commit or branch “" .. since .. "”")
+      end
+      local base, other = out:match("^(%x*)\n?(%x*)")
       if root ~= self.state.folder then self:set { comments = {}, seen = {}, selected = {} } end
-      self:set { folder = root, base = base, commits = base ~= "", since = since or base ~= "" and "agent" or "" }
+      self:set { folder = root, base = base, commits = base ~= "", since = args.called or since ~= "" and since or base ~= "" and "agent" or "" }
+      if to then self:set { to = other, objects = args.objects or "", selected = {} } else self:clear("to", "objects") end
       if meant then self:set { meant = meant } end
       if who then self:set { agent = who } else self:clear("agent") end
       last = nil
@@ -439,12 +430,13 @@ local function closer(self, path)
   local f = files[path]
   if not f then return { title = name_of(path), note = "Nothing is changed in it any more" } end
   local seen = is_seen(self, f)
-  local out = { title = path, icon = icons[f.status] or "file", detail = sums(f) .. (words[f.status] and " · " .. words[f.status] or ""), actions = {
-    { title = seen and "Not Seen" or "Seen", icon = "check", on = seen, key = "cmd+enter", call = { method = "seen", args = { paths = { path }, on = not seen } } },
-  } }
+  local out = { title = path, icon = icons[f.status] or "file", detail = sums(f) .. (words[f.status] and " · " .. words[f.status] or ""), actions = {} }
+  if not self.state.to then
+    out.actions[1] = { title = seen and "Not Seen" or "Seen", icon = "check", on = seen, key = "cmd+enter", call = { method = "seen", args = { paths = { path }, on = not seen } } }
+  end
   if f.from then out.detail = out.detail .. " from " .. f.from end
   if not gone[f.status] then
-    if not f.isBinary then out.actions[2] = { title = "Open in Neovim", icon = "code", key = "cmd+e", call = { method = "edit", args = { path = path } } } end
+    if not f.isBinary then out.actions[#out.actions + 1] = { title = "Open in Neovim", icon = "code", key = "cmd+e", call = { method = "edit", args = { path = path } } } end
     local ext = (path:match("%.([^./]+)$") or ""):lower()
     if f.isBinary and ("png jpg jpeg gif heic webp tiff icns bmp"):find(ext, 1, true) and ext ~= "" then
       out.parts = { { kind = "image", file = self.state.folder .. "/" .. path, version = tostring(self.state.version), height = 2000, about = "The picture " .. name_of(path) } }
@@ -483,12 +475,14 @@ end
 
 local where = { "path", "text", "The file, from the folder of the repository", required = true }
 return {
-  api = 5,
+  api = 6,
   about = "What was changed in a git repository, and comments on it for the agent that works there.",
   takes = {
     { "path", "text", "A folder of the repository; where it is opened unless given", path = true },
-    { "since", "text", "A commit or a branch to compare with; the one there was when the agent began unless given" },
+    { "since", "text", "A commit or a branch to compare with; the one there was when the agent began unless given. With two, as main..feature, what is different between them" },
     { "agent", "text", "The pane of the agent that gets the comments; one that works in the repository unless given" },
+    { "called", "text", "What to call the changes, when they are between two" },
+    { "objects", "text", "A folder with objects of git that the repository doesn’t have", path = true },
   },
   again = "go",
   state = {
@@ -496,6 +490,8 @@ return {
     { "branch", "text", "The branch, empty when there is none" },
     { "base", "text", "The commit to compare with, empty for the last one", required = true },
     { "since", "text", "What that is: agent, a commit or a branch as it was given, or empty after a review", required = true },
+    { "to", "text", "What is compared with it, when that isn’t what is there now" },
+    { "objects", "text", "Where git finds more objects" },
     { "commits", "flag", "Whether what is committed since then is shown too", required = true },
     { "ahead", "flag", "Whether anything is" },
     { "files", "list", "Each with path, status as git has it, added, removed, and from, its name before", required = true },
@@ -518,17 +514,18 @@ return {
     if not back then
       self:set { folder = args.path or self.folder, base = "", since = "", commits = false, files = {}, count = 0, added = 0, removed = 0, selected = {},
                  seen = {}, comments = {}, version = 0 }
-      go(self, args.path or self.folder, args.since, args.agent, function(why) if why then self:set { problem = why } end end)
+      go(self, args.path or self.folder, args, function(why) if why then self:set { problem = why } end end)
     else look(self) end
     ui.every(2, function() if files then tick(self) end end)
   end,
   methods = {
     go = { "Shows the changes of another repository, or since another commit",
-      takes = { { "path", "text", "A folder of it; without one it stays", path = true }, { "since", "text", "A commit or a branch to compare with" },
-                { "agent", "text", "The pane of the agent that gets the comments" } },
+      takes = { { "path", "text", "A folder of it; without one it stays", path = true }, { "since", "text", "A commit or a branch to compare with, or two; empty for the one there was when the agent began" },
+                { "agent", "text", "The pane of the agent that gets the comments" }, { "called", "text", "What to call the changes, when they are between two" },
+                { "objects", "text", "A folder with objects of git that the repository doesn’t have", path = true } },
       gives = { { "folder", "text", "The repository it shows now", required = true } },
       run = function(self, args, done)
-        go(self, args.path or self.state.folder, args.since, args.agent, function(why)
+        go(self, args.path or self.state.folder, args, function(why)
           if why then done(nil, why) else done { folder = self.state.folder } end
         end)
         return self.later
@@ -703,14 +700,17 @@ return {
       local name = name_of(f.path)
       local r = { id = f.path, title = called_so[name] > 1 and f.path:match("[^/]+/[^/]+$") or name, icon = said_of[f.path] and "message" or seen and "check" or icons[f.status] or "edit", view = true,
         detail = whole and sums(whole) or sums(f),
-        actions = { { title = seen and "Not Seen" or "Seen", icon = "check", key = "cmd+enter", many = "paths",
-                      call = { method = "seen", args = { paths = { f.path }, on = not seen } } } } }
+        actions = {} }
+      if not s.to then
+        r.actions[1] = { title = seen and "Not Seen" or "Seen", icon = "check", key = "cmd+enter", many = "paths",
+                         call = { method = "seen", args = { paths = { f.path }, on = not seen } } }
+      end
       if not gone[f.status] then
         r.file = s.folder .. "/" .. f.path
         if not (whole and whole.isBinary) then
           local call = { method = "edit", args = { path = f.path } }
           r.instead = call
-          r.actions[2] = { title = "Open in Neovim", icon = "code", key = "cmd+e", call = call }
+          r.actions[#r.actions + 1] = { title = "Open in Neovim", icon = "code", key = "cmd+e", call = call }
         end
       end
       rows[i] = r
@@ -721,13 +721,14 @@ return {
       actions[1] = { title = (who and "Send " or "Copy ") .. counted(new, "Comment") .. (who and " to " .. who or ""), key = "cmd+shift+s",
                      call = { method = who and "send" or "copy" } }
     end
-    if #rows > 0 and (left > 0 or s.ahead) then actions[#actions + 1] = { title = "Mark Reviewed", icon = "check-all", call = { method = "reviewed" } } end
+    if s.to then actions[#actions + 1] = { title = "All Changes", call = { method = "go", args = { since = "" } } }
+    elseif #rows > 0 and (left > 0 or s.ahead) then actions[#actions + 1] = { title = "Mark Reviewed", icon = "check-all", call = { method = "reviewed" } } end
     if s.ahead then actions[#actions + 1] = { title = "Commits Too", icon = "branch", on = s.commits, call = { method = "commits", args = { on = not s.commits } } } end
-    local since = s.commits and (s.since == "agent" and "since " .. (who or "the agent") .. " began" or s.since == "" and "since your review" or "since " .. s.since) or "not committed"
+    local since = s.to and s.since or s.commits and (s.since == "agent" and "since " .. (who or "the agent") .. " began" or s.since == "" and "since your review" or "since " .. s.since) or "not committed"
     local detail
     if #rows > 0 then
       detail = (s.count > #rows and ("the first %d of %d files"):format(#rows, s.count) or counted(s.count, "file")) .. " · +" .. s.added .. " −" .. s.removed
-        .. " · " .. (left == 0 and "all seen" or since)
+        .. " · " .. (left == 0 and not s.to and "all seen" or since)
     end
     return {
       title = name_of(s.folder), icon = "branch", detail = detail,
