@@ -14,11 +14,12 @@ enum Whereabouts: Equatable {
 }
 
 extension Pane {
-    /// On the way to a machine to open something there.
+    /// On the way to a machine to open something there. `opens`: its connection
+    /// is there already, and `name` is what is opened.
     struct Reaching: Equatable {
         let name: String
-        var installs = false
-        var words: String { installs ? "Installing on \(name)…" : "Connecting to \(name)…" }
+        var installs = false, opens = false
+        var words: String { opens ? "Opening \(name)…" : installs ? "Installing on \(name)…" : "Connecting to \(name)…" }
     }
 
     /// What the other end of an `ssh` has said of itself.

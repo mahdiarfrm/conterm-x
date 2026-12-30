@@ -711,18 +711,19 @@ extension AppState {
             // One of a machine that the server isn't on, as a container is.
             folder = host != nil || !pane.cwdIsRemote ? pane.cwd : nil
         case .reached(let a, let f):
-            // Pressed again while it is on its way.
-            guard pane.reaching == nil else { return }
             (host, folder, address) = (a, f, a)
             pane.reaching = .init(name: CxRemote.display(a))
         case .outOfReach(let why): pane.clip = .init(note: why, symbol: "network.slash", failed: true); return
         }
         var args = args
+        // Pressed again while it is on its way.
+        guard pane.reaching == nil else { return }
         // Servers before 0.29 take their own `~` for a name; the block doesn't.
         if ["files", "review", "todo", "checks"].contains(type), args["path"] == nil, let folder, folder.hasPrefix("~") { args["path"] = .text(folder) }
         BlockModel.ask(.init(.open, type: type, args: args.isEmpty ? nil : .object(args), folder: folder,
                              beside: pane.host == nil && address == nil ? pane.id.uuidString : nil), on: host) { [weak keeper, weak self] r in
-            if address != nil { pane.reaching = nil }
+            if host != nil { pane.reaching = nil }
+            if host != nil { pane.reaching = .init(name: BlockModel.name(of: type), opens: true) }
             guard let keeper else { return }
             switch r {
             case .success(let reply) where reply.ok:
