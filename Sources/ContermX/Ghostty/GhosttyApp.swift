@@ -459,13 +459,29 @@ extension Ghostty {
             }
         }
 
+        /// The strip at the top is the pill's, whatever the user's config says:
+        /// with less, the pill lies on the first line of the terminal. More is
+        /// left as it is, and so is the bottom. Balanced, the strip would be
+        /// shared out between both.
+        nonisolated static func stripLines(config: String) -> String {
+            guard Glass.showsPills else { return "" }
+            let all = TerminalColors.settings(["window-padding-y", "window-padding-balance"], inConfig: config)
+            var lines: [String] = []
+            if let own = all.last(where: { $0.key == "window-padding-y" })?.value {
+                let sides = own.split(separator: ",").compactMap { Int($0.trimmingCharacters(in: .whitespaces)) }
+                if let top = sides.first, let bottom = sides.last, top < Glass.paneTop { lines.append("window-padding-y = \(Glass.paneTop),\(bottom)") }
+            }
+            if all.contains(where: { $0.key == "window-padding-balance" }) { lines.append("window-padding-balance = false") }
+            return lines.joined(separator: "\n")
+        }
+
         /// Builds the Conterm X lastword config text — the block that
         /// is applied AFTER any user config so a few correctness-only
         /// settings (shell integration, control-key encoding, word
         /// separators, etc.) always win. Lives in one place because
         /// both `init?()` and `applyConfigChain()` write the same
         /// content, and the content varies with user preferences.
-        nonisolated static func lastwordText() -> String {
+        nonisolated static func lastwordText(config: String = InstanceState.configPath("config")) -> String {
             // `ssh-env` is the only ssh wrapper feature Conterm X wants.
             // It pins TERM to xterm-256color for the remote, which every
             // ncurses build resolves, and forwards COLORTERM so remote
@@ -533,6 +549,7 @@ extension Ghostty {
             \(sshBlock)
             \(arrowBlock)
             \(vsyncBlock)
+            \(stripLines(config: config))
 
             # Force LEGACY (xterm-compatible) encoding for control keys
             # AND Escape. libghostty's Kitty CSI-u keyboard protocol

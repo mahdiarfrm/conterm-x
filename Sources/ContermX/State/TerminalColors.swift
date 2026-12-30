@@ -64,15 +64,15 @@ struct TerminalColors: Equatable {
         return value
     }
 
-    /// Every colour setting with a value, in the order they are read: a file
+    private static let keys: Set = ["theme", "background", "foreground", "cursor-color", "palette", "background-opacity"]
+    /// Every setting of these with a value, in the order they are read: a file
     /// before those it includes, except the main config (`loadContermConfig`).
-    private static func settings(inConfig path: String, includesFirst: Bool = true, seen: Set<String> = []) -> [(key: String, value: String)] {
+    static func settings(_ keys: Set<String> = keys, inConfig path: String, includesFirst: Bool = true, seen: Set<String> = []) -> [(key: String, value: String)] {
         guard !seen.contains(path), let text = try? String(contentsOfFile: path, encoding: .utf8) else { return [] }
         let included = Ghostty.App.configFileIncludes(in: path)
-            .flatMap { settings(inConfig: $0.path, includesFirst: false, seen: seen.union([path])) }
+            .flatMap { settings(keys, inConfig: $0.path, includesFirst: false, seen: seen.union([path])) }
         let own: [(key: String, value: String)] = text.split(whereSeparator: \.isNewline).compactMap { line in
-            guard let (key, value) = split(String(line)), !key.hasPrefix("#"), !value.isEmpty,
-                  ["theme", "background", "foreground", "cursor-color", "palette", "background-opacity"].contains(key) else { return nil }
+            guard let (key, value) = split(String(line)), !key.hasPrefix("#"), !value.isEmpty, keys.contains(key) else { return nil }
             return (key, value)
         }
         return includesFirst ? included + own : own + included

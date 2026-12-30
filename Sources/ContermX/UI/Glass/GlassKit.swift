@@ -17,11 +17,11 @@ enum Glass {
     /// What a terminal leaves free at its top for the pane's pill, so the
     /// pill never lies on text, open or not.
     nonisolated static var paneTop: Int {
-        let defaults = InstanceState.defaults
-        guard defaults.object(forKey: "conterm.showPaneTitleBar") as? Bool ?? true else { return 6 }
-        let scale = defaults.object(forKey: "conterm.uiScale") as? Double ?? 1
+        guard showsPills else { return 6 }
+        let scale = InstanceState.defaults.object(forKey: "conterm.uiScale") as? Double ?? 1
         return Int((28 * scale).rounded(.up)) + 12
     }
+    nonisolated static var showsPills: Bool { InstanceState.defaults.object(forKey: "conterm.showPaneTitleBar") as? Bool ?? true }
     /// The window's corner, and what is concentric with it one gap in.
     static let windowCorner: CGFloat = 20
     static let paneCorner: CGFloat = windowCorner - gap

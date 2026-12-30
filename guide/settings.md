@@ -190,7 +190,6 @@ equals sign and a value, and a line that starts with `#` is a comment:
 ```
 font-family = JetBrains Mono
 font-size = 14
-window-padding-balance = true
 window-padding-x = 12
 scrollback-limit-bytes = 100000000
 keybind = super+shift+home=scroll_to_top
@@ -219,7 +218,7 @@ These differ from Ghostty's defaults. Your file can change them:
 | `macos-option-as-alt` | `true`: ⌥ works as Alt in the terminal |
 | `copy-on-select` | `clipboard`: selecting text copies it |
 | `window-padding-x` | `8` |
-| `window-padding-y` | room for the pill at the top, `6` at the bottom |
+| `window-padding-y` | room for the pill at the top, `6` at the bottom. Yours counts too, but the room for the pill stays, and `window-padding-balance` is off, as long as there are pills |
 | `background-opacity` | `0.70` with a dark tint and `0.82` with a light one. `1` with Solid background behind text, the Solid material, or Reduce Transparency in macOS |
 | the colours | those of the theme Conterm X, unless the file has colours of its own |
 

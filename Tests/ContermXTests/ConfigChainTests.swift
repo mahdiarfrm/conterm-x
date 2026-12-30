@@ -305,4 +305,26 @@ import GhosttyKit
         #expect(CGFloat(Glass.paneTop) >= 6 + Glass.chip)
         #expect(Ghostty.App.firstwordText().contains("window-padding-y = \(Glass.paneTop),6"))
     }
+
+    /// A config that was Ghostty's has padding for a window without one.
+    @Test func noConfigTakesTheStripAway() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("strip-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let main = dir.appendingPathComponent("config"), other = dir.appendingPathComponent("ghostty")
+        func strip(_ text: String, _ included: String = "") throws -> String {
+            try text.write(to: main, atomically: true, encoding: .utf8)
+            try included.write(to: other, atomically: true, encoding: .utf8)
+            return Ghostty.App.stripLines(config: main.path)
+        }
+        let top = Glass.paneTop
+        #expect(try strip("font-size = 14\nwindow-padding-x = 10\n") == "")
+        #expect(try strip("window-padding-y = 10\n") == "window-padding-y = \(top),10")
+        #expect(try strip("window-padding-y = 2, 4\nwindow-padding-balance = true\n") == "window-padding-y = \(top),4\nwindow-padding-balance = false")
+        #expect(try strip("window-padding-y = \(top + 20),4\n") == "")
+        // The main config has the last word over what it includes.
+        #expect(try strip("config-file = \(other.path)\n", "window-padding-y = 3\n") == "window-padding-y = \(top),3")
+        #expect(try strip("config-file = \(other.path)\nwindow-padding-y = 10\n", "window-padding-y = 3\n") == "window-padding-y = \(top),10")
+        #expect(Ghostty.App.lastwordText(config: main.path).contains("\nwindow-padding-y = \(top),10\n"))
+    }
 }
