@@ -1,5 +1,6 @@
 import AppKit
 import CxCore
+import SwiftUI
 
 /// A block of any type but the terminal, as a pane shows it: what it says of
 /// itself, asked for again whenever its state changes. The app knows no type;
@@ -371,6 +372,13 @@ import CxCore
     func go(on a: Asking) {
         guard let into = a.action.into else { return call(a.action.call) }
         if asksBelow { reply = a.action.call.args?[into]?.text ?? "" }
+        // A name is typed in the row, which an opened file has taken the place of.
+        // The list is back at once: a field keeps the width it began with.
+        else if a.row != nil, fills {
+            var still = Transaction()
+            still.disablesAnimations = true
+            withTransaction(still) { shrink() }
+        }
         asking = a
         if asksBelow { onTurn?(false) }
     }
