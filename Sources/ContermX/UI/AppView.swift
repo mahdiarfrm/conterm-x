@@ -532,14 +532,9 @@ private struct SwitcherPresenter: View {
     @EnvironmentObject private var state: AppState
     @EnvironmentObject private var prefs: Preferences
 
-    /// The name is only in the bar; beside a sidebar the panel stands at the edge.
-    private var leading: CGFloat {
-        prefs.tabOrientation == .horizontal ? max(model.origin.minX - 4, 2 * Glass.gap) : 2 * Glass.gap
-    }
-
     var body: some View {
         PanelPresenter(item: model.isOpen ? true : nil, alignment: .topLeading,
-                       insets: EdgeInsets(top: PanelInsets.popover.top, leading: leading, bottom: 24, trailing: 2 * Glass.gap),
+                       insets: EdgeInsets(top: PanelInsets.popover.top, leading: model.leading(prefs.tabOrientation), bottom: 24, trailing: 2 * Glass.gap),
                        dim: 0, onDismiss: { model.close() }) { _ in
             Switcher(model: model, naming: state.naming)
         }

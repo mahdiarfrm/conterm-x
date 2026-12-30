@@ -202,9 +202,12 @@ final class DetachedSessions: ObservableObject {
     /// The same, apart. A machine without sessions is still one to go to.
     static func byMachine(_ local: [Cx.SessionInfo], _ remote: [(host: String, rows: [Cx.SessionInfo])]) -> [Machine] {
         let all = Dictionary(grouping: merged(local, remote)) { $0.host }
-        // In an order that stays while they are used.
+        // In an order that stays while they are used. An older machine has no
+        // numbers, and what stands for a session of another one neither.
         return ([nil] + remote.map { $0.host }).map { host in
-            Machine(host: host, sessions: (all[host] ?? []).sorted { ($0.name.lowercased(), $0.id) < ($1.name.lowercased(), $1.id) })
+            Machine(host: host, sessions: (all[host] ?? []).sorted {
+                ($0.number ?? .max, $0.name.lowercased(), $0.id) < ($1.number ?? .max, $1.name.lowercased(), $1.id)
+            })
         }
     }
 

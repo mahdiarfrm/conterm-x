@@ -40,6 +40,13 @@ import Testing
         #expect(all[1].sessions.first?.host == "box")
     }
 
+    /// Names change with what goes on; those without a number come last.
+    @Test func theyAreListedByNumber() {
+        var all = ["c", "b", "a", "old"].map { session($0, [$0]) }
+        for (i, n) in [2, 10, 1].enumerated() { all[i].number = n }
+        #expect(DetachedSessions.byMachine(all, [])[0].sessions.map(\.id) == ["a", "c", "b", "old"])
+    }
+
     /// Connecting to a Mac leads to the window it has, not to a new session.
     @Test func whatIsAWindowThereComesFirst() {
         var window = session("window", ["a"]), newer = session("newer", ["b"]), note = session("note", ["c"])

@@ -15,6 +15,9 @@ final class SwitcherModel: ObservableObject {
     @Published private(set) var reached: String?
     /// The button it drops from, in the window.
     var origin = CGRect.zero
+    /// Where it begins. The button is only in the bar; beside a sidebar the
+    /// panel stands at the edge.
+    func leading(_ layout: Preferences.TabOrientation) -> CGFloat { layout == .horizontal ? max(origin.minX - 4, 2 * Glass.gap) : 2 * Glass.gap }
     /// As listed, for the arrow keys.
     var order: [String] = [] {
         didSet {
@@ -315,7 +318,8 @@ struct Switcher: View {
 
     /// As large as the window has room for beside the list.
     private var roomForPreview: CGFloat? {
-        [440, 300].first { Theme.ui(350) + Glass.gap + $0 + 24 <= state.tabOverview.paneArea.width }
+        let left = model.leading(state.prefs.tabOrientation) + Theme.ui(350) + Glass.gap
+        return [440, 300].first { left + $0 + 2 * Glass.gap <= state.tabOverview.paneArea.maxX }
     }
 
     private func preview(_ s: Cx.SessionInfo, _ tabs: [FarTab], _ width: CGFloat) -> some View {
