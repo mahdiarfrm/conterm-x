@@ -19,7 +19,8 @@ import Testing
     /// What stands on a command line can be long or secret.
     @Test func aNameHoldsNoValues() {
         for line in ["TOKEN=hunter2 deploy hunter2", "TOKEN='a hunter2' deploy", "deploy --token hunter2", "mysql -phunter2", "git clone https://me:hunter2@x.y/z", "cat <<END | deploy\nhunter2\nEND",
-                     "nvim scp://me:hunter2@box/a", "node -e 'login(\"a.hunter2\")'", "TOKEN=$(echo hunter2) deploy", "npm login Hunter2", "docker login -p hunter2", "ssh me:hunter2@box"] {
+                     "nvim scp://me:hunter2@box/a", "node -e 'login(\"a.hunter2\")'", "TOKEN=$(echo hunter2) deploy", "npm login Hunter2", "docker login -p hunter2", "ssh me:hunter2@box",
+                     "KEYS=(hunter2 b)", "KEYS=(a \"b)\" hunter2); hunter2=1 deploy", "KEYS+=(hunter2)", "KEYS+=hunter2 deploy"] {
             #expect(Deed.name(of: line)?.lowercased().contains("hunter2") != true, "\(line)")
         }
         #expect((Deed.name(of: String(repeating: "long", count: 30))?.count ?? 99) <= 40)
@@ -46,6 +47,14 @@ import Testing
         d.began("claude", at: at(61))
         d.ended(chat: "Fix the login", at: at(90))
         #expect(d.name(at: at(90)) == "Fix the login")
+        // There is no such command: that was typed where a password was wanted.
+        d.began("hunter2", at: at(100))
+        d.ended(127, at: at(105))
+        #expect(d.name(at: at(106)) == "Fix the login")
+        var new = Deed()
+        new.began("hunter2", at: start)
+        new.ended(127, at: at(0.1))
+        #expect(new.name(at: at(1)) == nil)
     }
 
     /// The server keeps it, also over a restart.
@@ -55,6 +64,8 @@ import Testing
         #expect(try pane().did == nil)
         #expect(try h.cx(["run", p.pane, "ls >/dev/null"]).code == 0)
         #expect(try pane().did == nil && pane().from != nil)
+        #expect(try h.cx(["run", p.pane, "hunter2"]).code == 127)
+        #expect(try pane().did == nil)
         #expect(try h.cx(["run", p.pane, "make --version >/dev/null 2>&1; mkdir -p work; cd work"]).code >= 0)
         #expect(try pane().did == "make")
         #expect(try h.cx(["run", p.pane, "git --version"]).code >= 0)

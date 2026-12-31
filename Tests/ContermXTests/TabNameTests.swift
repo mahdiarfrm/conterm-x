@@ -87,7 +87,7 @@ import Testing
     @Test func aTabFollowsWhatIsDoneInIt() async throws {
         let (state, tab, pane) = try tab()
         var told = 0
-        func hear(_ line: String, over: Bool = false, did: String? = nil) { pane.hear(command: line, isOver: over, did: did) { told += 1 } }
+        func hear(_ line: String, over: Bool = false, code: Int32 = 0, did: String? = nil) { pane.hear(command: line, exit: over ? code : nil, did: did) { told += 1 } }
         hear("ls"); hear("ls", over: true)
         #expect(told == 0 && pane.did == nil)
         hear("git status", did: "git status"); hear("git status", over: true, did: "git status")
@@ -101,6 +101,12 @@ import Testing
         hear("git diff", did: "swift build"); hear("git diff", over: true, did: "swift build")
         try await Task.sleep(for: .seconds(1.3))
         #expect(TabName(tab).main == "swift build" && told == 2)
+        // No command at all, and in a new pane the first thing that was typed.
+        hear("hunter2", did: "swift build"); hear("hunter2", over: true, code: 127, did: "swift build")
+        #expect(TabName(tab).main == "swift build" && told == 2)
+        pane.did = nil
+        hear("hunter2", did: "hunter2"); hear("hunter2", over: true, code: 127)
+        #expect(pane.did == nil)
         _ = state
     }
 

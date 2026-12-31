@@ -120,7 +120,7 @@ final class Activity {
             exitCode = code
             finished += 1
             var deed = state.deed ?? Deed()
-            deed.ended(chat: state.chat)
+            deed.ended(code.map(Int.init), chat: state.chat)
             state.deed = deed
             state.chat = nil
             onChange?(.command)

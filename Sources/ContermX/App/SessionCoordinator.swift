@@ -188,7 +188,7 @@ final class SessionCoordinator {
             FarFiles.open(what, from: host) { [weak self] in self?.app.notifications?.post(tool: .generic, title: $0, message: $1) }
         case .command:
             guard let id = e.pane.flatMap(UUID.init(uuidString:)), let state = window(with: id, on: host), let pane = state.pane(id: id) else { return }
-            pane.hear(command: e.command, isOver: e.exitCode != nil, did: e.did) { [weak state] in state?.renamed(pane) }
+            pane.hear(command: e.command, exit: e.exitCode, did: e.did) { [weak state] in state?.renamed(pane) }
         case .opened, .connection, .output: break
         }
     }

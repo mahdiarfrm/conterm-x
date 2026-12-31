@@ -42,9 +42,9 @@ extension Pane {
 }
 
 extension Pane {
-    /// A command has begun in its shell, or ended. `now` is what its server calls
+    /// A command has begun in its shell, or ended with `code`. `now` is what its server calls
     /// it by, unless that is older. `then` is told when it is called otherwise.
-    func hear(command line: String?, isOver: Bool, did now: String?, then: @escaping @MainActor () -> Void) {
+    func hear(command line: String?, exit code: Int32?, did now: String?, then: @escaping @MainActor () -> Void) {
         commands += 1
         commandHeard = Pulse.now
         let name = line.flatMap(Deed.name(of:)), this = commands
@@ -53,8 +53,10 @@ extension Pane {
             did = new
             then()
         }
-        call(now ?? (isOver ? name ?? did : did ?? name))
-        guard !isOver, let name, name != did else { return }
+        // What is no command can be a password, typed too early.
+        if code == 127 { return call(now ?? (did == name ? nil : did)) }
+        call(now ?? (code != nil ? name ?? did : did ?? name))
+        guard code == nil, let name, name != did else { return }
         DispatchQueue.main.asyncAfter(deadline: .now() + Deed.moment) { [weak self] in if self?.commands == this { call(name) } }
     }
 

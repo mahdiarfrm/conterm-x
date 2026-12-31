@@ -27,9 +27,10 @@ public struct Deed: Codable, Equatable, Sendable {
         next = line.flatMap(Self.name(of:))
         since = time
     }
-    /// `chat`: what the agent that ended was asked for.
-    public mutating func ended(chat: String? = nil, at time: Date = Date()) {
-        name = chat ?? name(at: time)
+    /// `chat`: what the agent that ended was asked for. With 127 a shell says that
+    /// there is no such command: it can be a password, typed too early.
+    public mutating func ended(_ code: Int? = nil, chat: String? = nil, at time: Date = Date()) {
+        name = chat ?? (code == 127 ? name : name(at: time))
         (next, since) = (nil, nil)
     }
     public func name(at time: Date = Date()) -> String? {

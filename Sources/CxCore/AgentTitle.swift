@@ -27,7 +27,7 @@ public enum AgentTitle {
     }
     public static func isUnnamed(_ name: String) -> Bool { ["claude", "claude code"].contains(name.lowercased()) }
     public static func clipped(_ s: String) -> String {
-        let s = s.trimmingCharacters(in: .whitespacesAndNewlines)
+        let s = s.withoutControls.trimmingCharacters(in: .whitespacesAndNewlines)
         return s.count > limit ? s.prefix(limit).trimmingCharacters(in: .whitespaces) + "…" : s
     }
 

@@ -15,7 +15,7 @@ public enum ShellLine {
     /// At the operators that join them. Quotes are honoured, so a `"a && b"`
     /// stays one word.
     private static func split(_ line: String) -> [[String]] {
-        var all: [[String]] = [[]], word: String?, quote: Character?, isEscaped = false, last: Character = " "
+        var all: [[String]] = [[]], word: String?, quote: Character?, isEscaped = false, last: Character = " ", isList = false
         func endWord() { if let w = word { all[all.count - 1].append(w); word = nil } }
         let characters = Array(line)
         for (i, c) in characters.enumerated() {
@@ -25,7 +25,10 @@ public enum ShellLine {
                 if c == q { quote = nil } else if c == "\\", q == "\"" { isEscaped = true } else { word?.append(c) }
                 continue
             }
+            // `A=(b c)` is one word: what it lists doesn't run.
+            if isList, !"\\\"'".contains(c) { word?.append(c); isList = c != ")"; continue }
             switch c {
+            case "(" where last == "=" && word.map(isAssignment) == true: word?.append(c); isList = true
             case "\\": isEscaped = true
             case "\"", "'": quote = c; word = word ?? ""
             // `2>&1` and `&>` send output elsewhere.
@@ -48,7 +51,7 @@ public enum ShellLine {
 
     private static func isAssignment(_ word: String) -> Bool {
         guard let at = word.firstIndex(of: "="), let first = word.first, first.isLetter || first == "_" else { return false }
-        return word[..<at].allSatisfy { $0.isLetter || $0.isNumber || $0 == "_" }
+        return (word[..<at].last == "+" ? word[..<at].dropLast() : word[..<at]).allSatisfy { $0.isLetter || $0.isNumber || $0 == "_" }
     }
 
     private static func unwrapped(_ words: [String]) -> [String] {
