@@ -70,7 +70,7 @@ and iPad app is in [conterm-x-ios](https://github.com/mahdiarfrm/conterm-x-ios).
 
 | | |
 |---|---|
-| <img src="docs/assets/screens/x-palette.png" alt="The command palette"> | <img src="docs/assets/screens/x-agents.png" alt="The agents that wait for an answer, with their questions, and those at work"> |
+| <img src="docs/assets/screens/x-palette.png" alt="The command palette"> | <img src="docs/assets/screens/needs-you.png" alt="A sidebar with the question of an agent and its answers, above the agents at work"> |
 | <img src="docs/assets/screens/x-overview.png" alt="All tabs and sessions, by machine"> | <img src="docs/assets/screens/x-transfers.png" alt="A file on its way to another machine, with its progress"> |
 
 The [guide](https://mahdiarfrm.github.io/conterm-x/guide/) describes all of it; its
