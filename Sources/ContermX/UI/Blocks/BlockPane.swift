@@ -28,6 +28,7 @@ final class BlockHost: NSView {
             .sink { [weak self] _ in
                 DispatchQueue.main.async { DispatchQueue.main.async { if let self, self.holdsKeyboard { self.takeFocus() } } }
             }
+        model.onPage = { [weak self] in DispatchQueue.main.async { self.map { w in w.window?.makeFirstResponder(w.model.browsed?.view ?? w) } } }
         model.onTurn = { [weak self] toList in
             guard let self, window != nil else { return }
             isInList = toList && !model.rows.isEmpty
@@ -90,7 +91,14 @@ final class BlockHost: NSView {
             if window.firstResponder !== entry { window.makeFirstResponder(entry); entry.toEnd() }
             return
         }
-        let list = Self.list(in: content) ?? self
+        if model.browsed?.question != nil, let keys = Self.find(PageQuestion.Keys.Catcher.self, in: content) {
+            let to = keys.wantsText ? Self.find(NSTextField.self, in: content, where: \.isEditable) ?? keys : keys
+            if !hasFocus || window.firstResponder === self { window.makeFirstResponder(to) }
+            return
+        }
+        let list = model.browsed?.view ?? Self.list(in: content) ?? self
+        // Within the page something else may have it.
+        if model.browsed != nil, hasFocus, !(window.firstResponder is NSText), window.firstResponder !== self, window.firstResponder !== content { return }
         if window.firstResponder !== list { window.makeFirstResponder(list) }
     }
     private static func list(in view: NSView) -> NSTableView? { find(NSTableView.self, in: view) }
@@ -110,6 +118,16 @@ final class BlockHost: NSView {
     /// The keys of the block's own actions, and those that every list has.
     func press(_ e: NSEvent) -> Bool {
         let keys = LuaActions.chords(e)
+        if let page = model.browsed {
+            func has(_ name: String) -> Bool { keys.contains(KeyChord(.cmd, name)) }
+            if has("l") { model.going = page.address }
+            else if has("r") { page.reload() }
+            else if has("[") { model.pageBack() }
+            else if has("]") { page.forward() }
+            else if let (action, row) = model.action(for: keys) { model.perform(action, on: row) }
+            else { return false }
+            return true
+        }
         if let (action, row) = model.action(for: keys) { model.perform(action, on: row); return true }
         func has(_ m: KeyChord.Modifiers, _ names: String...) -> Bool { names.contains { keys.contains(KeyChord(m, $0)) } }
         let reader = model.reader
@@ -214,7 +232,9 @@ struct BlockPane: View {
 
     private var header: some View {
         Group {
-            if model.going != nil || model.filter != nil {
+            if let page = model.browsed {
+                BrowserBar(model: model, page: page) { tools }
+            } else if model.going != nil || model.filter != nil {
                 HStack(spacing: Theme.ui(8)) { back; field }
             } else if let place = model.view?.place, !place.trail.isEmpty {
                 // What there is no room for goes in this order: how much there
@@ -271,7 +291,7 @@ struct BlockPane: View {
     /// Where a place is typed, or what the list is narrowed to.
     @ViewBuilder private var field: some View {
         if model.going != nil {
-            TextField("Folder or file", text: $there)
+            TextField("Where to go", text: $there)
                 .textFieldStyle(.roundedBorder)
                 .focused($filtering)
                 .onSubmit { model.go(toTyped: there) }

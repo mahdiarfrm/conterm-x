@@ -30,13 +30,17 @@ enum BlockFiles {
         return [all.first { $0.type == TerminalFile.type } ?? .init(type: TerminalFile.type)] + all.filter { $0.type != TerminalFile.type }
     }
 
+    /// Types that have another name now, for blocks that are open since before
+    /// and for what people have written down.
+    private static let renamed = ["preview": "browser"]
+
     /// A type by its name, or the full path of a file.
     static func path(_ type: String) throws -> String {
         if type.hasPrefix("/") {
             guard type.hasSuffix(".lua") ? access(type, R_OK) == 0 : PluginFiles.isProgram(type) else { throw BlockFailure("cannot read \(type)") }
             return type
         }
-        guard let t = all.first(where: { $0.type == type }), let p = t.path else {
+        guard let t = all.first(where: { $0.type == type }) ?? renamed[type].flatMap({ new in all.first { $0.type == new } }), let p = t.path else {
             throw BlockFailure("there is no type of block “\(type)”; there are \(types.map(\.type).joined(separator: ", "))")
         }
         return p
@@ -82,6 +86,8 @@ final class FileBlock: Block {
     private(set) var terminal: Pane?
     /// Gives it a terminal with a program in it.
     var makeTerminal: ((BlockHost.Program, FileBlock) throws -> Pane)?
+    /// Asks the page that an app shows for it: what, how long that may take.
+    var askPage: ((JSON, Double, @escaping BlockAnswer) -> Void)?
     /// The line that would take up again what ran before the machine went down.
     var resume: String?
     private var hears: Set<String> = []
@@ -196,6 +202,7 @@ final class FileBlock: Block {
             answer(s.error.map { .failure(.init($0)) } ?? .success(s.result ?? .object([:])))
         } else if s.answer == nil, let e = s.error { broke(e) }
         if let e = s.event { onEvent?(e, s.data ?? .object([:])) }
+        if let n = s.page { ask(page: n, for: s.what ?? "", s.data ?? .object([:]), within: s.within ?? 30) }
         if let p = s.start { run(p) }
         if let t = s.type, let terminal, terminal.pid > 0 { terminal.input(Data(t.utf8)) }
         if s.stop == true { next = nil; terminal?.kill() }
@@ -256,6 +263,22 @@ final class FileBlock: Block {
         var a = BlockHost.Ask()
         a.heard = event; a.data = data
         tell(a)
+    }
+    private func ask(page n: Int, for what: String, _ args: JSON, within: Double) {
+        let asked = program
+        func answer(_ r: Result<JSON, BlockFailure>) {
+            // The program that comes after it has asked nothing.
+            guard let asked, asked === program else { return }
+            var a = BlockHost.Ask()
+            a.page = n
+            switch r {
+            case .success(let v): a.data = v
+            case .failure(let e): a.error = e.description
+            }
+            asked.ask(a)
+        }
+        guard let askPage else { return answer(.failure(PageAsks.nobody)) }
+        askPage(.object(["what": .text(what), "args": args]), within, answer)
     }
     private func tell(_ a: BlockHost.Ask) {
         if case .down = life { start() }

@@ -327,6 +327,10 @@ final class Client {
                     guard self != nil else { return }
                     finish(r) { $0.result = $1 }
                 }
+            case .take: finish(.success(try server.asks.take(q.ask ?? "", of: q.id ?? ""))) { $0.result = $1 }
+            case .answer:
+                server.asks.settle(q.ask ?? "", of: q.id ?? "", q.error.map { .failure(.init($0)) } ?? .success(q.args ?? .object([:])))
+                reply(.init(ok: true))
             case .close:
                 try block().close()
                 reply(.init(ok: true))

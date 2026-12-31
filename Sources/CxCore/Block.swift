@@ -35,6 +35,7 @@ public enum JSON: Codable, Sendable, Equatable {
     public var items: [JSON] { if case .list(let l) = self { l } else { [] } }
     public var text: String? { if case .text(let s) = self { s } else { nil } }
     public var flag: Bool? { if case .flag(let b) = self { b } else { nil } }
+    public var number: Double? { switch self { case .number(let d): d; case .integer(let i): Double(i); default: nil } }
     public var integer: Int? { if case .integer(let i) = self { i } else { nil } }
 
     /// Leaves out what is nil.
@@ -63,8 +64,11 @@ public struct BlockContract: Codable, Sendable, Equatable {
         /// A text that names a pane: whoever types the command in one means that,
         /// unless they name another.
         public var pane: Bool?
-        public init(_ name: String, _ kind: Kind, _ about: String, required: Bool? = nil, options: [String]? = nil, path: Bool? = nil, pane: Bool? = nil) {
-            self.name = name; self.kind = kind; self.about = about; self.required = required; self.options = options; self.path = path; self.pane = pane
+        /// A text that names a page: an address, or a file. A file that is there from
+        /// the folder it is typed in is meant before an address.
+        public var page: Bool?
+        public init(_ name: String, _ kind: Kind, _ about: String, required: Bool? = nil, options: [String]? = nil, path: Bool? = nil, pane: Bool? = nil, page: Bool? = nil) {
+            self.name = name; self.kind = kind; self.about = about; self.required = required; self.options = options; self.path = path; self.pane = pane; self.page = page
         }
     }
     /// What calling a method does to the world, for who has to allow it.
@@ -74,8 +78,11 @@ public struct BlockContract: Codable, Sendable, Equatable {
         public var name: String, about: String, effect: Effect, takes: [Field], gives: [Field]
         /// It answers when its work is done, however long that takes.
         public var long: Bool?
-        public init(_ name: String, _ about: String, _ effect: Effect, takes: [Field] = [], gives: [Field] = [], long: Bool? = nil) {
-            self.name = name; self.about = about; self.effect = effect; self.takes = takes; self.gives = gives; self.long = long
+        /// It is done by the page that the block shows, which is only there while an
+        /// app has it.
+        public var page: Bool?
+        public init(_ name: String, _ about: String, _ effect: Effect, takes: [Field] = [], gives: [Field] = [], long: Bool? = nil, page: Bool? = nil) {
+            self.name = name; self.about = about; self.effect = effect; self.takes = takes; self.gives = gives; self.long = long; self.page = page
         }
     }
     public struct Event: Codable, Sendable, Equatable {
@@ -96,7 +103,7 @@ public struct BlockContract: Codable, Sendable, Equatable {
     /// The version of what a block and those who use it can count on: the fields
     /// here, the parts of a view, and what a file can say and call. What a
     /// version has stays as it is; each addition makes the next one.
-    public static let version = 7
+    public static let version = 8
 
     public var type: String, about: String
     /// The version it was made for. Nil from a server of before there were any.
@@ -338,7 +345,9 @@ public struct BlockInfo: Codable, Sendable {
 
 /// The request `block`.
 public struct BlockRequest: Codable, Sendable {
-    public enum Verb: String, Codable, Sendable { case types, list, inspect, open, call, close }
+    public enum Verb: String, Codable, Sendable { case types, list, inspect, open, call, close,
+                                                       // What a block asks of the page it shows, by the app that has it.
+                                                       take, answer }
     public var verb: Verb
     /// `inspect`, `open`: a type by name, or the full path of its file. `call`
     /// without an `id`: one that is `kept`, for the folder.
@@ -346,7 +355,11 @@ public struct BlockRequest: Codable, Sendable {
     /// `inspect`, `call`, `close`: a block.
     public var id: String?
     public var method: String?
+    /// `answer`: what the page gave.
     public var args: JSON?
+    /// `take`, `answer`: what is asked, by the `text` of the event. `error`: why
+    /// the page gave nothing.
+    public var ask: String?, error: String?
     /// `open`, and `call` by type: the folder it starts in.
     public var folder: String?
     /// `open`: where it is shown. Beside a pane, on the right unless `axis`
@@ -378,6 +391,8 @@ public enum BlockHost {
         public var heard: String?, data: JSON?
         public var open: Open?
         public var call: Int?, method: String?, args: JSON?
+        /// What the page gave, in `data`, or why it gave nothing.
+        public var page: Int?, error: String?
         public var close: Bool?
         public init() {}
     }
@@ -404,6 +419,8 @@ public enum BlockHost {
         /// What is new in the state.
         public var state: JSON?
         public var event: String?, data: JSON?
+        /// Asks the page for `what`, with `data`, and waits no longer than `within`.
+        public var page: Int?, what: String?, within: Double?
         public init() {}
     }
 }

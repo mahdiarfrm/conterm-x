@@ -121,7 +121,7 @@ private final class Checker {
         // Those of its terminal are not the file's to keep.
         let given = isTerminal(c) ? [] : c.isAttachable ? BlockContract.terminal.methods : []
         for m in c.methods where !given.contains(m) {
-            guard m.effect == .look, !m.takes.contains(where: { $0.required == true }) else {
+            guard m.effect == .look, m.page != true, !m.takes.contains(where: { $0.required == true }) else {
                 if !left.contains(m.name) { left.append(m.name) }
                 continue
             }

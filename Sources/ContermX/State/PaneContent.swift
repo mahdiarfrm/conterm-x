@@ -67,5 +67,11 @@ extension BlockHost: PaneContent {
         return true
     }
     var seesItsEnd: Bool { false }
+    /// The page itself goes with its block: the pane may only have left this window.
     func close() {}
+    func enlarge(by points: Double?) -> Bool {
+        guard let page = model.browsed else { return false }
+        page.enlarge(by: points)
+        return true
+    }
 }

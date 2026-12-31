@@ -14,7 +14,9 @@ struct BlockParts: View {
     var fills = false
 
     var body: some View {
-        if parts.count == 1, parts[0].kind == BlockView.Kind.page.rawValue, parts[0].height == nil {
+        if let page = model.page, parts.count == 1, parts[0].browses == true {
+            BrowsingPart(model: model, page: page, about: parts[0].about ?? "")
+        } else if parts.count == 1, parts[0].kind == BlockView.Kind.page.rawValue, parts[0].height == nil {
             PagePart(model: model, part: parts[0], margin: 14)
         } else if parts.count == 1, parts[0].kind == BlockView.Kind.changes.rawValue {
             ChangesPart(model: model, reader: model.reader)

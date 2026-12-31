@@ -948,7 +948,9 @@ do {
     case "edit": try typeCommand("nvim", parse(typeOptions, text: 1), files: true, json: json)
     default:
         let on = args.firstIndex(of: "--on").flatMap { args.dropFirst($0 + 1).first }
-        guard try isType(verb, on: on) else { fail("unknown command \(verb)\n\(usage)", 64) }
-        try typeCommand(verb, parse(typeOptions, text: 1), json: json)
+        // The name that `browser` had, unless a file of the user has it.
+        let type = try verb == "preview" && !isType(verb, on: on) ? "browser" : verb
+        guard try isType(type, on: on) else { fail("unknown command \(verb)\n\(usage)", 64) }
+        try typeCommand(type, parse(typeOptions, text: 1), json: json)
     }
 } catch let e as CxSocket.TimedOut { fail(e.description, 124) } catch { fail("\(error)") }

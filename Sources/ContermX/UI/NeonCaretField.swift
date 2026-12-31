@@ -26,6 +26,8 @@ struct NeonCaretField: NSViewRepresentable {
     var onSubmit: () -> Void = {}
     var onUp: () -> Void = {}
     var onDown: () -> Void = {}
+    /// The keyboard has gone elsewhere, or Escape was pressed.
+    var onLeave: ((_ byEscape: Bool) -> Void)?
 
     func makeNSView(context: Context) -> PrismCaretTextView {
         let tv = PrismCaretTextView()
@@ -119,6 +121,12 @@ struct NeonCaretField: NSViewRepresentable {
             // Repaint so the placeholder appears/clears the moment the
             // field empties or gains its first character.
             tv.needsDisplay = true
+        }
+        func textDidEndEditing(_ note: Notification) { parent.onLeave?(false) }
+        func textView(_ tv: NSTextView, doCommandBy command: Selector) -> Bool {
+            guard command == #selector(NSResponder.cancelOperation(_:)), let leave = parent.onLeave else { return false }
+            leave(true)
+            return true
         }
     }
 }

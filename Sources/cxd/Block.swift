@@ -92,7 +92,7 @@ struct Journal {
     static func keeps(_ e: Cx.Event) -> Bool {
         switch e.event {
         case .act: e.change != nil
-        case .show, .focus, .browse, .connection, .output, .work: false
+        case .show, .focus, .browse, .connection, .output, .work, .asked: false
         default: true
         }
     }

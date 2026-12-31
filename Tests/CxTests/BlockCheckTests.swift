@@ -23,7 +23,7 @@ import Testing
         return r.all.compactMapValues { $0 }
     }
 
-    @Test(arguments: [["files"], ["agents"], ["log", "file=x.log"], ["preview"], ["preview", "address=1"], ["review"], ["terminal"]])
+    @Test(arguments: [["files"], ["agents"], ["log", "file=x.log"], ["browser"], ["browser", "address=1"], ["review"], ["terminal"]])
     func whatComesWithItKeepsToTheContract(_ words: [String]) throws {
         let h = try Harness(home: true)
         let type = words[0] == "terminal" ? words[0] : "\(Self.folder)/\(words[0]).lua"
@@ -115,13 +115,13 @@ import Testing
         try h.wait("one that is done") { v = try view(h, id); return v.parts?.map(\.title) == ["Waiting for You", "Done"] }
     }
 
-    @Test func thePreviewWaitsForItsServer() throws {
+    @Test func theBrowserWaitsForItsServer() throws {
         let h = try Harness(home: true)
         // One that is free now; nobody else is told of it.
         let l = cx_tcp_listen("127.0.0.1", 0)
         let port = cx_tcp_port(l)
         close(l)
-        let id = try h.cx(["block", "open", Self.folder + "/preview.lua", "address=\(port)"]).out
+        let id = try h.cx(["block", "open", Self.folder + "/browser.lua", "address=\(port)"]).out
         #expect(try view(h, id).parts == nil && view(h, id).note?.contains("localhost:\(port)") == true)
         let s = cx_tcp_listen("127.0.0.1", port)
         try #require(s >= 0)

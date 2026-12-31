@@ -72,6 +72,11 @@ func arguments(_ words: [String], literal: [String] = [], _ fields: [BlockContra
     for f in fields where f.path == true {
         if case .list(let l) = out[f.name] { out[f.name] = .list(l.map(whole)) } else if let v = out[f.name] { out[f.name] = whole(v) }
     }
+    for f in fields where f.page == true {
+        guard let folder, let s = out[f.name]?.text, !s.isEmpty, !s.contains("://"), !s.hasPrefix("/") else { continue }
+        let file = URL(fileURLWithPath: (s as NSString).expandingTildeInPath, relativeTo: URL(fileURLWithPath: folder, isDirectory: true)).standardizedFileURL.path
+        if FileManager.default.fileExists(atPath: file) { out[f.name] = .text(file) }
+    }
     return .object(out)
 }
 

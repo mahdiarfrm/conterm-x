@@ -113,6 +113,14 @@ final class BlockPipe {
                 s.start = try Self.program(a)
             }
         case "block-close": s.close = true
+        case "block-page":
+            lastPage += 1
+            s.page = lastPage
+            s.what = a["what"]?.string
+            s.data = a["args"]?.json
+            s.within = a["within"]?.number
+            say(s)
+            return .int(lastPage)
         case "block-stores":
             guard let contract else { throw LuaFailure(text: "a store belongs to a block") }
             return .list(BlockJournal.names(of: contract.type).map(LuaValue.string))
@@ -166,6 +174,7 @@ final class BlockPipe {
         return .null
     }
 
+    private var lastPage = 0
     private var stores: [String: BlockJournal] = [:]
     private func store(_ a: LuaValue) throws -> BlockJournal {
         guard let contract else { throw LuaFailure(text: "a store belongs to a block") }
@@ -201,7 +210,7 @@ final class BlockPipe {
                 }
                 let options = f["options"]?.list.compactMap(\.string) ?? []
                 return .init(name, kind, about, required: f["required"]?.isTrue == true ? true : nil, options: options.isEmpty ? nil : options,
-                             path: f["path"]?.isTrue == true ? true : nil, pane: f["pane"]?.isTrue == true ? true : nil)
+                             path: f["path"]?.isTrue == true ? true : nil, pane: f["pane"]?.isTrue == true ? true : nil, page: f["page"]?.isTrue == true ? true : nil)
             }
         }
         var c = BlockContract(type: d["type"]?.string ?? "", about: d["about"]?.string ?? "")
@@ -229,7 +238,7 @@ final class BlockPipe {
             let long = m["long"]?.isTrue == true
             if long, let api = c.api, api < 6 { throw LuaFailure(text: "long came with version 6 of the contract: write api = 6") }
             return try .init(name, about, effect, takes: fields(m["takes"], "what \(name) takes"), gives: fields(m["gives"], "what \(name) gives"),
-                             long: long ? true : nil)
+                             long: long ? true : nil, page: m["page"]?.isTrue == true ? true : nil)
         }
         c.events = try (d["events"]?.list ?? []).map { e in
             let name = e["name"]?.string ?? ""

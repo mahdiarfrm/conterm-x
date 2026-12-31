@@ -24,7 +24,16 @@ final class Pane: ObservableObject, Identifiable {
     /// Unless it is known not to have been.
     var wasUsed: Bool { controller?.wasUsed ?? true }
     /// What a block that describes itself says, if it is one.
-    var block: BlockModel? { (content as? BlockHost)?.model }
+    var block: BlockModel? { (content as? BlockHost)?.model ?? early }
+    /// The same before the pane was ever drawn: one in a tab nobody has gone to
+    /// yet has a page that an agent can use.
+    private var early: BlockModel?
+    func blockModel(on host: String?) -> BlockModel? {
+        guard let type else { return nil }
+        if let block { return block }
+        early = BlockModel(id: id, type: type, host: host)
+        return early
+    }
     /// What that says it shows, and its symbol.
     @Published var blockTitle: String?
     @Published var blockSymbol: String?

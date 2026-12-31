@@ -123,15 +123,22 @@ public struct BlockView: Codable, Equatable, Sendable {
         /// `text`, `prose`: what to read, prose with the marks of Markdown.
         /// `changes`: those of one file, as `git diff` writes them.
         public var text: String?
-        /// `image`, `file`: a file on the block's machine, by its full path. Or
-        /// the image itself as base64. `version` is another when the file is, or
+        /// `image`, `file`, `page`: a file on the block's machine, by its full path.
+        /// Or the image itself as base64. `version` is another when the file is, or
         /// when a `page` is to be loaded again.
         public var file: String?, data: String?, version: String?
         /// `image`, `page`, `file`: what is to be seen, for who doesn't see it.
         public var about: String?
         /// `page`: an address, which may be of a server on the block's machine,
-        /// or the page itself, which can call the block's methods.
+        /// or the page itself, which can call the block's methods. Or a document,
+        /// as `file`: HTML, Markdown, a PDF, a picture or text.
         public var url: String?, html: String?
+        /// `page`: whoever looks can go on from it, to any address, and the page
+        /// stays as it is while the pane is there. `call` is told of each page in
+        /// `into`: address, title. The block asks it with `self:page`.
+        public var browses: Bool?
+        /// `page`: how wide it is laid out at most, in points.
+        public var width: Int?
         /// `image`, `page`, `file`: how high it is at most, in points. A page that is
         /// all there is takes what there is.
         public var height: Double?
@@ -276,6 +283,11 @@ public struct BlockView: Codable, Equatable, Sendable {
         for p in parts ?? [] {
             guard let call = p.call, let into = p.into else { continue }
             let m = try c.method(call.method)
+            if p.kind == Kind.page.rawValue {
+                try m.has(into, .object, for: "the page that is shown")
+                _ = try m.takes.check(call.filled(into, .object([:])), of: m.name)
+                continue
+            }
             guard p.kind == Kind.changes.rawValue, let at = p.at else { _ = try m.takes.check(call.filled(into, ""), of: m.name); continue }
             try m.has(at, .integer, for: "the number of a line")
             if let was = p.was { try m.has(was, .flag, for: "a line that was there before") }
@@ -298,7 +310,7 @@ public struct BlockView: Codable, Equatable, Sendable {
         "search": "magnifyingglass", "show": "eye", "hide": "eye.slash", "play": "play", "pause": "pause", "stop": "stop",
         "link": "link", "person": "person", "clock": "clock", "calendar": "calendar", "check": "checkmark", "warning": "exclamationmark.triangle",
         "star": "star", "terminal": "terminal", "branch": "arrow.triangle.branch", "settings": "gearshape", "server": "server.rack",
-        "message": "bubble", "download": "arrow.down.circle", "upload": "arrow.up.circle",
+        "globe": "globe", "phone": "iphone", "message": "bubble", "download": "arrow.down.circle", "upload": "arrow.up.circle",
         "new-folder": "folder.badge.plus", "undo": "arrow.uturn.backward", "check-all": "checkmark.rectangle.stack", "changes": "plusminus", "checklist": "checklist", "verified": "checkmark.seal", "circle": "circle", "circle-check": "checkmark.circle", "working": "circle.dotted", "testing": "circle.dotted",
     ]
 }
@@ -384,7 +396,10 @@ extension BlockView.Part {
             guard file?.hasPrefix("/") == true else { return "needs the full path of its file" }
             return about == nil ? "needs about: what the file shows, in words" : nil
         case .page:
-            guard (url == nil) != (html == nil) else { return "needs either url or html" }
+            guard [url, html, file].compactMap({ $0 }).count == 1 else { return "needs one of url, html and file" }
+            if let file, !file.hasPrefix("/") { return "needs the full path of its file" }
+            if browses == true, html != nil { return "can't browse from html: that is the block's own" }
+            if let width, width < 200 { return "can't be narrower than 200" }
             if let url, address == nil { return "can't show \(url): only http and https" }
             return about == nil ? "needs about: what the page shows, in words" : nil
         case .meter: return value.map { (0...1).contains($0) } == true ? nil : "needs a value from 0 to 1"

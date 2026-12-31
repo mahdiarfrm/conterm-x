@@ -73,6 +73,7 @@ final class PluginScreen {
         case "ui-exec": return .int(try exec(a))
         case "ui-work": return .int(try work(a))
         case "ui-files": return try files(a["path"]?.string ?? ".")
+        case "ui-file": return a["path"]?.string.flatMap(Self.entry)?.lua ?? .null
         case "ui-bundled": return a["name"]?.string.flatMap { CxTools.bundled($0) }.map(LuaValue.string) ?? .null
         case "ui-cancel": if let id = a["id"]?.line { cancel(id) }
         case "ui-resume":
@@ -354,23 +355,32 @@ final class PluginScreen {
         let dir = (path as NSString).expandingTildeInPath
         guard let d = opendir(dir) else { throw LuaFailure(text: "\(path): \(String(cString: strerror(errno)))") }
         defer { closedir(d) }
-        var all: [(name: String, kind: String, size: Int, modified: Int, isLink: Bool)] = []
+        var all: [Entry] = []
         while let e = readdir(d) {
             let name = withUnsafePointer(to: &e.pointee.d_name) { $0.withMemoryRebound(to: CChar.self, capacity: 1024) { String(cString: $0) } }
-            if name == "." || name == ".." { continue }
-            var s = stat(), itself = stat()
-            let known = stat(dir + "/" + name, &s) == 0
-            let isLink = lstat(dir + "/" + name, &itself) == 0 && itself.st_mode & S_IFMT == S_IFLNK
-            let kind = switch known ? s.st_mode & S_IFMT : 0 { case S_IFDIR: "folder"; case S_IFREG: "file"; default: "other" }
-            #if os(macOS)
-            let modified = s.st_mtimespec.tv_sec
-            #else
-            let modified = s.st_mtim.tv_sec
-            #endif
-            all.append((name, kind, Int(s.st_size), Int(modified), isLink))
+            if name != ".", name != "..", let e = Self.entry(dir + "/" + name) { all.append(e) }
         }
         all.sort { ($0.kind == "folder" ? 0 : 1, $0.name.lowercased(), $0.name) < ($1.kind == "folder" ? 0 : 1, $1.name.lowercased(), $1.name) }
-        return .list(all.map { .table(["name": .string($0.name), "kind": .string($0.kind), "size": .int($0.size), "modified": .int($0.modified), "link": $0.isLink ? .bool(true) : .null]) })
+        return .list(all.map(\.lua))
+    }
+
+    private struct Entry {
+        var name: String, kind: String, size: Int, modified: Int, isLink: Bool
+        var lua: LuaValue { .table(["name": .string(name), "kind": .string(kind), "size": .int(size), "modified": .int(modified), "link": isLink ? .bool(true) : .null]) }
+    }
+    /// Nil if there is nothing at that path; a link that leads nowhere is there.
+    private static func entry(_ path: String) -> Entry? {
+        let path = (path as NSString).expandingTildeInPath
+        var s = stat(), itself = stat()
+        guard lstat(path, &itself) == 0 else { return nil }
+        let known = stat(path, &s) == 0
+        let kind = switch known ? s.st_mode & S_IFMT : 0 { case S_IFDIR: "folder"; case S_IFREG: "file"; default: "other" }
+        #if os(macOS)
+        let modified = s.st_mtimespec.tv_sec
+        #else
+        let modified = s.st_mtim.tv_sec
+        #endif
+        return Entry(name: (path as NSString).lastPathComponent, kind: kind, size: Int(s.st_size), modified: Int(modified), isLink: itself.st_mode & S_IFMT == S_IFLNK)
     }
 
     // MARK: Drawing

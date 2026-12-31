@@ -165,6 +165,9 @@ final class SessionCoordinator {
             // One in a session of another machine: its own knows of no pane that ends.
             if e.name == "closed", let id = e.block.flatMap(UUID.init(uuidString:)),
                window(with: id, on: host)?.pane(id: id)?.host != nil { closeEnded(id, on: host) }
+        case .asked:
+            guard let ask = e.text, let id = e.block.flatMap(UUID.init(uuidString:)), let state = window(with: id, on: host), let pane = state.pane(id: id) else { return }
+            pane.blockModel(on: host)?.asked(ask)
         case .browse:
             // The window showing it opens it, or whoever is in charge.
             // Another machine may have something opened here only while a window

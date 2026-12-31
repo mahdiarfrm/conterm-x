@@ -108,9 +108,17 @@ final class Server {
                 guard let self else { throw BlockFailure("the server is gone") }
                 return try self.terminal(for: f, program)
             }
+            f.askPage = { [weak self, weak f] what, within, answer in
+                guard let self, let f else { return }
+                var e = Cx.Event(.asked, session: sessions.session(of: f.id))
+                e.block = f.id
+                e.text = asks.add(what, of: f.id, within: within, answer)
+                tell(e)
+            }
         }
     }
     private var saving: Set<String> = []
+    let asks = PageAsks()
 
     /// What is worth finding again in the session's timeline.
     private func remember(_ e: Cx.Event, _ p: Pane) {
@@ -127,6 +135,7 @@ final class Server {
     private func ended(_ b: any Block, _ status: Int32?) {
         let session = sessions.session(of: b.id), isAttachable = b.contract.isAttachable
         blocks[b.id] = nil
+        asks.drop(of: b.id)
         if isAttachable || session != nil {
             var e = Cx.Event(.exited, pane: b.id, session: session)
             e.exitCode = status

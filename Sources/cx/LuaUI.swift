@@ -311,6 +311,8 @@ end
 --- What is in a folder: a list of { name, kind = "folder"|"file"|"other", size, modified, link }.
 --- Of a link, all but the name is of what it leads to.
 function ui.files(path) return call("ui-files", { path = path }) end
+--- The same of one file or folder; nil if there is none.
+function ui.file(path) return call("ui-file", { path = path }) end
 
 --- Where a program is that comes with Conterm X for machines without one of
 --- their own, such as nvim on a Mac; nil if none does.
@@ -435,7 +437,7 @@ cx.ui = ui
 local function fields(t)
   local out = {}
   for i, f in ipairs(t or {}) do
-    out[i] = type(f) == "table" and { name = f[1], kind = f[2], about = f[3], required = f.required, options = f.options, path = f.path, pane = f.pane } or {}
+    out[i] = type(f) == "table" and { name = f[1], kind = f[2], about = f[3], required = f.required, options = f.options, path = f.path, pane = f.pane, page = f.page } or {}
   end
   return out
 end
@@ -489,6 +491,14 @@ end
 function block:type(text, enter) call("block-type", { text = text, enter = enter == true }) end
 --- Ends the program in its terminal.
 function block:stop() call("block-stop", {}) end
+--- Asks something of the page that the block shows, in the app that has it open:
+--- read, act, picture, log, wait or run. `done` is told what it gave, or nil and
+--- why it gave nothing. `args.timeout` is how many seconds it may take.
+function block:page(what, args, done)
+  if type(args) == "function" then args, done = nil, args end
+  args = args or {}
+  waiting["page " .. call("block-page", { what = what, args = args, within = args.timeout })] = done or function() end
+end
 --- Ends the block for good.
 function block:finish() call("block-close", {}) end
 
@@ -555,7 +565,7 @@ local function serve(d, kind)
     streams = named(d.streams, function(v, s) v.at = s.at end),
     methods = named(d.methods, function(v, m)
       if type(m.run) ~= "function" then error(v.name .. " has no run = function(self, args) … end", 0) end
-      v.effect, v.takes, v.long = m.effect, fields(m.takes), m.long
+      v.effect, v.takes, v.long, v.page = m.effect, fields(m.takes), m.long, m.page
     end),
   })
   local self = setmetatable({ state = {}, program = d.terminal }, block)
@@ -585,6 +595,10 @@ local function serve(d, kind)
       end
       local ok, v = pcall(d.methods[e.method].run, self, e.args or {}, done)
       if not ok then done(nil, v) elseif v ~= block.later then done(v) end
+    elseif e.page then
+      local f = waiting["page " .. e.page]
+      waiting["page " .. e.page] = nil
+      if f then f(not e.error and (e.data or {}) or nil, e.error) end
     elseif e.close then
       if d.close then d.close(self) end
       ending = 0

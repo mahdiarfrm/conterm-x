@@ -309,7 +309,10 @@ public enum Cx {
                  /// A `change` to a session's layout that no other event tells of.
                  arranged,
                  /// Something about a block, to a `watch` with `blocks` set.
-                 block
+                 block,
+                 /// A block asks something of the page it shows. The first app
+                 /// that has it takes the ask, `text`, and only that is told what.
+                 asked
             /// `command`: something the app is to do, by its name in `CxActions`.
             case act
             /// A pane printed something. At most one every two seconds for each

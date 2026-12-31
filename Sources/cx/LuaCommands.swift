@@ -203,7 +203,7 @@ final class LuaCommands {
         // Another machine is reached as the user, by ssh.
         guard host == nil else { return .run }
         switch name {
-        case "ui-files": return .read
+        case "ui-files", "ui-file": return .read
         case "ui-exec", "ui-work", "block-start-program", "block-type": return .run
         case _ where name.hasPrefix("ui-") || name.hasPrefix("block-"), "sleep": return nil
         case "sessions", "panes", "layout", "timeline", "read", "wait", "events", "next": return .look
@@ -287,6 +287,7 @@ final class LuaCommands {
             for (pane, there) in far { do { _ = try ask(.init(op: .kill, id: pane), there) } catch let e as LuaFailure where e.text.contains("no such pane") {} }
         case "blocks":
             var q = BlockRequest(BlockRequest.Verb(rawValue: try a.text("verb")) ?? .list)
+            guard q.verb != .take, q.verb != .answer else { throw a.failure("only an app has pages") }
             q.type = try a.some("type"); q.id = try a.some("block"); q.method = try a.some("method"); q.folder = try a.some("cwd")
             q.args = a.all["args"]?.json
             q.beside = try a.some("beside").map { try pane($0, a, host) }
@@ -306,7 +307,7 @@ final class LuaCommands {
             case .inspect: return try .init(encoding: r.contract)
             case .open: return .string(r.block ?? "")
             case .call: return LuaValue(r.result ?? .null)
-            case .close: return .null
+            case .close, .take, .answer: return .null
             }
         case "rename":
             var r = Cx.Request(op: .rename, id: try session(a, host))

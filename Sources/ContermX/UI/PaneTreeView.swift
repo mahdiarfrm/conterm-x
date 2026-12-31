@@ -653,12 +653,11 @@ final class PaneTreeView: NSView {
 
     /// The one place where it matters what a pane shows.
     private func content(of pane: Pane, in tree: PaneTree, _ state: AppState) -> any PaneContent {
-        guard let type = pane.type else {
+        guard let model = pane.blockModel(on: state.host(of: pane)) else {
             if let editor = pane.content as? EditorHost { return editor }
             if pane.isEditor(prefs) { return makePaneEditor(pane: pane, state: state) }
             return makePaneSurface(pane: pane, app: app, state: state, notifications: notifications, prefs: prefs)
         }
-        let model = pane.block ?? BlockModel(id: pane.id, type: type, host: state.host(of: pane))
         model.onFolder = { [weak pane] in if pane?.cwd != $0 { pane?.cwd = $0 } }
         model.onView = { [weak pane] v in
             guard let pane else { return }

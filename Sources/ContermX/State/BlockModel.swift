@@ -146,6 +146,7 @@ import SwiftUI
     private func take(_ e: Cx.Event) {
         // The app counts changes too, where agents are listed.
         if type == "review", host == nil, e.name == "reviewed", let root = e.data?["folder"]?.text { WorktreeWatch.shared.acknowledge(root: root) }
+        if e.name == "closed", let page { page.close(); WebPage.forget(id) }
         guard e.name == "changed" else { return }
         if let folder = e.data?["state"]?["folder"]?.text { onFolder?(folder) }
         refresh()
@@ -202,8 +203,56 @@ import SwiftUI
         if again { again = false; refresh() }
     }
 
+    // MARK: A page that is browsed
+
+    /// Its page, which goes on while the pane isn't drawn.
+    @Published private(set) var page: WebPage?
+    /// The keyboard is wanted in the page.
+    var onPage: (() -> Void)?
+    func toPage() { onPage?() }
+    /// The page, while that is what the pane shows.
+    var browsed: WebPage? { view?.parts?.count == 1 && view?.parts?.first?.browses == true && !ended ? page : nil }
+    /// To the page before, or to where one is chosen.
+    func pageBack() { if let page, page.canGoBack { page.back() } else if let back = view?.back { call(back) } }
+
+    private func browse(_ part: BlockView.Part) {
+        let page = page ?? WebPage(block: id, host: host)
+        if self.page == nil {
+            page.onSay = { [weak self] in self?.say($0) }
+            self.page = page
+        }
+        page.onPlace = part.call.flatMap { c in part.into.map { into in { [weak self] now in
+            guard let self else { return }
+            ask(.init(.call, id: id.uuidString, method: c.method, args: c.filled(into, now))) { _ in }
+        } } }
+        page.show(part)
+    }
+
+    /// The block asks something of its page. Whoever has none says nothing, and
+    /// leaves it to an app that does.
+    func asked(_ what: String) {
+        Task {
+            // It may be asked before its view has come here.
+            refresh()
+            for _ in 0..<60 where page == nil { try? await Task.sleep(for: .seconds(0.05)) }
+            guard let page else { return }
+            var take = BlockRequest(.take, id: id.uuidString)
+            take.ask = what
+            guard let got = await reply(to: take), got.ok, let name = got.result?["what"]?.text else { return }
+            var answer = BlockRequest(.answer, id: id.uuidString)
+            answer.ask = what
+            do { answer.args = try await page.perform(name, got.result?["args"] ?? .null) } catch { answer.error = "\(error)" }
+            _ = await reply(to: answer)
+        }
+    }
+    /// Aside: what the view is asked goes on meanwhile.
+    private func reply(to q: BlockRequest) async -> Cx.Reply? {
+        await withCheckedContinuation { c in (sendAside ?? send)(q) { c.resume(returning: try? $0.get()) } }
+    }
+
     /// Takes a view as the one that is shown now.
     func show(_ new: BlockView) {
+        if let part = new.parts?.first(where: { $0.browses == true && $0.kind == BlockView.Kind.page.rawValue }) { browse(part) }
         isFollowing = true
         defer { isFollowing = false }
         if view != nil, view?.whereabouts != new.whereabouts {
@@ -547,7 +596,7 @@ extension BlockModel {
     /// say so itself. `isAsked`: it can't be opened without being told what of.
     private static let looks: [String: (title: String, symbol: String, isAsked: Bool)] = [
         "files": ("Files", "folder", false), "nvim": ("Neovim", "doc.text", false), "agents": ("Agents", "person", false),
-        "review": ("Review", "plusminus", false), "todo": ("To Do", "checklist", false), "checks": ("Checks", "checkmark.seal", false), "preview": ("Preview", "server.rack", false), "log": ("Log", "doc.plaintext", true),
+        "review": ("Review", "plusminus", false), "todo": ("To Do", "checklist", false), "checks": ("Checks", "checkmark.seal", false), "browser": ("Browser", "globe", false), "preview": ("Browser", "globe", false), "log": ("Log", "doc.plaintext", true),
     ]
     static func name(of type: String) -> String { looks[type]?.title ?? type.prefix(1).uppercased() + type.dropFirst() }
     static func symbol(of type: String) -> String { looks[type]?.symbol ?? "square.dashed" }
