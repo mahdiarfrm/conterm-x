@@ -361,7 +361,8 @@ running    pid 6717, for 2 d 4 h 10 min
 holds      3 shells in 2 sessions, 2 connected
 at login   no; cx server install
 tailscale  off; cx tailscale on
-program    /Applications/ContermX.app/Contents/Helpers/cxd</code></pre></div>
+program    /Applications/ContermX.app/Contents/Helpers/cxd
+version    0.32.0</code></pre></div>
 <p>See <a href="server.html">The server</a>.</p>
 <h3 id="cx-clients"><a href="#cx-clients">cx clients</a></h3>
 <div class="code"><pre tabindex="0"><code>cx clients</code></pre></div>
@@ -384,6 +385,9 @@ cx skill --install | --remove</code></pre></div>
 <h3 id="cx-help"><a href="#cx-help">cx help</a></h3>
 <div class="code"><pre tabindex="0"><code>cx help</code></pre></div>
 <p>Prints the list of commands. So do <code class=whole>cx</code>, <code class=whole>cx -h</code> and <code class=whole>cx --help</code>. An unknown command prints it on standard error and ends with 64.</p>
+<h3 id="cx-version"><a href="#cx-version">cx --version</a></h3>
+<div class="code"><pre tabindex="0"><code>cx --version</code></pre></div>
+<p>Prints <code class=whole>cx</code> and the version, as <code class=whole>cx 0.32.0</code>, and with <code class=whole>--json</code> an object with <code class=whole>version</code>. <code class=whole>cxd --version</code> does the same for the server's program. The server that runs can be of another version until it has been replaced: <code class=whole>cx server</code> says which.</p>
 <footer><div class="turn"><a class="before" href="resume.html"><span>Before</span>For programs in a terminal</a><a class="after" href="settings.html"><span>Next</span>Settings</a></div><p><a href="https://github.com/mahdiarfrm/conterm-x/blob/main/guide/commands.md">Source of this page</a></p></footer>
 </main>
 <aside aria-label="On this page"><h2>On this page</h2><ul><li><a href="#look">Look</a></li><li><a href="#start">Start</a></li><li><a href="#drive">Drive</a></li><li><a href="#script">Script</a></li><li><a href="#files-and-editor">Files and editor</a></li><li><a href="#blocks">Blocks</a></li><li><a href="#manage">Manage</a></li><li><a href="#machines">Machines</a></li></ul></aside>

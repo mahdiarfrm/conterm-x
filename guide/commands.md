@@ -1047,6 +1047,7 @@ holds      3 shells in 2 sessions, 2 connected
 at login   no; cx server install
 tailscale  off; cx tailscale on
 program    /Applications/ContermX.app/Contents/Helpers/cxd
+version    0.32.0
 ```
 
 See [The server](server.md).
@@ -1115,3 +1116,13 @@ cx help
 
 Prints the list of commands. So do `cx`, `cx -h` and `cx --help`. An unknown
 command prints it on standard error and ends with 64.
+
+### cx --version
+
+```
+cx --version
+```
+
+Prints `cx` and the version, as `cx 0.32.0`, and with `--json` an object with
+`version`. `cxd --version` does the same for the server's program. The server that
+runs can be of another version until it has been replaced: `cx server` says which.

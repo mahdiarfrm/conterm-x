@@ -946,6 +946,9 @@ do {
     case "config": try luaConfig(parse().word(0))
     case "plugin": try plugin(Array(CommandLine.arguments.drop { $0 != "plugin" }.dropFirst()))
     case "help", "-h", "--help": print(usage)
+    case "--version":
+        guard host == nil else { fail("cx -S HOST server says which version runs there", 64) }
+        if json { try printJSON(["version": Cx.version]) } else { print("cx \(Cx.version)") }
     case "edit": try typeCommand("nvim", parse(typeOptions, text: 1), files: true, json: json)
     default:
         let on = args.firstIndex(of: "--on").flatMap { args.dropFirst($0 + 1).first }

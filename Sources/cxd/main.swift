@@ -45,8 +45,10 @@ final class Server {
     private var stays: Bool { tailnet.isOn || tailnet.node.wanted || pairing.isOn || CxService.isInstalled }
 
     func info() -> Cx.ServerInfo {
-        .init(pid: getpid(), started: started, program: program, outdated: outdated, stays: stays, panes: panes.count,
-              sessions: sessions.list(live: blocks).count, clients: clients.count, tailnet: tailnet.info)
+        var i = Cx.ServerInfo(pid: getpid(), started: started, program: program, outdated: outdated, stays: stays, panes: panes.count,
+                              sessions: sessions.list(live: blocks).count, clients: clients.count, tailnet: tailnet.info)
+        i.version = Cx.version
+        return i
     }
     var clientList: [Cx.ClientInfo] { clients.values.map(\.info).sorted { $0.since < $1.since } }
 
@@ -780,6 +782,7 @@ final class Server {
 
 
 if CommandLine.arguments.dropFirst().first == Access.argument { Access.answer() }
+if CommandLine.arguments.dropFirst().first == "--version" { print("cxd \(Cx.version)"); exit(0) }
 cx_unblock_signals()
 signal(SIGPIPE, SIG_IGN)
 signal(SIGHUP, SIG_IGN)

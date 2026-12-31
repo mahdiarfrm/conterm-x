@@ -212,6 +212,7 @@ func serverCommand(_ a: Arguments) throws {
         at login   \(CxService.isInstalled && host == nil ? "yes" : host == nil ? "no; cx server install" : "ask there")
         tailscale  \(describe(s.tailnet))
         program    \(s.program)\(s.outdated ? " (\(update))" : "")
+        version    \(s.version ?? "0.32.0 or older")
         """)
     case "start": close(try connectOrStart()); try finished("running")
     case "stop":
