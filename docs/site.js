@@ -179,13 +179,13 @@ holds.forEach(b => b.addEventListener("click", () => {
 
 // The films of the window.
 const FILMS = {
-  panes: ["Tabs sit along the top or in a sidebar. A window is a session with a name, and reopens with its tabs and splits.", "0%"],
+  panes: ["Tabs are called by what you do in them. The pill over a pane says what goes on there, and splits it, finds in it or opens its files.", "0%"],
+  switcher: ["Every session on every machine, with its screen as it is now. Look before you go.", "20%"],
   palette: ["⌘K finds commands, sessions, agents, hosts, and your shell and clipboard history in one field.", "50%"],
-  agent: ["A pane says when Claude Code, Codex, opencode or Gemini CLI is working and when it needs you, even in a session with no window.", "100%"],
-  overview: ["Every tab at a glance, as it looks right now. Pick one and it opens out of the grid.", "50%"],
+  overview: ["Every tab at a glance, as it looks right now. Pick one and it opens out of the grid.", "0%"],
   remote: ["A session’s shells can run on another Mac or a Linux machine. Every tab and split of the window runs there.", "0%"],
 };
-const film = find("reel"), video = find("video"), pause = find("pause"), picks = [...document.querySelectorAll(".picks button")];
+const film = find("reel"), video = find("video"), pause = find("pause"), picks = [...document.querySelectorAll("#window .picks button")];
 let wanted = !calm, visible = false;
 function play() {
   if (wanted && visible) video.play().catch(() => {}); else video.pause();
@@ -199,23 +199,51 @@ function pick(button) {
   film.classList.add("changing");
   setTimeout(() => {
     if (button.getAttribute("aria-selected") !== "true") return;
-    video.poster = `assets/film/${name}.jpg?v=0.24.0`; video.src = `assets/film/${name}.mp4?v=0.24.0`;
+    video.poster = `assets/film/${name}.jpg?v=0.34.0`; video.src = `assets/film/${name}.mp4?v=0.34.0`;
     video.style.setProperty("--at", FILMS[name][1]);
     find("caption").textContent = FILMS[name][0];
     film.classList.remove("changing");
     play();
   }, calm ? 0 : 200);
 }
-picks.forEach((button, i) => {
-  button.addEventListener("click", () => pick(button));
-  button.addEventListener("keydown", event => {
-    const to = { ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: picks.length - 1 }[event.key];
-    if (to === undefined) return;
-    event.preventDefault();
-    const next = picks[(to + picks.length) % picks.length];
-    next.focus(); pick(next);
+function choose(buttons, act) {
+  buttons.forEach((button, i) => {
+    button.addEventListener("click", () => act(button));
+    button.addEventListener("keydown", event => {
+      const to = { ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: buttons.length - 1 }[event.key];
+      if (to === undefined) return;
+      event.preventDefault();
+      const next = buttons[(to + buttons.length) % buttons.length];
+      next.focus(); act(next);
+    });
   });
-});
+}
+choose(picks, pick);
+
+// Rooms with more than one thing to show. Without this file all of them stand
+// below each other; an address with the name of one leads to it.
+for (const room of document.querySelectorAll("[data-tabs]")) {
+  const buttons = [...room.querySelectorAll("[role=tab]")], panels = buttons.map(b => find(b.getAttribute("aria-controls")));
+  const show = button => {
+    buttons.forEach((b, i) => {
+      const on = b === button;
+      b.setAttribute("aria-selected", on); b.tabIndex = on ? 0 : -1; panels[i].hidden = !on;
+    });
+    const row = button.parentElement, to = button.offsetLeft - row.offsetLeft - (row.clientWidth - button.offsetWidth) / 2;
+    row.scrollTo({ left: to, behavior: calm ? "auto" : "smooth" });
+  };
+  const named = () => { const at = panels.findIndex(p => "#" + p.id === location.hash); if (at >= 0) { show(buttons[at]); room.parentElement.scrollIntoView(); } };
+  choose(buttons, show);
+  room.classList.add("stacked");
+  show(buttons[0]); named();
+  addEventListener("hashchange", named);
+  // The others are there before they are asked for.
+  new IntersectionObserver(([entry], watch) => {
+    if (!entry.isIntersecting) return;
+    room.querySelectorAll("img").forEach(i => { i.loading = "eager"; });
+    watch.disconnect();
+  }, { rootMargin: "60%" }).observe(room);
+}
 pause.addEventListener("click", () => { wanted = !wanted; play(); });
 new IntersectionObserver(([entry]) => { visible = entry.isIntersecting; play(); }, { threshold: 0.25 }).observe(film);
 

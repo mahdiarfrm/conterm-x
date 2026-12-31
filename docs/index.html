@@ -13,11 +13,11 @@
 <meta property="og:image" content="https://mahdiarfrm.github.io/conterm-x/assets/banner.png">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="assets/icon.png">
-<link rel="stylesheet" href="site.css?v=0.26.0">
+<link rel="stylesheet" href="site.css?v=0.34.0">
 <noscript><style>.try { display: none; }</style></noscript>
-<script src="dots.js?v=0.26.0" defer></script>
-<script src="figures.js?v=0.26.0" defer></script>
-<script src="site.js?v=0.26.0" defer></script>
+<script src="dots.js?v=0.34.0" defer></script>
+<script src="figures.js?v=0.34.0" defer></script>
+<script src="site.js?v=0.34.0" defer></script>
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
@@ -90,21 +90,6 @@
     </div>
   </section>
 
-  <section class="parts room night" id="parts" aria-labelledby="parts-title">
-    <div class="wide">
-      <h2 id="parts-title">A session server, and its parts</h2>
-      <p class="lead">Conterm X is built around sessions, and a terminal is one of the things that a session can hold.</p>
-      <ul>
-        <li><canvas class="move" data-figure="stack" aria-hidden="true"></canvas><h3><a href="guide/sessions.html">Sessions</a></h3><p>Tabs and splits under one name, kept by the server. Each has a history you can go back in.</p></li>
-        <li><canvas class="move" data-figure="build" aria-hidden="true"></canvas><h3><a href="guide/blocks.html">Blocks</a></h3><p>What a pane can be: a terminal, your Neovim, a file manager, or something you write in Lua.</p></li>
-        <li><canvas class="move" data-figure="agent" aria-hidden="true"></canvas><h3><a href="guide/agent-status.html">Needs You</a></h3><p>The agents that wait for an answer, from every machine you are connected to, in one list.</p></li>
-        <li><canvas class="move" data-figure="twist" aria-hidden="true"></canvas><h3><a href="guide/sessions.html">Switcher</a></h3><p>Every session on every machine, with its screen as it is now.</p></li>
-        <li><canvas class="move" data-figure="handover" aria-hidden="true"></canvas><h3><a href="guide/files.html">Transfers</a></h3><p>Files on their way between machines. Pause one and go on later, also after a lost connection.</p></li>
-        <li><canvas class="move" data-figure="path" aria-hidden="true"></canvas><h3><a href="guide/commands.html">cx</a></h3><p>All of it from the command line, for your scripts and your agents.</p></li>
-      </ul>
-    </div>
-  </section>
-
   <section class="try" aria-labelledby="try-title">
     <h2 id="try-title">Try it here. Close this one.</h2>
     <div class="stage">
@@ -147,63 +132,176 @@
     </div>
   </section>
 
-  <section class="asks room paper" id="agents" aria-labelledby="asks-title">
+  <section class="room paper" id="agents" aria-labelledby="agents-title">
     <div class="wide">
-      <h2 id="asks-title">Its question comes to you</h2>
-      <p class="lead">An agent that waits stands still until you answer. So you see what it asks wherever you are, and answer it there. After a sound, the tab or session it came from glows until you look at it.</p>
+      <canvas class="figure" data-figure="agent" aria-hidden="true"></canvas>
+      <h2 id="agents-title">Agents do the work. You have the say.</h2>
+      <p class="lead">Claude Code, Codex, opencode and Gemini CLI run in your panes as they are. Beside them is what you need to hand work over, answer a question and check what came back.</p>
     </div>
-    <div class="pair alone">
-      <img class="on-mac left" src="assets/screens/needs-you.png?v=0.24.0" width="1200" height="750" loading="lazy" alt="A Conterm X window. At the top of its sidebar, an agent on another machine asks whether to run npm test, with a button for each of its three answers. Below are the sessions of both machines">
-    </div>
-    <div class="wide three">
-      <p><strong>The whole question.</strong> What it wants to do and the answers it offers, in its own words. From any session, on any machine you are connected to.</p>
-      <p><strong>Only what you meant.</strong> Before it confirms, Conterm X looks again: the same question, and the cursor on your answer. If not, nothing is chosen.</p>
-      <p><strong>For the agents you use.</strong> Claude Code, Codex, opencode and Gemini CLI tell it when they work and when they wait. <a href="guide/agent-status.html">How that works</a></p>
+    <div class="tabs" data-tabs>
+      <div class="wide"><div class="picks" role="tablist" aria-label="What helps you work with agents">
+        <button role="tab" id="t-needs-you" aria-controls="needs-you" aria-selected="true">Questions</button>
+        <button role="tab" id="t-list" aria-controls="list" aria-selected="false" tabindex="-1">To Do<kbd>⇧⌘L</kbd></button>
+        <button role="tab" id="t-review" aria-controls="review" aria-selected="false" tabindex="-1">Review<kbd>⇧⌘R</kbd></button>
+        <button role="tab" id="t-checks" aria-controls="checks" aria-selected="false" tabindex="-1">Checks<kbd>⇧⌘U</kbd></button>
+      </div></div>
+      <div class="panel" role="tabpanel" id="needs-you" aria-labelledby="t-needs-you">
+        <div class="pair alone">
+          <img class="on-mac left" src="assets/screens/needs-you.png?v=0.34.0" width="1500" height="940" loading="lazy" alt="A Conterm X window. At the top of its sidebar an agent on another machine asks whether to run npm test, with a button for each of its answers. Below are the sessions of both machines">
+        </div>
+        <div class="wide three">
+          <p><strong>It comes to you.</strong> An agent that waits stands still. You see its whole question and the answers it offers, from any session, on any machine you are connected to.</p>
+          <p><strong>Only what you meant.</strong> Before it confirms, Conterm X looks again: the same question, and the cursor on your answer. If not, nothing is chosen.</p>
+          <p><strong>Also when you are away.</strong> The Dock counts the agents that wait, and the iPhone puts them first in their group. <a href="guide/agent-status.html">How that works</a></p>
+        </div>
+      </div>
+      <div class="panel" role="tabpanel" id="list" aria-labelledby="t-list">
+        <div class="pair alone">
+          <img class="on-mac" src="assets/screens/x-todo.png?v=0.34.0" width="1500" height="940" loading="lazy" alt="A Conterm X window split in two. On the left an agent works on an entry of the list, on the right is the list: a question to answer at the top, what is being worked on, what comes next and what is done">
+        </div>
+        <div class="wide three">
+          <p><strong>Hand over the list, not the next step.</strong> Write down what comes to mind while an agent works. It goes through the list, one thing at a time.</p>
+          <p><strong>Questions wait for you.</strong> If it has one, it asks and goes on with the next thing. Your answer puts the first back at the top.</p>
+          <p><strong>From any shell.</strong> <code>cx todo add</code> writes something down, and several agents can share a list without getting the same thing. <a href="guide/todo.html">How it works</a></p>
+        </div>
+      </div>
+      <div class="panel" role="tabpanel" id="review" aria-labelledby="t-review">
+        <div class="pair alone">
+          <img class="on-mac" src="assets/screens/x-review.png?v=0.34.0" width="1500" height="940" loading="lazy" alt="A Conterm X window split in two. On the left an agent says what it has done, on the right are the files it changed and the lines of one of them, with a comment below a line">
+        </div>
+        <div class="wide three">
+          <p><strong>Everything since it began.</strong> Every file that was changed in its repository, also what is committed by now.</p>
+          <p><strong>Answer on the line.</strong> Click a line and write. ⇧⌘S sends all your comments to the agent as one message, each with its file and line.</p>
+          <p><strong>Then only what is new.</strong> After <em>Mark Reviewed</em>, the next look begins where this one ended. <a href="guide/agent-status.html#review-what-an-agent-changed">How it works</a></p>
+        </div>
+      </div>
+      <div class="panel" role="tabpanel" id="checks" aria-labelledby="t-checks">
+        <div class="pair alone">
+          <img class="on-mac" src="assets/screens/x-checks.png?v=0.34.0" width="1500" height="940" loading="lazy" alt="A Conterm X window split in two. On the left an agent says that it is done, on the right are the checks of the folder: one passes, one has failures, each with its reason, its file and its line">
+        </div>
+        <div class="wide three">
+          <p><strong>Done is when the tests say so.</strong> Your own commands run each time an agent ends its turn. What fails is listed with the reason and the line.</p>
+          <p><strong>Hand it back.</strong> ⌘Return gives a failure to the agent, with its place and what the command printed.</p>
+          <p><strong>Only what you chose.</strong> Commands found in the folder are suggested. None runs until you add it. <a href="guide/checks.html">How it works</a></p>
+        </div>
+      </div>
     </div>
   </section>
 
-  <section class="room night" id="review" aria-labelledby="review-title">
+  <section class="room night" id="browser" aria-labelledby="browser-title">
     <div class="wide">
-      <h2 id="review-title">Read what it changed, and answer on the line</h2>
-      <p class="lead">An agent says that it is done. ⇧⌘R shows what it did, beside it: every file that was changed in its repository since it began, also what is committed by now.</p>
+      <h2 id="browser-title">The page, beside the shell that serves it</h2>
+      <p class="lead">⌘-click <code>localhost:5173</code> in a terminal and the page opens next to it, also over SSH. Then say what should change by pointing at it.</p>
     </div>
-    <div class="pair alone">
-      <img class="on-mac left" src="assets/screens/x-review.png?v=0.30.0" width="1200" height="750" loading="lazy" alt="A Conterm X window split in two. On the left an agent says what it has done, on the right are the files it changed and the lines of one of them, with a comment below a line">
-    </div>
-    <div class="wide three">
-      <p><strong>Comment where it is wrong.</strong> Click a line and write. ⇧⌘S sends all your comments to the agent as one message, each with its file and line.</p>
-      <p><strong>See only what is new.</strong> Tick off a file with ⌘Return. After <em>Mark Reviewed</em>, the next look begins where this one ended.</p>
-      <p><strong>On any machine.</strong> It works the same over Tailscale and SSH, and <code>cx review comments</code> prints what you wrote. <a href="guide/agent-status.html">How it works</a></p>
+    <div class="tabs" data-tabs>
+      <div class="wide"><div class="picks" role="tablist" aria-label="The browser">
+        <button role="tab" id="t-point" aria-controls="point" aria-selected="true">Point at it<kbd>⇧⌘C</kbd></button>
+        <button role="tab" id="t-screens" aria-controls="screens" aria-selected="false" tabindex="-1">Every screen</button>
+        <button role="tab" id="t-watch" aria-controls="watch" aria-selected="false" tabindex="-1">An agent at it</button>
+      </div></div>
+      <div class="panel" role="tabpanel" id="point" aria-labelledby="t-point">
+        <div class="pair alone">
+          <img class="on-mac" src="assets/screens/x-point.png?v=0.34.0" width="1500" height="940" loading="lazy" alt="A Conterm X window split in two. On the left an agent has built a page about tides, on the right is the page. One of its cards is outlined, and a note below it says: make this green and a bit larger">
+        </div>
+        <div class="wide three">
+          <p><strong>Click, and write a note.</strong> All your notes go to the agent beside the page as one message.</p>
+          <p><strong>It knows what you mean.</strong> With each note goes a picture of the part, its selector and styles, and the file and line it was made in, where the page tells.</p>
+          <p><strong>Documents too.</strong> HTML, Markdown and PDF files are pages here, and load again when they change. <a href="guide/browser.html">How it works</a></p>
+        </div>
+      </div>
+      <div class="panel" role="tabpanel" id="screens" aria-labelledby="t-screens">
+        <div class="pair alone">
+          <img class="on-mac left" src="assets/screens/x-screens.png?v=0.34.0" width="1500" height="940" loading="lazy" alt="The browser of Conterm X shows one page three times beside each other: as a phone, a tablet and a laptop have it">
+        </div>
+        <div class="wide three">
+          <p><strong>Three at once.</strong> A phone, a tablet and a laptop side by side. Scroll one and the others follow.</p>
+          <p><strong>Any size.</strong> Or one of them alone, dragged to the width where it breaks.</p>
+          <p><strong>Light and dark.</strong> Tell the page what the system is, without changing yours. <a href="guide/browser.html#screens">Screens</a></p>
+        </div>
+      </div>
+      <div class="panel" role="tabpanel" id="watch" aria-labelledby="t-watch">
+        <div class="pair alone">
+          <img class="on-mac" src="assets/screens/x-watch.png?v=0.34.0" width="1500" height="940" loading="lazy" alt="An agent uses a page in the browser of Conterm X: a pointer stands on the button it clicks, and a bar at the bottom says that it uses the page, with a button to take over">
+        </div>
+        <div class="wide three">
+          <p><strong>It looks for itself.</strong> An agent reads the page and its console, clicks, fills in forms and finds what is wrong with it.</p>
+          <p><strong>You see it happen.</strong> A pointer goes where it clicks. <em>Take Over</em> stops it.</p>
+          <p><strong>With cx or over MCP.</strong> <code>cx browser check</code> in a shell, or tools for apps that can’t run commands. <a href="guide/browser.html#let-an-agent-use-it">How it works</a></p>
+        </div>
+      </div>
     </div>
   </section>
 
-  <section class="room metal" id="list" aria-labelledby="list-title">
+  <section class="blocks room metal" id="blocks" aria-labelledby="blocks-title">
     <div class="wide">
-      <h2 id="list-title">Hand over the list, not the next step</h2>
-      <p class="lead">⇧⌘L is a list for the folder you are in. Write down what comes to mind while an agent works, and let it go through the list, one thing at a time.</p>
+      <canvas class="figure" data-figure="blocks" aria-hidden="true"></canvas>
+      <h2 id="blocks-title">A pane can be more than a terminal</h2>
+      <p class="lead">Files, your editor, or something you write yourself takes its place between your shells, on this Mac or on a machine far away.</p>
     </div>
-    <div class="pair alone">
-      <img class="on-mac" src="assets/screens/x-todo.png?v=0.31.0" width="1200" height="750" loading="lazy" alt="A Conterm X window split in two. On the left an agent works, on the right is the list it goes through: one thing it has a question about, one it is on, one that is next and one that is done">
-    </div>
-    <div class="wide three">
-      <p><strong>Questions wait for you.</strong> If the agent has one, it asks and goes on with the next thing. Your answer puts the first back at the top.</p>
-      <p><strong>See what became of it.</strong> Return on something that is done opens Review with what changed while the agent was on it.</p>
-      <p><strong>From any shell.</strong> <code>cx todo add</code> writes something down, and several agents can share a list without getting the same thing. <a href="guide/todo.html">How it works</a></p>
+    <div class="tabs" data-tabs>
+      <div class="wide"><div class="picks" role="tablist" aria-label="Kinds of panes">
+        <button role="tab" id="t-files" aria-controls="files" aria-selected="true">Files<kbd>⇧⌘E</kbd></button>
+        <button role="tab" id="t-neovim" aria-controls="neovim" aria-selected="false" tabindex="-1">Neovim</button>
+        <button role="tab" id="t-own" aria-controls="own" aria-selected="false" tabindex="-1">Your own</button>
+      </div></div>
+      <div class="panel" role="tabpanel" id="files" aria-labelledby="t-files">
+        <div class="pair alone">
+          <img class="on-mac" src="assets/screens/x-files.png?v=0.34.0" width="1500" height="940" loading="lazy" alt="A Conterm X window split in two. On the left a terminal, on the right the file manager with a list of files and a picture of the one that is selected">
+        </div>
+        <div class="wide three">
+          <p><strong>Look before you open.</strong> Text, Markdown, pictures, PDFs and films show beside the list. Return opens a text in Neovim.</p>
+          <p><strong>Nothing is replaced.</strong> Drag files between machines, or into a terminal. A copy whose name is taken gets a number, and ⌘Z takes back each step.</p>
+          <p><strong>Select here, use it there.</strong> <code>cx files selected</code> prints what you have selected, for you, a script or an agent. <a href="guide/files.html">How it works</a></p>
+        </div>
+      </div>
+      <div class="panel" role="tabpanel" id="neovim" aria-labelledby="t-neovim">
+        <div class="pair alone">
+          <img class="on-mac left" src="assets/screens/x-neovim.png?v=0.34.0" width="1500" height="940" loading="lazy" alt="A Conterm X window with Neovim in it: two files side by side, a menu of completions, and the command line in a panel of glass">
+        </div>
+        <div class="wide three">
+          <p><strong>Yours, drawn by the app.</strong> With your configuration and plugins. A Mac without Neovim uses the one that comes with the app. Close the window and it goes on.</p>
+          <p><strong>With the keys of a Mac.</strong> Scrolling follows your fingers. ⌘C, ⌘V, ⌘Z and ⌘S work in every mode, and questions have buttons.</p>
+          <p><strong>At the line you mean.</strong> ⌘-click <code>main.go:40</code> in a terminal, or type <code>cx edit main.go:40</code>. <a href="guide/neovim.html">How it works</a></p>
+        </div>
+      </div>
+      <div class="panel" role="tabpanel" id="own" aria-labelledby="t-own">
+        <div class="pair">
+          <img class="on-mac left" src="assets/screens/x-block.png?v=0.34.0" width="1500" height="940" loading="lazy" alt="A Conterm X window split in two. On the left the source of a block in Lua, on the right the block: a graph, meters and a list">
+          <img class="on-phone" src="assets/devices/iphone-block.jpg?v=0.24.0" width="484" height="1050" loading="lazy" alt="The same block on the iPhone, drawn with its own controls">
+        </div>
+        <div class="wide three">
+          <p><strong>One Lua file.</strong> Lists, text, images, meters, fields and web pages. The Mac and the iPhone draw them each their own way, and cx draws them as text.</p>
+          <p><strong>Put a program in it.</strong> Give a dev server its own restart button. It keeps the screen, the history and everything else a terminal has.</p>
+          <p><strong>Use it from anywhere.</strong> A script, an agent or another machine can call its methods. <a href="guide/blocks.html">How to write one</a>, or <a href="guide/find-plugins.html">find one</a></p>
+        </div>
+      </div>
     </div>
   </section>
 
-  <section class="room night" id="checks" aria-labelledby="checks-title">
+  <section class="tour room night" id="window" aria-labelledby="tour-title">
     <div class="wide">
-      <h2 id="checks-title">Done is when the tests say so</h2>
-      <p class="lead">⇧⌘U runs your own commands each time an agent ends its turn, and lists what fails with the reason and the line.</p>
+      <canvas class="figure" data-figure="window" aria-hidden="true"></canvas>
+      <h2 id="tour-title">Your terminals, on the Mac</h2>
+      <div class="picks" role="tablist" aria-label="Parts of the window">
+        <button role="tab" id="t-panes" aria-controls="reel" aria-selected="true" data-film="panes">Tabs and splits</button>
+        <button role="tab" id="t-switcher" aria-controls="reel" aria-selected="false" tabindex="-1" data-film="switcher">Switcher</button>
+        <button role="tab" id="t-palette" aria-controls="reel" aria-selected="false" tabindex="-1" data-film="palette">Command palette</button>
+        <button role="tab" id="t-overview" aria-controls="reel" aria-selected="false" tabindex="-1" data-film="overview">All tabs</button>
+        <button role="tab" id="t-remote" aria-controls="reel" aria-selected="false" tabindex="-1" data-film="remote">Another machine</button>
+      </div>
     </div>
-    <div class="pair alone">
-      <img class="on-mac" src="assets/screens/x-checks.png?v=0.31.0" width="1200" height="750" loading="lazy" alt="A Conterm X window split in two. On the left an agent says what it has done, on the right are two tests that fail, and the lines of one of them with the reason below">
+    <div class="film" id="reel" role="tabpanel" aria-labelledby="t-panes">
+      <video id="video" muted loop playsinline preload="none" width="1200" height="750" poster="assets/film/panes.jpg?v=0.34.0" src="assets/film/panes.mp4?v=0.34.0"></video>
+      <div class="controls">
+        <button id="pause" class="glass" type="button">Pause</button>
+        <button id="film-full" class="glass" type="button">Full screen</button>
+      </div>
     </div>
+    <p class="caption" id="caption" aria-live="polite">Tabs are called by what you do in them. The pill over a pane says what goes on there, and splits it, finds in it or opens its files.</p>
     <div class="wide three">
-      <p><strong>Hand it back.</strong> ⌘Return gives a failure to the agent, with its place and what the command printed.</p>
-      <p><strong>Only what you chose.</strong> Commands found in the folder are suggested. None runs until you add it.</p>
-      <p><strong>Before the next thing.</strong> While Checks is open, an agent gets nothing more from the list until all of it passes. <a href="guide/checks.html">How it works</a></p>
+      <p><strong>A window is a session.</strong> It has a name, and opens again with its tabs and splits. Each has a history you can go back in. <a href="guide/sessions.html">Sessions</a></p>
+      <p><strong>Pull a tab out.</strong> It gets a window of its own, and what runs in it runs on. Close that window and the tab is back in its place.</p>
+      <p><strong>Quit, and still hear from it.</strong> ⌘Q closes the window, and with the last one the icon stays in the Dock and counts the agents that wait for you.</p>
     </div>
   </section>
 
@@ -217,36 +315,6 @@
         <figure><img src="assets/devices/iphone-terminal.jpg" width="560" height="1197" loading="lazy" alt="A terminal in which an agent asks whether to make a change"><figcaption><strong>Answer where it asks.</strong> Read the change and reply, by key or with a written message.</figcaption></figure>
         <figure><img src="assets/devices/iphone-palette.jpg" width="560" height="1197" loading="lazy" alt="The palette, with commands, terminals, agents, machines, files and transfers"><figcaption><strong>Find anything.</strong> Terminals, commands, agents, and the files of every machine, from one field.</figcaption></figure>
       </div>
-    </div>
-  </section>
-
-  <section class="tour room metal" id="window" aria-labelledby="tour-title">
-    <div class="wide">
-      <canvas class="figure" data-figure="window" aria-hidden="true"></canvas>
-      <h2 id="tour-title">Your terminals, on the Mac</h2>
-      <div class="picks" role="tablist" aria-label="Parts of the window">
-        <button role="tab" id="t-panes" aria-controls="reel" aria-selected="true" data-film="panes">Tabs and splits</button>
-        <button role="tab" id="t-palette" aria-controls="reel" aria-selected="false" tabindex="-1" data-film="palette">Command palette</button>
-        <button role="tab" id="t-agent" aria-controls="reel" aria-selected="false" tabindex="-1" data-film="agent">Agents</button>
-        <button role="tab" id="t-overview" aria-controls="reel" aria-selected="false" tabindex="-1" data-film="overview">All tabs</button>
-        <button role="tab" id="t-remote" aria-controls="reel" aria-selected="false" tabindex="-1" data-film="remote">Another machine</button>
-      </div>
-    </div>
-    <div class="film" id="reel" role="tabpanel" aria-labelledby="t-panes">
-      <video id="video" muted loop playsinline preload="none" width="1200" height="750" poster="assets/film/panes.jpg?v=0.24.0" src="assets/film/panes.mp4?v=0.24.0"></video>
-      <div class="controls">
-        <button id="pause" class="glass" type="button">Pause</button>
-        <button id="film-full" class="glass" type="button">Full screen</button>
-      </div>
-    </div>
-    <p class="caption" id="caption" aria-live="polite">Tabs sit along the top or in a sidebar. A window is a session with a name, and reopens with its tabs and splits.</p>
-    <div class="pair alone">
-      <img class="on-mac left" src="assets/screens/switcher.png?v=0.24.0" width="1200" height="750" loading="lazy" alt="The switcher over a window: sessions by machine with small pictures of their screens, and a large picture of the chosen one with its tabs">
-    </div>
-    <div class="wide three">
-      <p><strong>See it before you go.</strong> The switcher shows every session on every machine with its screen as it is now. <a href="guide/sessions.html">Sessions</a></p>
-      <p><strong>Pull a tab out.</strong> It gets a window of its own, and what runs in it runs on. Close that window and the tab is back in its place.</p>
-      <p><strong>Quit, and still hear from it.</strong> ⌘Q closes the window, and with the last one the icon stays in the Dock and counts the agents that wait for you.</p>
     </div>
   </section>
 
@@ -274,53 +342,6 @@ cx -S myhost install
 cx -S myhost new api
 cx -S myhost open api</code></pre></div><figcaption><strong>Put it on a server.</strong> One command, over your own SSH. It needs no root and opens no port.</figcaption></figure>
       </div>
-    </div>
-  </section>
-
-  <section class="blocks room metal" id="blocks" aria-labelledby="blocks-title">
-    <div class="wide">
-      <canvas class="figure" data-figure="blocks" aria-hidden="true"></canvas>
-      <h2 id="blocks-title">A pane can be more than a terminal</h2>
-      <p class="lead">Write a block in one Lua file, and it takes its place between your shells, on the Mac and on the iPhone.</p>
-    </div>
-    <div class="pair">
-      <img class="on-mac" src="assets/screens/x-block.png?v=0.24.0" width="1200" height="750" loading="lazy" alt="A window split in two: the Lua file of a block in an editor, and the block itself with a chart, a meter, a list and a field">
-      <img class="on-phone" src="assets/devices/iphone-block.jpg" width="484" height="1050" loading="lazy" alt="The same block on an iPhone">
-    </div>
-    <div class="wide three">
-      <p><strong>Say what there is to see.</strong> Lists, text, images, meters, fields and web pages. Each app draws them its own way, and <code>cx</code> draws them as text.</p>
-      <p><strong>Put a program in it.</strong> Give a dev server its own restart button. It keeps the screen, the history and everything else a terminal has.</p>
-      <p><strong>Use it from anywhere.</strong> Its methods can be called from a script, by an agent or from another machine. <a href="guide/blocks.html">How to write one</a>, or <a href="guide/find-plugins.html">find one</a></p>
-    </div>
-  </section>
-
-  <section class="room night" id="neovim" aria-labelledby="neovim-title">
-    <div class="wide">
-      <h2 id="neovim-title">Your Neovim, drawn by the app</h2>
-      <p class="lead">One of the blocks that come with it is an editor: the Neovim you have, with your configuration and plugins, on this Mac or on a server. A Mac without one uses the Neovim that comes with the app. Close the window and it goes on.</p>
-    </div>
-    <div class="pair alone">
-      <img class="on-mac left" src="assets/screens/x-neovim.png?v=0.26.0" width="1200" height="750" loading="lazy" alt="Neovim in a Conterm X window, split in two. An option is being typed in its command line, with a list of completions above it">
-    </div>
-    <div class="wide three">
-      <p><strong>With the keys of a Mac.</strong> Scrolling follows your fingers. ⌘C, ⌘V, ⌘Z and ⌘S work in every mode, and the other mouse button opens a menu.</p>
-      <p><strong>Nothing to press Enter for.</strong> The command line, messages, completions and tabs belong to the window. Questions have buttons.</p>
-      <p><strong>At the line you mean.</strong> ⌘-click <code>main.go:40</code> in a terminal, or type <code>cx edit main.go:40</code>. Other apps and phones see the same Neovim. <a href="guide/neovim.html">How it works</a></p>
-    </div>
-  </section>
-
-  <section class="room metal" id="files" aria-labelledby="files-title">
-    <div class="wide">
-      <h2 id="files-title">Your files, beside your shells</h2>
-      <p class="lead">Another block is a file manager, one key away from your shell. It works the same on this Mac and on a machine far away.</p>
-    </div>
-    <div class="pair alone">
-      <img class="on-mac left" src="assets/screens/x-files.png?v=0.29.0" width="1200" height="750" loading="lazy" alt="A files block in a Conterm X window: a list of files with the path above it, and beside it the picture that is selected">
-    </div>
-    <div class="wide three">
-      <p><strong>Look before you open.</strong> Text, Markdown, pictures, PDFs and films show beside the list. Return opens a text in Neovim.</p>
-      <p><strong>Nothing is replaced.</strong> Drag files between machines, or into a terminal. A copy whose name is taken gets a number, and ⌘Z takes back each step.</p>
-      <p><strong>Point at it, use it in the shell.</strong> <code>cx files selected</code> prints what you have selected, for you, a script or an agent. <a href="guide/files.html">How it works</a></p>
     </div>
   </section>
 

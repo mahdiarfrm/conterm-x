@@ -124,14 +124,6 @@ h2 { font-size: clamp(2rem, 5vw, 4rem); }
 
 .three { display: grid; grid-template-columns: repeat(3, 1fr); gap: clamp(24px, 4vw, 56px); margin-top: clamp(40px, 5vw, 64px); color: var(--soft); font-size: 1.0625rem; text-wrap: pretty; }
 .three strong, .phones strong, .terms strong { display: block; color: var(--text); font-weight: 600; font-size: 1.1875rem; letter-spacing: -.015em; }
-.parts ul { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: clamp(40px, 5vw, 72px) clamp(24px, 4vw, 56px); margin-top: clamp(48px, 6vw, 80px); text-align: left; }
-.parts .move { display: block; width: 64px; height: 64px; margin-bottom: 20px; }
-.parts h3 { font-weight: 600; font-size: 1.375rem; letter-spacing: -.02em; }
-.parts li p { margin-top: 6px; color: var(--soft); text-wrap: pretty; }
-.parts h3 a { text-decoration: none; }
-.parts h3 a::after { content: " ›"; color: var(--soft); }
-.parts h3 a:hover { text-decoration: underline; }
-@media (max-width: 760px) { .parts ul { grid-template-columns: minmax(0, 1fr); } }
 .three code, .terms figcaption code { color: var(--text); font-size: .92em; }
 
 .phones { display: grid; grid-template-columns: repeat(3, 1fr); gap: clamp(28px, 5vw, 72px); margin-top: clamp(44px, 6vw, 84px); }
@@ -186,7 +178,18 @@ h2 { font-size: clamp(2rem, 5vw, 4rem); }
 .picks { display: flex; gap: 4px; margin: 28px -14px 0; overflow-x: auto; scrollbar-width: none; padding: 4px; }
 .picks button { flex: none; min-height: 44px; padding: 0 18px; border: 0; border-radius: 22px; background: none; color: var(--soft); font: 500 1.0625rem/1 var(--sans); cursor: pointer; transition: background-color .25s, color .25s; }
 .picks button:hover { color: var(--text); }
-.picks [aria-selected=true] { background: #101012; color: #fff; }
+.picks [aria-selected=true] { background: var(--text); color: #fff; }
+.night .picks [aria-selected=true] { color: #000; }
+.picks kbd { margin-left: 9px; font: inherit; font-size: .875rem; opacity: .55; }
+.tabs .pair { margin-top: clamp(24px, 3vw, 40px); }
+.panel { animation: come .32s ease-out; }
+/* All of them lie in one place, so that the page below stays where it is. */
+@media (min-width: 761px) {
+  .stacked { display: grid; grid-template-columns: minmax(0, 1fr); }
+  .stacked > .panel { grid-area: 2 / 1; }
+  .stacked > .panel[hidden] { display: block; visibility: hidden; animation: none; }
+}
+@keyframes come { from { opacity: 0; } }
 .film { position: relative; width: min(1280px, 100% - 2 * clamp(10px, 3vw, 40px)); margin: 20px auto 0; aspect-ratio: 1440 / 900; overflow: hidden; border-radius: clamp(12px, 1.6vw, 20px); background: var(--pane); box-shadow: 0 0 0 1.5px rgb(0 0 0 / .5), 0 60px 90px -36px rgb(20 20 30 / .6); }
 .film video { display: block; width: 100%; height: 100%; object-fit: cover; transition: opacity .22s; }
 .film.changing video { opacity: 0; }
@@ -271,6 +274,7 @@ footer p:last-child a + a { margin-left: 20px; }
   .pair { padding: 0 0 38vw; }
   .on-mac { width: 178%; max-width: none; margin-left: -78%; }
   .pair.alone { padding: 0; overflow: clip; border-radius: 14px; }
+  /* What the picture is about stays in view. */
   .on-mac.left { margin-left: 0; }
   .blocks { overflow: clip; }
   .on-phone { right: auto; left: 50%; width: 52%; translate: -50%; border-radius: 30px; }
