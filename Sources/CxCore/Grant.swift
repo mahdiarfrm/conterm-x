@@ -148,6 +148,12 @@ public struct PluginGrant: Sendable {
         }
     }
 
+    /// Whether a file is in the plugin's own folder, also by where a link leads.
+    func isOwn(_ path: String) -> Bool {
+        guard let home = Self.real(InstalledPlugin.home), let file = Self.place(path) else { return false }
+        return file.hasPrefix(home + "/" + name + "/")
+    }
+
     public func has(_ n: PluginNeed) -> Bool { allowed.contains(n) || allowed.contains(.run) }
     public func refusal(_ n: PluginNeed, _ what: String) -> String? {
         has(n) ? nil : "\(what): the plugin \(name) was not allowed to \(n.about) (\(n.rawValue))"
@@ -161,6 +167,12 @@ public struct PluginGrant: Sendable {
         }
         for p in v.parts ?? [] where p.kind == BlockView.Kind.file.rawValue || p.kind == BlockView.Kind.page.rawValue && p.file != nil {
             if let no = refusal(.read, "a file") { return no }
+        }
+        // A picture that the plugin brought along is its own to show. Any other
+        // is a file of the user's, which a plugin that may not read shall not
+        // put before them as its own either.
+        for p in v.parts ?? [] where p.kind == BlockView.Kind.image.rawValue {
+            if let file = p.file, !isOwn(file), let no = refusal(.read, "a picture that is a file") { return no }
         }
         // Opening a file can start it, and the plugin may have brought it along.
         for r in (v.rows ?? []) + (v.parts ?? []).flatMap({ $0.rows ?? [] }) where r.file != nil {

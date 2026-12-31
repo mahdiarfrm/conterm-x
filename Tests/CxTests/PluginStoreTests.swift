@@ -130,6 +130,27 @@ import Testing
         #expect(needs == "web,read" || !r.out.contains("/etc/hosts") , "\(r.out)")
     }
 
+    /// A picture can be a file too. One of the plugin's own it may show; where a
+    /// link in its folder leads is not its own.
+    @Test(arguments: [("", "/etc/hosts", false), ("read", "/etc/hosts", true), ("", "OWN/logo.png", true), ("", "OWN/link.png", false),
+                      ("", "OWN/../../../../../../etc/hosts", false)])
+    func aPictureOfAFileNeedsToRead(_ needs: String, _ file: String, _ shown: Bool) throws {
+        let h = try Harness(home: true), dir = h.dir.path + "/repo", own = h.dir.path + "/.config/conterm-x/installed/demo"
+        try FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
+        try "png".write(toFile: dir + "/logo.png", atomically: true, encoding: .utf8)
+        try write(dir, needs: needs.isEmpty ? [] : [needs], blocks: ["shows.lua": """
+        return { about = "x", methods = { set = { "Sets", run = function(self) self:set { title = "y" } end } },
+          view = function(self) return { title = "x", parts = { { kind = "image", file = "\(file.replacingOccurrences(of: "OWN", with: own))", about = "A picture" } } } end }
+        """])
+        #expect(try h.cx(["plugin", "install", dir] + (needs.isEmpty ? [] : ["--allow", needs])).code == 0)
+        try #require(FileManager.default.fileExists(atPath: own + "/logo.png"))
+        // No plugin is installed with a link in it; one could be made there later.
+        try FileManager.default.createSymbolicLink(atPath: own + "/link.png", withDestinationPath: "/etc/hosts")
+        let id = try h.cx(["block", "open", "shows"]).out, r = try h.cx(["block", "call", id, "view"])
+        #expect((r.code == 0) == shown, "\(r)")
+        #expect(shown || !r.out.contains("hosts"), "\(r.out)")
+    }
+
     @Test func eachNeedGivesWhatItSaysAndNoMore() throws {
         let h = try Harness(home: true), dir = h.dir.path + "/repo", file = h.dir.path + "/note"
         try "hello".write(toFile: file, atomically: true, encoding: .utf8)

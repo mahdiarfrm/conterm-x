@@ -37,6 +37,8 @@ that says what runs in its `terminal`: without `run` it doesn't open. Reading an
 using a [page](browser.md) takes it too, since that can be any file. So does a
 row that opens a file, since opening one can start it. So does every block that
 isn't in Lua, since what a program does can't be limited from outside of it.
+Showing a file or a picture by its path takes `read`, except for a picture in the
+plugin's own folder.
 
 What wasn't allowed fails with an error that names what is missing. It is
 refused by the process that runs the plugin: `os.execute`, `io.open`, `debug` and

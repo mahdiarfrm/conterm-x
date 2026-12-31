@@ -600,7 +600,7 @@ Each part has a `kind`, and a `title` and `detail` if wanted:
 | --- | --- |
 | `text` | `text`, shown as it is, in the font of the terminal |
 | `prose` | `text` with the marks of Markdown for headings, lists, code, bold, italics and links to `http`, `https` and `mailto` |
-| `image` | `file`, the full path of an image on the block's machine, or `data`, the image itself as base64; and `about` |
+| `image` | `file`, the full path of an image on the block's machine, or `data`, the image itself as base64; and `about`. In a plugin, a `file` outside of its own folder takes `read` |
 | `page` | `url`, an `http` or `https` address, `html`, the page itself, or `file`, the full path of a document on the block's machine: HTML, Markdown, PDF, text or a picture; and `about` |
 | `rows` | `rows`, as in a view |
 | `meter` | `value`, from 0 to 1 |
