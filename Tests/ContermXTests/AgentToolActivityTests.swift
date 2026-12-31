@@ -401,7 +401,8 @@ struct AgentToolActivityTests {
 
     /// Run the installed script as Claude Code would, with the tty
     /// redirected to a file, and read back what it emitted.
-    private func runHook(_ event: String, _ json: String, agent: String = "claude") throws -> [String] {
+    private func runHook(_ event: String, _ json: String, agent: String = "claude",
+                         in pane: [String: String] = ["CX_PANE": "p1"]) throws -> [String] {
         let dir = FileManager.default.temporaryDirectory
             .appendingPathComponent("conterm-hook-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
@@ -413,7 +414,7 @@ struct AgentToolActivityTests {
         let p = Process()
         p.executableURL = URL(fileURLWithPath: "/bin/sh")
         p.arguments = [script.path, event, agent]
-        p.environment = ["PATH": "/usr/bin:/bin", "CONTERM_HOOK_TTY": out.path]
+        p.environment = ["PATH": "/usr/bin:/bin", "HOME": dir.path, "CONTERM_HOOK_TTY": out.path].merging(pane) { $1 }
         let stdin = Pipe()
         p.standardInput = stdin
         p.standardOutput = FileHandle.nullDevice
@@ -522,6 +523,19 @@ struct AgentToolActivityTests {
         #expect(try runHook("PostToolUse", json) == ["tool:end:toolu_01DEF:ok"])
         let fail = #"{"hook_event_name":"PostToolUseFailure","tool_name":"mcp__kubernetes__list_pods","tool_input":{"ns":"x"},"tool_use_id":"toolu_01GHI","error":"boom"}"#
         #expect(try runHook("PostToolUseFailure", fail) == ["tool:end:toolu_01GHI:fail"])
+    }
+
+    /// The hook is in the agent's own settings, so other terminals run it too.
+    @Test(arguments: ["claude", "codex", "gemini"]) func hooksSayNothingOutsideAPane(_ agent: String) throws {
+        let json = #"{"transcript_path":"/t.jsonl","tool_name":"Bash","tool_use_id":"t1"}"#
+        for event in Set(AgentHooks.all.flatMap { s in s.events.map { s.aliases[$0] ?? $0 } }) {
+            #expect(try runHook(event, json, agent: agent, in: [:]) == [], "\(event)")
+            #expect(try runHook(event, json, agent: agent, in: ["CX_PANE": "", "CONTERM_PANE_ID": ""]) == [], "\(event)")
+        }
+        // A shell that the app started without its server has only the one.
+        #expect(try runHook("Stop", json, agent: agent, in: ["CONTERM_PANE_ID": UUID().uuidString]) == ["idle:/t.jsonl"])
+        // More than a pipe holds: an agent that can't write all of it takes the hook for a failed one.
+        #expect(try runHook("Stop", #"{"last_assistant_message":"\#(String(repeating: "a", count: 200_000))"}"#, agent: agent, in: [:]) == [])
     }
 
     @Test func hookPhaseEventsAreUnchanged() throws {

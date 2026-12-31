@@ -25,7 +25,8 @@ struct AgentHookSpec {
 /// OSC 9 escape to the controlling tty — `OSC 9 ; conterm-agent:<tool>:…
 /// BEL` — which libghostty hands Conterm X as a desktop-notification
 /// action. Conterm X only reacts to that exact `conterm-agent:` prefix, so
-/// it never hijacks real notifications. Events:
+/// it never hijacks real notifications. Outside a pane the script does
+/// nothing. Events:
 ///   • SessionStart          → start      → pill: "<Agent> is Ready."
 ///   • UserPromptSubmit      → prompt     → pill: "<Agent> is thinking…" (neon)
 ///   • PreToolUse            → tool:start → thinking, plus a bubble for the tool
@@ -118,6 +119,10 @@ enum AgentHooks {
     # stderr, and the exit status is always 0 — a failing hook is reported
     # as an error inside the agent.
     PATH=/usr/bin:/bin:$PATH
+    # The agent runs this in every terminal, and another one may show the escape
+    # as a notification. The input is read all the same: an agent can take a hook
+    # that leaves it for one that failed.
+    [ -n "$CX_PANE$CONTERM_PANE_ID" ] || { cat >/dev/null 2>&1; exit 0; }
     event=$1
     agent=${2:-claude}
     input=$(cat 2>/dev/null)

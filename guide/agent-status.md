@@ -41,6 +41,10 @@ The three agents with hooks share one script, `~/.conterm/agent-hook.sh`. The
 app brings the script, the hooks and the plugin up to its own version at each
 launch, so changes you make to them don't last.
 
+An agent reads its settings in every terminal, so the hooks and the plugin are
+there in the others too. They do nothing in a terminal that isn't a pane of
+Conterm X.
+
 Other agents and programs can report too: with
 [`cx report`](#report-from-a-script-of-your-own), or with the escape code in
 [For programs in a terminal](resume.md).
@@ -325,7 +329,8 @@ Here `build` is a name given to the pane with `cx label`. If the time runs out,
 The switches in Settings are for agents that run on this Mac.
 
 - **Another Mac with Conterm X:** turn them on in Settings there. The states
-  then arrive with its sessions.
+  then arrive with its sessions. After an `ssh` that you typed, the shell there is
+  no pane of Conterm X, and the hooks say nothing.
 - **A Linux machine:** nothing there installs the hooks. Programs can report
   with `cx report` or the [escape code](resume.md).
 
