@@ -59,11 +59,20 @@ import Testing
         #expect(try h.cx(["doctor", "--json"]).out.contains("\"text\" : "))
     }
 
+    @Test func aDistributionIsNamedOnlyIfManyHaveIt() {
+        #expect(Diagnosis.distribution("PRETTY_NAME=\"Ubuntu 24.04.1 LTS\"\nID=ubuntu\nVERSION_ID=\"24.04\"\n") == "ubuntu 24.04")
+        #expect(Diagnosis.distribution("NAME=\"Acme Linux for Jo\"\nID=acme\nVERSION_ID=\"7 (jo)\"\nPRETTY_NAME=\"Acme Linux for Jo\"\n") == "another distribution 7")
+        #expect(Diagnosis.distribution("") == "another distribution")
+    }
+
     @Test func onlyWordsOfOurOwnAreLeftOfALine() {
         #expect(Diagnosis.plain(line: "2026-12-30T10:00:00Z open 3F2A9C10-6B1E pid 41") == "2026-12-30T10:00:00Z open … pid 41")
         #expect(Diagnosis.plain(line: "2026-12-30T10:00:00Z cannot reach the holder at /Users/me/a b/s: Connection refused")
             == "2026-12-30T10:00:00Z cannot reach the holder at … Connection refused")
         #expect(Diagnosis.plain("Listening 192.168.1.20 12345678901 me@home \u{1b}[31mred") == "…")
+        // A number is told only where the server counts: a device or a file can be named with one.
+        #expect(Diagnosis.plain("pairing: 2 was paired, ticket 493021 refused on port 80 with 3 shells") == "pairing: … was paired, … refused on port 80 with 3 shells")
+        #expect(Diagnosis.plain("removed the upload 20261230, unchanged for a month; shares: 4") == "removed the upload … unchanged for a month; shares: 4")
         for other in ["", "hello", "/Users/me/block.lua: listening on it", "2026-12-30 10:00:00 listening"] { #expect(Diagnosis.plain(line: other) == nil) }
     }
 
