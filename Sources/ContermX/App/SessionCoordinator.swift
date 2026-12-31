@@ -28,7 +28,11 @@ final class SessionCoordinator {
         }
         ServerEvents.shared.start()
         app.startRemoteHosts()
-        CxServer.saveLayout = { [weak self] in self?.saveIfOpen() }
+        CxServer.saveLayout = { [weak self] in
+            self?.saveIfOpen()
+            // The first pane of a machine may have come into a window that is open.
+            RemoteHosts.shared.rewatch?()
+        }
     }
 
     private func startAutosave() {
