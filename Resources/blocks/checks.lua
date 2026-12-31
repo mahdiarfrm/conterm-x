@@ -532,15 +532,43 @@ local function log_of(id) return runs.folder .. "/" .. id .. ".log" end
 -- MARK: Where it is
 
 -- On a Mac without its developer tools, git is a program that asks for them.
+--
+-- A repository can name a program that git passes every file through, and a
+-- place to fetch from what a partial clone lacks. Neither is started: a filter
+-- that the repository's own config names is replaced by none, in the environment,
+-- where a name with `=` in it stays in one piece. Those of the user's config
+-- stay. A git too old to say whose a filter is gets none of them. Where that
+-- can't be told at all, or git is too old to take config from the environment,
+-- git isn't asked anything.
 local git = [[
 has() { p=$(command -v git) && { [ "$p" != /usr/bin/git ] || [ "$(uname)" != Darwin ] || xcode-select -p >/dev/null 2>&1; }; }
-g() { git -c core.quotepath=off -c core.fsmonitor=false -c core.safecrlf=false "$@" 2>/dev/null; }
+own() {
+  [ -z "$_own" ] || return 0
+  _q='^filter\..*\.(clean|process)$'
+  _f=$(git config --show-scope --name-only --get-regexp "$_q" 2>/dev/null); _r=$?
+  [ $_r -le 1 ] || { _f=$(git config --name-only --get-regexp "$_q" 2>/dev/null); _r=$?; }
+  [ $_r -le 1 ] || return 1
+  _n=${GIT_CONFIG_COUNT:-0}; _t=$(printf '\t'); _l=
+  while IFS=$_t read -r _s _k; do
+    case $_s in local|worktree) ;; filter.*) _k=$_s;; *) continue;; esac
+    _l=${_k%.*}
+    for _v in clean= process= required=false; do
+      export "GIT_CONFIG_KEY_$_n=$_l.${_v%%=*}" "GIT_CONFIG_VALUE_$_n=${_v#*=}"; _n=$((_n + 1))
+    done
+  done <<_E
+$_f
+_E
+  export GIT_CONFIG_COUNT=$_n GIT_NO_LAZY_FETCH=1 GIT_ALLOW_PROTOCOL=
+  [ -z "$_l" ] || [ "$(git config --get "$_l.required" 2>/dev/null)" = false ] || return 1
+  _own=1
+}
+g() { own || return 1; git -c core.quotepath=off -c core.fsmonitor=false -c core.safecrlf=false "$@" 2>/dev/null; }
 export LC_ALL=C
 ]]
 --- A folder, its repository, and what all copies of that repository share.
 local whereabouts = git .. [[
 cd "$1" 2>/dev/null || exit 1
-if has; then
+if has && own; then
   t=$(g rev-parse --show-toplevel) && c=$(g rev-parse --git-common-dir) && c=$(cd "$c" 2>/dev/null && pwd -P)
 fi
 printf '%s\0%s\0%s\0' "$(pwd -P)" "$t" "$c"
@@ -552,7 +580,7 @@ printf '%s\0%s\0%s\0' "$(pwd -P)" "$t" "$c"
 -- program made and nobody told git to ignore. With $2 the objects of before are
 -- needed no more.
 local snapshot = git .. [[
-has || exit 1
+has && own || exit 1
 [ -z "$2" ] || rm -rf "$1/objects"
 o=$1/objects; i=$1/index.$$
 x=$(g rev-parse --git-path index); a=$(g rev-parse --git-path objects) || exit 1

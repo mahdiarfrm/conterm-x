@@ -144,6 +144,15 @@ import Testing
         }
     }
 
+    @Test(.enabled(if: hasGit), arguments: BlockGitTests.Trap.all) func aRepositoryStartsNoProgramOfItsOwn(_ trap: BlockGitTests.Trap) throws {
+        let h = try harness()
+        try BlockGitTests.plant(trap, in: h.dir.path + "/repo", file: "old.txt", dir: h.dir.path)
+        let id = try open(h)
+        #expect(!FileManager.default.fileExists(atPath: h.dir.path + "/ran"))
+        let found = try files(h, id)
+        if trap.reads { #expect(found.contains { $0.hasPrefix("M old.txt ") }, "\(found)") }
+    }
+
     @Test(.enabled(if: hasGit)) func everyKindOfChange() throws {
         let h = try harness(), repo = h.dir.path + "/repo"
         try put(h, "main.txt", (1...30).map { $0 == 20 ? "line twenty\n" : "line \($0)\n" }.joined() + "more\n")

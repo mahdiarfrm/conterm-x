@@ -38,7 +38,38 @@ end
 
 -- Read only, and without the programs that a repository can name for watching and
 -- showing files. An agent uses git all the time: its index is never locked.
-local git = [[g() { git --no-optional-locks -c core.quotepath=off -c core.fsmonitor=false -c core.safecrlf=false "$@" 2>/dev/null; }; ]]
+--
+-- A repository can name a program that git passes every file through, and a
+-- place to fetch from what a partial clone lacks. Neither is started: a filter
+-- that the repository's own config names is replaced by none, in the environment,
+-- where a name with `=` in it stays in one piece. Those of the user's config
+-- stay. A git too old to say whose a filter is gets none of them. Where that
+-- can't be told at all, or git is too old to take config from the environment,
+-- git isn't asked anything.
+local git = [[
+own() {
+  [ -z "$_own" ] || return 0
+  _q='^filter\..*\.(clean|process)$'
+  _f=$(git config --show-scope --name-only --get-regexp "$_q" 2>/dev/null); _r=$?
+  [ $_r -le 1 ] || { _f=$(git config --name-only --get-regexp "$_q" 2>/dev/null); _r=$?; }
+  [ $_r -le 1 ] || return 1
+  _n=${GIT_CONFIG_COUNT:-0}; _t=$(printf '\t'); _l=
+  while IFS=$_t read -r _s _k; do
+    case $_s in local|worktree) ;; filter.*) _k=$_s;; *) continue;; esac
+    _l=${_k%.*}
+    for _v in clean= process= required=false; do
+      export "GIT_CONFIG_KEY_$_n=$_l.${_v%%=*}" "GIT_CONFIG_VALUE_$_n=${_v#*=}"; _n=$((_n + 1))
+    done
+  done <<_E
+$_f
+_E
+  export GIT_CONFIG_COUNT=$_n GIT_NO_LAZY_FETCH=1 GIT_ALLOW_PROTOCOL=
+  [ -z "$_l" ] || [ "$(git config --get "$_l.required" 2>/dev/null)" = false ] || return 1
+  _own=1
+}
+g() { own || return 1; git --no-optional-locks -c core.quotepath=off -c core.fsmonitor=false -c core.safecrlf=false "$@" 2>/dev/null; }
+own
+]]
 local function ask(folder, script, args, done)
   return ui.exec({ "/bin/sh", "-c", git .. script, "sh", table.unpack(args) }, { cwd = folder }, done)
 end

@@ -5,8 +5,43 @@ local list, diff
 local cancel, busy, shown
 
 -- Never takes the lock another git may want, and takes paths as they are.
-local function git(words, done)
-  local all = { "git", "--no-optional-locks", "--literal-pathspecs", "-c", "core.quotepath=off" }
+--
+-- A repository can name a program that git passes every file through, and a
+-- place to fetch from what a partial clone lacks. Neither is started: a filter
+-- that the repository's own config names is replaced by none, in the environment,
+-- where a name with `=` in it stays in one piece. Those of the user's config
+-- stay. A git too old to say whose a filter is gets none of them. Where that
+-- can't be told at all, or git is too old to take config from the environment,
+-- git isn't asked anything.
+local own = [[
+own() {
+  [ -z "$_own" ] || return 0
+  _q='^filter\..*\.(clean|process)$'
+  _f=$(git config --show-scope --name-only --get-regexp "$_q" 2>/dev/null); _r=$?
+  [ $_r -le 1 ] || { _f=$(git config --name-only --get-regexp "$_q" 2>/dev/null); _r=$?; }
+  [ $_r -le 1 ] || return 1
+  _n=${GIT_CONFIG_COUNT:-0}; _t=$(printf '\t'); _l=
+  while IFS=$_t read -r _s _k; do
+    case $_s in local|worktree) ;; filter.*) _k=$_s;; *) continue;; esac
+    _l=${_k%.*}
+    for _v in clean= process= required=false; do
+      export "GIT_CONFIG_KEY_$_n=$_l.${_v%%=*}" "GIT_CONFIG_VALUE_$_n=${_v#*=}"; _n=$((_n + 1))
+    done
+  done <<_E
+$_f
+_E
+  export GIT_CONFIG_COUNT=$_n GIT_NO_LAZY_FETCH=1 GIT_ALLOW_PROTOCOL=
+  [ -z "$_l" ] || [ "$(git config --get "$_l.required" 2>/dev/null)" = false ] || return 1
+  _own=1
+}
+own || exit 1
+exec git --no-optional-locks --literal-pathspecs -c core.quotepath=off -c core.fsmonitor=false "$@"
+]]
+-- Staging is the user's own act in the repository, and what git keeps of a file
+-- has to be what its filter makes of it: there git runs as it is.
+local function git(words, done, asItIs)
+  local all = asItIs and { "git", "--no-optional-locks", "--literal-pathspecs", "-c", "core.quotepath=off" }
+    or { "/bin/sh", "-c", own, "sh" }
   for _, w in ipairs(words) do all[#all + 1] = w end
   return ui.exec(all, { cwd = top }, done)
 end
@@ -14,7 +49,7 @@ end
 local function look(f)
   if cancel then cancel() end
   if not f then shown = nil return diff:show("") end
-  local words = { "diff", "--no-color", "--no-ext-diff" }
+  local words = { "diff", "--no-color", "--no-ext-diff", "--no-textconv", "--ignore-submodules=dirty" }
   if f.staged then words[#words + 1] = "--cached" end
   if f.state == "?" then words[#words + 1] = "--no-index" end
   words[#words + 1] = "--"
@@ -80,7 +115,7 @@ end
 local function refresh()
   if busy then return end
   busy = true
-  git({ "status", "--porcelain=v1", "-z", "--branch" }, function(status, text)
+  git({ "status", "--porcelain=v1", "-z", "--branch", "--ignore-submodules=dirty" }, function(status, text)
     busy = false
     if status == 0 then read(text) else note = text end
   end)
@@ -94,7 +129,7 @@ local function change(f)
   git(words, function(status, text)
     note = status ~= 0 and text or nil
     refresh()
-  end)
+  end, true)
 end
 
 local colors = { A = "green", M = "yellow", D = "red", R = "cyan", C = "cyan", U = "bright-red", ["?"] = "bright-black" }
