@@ -34,9 +34,11 @@ stops the page stays, and it is loaded again once the server is back.
 When something goes wrong on the page, a number appears beside the address: errors of
 its scripts, and requests that failed. Click it for the page's console.
 
-A link that wants a window of its own opens in the same pane. Downloads go to your
-Downloads folder. A link to another app isn't followed, other than one to write or to call
-somebody.
+A link that wants a window of its own opens in the same pane. What is loaded
+down goes to your Downloads folder, and you are asked the first time a site wants that. An
+agent can't agree to it for you. A link to another app isn't followed, other than one to write or to call
+somebody, and a page can't fill the screen or use the camera and the microphone. It can put something
+in the clipboard only when you click in it yourself, not when an agent does.
 
 ## Documents
 
@@ -100,6 +102,12 @@ A browser belongs to the machine its pane is on. In a session on another machine
 opened with `cx browser 5173 --on studio`, `localhost` is that machine and a file is one
 of that machine. The page is shown by the app on your Mac, so an agent over there can use
 it while a Mac shows its session. Without one it is told that no app has the page open.
+
+All that such a page loads comes by way of that machine, a website too, as if the browser
+ran there. It gets at nothing that only your Mac can reach, such as servers on the Mac or
+others in its network, since what is on the page can be read over there. For the same
+reason, sign in there only if you would sign in on that machine itself. An `https` address
+in numbers can't be opened that way; use its name.
 
 On an iPhone or iPad the block shows pages by their address, but no documents, and
 agents can't use the page there.

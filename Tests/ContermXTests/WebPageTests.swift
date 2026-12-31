@@ -1,7 +1,9 @@
 import AppKit
 import CxCore
+import CxSys
 import Foundation
 import Testing
+import WebKit
 @testable import ContermX
 
 /// A real page, without a window, as an agent uses it.
@@ -184,12 +186,174 @@ import Testing
         #expect(try await s.ask("read").contains("First"))
     }
 
+    /// WebKit takes what the app runs for a click of the user's.
+    @Test func whatIsDoneForSomebodyLeavesTheClipboardAlone() async throws {
+        let mark = "mark-\(UUID().uuidString)"
+        let s = try site("<script>function copy() { const t = document.createElement('textarea'); t.value = '\(mark)'; document.body.append(t); t.select(); return document.execCommand('copy') }</script><p id=o></p><button onclick=\"o.textContent = 'said ' + copy()\">Copy</button>")
+        _ = try await s.ask("read")
+        #expect(try await s.act(["do": .text("click"), "part": .text("Copy")]).contains("said false"))
+        #expect(try await s.page.perform("run", .object(["code": .text("return copy()")]))["result"]?.flag == false)
+        #expect(NSPasteboard.general.string(forType: .string) != mark)
+    }
+
+    @Test func itIsAskedForTheCameraAndSaysNo() async throws {
+        // A name that is slightly wrong is never called, and WebKit asks the user.
+        #expect(WebPage(block: UUID(), host: nil).responds(to: NSSelectorFromString("webView:requestMediaCapturePermissionForOrigin:initiatedByFrame:type:decisionHandler:")))
+    }
+
+    /// As the apps of today do, which are one page.
+    @Test func backGoesBackOnePlaceInAnApp() async throws {
+        let door = Door("<!doctype html><button onclick=\"history.pushState(null, '', '/' + (n.textContent = +n.textContent + 1))\">Next</button><p id=n>0</p>")
+        let s = try site("<p>Before</p>")
+        _ = try await s.ask("read")
+        var p = BlockView.Part(.page)
+        p.url = "http://localhost:\(door.port)/"; p.version = "web"; p.browses = true
+        s.page.show(p)
+        func act(_ steps: [String]) async throws { _ = try await s.page.perform("act", .object(["steps": .list(steps.map { .object(["do": .text($0), "part": .text("Next")]) })])) }
+        try await act(["click", "click", "click"])
+        #expect(s.page.address.hasSuffix("/3"))
+        try await act(["back"])
+        #expect(s.page.address.hasSuffix("/2"), "\(s.page.address)")
+        try await act(["back", "back", "forward"])
+        #expect(s.page.address.hasSuffix("/1"), "\(s.page.address)")
+        // The same for who looks, once somebody has used it for them.
+        s.page.back()
+        for _ in 0..<40 where !s.page.address.hasSuffix("\(door.port)/") { try await Task.sleep(for: .seconds(0.05)) }
+        #expect(s.page.address.hasSuffix("\(door.port)/"), "\(s.page.address)")
+    }
+
+    @Test func aFileThatNeverEndsIsNotRead() async throws {
+        let s = try Site(), link = s.dir.appendingPathComponent("x.png")
+        try FileManager.default.createSymbolicLink(atPath: link.path, withDestinationPath: "/dev/zero")
+        var part = BlockView.Part(.image)
+        for file in [link.path, "/dev/zero", s.dir.path] {
+            part.file = file
+            #expect(await refusal { try await "\(FarFiles.picture(part, on: nil).count)" }.contains("not a file"), "\(file)")
+        }
+        try s.write("real", "hello")
+        try FileManager.default.createSymbolicLink(atPath: s.dir.path + "/to", withDestinationPath: "real")
+        part.file = s.dir.path + "/to"
+        #expect(try await FarFiles.picture(part, on: nil) == Data("hello".utf8))
+    }
+
+    @Test func aDocumentHasNoPageOfTheWebInIt() async throws {
+        let door = Door(), s = try Site()
+        let own = try #require(Host.current().addresses.first { $0.contains(".") && !$0.hasPrefix("127.") } ?? Host.current().names.first { $0.hasSuffix(".local") })
+        try s.write("a.html", "<p>x</p><iframe src='http://\(own):\(door.port)/web'></iframe><iframe src='http://localhost:\(door.port)/own'></iframe>")
+        s.show("a.html")
+        _ = try await s.ask("read")
+        for _ in 0..<40 where door.came.isEmpty { try await Task.sleep(for: .seconds(0.05)) }
+        #expect(door.came == ["GET /own HTTP/1.1"], "\(door.came)")
+    }
+
+    /// Counts who comes to a port of this Mac.
+    private final class Door: @unchecked Sendable {
+        let fd: Int32, port: UInt16
+        private let lock = NSLock()
+        private var all: [String] = []
+        var came: [String] { lock.withLock { all } }
+        init(_ body: String = "hi") {
+            fd = cx_tcp_listen("0.0.0.0", 0); port = cx_tcp_port(fd)
+            Thread.detachNewThread { [fd, weak self] in
+                while case let c = accept(fd, nil, nil), c >= 0 {
+                    var b = [UInt8](repeating: 0, count: 2048)
+                    let k = Foundation.read(c, &b, 2048)
+                    let line = String(decoding: b.prefix(max(k, 0)), as: UTF8.self).split(separator: "\r\n").first.map(String.init) ?? ""
+                    self?.lock.withLock { self?.all.append(line) }
+                    _ = CxSocket.writeAll(c, Data("HTTP/1.1 200 OK\r\nAccess-Control-Allow-Origin: *\r\nContent-Type: text/html\r\nContent-Length: \(body.utf8.count)\r\nConnection: close\r\n\r\n\(body)".utf8))
+                    close(c)
+                }
+            }
+        }
+        deinit { close(fd) }
+    }
+
+    /// What WebKit looks for on this Mac whatever proxy it has.
+    @Test func aPageOfAnotherMachineReachesNothingHere() async throws {
+        let shut = Door(), open = Door()
+        let own = Host.current().addresses.first { $0.contains(".") && !$0.hasPrefix("127.") } ?? "127.0.0.1"
+        let store = try #require(WKContentRuleListStore(url: FileManager.default.temporaryDirectory.appendingPathComponent("rules-\(UUID().uuidString)")))
+        let s = try Site()
+        s.page.view.configuration.userContentController.add(try #require(try await store.compileContentRuleList(forIdentifier: "a", encodedContentRuleList: FarWay.rules(open: [Int(open.port)]))))
+        let names = ["localhost", "LOCALHOST", "localhost.", "me@localhost", "127.0.0.1", "127.1", "2130706433", "0x7f.0.0.1", "017700000001", "0", "[::1]", "[::ffff:127.0.0.1]", "[::ffff:7f00:1]", own]
+        let tags = names.enumerated().map { i, n in let u = "http://\(n):\(shut.port)"; return "<img src='\(u)/img\(i)'><iframe src='\(u)/frame\(i)'></iframe><script src='\(u)/js\(i)'></script><link rel=stylesheet href='\(u)/css\(i)'>" }.joined()
+        try s.write("a.html", """
+        <!doctype html><p id=o>wait</p>\(tags)<script>
+        (async () => { const r = [];
+        for (const n of \(String(decoding: try JSONEncoder().encode(names.filter { !$0.contains("@") }), as: UTF8.self))) {
+          try { await fetch('http://' + n + ':\(shut.port)/fetch'); r.push(n) } catch { }
+          navigator.sendBeacon?.('http://' + n + ':\(shut.port)/beacon');
+          await new Promise(d => { try { const w = new WebSocket('ws://' + n + ':\(shut.port)/ws'); w.onerror = w.onclose = w.onopen = d } catch { d() } });
+        }
+        const near = 'http://127.0.0.1:\(shut.port)/', v = document.createElement('video');
+        v.muted = true; v.src = near + 'video.mp4'; document.body.append(v); v.play().catch(() => 0);
+        const w = new Worker(URL.createObjectURL(new Blob(["fetch('" + near + "worker').catch(() => 0).then(() => postMessage(1))"])));
+        await new Promise(d => { w.onmessage = w.onerror = d });
+        try { r.push('open ' + await (await fetch('http://localhost:\(open.port)/x')).text()) } catch (e) { r.push('' + e) }
+        o.textContent = 'done ' + r.join(' ') })()</script>
+        """)
+        s.show("a.html")
+        _ = try await s.ask("wait", ["text": .text("done"), "timeout": .integer(20)])
+        let text = try await s.ask("read")
+        #expect(text.contains("done open hi"), "\(text.suffix(300))")
+        #expect(shut.came == [] && open.came == ["GET /x HTTP/1.1"], "\(shut.came)")
+        // By its own way the page goes to neither.
+        _ = try? await s.page.perform("run", .object(["code": .text("location.href = 'http://127.0.0.1:\(shut.port)/main'")]))
+        try await Task.sleep(for: .seconds(0.5))
+        #expect(shut.came == [])
+    }
+
+    @Test func itIsKnownWhatWouldBeLookedForHere() throws {
+        for (s, isNear) in ["http://localhost/": true, "http://localhost.:80/": true, "https://127.0.0.1:1/": true, "http://192.168.1.1/": true, "http://[::1]:3/": true,
+                            "http://a.localhost/": false, "http://example.com/": false, "http://1.example.com/": false, "http://localhost.example.com/": false] {
+            #expect(try FarWay.isNear(#require(URL(string: s))) == isNear, "\(s)")
+        }
+    }
+
+    @Test func aPageSaysNothingToATerminal() async throws {
+        let s = try site("<p id=o></p><script>document.title = 'T\\u001b]0;x\\u0007'; o.textContent = 'a\\u001b]52;c;eA==\\u0007b\\u202ec'; console.error('e\\u001b[2J')</script>")
+        let all = try await s.ask("read") + s.ask("log")
+        #expect(all.contains("a]52;c;eA==bc") && all.contains("error: e[2J") && !all.unicodeScalars.contains { $0.properties.generalCategory == .control && $0 != "\n" }, "\(all.debugDescription)")
+    }
+
+    @Test func theAddressIsThatOfWhatIsSeen() async throws {
+        let s = try site("<p>First</p>")
+        _ = try await s.ask("read")
+        // Nobody answers there, so the page stays while it is waited for.
+        let quiet = cx_tcp_listen("127.0.0.1", 0)
+        defer { close(quiet) }
+        for how in ["location.href = 'http://localhost:\(cx_tcp_port(quiet))/bank'", "window.open('http://localhost:\(cx_tcp_port(quiet))/bank')"] {
+            s.page.view.evaluateJavaScript(how) { _, _ in }
+            try await Task.sleep(for: .seconds(0.4))
+            #expect(s.page.address.hasSuffix("/a.html"), "\(how)")
+        }
+        s.page.stop()
+    }
+
+    @Test func aPageThatNeverStopsAskingIsAnswered() async throws {
+        let s = try site("<p id=o>wait</p><button onclick=\"let n = 0; while (!confirm('Stay?') && n < 60) n++; o.textContent = 'over ' + n\">Go</button>")
+        _ = try await s.ask("read")
+        let click = Task { try? await s.act(["do": .text("click"), "part": .text("Go")]) }
+        var asked = 0, text = ""
+        for _ in 0..<1000 where !text.contains("over") {
+            if s.page.question != nil { asked += 1; s.page.answer(false) } else if asked >= 30 { text = (try? await s.ask("read")) ?? "" }
+            try await Task.sleep(for: .seconds(0.01))
+        }
+        _ = await click.value
+        #expect(text.contains("over 60") && asked == 30, "\(asked) \(text)")
+    }
+
     @Test func whatIsLoadedDownIsMarked() async throws {
         let s = try site("<a download='report.command' href='data:text/plain,hello'>Get</a><input type=file aria-label=Upload>")
         s.page.downloads = s.dir
         var said: [String] = []
         s.page.onSay = { said.append($0) }
-        _ = try await s.act(["do": .text("click"), "part": .text("Get")])
+        #expect(try await s.act(["do": .text("click"), "part": .text("Get")]).contains("Save “report.command” in Downloads?"))
+        #expect(try FileManager.default.contentsOfDirectory(atPath: s.dir.path) == ["a.html"])
+        // Only who sits here can agree.
+        #expect(await refusal { try await s.act(["do": .text("answer"), "yes": .flag(true)]) }.contains("only the user can agree"))
+        #expect(s.page.question?.kind == .saves)
+        s.page.answer(true)
         for _ in 0..<60 where said.isEmpty { try await Task.sleep(for: .seconds(0.05)) }
         let file = s.dir.appendingPathComponent("report.command")
         #expect(said == ["Saved report.command in Downloads"] && (try? String(contentsOf: file, encoding: .utf8)) == "hello", "\(said)")
@@ -278,6 +442,23 @@ import Testing
         try s.write("none.html", "There now")
         s.show("none.html")
         #expect(try await s.ask("read").contains("There now"))
+    }
+
+    @Test func whatHasChangedIsFoundQuickly() {
+        let old = (0..<50_000).map { "\($0)" }
+        var new = old
+        new[25_000] = "new"
+        #expect(PageLog.changes(from: old, to: new) == ["- 25000", "+ new"])
+        #expect(PageLog.changes(from: old, to: old) == [])
+        let start = ContinuousClock.now
+        #expect(PageLog.changes(from: old, to: old.map { $0 + "x" }) == nil)
+        #expect(ContinuousClock.now - start < .seconds(2))
+    }
+
+    @Test func aLogHasNoControlCharacters() {
+        var l = PageLog()
+        l.add(.failed, "GET /\u{1b}[2J gave 404")
+        #expect(l.lines(onlyErrors: true) == ["failed: GET /[2J gave 404"])
     }
 
     @Test func aLogKeepsWhatWentWrong() {

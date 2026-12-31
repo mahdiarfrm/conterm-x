@@ -203,7 +203,7 @@ Everything you can, except for plugins that you install with `cx plugin install`
 
 A page in a [browser](browser.md#what-it-keeps) has cookies of its own, and an agent
 can do there whatever you could once you have signed in. A document from the disk can't
-read other files.
+read other files, and a page of the web can't open one.
 
 Read a plugin before you put it in the folder or allow it `run`, as you would a
 shell script. If
@@ -215,7 +215,11 @@ agents work. It holds for every program that runs as you.
 
 What a machine can ask of the Mac that shows its session is little. `cx open`
 there can open `http` and `https` pages, and show or download a file, at most
-once a second. It can't start programs on the Mac.
+once a second. It can't start programs on the Mac. A [browser](browser.md#on-another-machine)
+of that machine is drawn on the Mac, and that machine reads and uses the page. It therefore
+loads everything by way of that machine, through a proxy that only the app has the key of,
+and what WebKit would look for on the Mac itself is blocked. The same holds for what any
+block of that machine draws with HTML.
 
 Fetching a session with `cx -S HOST clone` takes more from that machine: the
 layout, the folders, the history and the state of its blocks, which the types of

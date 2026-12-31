@@ -1,5 +1,6 @@
 import AppKit
 import Combine
+import CryptoKit
 import CxCore
 import WebKit
 
@@ -24,7 +25,11 @@ import WebKit
 
     /// What the page asks in a dialog. It does nothing else until it is answered.
     struct Question: Identifiable {
-        enum Kind: Equatable { case tells, asks, wants(String) }
+        enum Kind: Equatable {
+            case tells, asks, wants(String)
+            /// The app itself asks, whether a file may be saved: only for who sits here.
+            case saves
+        }
         let id = UUID()
         let kind: Kind, text: String
         fileprivate let answer: (Bool, String) -> Void
@@ -33,17 +38,16 @@ import WebKit
     struct Touch: Equatable { let id = UUID(); let at: CGRect }
 
     let view: WKWebView
-    private let host: String?
+    /// Nil for a page of this Mac.
+    private let way: FarWay?
     private let world = WKContentWorld.world(name: "conterm")
     private let documents: PageDocument
     private var watching: Set<AnyCancellable> = []
     /// The version the block has given it, which is another when it wants the
     /// page loaded.
     private(set) var version: String?
-    /// A server on the block's machine, and where it is reached from here.
-    private var near: (there: URLComponents, here: URLComponents)?
-    /// Its other ports that pages have asked for.
-    private var reached: Set<Int> = []
+    /// On its way to where the block has sent it, before the page itself is asked.
+    private var trip: Task<Void, Never>?
     /// When the page was let go to another, until that has begun to load. A way
     /// within the page never does.
     private var leaving: Date?
@@ -54,7 +58,8 @@ import WebKit
     private var isDocument = false
     /// Whether it is being used for somebody, who must get nothing in front of
     /// the one that sits here.
-    private var isUsed = false
+    private var isUsed = false { didSet { if isUsed { wasUsed = true } } }
+    private var wasUsed = false
     /// Requests of the page that are on their way.
     private var requests = 0
     /// The last number that a part was given, over all pages.
@@ -66,21 +71,27 @@ import WebKit
     var onSay: ((String) -> Void)?
     private var telling: Task<Void, Never>?
     private var saving: [ObjectIdentifier: URL] = [:]
+    /// The hosts whose files may be saved, and how many more of them before it is
+    /// asked again.
+    private var kept: [String: Int] = [:]
+    /// When the page last stopped working.
+    private var fell = Date.distantPast
+    /// How often the page has asked something.
+    private var questions = 0
     var downloads = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask)[0]
 
     init(block: UUID, host: String?) {
-        self.host = host
         documents = PageDocument(host: host)
         let how = WKWebViewConfiguration()
-        how.websiteDataStore = Self.store(of: block)
+        how.websiteDataStore = Self.store(of: Self.name(of: block, on: host))
         how.setURLSchemeHandler(documents, forURLScheme: PageDocument.scheme)
-        how.preferences.isElementFullscreenEnabled = true
+        way = host.map { FarWay(to: $0, for: how) }
         // Its console and its parts, by a click with the right button.
         how.preferences.setValue(true, forKey: "developerExtrasEnabled")
         let c = how.userContentController
         c.addUserScript(.init(source: PageScript.hand, injectionTime: .atDocumentStart, forMainFrameOnly: true, in: world))
         c.addUserScript(.init(source: PageScript.ear, injectionTime: .atDocumentStart, forMainFrameOnly: true))
-        view = WKWebView(frame: .init(x: 0, y: 0, width: 1100, height: 800), configuration: how)
+        view = Hand(frame: .init(x: 0, y: 0, width: 1100, height: 800), configuration: how)
         super.init()
         c.add(Ear(self), name: "contermLog")
         view.navigationDelegate = self
@@ -99,6 +110,7 @@ import WebKit
     /// The page is gone for good.
     func close() {
         telling?.cancel()
+        trip?.cancel()
         question?.answer(false, "")
         question = nil
         view.stopLoading()
@@ -124,7 +136,14 @@ import WebKit
         return WKWebsiteDataStore(forIdentifier: block)
     }
     private static let storesKey = "conterm.pageStores"
-    static func forget(_ block: UUID) {
+    /// Another machine names its blocks itself, and could name one like yours.
+    private static func name(of block: UUID, on host: String?) -> UUID {
+        guard let host else { return block }
+        let d = Array(SHA256.hash(data: Data("\(host) \(block.uuidString)".utf8)))
+        return NSUUID(uuidBytes: d) as UUID
+    }
+    static func forget(_ block: UUID, on host: String?) { forget(name(of: block, on: host)) }
+    private static func forget(_ block: UUID) {
         guard !InstanceState.isolated else { return }
         if var used = InstanceState.defaults.dictionary(forKey: storesKey), used.removeValue(forKey: block.uuidString) != nil { InstanceState.defaults.set(used, forKey: storesKey) }
         Task {
@@ -141,36 +160,38 @@ import WebKit
 
     /// Shows what the block says, if that is another than before.
     func show(_ part: BlockView.Part) {
-        width = part.width
+        width = part.width.map { min(max($0, 200), 4000) }
         guard part.version != version || version == nil else { return }
         let isFirst = version == nil
         version = part.version ?? ""
-        if let file = part.file { near = nil; return load(PageDocument.url(file), again: !isFirst) }
-        guard let there = part.address else { return }
-        guard let host, let port = part.ownPort else { near = nil; return load(there, again: !isFirst) }
-        let wanted = version
-        reach(port, on: host) { [weak self] r in
-            guard let self, version == wanted else { return }
-            switch r {
-            case .success(let here):
-                let own = URLComponents(url: there, resolvingAgainstBaseURL: false)
-                near = zip2(own, URLComponents(url: here, resolvingAgainstBaseURL: false))
-                load(self.here(there), again: !isFirst)
-            case .failure(let e): address = there.absoluteString; failure = e.description
+        go(part.file.map(PageDocument.url) ?? part.address, again: !isFirst)
+    }
+    /// To an address as the block's machine has it.
+    private func go(_ there: URL?, again: Bool) {
+        guard let there else { return }
+        trip?.cancel()
+        trip = nil
+        failure = nil
+        guard let way else { return load(there, again: again) }
+        trip = Task { [weak self] in
+            let to: Result<URL, any Error>
+            do { to = .success(try await way.open(there)) } catch { to = .failure(error) }
+            guard !Task.isCancelled, let self else { return }
+            trip = nil
+            switch to {
+            case .success(let here): load(here, again: again)
+            case .failure(let e): address = Self.told(there); failure = (e as? CxSocket.Failure)?.description ?? e.localizedDescription
             }
         }
     }
-    private func reach(_ port: Int, on host: String, then: @escaping @MainActor (Result<URL, CxSocket.Failure>) -> Void) {
-        reached.insert(port)
-        FarFiles.forward("localhost", port, on: host, then: then)
-    }
 
-    private func load(_ u: URL?, again: Bool) {
-        guard let u else { return }
-        failure = nil
+    private func load(_ u: URL, again: Bool) {
+        address = told(u)
         // As it was scrolled, for a document that has changed.
         if again, view.url == u { answer(false); view.reloadFromOrigin() } else { send(URLRequest(url: u)) }
     }
+    private static func told(_ u: URL) -> String { PageDocument.path(u) ?? u.absoluteString }
+    private func told(_ u: URL) -> String { Self.told(way?.there(u) ?? u) }
     private func send(_ r: URLRequest) {
         answer(false)
         sent = r.url?.scheme == PageDocument.scheme ? r.url : nil
@@ -179,34 +200,34 @@ import WebKit
     /// A page that asks something goes nowhere before it has an answer.
     func reload() {
         answer(false)
-        failure = nil
-        if view.url == nil { if let u = address.hasPrefix("/") ? PageDocument.url(address) : URL(string: address).map(here) { send(URLRequest(url: u)) } } else { view.reloadFromOrigin() }
+        go(address.hasPrefix("/") ? PageDocument.url(address) : URL(string: address), again: true)
     }
     func stop() { view.stopLoading() }
-    func back() { answer(false); view.goBack() }
-    func forward() { answer(false); view.goForward() }
-
-    /// An address of the block's machine as it is reached from here, and back.
-    private func here(_ u: URL) -> URL { swapped(u, near?.there, near?.here) }
-    private func there(_ u: URL) -> URL { swapped(u, near?.here, near?.there) }
-    private func swapped(_ u: URL, _ from: URLComponents?, _ to: URLComponents?) -> URL {
-        guard let from, let to, var c = URLComponents(url: u, resolvingAgainstBaseURL: false), c.port == from.port, let port = FarFiles.localPort(u),
-              port.1 == from.port ?? port.1 else { return u }
-        c.host = to.host; c.port = to.port
-        return c.url ?? u
+    func back() { answer(false); step(view.backForwardList.backItem) { view.goBack() } }
+    func forward() { answer(false); step(view.backForwardList.forwardItem) { view.goForward() } }
+    /// WebKit passes over the places that a page went to by itself, and takes those
+    /// for such that an agent went to. Where one has been, each is a step.
+    private func step(_ to: WKBackForwardListItem?, _ byItself: () -> Void) {
+        if wasUsed, let to { view.go(to: to) } else { byItself() }
     }
 
-    private func moved() {
-        guard let u = view.url, u.scheme != "about" else { return }
-        let now = PageDocument.path(u) ?? there(u).absoluteString
+    /// Where it is and what it is called, of the page that is there. The view's own
+    /// address is already that of a page still waited for, which would then stand
+    /// above one that isn't from there.
+    private func place() {
+        guard failure == nil, trip == nil, let u = view.backForwardList.currentItem?.url, u.scheme != "about" else { return }
+        let now = String(told(u).prefix(8192)), name = String((view.title ?? "").prefix(300)).withoutControls
         if now != address { address = now }
-        let name = view.title ?? ""
         if name != title { title = name }
+    }
+    private func moved() {
+        place()
         // Both come one after the other, and some pages change them all the time.
         telling?.cancel()
         telling = Task { [weak self] in
             try? await Task.sleep(for: .seconds(0.15))
-            guard !Task.isCancelled, let self else { return }
+            guard !Task.isCancelled, let self, !address.isEmpty else { return }
+            place()
             onPlace?(.object(["address": .text(address), "title": .text(title), "version": .text(version ?? "")]))
         }
     }
@@ -241,23 +262,29 @@ import WebKit
         }
     }
     private func heard(_ kind: String, _ text: String, _ url: String?) {
+        // A page can say what it likes, and as often.
+        let now = Date()
+        if now.timeIntervalSince(since) > 1 { since = now; said = 0 }
+        said += 1
+        guard said <= 500 else { return }
         switch kind {
         case "begin": requests += 1
         case "end": requests = max(0, requests - 1)
         default:
             guard let k = PageLog.Kind(rawValue: kind) else { return }
-            log.add(k, text)
+            log.add(k, String(text.prefix(2000)))
             if k == .failed, let url { reachToo(url) }
         }
     }
+    private var since = Date.distantPast, said = 0
     /// A page of another machine that asks a second server there, by its port:
-    /// that is made available too, and the page begins again.
+    /// that is made available too, and the page begins again. Not for one from
+    /// elsewhere, which has no business with the servers there.
     private func reachToo(_ url: String) {
-        guard let host, near != nil, let u = URL(string: url), let (_, port) = FarFiles.localPort(u),
-              port != near?.here.port, !reached.contains(port) else { return }
-        reach(port, on: host) { [weak self] r in
+        guard let way, let now = view.url, way.leads(now), let u = URL(string: url), FarFiles.localPort(u) != nil, !way.leads(u) else { return }
+        Task { [weak self] in
             // Another port than the page asks for is no use to it.
-            if case .success(let here) = r, here.port == port { self?.reload() }
+            if let here = try? await way.open(u), here.port == u.port { self?.reload() }
         }
     }
 
@@ -291,26 +318,27 @@ import WebKit
         }
     }
 
-    private var head: [String] { [title.isEmpty ? address : "\(title) — \(address)"] + (question.map { [Self.told(of: $0)] } ?? []) }
+    private var head: [String] { place(); return [title.isEmpty ? address : "\(title) — \(address)"] + (question.map { [Self.told(of: $0)] } ?? []) }
     private static func told(of q: Question) -> String {
         switch q.kind {
         case .tells: "The page says “\(q.text)” and waits: answer yes"
         case .asks: "The page asks “\(q.text)” and waits: answer yes or no"
         case .wants(let d): "The page asks “\(q.text)”" + (d.isEmpty ? "" : " (“\(d)”)") + " and waits: answer yes and a text, or no"
+        case .saves: "The app asks the user “\(q.text)” and waits; only the user can agree, and you can answer no"
         }
     }
     private static func whole(_ lines: [String]) -> String {
         var size = 0
         let some = lines.prefix { size += $0.count + 1; return size <= 40_000 }
-        return some.joined(separator: "\n") + (some.count < lines.count ? "\n… and \(lines.count - some.count) more lines; read a part to see them" : "")
+        return some.joined(separator: "\n").withoutControls + (some.count < lines.count ? "\n… and \(lines.count - some.count) more lines; read a part to see them" : "")
     }
 
     /// Until the page is there that the block means, and has loaded.
     private func arrive(at wanted: String?, within seconds: Double) async throws {
         let end = Date() + seconds
-        while wanted != nil && version != wanted || view.isLoading && question == nil || view.url == nil && failure == nil {
+        while wanted != nil && version != wanted || trip != nil || view.isLoading && question == nil || view.url == nil && failure == nil {
             guard Date() < end else {
-                if version == wanted || wanted == nil, view.url != nil { return }
+                if version == wanted || wanted == nil, trip == nil, view.url != nil { return }
                 throw Refusal("the page is still loading")
             }
             try await Task.sleep(for: .seconds(0.05))
@@ -335,14 +363,14 @@ import WebKit
         let once = Once(), had = question?.id
         nonisolated(unsafe) var out: Any?
         try await withCheckedThrowingContinuation { (c: CheckedContinuation<Void, any Error>) in
-            view.callAsyncJavaScript(code, arguments: args, in: nil, in: world) { r in
+            view.runUnasked(code, args, in: world) { r in
                 guard once.first() else { return }
                 switch r {
                 case .success(let v): out = v; c.resume()
                 case .failure(let e):
                     let said = (e as NSError).userInfo["WKJavaScriptExceptionMessage"] as? String
                     // The page went elsewhere meanwhile, which is what a click is for.
-                    if said == nil { c.resume() } else { c.resume(throwing: Refusal(said ?? "")) }
+                    if said == nil || (e as NSError).localizedDescription.contains("no longer reachable") || said?.contains("no longer reachable") == true { c.resume() } else { c.resume(throwing: Refusal(said ?? "")) }
                 }
             }
             Task { [weak self] in
@@ -379,6 +407,7 @@ import WebKit
         }
         let now = try await read(nil)
         known = now
+        place()
         var out = said
         if let question { out.append(Self.told(of: question)) }
         if address != was { out.append("Now at " + (title.isEmpty ? address : "\(title) — \(address)")) }
@@ -394,14 +423,16 @@ import WebKit
     private func take(_ step: JSON) async throws -> String? {
         let what = step["do"]?.text ?? ""
         if what == "answer" {
-            guard question != nil else { throw Refusal("the page asks nothing") }
-            answer(step["yes"]?.flag ?? false, step["text"]?.text ?? "")
+            guard let question else { throw Refusal("the page asks nothing") }
+            let yes = step["yes"]?.flag ?? false
+            if yes, question.kind == .saves { throw Refusal("only the user can agree to that, in the app") }
+            answer(yes, step["text"]?.text ?? "")
             return nil
         }
         if let question { throw Refusal(Self.told(of: question)) }
         switch what {
-        case "back": guard view.canGoBack else { throw Refusal("there is no page before this one") }; view.goBack()
-        case "forward": guard view.canGoForward else { throw Refusal("there is no page after this one") }; view.goForward()
+        case "back": guard view.canGoBack else { throw Refusal("there is no page before this one") }; back()
+        case "forward": guard view.canGoForward else { throw Refusal("there is no page after this one") }; forward()
         case "reload": reload()
         case "wait": try await wait(for: step, until: Date() + min(max(step["timeout"]?.number ?? 10, 1), 120))
         default:
@@ -452,6 +483,7 @@ import WebKit
     private func run(_ code: String) async throws -> JSON {
         if let question { throw Refusal(Self.told(of: question)) }
         let v = try await run("const v = await (async () => {\n\(code)\n})(); return v === undefined ? 'null' : JSON.stringify(v) ?? JSON.stringify(String(v))", [:], in: .page)
+        if let s = v as? String, s.utf8.count > 1 << 20 { throw Refusal("that gives more than 1 MB; ask for less") }
         return try (v as? String).map { try JSONDecoder().decode(JSON.self, from: Data($0.utf8)) } ?? .null
     }
     private static func plain(_ j: JSON) -> Any {
@@ -511,6 +543,11 @@ extension WebPage: WKNavigationDelegate, WKUIDelegate, WKDownloadDelegate {
         if a.shouldPerformDownload { return .download }
         switch scheme {
         case "http", "https", "about", "blob", "data":
+            // It means the machine that it is from, and here that would be this Mac.
+            if let way, a.targetFrame?.isMainFrame ?? true, FarWay.isNear(u), !way.leads(u) {
+                go(u, again: false)
+                return .cancel
+            }
             if a.targetFrame?.isMainFrame ?? true { leaving = Date() }
             return .allow
         // Documents lead to documents. A page of the web that did could have a
@@ -524,7 +561,7 @@ extension WebPage: WKNavigationDelegate, WKUIDelegate, WKDownloadDelegate {
             if a.targetFrame?.isMainFrame ?? true { leaving = Date() }
             return .allow
         case "mailto", "tel", "sms":
-            if a.navigationType == .linkActivated, NSApp.isActive { NSWorkspace.shared.open(u) }
+            if isByHand { NSWorkspace.shared.open(u) }
             return .cancel
         // A script can click as well as anyone, so nothing else is started.
         default:
@@ -536,14 +573,25 @@ extension WebPage: WKNavigationDelegate, WKUIDelegate, WKDownloadDelegate {
         if r.isForMainFrame, let h = r.response as? HTTPURLResponse, h.statusCode >= 400 { log.add(.failed, "GET \(h.url?.absoluteString ?? "") gave \(h.statusCode)") }
         return r.canShowMIMEType ? .allow : .download
     }
+    /// Whether somebody here has just clicked or pressed a key in it. A script can
+    /// click as well, and so can an agent.
+    private var isByHand: Bool { !isUsed && NSApp.isActive && ProcessInfo.processInfo.systemUptime - ((view as? Hand)?.at ?? 0) < 2 }
+    fileprivate final class Hand: WKWebView {
+        var at: TimeInterval = 0
+        override func mouseDown(with e: NSEvent) { at = e.timestamp; super.mouseDown(with: e) }
+        override func mouseUp(with e: NSEvent) { at = e.timestamp; super.mouseUp(with: e) }
+        override func keyDown(with e: NSEvent) { at = e.timestamp; super.keyDown(with: e) }
+    }
+
     func webView(_ v: WKWebView, didStartProvisionalNavigation n: WKNavigation?) { failure = nil; leaving = nil }
     func webView(_ v: WKWebView, didCommit n: WKNavigation?) {
         isDocument = v.url?.scheme == PageDocument.scheme && sent == nil
-        requests = 0; log.begin(); moved()
+        requests = 0; questions = 0; log.begin(); moved()
     }
-    /// A page of the web in a frame of a document is none.
+    /// A page of the web in a frame of a document is none. Its origin doesn't tell,
+    /// since a frame has the limits of the document around it.
     private func comesOfDocument(_ a: WKNavigationAction) -> Bool {
-        isDocument && (a.sourceFrame.isMainFrame || a.targetFrame?.isMainFrame == false)
+        isDocument && (a.sourceFrame.isMainFrame || a.targetFrame?.isMainFrame == false && ![a.sourceFrame.request.url?.scheme, a.sourceFrame.securityOrigin.protocol].contains { ["http", "https"].contains($0) })
     }
     func webView(_ v: WKWebView, didFinish n: WKNavigation?) { moved() }
     func webView(_ v: WKWebView, didFailProvisionalNavigation n: WKNavigation?, withError e: any Error) { failed(e) }
@@ -552,11 +600,18 @@ extension WebPage: WKNavigationDelegate, WKUIDelegate, WKDownloadDelegate {
         let e = e as NSError
         // It was stopped, or became a download.
         guard !(e.domain == NSURLErrorDomain && e.code == NSURLErrorCancelled), !(e.domain == "WebKitErrorDomain" && e.code == 102) else { return }
+        // Nothing of the page before is to be seen now.
+        if let u = e.userInfo[NSURLErrorFailingURLErrorKey] as? URL { address = told(u) }
         failure = (e as? CxSocket.Failure)?.description ?? e.localizedDescription
         log.add(.failed, failure ?? "")
     }
-    /// A page that stops working is loaded anew.
+    /// A page that stops working is loaded anew, but not one that does so each time.
     func webViewWebContentProcessDidTerminate(_ v: WKWebView) {
+        defer { fell = Date() }
+        guard fell.timeIntervalSinceNow < -30 else {
+            failure = "The page stopped working twice"
+            return log.add(.failed, "the page stopped working again, and was not loaded")
+        }
         log.add(.failed, "the page stopped working and was loaded again")
         v.reload()
     }
@@ -576,9 +631,9 @@ extension WebPage: WKNavigationDelegate, WKUIDelegate, WKDownloadDelegate {
         if u.scheme != PageDocument.scheme || comesOfDocument(a) { send(a.request) }
         return nil
     }
-    func webView(_ v: WKWebView, requestMediaCapturePermissionFor o: WKSecurityOrigin, initiatedByFrame f: WKFrameInfo, type: WKMediaCaptureType) async -> WKPermissionDecision { .deny }
+    func webView(_ v: WKWebView, decideMediaCapturePermissionsFor o: WKSecurityOrigin, initiatedBy f: WKFrameInfo, type: WKMediaCaptureType) async -> WKPermissionDecision { .deny }
     func webView(_ v: WKWebView, runOpenPanelWith p: WKOpenPanelParameters, initiatedByFrame f: WKFrameInfo) async -> [URL]? {
-        guard let window = v.window, NSApp.isActive, !isUsed else {
+        guard let window = v.window, isByHand else {
             log.add(.info, "the page wants a file, which the user has to choose")
             return nil
         }
@@ -591,18 +646,27 @@ extension WebPage: WKNavigationDelegate, WKUIDelegate, WKDownloadDelegate {
     func webView(_ v: WKWebView, runJavaScriptAlertPanelWithMessage m: String, initiatedByFrame f: WKFrameInfo) async { _ = await ask(.tells, m) }
     func webView(_ v: WKWebView, runJavaScriptConfirmPanelWithMessage m: String, initiatedByFrame f: WKFrameInfo) async -> Bool { await ask(.asks, m).0 }
     func webView(_ v: WKWebView, runJavaScriptTextInputPanelWithPrompt p: String, defaultText: String?, initiatedByFrame f: WKFrameInfo) async -> String? {
-        let (yes, text) = await ask(.wants(defaultText ?? ""), p)
+        let (yes, text) = await ask(.wants(String((defaultText ?? "").prefix(2000)).withoutControls), p)
         return yes ? text : nil
     }
     private func ask(_ kind: Question.Kind, _ text: String) async -> (Bool, String) {
         question?.answer(false, "")
-        return await withCheckedContinuation { c in question = .init(kind: kind, text: String(text.prefix(2000))) { c.resume(returning: ($0, $1)) } }
+        questions += 1
+        // One that never stops asking would keep the pane for itself.
+        guard questions <= 30 else { question = nil; return (false, "") }
+        return await withCheckedContinuation { c in question = .init(kind: kind, text: String(text.prefix(2000)).withoutControls) { c.resume(returning: ($0, $1)) } }
     }
 
     func webView(_ v: WKWebView, navigationAction: WKNavigationAction, didBecome d: WKDownload) { d.delegate = self }
     func webView(_ v: WKWebView, navigationResponse: WKNavigationResponse, didBecome d: WKDownload) { d.delegate = self }
     func download(_ d: WKDownload, decideDestinationUsing r: URLResponse, suggestedFilename name: String) async -> URL? {
-        let name = (name as NSString).lastPathComponent, folder = downloads
+        let name = String((name as NSString).lastPathComponent.withoutControls.suffix(200)), folder = downloads
+        let from = r.url?.host ?? d.originalRequest?.url?.host
+        if let left = kept[from ?? ""], left > 0 { kept[from ?? ""] = left - 1 } else {
+            guard await ask(.saves, "Save “\(name)” in Downloads?").0 else { return nil }
+            // Not at once again for the same site, but it can't fill the disk either.
+            if let from { kept[from] = 20 }
+        }
         let base = (name as NSString).deletingPathExtension, ext = (name as NSString).pathExtension
         var to = folder.appendingPathComponent(name), n = 1
         while FileManager.default.fileExists(atPath: to.path) { n += 1; to = folder.appendingPathComponent("\(base) \(n)" + (ext.isEmpty ? "" : ".\(ext)")) }

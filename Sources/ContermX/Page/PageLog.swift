@@ -1,3 +1,4 @@
+import CxCore
 import Foundation
 
 /// What a page wrote to its console since it was loaded, and what went wrong.
@@ -19,6 +20,7 @@ struct PageLog: Equatable {
     private static let most = 300
 
     mutating func add(_ kind: Kind, _ text: String) {
+        let text = text.withoutControls
         if let l = all.last, l.kind == kind, l.text == text { all[all.count - 1].times += 1; return }
         count += 1
         all.append(.init(id: count, kind: kind, text: text))
@@ -34,7 +36,12 @@ struct PageLog: Equatable {
     /// The lines that came and went, or nil when it is quicker to read it all.
     static func changes(from old: [String], to new: [String]) -> [String]? {
         guard !old.isEmpty else { return nil }
-        let d = new.difference(from: old)
+        let start = zip(old, new).prefix { $0 == $1 }.count
+        let end = zip(old.dropFirst(start).reversed(), new.dropFirst(start).reversed()).prefix { $0 == $1 }.count
+        let was = Array(old[start..<old.count - end]), now = Array(new[start..<new.count - end])
+        // Comparing takes the square of it, and a page can have any number of lines.
+        guard max(was.count, now.count) <= 2000 else { return nil }
+        let d = now.difference(from: was)
         guard d.count <= max(12, new.count / 2) else { return nil }
         // In the order of the page: what went is told where it was.
         var out: [(at: Int, isNew: Bool, line: String)] = []

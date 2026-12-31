@@ -19,7 +19,7 @@ struct PageQuestion: View {
             Color.black.opacity(0.25)
             VStack(alignment: .leading, spacing: Theme.ui(12)) {
                 VStack(alignment: .leading, spacing: Theme.ui(4)) {
-                    Text(asker).font(.system(size: Theme.ui(11))).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+                    Text(asker).font(.system(size: Theme.ui(11))).foregroundStyle(.secondary).lineLimit(1).truncationMode(.head)
                     Text(question.text).font(.system(size: Theme.ui(13))).lineLimit(12).textSelection(.enabled)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -31,7 +31,7 @@ struct PageQuestion: View {
                 HStack(spacing: Theme.ui(8)) {
                     Spacer(minLength: 0)
                     if question.kind != .tells { DropButton(title: "Cancel") { answer(false, "") } }
-                    DropButton(title: "OK", prominent: true) { answer(true, typed) }
+                    DropButton(title: question.kind == .saves ? "Save" : "OK", prominent: true) { answer(true, typed) }
                 }
             }
             .padding(Theme.ui(16)).frame(maxWidth: Theme.ui(320), alignment: .leading)

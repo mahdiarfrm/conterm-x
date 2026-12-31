@@ -146,7 +146,7 @@ import SwiftUI
     private func take(_ e: Cx.Event) {
         // The app counts changes too, where agents are listed.
         if type == "review", host == nil, e.name == "reviewed", let root = e.data?["folder"]?.text { WorktreeWatch.shared.acknowledge(root: root) }
-        if e.name == "closed", let page { page.close(); WebPage.forget(id) }
+        if e.name == "closed", let page { page.close(); WebPage.forget(id, on: host) }
         guard e.name == "changed" else { return }
         if let folder = e.data?["state"]?["folder"]?.text { onFolder?(folder) }
         refresh()
@@ -241,7 +241,7 @@ import SwiftUI
             guard let got = await reply(to: take), got.ok, let name = got.result?["what"]?.text else { return }
             var answer = BlockRequest(.answer, id: id.uuidString)
             answer.ask = what
-            do { answer.args = try await page.perform(name, got.result?["args"] ?? .null) } catch { answer.error = "\(error)" }
+            do { answer.args = try await page.perform(name, got.result?["args"] ?? .null) } catch { answer.error = String("\(error)".prefix(50_000)).withoutControls }
             _ = await reply(to: answer)
         }
     }

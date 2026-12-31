@@ -35,7 +35,9 @@ import WebKit
             guard let self, !Task.isCancelled, running.removeValue(forKey: id) != nil else { return }
             switch r {
             case .success(let (data, type, rules)):
-                let head = ["Content-Type": type, "Content-Length": "\(data.count)", "Content-Security-Policy": rules, "Cache-Control": "no-store"]
+                let head = ["Content-Type": type, "Content-Length": "\(data.count)", "Content-Security-Policy": rules, "Cache-Control": "no-store",
+                            // A file that is no script or style isn't taken for one.
+                            "X-Content-Type-Options": "nosniff"]
                 task.didReceive(HTTPURLResponse(url: u, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: head)!)
                 task.didReceive(data)
                 task.didFinish()
@@ -49,7 +51,10 @@ import WebKit
     nonisolated static func dressed(_ data: Data, path: String) -> (Data, String, String) {
         let ext = (path as NSString).pathExtension.lowercased(), isText = String(data: data, encoding: .utf8) != nil
         // It has an origin that nothing else has, so it can read nothing else.
-        let open = "sandbox allow-scripts allow-forms allow-modals allow-popups allow-downloads", closed = "sandbox allow-popups"
+        // In a frame it can have a server of this machine, but no page of the web,
+        // which would be asking for files in the document's name.
+        let frames = "; frame-src \(scheme): data: blob: http://localhost:* https://localhost:* http://127.0.0.1:*"
+        let open = "sandbox allow-scripts allow-forms allow-modals allow-popups allow-downloads" + frames, closed = "sandbox allow-popups" + frames
         switch ext {
         case "md", "markdown":
             let title = ((path as NSString).lastPathComponent as NSString).deletingPathExtension

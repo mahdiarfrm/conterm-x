@@ -49,7 +49,7 @@ struct BrowserBar<Tools: View>: View {
             Button { model.going = page.address } label: {
                 HStack(spacing: Theme.ui(6)) {
                     Image(systemName: page.address.hasPrefix("/") ? "doc" : "globe").foregroundStyle(.secondary).font(.system(size: Theme.ui(10.5)))
-                    words.lineLimit(1).truncationMode(.middle)
+                    words
                     Spacer(minLength: 0)
                     if let detail = model.view?.detail { Text(detail).foregroundStyle(.secondary).lineLimit(1).layoutPriority(1) }
                 }
@@ -62,13 +62,19 @@ struct BrowserBar<Tools: View>: View {
             }
         }
     }
-    /// The host stands out, for that is who one talks to.
-    private var words: Text {
+    /// The host stands out, for that is who one talks to. Its end says whose it is,
+    /// so that is never what gives way.
+    @ViewBuilder private var words: some View {
         let a = page.address.isEmpty ? model.view?.place?.typed ?? "" : page.address
-        if a.hasPrefix("/") { return Text((a as NSString).lastPathComponent) }
-        guard let c = URLComponents(string: a), let host = c.host else { return Text(a) }
-        let rest = (c.percentEncodedPath == "/" ? "" : c.percentEncodedPath) + (c.percentEncodedQuery.map { "?" + $0 } ?? "") + (c.percentEncodedFragment.map { "#" + $0 } ?? "")
-        return Text(host + (c.port.map { ":\($0)" } ?? "")) + Text(rest).foregroundStyle(.secondary)
+        if !a.hasPrefix("/"), let c = URLComponents(string: a), let host = c.host {
+            let rest = (c.percentEncodedPath == "/" ? "" : c.percentEncodedPath) + (c.percentEncodedQuery.map { "?" + $0 } ?? "") + (c.percentEncodedFragment.map { "#" + $0 } ?? "")
+            HStack(spacing: 0) {
+                Text(host + (c.port.map { ":\($0)" } ?? "")).lineLimit(1).truncationMode(.head).layoutPriority(1)
+                Text(rest).foregroundStyle(.secondary).lineLimit(1).truncationMode(.tail)
+            }
+        } else {
+            Text(a.hasPrefix("/") ? (a as NSString).lastPathComponent : a).lineLimit(1).truncationMode(.middle)
+        }
     }
 
     private var field: some View {

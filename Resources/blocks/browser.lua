@@ -289,7 +289,10 @@ return {
         ask(self, "picture", { part = args.part, whole = args.whole }, function(v, why)
           if not v then return done(nil, why) end
           if args.data then return done(v) end
-          local to = args.to or ("%s/page-%d-%04d.png"):format((os.getenv("TMPDIR") or "/tmp"):gsub("/$", ""), os.time(), math.random(9999))
+          -- Without a name it gets one that nobody else on the machine can read.
+          local new = not args.to and os.tmpname()
+          local to = args.to or new .. ".png"
+          if new then assert(os.rename(new, to)) end
           local ok, wrong = pcall(function() write(to, decoded(v.data)) end)
           if ok then done({ file = to, width = v.width, height = v.height }) else done(nil, wrong) end
         end)
@@ -323,7 +326,7 @@ return {
       run = function(self, args)
         local to, title = args.page.address, args.page.title
         -- What is said of the page before is no news.
-        if type(to) ~= "string" or self.state.address == "" or args.page.version ~= tostring(self.state.loads) then return end
+        if type(to) ~= "string" or #to > 8192 or not (to:match("^https?://") or to:match("^/")) or self.state.address == "" or args.page.version ~= tostring(self.state.loads) then return end
         if to ~= self.state.address then
           stamp = nil
           self:set { address = to, title = title or "", up = true, seen = true }

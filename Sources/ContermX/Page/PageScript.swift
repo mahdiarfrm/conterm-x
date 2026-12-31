@@ -386,7 +386,7 @@ enum PageScript {
         quiet: () => performance.now() - touched,
         read: guarded(part => {
           const root = part ? find(part) : document;
-          return { lines: root !== document && kind(root) && name(root).length <= 100 ? [described(root, kind(root))] : outline(root), last };
+          return { lines: root !== document && kind(root) && name(root).length <= 100 ? [described(root, kind(root))] : outline(root).slice(0, 20000), last };
         }),
         act: guarded(step => ({ ...act(step), last })),
         where: guarded(part => { const e = find(part); show(e); return { at: where(e) }; }),

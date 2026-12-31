@@ -215,6 +215,32 @@ import Testing
         #expect(refused.failed && refused.content["text"] as? String == "cx: it can't", "\(refused)")
     }
 
+    /// Reading a page is offered to who may only look.
+    @Test func aBlockThatShowsNoPageIsNotRead() throws {
+        let h = try Harness(home: true), dir = h.dir.path + "/.config/conterm-x/blocks"
+        try FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
+        try """
+        return { about = "x", state = { { "n", "integer", "How often" } },
+          methods = { log = { "Does something", run = function(self) self:set { n = 1 } end } }, view = function() return { title = "x" } end }
+        """.write(toFile: dir + "/acts.lua", atomically: true, encoding: .utf8)
+        let id = try h.cx(["block", "open", "acts"]).out, c = try MCPTests.Client(h)
+        defer { c.end() }
+        let r = try tool(c, "page_log", ["page": id]) { }
+        #expect(r.failed && (r.content["text"] as? String)?.contains("shows no page") == true, "\(r)")
+        #expect(try ask(h, .init(.inspect, id: id)).blocks?.first?.state["n"] == nil)
+    }
+
+    @Test func aPageCantSendItsBlockAnywhere() throws {
+        let h = try Harness(home: true), id = try h.cx(["block", "open", Self.folder + "/browser.lua", "address=example.com"]).out
+        func at() throws -> String? { try ask(h, .init(.inspect, id: id)).blocks?.first?.state["address"]?.text }
+        let first = try #require(try at())
+        for (to, isTaken) in ["blob:http://example.com/1": false, "javascript:1": false, "": false, "https://example.com/two": true] {
+            _ = try ask(h, .init(.call, id: id, method: "went", args: .object(["page": .object(["address": .text(to), "title": .text("x"), "version": .text("1")])])))
+            #expect(try at() == (isTaken ? to : first), "\(to)")
+            if isTaken { _ = try ask(h, .init(.call, id: id, method: "went", args: .object(["page": .object(["address": .text(first), "title": .text("x"), "version": .text("1")])]))) }
+        }
+    }
+
     /// Not every agent hands its tools what it was started with.
     @Test func anAgentWithoutItsVariablesIsFound() throws {
         let h = try Harness(home: true), dir = h.dir.path + "/.config/conterm-x/blocks"
