@@ -45,8 +45,13 @@ import Testing
         _ = a
     }
 
-    @Test func claudeResumesItsConversation() throws {
-        let h = try Harness(), p = try h.start().pane
+    /// Also in a pane whose home is not the server's, as in a copy of the app
+    /// for a test: the agent keeps its conversations in the pane's.
+    @Test(arguments: [false, true]) func claudeResumesItsConversation(_ ownHome: Bool) throws {
+        let other = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: other, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: other) }
+        let h = try Harness(env: ownHome ? ["HOME": other.path] : [:]), p = try h.start().pane
         let id = UUID().uuidString.lowercased(), t = try h.conversation("\(id).jsonl")
         try FileManager.default.createDirectory(atPath: h.dir.path + "/it's here", withIntermediateDirectories: true)
         try "{\"type\":\"summary\"}\n{\"cwd\":\"\(h.dir.path)/it's here\"}\n".write(toFile: t, atomically: true, encoding: .utf8)

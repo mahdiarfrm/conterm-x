@@ -18,8 +18,8 @@ struct SavedPane: Codable {
     /// takes a copy of it where the agent can.
     var forks: Bool?
 
-    /// What takes up again the program that was in it.
-    var resumeLine: String? { resume?.line ?? AgentResume.line(agent, forks: forks == true) }
+    /// What takes up again the program that was in it, whose home is `home`.
+    func resumeLine(home: String) -> String? { resume?.line ?? AgentResume.line(agent, forks: forks == true, home: home) }
 }
 
 /// What is kept of every block, whatever its type: the record of one that comes

@@ -5,10 +5,9 @@ enum AgentResume {
     /// The line that brings an agent back to its conversation, from what its
     /// hooks or plugin report; nil when that names none. Agents that say
     /// themselves how to bring them back come first, see `ResumeReport`.
-    static func line(_ a: Cx.Agent?, forks: Bool = false) -> String? {
+    static func line(_ a: Cx.Agent?, forks: Bool = false, home: String) -> String? {
         // Also of what was saved before names were looked at, or by another machine.
-        guard let a, let named = a.transcript, AgentConversation.accepts(named, of: a.tool, home: CxTools.basicEnvironment()["HOME"] ?? NSHomeDirectory())
-        else { return nil }
+        guard let a, let named = a.transcript, AgentConversation.accepts(named, of: a.tool, home: home) else { return nil }
         // What is typed into a shell must be an ID and nothing else.
         let file = ((named as NSString).lastPathComponent as NSString).deletingPathExtension
         switch a.tool {

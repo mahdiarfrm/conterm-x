@@ -79,7 +79,7 @@ final class Server {
         let p = try Pane(id: id, size: size, cwd: before?.cwd ?? cwd, env: env,
                          own: (theirs.env ?? [:]).merging(set) { $1 }, history: before?.history)
         p.label = before?.label
-        if let line = before?.resumeLine { p.typeWhenReady(line) }
+        if let line = before?.resumeLine(home: Pane.home(of: env)) { p.typeWhenReady(line) }
         take(p)
         store.dropEnded(id)
         opened(p)
@@ -417,7 +417,7 @@ final class Server {
     /// A block from its record.
     func bring(back r: FileBlock.Record, terminal: Pane? = nil) {
         let b = FileBlock(r, terminal: terminal)
-        if terminal == nil { b.resume = store.pane(r.id)?.resumeLine }
+        if terminal == nil { b.resume = store.pane(r.id)?.resumeLine(home: Pane.home(of: ProcessInfo.processInfo.environment)) }
         take(b)
         told[b.id] = b.state
     }

@@ -37,6 +37,10 @@ final class Pane {
     private(set) var outputs = 0
     /// What the shell was started with.
     let baseEnv: [String: String]
+    /// Where the agents of a pane with this environment keep their files. A copy
+    /// of the app for a test names a home of its own, which its shells take, and
+    /// the server's is another then.
+    static func home(of env: [String: String]) -> String { env["CONTERM_USER_HOME"] ?? env["HOME"] ?? NSHomeDirectory() }
     /// The same without what was meant for this one alone, for one started
     /// beside it.
     let lends: [String: String]
@@ -261,7 +265,7 @@ final class Pane {
             self.activity.notified(body)
         }
         activity.screen = { [weak self] in self?.screen.shown ?? "" }
-        activity.home = baseEnv["CONTERM_USER_HOME"] ?? baseEnv["HOME"] ?? NSHomeDirectory()
+        activity.home = Self.home(of: baseEnv)
         listen()
     }
     private func listen() {
