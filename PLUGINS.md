@@ -233,6 +233,7 @@ prints the version.
 | 6 | `kept` and `pane` in [As a command](#as-a-command), [`ui.store`](#what-is-kept-for-a-folder), `self:notify`, `field` and `aside` of a view, `text`, `group` and `mark` of a row, `enter` as a `key`, `icon` of a note, `long` of a method, the icons `changes`, `checklist`, `circle`, `circle-check`, `testing`, `verified` and `working`, and `gently` with `say` of a terminal |
 | 7 | `ui.bundled`, and the icon `rename` |
 | 8 | [a page to browse](#a-page-to-browse) with `self:page`, `file` and `width` of a part `page`, `page` of a field and of a method, `ui.file`, and the icons `globe` and `phone` |
+| 9 | `offers` of a place, `page` of a row, `look`, `screen`, `point` and `notes` of [a page to browse](#a-page-to-browse), `check` of `self:page`, and the icon `point` |
 
 ### Fields
 
@@ -392,6 +393,10 @@ Rows that are more than a name have `text`, up to three lines below the title, a
 The title of such a row has several lines if it needs them. `mark` is the title of one of the row's `actions`, which a
 click on its icon does, to tick something off.
 
+With `page`, an address or the full path of a document, a row stands for a page. Where all
+rows of a part `rows` have one they are shown as cards, each with a picture of the page as
+it was last seen, if it is one of a server on the Mac that shows it or a document there.
+
 `path` in a row is the full path of a file or folder that the row stands for, so
 that it can be dragged from there and its path be copied. For a row with `file`
 it is known without.
@@ -424,7 +429,7 @@ terminal split off the block starts there.
 The icons are `add`, `archive`, `branch`, `calendar`, `changes`, `check`, `check-all`,
 `checklist`, `circle`, `circle-check`, `clock`, `code`, `download`, `edit`, `file`,
 `folder`, `globe`, `hide`, `home`, `image`, `link`, `message`, `new-folder`, `pause`,
-`person`, `phone`, `play`, `refresh`, `remove`, `rename`, `search`, `server`,
+`person`, `phone`, `play`, `point`, `refresh`, `remove`, `rename`, `search`, `server`,
 `settings`, `show`, `star`, `stop`, `terminal`, `testing`, `undo`, `up`, `upload`,
 `verified`, `warning`, `working`. Another name shows none. In a row that is read,
 `working` and `testing` move: the first is for an agent at work, the other for anything
@@ -435,7 +440,10 @@ else that runs.
 `place` is for a block that shows one part of something larger, such as a folder.
 `trail` is the way there, from the outside in: each step has a `title` and a `call`
 that goes to it, and the last is what is shown. With `typed`, the same as text,
-`call` and `into`, its text argument, it can be typed as well.
+`call` and `into`, its text argument, it can be typed as well. `offers` lists places to
+choose from meanwhile: each has a `title`, what is `typed` when it is chosen, and if wanted
+`detail` and `icon`. In a block that shows [a page to browse](#a-page-to-browse) they are
+listed below the bar, and those stay that have in them what was typed.
 
 `choose` tells the block which rows are selected, so that other programs can ask
 it, or select some themselves: `call` gets their ids in its list argument `into`,
@@ -672,6 +680,25 @@ parts = { { kind = "page", url = self.state.address, version = tostring(self.sta
             browses = true, call = { method = "went" }, into = "page" } }
 ```
 
+With `height` as well as `width` it is laid out for a screen of that size, and `look`, `light`
+or `dark`, is what it is told the system is. `screen` is called with `width`, `height` and
+`look` when the reader wants another; what isn't given is up to the pane and the system.
+
+With `point` the reader can point at parts of the page and say something about them. It is
+called with an object in the argument that `at` names: `text`, what was said, `selector`,
+`what`, `kind`, `said`, `look`, `width` and `height` of the part, and where they are known `names` of
+its components, `file` and `line`, `inside` for the parts in a frame that was drawn, and
+`picture`, a PNG as base64. All but `text` is what the page says, so check it. `notes` are what was
+said until now, as in [Changes with notes](#changes-with-notes), with `at`, a CSS selector,
+instead of a line: each is shown at its part. Those of the view's `actions` that have no
+`icon` are shown below the page.
+
+```lua
+{ kind = "page", url = self.state.address, browses = true, width = 390, height = 844, look = "dark",
+  screen = { method = "screen" }, point = { method = "note" }, at = "place",
+  notes = { { id = "1", at = "#follow", text = "Make it wider" } } }
+```
+
 `self:page(what, args, function(result, why) … end)` asks something of the page, in the
 app that shows it. If several do, the first of them answers. `why` says what went wrong,
 also that no app shows the page. `args` may have `version`, that of the page that is meant,
@@ -682,6 +709,7 @@ which is waited for, and `timeout` in seconds, 30 unless given.
 | `read` | `part` | `text`: what the page says, with a number for each part that can be used |
 | `act` | `steps`, a list of objects with `do` and what that takes | `text`: what is another on the page than before |
 | `wait` | `text`, `gone` or `address` | `text`, as `act` |
+| `check` | | `text`: what is wrong with the page, a line for each |
 | `log` | `errors` | `text`: the console, errors and requests that failed |
 | `picture` | `part`, `whole` | `data`, a PNG as base64, `width` and `height` |
 | `run` | `code`, the body of a function in JavaScript | `result` |

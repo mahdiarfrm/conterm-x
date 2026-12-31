@@ -103,7 +103,7 @@ public struct BlockContract: Codable, Sendable, Equatable {
     /// The version of what a block and those who use it can count on: the fields
     /// here, the parts of a view, and what a file can say and call. What a
     /// version has stays as it is; each addition makes the next one.
-    public static let version = 8
+    public static let version = 9
 
     public var type: String, about: String
     /// The version it was made for. Nil from a server of before there were any.

@@ -45,6 +45,17 @@ public struct BlockView: Codable, Equatable, Sendable {
         /// The same as a text, which can be typed over: `call` is then given it
         /// in its argument `into`.
         public var typed: String?, call: Call?, into: String?
+        /// Places to choose from while one is typed. Those that have what was typed
+        /// in them stay.
+        public var offers: [Offer]?
+    }
+    public struct Offer: Codable, Equatable, Sendable {
+        public var title: String, detail: String?, icon: String?
+        /// What is given to the `call` of the place, as if it had been typed.
+        public var typed: String
+        public init(title: String, detail: String? = nil, icon: String? = nil, typed: String) {
+            self.title = title; self.detail = detail; self.icon = icon; self.typed = typed
+        }
     }
     /// Who has to be told of the rows that are selected.
     public struct Choose: Codable, Equatable, Sendable {
@@ -85,6 +96,10 @@ public struct BlockView: Codable, Equatable, Sendable {
         /// The title of the one of its actions that a click on its icon does, as
         /// one ticks something off.
         public var mark: String?
+        /// The page that it leads to: an address, or the full path of a document.
+        /// In a part `rows` it is then a card, with a picture of the page as it was
+        /// when it was last seen.
+        public var page: String?
         public init(id: String, title: String, icon: String? = nil) { self.id = id; self.title = title; self.icon = icon }
         /// Whether touching it does anything.
         public var isUsed: Bool { call != nil || file != nil || pane != nil }
@@ -110,6 +125,8 @@ public struct BlockView: Codable, Equatable, Sendable {
         /// The number of the line it is below, in the file as it is now; of one
         /// that `was` there, in the file before. Without one it is above all.
         public var line: Int?, was: Bool?
+        /// Of a `page` instead: the CSS selector of what it is about.
+        public var at: String?
         public var text: String, detail: String?
         /// What it shows instead of a bubble, if nobody has said it.
         public var icon: String?
@@ -139,6 +156,16 @@ public struct BlockView: Codable, Equatable, Sendable {
         public var browses: Bool?
         /// `page`: how wide it is laid out at most, in points.
         public var width: Int?
+        /// `page` to browse: `light` or `dark`, whatever the system is.
+        public var look: String?
+        /// `page` to browse: called when whoever looks wants it as another screen
+        /// has it, with `width`, `height` and `look`; what isn't given is up to the pane
+        /// and the system.
+        public var screen: Call?
+        /// `page` to browse: called when whoever looks has pointed at something on it
+        /// and said what about it. The argument `at` gets it all, as an object; the
+        /// `notes` are what was said until now.
+        public var point: Call?
         /// `image`, `page`, `file`: how high it is at most, in points. A page that is
         /// all there is takes what there is.
         public var height: Double?
@@ -152,7 +179,7 @@ public struct BlockView: Codable, Equatable, Sendable {
         /// `changes`: the argument of `call` that gets the number of the line,
         /// and the one that says it is of a line that was there before.
         public var at: String?, was: String?
-        /// `changes`: what was said about lines.
+        /// `changes`, `page`: what was said about lines, or about what is on it.
         public var notes: [Note]?
 
         public init(_ kind: Kind, text: String? = nil, rows: [Row]? = nil) { self.kind = kind.rawValue; self.text = text; self.rows = rows }
@@ -216,7 +243,7 @@ public struct BlockView: Codable, Equatable, Sendable {
         guard case .object(let o) = v else { return v }
         return .object(Dictionary(uniqueKeysWithValues: o.map { k, v in
             if k == "place" { return (k, tidy(v)) }
-            guard ["parts", "rows", "actions", "trail", "notes"].contains(k) else { return (k, v) }
+            guard ["parts", "rows", "actions", "trail", "notes", "offers"].contains(k) else { return (k, v) }
             return switch v {
             case .object(let e) where e.isEmpty: (k, .list([]))
             case .list(let l): (k, .list(l.map(tidy)))
@@ -280,7 +307,24 @@ public struct BlockView: Codable, Equatable, Sendable {
             try m.has(d.into, .list, for: "files that are dropped")
             if let move = d.move { try m.has(move, .flag, for: "whether they are moved") }
         }
+        for r in rows {
+            guard let p = r.page else { continue }
+            guard p.hasPrefix("/") || Self.isAddress(p) else { throw BlockFailure("the row “\(r.title)” needs an address or a full path as its page") }
+        }
         for p in parts ?? [] {
+            if let point = p.point {
+                guard let at = p.at else { throw BlockFailure("the page needs at: the argument of \(point.method) for what was pointed at") }
+                let m = try c.method(point.method)
+                try m.has(at, .object, for: "what was pointed at")
+                _ = try m.takes.check(point.filled(at, .object([:])), of: m.name)
+            }
+            if let screen = p.screen {
+                let m = try c.method(screen.method)
+                try m.has("width", .integer, for: "how wide the page is")
+                try m.has("height", .integer, for: "how high the page is")
+                try m.has("look", .text, for: "whether it is light or dark")
+                _ = try m.takes.check(screen.args ?? .null, of: m.name)
+            }
             guard let call = p.call, let into = p.into else { continue }
             let m = try c.method(call.method)
             if p.kind == Kind.page.rawValue {
@@ -293,6 +337,11 @@ public struct BlockView: Codable, Equatable, Sendable {
             if let was = p.was { try m.has(was, .flag, for: "a line that was there before") }
             _ = try m.takes.check(call.filled([into: .text(""), at: .integer(1)]), of: m.name)
         }
+    }
+
+    static func isAddress(_ s: String) -> Bool {
+        guard let u = URL(string: s) else { return false }
+        return ["http", "https"].contains(u.scheme?.lowercased()) && u.host?.isEmpty == false
     }
 
     /// The first part with changes to go through.
@@ -310,7 +359,7 @@ public struct BlockView: Codable, Equatable, Sendable {
         "search": "magnifyingglass", "show": "eye", "hide": "eye.slash", "play": "play", "pause": "pause", "stop": "stop",
         "link": "link", "person": "person", "clock": "clock", "calendar": "calendar", "check": "checkmark", "warning": "exclamationmark.triangle",
         "star": "star", "terminal": "terminal", "branch": "arrow.triangle.branch", "settings": "gearshape", "server": "server.rack",
-        "globe": "globe", "phone": "iphone", "message": "bubble", "download": "arrow.down.circle", "upload": "arrow.up.circle",
+        "globe": "globe", "phone": "iphone", "point": "cursorarrow.rays", "message": "bubble", "download": "arrow.down.circle", "upload": "arrow.up.circle",
         "new-folder": "folder.badge.plus", "undo": "arrow.uturn.backward", "check-all": "checkmark.rectangle.stack", "changes": "plusminus", "checklist": "checklist", "verified": "checkmark.seal", "circle": "circle", "circle-check": "checkmark.circle", "working": "circle.dotted", "testing": "circle.dotted",
     ]
 }
@@ -400,6 +449,8 @@ extension BlockView.Part {
             if let file, !file.hasPrefix("/") { return "needs the full path of its file" }
             if browses == true, html != nil { return "can't browse from html: that is the block's own" }
             if let width, width < 200 { return "can't be narrower than 200" }
+            if let look, !["light", "dark"].contains(look) { return "can't look \(look): only light or dark" }
+            if browses != true, look != nil || screen != nil || point != nil { return "has look, screen or point, which are for a page to browse" }
             if let url, address == nil { return "can't show \(url): only http and https" }
             return about == nil ? "needs about: what the page shows, in words" : nil
         case .meter: return value.map { (0...1).contains($0) } == true ? nil : "needs a value from 0 to 1"
@@ -407,7 +458,7 @@ extension BlockView.Part {
         }
     }
     public var address: URL? {
-        guard let u = url.flatMap(URL.init(string:)), ["http", "https"].contains(u.scheme?.lowercased()), u.host?.isEmpty == false else { return nil }
+        guard let u = url.flatMap(URL.init(string:)), BlockView.isAddress(u.absoluteString) else { return nil }
         return u
     }
     /// The port of a page that only the block's own machine can open.
