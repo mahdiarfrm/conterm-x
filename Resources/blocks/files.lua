@@ -179,8 +179,9 @@ end
 
 -- The Neovim this one has opened last.
 local mine
--- Whether there is one to open: nil until the shell has said so, which may take
--- it a moment.
+-- Whether the user has one, so that opening a text means to edit it: nil until the
+-- shell has said so, which may take it a moment. The one that comes with Conterm X
+-- opens only when it is asked for.
 local has_editor
 local function look_for_editor(self)
   ui.exec({ os.getenv("SHELL") or "/bin/sh", "-lc", "command -v nvim" }, {}, function(status)
@@ -242,12 +243,16 @@ local function edit(self, path, done)
     tries = tries + 1
     local state
     for _, b in ipairs(cx.block.list()) do if b.id == new then state = b.state end end
-    if state and not state.server and state.running and tries < 30 then return end
+    -- For a moment none runs, when the user has none and another is started.
+    if state and not state.server and tries < 30 then return end
     stop()
     local none = "there is no nvim on this machine, or not where your shell looks"
     -- The pane says how to get one, and waits for it.
     if state and state.server == "" then has_editor = false return done(nil, none) end
-    if state and (state.server or state.running) then has_editor = true return done { pane = new } end
+    if state and (state.server or state.running) then
+      if state.program and state.program ~= ui.bundled("nvim") then has_editor = true end
+      return done { pane = new }
+    end
     if state then cx.block.close(new) end
     has_editor = false
     self:set { version = self.state.version + 1 }
@@ -348,7 +353,7 @@ local function trail(folder)
 end
 
 return {
-  api = 4,
+  api = 7,
   about = "The files of a folder.",
   takes = { { "path", "text", "The folder, or a file to select in its folder; where it is opened unless given", path = true } },
   again = "go",

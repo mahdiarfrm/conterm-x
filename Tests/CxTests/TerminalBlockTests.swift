@@ -40,8 +40,8 @@ import Testing
     """#
     static let plain = #"return { about = "A program.", terminal = "echo up; read x; exit 7" }"#
 
-    private func harness(_ files: [String: String] = ["job": job, "plain": plain]) throws -> Harness {
-        let h = try Harness(home: true)
+    private func harness(_ files: [String: String] = ["job": job, "plain": plain], tools: String? = nil) throws -> Harness {
+        let h = try Harness(home: true, bin: tools)
         let dir = h.dir.path + "/.config/conterm-x/blocks"
         try FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
         for (name, code) in files { try code.write(toFile: "\(dir)/\(name).lua", atomically: true, encoding: .utf8) }
@@ -357,12 +357,12 @@ import Testing
     }()
 
     /// The block that comes with Conterm X, with another program in it.
-    private func editor(_ program: String) throws -> Harness {
+    private func editor(_ program: String, tools: String? = nil) throws -> Harness {
         let file = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
             .appendingPathComponent("Resources/blocks/nvim.lua")
-        let code = try String(contentsOf: file, encoding: .utf8), run = "\"nvim --cmd"
+        let code = try String(contentsOf: file, encoding: .utf8), run = "start(self, \"nvim\")"
         #expect(code.contains(run))
-        return try harness(["nvim": code.replacingOccurrences(of: run, with: "\"\(program) --cmd")])
+        return try harness(["nvim": code.replacingOccurrences(of: run, with: "start(self, \"\(program)\")")], tools: tools)
     }
 
     private func soon(_ what: String, _ body: () throws -> Bool) throws {
@@ -421,6 +421,38 @@ import Testing
         let h = try editor("\(#require(Self.nvim)) --clean")
         let r = try h.cx(["block", "check", h.dir.path + "/.config/conterm-x/blocks/nvim.lua"])
         #expect(r.code == 0, "\(r.out)")
+    }
+
+    /// The tools as they are in the app, with a Neovim beside them that only says
+    /// what it was started with.
+    private func toolsWithNeovim() throws -> URL {
+        let all = URL(fileURLWithPath: "/tmp/cxt-app-\(UUID().uuidString.prefix(8))"), bin = all.appendingPathComponent("Resources/nvim/bin")
+        try FileManager.default.createDirectory(at: bin, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: all.appendingPathComponent("Helpers"), withIntermediateDirectories: true)
+        for tool in ["cx", "cxd", "cx-hold"] {
+            try FileManager.default.copyItem(atPath: Harness.bin + "/" + tool, toPath: all.path + "/Helpers/" + tool)
+        }
+        try Harness.script("#!/bin/sh\necho \"it is ours\"; for a; do echo \"<$a>\"; done; exec sleep 60\n", at: bin.path + "/nvim")
+        return all
+    }
+
+    @Test func aMachineWithoutNeovimHasTheOneThatCameAlong() throws {
+        let tools = try toolsWithNeovim()
+        defer { try? FileManager.default.removeItem(at: tools) }
+        let h = try editor("no-such-nvim", tools: tools.path + "/Helpers")
+        let id = try open(h, "nvim", ["file": .text("/tmp/it's.txt"), "line": .integer(2)])
+        try h.waitText(id, "</tmp/it's.txt>")
+        let all = try h.text(id)
+        #expect(all.contains("it is ours") && all.contains("<+2>") && !all.contains("not installed"), "\(all)")
+    }
+
+    @Test func onlyWhatCameAlongIsFound() throws {
+        let tools = try toolsWithNeovim()
+        defer { try? FileManager.default.removeItem(at: tools) }
+        let helpers = tools.path + "/Helpers"
+        #expect(CxTools.bundled("nvim", tools: helpers) == tools.path + "/Resources/nvim/bin/nvim")
+        #expect(CxTools.bundled("vim", tools: helpers) == nil && CxTools.bundled("../nvim", tools: helpers) == nil && CxTools.bundled("", tools: helpers) == nil)
+        #expect(CxTools.bundled("nvim", tools: Harness.bin) == nil)
     }
 
     /// In the pane as well as to who calls it.

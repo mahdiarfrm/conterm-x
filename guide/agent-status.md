@@ -259,7 +259,7 @@ the agent's prompt.
 | Comment on the line | Return; Return again keeps the comment, ⇧Return begins a new line |
 | Send the comments | ⇧⌘S |
 | Mark the file as seen, and go to the next | ⌘Return |
-| Open it in Neovim, at the first change | ⌘E, or a double-click. Without Neovim a double-click shows it in the [file manager](files.md) |
+| Open it in Neovim, at the first change | ⌘E, or a double-click. If you have installed no Neovim, a double-click shows it in the [file manager](files.md) |
 
 A file that was seen has a tick until it changes again. **Mark Reviewed** ticks all
 of them, and from then on shows what is new since your review. What the agent

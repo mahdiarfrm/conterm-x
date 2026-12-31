@@ -158,6 +158,7 @@ private func editHere(_ files: [(words: [String], literal: [String])]) -> Never 
     argv += ["--"] + files.flatMap(\.literal)
     var c = argv.map { strdup($0) } + [nil]
     execvp("nvim", &c)
+    if let ours = CxTools.bundled("nvim") { execv(ours, &c) }
     fail("there is no nvim on this machine", 127)
 }
 

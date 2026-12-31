@@ -27,6 +27,7 @@ conterm_video/
 conterm-monitor-*.log
 archive/
 .build-ghostty/
+.build-nvim/
 
 # Second instance for testing: renamed app copy and its isolated state home.
 ContermXDev.app/

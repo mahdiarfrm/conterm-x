@@ -71,7 +71,9 @@ struct PathLink: Equatable {
     }
 }
 
-/// Whether this Mac has a Neovim, asked of the user's shell once.
+/// Whether the user has a Neovim on this Mac, asked of their shell once. The one
+/// that comes with the app doesn't count: who never installed one would be
+/// surprised by it after a click on a file.
 @MainActor enum NeovimHere {
     private static var known: Bool?
     static func ask() async -> Bool {

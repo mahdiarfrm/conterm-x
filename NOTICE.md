@@ -111,6 +111,31 @@ Copyright (c) 2014 Ryan L McIntyre.
 
 ---
 
+## Neovim and what it is made of
+
+The Neovim for Macs without one, version 0.13.0: the program its project released,
+unchanged, in `ContermX.app/Contents/Resources/nvim`. It is under the Apache License
+2.0, and what was contributed under Vim's license is under that. Conterm X is not
+affiliated with the Neovim project.
+
+<https://github.com/neovim/neovim>, where its source is, and in `cmake.deps/deps.txt`
+that of the libraries in it.
+
+Copyright Neovim contributors. All rights reserved.
+
+The licences are in the folder `licenses` beside it:
+
+| | |
+| --- | --- |
+| Neovim | `Neovim.txt` |
+| LuaJIT, libuv, lua-compat-5.3, LPeg, libmpack, Lua CJSON, klib, libvterm, libtermkey, utf8proc | the file of that name |
+| tree-sitter, and the parsers of C, diff, Lua, Markdown and Vim script | `tree-sitter.txt` |
+| luv, and the parsers of queries and Vim's help | Apache License 2.0, as in `Neovim.txt` |
+| unibilium | `unibilium.txt`, `LGPL-3.0.txt` and `GPL-3.0.txt` |
+| LibXDiff | `LGPL-2.1.txt` |
+
+---
+
 ## Sparkle
 
 Checks for, verifies and installs updates of the Mac app. Bundled as

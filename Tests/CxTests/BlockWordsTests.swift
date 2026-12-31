@@ -143,9 +143,9 @@ import Testing
     }
 
     @Test(.enabled(if: TerminalBlockTests.nvim != nil)) func neovimIsEditedWith() throws {
-        let code = try String(contentsOfFile: Self.ours + "/nvim.lua", encoding: .utf8), run = "\"nvim --cmd"
+        let code = try String(contentsOfFile: Self.ours + "/nvim.lua", encoding: .utf8), run = "start(self, \"nvim\")"
         try #require(code.contains(run))
-        let h = try harness(["nvim": code.replacingOccurrences(of: run, with: "\"\(#require(TerminalBlockTests.nvim)) --clean --cmd")])
+        let h = try harness(["nvim": code.replacingOccurrences(of: run, with: "start(self, \"\(#require(TerminalBlockTests.nvim)) --clean\")")])
         let pane = try h.start().pane, file = h.dir.path + "/work/main.go"
         try "one\ntwo\nthree\n".write(toFile: file, atomically: true, encoding: .utf8)
         func cx(_ words: String...) throws -> (out: String, code: Int32) { try h.cx(words, pane: pane) }
@@ -185,7 +185,7 @@ import Testing
     @Test(.enabled(if: TerminalBlockTests.nvim != nil)) func aMissingNeovimIsExplained() throws {
         let code = try String(contentsOfFile: Self.ours + "/nvim.lua", encoding: .utf8), late = "/tmp/cxt-nvim-\(UUID().uuidString.prefix(8))"
         defer { unlink(late) }
-        let h = try harness(["nvim": code.replacingOccurrences(of: "\"nvim --cmd", with: "\"\(late) --clean --cmd")]), pane = try h.start().pane
+        let h = try harness(["nvim": code.replacingOccurrences(of: "start(self, \"nvim\")", with: "start(self, \"\(late) --clean\")")]), pane = try h.start().pane
         let id = try h.cx(["edit", "work/note.txt"], pane: pane).out
         try h.waitText(id, "Then press Return.")
         #expect(try h.text(id).contains("Neovim is not installed here"))
@@ -209,7 +209,7 @@ import Testing
     /// As `EDITOR`: it comes back when the file has been closed.
     @Test(.enabled(if: TerminalBlockTests.nvim != nil)) func anEditorIsWaitedFor() throws {
         let code = try String(contentsOfFile: Self.ours + "/nvim.lua", encoding: .utf8)
-        let h = try harness(["nvim": code.replacingOccurrences(of: "\"nvim --cmd", with: "\"\(#require(TerminalBlockTests.nvim)) --clean --cmd")])
+        let h = try harness(["nvim": code.replacingOccurrences(of: "start(self, \"nvim\")", with: "start(self, \"\(#require(TerminalBlockTests.nvim)) --clean\")")])
         let pane = try h.start().pane
         final class Result: @unchecked Sendable { var code: Int32?; let lock = NSLock() }
         nonisolated(unsafe) let there = h

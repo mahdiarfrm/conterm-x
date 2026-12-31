@@ -53,7 +53,8 @@ and iPad app is in [conterm-x-ios](https://github.com/mahdiarfrm/conterm-x-ios).
   `cx files selected` prints what you have selected in it.
 - **Neovim.** The app draws a Neovim with your own configuration, on this Mac or
   another machine: smooth scrolling, the Mac's shortcuts, and the command line,
-  messages and completions as part of the window.
+  messages and completions as part of the window. One comes with the app, for Macs
+  where none is installed.
 - **The window.** Tabs on top or in a sidebar, splits, tab groups, an overview of
   all tabs, find, themes, and a command palette on `⌘K`. A pill at the top of each
   pane says what goes on in it, such as a build, a copy or a lost connection, also

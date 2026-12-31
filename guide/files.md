@@ -36,7 +36,7 @@ press ⇧⌘G, to type a path; that of a file selects the file.
 | Go to the folder above | the arrow at the top, or ⌫ or ←. The folder you leave is selected |
 | Go to any folder | click it in the path, or ⇧⌘G and type |
 | Find a name in the list | ⌘F, then type |
-| Open a file | double-click it, or press ↩. Text opens in [Neovim](neovim.md) if it is installed. Without it, and for anything else, the preview takes the whole block; Esc goes back to the list |
+| Open a file | double-click it, or press ↩. Text opens in [Neovim](neovim.md) if you have installed one. Without it, and for anything else, the preview takes the whole block; Esc goes back to the list |
 | Open a file in another app | right-click it: the menu names the app |
 | Look into a file | select it. Space hides the preview, and shows it again |
 | Edit it in Neovim | ⌘E too, whatever ↩ does |
@@ -83,8 +83,9 @@ off for all blocks.
 
 ↩ on a text, or ⌘E, opens the file in a [Neovim block](neovim.md) beside the list, on the machine
 the file is on. The next file opens in the same one, as does a file you choose
-when there is another Neovim block in the tab. Neovim has to be installed on that
-machine; if it isn't, the block says so.
+when there is another Neovim block in the tab. A Mac without
+Neovim uses [the one that comes with the app](neovim.md). On Linux it has to be
+installed; if it isn't, the block says so.
 
 ### Drag files
 

@@ -24,6 +24,14 @@ public enum CxTools {
         return URL(fileURLWithPath: me).resolvingSymlinksInPath().deletingLastPathComponent().path
     }()
 
+    /// The path of a program that came with them for machines without it, as
+    /// Neovim does with the app for the Mac.
+    public static func bundled(_ name: String, tools: String = directory) -> String? {
+        guard name.wholeMatch(of: /[a-z][a-z0-9-]*/) != nil else { return nil }
+        let path = (tools as NSString).deletingLastPathComponent + "/Resources/\(name)/bin/\(name)"
+        return access(path, X_OK) == 0 ? path : nil
+    }
+
     /// The app they came in, by its identifier.
     static func app(of tools: String = directory) -> String? {
         let contents = URL(fileURLWithPath: tools).deletingLastPathComponent()

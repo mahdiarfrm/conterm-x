@@ -73,6 +73,7 @@ final class PluginScreen {
         case "ui-exec": return .int(try exec(a))
         case "ui-work": return .int(try work(a))
         case "ui-files": return try files(a["path"]?.string ?? ".")
+        case "ui-bundled": return a["name"]?.string.flatMap { CxTools.bundled($0) }.map(LuaValue.string) ?? .null
         case "ui-cancel": if let id = a["id"]?.line { cancel(id) }
         case "ui-resume":
             resume = resume.map { Array($0.prefix(4)) + (a["args"]?.list ?? []).compactMap(\.string) }

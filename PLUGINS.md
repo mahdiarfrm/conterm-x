@@ -112,6 +112,7 @@ and a click move the focus.
 | `ui.exec(command, { cwd }, function(status, output, cut) end)` | runs a command while the screen goes on; returns a function that stops it. A table is taken as separate words, text as a shell line. Output is cut at 8 MB |
 | `ui.after(seconds, f)`, `ui.every(seconds, f)` | timers; both return a function that stops them |
 | `ui.files(path)` | what is in a folder: `{ name, kind = "folder"/"file"/"other", size, modified, link }`; of a link, all but `name` is of what it leads to |
+| `ui.bundled(name)` | the path of a program that comes with Conterm X for machines without it, or `nil`: `nvim` on a Mac |
 | `ui.copy(paths, folder, done)`, `ui.move(paths, folder, done)` | put files and folders into a folder; see [Changing files](#changing-files) |
 | `ui.rename(path, to, done)`, `ui.folder(path, done)`, `ui.trash(paths, done)`, `ui.back(steps, done)` | another name, a new folder, the Trash, and all of these taken back |
 | `ui.focus(part)` | moves the focus, or returns what has it |
@@ -188,7 +189,7 @@ cx block close $B
 | [`preview`](Resources/blocks/preview.lua) | `address`, or only a port | the page of a server on the machine, loaded again when the server comes back. Without an address it lists the servers to choose from |
 | [`log`](Resources/blocks/log.lua) | `file`, and `mark` if wanted | follows a file that grows. It can be narrowed to lines with a text, and tells the event `marked` for each new line that has `mark` in it |
 | [`agents`](Resources/blocks/agents.lua) | nothing | the coding agents on the machine: which wait for you, which are done and which work. A touch goes to the agent's pane. The events are `waiting` and `done` |
-| [`nvim`](Resources/blocks/nvim.lua) | `file` and `line` if wanted | Neovim, which has to be on the machine. Its state is the file in front, the cursor, the mode and what isn't saved; its methods are `open`, `files`, `selected`, `lines`, `replace`, `command`, `save` and `quit`, and it tells the event `saved` |
+| [`nvim`](Resources/blocks/nvim.lua) | `file` and `line` if wanted | Neovim: the user's own, or on a Mac without one that of Conterm X. Its state is the file in front, the cursor, the mode and what isn't saved; its methods are `open`, `files`, `selected`, `lines`, `replace`, `command`, `save` and `quit`, and it tells the event `saved` |
 | [`review`](Resources/blocks/review.lua) | `path`, `since` and `agent` if wanted | what was changed in a git repository, and comments on lines for the agent that works there. Its methods are `go`, `list`, `changes`, `select`, `seen`, `reviewed`, `commits`, `history`, `commit`, `back`, `comment`, `change`, `remove`, `comments`, `send`, `copy`, `clear` and `edit`, and it tells the events `sent` and `reviewed` |
 | [`todo`](Resources/blocks/todo.lua) | `path` and `agent` if wanted | what there is to do in a folder, for you and the agents there. Its methods are `go`, `list`, `add`, `next`, `done`, `ask`, `answer`, `change`, `first`, `tick`, `again`, `remove`, `undo`, `clear`, `send`, `work`, `attach`, `detach` and `review`, and it tells the events `asks` and `done` |
 | [`checks`](Resources/blocks/checks.lua) | `path` and `agent` if wanted | the commands that show whether something works, run when an agent is done, and what fails. Its methods are `go`, `list`, `run`, `stop`, `add`, `change`, `remove`, `undo`, `refuse`, `auto`, `output`, `select`, `give`, `copy`, `edit` and `review`, and it tells the events `passed` and `failed` |
@@ -214,7 +215,7 @@ yours with the same name replaces it.
 
 ### Versions
 
-`api = 6` in a file says which version of this contract it was written for. A
+`api = 7` in a file says which version of this contract it was written for. A
 version keeps what it has; what is added later makes the next one. Conterm X runs
 files for its own version and all before it. One for a later version is refused
 with a request to update, rather than failing somewhere in between. A file
@@ -229,7 +230,7 @@ prints the version.
 | 4 | `again`, `unsaved` and `path` in [As a command](#as-a-command), `place` and `choose` of a view, and `instead` of a row |
 | 5 | the kind of part `changes`, the icon `check-all`, `link` in what `ui.files` gives, `copy` in what a method gives, and `say` of a terminal |
 | 6 | `kept` and `pane` in [As a command](#as-a-command), [`ui.store`](#what-is-kept-for-a-folder), `self:notify`, `field` and `aside` of a view, `text`, `group` and `mark` of a row, `enter` as a `key`, `icon` of a note, `long` of a method, the icons `changes`, `checklist`, `circle`, `circle-check`, `testing`, `verified` and `working`, and `gently` with `say` of a terminal |
-| 7 | the icon `rename` |
+| 7 | `ui.bundled`, and the icon `rename` |
 
 ### Fields
 

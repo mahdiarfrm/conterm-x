@@ -5,9 +5,13 @@ command line, messages, completions and tabs. It is your own Neovim, with your
 configuration and plugins, on this Mac or on any machine you can reach. Like a
 shell, it goes on in the server when its window closes.
 
-Neovim has to be installed on the machine. The app works with version 0.10 and
-later; an older one is shown as a terminal. Where there is none, the pane says how
-to install it, and goes on with your file when you press Return after that.
+A Mac without Neovim uses the one that comes with the app, version 0.13. It reads
+the same configuration, `~/.config/nvim`, and is plain Neovim if you have none. It
+isn't in the `PATH` of your shells. Once you install one yourself, that one is used.
+
+Yours can be of version 0.10 and later; an older one is shown as a terminal. On Linux
+it has to be installed. Where there is none, the pane says how to do that, and goes
+on with your file when you press Return after it.
 
 ## Open it
 

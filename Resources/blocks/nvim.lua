@@ -152,13 +152,31 @@ end
 ]==]
 
 local function quoted(text) return "'" .. text:gsub("'", "'\\''") .. "'" end
+local function full(self, path)
+  if path:sub(1, 1) == "~" then return (os.getenv("HOME") or "") .. path:sub(2) end
+  return path:sub(1, 1) == "/" and path or self.folder .. "/" .. path
+end
 
--- Whether the shell found no Neovim.
-local missing = false
+-- Whether there is no Neovim, and whether the one that runs came with Conterm X.
+local missing, ours = false, false
 -- Runs in its place then, until Return is pressed. In sh, as the user's own
 -- shell may read a line in another way.
 local advice = [[sh -c 'if command -v brew >/dev/null; then how="Install it with: brew install neovim"; else how="Install it with the package manager of this machine."; fi
 printf "\033[H\033[2J\033[3J\n  Neovim is not installed here, or not where your shell looks.\n\n  %s\n\n  Then press Return." "$how"; read -r _']]
+
+--- The line that starts it with what is to be opened. After a restart of the
+--- machine it takes up the file that was in front.
+local function start(self, program)
+  local file, line = self.state.file, self.state.line
+  if not file or file == "" then
+    file, line = self.args.file and full(self, self.args.file), self.args.line
+  end
+  self:clear("server")
+  local command = program .. " --cmd 'lua load(vim.env.CONTERM_NVIM)()'"
+  if line then command = command .. " +" .. ("%d"):format(line) end
+  if file then command = command .. " -- " .. quoted(file) end
+  return { command = command, env = { CONTERM_NVIM = inside } }
+end
 
 --- Runs f when Neovim can be asked, which takes a moment after it was opened.
 local function ready(self, done, f)
@@ -211,13 +229,8 @@ local function ask(self, done, what, ...)
   ready(self, done, function() send(self, done, what, table.unpack(words, 1, words.n)) end)
 end
 
-local function full(self, path)
-  if path:sub(1, 1) == "~" then return (os.getenv("HOME") or "") .. path:sub(2) end
-  return path:sub(1, 1) == "/" and path or self.folder .. "/" .. path
-end
-
 return {
-  api = 4,
+  api = 7,
   about = "Neovim, which can be told what to open and says what it has open.",
   takes = {
     { "file", "text", "The file or folder to begin with", path = true },
@@ -240,24 +253,21 @@ return {
   streams = { nvim = { "Neovim's own language, for an app that draws it itself", at = "server" } },
   events = { saved = { "A file has been written", gives = { { "file", "text", "The file", required = true } } } },
   terminal = function(self)
-    -- After a restart of the machine it takes up the file that was in front.
-    local file, line = self.state.file, self.state.line
-    if not file or file == "" then
-      file, line = self.args.file and full(self, self.args.file), self.args.line
-    end
-    self:clear("server")
-    missing = false
-    local command = "nvim --cmd 'lua load(vim.env.CONTERM_NVIM)()'"
-    if line then command = command .. " +" .. ("%d"):format(line) end
-    if file then command = command .. " -- " .. quoted(file) end
-    return { command = command, env = { CONTERM_NVIM = inside } }
+    missing, ours = false, false
+    return start(self, "nvim")
   end,
   on = {
     ended = function(self, e)
       if missing then return self:start() end
       -- A shell says so when it has no such program.
-      missing = e.status == 127
-      if not missing then return self:finish() end
+      if e.status ~= 127 then return self:finish() end
+      -- The user's own goes first, also when it is installed later.
+      local bundled = not ours and ui.bundled("nvim")
+      if bundled then
+        ours = true
+        return self:start(start(self, bundled:find("[^%w/._-]") and quoted(bundled) or bundled))
+      end
+      missing = true
       -- Nothing that an app could draw.
       self:set { server = "" }
       self:start(advice)

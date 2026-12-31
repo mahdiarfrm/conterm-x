@@ -321,8 +321,8 @@ end
 -- The files with their patches, by path; what the state has is only the list.
 local files, last, head, prints = nil, nil, "", {}
 
--- Whether there is a Neovim here: nil until the shell has said so, which may
--- take it a moment.
+-- Whether the user has a Neovim here, so that opening a file means to edit it: nil
+-- until the shell has said so, which may take it a moment.
 local has_editor
 local function look_for_editor(self)
   ui.exec({ os.getenv("SHELL") or "/bin/sh", "-lc", "command -v nvim" }, {}, function(status)

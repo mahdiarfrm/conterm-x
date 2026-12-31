@@ -15,6 +15,7 @@ APP=".build/ContermX.staged"
 bash scripts/setup.sh
 bash scripts/build-vt.sh
 bash scripts/build-tailnet.sh macos-arm64
+NVIM="$(bash scripts/fetch-nvim.sh)"
 
 echo "==> swift build -c $CONFIG (arm64)"
 swift build -c "$CONFIG" --arch arm64
@@ -125,6 +126,11 @@ if [[ -d Resources/terminfo ]]; then
     cp -R Resources/terminfo "$APP/Contents/Resources/terminfo"
     echo "OK: bundled Resources/terminfo ($(du -sh "$APP/Contents/Resources/terminfo" | cut -f1))"
 fi
+
+# For a Mac without Neovim. It is left as its project signed it: with the hardened
+# runtime it could load no parser that a plugin has compiled.
+cp -R "$NVIM" "$APP/Contents/Resources/nvim"
+cp -R Resources/nvim-licenses "$APP/Contents/Resources/nvim/licenses"
 
 cp -R Resources/plugins "$APP/Contents/Resources/plugins"
 cp -R Resources/blocks "$APP/Contents/Resources/blocks"
