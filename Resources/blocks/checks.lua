@@ -783,15 +783,16 @@ end
 
 -- MARK: A run
 
--- What failed in the last run of each command, read from what it printed, and the
--- end of that. The run that goes on here.
-local faults, tails, job = {}, {}, nil
+-- What failed in the last run of each command, read from what it printed, the
+-- end of that, and how many lines it was. The run that goes on here.
+local faults, tails, counts, job = {}, {}, {}, nil
 
 --- Reads what a command prints, piece by piece.
 local function reading(id)
-  local r, path, at, rest, tail = reader(), log_of(id), 0, "", {}
+  local r, path, at, rest, tail, count = reader(), log_of(id), 0, "", {}, 0
   local function line(l)
     l = r.line(l)
+    count = count + 1
     tail[#tail + 1] = #l > 2000 and l:sub(1, 2000) .. "…" or l
     if #tail > 2 * lines then tail = table.move(tail, #tail - lines + 1, #tail, 1, {}) end
   end
@@ -821,6 +822,7 @@ local function reading(id)
     if isAll and rest ~= "" then line(rest) rest = "" end
   end
   function out.tail() return clean(table.concat(tail, "\n", math.max(1, #tail - lines + 1))) end
+  function out.count() return count end
   function out.finish() out.more(true) r.finish() return r end
   return out
 end
@@ -877,14 +879,14 @@ local function learn(self, it, from, done)
   local list = {}
   for i, f in ipairs(r.faults) do if i <= most then list[i] = f f.id, f.check = it.id .. " " .. f.key, it.id end end
   place(self, it.line, list, function()
-    faults[it.id], tails[it.id] = list, from.tail()
+    faults[it.id], tails[it.id], counts[it.id] = list, from.tail(), from.count()
     done(r)
   end)
 end
 
 --- Reads what the last runs printed, and lets those go on that wait for it.
 local function recall(self, done)
-  faults, tails = {}, {}
+  faults, tails, counts = {}, {}, {}
   local n = 0
   local function one()
     n = n + 1
@@ -1192,9 +1194,13 @@ local function message(list, bare)
       if #its == 0 then
         local tail = {}
         for l in (tails[it.id] or ""):gmatch("[^\n]+") do tail[#tail + 1] = l end
-        out[#out + 1] = "It ended with status " .. result(it).status .. (#tail > 0 and ". The last of what it printed:\n" .. table.concat(tail, "\n", math.max(1, #tail - 19)) or "")
+        out[#out + 1] = "It ended with status " .. result(it).status .. (#tail > 0 and ". The last of what it printed:\n" .. table.concat(tail, "\n", math.max(1, #tail - 19))
+          or counts[it.id] == 0 and ". It printed nothing." or "")
       end
-      out[#out + 1] = "\n(All that it printed: " .. log_of(it.id) .. ")"
+      -- An agent goes and reads the file, which is outside of its folder, so it
+      -- has to ask for that first: only where there is more in it than is said here.
+      local all = counts[it.id]
+      if #its > 0 or not all or all > 20 then out[#out + 1] = "\n(All that it printed: " .. log_of(it.id) .. ")" end
     end
   end
   return clean(table.concat(out, "\n"))

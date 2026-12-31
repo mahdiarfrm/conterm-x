@@ -233,6 +233,25 @@ import Testing
     private static let test = "echo x >> ../ran; grep -q good state && exit; echo 'state:1:1: error: it is bad'; exit 1"
     private func ran(_ h: Harness) -> Int { ((try? String(contentsOfFile: h.dir.path + "/ran", encoding: .utf8)) ?? "").count / 2 }
 
+    /// The file with all a command printed is outside of the agent's folder, and
+    /// an agent that is sent there asks first whether it may read it.
+    @Test(.enabled(if: hasGit)) func anAgentIsSentToTheFileOnlyForMore() throws {
+        let h = try harness(git: true), pane = try agent(h)
+        for line in ["false", "echo one; echo two; exit 3", "seq 1 30; exit 4"] { _ = try checks(h, "add", line) }
+        let id = try open(h, beside: pane)
+        try h.wait("what fails", timeout: 14) { try phase(h, id) == "failed" && view(h, id).detail?.hasPrefix("3 commands fail") == true }
+        try call(h, id, "give")
+        try h.waitText(pane, "(All that it printed: ")
+        usleep(600_000)
+        // What is typed is seen twice in the pane of this agent, which only repeats it.
+        let all = try h.text(pane).replacingOccurrences(of: "\r", with: "").components(separatedBy: "This fails here: ").dropFirst()
+        func about(_ line: String) throws -> String { try #require(all.first { $0.hasPrefix(line + "\n") }, "\(line) in \(all)") }
+        let none = try about("false"), few = try about("echo one; echo two; exit 3"), many = try about("seq 1 30; exit 4")
+        #expect(none.contains("It ended with status 1. It printed nothing.") && !none.contains("All that it printed"), "\(none)")
+        #expect(few.contains("It ended with status 3. The last of what it printed:\none\ntwo") && !few.contains("All that it printed"), "\(few)")
+        #expect(many.contains("\n29\n30") && !many.contains("\n10\n") && many.contains("(All that it printed: "), "\(many)")
+    }
+
     @Test(.enabled(if: hasGit)) func theyRunWhenAnAgentIsDone() throws {
         let h = try harness(git: true), pane = try agent(h), shop = h.dir.path + "/shop", events = try BlockTests.Watch(h)
         _ = try checks(h, "add", Self.test)
