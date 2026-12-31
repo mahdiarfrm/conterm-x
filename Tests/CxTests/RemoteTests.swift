@@ -200,6 +200,17 @@ import Testing
         #expect(try !t.there.text(far).contains("qq"))
     }
 
+    /// The first that gets through to a machine brings back all that wait for it.
+    @Test(.enabled(if: CxTools.isMac)) func oneThatGetsThroughWakesTheOthers() throws {
+        func hears(_ r: Reached) -> Bool { var p = pollfd(fd: r.fd, events: Int16(POLLIN), revents: 0); return poll(&p, 1, 300) == 1 }
+        let name = "box-\(UUID().uuidString)", one = Reached(name), other = Reached(name), elsewhere = Reached(name + "2")
+        #expect(!hears(one))
+        Reached.tell(name)
+        #expect(hears(one) && hears(other) && !hears(elsewhere))
+        one.took()
+        #expect(!hears(one) && hears(other))
+    }
+
     @Test func unreachableHostSaysWhy() throws {
         let t = try Pair()
         try "".write(toFile: t.there.dir.path + "/down", atomically: true, encoding: .utf8)

@@ -134,6 +134,29 @@ public final class Nudge: Sendable {
     func took() { var b = [UInt8](repeating: 0, count: 256); while read(fd, &b, b.count) > 0 {} }
 }
 
+/// Hears that a machine was reached, by whichever program of this user. Those that
+/// wait for it each try in their own time; so they come back together. Only on a
+/// Mac: elsewhere `fd` is -1, which `poll` skips.
+public final class Reached: Sendable {
+    public let fd: Int32
+    private let token: Int32
+    public init(_ host: String) {
+        var token: Int32 = -1
+        fd = cx_hear(Self.word(host), &token)
+        self.token = token
+    }
+    deinit { if fd >= 0 { cx_hear_end(token) } }
+    public func took() { var b = [UInt8](repeating: 0, count: 256); while read(fd, &b, b.count) > 0 {} }
+
+    public static func tell(_ host: String) { cx_tell(word(host)) }
+    /// Under a prefix that is this user's alone to tell. Everyone can look for
+    /// names, so the host's isn't in it.
+    private static func word(_ host: String) -> String {
+        let sum = host.utf8.reduce(0xcbf2_9ce4_8422_2325 as UInt64) { ($0 ^ UInt64($1)) &* 0x100_0000_01b3 }
+        return "user.uid.\(getuid()).conterm-x.reached.\(String(sum, radix: 36))"
+    }
+}
+
 /// What to look at things by every few seconds. The time asleep counts, so
 /// there is one as the machine wakes.
 public final class Beat: @unchecked Sendable {

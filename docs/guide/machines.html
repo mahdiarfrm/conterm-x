@@ -77,7 +77,7 @@ cx mirror                      <i># how it is going, on either machine</i></code
 <p>What agents there do isn't known then, so none is shown at work. When the connection is back, each pane shows what has happened meanwhile. It looks the same when you open a window while its machine can't be reached.</p>
 <p>In a terminal, <code class=whole>cx attach</code> prints this and tries again by itself:</p>
 <div class="code"><pre tabindex="0"><code>[lost myhost, reconnecting; ctrl-c to stop]</code></pre></div>
-<p>Both try every 2 seconds at first, then less often: up to 20 seconds apart on your tailnet, and up to 2 minutes over <code class=whole>ssh</code>. Any key makes it try at once. What you type while it reconnects isn't sent. <code class=whole>ctrl-c</code> gives up, with status 253; the shell keeps running.</p>
+<p>Both try every 2 seconds at first, then less often: up to 20 seconds apart on your tailnet, and up to 2 minutes over <code class=whole>ssh</code>. Any key makes it try at once. On a Mac, all panes that wait for a machine try as soon as one gets through. What you type while it reconnects isn't sent. <code class=whole>ctrl-c</code> gives up, with status 253; the shell keeps running.</p>
 <p>To wait for a machine that isn't there yet, add <code class=whole>--retry</code>:</p>
 <div class="code"><pre tabindex="0"><code>cx -S myhost attach $P --retry</code></pre></div>
 <p>A command that waits for an answer, such as <code class=whole>cx run</code>, ends with an error when the connection is lost. What it started keeps running; look with <code class=whole>cx read</code>.</p>

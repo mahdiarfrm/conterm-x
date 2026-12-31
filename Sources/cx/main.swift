@@ -433,20 +433,21 @@ private func tellApp(_ word: String) {
     _ = CxSocket.writeAll(STDOUT_FILENO, Data("\u{1b}]2;\(word)\u{7}".utf8))
 }
 
-enum Pause { case over, slept, keys([UInt8]) }
-/// The time before another try to reach a machine. A key ends it, and so does
-/// sleep: the network of before it isn't the one of now.
-func pause(_ seconds: Double, _ beat: Beat) -> Pause {
+enum Pause { case over, slept, reached, keys([UInt8]) }
+/// The time before another try to reach a machine. A key ends it, somebody else
+/// who got through, and sleep: the network of before it isn't the one of now.
+func pause(_ seconds: Double, _ beat: Beat, _ reached: Reached) -> Pause {
     let until = Pulse.now + seconds
     var looked = Pulse.now
     while Pulse.now < until {
-        var p = [pollfd(fd: STDIN_FILENO, events: Int16(POLLIN), revents: 0), pollfd(fd: beat.fd, events: Int16(POLLIN), revents: 0)]
-        _ = poll(&p, 2, Int32(max(0, until - Pulse.now) * 1000) + 1)
+        var p = [STDIN_FILENO, beat.fd, reached.fd].map { pollfd(fd: $0, events: Int16(POLLIN), revents: 0) }
+        _ = poll(&p, 3, Int32(max(0, until - Pulse.now) * 1000) + 1)
         if p[1].revents != 0 { beat.took() }
         if p[0].revents != 0 {
             var b = [UInt8](repeating: 0, count: 256)
             return .keys(Array(b[0..<max(0, read(STDIN_FILENO, &b, b.count))]))
         }
+        if p[2].revents != 0 { reached.took(); return .reached }
         if Beat.hasSlept(since: looked) { return .slept }
         looked = Pulse.now
     }
@@ -481,12 +482,12 @@ func connectToAttach(retry: Bool) -> Int32 {
         if !isShownByApp { CxSocket.complain(Data("cx: \(error)\n[waiting for \(host); return to try now, ctrl-c to close]\n".utf8)) }
         wait(error)
         var failures = 1
-        let beat = Beat()
+        let beat = Beat(), reached = Reached(host)
         while true {
             var asked = false
-            switch pause(Double(CxRemote.retryDelay(after: failures, to: host)), beat) {
+            switch pause(Double(CxRemote.retryDelay(after: failures, to: host)), beat, reached) {
             case .over: break
-            case .slept: failures = 0
+            case .slept, .reached: failures = 0
             case .keys(let k): if k.isEmpty { exit(0) } else { asked = true }
             }
             // Only someone who is there can give ssh a password, and has to see it
@@ -561,6 +562,7 @@ func attach(_ id: String, existingOnly: Bool, retry: Bool, cwd: String?) throws 
         if !isShownByApp { say("\u{1b}[0m\r\n[lost \(host!), reconnecting; ctrl-c to stop]") }
         report(.connecting)
         var failures = 0
+        let reached = Reached(host!)
         while true {
             do {
                 let new = try CxRemote.connect(host!, unattended: true, timeout: 5)
@@ -577,9 +579,9 @@ func attach(_ id: String, existingOnly: Bool, retry: Bool, cwd: String?) throws 
             } catch { explain(error) }
             // Quick while it may be a blip; any key tries at once.
             failures += 1
-            switch pause(failures <= 10 ? 2 : Double(CxRemote.retryDelay(after: failures - 10, to: host!)), beat!) {
+            switch pause(failures <= 10 ? 2 : Double(CxRemote.retryDelay(after: failures - 10, to: host!)), beat!, reached) {
             case .over: break
-            case .slept: failures = 0
+            case .slept, .reached: failures = 0
             case .keys(let k):
                 if k.isEmpty { leave(0) }
                 if k.contains(3) { leave(Cx.unreachableExit, "stopped; the shell is still running on \(host!)") }

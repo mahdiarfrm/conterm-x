@@ -53,6 +53,13 @@ int cx_is_own_address(const char *address);
 /// set on failure. `cx_beat_took` makes it wait for the next time.
 int cx_beat(int seconds);
 void cx_beat_took(int fd);
+
+/// Words between the programs of one user, on a Mac. The descriptor can be read
+/// from once `name` was told; -1 where there are none. `token` ends it, and
+/// closes the descriptor.
+int cx_hear(const char *name, int *token);
+void cx_hear_end(int token);
+void cx_tell(const char *name);
 /// Takes signals whatever whoever started us had blocked. Call it first.
 void cx_unblock_signals(void);
 

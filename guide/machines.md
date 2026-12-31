@@ -184,7 +184,8 @@ In a terminal, `cx attach` prints this and tries again by itself:
 ```
 
 Both try every 2 seconds at first, then less often: up to 20 seconds apart on your
-tailnet, and up to 2 minutes over `ssh`. Any key makes it try at once. What you
+tailnet, and up to 2 minutes over `ssh`. Any key makes it try at once. On a Mac, all
+panes that wait for a machine try as soon as one gets through. What you
 type while it reconnects isn't sent. `ctrl-c` gives up, with status 253; the
 shell keeps running.
 
