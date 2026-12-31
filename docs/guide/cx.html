@@ -44,7 +44,7 @@ cx read $P --lines 20</code></pre></div>
 <p>Or link it into a folder that is on the <code class=whole>PATH</code> already:</p>
 <div class="code"><pre tabindex="0"><code>ln -s /Applications/ContermX.app/Contents/Helpers/cx ~/.local/bin/cx</code></pre></div>
 <p>A link works, a copy doesn't: <code class=whole>cx</code> looks for <code class=whole>cxd</code> beside its own file. On a Linux machine where you installed it with <code>cx -S HOST install</code>, the folder is <code>~/.local/share/conterm-x/Helpers</code>.</p>
-<p><code class=whole>cx help</code> prints the short list of commands. When the server isn't running, commands that open something start it, and commands that only look answer that there is nothing.</p>
+<p><code class=whole>cx help</code> prints the short list of commands, and <code class=whole>cx help COMMAND</code> what it says of one. When the server isn't running, commands that open something start it, and commands that only look answer that there is nothing.</p>
 <h2 id="panes-sessions-and-blocks"><a href="#panes-sessions-and-blocks">Panes, sessions and blocks</a></h2>
 <p>A <strong>pane</strong> is one shell and its screen. A <strong>session</strong> is a set of tabs and splits that belong together. A <strong>block</strong> is anything the server keeps; a pane is the type of block called <code class=whole>terminal</code>. <a href="concepts.html">How it works</a> says more.</p>
 <p>Every one of them has an ID, such as <code>3F2A9C10-6B1E-4D27-9A55-0C7E81D4B2F6</code>. Wherever a command wants one you can give:</p>

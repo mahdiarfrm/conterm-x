@@ -171,9 +171,50 @@ A pane or session is its full ID or the start of it, four characters at
 least; a session is also its name. A pane left out is the one cx runs in.
 -S HOST does it on another machine that has Conterm X: a name your own ssh
 knows, or ts://NAME for one on your tailnet.
+cx help COMMAND, or cx COMMAND --help, prints only what is said of that one.
 --json prints any answer as JSON; { "ok": true } from what only does something.
 A wait that times out exits with 124.
 """
+
+/// What `usage` says of one command: what is there under its name, or of that only
+/// what begins with all of `words`, and the remarks on all of its section.
+func usage(of words: [String]) -> String? {
+    guard let name = words.first else { return nil }
+    var found: [(entry: String, isExact: Bool, notes: String)] = []
+    for section in usage.components(separatedBy: "\n\n") {
+        var entries: [[Substring]] = [], notes: [Substring] = []
+        for line in section.split(separator: "\n").dropFirst() {
+            switch line.prefix { $0 == " " }.count {
+            case 0: break
+            case 2: entries.append([line])
+            // An option of its own stands where the explanations do.
+            case 4: notes.append(line)
+            default: if notes.isEmpty { entries[entries.count - 1].append(line) } else { notes.append(line) }
+            }
+        }
+        for e in entries {
+            let its = e[0].split(separator: " ").drop { $0 == "-S" || $0 == "HOST" }.map(String.init)
+            guard its.first == name else { continue }
+            found.append((e.joined(separator: "\n"), its.starts(with: words), notes.joined(separator: "\n")))
+        }
+    }
+    let exact = found.filter(\.isExact), all = exact.isEmpty ? found : exact
+    guard let last = all.last else { return nil }
+    return "usage: cx [-S host] <command>\n\n" + (all.map(\.entry) + (last.notes.isEmpty ? [] : [last.notes])).joined(separator: "\n")
+}
+
+/// `cx help COMMAND`.
+func help(_ words: [String]) throws {
+    // It has no line of its own.
+    let words = words.first == "redo" ? ["undo"] : words
+    if words.isEmpty { return print(usage) }
+    if let text = usage(of: words) { return print(text) }
+    // Not worth a server that isn't there.
+    var r = Cx.Request(op: .block)
+    r.block = .init(.types)
+    guard try request(r).types?.contains(where: { $0.type == words[0] }) == true else { fail("unknown command \(words[0]); cx help lists them", 64) }
+    print((usage(of: ["<type>"]) ?? "") + "\n\ncx block inspect \(words[0]) lists what it can do.")
+}
 
 func serverPath() -> String {
     if let p = ProcessInfo.processInfo.environment["CX_SERVER"], !p.isEmpty { return p }
@@ -737,9 +778,15 @@ if args.first == "-S" {
     host = args[1]
     args.removeFirst(2)
 }
-let verb = args.isEmpty ? "help" : args.removeFirst()
+var verb = args.isEmpty ? "help" : args.removeFirst()
 // Only before `--`: after it the word belongs to the command.
-let ownEnd = args.firstIndex(of: "--") ?? args.count
+var ownEnd = args.firstIndex(of: "--") ?? args.count
+// A script and a plugin have options of their own.
+if args.first == "-h" || args[..<(verb == "do" || verb == "plugin" && args.first == "run" ? min(1, ownEnd) : ownEnd)].contains("--help") {
+    args = [verb] + args.prefix { !$0.hasPrefix("-") }
+    verb = "help"
+    ownEnd = args.count
+}
 let json = args[..<ownEnd].contains("--json")
 if json { args = args[..<ownEnd].filter { $0 != "--json" } + args[ownEnd...] }
 func parse(_ flags: Set<String> = [], text: Int? = nil) -> Arguments { Arguments(args, flags: flags, text: text) }
@@ -945,7 +992,7 @@ do {
     case "do": luaDo(Array(CommandLine.arguments.drop { $0 != "do" }.dropFirst()))
     case "config": try luaConfig(parse().word(0))
     case "plugin": try plugin(Array(CommandLine.arguments.drop { $0 != "plugin" }.dropFirst()))
-    case "help", "-h", "--help": print(usage)
+    case "help", "-h", "--help": try help(args)
     case "--version":
         guard host == nil else { fail("cx -S HOST server says which version runs there", 64) }
         if json { try printJSON(["version": Cx.version]) } else { print("cx \(Cx.version)") }

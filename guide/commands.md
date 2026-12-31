@@ -1111,11 +1111,16 @@ a skill and answers only to refuse one that drives another terminal.
 ### cx help
 
 ```
-cx help
+cx help [COMMAND]
+cx COMMAND --help
 ```
 
 Prints the list of commands. So do `cx`, `cx -h` and `cx --help`. An unknown
 command prints it on standard error and ends with 64.
+
+With a command it prints only what the list says of that one, and with two words of
+that alone, as in `cx help block open`. After the name of a script or a plugin,
+`--help` is for the script or the plugin.
 
 ### cx --version
 

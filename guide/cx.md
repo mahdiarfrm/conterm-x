@@ -53,7 +53,8 @@ A link works, a copy doesn't: `cx` looks for `cxd` beside its own file. On a
 Linux machine where you installed it with `cx -S HOST install`, the folder is
 `~/.local/share/conterm-x/Helpers`.
 
-`cx help` prints the short list of commands. When the server isn't running,
+`cx help` prints the short list of commands, and `cx help COMMAND` what it says of
+one. When the server isn't running,
 commands that open something start it, and commands that only look answer that
 there is nothing.
 
