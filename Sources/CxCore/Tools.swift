@@ -11,6 +11,11 @@ public enum CxTools {
         #endif
     }
 
+    /// `26.1 (25B78)`, from `Version 26.1 (Build 25B78)`.
+    public static var systemVersion: String {
+        ProcessInfo.processInfo.operatingSystemVersionString.replacingOccurrences(of: "Version ", with: "").replacingOccurrences(of: "Build ", with: "")
+    }
+
     /// The folder `cx` and `cxd` are in.
     public static let directory: String = {
         #if canImport(Darwin)

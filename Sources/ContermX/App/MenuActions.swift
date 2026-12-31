@@ -103,7 +103,7 @@ extension AppDelegate {
             #selector(newWindow(_:)), #selector(showAboutPanel(_:)),
             #selector(checkForUpdates(_:)), #selector(quitOrCloseWindow(_:)),
             #selector(quitAndEndAll(_:)), #selector(quitCompletely(_:)),
-            #selector(openProjectPage(_:)), #selector(openIssues(_:)),
+            #selector(openGuide(_:)), #selector(openProjectPage(_:)), #selector(reportIssue(_:)),
             #selector(toggleQuickTerminal(_:)),
         ]
         if NSApp.keyWindow is QuickPanel {
@@ -307,9 +307,7 @@ extension AppDelegate {
     @objc func openInVSCode(_ sender: Any?)  { state.openCurrentDir(in: .vscode) }
     @objc func showShortcuts(_ sender: Any?) { SettingsModel.shared.show(.shortcuts) }
     @objc func showWelcome(_ sender: Any?) { state?.setupWizardVisible = true }
-    @objc func openProjectPage(_ sender: Any?)  { open("https://github.com/mahdiarfrm/conterm-x") }
-    @objc func openIssues(_ sender: Any?)       { open("https://github.com/mahdiarfrm/conterm-x/issues") }
-    private func open(_ url: String) {
-        if let u = URL(string: url) { NSWorkspace.shared.open(u) }
-    }
+    @objc func openGuide(_ sender: Any?)       { NSWorkspace.shared.open(AppInfo.guide) }
+    @objc func openProjectPage(_ sender: Any?) { NSWorkspace.shared.open(AppInfo.project) }
+    @objc func reportIssue(_ sender: Any?)     { NSWorkspace.shared.open(AppInfo.newIssue) }
 }

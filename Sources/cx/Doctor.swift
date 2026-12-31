@@ -58,15 +58,13 @@ private enum Doctor {
         var u = utsname()
         uname(&u)
         func text<T>(_ t: T) -> String { withUnsafeBytes(of: t) { String(decoding: $0.prefix { $0 != 0 }, as: UTF8.self) } }
-        let v = ProcessInfo.processInfo.operatingSystemVersionString
         var out: [String] = []
         if CxTools.isMac {
-            // Version 26.1 (Build 25B78)
-            out.append(row("macOS", v.replacingOccurrences(of: "Version ", with: "").replacingOccurrences(of: "Build ", with: "")))
+            out.append(row("macOS", CxTools.systemVersion))
         } else {
             let name = (try? String(contentsOfFile: "/etc/os-release", encoding: .utf8))?.split(separator: "\n").first { $0.hasPrefix("PRETTY_NAME=") }
             // Who builds a kernel can add a name to its version.
-            out.append(row("Linux", (name.map { $0.dropFirst(12).trimmingCharacters(in: ["\""]) } ?? v) + ", kernel \(text(u.release).prefix { $0.isNumber || $0 == "." })"))
+            out.append(row("Linux", (name.map { $0.dropFirst(12).trimmingCharacters(in: ["\""]) } ?? CxTools.systemVersion) + ", kernel \(text(u.release).prefix { $0.isNumber || $0 == "." })"))
         }
         out.append(row("processor", text(u.machine)))
         let env = ProcessInfo.processInfo.environment, shell = ((env["SHELL"] ?? "") as NSString).lastPathComponent

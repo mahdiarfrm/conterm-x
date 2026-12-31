@@ -80,7 +80,7 @@ private struct AboutView: View {
                 DropButton(title: "GitHub", symbol: "chevron.left.forwardslash.chevron.right") {
                     NSWorkspace.shared.open(AppInfo.project)
                 }
-                DropButton(title: "Report a bug", symbol: "ladybug") { NSWorkspace.shared.open(AppInfo.issues) }
+                DropButton(title: "Report a bug", symbol: "ladybug") { NSWorkspace.shared.open(AppInfo.newIssue) }
             }
             .rollUp(delay: 0.30, blurs: false)
             VStack(spacing: 7) {

@@ -322,9 +322,11 @@ enum MainMenu {
         return root
     }
 
-    private static func makeHelpMenu(delegate: AppDelegate) -> NSMenuItem {
+    static func makeHelpMenu(delegate: AppDelegate) -> NSMenuItem {
         let root = NSMenuItem()
         let menu = NSMenu(title: "Help")
+        menu.addItem(item("Conterm X Guide",
+                          action: #selector(AppDelegate.openGuide(_:)), target: delegate))
         menu.addItem(item("Keyboard Shortcuts",
                           action: #selector(AppDelegate.showShortcuts(_:)), target: delegate))
         menu.addItem(item("Welcome to Conterm X",
@@ -333,7 +335,7 @@ enum MainMenu {
         menu.addItem(item("Conterm X on GitHub",
                           action: #selector(AppDelegate.openProjectPage(_:)), target: delegate))
         menu.addItem(item("Report an Issue…",
-                          action: #selector(AppDelegate.openIssues(_:)), target: delegate))
+                          action: #selector(AppDelegate.reportIssue(_:)), target: delegate))
         NSApp.helpMenu = menu
         root.submenu = menu
         return root

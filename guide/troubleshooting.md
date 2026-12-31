@@ -73,8 +73,10 @@ cx config check
 
 ## Report a problem
 
-Open an [issue](https://github.com/mahdiarfrm/conterm-x/issues) with what you did,
-and what happened instead. Attach the file that this writes:
+Choose Help › **Report an Issue…** in the app, or open an
+[issue](https://github.com/mahdiarfrm/conterm-x/issues) on GitHub. The app fills in
+the versions of Conterm X and of macOS. Say what you did and what happened instead,
+and attach the file that this writes:
 
 ```sh
 cx doctor report.txt

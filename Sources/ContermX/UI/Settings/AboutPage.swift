@@ -1,3 +1,4 @@
+import CxCore
 import SwiftUI
 
 struct AboutPage: View {
@@ -23,7 +24,7 @@ struct AboutPage: View {
             }
             Section {
                 LabeledContent("Source code") { Link("GitHub", destination: AppInfo.project).foregroundStyle(.primary) }
-                LabeledContent("Problems and ideas") { Link("Report a bug", destination: AppInfo.issues).foregroundStyle(.primary) }
+                LabeledContent("Problems and ideas") { Link("Report a bug", destination: AppInfo.newIssue).foregroundStyle(.primary) }
             }
             Section {
                 ForEach(AppInfo.credits, id: \.self) { Text($0) }
@@ -40,7 +41,34 @@ struct AboutPage: View {
 @MainActor
 enum AppInfo {
     static let project = URL(string: "https://github.com/mahdiarfrm/conterm-x")!
-    static let issues = URL(string: "https://github.com/mahdiarfrm/conterm-x/issues")!
+    static let guide = URL(string: "https://mahdiarfrm.github.io/conterm-x/guide/")!
+
+    /// A new issue on GitHub with the versions in it. They are all it says of this
+    /// Mac: issues are public, and what an address holds is sent as it is opened.
+    static var newIssue: URL {
+        newIssue(versions: "Conterm X \(version), libghostty \(libghostty), macOS \(CxTools.systemVersion)")
+    }
+    static func newIssue(versions: String) -> URL {
+        let body = """
+            **What I did**
+
+
+            **What happened instead**
+
+
+            **Versions**
+            \(versions)
+
+            **Report**
+            Run `cx doctor report.txt` in a pane and attach the file. It has no names, addresses or paths in it.
+            """
+        var to = URLComponents(url: project.appendingPathComponent("issues/new"), resolvingAgainstBaseURL: false)!
+        to.queryItems = [.init(name: "body", value: body)]
+        // It stands for a space there.
+        to.percentEncodedQuery = to.percentEncodedQuery?.replacingOccurrences(of: "+", with: "%2B")
+        return to.url!
+    }
+
     static let copyright = "© 2026 Mahdiyar Faramarzpour"
     static let credits = [
         "libghostty, the terminal core, by Mitchell Hashimoto.",
