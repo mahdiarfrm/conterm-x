@@ -125,7 +125,7 @@ public struct PluginGrant: Sendable {
     /// Nil for a file of the user's own or of Conterm X, which has none. One
     /// whose record can't be read may do nothing.
     public static func of(_ path: String) -> PluginGrant? {
-        guard let home = real(InstalledPlugin.home), let file = real(path), file.hasPrefix(home + "/") else { return nil }
+        guard let home = real(InstalledPlugin.home), let file = place(path), file.hasPrefix(home + "/") else { return nil }
         let name = String(file.dropFirst(home.count + 1).prefix { $0 != "/" })
         guard !Policy.current.forbids(.plugins), let p = InstalledPlugin.get(name) else { return .init(name: name, allowed: []) }
         return .init(name: name, allowed: Set(p.allowed))
@@ -134,6 +134,18 @@ public struct PluginGrant: Sendable {
         guard let r = realpath(p, nil) else { return nil }
         defer { free(r) }
         return String(cString: r)
+    }
+    /// Where a file is, or was: a block of a plugin that was removed can still be
+    /// open, and its file is still that plugin's and not the user's own.
+    private static func place(_ path: String) -> String? {
+        var at = (path as NSString).standardizingPath, gone: [String] = []
+        while true {
+            if let r = real(at) { return ([r] + gone.reversed()).joined(separator: "/") }
+            let last = (at as NSString).lastPathComponent
+            guard at.hasPrefix("/"), at != "/", last != ".." else { return nil }
+            gone.append(last)
+            at = (at as NSString).deletingLastPathComponent
+        }
     }
 
     public func has(_ n: PluginNeed) -> Bool { allowed.contains(n) || allowed.contains(.run) }

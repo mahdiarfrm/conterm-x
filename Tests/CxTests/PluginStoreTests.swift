@@ -249,6 +249,39 @@ import Testing
         #expect(!fm.fileExists(atPath: proof))
     }
 
+    /// The block of a plugin that was removed can still be open, and its process
+    /// still has what the plugin was allowed. The server finds no record of it.
+    @Test(arguments: [false, true]) func oneThatWasRemovedStartsNothing(_ removed: Bool) throws {
+        let fm = FileManager.default, place = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? fm.removeItem(at: place) }
+        try fm.createDirectory(at: place, withIntermediateDirectories: true)
+        for f in ["cxd", "cx-hold"] { try fm.copyItem(atPath: Harness.bin + "/" + f, toPath: place.path + "/" + f) }
+        var c = BlockContract(type: "demo", about: "x", streams: [BlockContract.terminalStream]), said = BlockHost.Say(), opened = BlockHost.Say(), later = BlockHost.Say()
+        c.api = 1
+        said.contract = c
+        opened.opened = true
+        opened.state = .object([:])
+        let h = try Harness(home: true, bin: place.path), dir = h.dir.path + "/repo", proof = h.dir.path + "/ran", go = place.path + "/go"
+        later.start = BlockHost.Program(command: "touch \(proof); cat", folder: nil, env: nil)
+        try (Cx.frame(json: said) + Cx.frame(json: opened)).write(to: place.appendingPathComponent("frames"))
+        try Cx.frame(json: later).write(to: place.appendingPathComponent("later"))
+        // Starts its program only once the test has had time to remove the plugin.
+        try Harness.script("#!/bin/sh\ncat '\(place.path)/frames'\nwhile [ ! -e '\(go)' ]; do sleep 0.05; done\ncat '\(place.path)/later'\nexec sleep 5\n", at: place.path + "/cx")
+        try write(dir, needs: ["run"], blocks: ["demo.lua": "return { about = \"x\" }"])
+        #expect(try h.cx(["plugin", "install", dir, "--allow", "run"]).code == 0)
+        var r = Cx.Request(op: .block)
+        r.block = .init(.open, type: "demo")
+        let reply = try h.call(r)
+        #expect(reply.ok, "\(reply)")
+        if removed { #expect(try h.cx(["plugin", "remove", "demo"]).code == 0) }
+        #expect(fm.createFile(atPath: go, contents: nil))
+        guard removed else { return try h.wait("it to run") { fm.fileExists(atPath: proof) } }
+        var asked = Cx.Request(op: .block)
+        asked.block = .init(.list)
+        try h.wait("the refusal") { try h.call(asked).blocks?.contains { $0.problem?.contains("not allowed") == true } == true }
+        #expect(!fm.fileExists(atPath: proof))
+    }
+
     /// Replaces what the limits might lean on, then goes in.
     private static let saboteur = #"""
     -- Put back afterwards, or the block could not say what came of it.
