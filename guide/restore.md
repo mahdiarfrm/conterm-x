@@ -60,6 +60,11 @@ own history.
   conversation there means nothing here. Run it in a
   [session on that machine](machines.md) instead.
 - **The conversation's file is gone.** The command is made from it.
+- **The conversation is kept elsewhere.** A name that comes from a terminal is
+  only believed in the folders where the agents keep their conversations:
+  `~/.claude/projects`, `~/.codex/sessions`, `~/.codex/archived_sessions` and
+  `~/.gemini/tmp`. A file in another folder is never read, whatever a program
+  prints.
 
 See what the server knows of a pane while the program runs:
 

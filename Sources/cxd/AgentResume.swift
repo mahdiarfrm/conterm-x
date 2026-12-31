@@ -6,7 +6,9 @@ enum AgentResume {
     /// hooks or plugin report; nil when that names none. Agents that say
     /// themselves how to bring them back come first, see `ResumeReport`.
     static func line(_ a: Cx.Agent?, forks: Bool = false) -> String? {
-        guard let a, let named = a.transcript else { return nil }
+        // Also of what was saved before names were looked at, or by another machine.
+        guard let a, let named = a.transcript, AgentConversation.accepts(named, of: a.tool, home: CxTools.basicEnvironment()["HOME"] ?? NSHomeDirectory())
+        else { return nil }
         // What is typed into a shell must be an ID and nothing else.
         let file = ((named as NSString).lastPathComponent as NSString).deletingPathExtension
         switch a.tool {
@@ -27,10 +29,7 @@ enum AgentResume {
             guard let lines = head(of: named), let id = lines.first?.sessionId, isID(id),
                   lines.count(where: { $0.type != nil }) > 1 else { return nil }
             return "gemini --resume " + id
-        case "opencode":
-            guard named.hasPrefix("ses_"), named.utf8.count <= 64,
-                  named.dropFirst(4).utf8.allSatisfy({ (48...57).contains($0) || (65...90).contains($0) || (97...122).contains($0) }) else { return nil }
-            return "opencode --session " + named
+        case "opencode": return "opencode --session " + named
         default: return nil
         }
     }

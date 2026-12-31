@@ -124,7 +124,7 @@ extension AppState {
     /// What its server says of a pane's agent: as something happens, or in a list
     /// of all that is there.
     func agent(in pane: Pane, _ agent: Cx.Agent?, title: String? = nil, isNews: Bool = true) {
-        if let path = agent?.transcript, !path.isEmpty { pane.agentTranscriptPath = path }
+        if let agent, let path = agent.transcript { pane.takeConversation(path, of: agent.tool, isFar: host(of: pane) != nil) }
         // Its terminal says so only once it is looked at.
         if agent != nil, pane.programTitle == nil, let title { pane.programTitle = title }
         self.agent(in: pane, agent.map { AgentTool(rawValue: $0.tool) ?? .generic } ?? pane.agent.tool, .init(agent), stopped: agent?.stopped == true, isNews: isNews)
@@ -133,7 +133,7 @@ extension AppState {
     /// An agent in a pane has begun, asks or is done, whatever the pane shows.
     func agent(in pane: Pane, _ tool: AgentTool, _ phase: AgentStatus.Phase, stopped: Bool = false, isNews: Bool = true) {
         let tab = tabs.first { $0.paneTree.root.findLeaf(of: pane.id) != nil }
-        if phase == .idle { pane.agentTranscriptPath = nil; pane.agentTopic = nil }
+        if phase == .idle { pane.takeConversation(nil, of: tool.rawValue); pane.agentTopic = nil }
         let prev = pane.agent.phase
         // The title can come before the agent does.
         if phase != .idle, pane.agentTopic == nil, let title = pane.programTitle,

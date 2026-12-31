@@ -1,5 +1,7 @@
-import Testing
+import AppKit
+import CxCore
 import Foundation
+import Testing
 @testable import ContermX
 
 /// Structural behavior of the pane tree: split, close, focus, snapshot
@@ -157,23 +159,46 @@ import Foundation
     @Test func agentSessionIDFromTranscriptPath() {
         let pane = Pane()
         pane.agent = AgentStatus(phase: .working, tool: .claude)
-        pane.agentTranscriptPath = "/x/projects/abc-123.jsonl"
+        pane.takeConversation(InstanceState.userHome + "/.claude/projects/-x/abc-123.jsonl", of: "claude")
         #expect(PaneNode.agentSessionID(for: pane) == "abc-123")
     }
 
     @Test func agentSessionIDRequiresRunningClaudeWithTranscript() {
         let idle = Pane()
-        idle.agentTranscriptPath = "/x/abc.jsonl"
+        idle.takeConversation(InstanceState.userHome + "/.claude/projects/-x/abc.jsonl", of: "claude")
         #expect(PaneNode.agentSessionID(for: idle) == nil)
 
         let opencode = Pane()
         opencode.agent = AgentStatus(phase: .working, tool: .opencode)
-        opencode.agentTranscriptPath = "/x/abc.jsonl"
+        opencode.takeConversation("ses_1", of: "opencode")
         #expect(PaneNode.agentSessionID(for: opencode) == nil)
 
         let noJsonl = Pane()
         noJsonl.agent = AgentStatus(phase: .working, tool: .claude)
-        noJsonl.agentTranscriptPath = "/x/abc.txt"
+        noJsonl.takeConversation(InstanceState.userHome + "/.claude/projects/-x/abc.txt", of: "claude")
         #expect(PaneNode.agentSessionID(for: noJsonl) == nil)
+    }
+
+    /// Whatever a pane shows can name a file, and the window reads the one that is
+    /// taken for the conversation.
+    @Test func onlyAConversationOfTheAgentIsTaken() {
+        _ = NSApplication.shared
+        let state = AppState(prefs: Preferences(), ghostty: nil, showLaunchOverlay: false), pane = Pane(), real = InstanceState.userHome + "/.claude/projects/-x/abc.jsonl"
+        for forged in ["/etc/passwd", "/tmp/a.jsonl", InstanceState.userHome + "/.claude/projects/../../a.jsonl", "a.jsonl", ""] {
+            state.agent(in: pane, Cx.Agent(tool: "claude", phase: .working, transcript: forged))
+            #expect(pane.agentTranscriptPath == nil, "\(forged)")
+        }
+        state.agent(in: pane, Cx.Agent(tool: "opencode", phase: .working, transcript: "ses_1"))
+        #expect(pane.agentTranscriptPath == nil)
+        state.agent(in: pane, Cx.Agent(tool: "claude", phase: .working, transcript: real))
+        #expect(pane.agentTranscriptPath == real)
+        state.agent(in: pane, Cx.Agent(tool: "claude", phase: .attention, transcript: "/tmp/a.jsonl"))
+        #expect(pane.agentTranscriptPath == real)
+        state.agent(in: pane, nil)
+        #expect(pane.agentTranscriptPath == nil)
+        // One on another machine names a file there.
+        let far = Pane(host: "box")
+        state.agent(in: far, Cx.Agent(tool: "claude", phase: .working, transcript: real))
+        #expect(far.agentTranscriptPath == nil)
     }
 }

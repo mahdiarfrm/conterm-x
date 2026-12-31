@@ -261,6 +261,7 @@ final class Pane {
             self.activity.notified(body)
         }
         activity.screen = { [weak self] in self?.screen.shown ?? "" }
+        activity.home = baseEnv["CONTERM_USER_HOME"] ?? baseEnv["HOME"] ?? NSHomeDirectory()
         listen()
     }
     private func listen() {

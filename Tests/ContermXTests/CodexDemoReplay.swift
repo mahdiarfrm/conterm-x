@@ -34,7 +34,7 @@ struct CodexDemoReplay {
                 }
                 pane.applyToolEvent(event)
             } else {
-                if parts.count > 2, !parts[2].isEmpty { pane.agentTranscriptPath = parts[2] }
+                if parts.count > 2 { pane.takeConversation(parts[2], of: parts[0]) }
                 let phase: AgentStatus.Phase
                 switch state {
                 case "start", "idle", "stop": phase = .ready
@@ -43,7 +43,7 @@ struct CodexDemoReplay {
                 case "end", "exit":           phase = .idle
                 default: continue
                 }
-                if phase == .idle { pane.agentTranscriptPath = nil }
+                if phase == .idle { pane.takeConversation(nil, of: parts[0]) }
                 // Settling open runs and clearing them at session end is
                 // the pane's own reaction to the phase (see Pane.agent).
                 pane.agent = AgentStatus(phase: phase, tool: tool)

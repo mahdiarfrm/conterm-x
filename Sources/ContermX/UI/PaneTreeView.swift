@@ -225,7 +225,7 @@ func makePaneSurface(pane: Pane,
                 AgentCenter.shared.scheduleToolEnrichment()
                 return
             }
-            if parts.count > 2, !parts[2].isEmpty { pane.agentTranscriptPath = parts[2] }
+            if parts.count > 2 { pane.takeConversation(parts[2], of: toolRaw, isFar: !isLocal) }
             let phase: AgentStatus.Phase
             switch stateStr {
             case "start", "idle", "stop": phase = .ready

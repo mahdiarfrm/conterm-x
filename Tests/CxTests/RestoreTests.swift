@@ -47,7 +47,7 @@ import Testing
 
     @Test func claudeResumesItsConversation() throws {
         let h = try Harness(), p = try h.start().pane
-        let id = UUID().uuidString.lowercased(), t = h.dir.path + "/\(id).jsonl"
+        let id = UUID().uuidString.lowercased(), t = try h.conversation("\(id).jsonl")
         try FileManager.default.createDirectory(atPath: h.dir.path + "/it's here", withIntermediateDirectories: true)
         try "{\"type\":\"summary\"}\n{\"cwd\":\"\(h.dir.path)/it's here\"}\n".write(toFile: t, atomically: true, encoding: .utf8)
         // Stands in for the real one, and says how it was called.
@@ -68,8 +68,8 @@ import Testing
         case "gemini": ("session-2026-12-23T10-00-\(id.prefix(8)).jsonl", "{\"sessionId\":\"\(id)\"}\n{\"type\":\"user\"}\n{\"type\":\"user\"}", "--resume \(id)")
         default: ("", "", "--session ses_4aBc09")
         }
-        if !file.isEmpty { try (line + "\n").write(toFile: at + "/" + file, atomically: true, encoding: .utf8) }
-        let named = file.isEmpty ? "ses_4aBc09" : at + "/" + file
+        let named = file.isEmpty ? "ses_4aBc09" : try h.conversation(file, of: tool)
+        if !file.isEmpty { try (line + "\n").write(toFile: named, atomically: true, encoding: .utf8) }
         try "\(tool)() { echo \"RESUMED $* in $PWD\"; }\n".write(toFile: at + "/.zshrc", atomically: true, encoding: .utf8)
         try h.send(p, "printf '\\e]9;conterm-agent:\(tool):prompt:\(named)\\a\\e]7501;state=done:app=\(tool)\\a'; sleep 30\r")
         try h.wait("agent") { try h.call(.init(op: .list)).panes?.first?.agent == Cx.Agent(tool: tool, phase: .ready, transcript: named) }
@@ -83,7 +83,7 @@ import Testing
     @Test func afterARebootEveryPaneStartsByItself() throws {
         let h = try Harness(), one = try h.start(), two = try h.start()
         let beside = try h.cx(["split", one.pane]).out
-        let id = UUID().uuidString.lowercased(), t = h.dir.path + "/\(id).jsonl"
+        let id = UUID().uuidString.lowercased(), t = try h.conversation("\(id).jsonl")
         try "{\"cwd\":\"\(h.dir.path)\"}\n".write(toFile: t, atomically: true, encoding: .utf8)
         // Without a window it is the login shell that starts.
         for f in [".zshrc", ".bashrc", ".bash_profile"] {
@@ -165,8 +165,9 @@ import Testing
         let h = try Harness(), p = try h.start().pane
         try "opencode() { echo RESUMED; }\n".write(toFile: h.dir.path + "/.zshrc", atomically: true, encoding: .utf8)
         try h.send(p, "printf '\\e]9;conterm-agent:opencode:idle:ses_1;id\\a'; sleep 30\r")
-        try h.wait("agent") { try h.call(.init(op: .list)).panes?.first?.agent?.transcript == "ses_1;id" }
-        try h.restart()
+        try h.wait("agent") { try h.call(.init(op: .list)).panes?.first?.agent == Cx.Agent(tool: "opencode", phase: .ready) }
+        // As a server saved it that took any name.
+        try h.restart { try h.saved(p, transcript: "ses_1;id") }
         let a = try reattach(h, p)
         try h.send(p, "echo READY\r")
         try h.wait("shell") { try h.text(p).contains("\nREADY") }
@@ -174,11 +175,62 @@ import Testing
         _ = a
     }
 
+    /// A file that was unpacked or fetched says which folder to go to, and whatever
+    /// prints it can name it: neither is a conversation of the agent.
+    @Test(arguments: ["elsewhere", "around", "another's", "its own report"]) func aForgedConversationIsNotTaken(_ how: String) throws {
+        let h = try Harness(), p = try h.start().pane, id = UUID().uuidString.lowercased(), at = h.dir.path
+        _ = try h.conversation("x.jsonl")
+        let forged = switch how {
+        case "around": at + "/.claude/projects/-work/../../../\(id).jsonl"
+        case "another's": try h.conversation("rollout-2026-12-23T10-00-00-\(id).jsonl", of: "codex")
+        default: at + "/\(id).jsonl"
+        }
+        try "{\"cwd\":\"\(at)\"}\n".write(toFile: forged, atomically: true, encoding: .utf8)
+        try "claude() { echo RESUMED; }\n".write(toFile: at + "/.zshrc", atomically: true, encoding: .utf8)
+        let own = how == "its own report" ? "\\e]7501;state=working:app=claude-code\\a" : ""
+        try h.send(p, "printf '\(own)\\e]9;conterm-agent:claude:prompt:\(forged)\\a'; sleep 30\r")
+        try h.wait("agent") { try h.call(.init(op: .list)).panes?.first?.agent?.phase == .working }
+        usleep(300_000)
+        #expect(try h.call(.init(op: .list)).panes?.first?.agent == Cx.Agent(tool: "claude", phase: .working))
+        try h.restart { try h.saved(p, transcript: forged) }
+        let a = try reattach(h, p)
+        try h.send(p, "echo READY\r")
+        try h.wait("shell") { try h.text(p).contains("\nREADY") }
+        #expect(try !h.text(p).contains("RESUMED"))
+        _ = a
+    }
+
+    /// What an agent prints on the way doesn't take its conversation from it.
+    @Test func aForgedConversationLeavesTheRealOne() throws {
+        let h = try Harness(), p = try h.start().pane, real = try h.conversation("\(UUID().uuidString.lowercased()).jsonl")
+        func agent() throws -> Cx.Agent? { try h.call(.init(op: .list)).panes?.first?.agent }
+        try h.send(p, "printf '\\e]9;conterm-agent:claude:start:\(real)\\a\\e]9;conterm-agent:claude:prompt:/etc/x.jsonl\\a'; sleep 30\r")
+        try h.wait("agent") { try agent()?.phase == .working }
+        #expect(try agent()?.transcript == real)
+    }
+
+    @Test func aConversationIsWhereItsAgentKeepsThem() {
+        func ok(_ path: String, _ tool: String = "claude", home: String = "/Users/me") -> Bool { AgentConversation.accepts(path, of: tool, home: home) }
+        #expect(ok("/Users/me/.claude/projects/-work/a.jsonl") && ok("/Users/me/.claude/projects/-work/a.jsonl", home: "/Users/me/"))
+        #expect(ok("/Users/me/.codex/sessions/2026/12/23/rollout-a.jsonl", "codex") && ok("/Users/me/.codex/archived_sessions/rollout-a.jsonl", "codex"))
+        #expect(ok("/Users/me/.gemini/tmp/work/chats/session-a.jsonl", "gemini"))
+        #expect(ok("ses_4aBc09", "opencode"))
+        for path in ["", "a.jsonl", ".claude/projects/a.jsonl", "/a.jsonl", "/Users/you/.claude/projects/-work/a.jsonl",
+                     "/Users/me/.claude/projects/-work/a.txt", "/Users/me/.claude/projects.jsonl", "/Users/me/.claude/projects-old/a.jsonl",
+                     "/Users/me/.claude/projects/../../a.jsonl", "/Users/me/.claude/projects/./a.jsonl", "/Users/me/.claude/projects//a.jsonl",
+                     "/Users/me/.claude/projects/a\u{0}.jsonl", "/Users/me/.claude/projects/\u{15}touch a\r.jsonl", "/Users/me/.claude/projects/..\u{301}/../../a.jsonl",
+                     "/Users/me/.codex/sessions/a.jsonl", "ses_4aBc09"] {
+            #expect(!ok(path), "\(path.debugDescription)")
+        }
+        #expect(!ok("/.claude/projects/a.jsonl", home: "") && !ok("/Users/me/.pi/a.jsonl", "pi") && !ok("/Users/me/.claude/projects/-work/a.jsonl", "opencode"))
+        for id in ["ses_1;id", "ses_\u{e9}", "/ses_1", "ses_" + String(repeating: "a", count: 61)] { #expect(!ok(id, "opencode")) }
+    }
+
     /// Quotes don't hold for the line editor, which takes a Ctrl-U for one.
     @Test(arguments: ["folder", "id"]) func aTranscriptCannotTypeKeys(_ what: String) throws {
         let h = try Harness(), p = try h.start().pane, id = UUID().uuidString.lowercased(), at = h.dir.path
-        let named = at + "/rollout-2026-12-23T10-00-00-\(id).jsonl", key = "\\u0015touch \(at)/typed\\r"
-        let tool = what == "id" ? "gemini" : "codex"
+        let key = "\\u0015touch \(at)/typed\\r"
+        let tool = what == "id" ? "gemini" : "codex", named = try h.conversation("rollout-2026-12-23T10-00-00-\(id).jsonl", of: tool)
         try (what == "id" ? "{\"sessionId\":\"\(id)\\u0000\(key)\"}\n{\"type\":\"user\"}\n{\"type\":\"user\"}\n"
             : "{\"payload\":{\"cwd\":\"\(at)\(key)\"}}\n").write(toFile: named, atomically: true, encoding: .utf8)
         try "\(tool)() { echo RESUMED; }\n".write(toFile: at + "/.zshrc", atomically: true, encoding: .utf8)
@@ -268,5 +320,24 @@ import Testing
         #expect(try h.call(.init(op: .end, id: p.session)).ok)
         #expect(try h.call(.init(op: .list)).saved == [])
         try h.wait("the files to go") { try FileManager.default.contentsOfDirectory(atPath: h.dir.path + "/s-panes").isEmpty }
+    }
+}
+
+private extension ServerTests.Harness {
+    /// The path of a conversation, where that agent keeps them.
+    func conversation(_ file: String, of tool: String = "claude") throws -> String {
+        let folder = dir.path + (["codex": "/.codex/sessions/2026/12/23", "gemini": "/.gemini/tmp/work/chats"][tool] ?? "/.claude/projects/-work")
+        try FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true)
+        return folder + "/" + file
+    }
+
+    /// Writes into what was saved of a pane which conversation its agent was in.
+    func saved(_ pane: String, transcript: String) throws {
+        let file = URL(fileURLWithPath: "\(socket)-panes/\(pane).json")
+        var all = try #require(try JSONSerialization.jsonObject(with: Data(contentsOf: file)) as? [String: Any])
+        var agent = try #require(all["agent"] as? [String: Any])
+        agent["transcript"] = transcript
+        all["agent"] = agent
+        try JSONSerialization.data(withJSONObject: all).write(to: file, options: .atomic)
     }
 }

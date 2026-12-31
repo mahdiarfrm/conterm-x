@@ -52,6 +52,11 @@ final class Activity {
     /// A command `cx` is about to type, for a shell that won't name it.
     var typed: String?
     var onChange: ((Cx.Event.Kind) -> Void)?
+    /// Where the agents in it have their files. The server before may have taken
+    /// any name for a conversation.
+    var home = "" {
+        didSet { if let a = state.agent, let t = a.transcript, !AgentConversation.accepts(t, of: a.tool, home: home) { state.agent?.transcript = nil } }
+    }
     /// What is on its screen now.
     var screen: (() -> String)?
 
@@ -139,12 +144,13 @@ final class Activity {
         guard let r = body.range(of: "conterm-agent:") else { return }
         let parts = body[r.upperBound...].split(separator: ":", maxSplits: 2).map(String.init)
         guard parts.count > 1 else { return }
+        let named = parts.count > 2 && AgentConversation.accepts(parts[2], of: parts[0], home: home) ? parts[2] : nil
         // One that reports by itself (OSC 7501) says more, and says it in order: a
         // hook is a program of its own and may be late. It only names the
         // conversation.
         if Self.agent(status)?.tool == parts[0] {
-            guard var a = agent, a.tool == parts[0], parts[1] != "tool", parts.count > 2, a.transcript != parts[2] else { return }
-            a.transcript = parts[2]
+            guard var a = agent, a.tool == parts[0], let named, a.transcript != named else { return }
+            a.transcript = named
             agent = a
             onChange?(.agent)
             return
@@ -178,7 +184,7 @@ final class Activity {
         defer { if phase == .attention { lookSoon() } }
         if let phase {
             var a = Cx.Agent(tool: parts[0], phase: phase)
-            a.transcript = parts[1] != "tool" && parts.count > 2 ? parts[2] : (old?.tool == parts[0] ? old?.transcript : nil)
+            a.transcript = named ?? (old?.tool == parts[0] ? old?.transcript : nil)
             agent = a
             if phase == .working || phase == .attention { settling = .distantPast }
         } else { agent = nil }

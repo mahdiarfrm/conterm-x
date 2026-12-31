@@ -234,7 +234,16 @@ final class Pane: ObservableObject, Identifiable {
     /// session instead of guessing the newest file in the cwd's project dir
     /// (two agents in one directory otherwise share — and mislabel — a
     /// transcript). Plain var: AgentCenter reads it on its refresh tick.
-    var agentTranscriptPath: String?
+    private(set) var agentTranscriptPath: String?
+
+    /// Takes the conversation that the agent in it names, unless that can't be
+    /// one of this Mac: `isFar` is a pane that another machine keeps. Whatever
+    /// is printed can name one, so the file is only read where the agent has them.
+    func takeConversation(_ path: String?, of tool: String, isFar: Bool = false) {
+        guard let path else { return agentTranscriptPath = nil }
+        guard !isFar, path.hasPrefix("/"), AgentConversation.accepts(path, of: tool, home: InstanceState.userHome) else { return }
+        agentTranscriptPath = path
+    }
 
     /// What the agent's chat is about, while one is open: the title the
     /// agent gives it, or what it was first asked.
@@ -461,7 +470,7 @@ final class PaneNode: ObservableObject, Identifiable {
     /// nil when no agent is running / it's opencode / the hook gave no path.
     /// The hook's per-pane record decides when there is one; the pane's
     /// agent state, fed by OSC 9 events that can be dropped, is the
-    /// fallback for agents whose hook writes no record (a remote host).
+    /// fallback for when its hook could write none.
     static func agentSessionID(for p: Pane) -> String? {
         if let record = AgentSessionRecord.read(paneID: p.id) {
             guard record.agent == "claude", record.isAlive else { return nil }

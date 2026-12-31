@@ -143,12 +143,12 @@ import Testing
     }
 
     @Test func agentStatusComesFromTheTerminal() throws {
-        let h = try Harness(), p = try h.start().pane
+        let h = try Harness(), p = try h.start().pane, named = h.dir.path + "/.claude/projects/-t/a.jsonl"
         func agent() throws -> Cx.Agent? { try h.call(.init(op: .list)).panes?.first?.agent }
         // What a hook does, from a program that then keeps running.
-        try h.send(p, "printf '\\e]9;conterm-agent:claude:prompt:/t/a.jsonl\\a'; sleep 30\r")
+        try h.send(p, "printf '\\e]9;conterm-agent:claude:prompt:\(named)\\a'; sleep 30\r")
         try h.wait("working") { try agent()?.phase == .working }
-        #expect(try agent()?.transcript == "/t/a.jsonl")
+        #expect(try agent()?.transcript == named)
         #expect(try h.cx(["wait", p, "--agent", "--timeout", "0.3"]).code == 124)
         #expect(try h.cx(["report", "attention", p, "--tool", "claude"]).code == 0)
         #expect(try h.cx(["wait", p, "--agent", "--timeout", "5"]).out == "attention")
@@ -170,7 +170,8 @@ import Testing
             try say(hook("start") + title("✳"))
             try h.wait("agent") { try phase == .ready }
         }
-        func hook(_ word: String) -> String { "\\033]9;conterm-agent:claude:\(word):/t.jsonl\\a" }
+        func conversation(_ name: String) -> String { h.dir.path + "/.claude/projects/-t/\(name).jsonl" }
+        func hook(_ word: String, _ name: String = "t") -> String { "\\033]9;conterm-agent:claude:\(word):\(conversation(name))\\a" }
         func title(_ mark: String) -> String { "\\033]2;\(mark) Fix the login\\a" }
         func say(_ s: String) throws { try h.send(pane, s + "\r") }
         var agent: Cx.Agent? { get throws { try h.call(.init(op: .list)).panes?.first { $0.id == pane }?.agent } }
@@ -302,7 +303,7 @@ import Testing
         let tool = "\\033]9;conterm-agent:claude:tool:start:t1:Bash:\\a"
         try a.say(own("idle") + own("working") + a.hook("prompt"))
         try h.wait("working") { try a.phase == .working }
-        #expect(try a.agent?.transcript == "/t.jsonl")
+        #expect(try a.agent?.transcript == a.conversation("t"))
         try a.say(own("blocked:kind=question") + tool + a.hook("ask"))
         try h.wait("asks") { try a.phase == .attention }
         try a.say(tool)
@@ -326,8 +327,8 @@ import Testing
         try a.say(own("idle"))
         try h.wait("refused") { try a.phase == .ready && a.agent?.stopped == true }
         // It ends one conversation and begins the next.
-        try a.say(a.hook("end") + "\\033]9;conterm-agent:claude:start:/u.jsonl\\a")
-        try h.wait("the next one") { try a.agent?.transcript == "/u.jsonl" }
+        try a.say(a.hook("end") + a.hook("start", "u"))
+        try h.wait("the next one") { try a.agent?.transcript == a.conversation("u") }
         #expect(try a.phase == .ready)
         try a.say(own("working") + "\\033]7501;state=clear\\a")
         try h.wait("gone") { try a.agent == nil }
