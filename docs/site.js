@@ -71,10 +71,26 @@ for (const room of document.querySelectorAll("[data-tabs]")) {
   show(buttons[0]);
 }
 
-// A part it is built on comes forward in the pile as it is read about.
-for (const row of document.querySelectorAll(".base dl div")) {
-  const plate = document.querySelector(`.stack [data-of=${row.dataset.of}]`);
-  for (const [name, on] of [["pointerenter", true], ["pointerleave", false], ["focusin", true], ["focusout", false]]) row.addEventListener(name, () => plate.classList.toggle("up", on));
+// The pile of what it is built on. Which plate is out follows from how high the
+// pointer is, not from what lies under it: the plates move away from below it.
+const stack = find("stack"), plates = [...stack.children].reverse(), rows = [...document.querySelectorAll(".base dl div")];
+function takeOut(plate) {
+  stack.classList.toggle("open", plate !== null);
+  const at = plates.indexOf(plate);
+  stack.style.setProperty("--down", Math.max(0, at));
+  plates.forEach((p, i) => { p.classList.toggle("up", p === plate && i > 0); p.style.setProperty("--from", at < 0 ? 0 : Math.abs(i - at)); });
+  rows.forEach(r => r.classList.toggle("up", at > 0 && r.dataset.of === plate.dataset.of));
+}
+function reach(event) {
+  const box = stack.getBoundingClientRect(), share = (event.clientY - box.top) / box.height;
+  // The one at the top is seen whole, of the others only their front.
+  takeOut(plates[Math.max(0, Math.min(plates.length - 1, Math.floor((share - .36) / .105) + 1))]);
+}
+for (const name of ["pointermove", "pointerdown"]) stack.addEventListener(name, reach);
+stack.addEventListener("pointerleave", event => { if (event.pointerType === "mouse") takeOut(null); });
+for (const row of rows) {
+  const plate = stack.querySelector(`[data-of=${row.dataset.of}]`);
+  for (const [name, on] of [["pointerenter", true], ["pointerleave", false], ["focusin", true], ["focusout", false]]) row.addEventListener(name, () => takeOut(on ? plate : null));
 }
 
 find("copy").addEventListener("click", async event => {
