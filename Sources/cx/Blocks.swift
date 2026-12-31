@@ -320,7 +320,8 @@ func resolveBlock(_ s: String) throws -> BlockInfo {
 }
 
 private func plain(_ v: JSON) -> String {
-    if let t = v.text { return t }
+    // A page, or whoever wrote what a block shows, has no say over the terminal.
+    if let t = v.text { return isatty(STDOUT_FILENO) == 1 ? t.withoutControls : t }
     let e = JSONEncoder()
     e.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
     return String(decoding: (try? e.encode(v)) ?? Data(), as: UTF8.self)

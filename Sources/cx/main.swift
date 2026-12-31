@@ -3,7 +3,8 @@ import CxSys
 import Foundation
 
 func fail(_ s: String, _ code: Int32 = 1) -> Never {
-    CxSocket.complain(Data("cx: \(s)\n".utf8))
+    // It can have the words of a page or of another machine in it.
+    CxSocket.complain(Data("cx: \(s.withoutControls)\n".utf8))
     exit(code)
 }
 
