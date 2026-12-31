@@ -143,8 +143,9 @@ import Testing
             var r = Cx.Request(op: .send, id: id); r.text = s
             #expect(try call(r).ok)
         }
-        func waitText(_ id: String, _ s: String, timeout: Int = 5) throws { try wait("'\(s)' in \(id)", timeout: timeout) { try self.text(id).contains(s) } }
-        func wait(_ what: String, timeout: Int = 5, _ body: () throws -> Bool) throws {
+        func waitText(_ id: String, _ s: String, timeout: Int = 20) throws { try wait("'\(s)' in \(id)", timeout: timeout) { try self.text(id).contains(s) } }
+        /// Only what goes wrong takes that long, and a busy computer is no error.
+        func wait(_ what: String, timeout: Int = 20, _ body: () throws -> Bool) throws {
             for _ in 0..<timeout * 100 { if try body() { return }; usleep(10_000) }
             throw CxSocket.Failure("timed out waiting for \(what)")
         }

@@ -430,7 +430,9 @@ import Testing
         try FileManager.default.createDirectory(at: bin, withIntermediateDirectories: true)
         try FileManager.default.createDirectory(at: all.appendingPathComponent("Helpers"), withIntermediateDirectories: true)
         for tool in ["cx", "cxd", "cx-hold"] {
-            try FileManager.default.copyItem(atPath: Harness.bin + "/" + tool, toPath: all.path + "/Helpers/" + tool)
+            // Linked where that is possible: the system looks a new program over before it runs.
+            let from = Harness.bin + "/" + tool, to = all.path + "/Helpers/" + tool
+            do { try FileManager.default.linkItem(atPath: from, toPath: to) } catch { try FileManager.default.copyItem(atPath: from, toPath: to) }
         }
         try Harness.script("#!/bin/sh\necho \"it is ours\"; for a; do echo \"<$a>\"; done; exec sleep 60\n", at: bin.path + "/nvim")
         return all
