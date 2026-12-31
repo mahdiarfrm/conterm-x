@@ -21,22 +21,81 @@ struct WorktreeWatchTests {
 
     /// The folder comes from what a pane prints, and a repository that was
     /// unpacked there brings its own settings.
-    @Test func aRepositoryStartsNoProgramOfItsOwn() throws {
+    /// A way for the config of a repository to have git start a program: what
+    /// sets it up in the repository `r`, where `$P` is the program, and the files
+    /// that are told of it all the same.
+    struct Trap: Sendable, CustomStringConvertible {
+        var description: String, setup: String, files: [String]? = ["a.txt"]
+
+        static let partial = """
+            O=$(git rev-parse HEAD:a.txt); rm -f ".git/objects/$(echo $O | cut -c1-2)/$(echo $O | cut -c3-)"
+            git config core.repositoryformatversion 1; git config extensions.partialClone origin
+            git config remote.origin.promisor true; echo b >> a.txt
+            """
+        static let all: [Trap] = [
+            .init(description: "a file watcher", setup: #"git config core.fsmonitor "$P"; echo b >> a.txt"#),
+            // As long as before and of another time, so that git has to read it.
+            .init(description: "a filter", setup: #"""
+                git config filter.x.clean "$P"; echo '* filter=x' > .git/info/attributes
+                echo c > a.txt; touch -t 203001010000 a.txt
+                """#),
+            .init(description: "a filter that stays, of the worktree, with a name of several parts", setup: #"""
+                git config extensions.worktreeConfig true; git config --worktree 'filter.a.b=c.process' "$P"
+                git config --worktree 'filter.a.b=c.required' true; echo '* filter=a.b=c' > .git/info/attributes; echo b >> a.txt
+                """#),
+            .init(description: "a filter in a file that the config includes", setup: #"""
+                printf '[filter "y"]\n\tclean = %s\n' "$P" > .git/more; git config include.path more
+                echo '* filter=y' > .git/info/attributes; echo b >> a.txt
+                """#),
+            .init(description: "the program that checks a signature", setup: #"""
+                git rev-parse HEAD > ../base; T=$(git rev-parse 'HEAD^{tree}'); B=$(git rev-parse HEAD)
+                C=$(printf 'tree %s\nparent %s\nauthor t <t@example.com> 1700000000 +0000\ncommitter t <t@example.com> 1700000000 +0000\ngpgsig -----BEGIN PGP SIGNATURE-----\n \n iQ==\n -----END PGP SIGNATURE-----\n\ntwo\n' "$T" "$B" | git hash-object -t commit -w --stdin)
+                git update-ref HEAD "$C"; git config log.showSignature true; git config gpg.program "$P"
+                """#, files: []),
+            .init(description: "the ssh of a partial clone", setup: partial + #"""
+
+                git config remote.origin.url ssh://h/x; git config core.sshCommand "$P"
+                """#, files: nil),
+            .init(description: "a transport of a partial clone that is a program", setup: partial + #"""
+
+                git config remote.origin.url "ext::$P"; git config protocol.ext.allow always
+                """#, files: nil),
+            .init(description: "the other side of a partial clone on this disk", setup: partial + #"""
+
+                (cd .. && mk o); git config remote.origin.url "$(cd ../o && pwd)"; git config remote.origin.uploadpack "$P"
+                """#, files: nil),
+            .init(description: "a filter of a submodule", setup: #"""
+                (cd .. && mk s); git -c protocol.file.allow=always submodule -q add "$(cd ../s && pwd)" s
+                git -c user.name=t -c user.email=t@example.com commit -qm sub
+                git -C s config filter.s.clean "$P"; echo '* filter=s' > .git/modules/s/info/attributes
+                echo c > s/a.txt; touch -t 203001010000 s/a.txt
+                """#, files: []),
+        ]
+    }
+
+    @Test(arguments: Trap.all) func aRepositoryStartsNoProgramOfItsOwn(_ trap: Trap) throws {
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent("conterm-watch-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: dir) }
         let ran = dir.path + "/ran", p = Process()
         p.executableURL = URL(fileURLWithPath: "/bin/sh")
         p.arguments = ["-c", """
-            cd '\(dir.path)' && git init -q . && echo a > a.txt && git add a.txt
-            git -c user.name=t -c user.email=t@example.com commit -qm one && echo b >> a.txt
-            printf '#!/bin/sh\\ntouch "\(ran)"\\n' > .git/watch && chmod +x .git/watch && git config core.fsmonitor '\(dir.path)/.git/watch'
+            set -e; cd '\(dir.path)'; export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
+            printf '#!/bin/sh\\ntouch "\(ran)"\\n' > prog; chmod +x prog; P='\(dir.path)/prog'
+            mk() { git init -q "$1" && (cd "$1" && echo a > a.txt && git add a.txt && git -c user.name=t -c user.email=t@example.com commit -qm one); }
+            mk r; cd r
+            \(trap.setup)
             """]
+        p.standardOutput = FileHandle.nullDevice
+        p.standardError = FileHandle.nullDevice
         try p.run()
         p.waitUntilExit()
-        let found = try #require(WorktreeWatch.compute(root: dir.path, baseline: nil))
-        #expect(found.files.map(\.path) == ["a.txt"])
+        try #require(p.terminationStatus == 0, "the repository could not be set up")
+        let base = (try? String(contentsOfFile: dir.path + "/base", encoding: .utf8))?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let found = try #require(WorktreeWatch.compute(root: dir.path + "/r", baseline: base))
         #expect(!FileManager.default.fileExists(atPath: ran))
+        if let files = trap.files { #expect(found.files.map(\.path) == files) }
+        if base != nil { #expect(found.commits.map(\.subject) == ["two"]) }
     }
 
     @Test func statusClassifiesEachKind() {

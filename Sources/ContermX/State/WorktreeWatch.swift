@@ -225,16 +225,39 @@ final class WorktreeWatch: ObservableObject {
     /// its command. Read-only inspection must never contend for that lock.
     ///
     /// The folder is the one that the pane's output names, not one that somebody
-    /// chose to work in, and a repository can name a program for `fsmonitor`.
-    nonisolated private static func git(_ dir: String, _ args: [String],
+    /// chose to work in, and the config of a repository can name programs that
+    /// git then starts: a file watcher, hooks, the program that checks a
+    /// signature, and whatever fetches what a partial clone lacks, which the
+    /// arguments and the environment here turn off. `own` does the same for its
+    /// filters, for the calls that read the files.
+    nonisolated private static func git(_ dir: String, _ args: [String], own: [String] = [],
                                         limit: Int = 4_000_000) -> String? {
+        run(dir, args, own: own, limit: limit).flatMap { $0.status == 0 ? $0.out : nil }
+    }
+
+    nonisolated private static func run(_ dir: String, _ args: [String], own: [String] = [],
+                                        limit: Int = 4_000_000) -> (status: Int32, out: String?)? {
         let p = Process()
         p.executableURL = URL(fileURLWithPath: "/usr/bin/env")
-        p.arguments = ["git", "--no-optional-locks", "-c", "core.fsmonitor=false", "-C", dir] + args
+        p.arguments = ["git", "--no-optional-locks", "-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null",
+                       "-c", "log.showSignature=false", "-C", dir] + args
         // A repo mid-rebase or with a pager configured must not stall us.
         var env = ProcessInfo.processInfo.environment
         env["GIT_PAGER"] = "cat"
         env["GIT_OPTIONAL_LOCKS"] = "0"
+        env["GIT_NO_LAZY_FETCH"] = "1"
+        // For a git that doesn't know the one above: no transport at all.
+        env["GIT_ALLOW_PROTOCOL"] = ""
+        // In the environment, where a name with `=` in it stays in one piece.
+        var n = Int(env["GIT_CONFIG_COUNT"] ?? "") ?? 0
+        for name in own {
+            for (key, value) in [("clean", ""), ("process", ""), ("required", "false")] {
+                env["GIT_CONFIG_KEY_\(n)"] = "filter.\(name).\(key)"
+                env["GIT_CONFIG_VALUE_\(n)"] = value
+                n += 1
+            }
+        }
+        if n > 0 { env["GIT_CONFIG_COUNT"] = String(n) }
         p.environment = env
         let out = Pipe()
         p.standardOutput = out
@@ -242,8 +265,28 @@ final class WorktreeWatch: ObservableObject {
         do { try p.run() } catch { return nil }
         let data = out.fileHandleForReading.readDataToEndOfFile()
         p.waitUntilExit()
-        guard p.terminationStatus == 0 else { return nil }
-        return String(data: data.prefix(limit), encoding: .utf8)
+        return (p.terminationStatus, String(data: data.prefix(limit), encoding: .utf8))
+    }
+
+    /// The filters that the repository's own config has a program for, which
+    /// git would start for every file it reads. Those of the user's config
+    /// stay. Nil if that can't be told: then no file is read.
+    ///
+    /// Without them a file that such a filter of an honest repository rewrites
+    /// counts as changed once it was touched.
+    nonisolated static func ownFilters(_ dir: String) -> [String]? {
+        guard let found = run(dir, ["config", "--show-scope", "--name-only", "-z", "--get-regexp", #"^filter\..*\.(clean|process)$"#])
+        else { return nil }
+        // 1 is for no match.
+        guard found.status == 0, let out = found.out else { return found.status == 1 ? [] : nil }
+        let parts = out.split(separator: "\0", omittingEmptySubsequences: false).map(String.init)
+        var names: Set<String> = []
+        for i in stride(from: 0, to: parts.count - 1, by: 2) where parts[i] == "local" || parts[i] == "worktree" {
+            let key = parts[i + 1]
+            guard key.hasPrefix("filter."), let dot = key.lastIndex(of: ".") else { return nil }
+            names.insert(String(key[key.index(key.startIndex, offsetBy: 7)..<dot]))
+        }
+        return names.sorted()
     }
 
     nonisolated private static func repoRoot(_ cwd: String) -> String? {
@@ -274,11 +317,12 @@ final class WorktreeWatch: ObservableObject {
         // the size of it. Merged by path.
         var byPath: [String: FileChange] = [:]
         var order: [String] = []
-        for entry in statusEntries(root: root) {
+        guard let own = ownFilters(root) else { return nil }
+        for entry in statusEntries(root: root, own: own) {
             byPath[entry.path] = entry
             order.append(entry.path)
         }
-        for (path, add, del) in numstat(root: root, args: ["diff", "--numstat", "-M", "HEAD"]) {
+        for (path, add, del) in numstat(root: root, args: ["diff", "--numstat", "-M"] + plain + [inside, "HEAD"], own: own) {
             if byPath[path] != nil {
                 byPath[path]?.added = add
                 byPath[path]?.removed = del
@@ -319,9 +363,15 @@ final class WorktreeWatch: ObservableObject {
         return snap
     }
 
-    nonisolated private static func statusEntries(root: String) -> [FileChange] {
+    /// A submodule is a repository with a config of its own, in which git would
+    /// look for changes with another git. Only another commit of it shows.
+    nonisolated private static let inside = "--ignore-submodules=dirty"
+    /// No program of the config to compare or to show a file.
+    nonisolated private static let plain = ["--no-ext-diff", "--no-textconv"]
+
+    nonisolated private static func statusEntries(root: String, own: [String]) -> [FileChange] {
         guard let raw = git(root, ["status", "--porcelain=v1", "-z",
-                                   "--untracked-files=all"]) else { return [] }
+                                   "--untracked-files=all", inside], own: own) else { return [] }
         return parseStatus(raw)
     }
 
@@ -364,9 +414,9 @@ final class WorktreeWatch: ObservableObject {
         return out
     }
 
-    nonisolated private static func numstat(root: String,
-                                            args: [String]) -> [(String, Int?, Int?)] {
-        guard let raw = git(root, args) else { return [] }
+    nonisolated private static func numstat(root: String, args: [String],
+                                            own: [String]) -> [(String, Int?, Int?)] {
+        guard let raw = git(root, args, own: own) else { return [] }
         return parseNumstat(raw)
     }
 
@@ -406,7 +456,7 @@ final class WorktreeWatch: ObservableObject {
         // file every commit's stats under the next one.
         guard let raw = git(root, ["log", "--no-merges",
                                    "--pretty=format:\u{1e}%h\u{1f}%at\u{1f}%s",
-                                   "--numstat", range]) else { return [] }
+                                   "--numstat"] + plain + [range]) else { return [] }
         return parseCommits(raw)
     }
 
