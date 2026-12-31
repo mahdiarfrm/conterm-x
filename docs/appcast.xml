@@ -5,18 +5,18 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
         <title>ContermX</title>
         <sparkle:bundleIdentifier>app.conterm.ContermX</sparkle:bundleIdentifier>
         <item>
-            <title>0.33.1</title>
-            <pubDate>Thu, 31 Dec 2026 08:50:01 +0330</pubDate>
-            <link>https://github.com/mahdiarfrm/conterm-x/releases/tag/v0.33.1</link>
-            <sparkle:version>26</sparkle:version>
-            <sparkle:shortVersionString>0.33.1</sparkle:shortVersionString>
+            <title>0.33.2</title>
+            <pubDate>Thu, 31 Dec 2026 15:29:01 +0330</pubDate>
+            <link>https://github.com/mahdiarfrm/conterm-x/releases/tag/v0.33.2</link>
+            <sparkle:version>27</sparkle:version>
+            <sparkle:shortVersionString>0.33.2</sparkle:shortVersionString>
             <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
             <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
-            <description sparkle:format="markdown"><![CDATA[Conterm X 0.33.1, a macOS terminal whose shells outlive its windows. Requires a Mac with Apple silicon and macOS 14 or later; Liquid Glass needs macOS 26. It goes with version 0.29.0 of the iPhone and iPad app.
+            <description sparkle:format="markdown"><![CDATA[Conterm X 0.33.2, a macOS terminal whose shells outlive its windows. Requires a Mac with Apple silicon and macOS 14 or later; Liquid Glass needs macOS 26. It goes with version 0.29.0 of the iPhone and iPad app.
 
 ### Install
 
-1. Open `ContermX-0.33.1.dmg` and drag ContermX onto Applications.
+1. Open `ContermX-0.33.2.dmg` and drag ContermX onto Applications.
 2. Open it. The app isn't notarized by Apple, so macOS stops it the first time: click **Done**, then choose **Open Anyway** in System Settings → Privacy & Security.
 
 Versions 0.9.0 and later offer this update by themselves. From an older one, quit Conterm X and drag the new app onto Applications. Your shells keep running.
@@ -29,35 +29,19 @@ If you use Tailscale, macOS may ask once whether Conterm X may find devices on l
 
 ### Security
 
-- An installed plugin that was allowed nothing could start a command, with a block that only says what runs in its terminal. Such a block now needs the permission `run`, and the server asks for it as well as the block's own process.
-- The block of a plugin that was removed while it was open could go on starting programs. The server now refuses it.
-- Anything printed in a pane could name any file as the conversation of an agent. The server read that file and, after a restart, typed the command that goes on with it in the folder the file named; the app read it for the topic, the search and the cost. A name is now believed only in the folders where the agents keep their conversations.
-- The app asks git for the state of the folder a pane is in, and git started the programs that the configuration of a repository names: a file watcher, filters, the program that checks signatures, and whatever fetches the missing parts of a partial clone. The app's calls of git start none of them now.
-- With a status switch on, the hooks of an agent wrote their escape code into every terminal the agent ran in, and another terminal could show it as a notification. Outside a pane of Conterm X the hooks and the opencode plugin now do nothing. The app replaces the ones you have when it starts.
-- For those who build it themselves: `scripts/setup.sh` checks the terminal library against its SHA-256 before it unpacks it.
-
-### New
-
-- `cx doctor` prints a report to attach to an issue: the versions of the app, `cx` and the server, the system, whether the server answers and what it can reach, and the end of its log. Of a line of the log only the server's own words stay, so names of people, machines, sessions and panes, addresses, paths and what is on a screen are left out.
-- `cx --version` and `cxd --version`.
-- `cx help COMMAND` and `cx COMMAND --help` explain one command.
-- **Help › Conterm X Guide** and **Help › Report an Issue…**, which opens a new issue with the versions of Conterm X and macOS filled in.
-- The welcome at the first start offers the status switches for the agents it finds on your Mac.
+- The blocks Review, To Do and Checks and the plugin `git` ask git about the folder they are opened in, and git started the filter that the configuration of that repository names for its files, and whatever fetches the missing parts of a partial clone. They start neither now. A filter of your own configuration, such as that of Git LFS, runs as before. The plugin `git` started the repository's file watcher too, and its programs for showing what changed in a file.
+- A plugin that was allowed nothing could show any picture on the disk by its path. That now takes the permission `read`, except for a picture in the plugin's own folder.
+- A file dropped on a pane goes with `scp` to the machine the pane's `ssh` leads to. That machine was taken from the title of the pane, which any program can write, also one on the other machine: it could name another machine that your `ssh` knows, and the file went there. The server now tells where it goes by the `ssh` that runs in the pane.
 
 ### Changed
 
-- In what an agent changed, a submodule is listed only when it is at another commit, no longer for changes inside it: finding those takes a git that reads the submodule's own configuration.
-- The conversation of an agent whose folder was moved with `CLAUDE_CONFIG_DIR` or `CODEX_HOME` is no longer followed: its pane has no topic from it, and the agent isn't started again with it after a restart.
-- An agent that you start after typing `ssh` in a pane doesn't show its status through the hooks any more. A pane of the other machine does: see [Other machines](https://mahdiarfrm.github.io/conterm-x/guide/machines.html).
-
-### Fixed
-
-- The README said that every command takes `--json`, and didn't lead to the apt repository that these notes speak of. The website said that you sign in to Tailscale once for all your machines, and left Gemini CLI out of the agents whose status a pane shows.
+- In a repository that names a filter in its own configuration, as git-crypt does and `git lfs install --local`, those blocks show a file that was touched as changed. With a git older than 2.31 they don't read such a repository.
+- If the shell went on with `ssh` from the machine the pane leads to, a dropped file is not sent, and the pane says why. If the `ssh` runs inside another program in the pane, such as tmux, the path is typed as on a pane without `ssh`.
 ]]></description>
-            <enclosure url="https://github.com/mahdiarfrm/conterm-x/releases/download/v0.33.1/ContermX-0.33.1.dmg" length="152771669" type="application/octet-stream" sparkle:edSignature="k3N0MCjEex+aFuTF+X+jPElqCSBOb2Dv+hUN7XdH4qpXzmwzVc8l9Y3r0/b6H015+mpuCnf3KwjKIDKtSA8TBA=="></enclosure>
+            <enclosure url="https://github.com/mahdiarfrm/conterm-x/releases/download/v0.33.2/ContermX-0.33.2.dmg" length="152813159" type="application/octet-stream" sparkle:edSignature="FQz7JM2dahcl6d+IrqRxy/XKglPuXUNEu/1bzRuRnfkwPmieLhbJ/F7G31ryUsNU9oflSgG+6FVGzUDrkbm/Aw=="></enclosure>
         </item>
     </channel>
 </rss><!-- sparkle-signatures:
-edSignature: N4OwVLB1QBLV9bD94PMAkpcCC0z0npj9EH7H0tnPB00PFGkoZUXcLG2LXelPqb3zZiHdn1FFfi8xf7PcVaGBBw==
-length: 5582
+edSignature: zzNZhmaQ0lX8U8vXFRjZVr6/AMcI+erRJX7WZJJH6NhL4FnBHy4oIZV6ZnrwrFZ5f4BGZGJHpJhsOeP/CMCZAg==
+length: 4025
 -->
