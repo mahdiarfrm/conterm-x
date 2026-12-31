@@ -208,6 +208,12 @@ want to keep.
 With `scp` nobody can be asked for a password: you need a key that works without
 one, or that `ssh-add` has loaded.
 
+The files go where the pane's own `ssh` leads. The server tells that by the
+program that runs in the pane and not by the title, which any program can write.
+If the shell went on from there to another machine, nothing is sent and the pane
+says why. If no `ssh` runs in the pane itself, as inside tmux, the drop is that
+on a pane without one.
+
 ### Pasting several lines
 
 If text would run as commands the moment it is pasted, a question comes first:

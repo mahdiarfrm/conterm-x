@@ -396,7 +396,16 @@ final class AppState: ObservableObject {
         // Its own connection does for the machine the pane runs on, but not for
         // one that someone went on to from there.
         if let host = host(of: pane), pane.remoteHost == nil || pane.remoteHost == CxRemote.display(host) { upload.overConnection(to: host) }
-        else if let host = pane.remoteHost { upload.overSCP(to: host) }
+        else if pane.remoteHost != nil {
+            let machine = host(of: pane)
+            whereabouts(of: pane) { [weak pane] found in
+                switch Upload.course(found, said: pane?.remoteDial) {
+                case .scp(let dial): upload.overSCP(dial)
+                case .stay: if let machine { upload.overConnection(to: machine) } else { _ = pane?.content?.take(files: cargo.paths) }
+                case .refused(let why): upload.refused(why)
+                }
+            }
+        }
         else { return false }
         return true
     }

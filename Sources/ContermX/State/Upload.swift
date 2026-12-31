@@ -36,11 +36,39 @@ struct Upload {
         }
     }
 
+    /// What becomes of files dropped on a pane that names another machine.
+    enum Course: Equatable {
+        /// They go there with `scp`.
+        case scp(SSHDial)
+        /// The shell is where the pane runs after all.
+        case stay
+        case refused(String)
+    }
+
+    /// A pane names a machine by a title or by the folder that the far end
+    /// reports, and any program can write those, also one on the far end: the
+    /// files would go wherever it says. They go only where the pane's own `ssh`
+    /// leads, which its server sees, and `found` is that.
+    ///
+    /// `said` is the `ssh` of the last title. Another host than the one found is
+    /// further on, or made up.
+    nonisolated static func course(_ found: Whereabouts, said: SSHDial?) -> Course {
+        switch found {
+        case .own: return .stay
+        case .outOfReach(let why): return .refused(why + ". Nothing was sent.")
+        case .reached(let way, _):
+            guard let dial = SSHDial(address: way) else { return .refused("“\(way)” can’t be the name of a machine.") }
+            if let said, said.host.lowercased() != dial.host.lowercased() {
+                return .refused("\(said.host) is reached from \(dial.host), not from this Mac. Nothing was sent.")
+            }
+            return .scp(dial)
+        }
+    }
+
+    func refused(_ why: String) { failed(why) }
+
     /// To one that the shell itself went to with `ssh`.
-    func overSCP(to host: String) {
-        // How the shell got there. The host alone is what the far end calls
-        // itself, which may lead nowhere from here, or to another port.
-        guard let dial = SSHDial(address: pane.remoteDial?.address ?? Self.recentTarget(host)) else { return failed("“\(host)” can’t be the name of a machine.") }
+    func overSCP(_ dial: SSHDial) {
         let target = dial.target
         // Until the far end has said where its shell is, the folder is one of
         // this Mac, and the files go to the home folder there.
