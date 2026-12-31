@@ -158,13 +158,6 @@ struct ActionPill: View {
                     .fixedSize()
                     .contentTransition(.numericText(countsDown: wentUp))
             }
-            // The other panes are out of sight, so this stays while it is so.
-            if zoomed {
-                Image(systemName: "arrow.up.left.and.arrow.down.right")
-                    .font(.system(size: Theme.ui(10), weight: .semibold))
-                    .foregroundStyle(.secondary)
-                    .transition(.opacity)
-            }
             if showsShortcut {
                 Text("⌥\(index)")
                     .font(.system(size: Theme.ui(11)))

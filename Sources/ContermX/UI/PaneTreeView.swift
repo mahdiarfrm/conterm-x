@@ -1071,7 +1071,7 @@ final class PaneBox: NSView {
 /// terminal or a table below it, but not to the SwiftUI buttons of a block.
 final class PaneChromeHost: NSHostingView<PaneChrome> {
     override func hitTest(_ point: NSPoint) -> NSView? {
-        rootView.reach.row.contains(convert(point, from: superview)) ? super.hitTest(point) : nil
+        rootView.reach.takes(convert(point, from: superview)) ? super.hitTest(point) : nil
     }
 }
 
@@ -1086,7 +1086,10 @@ struct PaneChrome: View {
     /// Where the row is, in the pane.
     final class Reach {
         var row = CGRect.zero
+        /// And the chip of a pane that fills the tab.
+        fileprivate(set) var corner = CGRect.zero
         fileprivate let buttons = HeldRow.Rest()
+        func takes(_ p: CGPoint) -> Bool { row.contains(p) || corner.contains(p) }
     }
     private static let space = "chrome"
 
@@ -1114,6 +1117,8 @@ struct PaneChrome: View {
     @State private var pillHovered = false
     /// The first connection to its machine takes long enough to say so.
     @State private var isComing = false
+    /// The width of the chip in the corner.
+    @State private var corner: CGFloat = 0
     /// Where the first of the pill's buttons stays while the pointer is on them.
     @State private var held: CGFloat?
     /// Counts the pointer coming and going, so a late close can tell it is stale.
@@ -1216,9 +1221,19 @@ struct PaneChrome: View {
             .onHover(perform: hover)
             .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(Self.space)) } action: { reach.row = $0 }
         }
-        .padding(.top, 6).padding(.horizontal, 8)
+        // In the middle, and clear of what is in the corner.
+        .padding(.top, 6).padding(.horizontal, 8 + (isZoomed ? corner + 8 : 0))
         // One that is wider still doesn't make the pane's edge so too.
         .frame(minWidth: 0, maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+    }
+
+    private func zoomChip(_ tree: PaneTree) -> some View {
+        ZoomChip(tree: tree, hasRoom: prefs.showPaneTitleBar) { act(.zoom) }
+            .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(Self.space)) } action: { reach.corner = $0; corner = $0.width }
+            .onDisappear { reach.corner = .zero }
+            .padding(.top, 6).padding(.trailing, 8)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
+            .transition(chipTransition)
     }
 
     private func hover(_ over: Bool) {
@@ -1302,6 +1317,7 @@ struct PaneChrome: View {
 
             PaneVeil(pane: pane)
             chips
+            if isZoomed, !quick, let tree = owner?.tab.paneTree { zoomChip(tree) }
         }
         .coordinateSpace(name: Self.space)
         .environment(\.overStreamingPane, pane.agent.phase == .working || pane.work?.name != nil)
@@ -1315,6 +1331,7 @@ struct PaneChrome: View {
         .animation(motion(Theme.Spring.snappy), value: liveBubbles.items.map(\.id))
         .animation(motion(Theme.Spring.snappy), value: finishedTools)
         .animation(motion(Theme.Spring.snappy), value: isActive)
+        .animation(motion(Theme.Spring.snappy), value: isZoomed)
         .animation(motion(Theme.Spring.snappy), value: isHovered)
         .animation(motion(Theme.Spring.snappy), value: pillHovered || pane.pillPinned)
         .onAppear { liveBubbles.sync(prefs.agentToolBubbles ? pane.toolRuns : []) }
