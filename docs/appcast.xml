@@ -5,18 +5,18 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
         <title>ContermX</title>
         <sparkle:bundleIdentifier>app.conterm.ContermX</sparkle:bundleIdentifier>
         <item>
-            <title>0.32.0</title>
-            <pubDate>Thu, 31 Dec 2026 05:28:46 +0330</pubDate>
-            <link>https://github.com/mahdiarfrm/conterm-x/releases/tag/v0.32.0</link>
-            <sparkle:version>24</sparkle:version>
-            <sparkle:shortVersionString>0.32.0</sparkle:shortVersionString>
+            <title>0.33.0</title>
+            <pubDate>Thu, 31 Dec 2026 08:00:42 +0330</pubDate>
+            <link>https://github.com/mahdiarfrm/conterm-x/releases/tag/v0.33.0</link>
+            <sparkle:version>25</sparkle:version>
+            <sparkle:shortVersionString>0.33.0</sparkle:shortVersionString>
             <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
             <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
-            <description sparkle:format="markdown"><![CDATA[Conterm X 0.32.0, a macOS terminal whose shells outlive its windows. Requires a Mac with Apple silicon and macOS 14 or later; Liquid Glass needs macOS 26. It goes with version 0.29.0 of the iPhone and iPad app.
+            <description sparkle:format="markdown"><![CDATA[Conterm X 0.33.0, a macOS terminal whose shells outlive its windows. Requires a Mac with Apple silicon and macOS 14 or later; Liquid Glass needs macOS 26. It goes with version 0.29.0 of the iPhone and iPad app.
 
 ### Install
 
-1. Open `ContermX-0.32.0.dmg` and drag ContermX onto Applications.
+1. Open `ContermX-0.33.0.dmg` and drag ContermX onto Applications.
 2. Open it. The app isn't notarized by Apple, so macOS stops it the first time: click **Done**, then choose **Open Anyway** in System Settings → Privacy & Security.
 
 Versions 0.9.0 and later offer this update by themselves. From an older one, quit Conterm X and drag the new app onto Applications. Your shells keep running.
@@ -29,26 +29,36 @@ If you use Tailscale, macOS may ask once whether Conterm X may find devices on l
 
 ### New
 
-- **A Neovim comes with the app**, version 0.13, for Macs where none is installed. `⌥⌘E`, the pencil in the file manager and `cx edit` use it. If you have your own, that one is used as before. On Linux it still has to be installed.
-- **Review lists the last 30 commits** below the files, also when nothing has changed. Select one to see what was said of it and which files it changed; Return shows its changes, `⌫` goes back. With `cx` it is `cx review commit HEAD~2`.
-- For plugins: `ui.bundled` and the icon `rename`. The [contract](https://github.com/mahdiarfrm/conterm-x/blob/main/PLUGINS.md) is version 7.
+- **A browser beside the pane.** `⇧⌘B` shows the page of the server that was started in the folder you are in, or a list of the servers on the machine. It also shows any address, and HTML, Markdown, PDF, pictures and text from the disk, and loads them again when the server comes back or the file changes. See [Pages and documents](https://mahdiarfrm.github.io/conterm-x/guide/browser.html).
+- **Agents can use it.** They read the page, fill it in, click through it, take a picture, lay it out as wide as a phone, and are told of the errors and failed requests, with `cx browser` in a pane. You see what they do, and the keyboard stays with you.
+- **The same over MCP**, with the tools `open_page`, `read_page`, `see_page`, `page_log` and `use_page`. [One line](https://mahdiarfrm.github.io/conterm-x/guide/mcp.html) sets it up in Claude Code or Codex.
+- For plugins: a page to browse with `self:page`, `ui.file`, and the icons `globe` and `phone`. The [contract](https://github.com/mahdiarfrm/conterm-x/blob/main/PLUGINS.md) is version 8.
+
+### Security
+
+- What a block of another machine draws with HTML could reach servers of your Mac and of your local network, and tell that machine what they answered. Blocks and pages of another machine now load everything by way of that machine.
+- Such a block could also put text into the clipboard of your Mac when its state changed.
+- `cx forward` took a port of `localhost` on which a server of your own was listening at another address, so that programs could reach either. It takes another port then.
+- What `cx` prints in a terminal of pages and blocks, and its errors, have no control characters in them any more.
+
+### In the browser
+
+- A page of the web can't open files, start other apps, use the camera or fill the screen. You are asked before a site saves a download, and an agent can't agree to that for you.
+- An installed plugin needs the permission `run` to read or use a page.
 
 ### Changed
 
-- In the file manager and in Review the pencil means editing the file. Renaming has a sign of its own.
-- Going to another pane has a lower and softer sound, the same for every pane.
+- The block `preview` is now `browser`. `cx preview` still opens it.
 
 ### Fixed
 
-- Renaming a file that is open in the preview did nothing that could be seen.
-- The buttons at the top of a pane moved away from under the pointer when the words beside them changed, and the wrong tooltip stayed.
-- With `window-padding-y` in the configuration file, the pill of a pane lay on the first line of the terminal. The room for it stays now, whatever the file says.
-- Two copies of the app that started at the same moment could take each other's settings for the terminal.
+- A window whose first pane of another machine had just been opened did not hear of what happened there, until it was followed for another reason.
+- After a crash of the app, a port it had forwarded stayed in use.
 ]]></description>
-            <enclosure url="https://github.com/mahdiarfrm/conterm-x/releases/download/v0.32.0/ContermX-0.32.0.dmg" length="152215907" type="application/octet-stream" sparkle:edSignature="fxR16ry928d6N3BVKS7dtg0rOjmPG188V9X4ao4wZcLhit64L2h+Rjjw5+McYiuq88Y46753yWFQ9tuS291xDg=="></enclosure>
+            <enclosure url="https://github.com/mahdiarfrm/conterm-x/releases/download/v0.33.0/ContermX-0.33.0.dmg" length="152568079" type="application/octet-stream" sparkle:edSignature="PpDWLzA4DHPuqJqNkz71nvV3qnPFScEIePlwpY3Yt+1HJeZDwhR2z1k+74NovqKEwJQCN/an3hqFbtWV4qeDCw=="></enclosure>
         </item>
     </channel>
 </rss><!-- sparkle-signatures:
-edSignature: LGEYa55mZuhdPaxxOMmCFmAxPy4GZT+HNnyMIjW6NQlc/iGDptao2Rw/cGKbYNSWQYv+FvQNp0/HCnikRcOHBA==
-length: 3866
+edSignature: 96m05Dbkz8UEUbaMaoGgs99TxgHbr0le6x4jFpFqXd0kYaUZX452YjGRF0HQG4iBbNDQ1hRCEaEJFtTl0o5wCg==
+length: 4806
 -->
