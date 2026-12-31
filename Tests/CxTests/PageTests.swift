@@ -22,7 +22,7 @@ import Testing
         return a
     }
     /// The next ask that is heard of, and by whom it is.
-    private func asked(_ a: ServerTests.Attached, _ ms: Int32 = 5000) throws -> Cx.Event? {
+    private func asked(_ a: ServerTests.Attached, _ ms: Int32 = 10_000) throws -> Cx.Event? {
         while let (_, d) = try a.next(timeoutMS: ms) {
             if let e = try? JSONDecoder().decode(Cx.Event.self, from: d), e.event == .asked { return e }
         }
@@ -38,13 +38,22 @@ import Testing
         q.ask = e.text; q.error = error
         #expect(try ask(h, q).ok)
     }
-    /// A command that waits for the page, while the test is the page.
-    private func later(_ h: Harness, _ words: [String]) -> Task<(out: String, code: Int32), any Error> {
-        nonisolated(unsafe) let h = h
-        return Task.detached { let r = try h.cx(words); return (r.out, r.code) }
+    /// A command that waits for the page, while the test is the page. It has a
+    /// thread of its own: the tests hold those that tasks would share.
+    private final class Later: @unchecked Sendable {
+        private let over = DispatchSemaphore(value: 0)
+        private var result: Result<(out: String, code: Int32), any Error>?
+        init(_ work: @escaping () throws -> (out: String, code: Int32)) {
+            nonisolated(unsafe) let work = work
+            Thread { [self] in result = Result { try work() }; over.signal() }.start()
+        }
+        func value() throws -> (out: String, code: Int32) { over.wait(); return try result!.get() }
+    }
+    private func later(_ h: Harness, _ words: [String]) -> Later {
+        Later { let r = try h.cx(words); return (r.out, r.code) }
     }
 
-    @Test func theFirstAppTakesWhatIsAsked() async throws {
+    @Test func theFirstAppTakesWhatIsAsked() throws {
         let h = try Harness(home: true)
         let page = h.dir.path + "/a.html"
         try "<p>Hello".write(toFile: page, atomically: true, encoding: .utf8)
@@ -58,11 +67,11 @@ import Testing
         #expect(got.result == .object(["what": .text("read"), "args": .object(["part": .text("e3"), "version": .text("1")])]))
         #expect(try !take(h, e).ok, "nothing is done twice")
         try answer(h, e, .object(["text": .text("Hello")]))
-        let r = try await read.value
+        let r = try read.value()
         #expect(r.code == 0 && r.out == "Hello")
     }
 
-    @Test func aPageThatCantSaysWhy() async throws {
+    @Test func aPageThatCantSaysWhy() throws {
         let h = try Harness(home: true)
         let page = h.dir.path + "/a.html"
         try "x".write(toFile: page, atomically: true, encoding: .utf8)
@@ -72,13 +81,13 @@ import Testing
         let e = try #require(try asked(app))
         #expect(try take(h, e).result?["args"] == .object(["version": .text("1"), "steps": .list([.object(["do": .text("click"), "part": .text("Send")])])]))
         try answer(h, e, error: "there is no “Send” on the page")
-        let r = try await click.value
+        let r = try click.value()
         #expect(r.code != 0 && r.out.contains("there is no “Send”"))
         // Closing it is an answer too.
         let wait = later(h, ["block", "call", id, "wait", "text=done"])
         _ = try take(h, try #require(try asked(app)))
         #expect(try ask(h, .init(.close, id: id)).ok)
-        #expect(try await wait.value.code != 0)
+        #expect(try wait.value().code != 0)
     }
 
     @Test func withoutAnAppItSaysSo() throws {
@@ -92,7 +101,7 @@ import Testing
         #expect(try h.cx(["block", "call", id, "read"]).out.contains("no page is shown"))
     }
 
-    @Test func aPictureBecomesAFile() async throws {
+    @Test func aPictureBecomesAFile() throws {
         let h = try Harness(home: true)
         let page = h.dir.path + "/a.html", to = h.dir.path + "/shot.png"
         try "x".write(toFile: page, atomically: true, encoding: .utf8)
@@ -105,7 +114,7 @@ import Testing
             let e = try #require(try asked(app))
             _ = try take(h, e)
             try answer(h, e, .object(["data": .text(bytes.base64EncodedString()), "width": .integer(4), "height": .integer(2)]))
-            #expect(try await shot.value.code == 0)
+            #expect(try shot.value().code == 0)
             #expect(FileManager.default.contents(atPath: to) == bytes)
         }
     }
@@ -151,6 +160,85 @@ import Testing
         #expect(try ask(h, .init(.call, id: id, method: "went", args: .object(["page": .object(["address": .text("https://example.com/"), "title": .text("E"), "version": .text(now ?? "")])]))).ok)
         #expect(try ask(h, .init(.call, id: id, method: "went", args: .object(["page": .object(["address": .text("https://old.example/"), "version": .text("0")])]))).ok)
         #expect(try part()?.url == "https://example.com/" && part()?.version == now)
+    }
+
+    /// What an app that speaks MCP asks, and what it is told.
+    private func tool(_ c: MCPTests.Client, _ name: String, _ a: [String: Any] = [:], while page: () throws -> Void) throws -> (content: [String: Any], failed: Bool) {
+        let asked = try c.start("tools/call", ["name": name, "arguments": a])
+        try page()
+        let r = try #require(try c.reply(asked)["result"] as? [String: Any])
+        return (try #require((r["content"] as? [[String: Any]])?.first), r["isError"] as? Bool ?? false)
+    }
+
+    @Test func anAgentUsesAPageOverMCP() throws {
+        let h = try Harness(home: true), dir = h.dir.path + "/.config/conterm-x/blocks", file = h.dir.path + "/a.html"
+        try FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
+        try FileManager.default.copyItem(atPath: Self.folder + "/browser.lua", toPath: dir + "/browser.lua")
+        try "x".write(toFile: file, atomically: true, encoding: .utf8)
+        let pane = try h.cx(["new", "work", "--cwd", h.dir.path]).out, app = try watch(h), c = try MCPTests.Client(h, pane: pane)
+        defer { c.end() }
+        func says(_ v: JSON, to args: JSON) throws {
+            let e = try #require(try asked(app))
+            #expect(try take(h, e).result?["args"] == args)
+            try answer(h, e, v)
+        }
+        let opened = try tool(c, "open_page", ["address": file, "width": 390]) { try says(.object(["text": .text("A page")]), to: .object(["version": .text("1")])) }
+        let id = try #require(try ask(h, .init(.list)).blocks?.first { $0.type == "browser" }?.id)
+        #expect(!opened.failed && opened.content["text"] as? String == "\(id)\nA page", "\(opened)")
+        #expect(try ask(h, .init(.inspect, id: id)).blocks?.first?.state["width"] == .integer(390))
+        // Beside the agent, so it needn't be named.
+        let seen = try tool(c, "see_page", ["whole": true]) { try says(.object(["data": .text("cG5n"), "width": .integer(1), "height": .integer(1)]), to: .object(["version": .text("1"), "whole": .flag(true)])) }
+        #expect(!seen.failed && seen.content["type"] as? String == "image" && seen.content["data"] as? String == "cG5n" && seen.content["mimeType"] as? String == "image/png")
+        let steps: [[String: Any]] = [["do": "fill", "part": "Email", "text": "a=b"], ["do": "click", "part": "e2"]]
+        let used = try tool(c, "use_page", ["page": id, "steps": steps]) {
+            try says(.object(["text": .text("+ Sent")]), to: .object(["version": .text("1"), "steps": .list([
+                .object(["do": .text("fill"), "part": .text("Email"), "text": .text("a=b")]), .object(["do": .text("click"), "part": .text("e2")])])]))
+        }
+        #expect(!used.failed && used.content["text"] as? String == "+ Sent")
+        let refused = try tool(c, "page_log", ["errors": true]) { let e = try #require(try asked(app)); _ = try take(h, e); try answer(h, e, error: "it can't") }
+        #expect(refused.failed && refused.content["text"] as? String == "cx: it can't", "\(refused)")
+    }
+
+    /// Not every agent hands its tools what it was started with.
+    @Test func anAgentWithoutItsVariablesIsFound() throws {
+        let h = try Harness(home: true), dir = h.dir.path + "/.config/conterm-x/blocks"
+        try FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
+        try FileManager.default.copyItem(atPath: Self.folder + "/browser.lua", toPath: dir + "/browser.lua")
+        _ = try h.cx(["new", "other"])
+        let pane = try h.cx(["new", "work", "--cwd", h.dir.path]).out
+        try #"{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"open_page","arguments":{"address":"example.com"}}}"#.appending("\n")
+            .write(toFile: h.dir.path + "/ask", atomically: true, encoding: .utf8)
+        _ = try h.cx(["run", pane, "(cat ask; sleep 3) | env -u CX_PANE CX_SOCKET=\(h.socket) \(Harness.bin)/cx mcp > said"])
+        let session = try #require(try h.call(.init(op: .list)).panes?.first { $0.id == pane }?.session)
+        let id = try #require(try ask(h, .init(.list)).blocks?.first { $0.type == "browser" }?.id)
+        let layout = try #require(try h.call(.init(op: .session, id: session)).sessions?.first?.layout.flatMap(Arrangement.init))
+        #expect(layout.tabs.contains { $0.panes.contains(id) && $0.panes.contains(pane) }, "\((try? String(contentsOfFile: h.dir.path + "/said", encoding: .utf8)) ?? "")")
+    }
+
+    private static let python = ["/usr/bin/python3", "/opt/homebrew/bin/python3", "/usr/local/bin/python3"].first(where: FileManager.default.isExecutableFile)
+
+    @Test(.enabled(if: python != nil)) func theServerOfTheFolderIsMeant() throws {
+        let h = try Harness(home: true), app = h.dir.path + "/app/web"
+        try FileManager.default.createDirectory(atPath: app, withIntermediateDirectories: true)
+        let port = Int.random(in: 20_000..<30_000), p = Process()
+        p.executableURL = URL(fileURLWithPath: try #require(Self.python))
+        p.arguments = ["-m", "http.server", "\(port)", "--bind", "127.0.0.1"]
+        p.currentDirectoryURL = URL(fileURLWithPath: app)
+        p.standardOutput = FileHandle.nullDevice; p.standardError = FileHandle.nullDevice
+        try p.run()
+        defer { p.terminate(); p.waitUntilExit() }
+        func open(_ folder: String) throws -> String {
+            var q = BlockRequest(.open, type: Self.folder + "/browser.lua")
+            q.folder = URL(fileURLWithPath: folder).resolvingSymlinksInPath().path
+            return try #require(try ask(h, q).block)
+        }
+        func state(_ id: String) throws -> JSON? { try ask(h, .init(.inspect, id: id)).blocks?.first?.state }
+        let real = try #require(realpath(app, nil)); defer { free(real) }
+        let elsewhere = try open("/usr")
+        try h.wait("the list") { try state(elsewhere)?["servers"]?.items.contains { $0["port"] == .integer(port) && $0["folder"]?.text == String(cString: real) } == true }
+        #expect(try state(elsewhere)?["address"] == .text(""))
+        let here = try open(String(String(cString: real).dropLast(4)))
+        try h.wait("the page") { try state(here)?["address"] == .text("http://localhost:\(port)") }
     }
 
     @Test func theOldNameStillOpensIt() throws {

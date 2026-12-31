@@ -9,10 +9,11 @@ import Testing
     final class Client {
         let p = Process(), to = Pipe(), from = Pipe()
         private var buffer = Data(), others: [[String: Any]] = [], next = 0
-        init(_ h: Harness, _ args: [String] = []) throws {
+        init(_ h: Harness, _ args: [String] = [], pane: String? = nil) throws {
             p.executableURL = URL(fileURLWithPath: Harness.bin + "/cx")
             p.arguments = ["mcp"] + args
             p.environment = h.zsh.merging(["CX_SOCKET": h.socket]) { $1 }
+            p.environment?["CX_PANE"] = pane
             p.standardInput = to; p.standardOutput = from
             try p.run()
         }
@@ -59,7 +60,7 @@ import Testing
         #expect(i["protocolVersion"] as? String == "2025-06-18" && i["serverInfo"] != nil)
         try c.send(["jsonrpc": "2.0", "method": "notifications/initialized"])
         let old = try #require(try c.ask("tools/list")["result"] as? [String: Any])
-        #expect((old["tools"] as? [Any])?.count == 15 && old["resultType"] == nil)
+        #expect((old["tools"] as? [Any])?.count == 20 && old["resultType"] == nil)
         // A new one says its version each time.
         func meta(_ v: String) -> [String: Any] { ["_meta": ["io.modelcontextprotocol/protocolVersion": v]] }
         let d = try #require(try c.ask("server/discover", meta("2026-07-28"))["result"] as? [String: Any])
@@ -121,13 +122,14 @@ import Testing
         defer { c.end() }
         for (name, a) in [("read_pane", [:]), ("read_pane", ["pane": "--json"]), ("read_pane", ["pane": p, "lines": "many"]),
                           ("list_panes", ["host": "-oProxyCommand=touch x"]), ("run", ["pane": p, "command": "ls", "cwd": "/"]),
-                          ("press_keys", ["pane": p, "keys": []]), ("open_pane", ["where": "moon"]), ("read_pane", ["pane": "nope"])] as [(String, [String: Any])] {
+                          ("press_keys", ["pane": p, "keys": []]), ("open_pane", ["where": "moon"]), ("use_page", ["steps": []]), ("use_page", ["steps": ["click"]]), ("open_page", [:]), ("read_page", ["page": "-S"]),
+                          ("read_pane", ["pane": "nope"])] as [(String, [String: Any])] {
             #expect(try c.tool(name, a).failed, "\(name) \(a)")
         }
         let look = try Client(h, ["--read-only"])
         defer { look.end() }
         let l = try #require(try look.ask("tools/list")["result"] as? [String: Any])
-        #expect((l["tools"] as? [[String: Any]])?.count == 7)
+        #expect((l["tools"] as? [[String: Any]])?.count == 10)
         #expect(try look.ask("tools/call", ["name": "run", "arguments": ["pane": p, "command": "ls"]])["error"] != nil)
     }
 }

@@ -141,6 +141,61 @@ import Testing
         #expect(text.contains("done refused refused rgb(1, 2, 3)"), "\(text)")
     }
 
+    @Test func aPageOfTheWebOpensNoFile() async throws {
+        let s = try site("<p>First</p>")
+        try s.write("secret.html", "<p>secret")
+        _ = try await s.ask("read")
+        let to = try #require(PageDocument.url(s.dir.path + "/secret.html")).absoluteString
+        for how in ["location.href = '\(to)'", "window.open('\(to)')", "document.querySelector('a').click()", "document.querySelector('form').submit()"] {
+            s.page.view.loadHTMLString("<a href='\(to)'>Go</a><form action='\(to)'></form><p>Of the web</p>", baseURL: URL(string: "http://example.invalid/"))
+            _ = try await s.ask("wait", ["text": .text("Of the web"), "timeout": .integer(8)])
+            _ = try? await s.page.perform("run", .object(["code": .text(how)]))
+            try await Task.sleep(for: .seconds(0.4))
+            let text = try await s.ask("read")
+            #expect(text.contains("Of the web") && !text.contains("secret\n") && !text.hasSuffix("secret"), "\(how): \(text)")
+        }
+    }
+
+    @Test func documentsLeadToDocuments() async throws {
+        let s = try Site()
+        try s.write("a.md", "# First\n\n[on](b.html)")
+        try s.write("b.html", "<p>Second</p><a href='c.md'>further</a>")
+        try s.write("c.md", "# Third\n\n[again](a.md)")
+        s.show("a.md")
+        #expect(try await s.act(["do": .text("click"), "part": .text("on")]).contains("Second"))
+        #expect(try await s.act(["do": .text("click"), "part": .text("further")]).contains("Third"))
+        #expect(try await s.act(["do": .text("click"), "part": .text("again")]).contains("First"))
+        #expect(try await s.act(["do": .text("back")]).contains("Third"))
+        // The same with a page of the web before it.
+        s.page.view.loadHTMLString("<p>Of the web</p>", baseURL: URL(string: "http://example.invalid/"))
+        _ = try await s.ask("wait", ["text": .text("Of the web"), "timeout": .integer(8)])
+        s.show("a.md")
+        #expect(try await s.act(["do": .text("click"), "part": .text("on")]).contains("Second"))
+    }
+
+    @Test func aPageInADocumentOpensNoFile() async throws {
+        let s = try Site()
+        try s.write("secret.html", "<p>secret")
+        let to = try #require(PageDocument.url(s.dir.path + "/secret.html")).absoluteString
+        try s.write("a.html", "<p>First</p><iframe srcdoc=\"<script>top.location.href = '\(to)'; open('\(to)')</script>\"></iframe>")
+        s.show("a.html")
+        _ = try await s.ask("read")
+        try await Task.sleep(for: .seconds(0.5))
+        #expect(try await s.ask("read").contains("First"))
+    }
+
+    @Test func whatIsLoadedDownIsMarked() async throws {
+        let s = try site("<a download='report.command' href='data:text/plain,hello'>Get</a><input type=file aria-label=Upload>")
+        s.page.downloads = s.dir
+        var said: [String] = []
+        s.page.onSay = { said.append($0) }
+        _ = try await s.act(["do": .text("click"), "part": .text("Get")])
+        for _ in 0..<60 where said.isEmpty { try await Task.sleep(for: .seconds(0.05)) }
+        let file = s.dir.appendingPathComponent("report.command")
+        #expect(said == ["Saved report.command in Downloads"] && (try? String(contentsOf: file, encoding: .utf8)) == "hello", "\(said)")
+        #expect(try file.resourceValues(forKeys: [.quarantinePropertiesKey]).quarantineProperties != nil)
+    }
+
     @Test func markdownIsAPageWithoutScripts() async throws {
         let s = try Site()
         try s.write("plan.md", """
@@ -199,6 +254,21 @@ import Testing
         #expect(part.0 == 216 && part.1 == 116, "\(part)")
         #expect(whole.1 > 3000, "\(whole.1)")
         #expect(NSBitmapImageRep(data: part.2)?.colorAt(x: 100, y: 50).map { $0.redComponent > 0.6 && $0.greenComponent < 0.2 } == true)
+    }
+
+    @Test func aDocumentStaysWhereItWasScrolledTo() async throws {
+        let s = try Site(), long = (0..<200).map { "<p>Line \($0)" }.joined()
+        func at() async throws -> Double { try await s.page.perform("run", .object(["code": .text("return scrollY")]))["result"]?.number ?? -1 }
+        try s.write("a.html", long)
+        s.show("a.html")
+        _ = try await s.act(["do": .text("scroll"), "part": .text("p:nth-of-type(150)")])
+        let before = try await at()
+        try s.write("a.html", long + "The end")
+        s.show("a.html")
+        #expect(try await s.ask("read").contains("The end"))
+        try await Task.sleep(for: .seconds(0.3))
+        let after = try await at()
+        #expect(before > 1000 && abs(after - before) < 60, "\(before) \(after)")
     }
 
     @Test func whatDoesNotLoadSaysWhy() async throws {
