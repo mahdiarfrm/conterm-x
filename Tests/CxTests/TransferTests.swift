@@ -51,8 +51,10 @@ import Testing
             p.environment = here.env.merging(env) { $1 }.merging(["CX_SOCKET": here.socket, "HOME": here.dir.path]) { $1 }
             p.standardOutput = out; p.standardError = out
             try p.run()
+            last = (p, out)
             return (p, out)
         }
+        private var last: (process: Process, out: Pipe)?
         func said(_ c: (process: Process, out: Pipe)) -> String {
             c.process.waitUntilExit()
             return String(decoding: c.out.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
@@ -61,7 +63,8 @@ import Testing
         @discardableResult func waitFor(_ h: Harness, _ what: String, _ test: @escaping (Cx.Transfer) -> Bool) throws -> Cx.Transfer {
             do { try h.wait(what) { try self.only(h).map(test) ?? false } } catch {
                 let t = try only(h)
-                throw CxSocket.Failure("\(error) \(h === here ? "here" : "there"): \(t.map { "\($0.state) \($0.moved) \($0.reason ?? "")" } ?? "nothing")")
+                throw CxSocket.Failure("\(error) \(h === here ? "here" : "there"): \(t.map { "\($0.state) \($0.moved) \($0.reason ?? "")" } ?? "nothing")"
+                    + (last.map { $0.process.isRunning ? ", and it goes on" : ", and it said: \(said($0))" } ?? ""))
             }
             return try #require(try only(h))
         }

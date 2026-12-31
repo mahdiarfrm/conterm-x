@@ -146,7 +146,7 @@ import Testing
         let h = try Harness(env: ["CX_HISTORY": "20"]), s = try session(h), w = try SharedLayoutTests.Window(h, s.id)
         for i in 0..<50 { w.make(.init(.title, s.a, title: "n\(i)")); try w.send() }
         let log = h.socket + "-sessions/" + s.id + ".log"
-        try h.wait("the file") { try String(contentsOfFile: log, encoding: .utf8).contains("n49") }
+        try h.wait("the file") { (try? String(contentsOfFile: log, encoding: .utf8))?.contains("n49") == true }
         #expect(try String(contentsOfFile: log, encoding: .utf8).split(separator: "\n").count <= 21)
         #expect(try h.cx(["undo", "box"]).code == 0)
         #expect(try layout(h, s.id).tabs.first?.title == "n48")

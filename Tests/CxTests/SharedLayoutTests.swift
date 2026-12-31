@@ -154,13 +154,13 @@ import Testing
     /// The change was on the disk, its record not yet.
     @Test func whatTheRecordLacksComesFromItsHistory() throws {
         let h = try Harness(), s = try session(h), file = h.socket + "-sessions/" + s.id
-        try h.wait("the record") { try String(contentsOfFile: file + ".json", encoding: .utf8).contains("\"revision\":2") }
+        try h.wait("the record") { (try? String(contentsOfFile: file + ".json", encoding: .utf8))?.contains("\"revision\":2") == true }
         let old = try Data(contentsOf: URL(fileURLWithPath: file + ".json"))
         let w = try Window(h, s.id)
         w.make(.init(.title, s.a, title: "late"))
         w.label = "named"
         try w.send()
-        try h.wait("the history") { try String(contentsOfFile: file + ".log", encoding: .utf8).contains("named") }
+        try h.wait("the history") { (try? String(contentsOfFile: file + ".log", encoding: .utf8))?.contains("named") == true }
         try h.replaceServer { try old.write(to: URL(fileURLWithPath: file + ".json")) }
         #expect(try now(h, s.id).tabs.first?.title == "late" && Self.stored(h, s.id).label == "named")
         #expect(try Self.stored(h, s.id).revision == w.seen)
@@ -175,7 +175,7 @@ import Testing
     @Test func aDamagedHistoryCostsNoLayout() throws {
         for damage in ["{\"at\":1,\"cha", "\n{\"at\":1,\"change\":{\"kind\":\"remove\",\"pane\":\"x\",\"revision\":99}}\n"] {
             let h = try Harness(), s = try session(h), log = h.socket + "-sessions/" + s.id + ".log"
-            try h.wait("the history") { try String(contentsOfFile: log, encoding: .utf8).contains(s.b) }
+            try h.wait("the history") { (try? String(contentsOfFile: log, encoding: .utf8))?.contains(s.b) == true }
             try h.waitForDisk("sessions", s.id, has: s.b)
             try h.replaceServer {
                 let f = try #require(FileHandle(forWritingAtPath: log))
@@ -186,7 +186,7 @@ import Testing
             w.make(.init(.move, s.b))
             try w.send()
             let n = try #require(try Self.stored(h, s.id).revision), file = h.socket + "-sessions/" + s.id + ".json"
-            try h.wait("the move on disk") { try String(contentsOfFile: file, encoding: .utf8).contains("\"revision\":\(n)") }
+            try h.wait("the move on disk") { (try? String(contentsOfFile: file, encoding: .utf8))?.contains("\"revision\":\(n)") == true }
             try h.replaceServer()
             #expect(try now(h, s.id).tabs.count == 2)
         }
@@ -199,7 +199,7 @@ import Testing
         w.make(.init(.title, s.a, title: "x"))
         try w.send()
         let file = h.socket + "-sessions/" + s.id + ".json"
-        try h.wait("the record") { try String(contentsOfFile: file, encoding: .utf8).contains("\"revision\":3") }
+        try h.wait("the record") { (try? String(contentsOfFile: file, encoding: .utf8))?.contains("\"revision\":3") == true }
         let raw = try #require(try JSONSerialization.jsonObject(with: Data(contentsOf: URL(fileURLWithPath: file))) as? [String: Any])
         #expect(raw["changes"] == nil && raw["shown"] as? Int == 3)
         let mode = try FileManager.default.attributesOfItem(atPath: h.socket + "-sessions/" + s.id + ".log")[.posixPermissions] as? Int

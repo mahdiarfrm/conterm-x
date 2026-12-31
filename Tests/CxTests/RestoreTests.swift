@@ -205,7 +205,7 @@ import Testing
         usleep(500_000)
         #expect(try !String(contentsOfFile: file, encoding: .utf8).contains("kept after all"))
         chmod(dir, 0o700)
-        try h.wait("the second try") { try String(contentsOfFile: file, encoding: .utf8).contains("kept after all") }
+        try h.wait("the second try") { (try? String(contentsOfFile: file, encoding: .utf8))?.contains("kept after all") == true }
     }
 
     /// As a Mac goes down: the programs first, then the server.
