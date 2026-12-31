@@ -179,6 +179,7 @@ enum FarFiles {
         let p = Process(), out = Pipe(), err = Pipe()
         p.executableURL = URL(fileURLWithPath: tool)
         p.arguments = ["-S", host, "forward", "\(name):\(port)"]
+        p.environment = ProcessInfo.processInfo.environment.merging(["CX_FOR_APP": "1"]) { $1 }
         p.standardOutput = out; p.standardError = err
         do { try p.run() } catch { return then(.failure(.init(error.localizedDescription))) }
         started.append(p)

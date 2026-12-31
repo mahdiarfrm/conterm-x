@@ -106,6 +106,10 @@ func forward(_ a: Arguments) throws -> Never {
     print("http://localhost:\(local) is \(h):\(port) on \(CxRemote.display(there))")
     fflush(stdout)
     if a.flags.contains("--open") { openHere("http://localhost:\(local)") }
+    // The app ends it on quitting. One that crashed can't, and the port would stay taken.
+    if ProcessInfo.processInfo.environment["CX_FOR_APP"] != nil {
+        Thread.detachNewThread { while getppid() != 1 { sleep(1) }; exit(0) }
+    }
     while true {
         let c = sysAccept(listener)
         guard c >= 0 else { if errno == EINTR || errno == ECONNABORTED { continue }; fail(String(cString: strerror(errno))) }
