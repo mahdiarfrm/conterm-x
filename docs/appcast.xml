@@ -5,18 +5,18 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
         <title>ContermX</title>
         <sparkle:bundleIdentifier>app.conterm.ContermX</sparkle:bundleIdentifier>
         <item>
-            <title>0.31.0</title>
-            <pubDate>Wed, 30 Dec 2026 19:50:43 +0330</pubDate>
-            <link>https://github.com/mahdiarfrm/conterm-x/releases/tag/v0.31.0</link>
-            <sparkle:version>23</sparkle:version>
-            <sparkle:shortVersionString>0.31.0</sparkle:shortVersionString>
+            <title>0.32.0</title>
+            <pubDate>Thu, 31 Dec 2026 05:28:46 +0330</pubDate>
+            <link>https://github.com/mahdiarfrm/conterm-x/releases/tag/v0.32.0</link>
+            <sparkle:version>24</sparkle:version>
+            <sparkle:shortVersionString>0.32.0</sparkle:shortVersionString>
             <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
             <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
-            <description sparkle:format="markdown"><![CDATA[Conterm X 0.31.0, a macOS terminal whose shells outlive its windows. Requires a Mac with Apple silicon and macOS 14 or later; Liquid Glass needs macOS 26. It goes with version 0.29.0 of the iPhone and iPad app.
+            <description sparkle:format="markdown"><![CDATA[Conterm X 0.32.0, a macOS terminal whose shells outlive its windows. Requires a Mac with Apple silicon and macOS 14 or later; Liquid Glass needs macOS 26. It goes with version 0.29.0 of the iPhone and iPad app.
 
 ### Install
 
-1. Open `ContermX-0.31.0.dmg` and drag ContermX onto Applications.
+1. Open `ContermX-0.32.0.dmg` and drag ContermX onto Applications.
 2. Open it. The app isn't notarized by Apple, so macOS stops it the first time: click **Done**, then choose **Open Anyway** in System Settings → Privacy & Security.
 
 Versions 0.9.0 and later offer this update by themselves. From an older one, quit Conterm X and drag the new app onto Applications. Your shells keep running.
@@ -29,33 +29,26 @@ If you use Tailscale, macOS may ask once whether Conterm X may find devices on l
 
 ### New
 
-- **To Do** keeps a list for a folder: `⇧⌘L`, or `cx todo`. **Give to Claude** lets an agent go through it one by one; if it has a question, it asks and goes on with the next.
-- **Checks** runs your tests each time an agent ends its turn: `⇧⌘U`, or `cx checks`. What fails is listed with the reason and the line, and `⌘Return` gives it back to the agent.
-- **Sessions have numbers.** Each has one on its machine, shown before its name in the switcher, in All Tabs, in the sidebar, in the bar and on the iPhone. Type it in the switcher to choose the session, or use it with `cx`: `cx open 2`.
-- In the switcher `⌘R` renames a session, `⌘⌫` ends it and `⌘Return` opens it in a new window. All Tabs has buttons for the first two.
-- The session that you are in is marked **Here**.
-- Blocks can have groups, a field to write in, a journal for each folder and notifications. The [contract](https://github.com/mahdiarfrm/conterm-x/blob/main/PLUGINS.md) is version 6.
+- **A Neovim comes with the app**, version 0.13, for Macs where none is installed. `⌥⌘E`, the pencil in the file manager and `cx edit` use it. If you have your own, that one is used as before. On Linux it still has to be installed.
+- **Review lists the last 30 commits** below the files, also when nothing has changed. Select one to see what was said of it and which files it changed; Return shows its changes, `⌫` goes back. With `cx` it is `cx review commit HEAD~2`.
+- For plugins: `ui.bundled` and the icon `rename`. The [contract](https://github.com/mahdiarfrm/conterm-x/blob/main/PLUGINS.md) is version 7.
 
 ### Changed
 
-- A block on another machine opens with a word at once, and keeps its connection. A file in Review shows several times sooner over a slow line.
-- Two Macs on one network reach each other directly over Tailscale, no longer by way of a relay, once both have this version.
-- A file opened in the file manager or in Review stays in Conterm X: in Neovim, or in the preview. The menu of a right-click opens it in another app.
-- All Tabs keeps the tabs of a session together.
+- In the file manager and in Review the pencil means editing the file. Renaming has a sign of its own.
+- Going to another pane has a lower and softer sound, the same for every pane.
 
 ### Fixed
 
-- A file from another machine arrived without its pop-up when the copy took less than a second.
-- `.ts` files opened in an app for videos, such as Telegram.
-- `⇧⌘R` did nothing with a keyboard layout that isn't Latin.
-- A tab in a window of its own went back when the main window went to another session or machine.
-- The address and the globe of a tab with `ssh`, and the names of Claude's tabs, were lost after going to another machine and back.
-- The pill of a pane: words were cut off, "Needs you" lost its colour in a window behind others, the bubble of a tool stayed after the tool had ended, and a failed copy was told twice.
+- Renaming a file that is open in the preview did nothing that could be seen.
+- The buttons at the top of a pane moved away from under the pointer when the words beside them changed, and the wrong tooltip stayed.
+- With `window-padding-y` in the configuration file, the pill of a pane lay on the first line of the terminal. The room for it stays now, whatever the file says.
+- Two copies of the app that started at the same moment could take each other's settings for the terminal.
 ]]></description>
-            <enclosure url="https://github.com/mahdiarfrm/conterm-x/releases/download/v0.31.0/ContermX-0.31.0.dmg" length="140210352" type="application/octet-stream" sparkle:edSignature="fbt2QJIAMgCoo4E6ZDPOgv7pJAd4aAX01Lh0pX028oai8402IikbojraBuUk9w9HKejhs9YghIDdbc3PNlsEAg=="></enclosure>
+            <enclosure url="https://github.com/mahdiarfrm/conterm-x/releases/download/v0.32.0/ContermX-0.32.0.dmg" length="152215907" type="application/octet-stream" sparkle:edSignature="fxR16ry928d6N3BVKS7dtg0rOjmPG188V9X4ao4wZcLhit64L2h+Rjjw5+McYiuq88Y46753yWFQ9tuS291xDg=="></enclosure>
         </item>
     </channel>
 </rss><!-- sparkle-signatures:
-edSignature: uKh+MoK3U4ORemJOjp8imB01YlaTwxmk2f7isUtB4xK/RPMWB4lJt4nZtu00yaD9JSIxKgnFPCgcuog2LgMmDg==
-length: 4669
+edSignature: LGEYa55mZuhdPaxxOMmCFmAxPy4GZT+HNnyMIjW6NQlc/iGDptao2Rw/cGKbYNSWQYv+FvQNp0/HCnikRcOHBA==
+length: 3866
 -->
