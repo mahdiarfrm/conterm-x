@@ -65,6 +65,29 @@ private func target(_ s: String) -> (String, UInt16) {
     return (h.isEmpty ? "localhost" : h, p)
 }
 
+/// Listens for `localhost` here, which is two addresses: a program tries either
+/// first, so both have to lead to the same place. None if anyone has the port.
+private func listenHere(_ port: UInt16) -> [Int32] {
+    func isTaken(_ at: String) -> Bool {
+        let c = cx_tcp_connect(at, port, 500)
+        if c >= 0 { close(c) }
+        return c >= 0
+    }
+    // The system gives away one address of a port that somebody has all of.
+    if port != 0, isTaken("127.0.0.1") || isTaken("::1") { errno = EADDRINUSE; return [] }
+    for _ in 0..<(port == 0 ? 20 : 1) {
+        let four = cx_tcp_listen("127.0.0.1", port)
+        guard four >= 0 else { return [] }
+        let six = cx_tcp_listen("::1", cx_tcp_port(four))
+        if six >= 0 { return [four, six] }
+        // There are computers without IPv6.
+        if errno == EADDRNOTAVAIL || errno == EAFNOSUPPORT { return [four] }
+        close(four)
+    }
+    errno = EADDRINUSE
+    return []
+}
+
 /// Forwards until interrupted. A connection lost with the network is made
 /// again by whoever uses the port; the port stays.
 func forward(_ a: Arguments) throws -> Never {
@@ -100,27 +123,31 @@ func forward(_ a: Arguments) throws -> Never {
     // Asked once first, so a machine that can't be reached is said at once.
     guard try ask(.init(op: .ping), timeout: 15).ok else { fail("no answer") }
     let wanted = other?.1 ?? port
-    var listener = cx_tcp_listen("127.0.0.1", wanted)
-    if listener < 0, other == nil { listener = cx_tcp_listen("127.0.0.1", 0) }   // taken: any other will do
-    guard listener >= 0 else { fail("port \(wanted) here: \(String(cString: strerror(errno)))") }
-    let local = cx_tcp_port(listener)
+    var listeners = listenHere(wanted)
+    if listeners.isEmpty, other == nil { listeners = listenHere(0) }   // taken: any other will do
+    guard let first = listeners.first else { fail("port \(wanted) here: \(String(cString: strerror(errno)))") }
+    let local = cx_tcp_port(first)
     print("http://localhost:\(local) is \(h):\(port) on \(CxRemote.display(there))")
     fflush(stdout)
     if a.flags.contains("--open") { openHere("http://localhost:\(local)") }
     endWithTheApp()
-    while true {
-        let c = sysAccept(listener)
-        guard c >= 0 else { if errno == EINTR || errno == ECONNABORTED { continue }; fail(String(cString: strerror(errno))) }
-        cx_tcp_tune(c)
-        Thread.detachNewThread {
-            var r = Cx.Request(op: .dial)
-            r.text = h; r.port = port
-            do { try CxStream.open(CxRemote.connect(there, unattended: true), r).join(c) } catch {
-                CxSocket.complain(Data("cx: \(error)\n".utf8))
-                close(c)
+    @Sendable func takeCalls(on listener: Int32) -> Never {
+        while true {
+            let c = sysAccept(listener)
+            guard c >= 0 else { if errno == EINTR || errno == ECONNABORTED { continue }; fail(String(cString: strerror(errno))) }
+            cx_tcp_tune(c)
+            Thread.detachNewThread {
+                var r = Cx.Request(op: .dial)
+                r.text = h; r.port = port
+                do { try CxStream.open(CxRemote.connect(there, unattended: true), r).join(c) } catch {
+                    CxSocket.complain(Data("cx: \(error)\n".utf8))
+                    close(c)
+                }
             }
         }
     }
+    for l in listeners.dropFirst() { Thread.detachNewThread { takeCalls(on: l) } }
+    takeCalls(on: first)
 }
 
 // MARK: Opening

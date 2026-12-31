@@ -190,6 +190,31 @@ import Testing
         #expect(try say([[5, 1, 2], word(key), [5, 2, 0, 1, 127, 0, 0, 1, 0, 1]]) == [5, 2, 1, 0], "it only connects")
     }
 
+    /// A program looks for `localhost` at either of its addresses, so a page of
+    /// the other machine could find a server of this one.
+    @Test(arguments: ["127.0.0.1", "::1", "0.0.0.0", "::"]) func aPortThatIsTakenHereIsLeftAlone(_ at: String) throws {
+        let n = try Net(), service = cx_tcp_listen(at, 0), port = cx_tcp_port(service)
+        try #require(service >= 0)
+        defer { close(service) }
+        Thread.detachNewThread { while case let c = accept(service, nil, nil), c >= 0 { _ = CxSocket.writeAll(c, Data("here".utf8)); close(c) } }
+        let p = Process(), out = Pipe()
+        p.executableURL = URL(fileURLWithPath: ServerTests.Harness.bin + "/cx")
+        p.arguments = ["-S", "ts://box", "forward", "\(port)"]
+        p.environment = n.h.env.merging(n.env) { $1 }.merging(["CX_SOCKET": n.h.socket]) { $1 }
+        p.standardOutput = out
+        try p.run()
+        defer { p.terminate(); p.waitUntilExit() }
+        let line = String(decoding: out.fileHandleForReading.availableData, as: UTF8.self)
+        let local = UInt16(try #require(line.split(separator: " ").first.flatMap { URL(string: String($0))?.port }))
+        #expect(local != port, "\(line)")
+        for a in ["127.0.0.1", "::1"] {
+            // Whoever holds it is the forward, for both.
+            let again = cx_tcp_listen(a, local)
+            #expect(again < 0, "\(a)")
+            if again >= 0 { close(again) }
+        }
+    }
+
     @Test(arguments: [false, true]) func forwardsAPort(_ share: Bool) throws {
         let n = try Net()
         // An echo of one line, by a program that is on every Mac and Linux.
