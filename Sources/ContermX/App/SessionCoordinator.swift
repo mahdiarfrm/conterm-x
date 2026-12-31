@@ -186,7 +186,10 @@ final class SessionCoordinator {
             guard let what = e.text, wc != nil || InstanceState.ownsSession,
                   host.map({ h in windows.contains { $0.state.machines.contains(h) } }) ?? true else { return }
             FarFiles.open(what, from: host) { [weak self] in self?.app.notifications?.post(tool: .generic, title: $0, message: $1) }
-        case .opened, .command, .connection, .output: break
+        case .command:
+            guard let id = e.pane.flatMap(UUID.init(uuidString:)), let state = window(with: id, on: host), let pane = state.pane(id: id) else { return }
+            pane.hear(command: e.command, isOver: e.exitCode != nil, did: e.did) { [weak state] in state?.renamed(pane) }
+        case .opened, .connection, .output: break
         }
     }
 
@@ -254,7 +257,7 @@ final class SessionCoordinator {
     /// the agents of a window do that has just come, also in tabs nobody has
     /// looked at yet: no event tells of that.
     func catchUp() {
-        for state in windows.map(\.state) { state.learnStreams() }
+        for state in windows.map(\.state) { state.learnStreams(); state.learnDeeds() }
         for state in windows.map(\.state) {
             for pane in state.tabs.flatMap({ $0.paneTree.root.leaves() }) where pane.type == nil {
                 let id = pane.id.uuidString, host = state.host(of: pane)

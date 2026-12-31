@@ -268,6 +268,7 @@ enum SessionStore {
     static func loadWindows() -> [Window] {
         guard InstanceState.ownsSession else { return [] }
         guard CxServer.start(), let known = CxServer.sessions() else { return load()?.windows ?? [] }
+        DetachedSessions.shared.readPanes()
         let open = known.filter(\.open).reversed().compactMap { CxServer.session($0.id).flatMap(window) }
         let ids = Set(known.map(\.id))
         return open + (load()?.windows ?? []).filter { $0.sessionID.map { !ids.contains($0) } ?? true }

@@ -78,7 +78,7 @@ final class Server {
         let cwd = Self.folder(cwd ?? theirs.folder, env)
         let p = try Pane(id: id, size: size, cwd: before?.cwd ?? cwd, env: env,
                          own: (theirs.env ?? [:]).merging(set) { $1 }, history: before?.history)
-        p.label = before?.label
+        p.comesBack(from: before)
         if let line = before?.resumeLine(home: Pane.home(of: env)) { p.typeWhenReady(line) }
         take(p)
         store.dropEnded(id)
@@ -252,7 +252,7 @@ final class Server {
             guard let self, let p, let b else { return }
             var e = Cx.Event(kind, pane: p.id, session: self.sessions.session(of: p.id))
             if kind == .agent { e.agent = p.activity.agent }
-            else { e.command = p.activity.command; e.exitCode = p.activity.exitCode }
+            else { e.command = p.activity.command; e.exitCode = p.activity.exitCode; e.did = p.activity.did }
             self.tell(e)
             self.remember(e, p)
             let data = kind == .agent ? p.activity.agent.map(Pane.json) ?? .object([:])
@@ -292,7 +292,7 @@ final class Server {
         let p = try Pane(id: f.id, size: size ?? .init(cols: 100, rows: 30), cwd: Self.folder(program.folder ?? f.folder, env),
                          env: env, own: program.env ?? [:], history: before?.history, command: program.command)
         opening[f.id] = nil
-        p.label = before?.label
+        p.comesBack(from: before)
         p.call(it: f.contract.type)
         follow(p, of: f)
         log("\(f.contract.type) \(f.id) runs pid \(p.pid)")

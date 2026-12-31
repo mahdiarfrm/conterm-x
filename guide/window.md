@@ -28,9 +28,15 @@ A new tab starts in the folder of the pane you were in. To start elsewhere, set
 for splits and for windows too.
 
 A tab without a name of its own shows what the agent in it is working on, or
-else its folder. If it is on another machine than the window, the tooltip says
-which. In a split tab, an agent that needs you names it first, then one that
-works. Renaming a tab to nothing changes nothing.
+else what was last done in it: `swift build`, `npm run dev`, `nvim notes.md`. What
+was over within a second doesn't take the name from what came before, and `cd`,
+`ls` and the like never do. Before anything was done it is a New Tab, or has the
+name of the folder you went to. In an `ssh` session it shows the folder over
+there, or the machine. The tooltip has the folder and the machine as well.
+
+In a split tab, an agent that needs you names it first, then one that works, then
+the pane you are in. Only the first words of a command are shown, never its
+options or what they are set to. Renaming a tab to nothing changes nothing.
 
 Hold ⌘ to see the number that goes to each tab.
 

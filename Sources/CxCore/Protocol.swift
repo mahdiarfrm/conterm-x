@@ -335,6 +335,8 @@ public enum Cx {
         /// `show`, `focus`: the machine it is on, when not this one.
         public var host: String?
         public var command: String?
+        /// `command`: what is now the last thing done in it; see `PaneInfo`.
+        public var did: String?
         public var exitCode: Int32?
         public var placement: Placement?
         public var regroup: Regroup?
@@ -390,6 +392,11 @@ public enum Cx {
         public var exitCode: Int32?
         /// When that was started, if it still runs, in seconds since 1970.
         public var began: Double?
+        /// What was last done in it that says what it is for: `swift build`, or
+        /// what an agent was asked for. An older server leaves it out.
+        public var did: String?
+        /// The folder it was opened in.
+        public var from: String?
         /// What it is at, unless somebody sits at that.
         public var work: Work?
         public var agent: Agent?

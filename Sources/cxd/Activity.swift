@@ -25,9 +25,21 @@ final class Activity {
         /// background. They wake it when they are done.
         fileprivate var waits: Bool?
         fileprivate var phased: Date?
+        fileprivate var deed: Deed?
+        /// What the agent in it was asked for, once its title has said so.
+        fileprivate var chat: String?
     }
     private(set) var state: State
-    init(_ state: State = State()) { self.state = state }
+    init(_ state: State = State()) {
+        self.state = state
+        // The server before may not have kept it.
+        if state.deed == nil, let c = state.command { self.state.deed = Deed(Deed.name(of: c)) }
+    }
+
+    /// What was last done in it; see `Deed`.
+    var did: String? { state.deed?.name() }
+    /// From before the machine went down.
+    func recall(did: String?) { if let did { state.deed = Deed(did) } }
 
     private(set) var command: String? { get { state.command } set { state.command = newValue } }
     private(set) var exitCode: Int32? { get { state.exitCode } set { state.exitCode = newValue } }
@@ -87,7 +99,7 @@ final class Activity {
             // Reported twice when one hook marks the start and another names
             // the command.
             if busy {
-                if let c, c != command { command = c; onChange?(.command) }
+                if let c, c != command { command = c; state.deed = named(c); onChange?(.command) }
                 return
             }
             busy = true
@@ -97,6 +109,8 @@ final class Activity {
             command = c ?? typed
             typed = nil
             exitCode = nil
+            state.chat = nil
+            state.deed = named(command)
             onChange?(.command)
         case .finished(let code):
             // Shells also report an end with nothing run, at an empty line.
@@ -105,6 +119,10 @@ final class Activity {
             settling = .distantPast
             exitCode = code
             finished += 1
+            var deed = state.deed ?? Deed()
+            deed.ended(chat: state.chat)
+            state.deed = deed
+            state.chat = nil
             onChange?(.command)
             // The agent was that command; killed, it never said goodbye.
             // One that said it was done before it left is there to be seen.
@@ -112,6 +130,12 @@ final class Activity {
             let left = Self.agent(status)
             if agent != nil || left != nil { agent = left; onChange?(.agent) }
         }
+    }
+
+    private func named(_ line: String?) -> Deed {
+        var deed = state.deed ?? Deed()
+        deed.began(line, at: began ?? Date())
+        return deed
     }
 
     /// Takes a report; the agent it makes, to be passed on, if that changed.
@@ -231,8 +255,9 @@ final class Activity {
     func printed(title: @autoclosure () -> String?) {
         // What reports by itself needs no guessing.
         guard let phase = agent?.phase, status.records.isEmpty else { return }
-        let was = mark
-        mark = title().flatMap(AgentTitle.mark)
+        let was = mark, title = title()
+        mark = title.flatMap(AgentTitle.mark)
+        if let title, case .some(.some(let chat)) = AgentTitle.chat(in: title), chat != state.chat { state.chat = chat }
         if mark != was {
             switch mark {
             case .works:

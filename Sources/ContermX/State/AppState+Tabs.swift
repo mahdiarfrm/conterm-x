@@ -19,12 +19,15 @@ extension AppState {
         // the cwd to libghostty's `working-directory`.
         let inherits = Ghostty.App.shared?.inheritWorkingDirectory
             .applies(to: .tab) ?? true
-        let inheritedCwd = inherits ? (beside ?? chosenTab)?.paneTree.activePane?.cwd : nil
+        let before = (beside ?? chosenTab)?.paneTree.activePane, inheritedCwd = inherits ? before?.cwd : nil
         clog("conterm: addTab inheritedCwd=\(inheritedCwd ?? "<nil>")")
         let tab = Tab(indexLabel: "Terminal \(n)", customTitle: title)
         if let firstPane = tab.paneTree.root.leaves().first {
             firstPane.surfaceContext = .tab
             firstPane.startingDir = inheritedCwd
+            firstPane.isNew = true
+            // Not a folder of a machine that somebody went on to from there.
+            if let inheritedCwd, before?.awayHost == nil { firstPane.cwd = inheritedCwd }
         }
         withAnimation(Theme.Spring.crisp) {
             tabs.append(tab)
@@ -49,6 +52,7 @@ extension AppState {
         if let firstPane = tab.paneTree.root.leaves().first {
             firstPane.surfaceContext = .tab
             firstPane.startingDir = dir
+            firstPane.isNew = true
         }
         withAnimation(Theme.Spring.crisp) {
             tabs.append(tab)
@@ -60,6 +64,19 @@ extension AppState {
             Self.sendWhenMounted(pane, command: command)
         }
         return tab
+    }
+
+    /// What was done in its panes, as far as the lists of their servers say.
+    func learnDeeds() {
+        for pane in tabs.flatMap({ $0.paneTree.root.leaves() }) where pane.type == nil {
+            let host = host(of: pane), lists = DetachedSessions.shared
+            if let info = lists.pane(pane.id.uuidString, on: host), let listed = lists.listed(on: host), pane.hear(deedIn: info, listed: listed) { renamed(pane) }
+        }
+    }
+
+    /// Its tab doesn't hear of that by itself, and is as wide as its name.
+    func renamed(_ pane: Pane) {
+        tabs.first { $0.paneTree.root.findLeaf(of: pane.id) != nil }?.objectWillChange.send()
     }
 
     /// Type a command into a pane as soon as its surface mounts

@@ -53,6 +53,21 @@ final class Pane {
     private var at: UInt64
     private var ending = false
     private var startDir: String?
+    /// The folder it was opened in, also when the machine went down since: it
+    /// came back in the one it was in then. Nil when that isn't known.
+    private(set) lazy var from: String? = {
+        let folder = startDir ?? Self.home(of: baseEnv)
+        // As a shell that starts there says it.
+        guard let real = realpath(folder, nil) else { return folder }
+        defer { free(real) }
+        return String(cString: real)
+    }()
+    func comesBack(from before: SavedPane?) {
+        guard let before else { return }
+        label = before.label
+        from = before.from
+        activity.recall(did: before.did)
+    }
     /// Runs one program rather than a shell to type commands into.
     let isProgram: Bool
     /// Whether it stays, screen and viewers and all, when its program ends.
@@ -183,6 +198,7 @@ final class Pane {
         }
         sizes.forEach { screen.resize(size($0)) }
         savedAt = -1
+        if let folder = kept.from { self.from = folder }
         begin()
         activity.resumed(title: screen.title)
         if let c = pendingCommand { typeWhenReady(c) }
@@ -195,6 +211,7 @@ final class Pane {
         /// Unless it is all of `baseEnv`.
         var lends: [String: String]?
         var size: Cx.Size, label: String?, resume: ResumeReport?, pendingCommand: String?, activity: Activity.State
+        var from: String?
 
         /// As much as can be read of what another version left. Its shell runs
         /// on either way, and nobody could get to one that wasn't taken over.
@@ -207,7 +224,7 @@ final class Pane {
             return Kept(id: part("id") ?? UUID().uuidString, created: part("created") ?? Date(), startDir: part("startDir"), baseEnv: part("baseEnv") ?? [:],
                         token: part("token") ?? UUID().uuidString, announces: part("announces") ?? false, isProgram: part("isProgram"), lends: part("lends"),
                         size: part("size") ?? Cx.Size(cols: 80, rows: 24), label: part("label"), resume: part("resume"),
-                        pendingCommand: nil, activity: part("activity") ?? .init())
+                        pendingCommand: nil, activity: part("activity") ?? .init(), from: part("from"))
         }
     }
     private var lastKept: Kept?
@@ -225,7 +242,7 @@ final class Pane {
         guard pid > 0 else { return }
         let k = Kept(id: id, created: created, startDir: startDir, baseEnv: baseEnv, token: token, announces: announces, isProgram: isProgram,
                      lends: lends == baseEnv ? nil : lends,
-                     size: size, label: label, resume: resume, pendingCommand: pendingCommand, activity: activity.state)
+                     size: size, label: label, resume: resume, pendingCommand: pendingCommand, activity: activity.state, from: from)
         guard k != lastKept, let d = try? JSONEncoder().encode(k) else { return }
         lastKept = k
         hold.keep(d)
@@ -682,7 +699,7 @@ final class Pane {
             h = Data(h.suffix(2 << 20))
             if let nl = h.firstIndex(of: 0x0A) { h = Data(h[(nl + 1)...]) }
         }
-        return SavedPane(id: id, cwd: cwd, history: h, agent: activity.agent, resume: resume, label: label, size: size)
+        return SavedPane(id: id, cwd: cwd, history: h, agent: activity.agent, resume: resume, label: label, size: size, did: activity.did, from: from)
     }
     private var savedAt = 0
     var changed = false
@@ -764,6 +781,10 @@ final class Pane {
                             cwd: cwd, title: screen.title, created: created)
         i.running = running
         i.command = activity.command
+        i.did = activity.did
+        // Of a shell that tells of no command it isn't known that nothing was done.
+        let isUsed = printedAt.map { $0.timeIntervalSince(created) > 5 } ?? false
+        i.from = activity.reports || !isUsed ? from : nil
         i.exitCode = activity.exitCode
         i.began = running && !isProgram ? activity.began?.timeIntervalSince1970 : nil
         i.work = told?.work

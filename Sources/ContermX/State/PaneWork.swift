@@ -41,6 +41,39 @@ extension Pane {
     }
 }
 
+extension Pane {
+    /// A command has begun in its shell, or ended. `now` is what its server calls
+    /// it by, unless that is older. `then` is told when it is called otherwise.
+    func hear(command line: String?, isOver: Bool, did now: String?, then: @escaping @MainActor () -> Void) {
+        commands += 1
+        commandHeard = Pulse.now
+        let name = line.flatMap(Deed.name(of:)), this = commands
+        func call(_ new: String?) {
+            guard new != did else { return }
+            did = new
+            then()
+        }
+        call(now ?? (isOver ? name ?? did : did ?? name))
+        guard !isOver, let name, name != did else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + Deed.moment) { [weak self] in if self?.commands == this { call(name) } }
+    }
+
+    /// The same in a list that was asked for at `listed`. True if it changes what
+    /// the pane is called.
+    func hear(deedIn info: Cx.PaneInfo, listed: Double) -> Bool {
+        isNew = false
+        guard listed > commandHeard, did != info.deed || from != info.from else { return false }
+        did = info.deed
+        from = info.from
+        return true
+    }
+
+    /// See `Cx.PaneInfo.isBlank`.
+    var isBlank: Bool {
+        type == nil && agent.phase == .idle && did == nil && (from.map { cwd == nil || cwd == $0 } ?? isNew)
+    }
+}
+
 /// What the pill of a pane tells: the most important of all that goes on in it.
 enum PillState: Equatable {
     /// Where it is, and nothing else.

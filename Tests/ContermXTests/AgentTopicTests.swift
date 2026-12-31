@@ -1,16 +1,17 @@
+import CxCore
 import Foundation
 import Testing
 @testable import ContermX
 
 struct AgentTopicTests {
     @Test func aTitleNamesTheChat() {
-        #expect(AgentTopic.inTitle("✳ Fix the login") == .some("Fix the login"))
-        #expect(AgentTopic.inTitle("⠂ Fix the login") == .some("Fix the login"))
-        #expect(AgentTopic.inTitle("✳ Claude Code") == .some(nil))
+        #expect(AgentTitle.chat(in: "✳ Fix the login") == .some("Fix the login"))
+        #expect(AgentTitle.chat(in: "⠂ Fix the login") == .some("Fix the login"))
+        #expect(AgentTitle.chat(in: "✳ Claude Code") == .some(nil))
         // A shell's title is none of its business.
-        #expect(AgentTopic.inTitle("~/code/api") == nil)
-        #expect(AgentTopic.inTitle("vim main.go") == nil)
-        #expect(AgentTopic.inTitle("") == nil)
+        #expect(AgentTitle.chat(in: "~/code/api") == nil)
+        #expect(AgentTitle.chat(in: "vim main.go") == nil)
+        #expect(AgentTitle.chat(in: "") == nil)
     }
 
     @Test func claudeNamesItsChatWithoutAMarkToo() {

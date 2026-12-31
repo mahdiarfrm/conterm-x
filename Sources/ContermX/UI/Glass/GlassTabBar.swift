@@ -336,13 +336,16 @@ struct TabActions: ViewModifier {
 }
 
 /// What a tab is called: its own name if it was given one, else what the agent
-/// in it was asked for, wherever the keyboard is, else where it is.
+/// in it was asked for, wherever the keyboard is, else what was last done in it.
+/// The folder only names one that somebody went to it in: a new tab begins where
+/// the last one was, and would be called the same.
 @MainActor
 struct TabName {
     let main: String
     let place: String?
     let detail: String
     let full: String
+    static let blank = "New Tab"
 
     /// `pane`: one of its panes, when not the active one. `own`: by the name it
     /// was given, if any.
@@ -360,11 +363,15 @@ struct TabName {
         // An open agent's chat says more than the folder it is in.
         let topic = pane?.agent.phase == .idle ? nil : pane?.agentTopic
         let called = named ? tab.title : topic
+        // In a shell on another machine nothing is known of that.
+        let panes = [pane].compactMap { $0 } + tab.paneTree.root.leaves().filter { $0 !== pane && $0.awayHost == nil }
+        let did = host == nil && pane?.type == nil ? panes.lazy.compactMap(\.did).first : nil
+        let blank = host == nil && did == nil && panes.allSatisfy(\.isBlank) ? Self.blank : nil
         // Another block is no terminal by its number: it says what it shows.
         let shows = pane?.type.map { type in pane?.blockTitle ?? pane?.programTitle ?? place ?? BlockModel.name(of: type) } ?? pane?.blockTitle
-        main = called ?? shows ?? place ?? pane?.programTitle ?? tab.title
-        detail = called != nil ? place ?? "" : n > 1 ? "\(n) panes" : ""
-        full = [called, host, path].compactMap { $0 }.joined(separator: " · ")
+        main = called ?? shows ?? did ?? blank ?? place ?? pane?.programTitle ?? tab.title
+        detail = called ?? did != nil ? place ?? "" : n > 1 ? "\(n) panes" : ""
+        full = [called ?? shows ?? did ?? blank, host, path].compactMap { $0 }.joined(separator: " · ")
     }
 
     /// The pane that a tab is about: the one with an agent that waits, or with

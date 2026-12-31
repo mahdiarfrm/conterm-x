@@ -167,7 +167,7 @@ final class Elsewhere: ObservableObject {
             guard let id = ids.first.flatMap(UUID.init(uuidString:)) else { return nil }
             let known = ids.compactMap { DetachedSessions.shared.pane($0, on: s.host) }
             let first = Self.foremost(known)
-            return FarTab(id: id, session: s, name: name ?? first.map(Self.about) ?? s.name, pane: first, panes: ids, tree: tree)
+            return FarTab(id: id, session: s, name: name ?? first.map { $0.isBlank ? TabName.blank : Self.about($0) } ?? s.name, pane: first, panes: ids, tree: tree)
         }
     }
 
@@ -185,16 +185,11 @@ final class Elsewhere: ObservableObject {
         return tool == .claude ? nil : title
     }
 
-    /// What a shell is about: its agent's chat, the program in it or its folder.
+    /// What a shell is about: its agent's chat, what was last done in it or its
+    /// folder.
     nonisolated static func about(_ p: Cx.PaneInfo) -> String {
         if let label = p.label, !label.isEmpty { return label }
-        let folder = p.cwd.map(folder)
-        if p.agent != nil, p.title != nil {
-            if let topic = topic(of: p) { return topic }
-        } else if p.agent == nil, p.running == true, let command = p.command, let name = Running.name(of: command) {
-            return name
-        }
-        return folder ?? p.title ?? "Shell"
+        return topic(of: p) ?? p.deed ?? p.cwd.map(folder) ?? p.title ?? "Shell"
     }
 
     /// Its home folder goes by the user's name on any machine, which says little.

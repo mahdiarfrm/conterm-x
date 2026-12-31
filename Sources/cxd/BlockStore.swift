@@ -13,6 +13,8 @@ struct SavedPane: Codable {
     var label: String?
     /// What its history was laid out for.
     var size: Cx.Size?
+    /// See `Cx.PaneInfo`.
+    var did: String?, from: String?
 
     /// The conversation that was in it goes on somewhere else too, so this one
     /// takes a copy of it where the agent can.

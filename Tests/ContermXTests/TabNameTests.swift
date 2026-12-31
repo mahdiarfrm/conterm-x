@@ -43,13 +43,65 @@ import Testing
     @Test func aProgramWithoutAFolderNamesTheTab() throws {
         let (state, tab, pane) = try tab()
         withExtendedLifetime(state) {
-            pane.cwd = nil
+            pane.cwd = nil; pane.isNew = false
             #expect(TabName(tab).main == tab.title)
             pane.programTitle = "main.go"
             #expect(TabName(tab).main == "main.go")
             pane.cwd = "/srv/shop"
             #expect(TabName(tab).main == "shop")
         }
+    }
+
+    /// It begins where the last one was, and would be called the same.
+    @Test func aNewTabIsNotCalledByAFolderThatNobodyWentTo() throws {
+        let (state, first, pane) = try tab()
+        pane.cwd = "/w/conterm-x"
+        let new = state.addTab()
+        let its = try #require(new.paneTree.activePane)
+        #expect(its.cwd == "/w/conterm-x")
+        #expect(TabName(new).main == "New Tab" && TabName(new).detail.isEmpty)
+        #expect(TabName(new).full.contains("conterm-x"))
+        // Its server says where it was opened; then somebody goes elsewhere.
+        its.isNew = false; its.from = "/w/conterm-x"
+        #expect(TabName(new).main == "New Tab")
+        its.cwd = "/w/shop"
+        #expect(TabName(new).main == "shop")
+        its.did = "swift build"
+        #expect(TabName(new).main == "swift build" && TabName(new).detail == "shop")
+        // One that an older server keeps is where it is.
+        pane.isNew = false
+        #expect(TabName(first).main == "conterm-x")
+    }
+
+    @Test func aFreshSplitLeavesTheTabItsName() throws {
+        let (state, tab, pane) = try tab()
+        pane.did = "npm run dev"
+        state.splitSelected(direction: .horizontal)
+        #expect(tab.paneTree.activePane !== pane)
+        #expect(TabName(tab).main == "npm run dev")
+        // In a shell on another machine nobody knows what is done.
+        tab.paneTree.activePane?.remoteHost = "server"
+        #expect(TabName(tab).main == "server")
+    }
+
+    @Test func aTabFollowsWhatIsDoneInIt() async throws {
+        let (state, tab, pane) = try tab()
+        var told = 0
+        func hear(_ line: String, over: Bool = false, did: String? = nil) { pane.hear(command: line, isOver: over, did: did) { told += 1 } }
+        hear("ls"); hear("ls", over: true)
+        #expect(told == 0 && pane.did == nil)
+        hear("git status", did: "git status"); hear("git status", over: true, did: "git status")
+        #expect(TabName(tab).main == "git status" && told == 1)
+        // It takes the name once it has gone on for a moment.
+        hear("swift build", did: "git status")
+        #expect(TabName(tab).main == "git status")
+        try await Task.sleep(for: .seconds(1.3))
+        #expect(TabName(tab).main == "swift build" && told == 2)
+        hear("swift build", over: true, did: "swift build")
+        hear("git diff", did: "swift build"); hear("git diff", over: true, did: "swift build")
+        try await Task.sleep(for: .seconds(1.3))
+        #expect(TabName(tab).main == "swift build" && told == 2)
+        _ = state
     }
 
     @Test func aBlockIsNamedByWhatItShows() throws {

@@ -55,10 +55,10 @@ Tabs](window.md#all-tabs-at-a-glance), in the sidebar and under the name of the
 machine at the left of the tabs.
 
 Without a name of its own, a session goes by what is in it: an agent's
-conversation, the program that runs, or the folder. To give it one, choose it in
-the switcher and press ⌘R, or point at its name in All Tabs and click the pencil.
-Type the name and press ↩. An empty one takes it away again. **Rename Session** in
-`⌘K` does it for the session of the window.
+conversation, what was last done in it, or the folder. To give it one, choose it
+in the switcher and press ⌘R, or point at its name in All Tabs and click the
+pencil. Type the name and press ↩. An empty one takes it away again. **Rename
+Session** in `⌘K` does it for the session of the window.
 
 Both can stand for the session in every command. Panes can have names as well:
 

@@ -254,6 +254,7 @@ final class AppState: ObservableObject {
                 }
                 tabs.append(tab)
             }
+            learnDeeds()
             let idx = max(0, min(r.selectedIndex, tabs.count - 1))
             selectedID = tabs[idx].id
             focusActiveSurface()

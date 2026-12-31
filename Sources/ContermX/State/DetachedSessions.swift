@@ -51,6 +51,13 @@ final class DetachedSessions: ObservableObject {
     }
     private var waiting = false
 
+    /// Before the windows are there, so that their tabs have their names from the
+    /// start.
+    func readPanes() {
+        let at = Pulse.now
+        if let now = CxServer.panes() { (panes, listed) = (now, at) }
+    }
+
     private func read() {
         guard CxServer.toolPath != nil else { return update() }
         CxServer.tell(.init(op: .sessions)) { [self] in sessions = $0?.sessions ?? [] }
