@@ -30,14 +30,14 @@ enum PointScript {
       };
 
       // What a build made up says nothing to whoever looks for it.
-      const isMade = c => !/^[a-zA-Z][\w-]*$/.test(c) || /^(css|sc|jsx|jss|svelte|astro|data-v|chakra|emotion|makeStyles)-/.test(c) || /_[\w-]{5,}$/.test(c) || /(?=[\w-]*\d)(?=[\w-]*[a-z])[a-z0-9]{7,}$/i.test(c);
+      const isMade = c => c.length > 64 || !/^[a-zA-Z][\w-]*$/.test(c) || /^(css|sc|jsx|jss|svelte|astro|data-v|chakra|emotion|makeStyles)-/.test(c) || /_[\w-]{5,}$/.test(c) || /(?=[\w-]*\d)(?=[\w-]*[a-z])[a-z0-9]{7,}$/i.test(c);
       const classes = e => [...e.classList].filter(c => !isMade(c));
       const short = e => tag(e) + (e.id && !isMade(e.id) ? '#' + e.id : classes(e).slice(0, 2).map(c => '.' + c).join(''));
       const selector = e => {
         const root = e.getRootNode(), one = s => { try { return root.querySelectorAll(s).length === 1; } catch { return false; } };
         const steps = [];
         for (let n = e; n?.nodeType === 1; n = n.parentElement) {
-          const test = ['data-testid', 'data-test', 'data-cy'].find(a => n.getAttribute(a));
+          const test = ['data-testid', 'data-test', 'data-cy'].find(a => /^[\w-]{1,64}$/.test(n.getAttribute(a) ?? ''));
           let s = n.id && !isMade(n.id) ? '#' + CSS.escape(n.id) : test ? `[${test}="${CSS.escape(n.getAttribute(test))}"]` : tag(n) + classes(n).slice(0, 2).map(c => '.' + CSS.escape(c)).join('');
           if (one([s, ...steps].join(' > '))) return [s, ...steps].join(' > ');
           const like = n.parentElement ? [...n.parentElement.children].filter(o => o.tagName === n.tagName) : [];

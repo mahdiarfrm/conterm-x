@@ -500,7 +500,7 @@ return {
         for i, n in ipairs(type(p.inside) == "table" and p.inside or {}) do if i <= 8 then inside[i] = word(n, 300) end end
         local file = made(self, p.file)
         local n = {
-          id = tostring(highest + 1), text = plain(p.text), address = self.state.address, title = self.state.title,
+          id = tostring(highest + 1), text = plain(p.text), address = word(self.state.address, 2000), title = self.state.title,
           selector = word(p.selector, 600), what = word(p.what), kind = word(p.kind, 40), said = word(p.said, 80), look = word(p.look, 400),
           width = math.tointeger(p.width) or 0, height = math.tointeger(p.height) or 0, wide = math.tointeger(p.wide), names = names, inside = inside,
           element = p.element and word(p.element, 80) or nil, file = file, line = file and math.tointeger(p.line) or nil,
