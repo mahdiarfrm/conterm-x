@@ -20,12 +20,22 @@ import WebKit
     let call: (String, JSON) async throws -> JSON
     /// For what leads elsewhere.
     let open: (URL) -> Void
+    /// Where the block is on another machine: what has to be ready before anything
+    /// is loaded, which gives the address here of the one it is given.
+    var way: (@MainActor (WKWebViewConfiguration) -> @MainActor (URL?) async throws -> URL?)?
+    /// Told why nothing could be loaded.
+    var failed: (String) -> Void = { _ in }
 
     @MainActor final class Coordinator: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandlerWithReply {
         var page: BlockPage
         fileprivate var shown: Source?
         private var version: String?
         fileprivate var told: JSON?
+        fileprivate var ready: (@MainActor (URL?) async throws -> URL?)?
+        /// The page's own address, as it is reached from here.
+        private var own: URL?
+        private var trip: Task<Void, Never>?
+        private var fell = Date.distantPast
         init(_ p: BlockPage) { page = p }
 
         func webView(_ v: WKWebView, decidePolicyFor a: WKNavigationAction) async -> WKNavigationActionPolicy {
@@ -34,7 +44,9 @@ import WebKit
             if a.targetFrame?.isMainFrame == false { return .allow }
             switch page.source {
             case .html: if u.scheme == "about" { return .allow }
-            case .address(let own): if a.targetFrame != nil, u.host() == own.host(), u.port == own.port { return .allow }
+            case .address(let there):
+                let own = own ?? there
+                if a.targetFrame != nil, u.host() == own.host(), u.port == own.port { return .allow }
                 // Where the address itself leads is no choice of the reader's.
                 if a.targetFrame != nil, a.navigationType == .other, ["http", "https"].contains(u.scheme) { return .allow }
             }
@@ -48,8 +60,13 @@ import WebKit
         private func leave(to u: URL) { if ["http", "https"].contains(u.scheme?.lowercased()) { page.open(u) } }
 
         func webView(_ v: WKWebView, didFinish n: WKNavigation?) { tell(v, again: true) }
-        /// A page that stops working is loaded anew.
-        func webViewWebContentProcessDidTerminate(_ v: WKWebView) { shown = nil; show(in: v) }
+        /// A page that stops working is loaded anew, but not one that does so each time.
+        func webViewWebContentProcessDidTerminate(_ v: WKWebView) {
+            defer { fell = Date() }
+            guard fell.timeIntervalSinceNow < -30 else { return page.failed("The page stopped working twice.") }
+            shown = nil
+            show(in: v)
+        }
 
         func userContentController(_ c: WKUserContentController, didReceive m: WKScriptMessage) async -> (Any?, String?) {
             guard case .html = page.source, m.frameInfo.isMainFrame, m.webView?.url?.scheme == "about" else { return (nil, "not from here") }
@@ -63,20 +80,34 @@ import WebKit
         fileprivate func show(in v: WKWebView) {
             if shown != page.source || version != page.version {
                 // The page itself may have gone on to another address.
-                if shown == page.source, case .address = page.source, let now = v.url, now.host() != nil { version = page.version; v.reloadFromOrigin(); return }
+                let again = shown == page.source && v.url?.host() != nil
                 shown = page.source
                 version = page.version
                 told = nil
-                switch page.source {
-                case .address(let u): v.load(URLRequest(url: u))
-                case .html(let s): v.loadHTMLString(s, baseURL: nil)
+                trip?.cancel()
+                guard let ready else { return load(nil, again: again, in: v) }
+                trip = Task { [weak self, weak v] in
+                    do {
+                        let here: URL? = if case .address(let u) = self?.page.source { u } else { nil }
+                        let to = try await ready(here)
+                        if !Task.isCancelled, let self, let v { load(to, again: again, in: v) }
+                    } catch { if !Task.isCancelled { self?.page.failed("\(error)") } }
                 }
             } else { tell(v) }
         }
+        private func load(_ here: URL?, again: Bool, in v: WKWebView) {
+            switch page.source {
+            case .address(let there):
+                let to = here ?? there
+                if again, own == to { v.reloadFromOrigin() } else { own = to; v.load(URLRequest(url: to)) }
+            case .html(let s): v.loadHTMLString(s, baseURL: nil)
+            }
+        }
+        fileprivate func end() { trip?.cancel() }
         private func tell(_ v: WKWebView, again: Bool = false) {
             guard case .html = page.source, v.url?.scheme == "about", again || told != page.state, !v.isLoading || again else { return }
             told = page.state
-            v.evaluateJavaScript("window.block && (block.state = \(Self.text(page.state)), window.dispatchEvent(new Event('state')))", completionHandler: nil)
+            v.runUnasked("window.block && (block.state = JSON.parse(state), window.dispatchEvent(new Event('state')))", ["state": Self.text(page.state)]) { _ in }
         }
         fileprivate static func text(_ j: JSON) -> String { (try? JSONEncoder().encode(j)).map { String(decoding: $0, as: UTF8.self) } ?? "null" }
     }
@@ -98,6 +129,7 @@ import WebKit
             how.userContentController.addUserScript(.init(source: look, injectionTime: .atDocumentStart, forMainFrameOnly: true))
             how.userContentController.addScriptMessageHandler(c, contentWorld: .page, name: "block")
         }
+        c.ready = way?(how)
         let v = WKWebView(frame: .zero, configuration: how)
         v.navigationDelegate = c
         v.uiDelegate = c
@@ -122,12 +154,12 @@ import WebKit
 extension BlockPage: NSViewRepresentable {
     func makeNSView(context: Context) -> WKWebView { make(context.coordinator) }
     func updateNSView(_ v: WKWebView, context: Context) { update(v, context.coordinator) }
-    static func dismantleNSView(_ v: WKWebView, coordinator: Coordinator) { end(v) }
+    static func dismantleNSView(_ v: WKWebView, coordinator: Coordinator) { coordinator.end(); end(v) }
 }
 #else
 extension BlockPage: UIViewRepresentable {
     func makeUIView(context: Context) -> WKWebView { make(context.coordinator) }
     func updateUIView(_ v: WKWebView, context: Context) { update(v, context.coordinator) }
-    static func dismantleUIView(_ v: WKWebView, coordinator: Coordinator) { end(v) }
+    static func dismantleUIView(_ v: WKWebView, coordinator: Coordinator) { coordinator.end(); end(v) }
 }
 #endif

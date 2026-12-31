@@ -129,6 +129,67 @@ import Testing
         #expect(try FileManager.default.contentsOfDirectory(atPath: n.h.dir.path).allSatisfy { !$0.contains(".part-") })
     }
 
+    /// What the app's pages of another machine go through.
+    @Test func pagesAreFetchedThereWithTheKeyOnly() throws {
+        let n = try Net()
+        let service = cx_tcp_listen("127.0.0.1", 0), port = cx_tcp_port(service)
+        defer { close(service) }
+        Thread.detachNewThread {
+            while case let c = accept(service, nil, nil), c >= 0 {
+                var b = [UInt8](repeating: 0, count: 64)
+                let got = Foundation.read(c, &b, 64)
+                _ = CxSocket.writeAll(c, Data("got ".utf8) + b.prefix(max(got, 0)))
+                close(c)
+            }
+        }
+        let key = "0123456789abcdef-key", p = Process(), out = Pipe()
+        func command(_ key: String?) -> Process {
+            let p = Process()
+            p.executableURL = URL(fileURLWithPath: ServerTests.Harness.bin + "/cx")
+            p.arguments = ["-S", "ts://box", "forward", "--pages"]
+            p.environment = n.h.env.merging(n.env) { $1 }.merging(["CX_SOCKET": n.h.socket]) { $1 }
+            p.environment?["CX_PAGES_KEY"] = key
+            return p
+        }
+        // Without a key there is none for everybody.
+        let without = command(nil)
+        without.standardOutput = FileHandle.nullDevice; without.standardError = FileHandle.nullDevice
+        try without.run(); without.waitUntilExit()
+        #expect(without.terminationStatus == 64)
+
+        p.executableURL = command(key).executableURL; p.arguments = command(key).arguments; p.environment = command(key).environment
+        p.standardOutput = out
+        try p.run()
+        defer { p.terminate(); p.waitUntilExit() }
+        let line = String(decoding: out.fileHandleForReading.availableData, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
+        let proxy = UInt16(try #require(URL(string: line)?.port))
+
+        /// What comes back of a call, up to its end or for as long as nothing more does.
+        func say(_ parts: [[UInt8]]) throws -> [UInt8] {
+            let c = cx_tcp_connect("127.0.0.1", proxy, 2000)
+            try #require(c >= 0)
+            defer { close(c) }
+            var all: [UInt8] = []
+            for part in parts {
+                _ = CxSocket.writeAll(c, Data(part))
+                var f = pollfd(fd: c, events: Int16(POLLIN), revents: 0), b = [UInt8](repeating: 0, count: 256)
+                guard poll(&f, 1, 5000) == 1, case let k = Foundation.read(c, &b, 256), k > 0 else { break }
+                all += b.prefix(k)
+            }
+            return all
+        }
+        func word(_ s: String) -> [UInt8] { [1, 2] + Array("cx".utf8) + [UInt8(s.utf8.count)] + Array(s.utf8) }
+        func to(_ name: String) -> [UInt8] { [5, 1, 0, 3, UInt8(name.utf8.count)] + Array(name.utf8) + [UInt8(port >> 8), UInt8(port & 255)] }
+        let there: [UInt8] = [5, 0, 0, 1, 0, 0, 0, 0, 0, 0], hello = Array("hello".utf8)
+        #expect(try say([[5, 1, 0], to("localhost")]) == [5, 0xff], "it wants the key")
+        #expect(try say([[5, 1, 2], word("0123456789abcdef-kex"), to("localhost")]) == [5, 2, 1, 1])
+        #expect(try say([[5, 1, 2], word(""), to("localhost")]) == [5, 2, 1, 1])
+        #expect(try say([[5, 2, 0, 2], word(key), to("127.0.0.1"), hello]) == [5, 2, 1, 0] + there + Array("got hello".utf8))
+        #expect(try say([[5, 1, 2], word(key), to("app.localhost"), hello]) == [5, 2, 1, 0] + there + Array("got hello".utf8))
+        #expect(try say([[5, 1, 2], word(key), [5, 1, 0, 1, 127, 0, 0, 1, 0, 1]]) == [5, 2, 1, 0, 5, 5, 0, 1, 0, 0, 0, 0, 0, 0], "nothing is at port 1")
+        #expect(try say([[5, 1, 2], word(key), [5, 2, 0, 1, 127, 0, 0, 1, 0, 1]]) == [5, 2, 1, 0], "it only connects")
+    }
+
     @Test(arguments: [false, true]) func forwardsAPort(_ share: Bool) throws {
         let n = try Net()
         // An echo of one line, by a program that is on every Mac and Linux.

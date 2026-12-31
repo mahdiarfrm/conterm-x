@@ -2,6 +2,7 @@ import AppKit
 import CxCore
 import QuickLookUI
 import SwiftUI
+import WebKit
 import UniformTypeIdentifiers
 
 /// A view of several parts, one below the other. A page that is all there is
@@ -126,42 +127,33 @@ private struct FieldPart: View {
 private struct PagePart: View {
     @ObservedObject var model: BlockModel
     let part: BlockView.Part, margin: Int
-    /// The address here of a server on the block's machine.
-    @State private var near: URL?
     @State private var problem: String?
 
-    private var source: BlockPage.Source? {
-        if let h = part.html { return .html(h) }
-        if model.host != nil, part.ownPort != nil { return near.map { .address($0) } }
-        return part.address.map { .address($0) }
-    }
+    private var source: BlockPage.Source? { part.html.map { .html($0) } ?? part.address.map { .address($0) } }
     var body: some View {
         ZStack {
-            if let source {
-                BlockPage(source: source, about: part.about ?? "", state: model.state, version: part.version, margin: margin, call: { try await model.result(of: .init($0, $1)) },
-                          open: { u in FarFiles.open(u.absoluteString, from: model.host) { model.say("\($0). \($1)") } })
-            } else if let problem {
+            if let problem {
                 VStack(spacing: Theme.ui(8)) {
                     Text(problem).foregroundStyle(.secondary).multilineTextAlignment(.center)
-                    Button("Try Again") { reach() }
+                    Button("Try Again") { self.problem = nil }
                 }
                 .padding(Theme.ui(20))
+            } else if let source {
+                BlockPage(source: source, about: part.about ?? "", state: model.state, version: part.version, margin: margin, call: { try await model.result(of: .init($0, $1)) },
+                          open: { u in FarFiles.open(u.absoluteString, from: model.host) { model.say("\($0). \($1)") } }, way: model.host.map(Self.way), failed: { problem = $0 })
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .onChange(of: part.url, initial: true) { near = nil; reach() }
+        .onChange(of: part.url) { problem = nil }
     }
-    private func reach() {
-        problem = nil
-        guard let host = model.host, let port = part.ownPort, let there = part.address else { return }
-        FarFiles.forward("localhost", port, on: host) { r in
-            guard part.address == there else { return }
-            switch r {
-            case .success(let base):
-                var c = URLComponents(url: there, resolvingAgainstBaseURL: false)
-                c?.host = "localhost"; c?.port = base.port
-                near = c?.url
-            case .failure(let e): problem = e.description
+    /// What a block of another machine draws can ask that block, so it gets no
+    /// further into this Mac's network than a page of that machine does.
+    private static func way(to host: String) -> @MainActor (WKWebViewConfiguration) -> @MainActor (URL?) async throws -> URL? {
+        { how in
+            let far = FarWay(to: host, for: how)
+            return { u in
+                guard let u else { try await far.getReady(); return nil }
+                return try await far.open(u)
             }
         }
     }

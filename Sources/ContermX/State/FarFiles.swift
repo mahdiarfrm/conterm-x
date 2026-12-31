@@ -1,5 +1,7 @@
 import AppKit
+import Combine
 import CxCore
+import Network
 
 /// The program that copies something, for calling it off.
 final class Transfer: @unchecked Sendable {
@@ -91,8 +93,13 @@ enum FarFiles {
         guard let file = p.file, file.hasPrefix("/") else { throw CxSocket.Failure("There is no image") }
         guard let host else {
             return try await Task.detached(priority: .userInitiated) {
-                guard let size = try FileManager.default.attributesOfItem(atPath: file)[.size] as? Int, size <= most else { throw CxSocket.Failure("The image is too large") }
-                return try Data(contentsOf: URL(fileURLWithPath: file))
+                // Where a link leads, which may be a device that never ends.
+                let at = URL(fileURLWithPath: file).resolvingSymlinksInPath(), about = try at.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey])
+                guard about.isRegularFile == true else { throw CxSocket.Failure("That is not a file") }
+                guard let size = about.fileSize, size <= most else { throw CxSocket.Failure("The image is too large") }
+                let from = try FileHandle(forReadingFrom: at)
+                defer { try? from.close() }
+                return try from.read(upToCount: most) ?? Data()
             }.value
         }
         let to = try await fetch(file, from: host)
@@ -181,6 +188,9 @@ enum FarFiles {
         p.arguments = ["-S", host, "forward", "\(name):\(port)"]
         p.environment = ProcessInfo.processInfo.environment.merging(["CX_FOR_APP": "1"]) { $1 }
         p.standardOutput = out; p.standardError = err
+        p.terminationHandler = { p in
+            Task { @MainActor in if let f = forwards[key], f.process === p, let port = f.url.port { forwards[key] = nil; ended.send(port) } }
+        }
         do { try p.run() } catch { return then(.failure(.init(error.localizedDescription))) }
         started.append(p)
         Task.detached {
@@ -195,6 +205,43 @@ enum FarFiles {
             }
         }
     }
+
+    /// The ports of forwards that have ended. Anything can be at one after that.
+    static let ended = PassthroughSubject<Int, Never>()
+
+    /// A proxy for pages of the machine: what they load is fetched there. One for
+    /// all of them; the process tells it from another that came after it.
+    static func proxy(on host: String) async throws -> (way: ProxyConfiguration, process: Process) {
+        if let p = proxies[host] {
+            let (way, process) = try await p.value
+            if process.isRunning { return (way, process) }
+        }
+        let start = Task { () throws -> (ProxyConfiguration, Process) in
+            guard let tool = CxServer.toolPath else { throw CxSocket.Failure("cx is missing") }
+            let p = Process(), out = Pipe(), err = Pipe(), key = UUID().uuidString
+            p.executableURL = URL(fileURLWithPath: tool)
+            p.arguments = ["-S", host, "forward", "--pages"]
+            p.environment = ProcessInfo.processInfo.environment.merging(["CX_FOR_APP": "1", "CX_PAGES_KEY": key]) { $1 }
+            p.standardOutput = out; p.standardError = err
+            try p.run()
+            started.append(p)
+            let (line, wrong) = await Task.detached {
+                let line = String(decoding: out.fileHandleForReading.availableData, as: UTF8.self)
+                return (line, line.isEmpty ? String(decoding: err.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self) : "")
+            }.value
+            guard let port = URL(string: line.trimmingCharacters(in: .whitespacesAndNewlines))?.port.flatMap({ NWEndpoint.Port(rawValue: UInt16($0)) }) else {
+                throw CxSocket.Failure(wrong.replacingOccurrences(of: "cx: ", with: "").trimmingCharacters(in: .whitespacesAndNewlines))
+            }
+            var way = ProxyConfiguration(socksv5Proxy: .hostPort(host: "127.0.0.1", port: port))
+            way.applyCredential(username: "cx", password: key)
+            // Never from here instead.
+            way.allowFailover = false
+            return (way, p)
+        }
+        proxies[host] = start
+        do { return try await start.value } catch { proxies[host] = nil; throw error }
+    }
+    private static var proxies: [String: Task<(ProxyConfiguration, Process), any Error>] = [:]
     private static var started: [Process] = []
     /// On quitting: a forward has no window to end it.
     static func stop() { for p in started where p.isRunning { p.terminate() } }

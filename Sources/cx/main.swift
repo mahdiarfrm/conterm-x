@@ -888,7 +888,7 @@ do {
         try finished()
     case "cp": try copy(parse(["-r", "--progress", "--wait", "--keep", "--hidden", "--continue", "--most"]))
     case "transfers": try transfersCommand(parse())
-    case "forward": try forward(parse(["--to", "--share", "--open"]))
+    case "forward": try forward(parse(["--to", "--share", "--open", "--pages"]))
     case "server": try serverCommand(parse(["--force", "--lines"]))
     case "pair": try pairCommand(parse(["--host"]))
     case "devices": try devicesCommand(parse())

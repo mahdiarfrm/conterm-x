@@ -640,6 +640,10 @@ the block is seen from another device: the port is forwarded there. The browser
 that shows a page keeps no cookies or other data, and links that lead elsewhere
 open in your own browser.
 
+A page of a block on another machine loads everything by way of that machine, whether it
+is one to [browse](#a-page-to-browse), one from an address or one given as `html`. In
+`html`, addresses of `localhost` and those in numbers are blocked there.
+
 A page given as `html` can use the block, and nothing else of the app:
 
 - `block.state` is the state of the block. The window gets the event `state` when
@@ -682,6 +686,7 @@ which is waited for, and `timeout` in seconds, 30 unless given.
 | `picture` | `part`, `whole` | `data`, a PNG as base64, `width` and `height` |
 | `run` | `code`, the body of a function in JavaScript | `result` |
 
+An installed plugin has to be allowed `run` for that.
 [`browser.lua`](Resources/blocks/browser.lua) uses all of them. A method that asks the page
 says so with `page = true`: `cx block check`, which runs without an app, leaves it out.
 
