@@ -11,7 +11,7 @@ let hero = null, chosen = false, fresh = true, next = STAY[0], began = 0;
 function places() {
   const w = stage.clientWidth, top = 88, room = document.querySelector(".forms").offsetTop - 22 - top, middle = top + room / 2;
   const wide = Math.min(room * 1660 / 960, w - 28), tall = wide * 960 / 1660, phone = room * 780 / 1644;
-  return { window: [(w - wide) / 2, middle - tall / 2, wide, tall], letter: [w / 2, middle, Math.min(room * .485, w * .4)], phone: [(w - phone) / 2, top, phone, room] };
+  return { window: [(w - wide) / 2, middle - tall / 2, wide, tall], letter: [w / 2, middle, Math.min(room * .45, w * .4)], phone: [(w - phone) / 2, top, phone, room] };
 }
 function become(form, byHand) {
   if (!hero || form === hero.to) return;
