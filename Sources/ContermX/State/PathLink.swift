@@ -31,6 +31,12 @@ struct PathLink: Equatable {
         return URL(string: raw)
     }
 
+    /// Whether it is a server on the machine where it is written.
+    static func isOfThisMachine(_ u: URL) -> Bool {
+        guard ["http", "https"].contains(u.scheme?.lowercased()), let h = u.host(percentEncoded: false)?.lowercased() else { return false }
+        return ["localhost", "::1", "0.0.0.0"].contains(h) || h.hasSuffix(".localhost") || h.wholeMatch(of: #/127(\.[0-9]{1,3}){3}/#) != nil
+    }
+
     /// Without `.` and `..`. The home folder stays as it is written: that of
     /// another machine isn't known here, and Foundation would put in this one's.
     private static func tidy(_ path: String) -> String {
@@ -100,6 +106,20 @@ extension AppState {
     /// the text may not be the user.
     func open(path raw: String, on machine: String? = nil, from pane: Pane) {
         whereabouts(of: pane) { [weak self, weak pane] in if let self, let pane { open(path: raw, on: machine, from: pane, $0) } }
+    }
+
+    /// The page of a server that a terminal has named, beside it. In one of another
+    /// machine that is a server over there, which no other browser would get to.
+    func open(page url: URL, from pane: Pane) {
+        guard prefs.pagesBeside else { NSWorkspace.shared.open(url); return }
+        whereabouts(of: pane) { [weak self, weak pane] at in
+            guard let self, let pane else { return }
+            switch at {
+            case .own where host(of: pane) == nil && pane.remoteHost != nil: NSWorkspace.shared.open(url)
+            case .outOfReach(let why): pane.clip = .init(note: why, symbol: "network.slash", failed: true)
+            default: showBlock("browser", ["address": .text(url.absoluteString)])
+            }
+        }
     }
 
     private func open(path raw: String, on machine: String?, from pane: Pane, _ at: Whereabouts) {

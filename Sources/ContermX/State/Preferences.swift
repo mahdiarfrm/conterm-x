@@ -370,6 +370,10 @@ final class Preferences: ObservableObject {
             ud.set(remoteArrowKeys, forKey: K.remoteArrowKeys)
         }
     }
+    /// A link to a server of the machine itself is shown in a block.
+    @Published var pagesBeside: Bool {
+        didSet { ud.set(pagesBeside, forKey: K.pagesBeside) }
+    }
     /// Neovim blocks are drawn by the app. Off, they are the terminal they run in.
     @Published var nativeEditor: Bool {
         didSet { ud.set(nativeEditor, forKey: K.nativeEditor) }
@@ -461,6 +465,7 @@ final class Preferences: ObservableObject {
         // `ssh-terminfo` came off the default feature set.
         static let remoteArrowKeys  = "conterm.sshCompatMode"
         static let opaquePanes      = "conterm.opaquePanes"
+        static let pagesBeside      = "conterm.pagesBeside"
         static let nativeEditor     = "conterm.nativeEditor"
         static let diagnosticLogging = "conterm.diagnosticLogging"
     }
@@ -576,6 +581,7 @@ final class Preferences: ObservableObject {
         // Colors chosen before the terminal was see-through stay on a solid
         // ground, unless the config had already asked for an opacity.
         let config = InstanceState.configPath("config")
+        self.pagesBeside            = ud.object(forKey: K.pagesBeside) as? Bool ?? true
         self.nativeEditor           = ud.object(forKey: K.nativeEditor) as? Bool ?? true
         if ud.object(forKey: K.opaquePanes) == nil {
             ud.set(ud.bool(forKey: K.launched) && TerminalColors.areSet(inConfig: config) && !TerminalSheet.isSet(inConfig: config),

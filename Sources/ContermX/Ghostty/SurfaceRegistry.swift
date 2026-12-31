@@ -10,7 +10,10 @@ extension Ghostty {
     static func openDetectedURL(_ raw: String, from controller: Ghostty.SurfaceController?) {
         guard let url = PathLink.address(raw) else { controller?.onPath?(raw, nil); return }
         // The workspace would start a program, whatever the link is called.
-        if url.isFileURL { controller?.onPath?(url.path, url.host) } else { NSWorkspace.shared.open(url) }
+        if url.isFileURL { controller?.onPath?(url.path, url.host) }
+        // One with ⇧ goes where all others do.
+        else if PathLink.isOfThisMachine(url), !NSEvent.modifierFlags.contains(.shift), let show = controller?.onPage { show(url) }
+        else { NSWorkspace.shared.open(url) }
     }
 
     /// Routes libghostty's surface-scoped action callbacks back to the right

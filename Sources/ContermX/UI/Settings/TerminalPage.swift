@@ -42,6 +42,10 @@ struct TerminalPage: View {
                     String(format: "%.1f s", $0)
                 }
             }
+            Section("Links") {
+                SettingToggle(.pagesBeside,
+                              "⌘-click on a localhost address opens it in a browser block. With ⇧⌘ it opens in your usual browser.")
+            }
             Section("Neovim") {
                 SettingToggle(.nativeEditor,
                               "Neovim blocks scroll smoothly and take the Mac's shortcuts. Off, they look as they do in any terminal.")

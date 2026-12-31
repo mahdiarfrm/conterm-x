@@ -82,6 +82,8 @@ extension Ghostty {
         var onSplit:       ((SplitAxis) -> Void)?
         /// A path in its text was ⌘-clicked, with the machine it is said to be on.
         var onPath:        ((String, String?) -> Void)?
+        /// The address of a server on its own machine was.
+        var onPage:        ((URL) -> Void)?
         /// Fired when Esc is pressed in this pane. Claude Code's Esc
         /// cancel emits no Stop hook, so a "thinking" pill would stay
         /// stuck; TerminalContainer uses this to flip it to "interrupted".
