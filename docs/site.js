@@ -2,48 +2,54 @@
 const find = id => document.getElementById(id), calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
 const figures = [...document.querySelectorAll("[data-figure]")].map(canvas => new Figure(canvas, { calm }));
 
-// The first screen. It shows by itself what happens to a shell when its window
-// is closed, until somebody takes over: with the red button, or with the names below.
-const stage = find("stage"), forms = [...document.querySelectorAll(".forms button")], shut = find("close"), STAY = [4.2, 5.4, 4.6];
-let hero = null, chosen = false, fresh = true, next = STAY[0], began = 0;
-/// Where the window, the X and the iPhone stand, in points of the stage: between
+// The first screen: the X, which becomes the things the app does and is the X again
+// between two of them, until somebody picks one from the names below it.
+const stage = find("stage"), forms = [...document.querySelectorAll(".forms button")], STAY = { letter: 1.1, picture: 3.6 };
+let hero = null, chosen = false, stood = 0, tour = 0, wanted = 0, fresh = true;
+/// Where the X, a window and an iPhone stand, in points of the stage: between
 /// the bar and the names below, as large as there is room.
 function places() {
   const w = stage.clientWidth, top = 88, room = document.querySelector(".forms").offsetTop - 22 - top, middle = top + room / 2;
   const wide = Math.min(room * 1660 / 960, w - 28), tall = wide * 960 / 1660, phone = room * 780 / 1644;
-  return { window: [(w - wide) / 2, middle - tall / 2, wide, tall], letter: [w / 2, middle, Math.min(room * .45, w * .4)], phone: [(w - phone) / 2, top, phone, room] };
+  return { window: [(w - wide) / 2, middle - tall / 2, wide, tall], letter: [w / 2, middle, Math.min(room * .42, w * .38)], phone: [(w - phone) / 2, top, phone, room] };
 }
-function become(form, byHand) {
-  if (!hero || form === hero.to) return;
-  const now = performance.now() / 1000;
-  chosen ||= byHand; next = now + 2 + STAY[form];
-  hero.go(form, now, calm); shut.hidden = form !== 0;
-  forms.forEach((b, i) => b.setAttribute("aria-pressed", i === form));
-  fresh = true; wake();
+/// The form a name stands for. Its picture is loaded when it is first needed.
+const kept = new Map();
+function form(i) {
+  const src = forms[i].dataset.picture;
+  if (!src) return Promise.resolve(Hero.X);
+  if (!kept.has(i)) kept.set(i, (async () => {
+    const picture = new Image(); picture.src = src; await picture.decode();
+    return hero.form(forms[i].dataset.of === "phone" ? 2 : 0, picture);
+  })());
+  return kept.get(i);
 }
-function settle() {
-  const [x, y, wide] = places().window, still = find("still").style;
-  still.left = `${x}px`; still.top = `${y}px`; still.width = `${wide}px`; still.height = "auto"; still.translate = "none";
-  hero?.resize(); fresh = true;
-  shut.style.left = `${x + wide * RED[0]}px`; shut.style.top = `${y + wide * RED[1]}px`;
+async function become(i, byHand) {
+  chosen ||= byHand; wanted = i; stood = 0;
+  forms.forEach((b, n) => b.setAttribute("aria-pressed", n === i));
+  const to = await form(i).catch(() => null);
+  // Another may have been picked while the picture came.
+  if (to && wanted === i && (to !== hero.to || i === 0)) { hero.go(to, calm); fresh = true; wake(); }
 }
-// Where the red button is in the picture, as shares of its width.
-const RED = [.0151, .0151];
-async function raise() {
-  settle();
-  const picture = async src => { const i = new Image(); i.src = src; await i.decode(); return i; };
-  const pictures = await Promise.all([find("still").currentSrc || find("still").src, "assets/blocks/phone-ask.avif"].map(picture));
-  hero = new Hero(find("morph"), pictures, places);
-  settle(); began = performance.now() / 1000; next = began + STAY[0];
-  hero.go(0, began, true); hero.draw(began, 0);
-  stage.classList.add("live"); document.querySelector(".forms").classList.add("live"); shut.hidden = false;
-  shut.addEventListener("click", () => become(1, true));
+/// What comes when nobody picks: the X, one of the others, the X, the next.
+function goOn(step) {
+  if (!hero.stands) return;
+  stood += step;
+  if (chosen && wanted !== 0) return;
+  if (stood < (wanted === 0 ? STAY.letter : STAY.picture)) return;
+  if (chosen || wanted !== 0) return void become(0, false);
+  tour = tour % (forms.length - 1) + 1; become(tour, false);
+}
+function raise() {
+  hero = new Hero(find("morph"), places);
+  if (calm) hero.go(Hero.X, true);
+  document.querySelector(".forms").classList.add("live");
   forms.forEach((b, i) => b.addEventListener("click", () => become(i, true)));
   const top = find("top");
   if (!calm) top.addEventListener("pointermove", e => { if (e.pointerType !== "touch") { const r = stage.getBoundingClientRect(); hero.finger = [e.clientX - r.left, e.clientY - r.top, 1]; } });
   top.addEventListener("pointerleave", () => { hero.finger[2] = 0; });
   watch.observe(stage); wake();
-  if (calm) setInterval(wake, 1000);
+  if (!calm) form(1).catch(() => {});
 }
 
 // What holds on to the server.
@@ -139,17 +145,15 @@ function tick(ms) {
   const now = ms / 1000, step = Math.min(1 / 15, Math.max(0, now - before));
   before = now; awake = false;
   if (hero && stageSeen) {
-    if (!calm && !chosen && now > next) become((hero.to + 1) % 3, false);
+    if (!calm) goOn(step);
     // With less motion it is a picture, drawn when it becomes another.
     if (!calm || fresh) hero.draw(now, calm ? 0 : step);
     fresh = false;
-    const seconds = Math.floor(now - began), said = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
-    if (find("clock").textContent !== said) find("clock").textContent = said;
   }
   if (air.visible) carry(calm ? 0 : step);
   for (const f of figures) if (f.visible) f.frame(step);
   if (!calm && ((hero && stageSeen) || figures.some(f => f.visible))) wake();
 }
-addEventListener("resize", () => { settle(); figures.forEach(f => f.fit()); wake(); });
-// Without a graphics card the picture of the window stays.
-raise().catch(() => {});
+addEventListener("resize", () => { hero?.resize(); fresh = true; figures.forEach(f => f.fit()); wake(); });
+// Without a graphics card there is a picture of the window.
+try { raise(); } catch { hero = null; stage.classList.add("plain"); }

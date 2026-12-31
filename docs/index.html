@@ -3,19 +3,19 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Conterm X, a session server for your terminals and agents</title>
-<meta name="description" content="A session server with apps for Mac, iPhone and iPad. Terminals and agents run in it, on your own machine, so closing a window doesn't end them and any of your devices can pick them up.">
+<title>Conterm X, one place for your terminals, agents and machines</title>
+<meta name="description" content="Terminals, agents, pages and files, from all your machines, in one place. An app for Mac, iPhone and iPad with a server of its own, so that it keeps going while you're away.">
 <meta name="theme-color" content="#e9e9ec">
 <meta property="og:title" content="Conterm X">
-<meta property="og:description" content="Close the window. The shell keeps running.">
+<meta property="og:description" content="It all comes together: terminals, agents, pages and files, from all your machines.">
 <meta property="og:type" content="website">
 <meta property="og:image" content="https://mahdiarfrm.github.io/conterm-x/assets/banner.png">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="assets/icon.png">
-<link rel="stylesheet" href="site.css?v=0.34.0b">
-<script src="figures.js?v=0.34.0b" defer></script>
-<script src="hero.js?v=0.34.0b" defer></script>
-<script src="site.js?v=0.34.0c" defer></script>
+<link rel="stylesheet" href="site.css?v=0.34.0d">
+<script src="figures.js?v=0.34.0d" defer></script>
+<script src="hero.js?v=0.34.0d" defer></script>
+<script src="site.js?v=0.34.0d" defer></script>
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
@@ -32,20 +32,21 @@
 <main id="main">
   <section class="hero" id="top">
     <div class="stage" id="stage">
-      <img id="still" src="assets/blocks/window.avif" width="1660" height="960" alt="A Conterm X window with three panes: a server that runs, tests that passed, and an agent at work">
-      <canvas id="morph" aria-hidden="true"></canvas>
-      <button id="close" type="button" aria-label="Close the window" hidden></button>
+      <canvas id="morph" role="img" aria-label="An X of steel balls that comes apart and becomes a window with terminals, one with agents, a page and an iPhone"></canvas>
+      <img id="still" src="assets/blocks/window.avif" width="1660" height="960" loading="lazy" alt="A Conterm X window with three panes: a server that runs, tests that passed, and an agent at work">
+      <noscript><style>#still { display: block !important; }</style></noscript>
     </div>
-    <div class="forms" role="group" aria-label="Where the shell is seen">
-      <span class="running"><i></i>Running <time id="clock">0:00</time></span>
-      <button type="button" data-form="0" aria-pressed="true">In a window</button>
-      <button type="button" data-form="1" aria-pressed="false">Without one</button>
-      <button type="button" data-form="2" aria-pressed="false">On your iPhone</button>
+    <div class="forms" role="group" aria-label="What the X becomes">
+      <button type="button" aria-pressed="true" aria-label="The X"><svg viewBox="90 90 844 844" width="17" height="17" aria-hidden="true"><path d="M122 122H472V158C428 163 402 180 418 215L748 795C780 846 822 862 902 864V902H552V866C604 860 622 840 600 800L275 225C243 178 200 163 122 160Z"/><path d="M608 122H878V160C812 164 775 176 745 218L352 800C322 844 350 860 410 866V902H138V866C200 862 236 840 270 792L658 222C684 182 662 164 608 160Z"/></svg></button>
+      <button type="button" data-picture="assets/blocks/window.avif" aria-pressed="false">Terminals</button>
+      <button type="button" data-picture="assets/blocks/agents.avif" aria-pressed="false">Agents</button>
+      <button type="button" data-picture="assets/blocks/page.avif" aria-pressed="false">Browser</button>
+      <button type="button" data-picture="assets/blocks/phone-ask.avif" data-of="phone" aria-pressed="false">iPhone</button>
     </div>
     <div class="say">
-      <h1>Close the window.<br>The shell keeps running.</h1>
+      <h1>It all<br>comes together.</h1>
       <div>
-        <p>A session server for terminals and agents, with apps for Mac, iPhone and iPad. It runs on your own machine.</p>
+        <p>Terminals, agents, pages and files, from all your machines, in one place. It keeps going while you’re away, and is there on every screen you pick up.</p>
         <div class="actions">
           <a class="button" href="https://github.com/mahdiarfrm/conterm-x/releases/latest">Download for Mac</a>
           <a class="button quiet" href="#get">iPhone, iPad and Linux</a>
@@ -55,27 +56,6 @@
   </section>
 
   <div class="blocks">
-    <section class="b w7 server" id="server" aria-labelledby="server-title">
-      <div class="pill"><i class="on"></i>cxd</div>
-      <canvas data-figure="server" id="rack" aria-hidden="true"></canvas>
-      <div class="holds" role="group" aria-label="What shows the shells, to connect and disconnect">
-        <button type="button" aria-pressed="true">Mac</button><button type="button" aria-pressed="true">iPhone</button><button type="button" aria-pressed="true">iPad</button><button type="button" aria-pressed="true">Agent</button>
-      </div>
-      <p class="tell"><b id="server-title">The shells aren’t in the window.</b> They run in a small server, on your Mac or a Linux machine. Windows, phones and agents come and go.</p>
-    </section>
-    <section class="b w5 night ends" aria-label="What ends a shell, and what doesn’t">
-      <div class="pill">shell</div>
-      <ul>
-        <li>You close the window<span><i class="on"></i>Runs on</span></li>
-        <li>You quit the app<span><i class="on"></i>Runs on</span></li>
-        <li>The app crashes<span><i class="on"></i>Runs on</span></li>
-        <li>The connection drops<span><i class="on"></i>Runs on</span></li>
-        <li class="end">You close its pane<span>Ends</span></li>
-        <li class="end">Its machine restarts<span>Starts fresh</span></li>
-      </ul>
-      <p class="tell"><b>A window is only a view.</b> After a restart of the Mac the tabs are back too, with new shells in the same folders, and agents take up their conversations.</p>
-    </section>
-
     <section class="b w12 night wide" id="agents" aria-labelledby="agents-title">
       <div class="pill amber">Claude needs you</div>
       <div class="head">
@@ -152,6 +132,27 @@
       <div class="pill">All tabs<kbd>⇧⌘\</kbd></div>
       <img class="cut" src="assets/blocks/all.avif" width="934" height="700" loading="lazy" alt="All tabs as small pictures, by machine and session">
       <p class="tell"><b id="all-title">All of it at a glance.</b> Every tab as it looks right now, named after what you do there. <a href="guide/window.html">The window</a></p>
+    </section>
+
+    <section class="b w7 server" id="server" aria-labelledby="server-title">
+      <div class="pill"><i class="on"></i>cxd</div>
+      <canvas data-figure="server" id="rack" aria-hidden="true"></canvas>
+      <div class="holds" role="group" aria-label="What shows the shells, to connect and disconnect">
+        <button type="button" aria-pressed="true">Mac</button><button type="button" aria-pressed="true">iPhone</button><button type="button" aria-pressed="true">iPad</button><button type="button" aria-pressed="true">Agent</button>
+      </div>
+      <p class="tell"><b id="server-title">The shells aren’t in the window.</b> They run in a small server, on your Mac or a Linux machine. Windows, phones and agents come and go.</p>
+    </section>
+    <section class="b w5 night ends" aria-label="What ends a shell, and what doesn’t">
+      <div class="pill">shell</div>
+      <ul>
+        <li>You close the window<span><i class="on"></i>Runs on</span></li>
+        <li>You quit the app<span><i class="on"></i>Runs on</span></li>
+        <li>The app crashes<span><i class="on"></i>Runs on</span></li>
+        <li>The connection drops<span><i class="on"></i>Runs on</span></li>
+        <li class="end">You close its pane<span>Ends</span></li>
+        <li class="end">Its machine restarts<span>Starts fresh</span></li>
+      </ul>
+      <p class="tell"><b>A window is only a view.</b> After a restart of the Mac the tabs are back too, with new shells in the same folders, and agents take up their conversations.</p>
     </section>
 
     <section class="b w12 pocket" id="phone" aria-labelledby="phone-title">
