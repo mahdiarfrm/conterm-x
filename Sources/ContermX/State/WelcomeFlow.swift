@@ -25,11 +25,15 @@ final class WelcomeFlow: ObservableObject {
         var isBlurred = true
         var fontSize = 13.0
         var agents = false
+        /// The agents that show in their panes what they do.
+        var status: Set<AgentIntegration> = []
     }
 
     /// As things are; `choices` is written where it differs.
     let start: Choices
     let sources: [Source]
+    /// The agents there are on this Mac. Those that aren't have no switch here.
+    let found: [AgentIntegration]
     /// The window's tint as it is, which `start.look` keeps.
     private let startsLight: Bool
 
@@ -47,11 +51,13 @@ final class WelcomeFlow: ObservableObject {
 
     var onLook: ((Bool) -> Void)?
     var onDone: (() -> Void)?
+    var setStatus: (AgentIntegration, Bool) -> Void = { $0.set($1) }
     private weak var prefs: Preferences?
 
-    init(start: Choices, sources: [Source] = [], startsLight: Bool = false, prefs: Preferences? = nil) {
+    init(start: Choices, sources: [Source] = [], found: [AgentIntegration] = [], startsLight: Bool = false, prefs: Preferences? = nil) {
         self.start = start
         self.sources = sources
+        self.found = found
         self.startsLight = startsLight
         self.prefs = prefs
         choices = start
@@ -62,11 +68,13 @@ final class WelcomeFlow: ObservableObject {
 
     convenience init(prefs: Preferences) {
         let size = UserConfigStore.read(key: "font-size").flatMap(Double.init) ?? 13
+        let found = AgentIntegration.found(home: InstanceState.userHome)
         self.init(start: Choices(look: Self.look(theme: ThemeCatalog.themeInEffect(), follows: prefs.followSystemAppearance,
                                                  light: prefs.lightThemeID, dark: prefs.darkThemeID),
                                  isBlurred: !prefs.opaquePanes && prefs.glassMode != .solid,
-                                 fontSize: size, agents: CxSkill.isInstalled(home: InstanceState.userHome)),
-                  sources: Self.sources(), startsLight: prefs.lightGlass, prefs: prefs)
+                                 fontSize: size, agents: CxSkill.isInstalled(home: InstanceState.userHome),
+                                 status: Set(found.filter(\.isInstalled))),
+                  sources: Self.sources(), found: found, startsLight: prefs.lightGlass, prefs: prefs)
     }
 
     // MARK: - Moving
@@ -165,6 +173,9 @@ final class WelcomeFlow: ObservableObject {
             } else {
                 CxSkill.remove(home: InstanceState.userHome)
             }
+        }
+        for agent in found where choices.status.contains(agent) != start.status.contains(agent) {
+            setStatus(agent, choices.status.contains(agent))
         }
         if choices.isBlurred != start.isBlurred {
             prefs.opaquePanes = !choices.isBlurred

@@ -12,7 +12,8 @@ commands themselves, see [AI agents](agents.md).
 
 An agent has to say what it does, so Conterm X adds a small hook or plugin to
 its settings. Each has a switch under Settings › Agents, and all are off until
-you turn them on:
+you turn them on. The welcome at the first start has the switches too, for the
+agents it finds on your Mac:
 
 | Agent | What is written |
 | --- | --- |

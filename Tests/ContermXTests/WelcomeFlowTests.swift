@@ -1,4 +1,5 @@
-import Foundation
+import AppKit
+import SwiftUI
 import Testing
 @testable import ContermX
 
@@ -39,7 +40,44 @@ struct WelcomeFlowTests {
     }
 
     @Test func theDefaultsAreDarkBlurredWithAgentsOff() {
-        #expect(WelcomeFlow.Choices() == .init(look: .dark, isBlurred: true, fontSize: 13, agents: false))
+        #expect(WelcomeFlow.Choices() == .init(look: .dark, isBlurred: true, fontSize: 13, agents: false, status: []))
+    }
+
+    @Test func onlyAgentsOfThisMacAreOffered() throws {
+        let home = FileManager.default.temporaryDirectory.appendingPathComponent("conterm-welcome-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: home) }
+        #expect(AgentIntegration.found(home: home.path) == [])
+        for folder in [".gemini", ".codex", ".config/opencode"] {
+            try FileManager.default.createDirectory(at: home.appendingPathComponent(folder), withIntermediateDirectories: true)
+        }
+        #expect(AgentIntegration.found(home: home.path) == [.codex, .opencode, .gemini])
+    }
+
+    /// Turned on or off at the end, and those that nobody touched are left alone.
+    @Test func theStatusSwitchesAreWrittenAtTheEnd() {
+        let prefs = Preferences()
+        defer { prefs.hasLaunched = false; prefs.hasCompletedSetup = false }
+        func run(_ change: (inout Set<AgentIntegration>) -> Void) -> [AgentIntegration: Bool] {
+            let run = WelcomeFlow(start: .init(status: [.claude, .gemini]), found: [.claude, .codex, .gemini], prefs: prefs)
+            var written: [AgentIntegration: Bool] = [:]
+            run.setStatus = { written[$0] = $1 }
+            change(&run.choices.status)
+            #expect(written.isEmpty)
+            run.end()
+            return written
+        }
+        #expect(run { _ in } == [:])
+        #expect(run { $0.insert(.codex); $0.remove(.claude) } == [.codex: true, .claude: false])
+    }
+
+    /// The window opens at 700 points, 140 of which are the bar and the title's.
+    @Test func theAgentsFitTheirPage() {
+        _ = NSApplication.shared
+        let run = WelcomeFlow(start: .init(), found: AgentIntegration.allCases)
+        run.choices.status = Set(AgentIntegration.allCases)
+        let height = NSHostingView(rootView: StageAgents(flow: run).frame(width: 370)).fittingSize.height
+        // The words above them take 170.
+        #expect(height > 200 && height < 390, "\(height)")
     }
 
     @Test func startsFromTheThemeInUse() {

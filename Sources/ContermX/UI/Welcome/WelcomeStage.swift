@@ -248,7 +248,13 @@ struct WelcomeStage: View {
                     .modifier(line(2))
                 }
             case .agents:
-                column(place, "Agents", "See which one needs you, and answer it from anywhere. Claude Code and Codex can open terminals beside yours too.") { agents }
+                column(place, "Agents", "See which one needs you, and answer it from anywhere. Claude Code and Codex can open terminals beside yours too.") {
+                    // With four agents they are taller than the page of a low window.
+                    ViewThatFits(in: .vertical) {
+                        StageAgents(flow: flow)
+                        ScrollView { StageAgents(flow: flow) }
+                    }
+                }
             case .access:
                 column(place, "Permissions", asking == nil || asking == .notifications
                        ? "macOS asks what the programs in your terminals may do. All of it can wait."
@@ -318,19 +324,6 @@ struct WelcomeStage: View {
                 .modifier(line(5))
             }
         }
-    }
-
-    private var agents: some View {
-        let canUse = !CxSkill.folders(home: InstanceState.userHome).isEmpty
-        return StageCard {
-            Toggle(isOn: $flow.choices.agents) {
-                SettingLabel(.cxSkill, canUse
-                    ? "Adds a skill named cx and a hook to their settings. Ask them to open a split, run a command or read its output."
-                    : "Neither is set up on this Mac yet. Once one is, turn this on in Settings, under Agents.")
-            }
-            .disabled(!canUse)
-        }
-        .modifier(line(2))
     }
 
     // MARK: - Bar
@@ -462,6 +455,52 @@ struct StageLayout {
         case .welcome: CGPoint(x: size.width / 2, y: mark.maxY + 122)
         default: CGPoint(x: size.width - margin - 62, y: barY)
         }
+    }
+}
+
+/// What agents may say and do here: a switch for the status of each one that is on
+/// this Mac, and the one for the skill.
+struct StageAgents: View {
+    @ObservedObject var flow: WelcomeFlow
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            if !flow.found.isEmpty {
+                StageCard {
+                    LabeledContent {
+                        VStack(alignment: .leading, spacing: 10) { ForEach(flow.found, id: \.self) { status(of: $0) } }
+                    } label: {
+                        Text("Show status in panes")
+                        Text("Whether an agent works, is ready or needs you. Adds hooks or a plugin to its settings.")
+                    }
+                }
+                .modifier(LineIn(order: 2, isForward: flow.isForward))
+            }
+            StageCard {
+                let canUse = !CxSkill.folders(home: InstanceState.userHome).isEmpty
+                Toggle(isOn: $flow.choices.agents) {
+                    SettingLabel(.cxSkill, canUse
+                        ? "Adds a skill named cx and a hook to their settings. Ask them to open a split, run a command or read its output."
+                        : "Neither is set up on this Mac yet. Once one is, turn this on in Settings, under Agents.")
+                }
+                .disabled(!canUse)
+            }
+            .modifier(LineIn(order: 3, isForward: flow.isForward))
+        }
+    }
+
+    private func status(of agent: AgentIntegration) -> some View {
+        let on = Binding { flow.choices.status.contains(agent) } set: { on in
+            withAnimation(StageMotion.quick) { if on { flow.choices.status.insert(agent) } else { flow.choices.status.remove(agent) } }
+        }
+        return Toggle(isOn: on) {
+            Text(SettingsEntry.entry(agent.entry).title).font(.system(size: 14))
+            // It runs no hook before that, and the switch would seem to do nothing.
+            if agent == .codex, on.wrappedValue, !flow.start.status.contains(.codex) {
+                Text("Then type /hooks in Codex and trust the Conterm X entries.")
+            }
+        }
+        .accessibilityHint("Shows in its pane whether it works, is ready or needs you")
     }
 }
 
