@@ -5,18 +5,18 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
         <title>ContermX</title>
         <sparkle:bundleIdentifier>app.conterm.ContermX</sparkle:bundleIdentifier>
         <item>
-            <title>0.33.2</title>
-            <pubDate>Thu, 31 Dec 2026 15:29:01 +0330</pubDate>
-            <link>https://github.com/mahdiarfrm/conterm-x/releases/tag/v0.33.2</link>
-            <sparkle:version>27</sparkle:version>
-            <sparkle:shortVersionString>0.33.2</sparkle:shortVersionString>
+            <title>0.33.3</title>
+            <pubDate>Thu, 31 Dec 2026 18:01:54 +0330</pubDate>
+            <link>https://github.com/mahdiarfrm/conterm-x/releases/tag/v0.33.3</link>
+            <sparkle:version>28</sparkle:version>
+            <sparkle:shortVersionString>0.33.3</sparkle:shortVersionString>
             <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
             <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
-            <description sparkle:format="markdown"><![CDATA[Conterm X 0.33.2, a macOS terminal whose shells outlive its windows. Requires a Mac with Apple silicon and macOS 14 or later; Liquid Glass needs macOS 26. It goes with version 0.29.0 of the iPhone and iPad app.
+            <description sparkle:format="markdown"><![CDATA[Conterm X 0.33.3, a macOS terminal whose shells outlive its windows. Requires a Mac with Apple silicon and macOS 14 or later; Liquid Glass needs macOS 26. It goes with version 0.29.0 of the iPhone and iPad app.
 
 ### Install
 
-1. Open `ContermX-0.33.2.dmg` and drag ContermX onto Applications.
+1. Open `ContermX-0.33.3.dmg` and drag ContermX onto Applications.
 2. Open it. The app isn't notarized by Apple, so macOS stops it the first time: click **Done**, then choose **Open Anyway** in System Settings → Privacy & Security.
 
 Versions 0.9.0 and later offer this update by themselves. From an older one, quit Conterm X and drag the new app onto Applications. Your shells keep running.
@@ -27,21 +27,15 @@ On Debian and Ubuntu, add the apt repository as described in the [README](https:
 
 If you use Tailscale, macOS may ask once whether Conterm X may find devices on local networks. Allow it, and two Macs in one place connect directly.
 
-### Security
+### Fixed
 
-- The blocks Review, To Do and Checks and the plugin `git` ask git about the folder they are opened in, and git started the filter that the configuration of that repository names for its files, and whatever fetches the missing parts of a partial clone. They start neither now. A filter of your own configuration, such as that of Git LFS, runs as before. The plugin `git` started the repository's file watcher too, and its programs for showing what changed in a file.
-- A plugin that was allowed nothing could show any picture on the disk by its path. That now takes the permission `read`, except for a picture in the plugin's own folder.
-- A file dropped on a pane goes with `scp` to the machine the pane's `ssh` leads to. That machine was taken from the title of the pane, which any program can write, also one on the other machine: it could name another machine that your `ssh` knows, and the file went there. The server now tells where it goes by the `ssh` that runs in the pane.
-
-### Changed
-
-- In a repository that names a filter in its own configuration, as git-crypt does and `git lfs install --local`, those blocks show a file that was touched as changed. With a git older than 2.31 they don't read such a repository.
-- If the shell went on with `ssh` from the machine the pane leads to, a dropped file is not sent, and the pane says why. If the `ssh` runs inside another program in the pane, such as tmux, the path is typed as on a pane without `ssh`.
+- To Do gave an agent nothing more after you had answered one of its questions with a key that takes no Return, such as `1` for yes. The key counted as text that was typed at the agent's prompt and not sent, and the list said "Waits: something is typed there that wasn't sent" until a Return was typed in the agent's pane. Keys typed while the agent asks no longer count as that.
+- Checks, giving a failure to an agent, always named the file with all that the command printed. That file is outside of the project's folder, so an agent such as Claude Code first asked whether it may read it, also when the file was empty. It is named now only where it holds more than the message shows, and of a command that printed nothing the message says so.
 ]]></description>
-            <enclosure url="https://github.com/mahdiarfrm/conterm-x/releases/download/v0.33.2/ContermX-0.33.2.dmg" length="152813159" type="application/octet-stream" sparkle:edSignature="FQz7JM2dahcl6d+IrqRxy/XKglPuXUNEu/1bzRuRnfkwPmieLhbJ/F7G31ryUsNU9oflSgG+6FVGzUDrkbm/Aw=="></enclosure>
+            <enclosure url="https://github.com/mahdiarfrm/conterm-x/releases/download/v0.33.3/ContermX-0.33.3.dmg" length="152818270" type="application/octet-stream" sparkle:edSignature="gbf8uoQ+f5ZCxtiaXChTwiVskV79kBm/PD/tmX/6uhdYs1g+7hmpyfo9M4eyyuLikHBiFjmQbpe/Oy+A12cfDA=="></enclosure>
         </item>
     </channel>
 </rss><!-- sparkle-signatures:
-edSignature: zzNZhmaQ0lX8U8vXFRjZVr6/AMcI+erRJX7WZJJH6NhL4FnBHy4oIZV6ZnrwrFZ5f4BGZGJHpJhsOeP/CMCZAg==
-length: 4025
+edSignature: DOBp4n5+ukQzOAkUgPIuQiQb3R0AYK5/kFf4I5mYRVLMdzTyppyNozd+KtuQn3qNMuN5X6YMMNDAfr5T/MvXBA==
+length: 3306
 -->
