@@ -180,6 +180,21 @@ import Testing
         #expect(try state(h, review)?["to"] == nil && view(h, review).detail?.contains("since Claude began") == true)
     }
 
+    /// "1" for yes has no Return after it. It is no text at the prompt, and the
+    /// list goes on once the agent is ready again.
+    @Test(.enabled(if: hasGit)) func anAnswerToTheAgentsQuestionIsNothingTyped() throws {
+        let h = try harness(), pane = try agent(h), id = try open(h, beside: pane)
+        try h.wait("the agent") { try state(h, id)?["agent"]?["pane"]?.text == pane }
+        let a = try h.attach(pane)
+        try phase(h, pane, "attention")
+        a.type("1")
+        usleep(400_000)
+        try phase(h, pane, "working"); try phase(h, pane, "ready")
+        try call(h, id, "work")
+        try call(h, id, "add", ["text": .text("First")])
+        try h.waitText(pane, "cx todo done 1", timeout: 14)
+    }
+
     /// Something typed there would become a part of what is sent, and another
     /// agent than the one that was meant is left alone.
     @Test func itIsNotPushy() throws {

@@ -445,12 +445,14 @@ final class Pane {
         guard d.count < 16, d.last == UInt8(ascii: "u") else { return false }
         return ["\u{1b}[27u", "\u{1b}[27;", "\u{1b}[99;5"].contains { d.starts(with: Data($0.utf8)) }
     }
-    /// What is typed at the prompt of the agent in it.
+    /// What is typed at the prompt of the agent in it. A key that answers a
+    /// question of the agent is none of it: a `1` for "yes" has no Return after
+    /// it, and would count as typed and not sent until the next one.
     private(set) var prompted = TypedLine()
     func input(_ d: Data) {
         typedAt = Date()
         if !screen.onAlternate { far.typed(d) { screen.beforeCursor } }
-        if activity.agent != nil { prompted.typed(d) } else if !prompted.isEmpty { prompted.forget() }
+        if activity.agent != nil { if !activity.asks { prompted.typed(d) } } else if !prompted.isEmpty { prompted.forget() }
         if d.contains(0x0D) || d.contains(0x0A) { activity.submitted() }
         if Self.breaksOff(d) { activity.escaped() }
         writer.write(d)

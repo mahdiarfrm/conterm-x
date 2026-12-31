@@ -201,6 +201,9 @@ final class Activity {
     private var said = Date.distantPast
     /// A hook announced a question, and the title has yet to stop turning.
     private var isAsking = false
+    /// Whether the agent has a question up, or is about to: what is typed then
+    /// answers it.
+    var asks: Bool { isAsking || agent?.phase == .attention }
     /// It said that it is ready while its title still turned.
     private var isEnding = false
     private var isWaiting: Bool { get { state.waits == true } set { state.waits = newValue ? true : nil } }
