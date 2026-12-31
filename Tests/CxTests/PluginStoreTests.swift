@@ -117,6 +117,19 @@ import Testing
         #expect(try state(h, own).fields["out"]?.list?.contains(.text("execute")) == true)
     }
 
+    /// A page can be a file, which is then to be seen and read.
+    @Test(arguments: ["web", "read", "web,read"]) func aPageOfAFileNeedsBoth(_ needs: String) throws {
+        let h = try Harness(home: true), dir = h.dir.path + "/repo"
+        try write(dir, needs: needs.split(separator: ",").map(String.init), blocks: ["shows.lua": """
+        return { about = "x", methods = { set = { "Sets", run = function(self) self:set { title = "y" } end } },
+          view = function(self) return { title = "x", parts = { { kind = "page", file = "/etc/hosts", about = "A file", browses = true } } } end }
+        """])
+        #expect(try h.cx(["plugin", "install", dir, "--allow", needs]).code == 0)
+        let id = try h.cx(["block", "open", "shows"]).out, r = try h.cx(["block", "call", id, "view"])
+        #expect((r.code == 0) == (needs == "web,read"), "\(r)")
+        #expect(needs == "web,read" || !r.out.contains("/etc/hosts") , "\(r.out)")
+    }
+
     @Test func eachNeedGivesWhatItSaysAndNoMore() throws {
         let h = try Harness(home: true), dir = h.dir.path + "/repo", file = h.dir.path + "/note"
         try "hello".write(toFile: file, atomically: true, encoding: .utf8)
