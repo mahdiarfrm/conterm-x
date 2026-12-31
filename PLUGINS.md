@@ -396,6 +396,7 @@ click on its icon does, to tick something off.
 With `page`, an address or the full path of a document, a row stands for a page. Where all
 rows of a part `rows` have one they are shown as cards, each with a picture of the page as
 it was last seen, if it is one of a server on the Mac that shows it or a document there.
+An installed plugin has to be allowed `read` for that.
 
 `path` in a row is the full path of a file or folder that the row stands for, so
 that it can be dragged from there and its path be copied. For a row with `file`
@@ -688,7 +689,8 @@ With `point` the reader can point at parts of the page and say something about t
 called with an object in the argument that `at` names: `text`, what was said, `selector`,
 `what`, `kind`, `said`, `look`, `width` and `height` of the part, and where they are known `names` of
 its components, `file` and `line`, `inside` for the parts in a frame that was drawn, and
-`picture`, a PNG as base64. All but `text` is what the page says, so check it. `notes` are what was
+`picture`, a PNG as base64. All but `text` is what the page says, so check it.
+An installed plugin has to be allowed `run` for it. `notes` are what was
 said until now, as in [Changes with notes](#changes-with-notes), with `at`, a CSS selector,
 instead of a line: each is shown at its part. Those of the view's `actions` that have no
 `icon` are shown below the page.

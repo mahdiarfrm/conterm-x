@@ -174,6 +174,15 @@ public struct PluginGrant: Sendable {
         for p in v.parts ?? [] where p.kind == BlockView.Kind.image.rawValue {
             if let file = p.file, !isOwn(file), let no = refusal(.read, "a picture that is a file") { return no }
         }
+        // It is given what the user points at, with a picture, of any page: also
+        // of one that only they may see.
+        for p in v.parts ?? [] where p.point != nil {
+            if let no = refusal(.run, "a page to point at") { return no }
+        }
+        // The picture kept of a page, which may be a file or a server of this machine.
+        for r in (v.rows ?? []) + (v.parts ?? []).flatMap({ $0.rows ?? [] }) where r.page != nil {
+            if let no = refusal(.read, "a row with a page") { return no }
+        }
         // Opening a file can start it, and the plugin may have brought it along.
         for r in (v.rows ?? []) + (v.parts ?? []).flatMap({ $0.rows ?? [] }) where r.file != nil {
             if let no = refusal(.run, "a row with a file") { return no }

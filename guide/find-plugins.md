@@ -34,11 +34,12 @@ ask, and you see this list before it is installed:
 Typing in a terminal, writing a file, reaching another machine and starting a
 program each lead to running commands, so all of them take `run`. So does a block
 that says what runs in its `terminal`: without `run` it doesn't open. Reading and
-using a [page](browser.md) takes it too, since that can be any file. So does a
+using a [page](browser.md) takes it too, since that can be any file, and so does
+hearing what the user points at on one, with a picture of it. So does a
 row that opens a file, since opening one can start it. So does every block that
 isn't in Lua, since what a program does can't be limited from outside of it.
 Showing a file or a picture by its path takes `read`, except for a picture in the
-plugin's own folder.
+plugin's own folder. So does a row with the picture of a page.
 
 What wasn't allowed fails with an error that names what is missing. It is
 refused by the process that runs the plugin: `os.execute`, `io.open`, `debug` and

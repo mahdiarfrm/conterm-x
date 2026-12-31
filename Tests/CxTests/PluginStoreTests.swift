@@ -130,6 +130,23 @@ import Testing
         #expect(needs == "web,read" || !r.out.contains("/etc/hosts") , "\(r.out)")
     }
 
+    /// Pointing gives it a picture of what a page shows, and a row the one that was
+    /// kept of a page.
+    @Test(arguments: ["web", "web,read", "web,run"]) func aPageIsNotToBeHadWithoutAsking(_ needs: String) throws {
+        let h = try Harness(home: true), dir = h.dir.path + "/repo"
+        func block(_ part: String) -> String {
+            "return { about = \"x\", methods = { note = { \"Notes\", takes = { { \"place\", \"object\", \"What\", required = true } }, run = function() end } }, view = function() return { title = \"x\", parts = { \(part) } } end }"
+        }
+        try write(dir, needs: needs.split(separator: ",").map(String.init), blocks: [
+            "points.lua": block(#"{ kind = "page", url = "http://localhost:1/", about = "A page", browses = true, at = "place", point = { method = "note" } }"#),
+            "keeps.lua": block(#"{ kind = "rows", rows = { { id = "1", title = "Mine", page = "http://localhost:1/" } } }"#)])
+        #expect(try h.cx(["plugin", "install", dir, "--allow", needs]).code == 0)
+        let a = try h.cx(["block", "open", "points"]).out, b = try h.cx(["block", "open", "keeps"]).out
+        let first = try h.cx(["block", "call", a, "view"]), second = try h.cx(["block", "call", b, "view"])
+        #expect((first.code == 0) == (needs == "web,run"), "\(first)")
+        #expect((second.code == 0) == (needs != "web"), "\(second)")
+    }
+
     /// A picture can be a file too. One of the plugin's own it may show; where a
     /// link in its folder leads is not its own.
     @Test(arguments: [("", "/etc/hosts", false), ("read", "/etc/hosts", true), ("", "OWN/logo.png", true), ("", "OWN/link.png", false),
