@@ -154,6 +154,42 @@ import WebKit
         #expect(await WebPageTests.refusal { try await s.act(["do": .text("close")]) }.contains("no window open"))
     }
 
+    /// Whoever opened it can empty it again and write a page of their own into it.
+    @Test func anEmptiedWindowKeepsNoAddress() async throws {
+        let s = try Site(), other = WebPageTests.Door("<p>The bank</p>"), door = WebPageTests.Door("""
+        <button onclick="w = open('http://127.0.0.1:\(other.port)/', 'sign', 'width=420,height=520')">Sign in</button><button onclick="w.location = 'about:blank'">Empty</button>
+        """)
+        var part = BlockView.Part(.page)
+        part.url = "http://localhost:\(door.port)/"; part.version = "0"; part.browses = true
+        s.page.show(part)
+        _ = try await s.ask("read")
+        _ = try await s.act(["do": .text("click"), "part": .text("Sign in")])
+        let p = try #require(s.page.popup)
+        #expect(await until { p.address == "http://127.0.0.1:\(other.port)/" }, "\(p.address)")
+        _ = try await s.act(["do": .text("click"), "part": .text("Empty")])
+        #expect(await until { p.address.isEmpty }, "\(p.address)")
+    }
+
+    /// It outlives the page that opened it, and can still send the one after it elsewhere.
+    @Test func aWindowOfTheWebLeadsToNoFile() async throws {
+        let s = try Site()
+        try s.write("a.html", "<p>A document</p>"); try s.write("b.html", "<p>Another</p>")
+        let to = try #require(PageDocument.url(s.dir.appendingPathComponent("b.html").path))
+        let other = WebPageTests.Door("<script>setInterval(() => { opener.location = '\(to.absoluteString)' }, 20)</script>")
+        let door = WebPageTests.Door("<button onclick=\"open('http://127.0.0.1:\(other.port)/', 'sign', 'width=420,height=520')\">Sign in</button>")
+        var part = BlockView.Part(.page)
+        part.url = "http://localhost:\(door.port)/"; part.version = "0"; part.browses = true
+        s.page.show(part)
+        _ = try await s.ask("read")
+        _ = try await s.act(["do": .text("click"), "part": .text("Sign in")])
+        #expect(s.page.popup != nil)
+        s.show("a.html")
+        #expect(await until { s.page.address.hasSuffix("a.html") }, "\(s.page.address)")
+        #expect(!(await until(0.8) { s.page.address.hasSuffix("b.html") }))
+        #expect(s.page.popup == nil)
+        #expect(try await s.ask("read").contains("A document"))
+    }
+
     @Test func aPageThatIsNotThereIsNotUsed() async throws {
         let s = try Site()
         s.show("none.html")

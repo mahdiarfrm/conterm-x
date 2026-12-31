@@ -209,7 +209,7 @@ private struct PopupCard: View {
                     }
                     .font(.system(size: Theme.ui(11.5))).padding(.leading, Theme.ui(13)).padding(.trailing, Theme.ui(6)).frame(height: Theme.ui(38))
                     .help(popup.address)
-                    PopupView(view: popup.view)
+                    PopupView(popup: popup)
                 }
                 .frame(width: max(w, 200), height: max(h, 160))
                 .background(.background)
@@ -223,11 +223,11 @@ private struct PopupCard: View {
     }
 }
 private struct PopupView: NSViewRepresentable {
-    let view: WKWebView
+    let popup: PagePopup
     func makeNSView(context: Context) -> WKWebView {
-        // It was opened by a click, so what is typed is meant for it.
-        DispatchQueue.main.async { if let w = view.window, (w.firstResponder as? NSView) is WKWebView { w.makeFirstResponder(view) } }
-        return view
+        // Once it is in the window.
+        DispatchQueue.main.async { popup.takeKeys() }
+        return popup.view
     }
     func updateNSView(_ v: WKWebView, context: Context) {}
 }

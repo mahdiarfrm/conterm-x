@@ -759,6 +759,7 @@ extension WebPage: WKNavigationDelegate, WKUIDelegate, WKDownloadDelegate {
     func webView(_ v: WKWebView, didStartProvisionalNavigation n: WKNavigation?) { failure = nil; leaving = nil }
     func webView(_ v: WKWebView, didCommit n: WKNavigation?) {
         isDocument = v.url?.scheme == PageDocument.scheme && sent == nil
+        if isDocument { closePopup() }
         requests = 0; questions = 0; log.begin(); moved()
         pointer.leave()
         comes += 1
@@ -766,9 +767,10 @@ extension WebPage: WKNavigationDelegate, WKUIDelegate, WKDownloadDelegate {
         tinge(v.themeColor ?? v.underPageBackgroundColor)
     }
     /// A page of the web in a frame of a document is none. Its origin doesn't tell,
-    /// since a frame has the limits of the document around it.
+    /// since a frame has the limits of the document around it. Neither is a window
+    /// that a page before has opened, which can still send this one elsewhere.
     private func comesOfDocument(_ a: WKNavigationAction) -> Bool {
-        isDocument && (a.sourceFrame.isMainFrame || a.targetFrame?.isMainFrame == false && ![a.sourceFrame.request.url?.scheme, a.sourceFrame.securityOrigin.protocol].contains { ["http", "https"].contains($0) })
+        isDocument && a.sourceFrame.webView === view && (a.sourceFrame.isMainFrame || a.targetFrame?.isMainFrame == false && ![a.sourceFrame.request.url?.scheme, a.sourceFrame.securityOrigin.protocol].contains { ["http", "https"].contains($0) })
     }
     func webView(_ v: WKWebView, didFinish n: WKNavigation?) { moved(); arrived(); if !pointer.notes.isEmpty { pointer.track() } }
     func webView(_ v: WKWebView, didFailProvisionalNavigation n: WKNavigation?, withError e: any Error) { failed(e) }
@@ -814,7 +816,7 @@ extension WebPage: WKNavigationDelegate, WKUIDelegate, WKDownloadDelegate {
                 return nil
             }
             closePopup()
-            let p = PagePopup(c, w, of: self)
+            let p = PagePopup(c, w, of: self, isWanted: isByHand)
             popup = p
             return p.view
         }
