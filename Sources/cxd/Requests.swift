@@ -61,6 +61,7 @@ extension Client {
         confirms = r.confirms == true
         // Once it has its answer.
         if device != nil { DispatchQueue.main.async { [weak self] in if let self { server.offerWaiting(to: self) } } }
+        DispatchQueue.main.async { [weak self] in if let self { server.tellAsked(self) } }
         var ok = Cx.Reply(ok: true)
         guard guest == nil else {
             // The journal has what happened to the others too.

@@ -110,12 +110,20 @@ final class Server {
             }
             f.askPage = { [weak self, weak f] what, within, answer in
                 guard let self, let f else { return }
-                var e = Cx.Event(.asked, session: sessions.session(of: f.id))
-                e.block = f.id
-                e.text = asks.add(what, of: f.id, within: within, answer)
-                tell(e)
+                tell(asked(asks.add(what, of: f.id, within: within, answer), of: f.id))
             }
         }
+    }
+    private func asked(_ id: String, of block: String) -> Cx.Event {
+        var e = Cx.Event(.asked, session: sessions.session(of: block))
+        e.block = block
+        e.text = id
+        return e
+    }
+    /// To an app that begins to listen because a page is to be shown there.
+    func tellAsked(_ c: Client) {
+        guard c.guest == nil else { return }
+        for a in asks.open { if let d = try? JSONEncoder().encode(asked(a.id, of: a.block)) { c.sendEvent(d) } }
     }
     private var saving: Set<String> = []
     let asks = PageAsks()

@@ -170,8 +170,15 @@ final class SessionCoordinator {
             if e.name == "closed", let id = e.block.flatMap(UUID.init(uuidString:)),
                window(with: id, on: host)?.pane(id: id)?.host != nil { closeEnded(id, on: host) }
         case .asked:
-            guard let ask = e.text, let id = e.block.flatMap(UUID.init(uuidString:)), let state = window(with: id, on: host), let pane = state.pane(id: id) else { return }
-            pane.blockModel(on: host)?.asked(ask)
+            guard let ask = e.text, let id = e.block.flatMap(UUID.init(uuidString:)) else { return }
+            Task { [weak self] in
+                // Its pane may be on its way here just as well.
+                for _ in 0..<40 {
+                    guard let self else { return }
+                    if let pane = window(with: id, on: host)?.pane(id: id) { pane.blockModel(on: host)?.asked(ask); return }
+                    try? await Task.sleep(for: .seconds(0.1))
+                }
+            }
         case .browse:
             // The window showing it opens it, or whoever is in charge.
             // Another machine may have something opened here only while a window

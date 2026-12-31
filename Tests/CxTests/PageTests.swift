@@ -71,6 +71,22 @@ import Testing
         #expect(r.code == 0 && r.out == "Hello")
     }
 
+    /// An app begins to listen to another machine when it is to show a page of it.
+    @Test func whoComesLaterIsAskedToo() throws {
+        let h = try Harness(home: true)
+        let page = h.dir.path + "/a.html"
+        try "x".write(toFile: page, atomically: true, encoding: .utf8)
+        let id = try h.cx(["block", "open", Self.folder + "/browser.lua", page]).out
+        let read = later(h, ["block", "call", id, "read"])
+        Thread.sleep(forTimeInterval: 0.8)
+        let app = try watch(h), e = try #require(try asked(app))
+        #expect(try take(h, e).result?["what"] == .text("read"))
+        // Whoever comes now has nothing to do.
+        #expect(try asked(watch(h), 400) == nil)
+        try answer(h, e, .object(["text": .text("Hello")]))
+        #expect(try read.value().out == "Hello")
+    }
+
     @Test func aPageThatCantSaysWhy() throws {
         let h = try Harness(home: true)
         let page = h.dir.path + "/a.html"

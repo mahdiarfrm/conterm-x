@@ -25,6 +25,9 @@ final class PageAsks {
         return id
     }
 
+    /// Those that no app has taken yet.
+    var open: [(id: String, block: String)] { all.compactMap { $1.isTaken ? nil : ($0, $1.block) } }
+
     func take(_ id: String, of block: String) throws -> JSON {
         guard let one = all[id], one.block == block, !one.isTaken else { throw BlockFailure("another app has it, or it is over") }
         all[id]?.isTaken = true
