@@ -47,9 +47,9 @@ final class CornerLetter: ObservableObject {
     @Published private(set) var isGlass = false
     /// How long the front between dots and glass takes, and how soft it is.
     static let melting = 0.9, soft = 0.5
-    /// How long the corner stays dots, and glass: long enough for the violet
-    /// of the glass to come and go.
-    private static let asDots = 4.0, asGlass = 6.0
+    /// How long the corner stays dots: once taken apart and put together. And
+    /// glass: long enough for the violet of it to come and go.
+    private static let asDots = Swarm.period, asGlass = 6.0
 
     private struct Flight { var at = 0.0, speed = 0.0 }
     private var flights: [Flight] = []
@@ -85,8 +85,9 @@ final class CornerLetter: ObservableObject {
         }
         let isStirred = pointer.map { hypot($0.x, $0.y) < 1.6 } == true
         if !isAway || isConnecting || isStirred || still { loosen() }
-        small.advance(to: now.time, form: isConnecting ? .connecting : .connected, side: corner.side, finger: pointer, calm: still)
-        // At this size the dim dots would be lost on the moving ground.
+        let turns = isAway && !turnsGlass && glass == 0
+        small.advance(to: now.time, form: isConnecting || turns ? .connecting : .connected, side: corner.side, finger: pointer, calm: still)
+        // At this size what is dim would be lost on the moving ground.
         var there = small.dots(around: corner.middle).map { d in
             var d = corner.narrowed(d)
             d.brightness = min(1, 0.42 + 0.68 * d.brightness)
@@ -117,10 +118,9 @@ final class CornerLetter: ObservableObject {
         if isAway, !isFlying {
             opacity = 1
             dwelt += step
-            if dwelt > (turnsGlass ? Self.asGlass : Self.asDots) { turnsGlass.toggle(); dwelt = 0; tell(isGlass: turnsGlass) }
+            if dwelt > (turnsGlass ? Self.asGlass : Self.asDots), turnsGlass || small.round < Swarm.stand { turnsGlass.toggle(); dwelt = 0; tell(isGlass: turnsGlass) }
             if glass == 1 { return .init(dots: [], rate: 20) }
-            let isLively = glass > 0 || turnsGlass || isConnecting || small.since < 1.4 || pointer.map { hypot($0.x, $0.y) < 3 } == true
-            return .init(dots: there, rate: isLively ? 60 : 30)
+            return .init(dots: there, rate: 60)
         }
         if !isAway, !isFlying { tell(isHome: true) }
         opacity = min(1, max(0, opacity + step / (isAway || isFlying ? 0.08 : -0.3)))
@@ -131,7 +131,7 @@ final class CornerLetter: ObservableObject {
         guard here.count == from.count, there.count == to.count else { return .init(dots: there) }
         let dots = from.indices.map { i -> Swarm.Dot in
             let t = flights[i].at, u = min(1, max(0, t)), a = here[i], b = there[partner[i]], rest = home.rest(from[i])
-            // At home it stands exactly on the glass; the waves come as it leaves.
+            // At home it stands exactly on the glass.
             let loose = smooth(u * 8), x = mix(rest.x, a.x, loose), y = mix(rest.y, a.y, loose)
             // Up first, then along under the window's top edge.
             let viaX = mix(x, b.x, 0.25 + 0.2 * from[i].delay), viaY = b.y + home.side * (0.08 + 0.4 * from[i].delay)
@@ -140,7 +140,6 @@ final class CornerLetter: ObservableObject {
             d.y = mix(mix(y, viaY, t), mix(viaY, b.y, t), t)
             d.radius = mix(a.radius, b.radius, u)
             d.brightness = mix(a.brightness, b.brightness, u)
-            d.violet = mix(a.violet, b.violet, u)
             return d
         }
         return .init(dots: dots, opacity: opacity)
@@ -182,8 +181,8 @@ final class CornerLetter: ObservableObject {
     }
 }
 
-/// The splash's X: dots gather into the letter, one wave runs through them and
-/// they melt into the glass. As the splash leaves they drift off with it.
+/// The splash's X: a cloud of dots turns into the letter and melts into the glass.
+/// As the splash leaves they drift off with it.
 @MainActor
 final class GatheringLetter {
     enum Act { case gather, leave }
@@ -196,8 +195,7 @@ final class GatheringLetter {
     func frame(_ now: DotPlayer.Moment, at place: LetterPlace, act new: Act) -> DotPlayer.Frame {
         if act != new { act = new; began = now.time }
         let t = now.time - began, letter = DotLetter.fitting(place.side).dots
-        let form: Swarm.Form = act == .gather && t < 0.36 ? .connecting : .connected
-        swarm.advance(to: now.time, form: form, side: place.side, finger: nil, calm: false)
+        swarm.advance(to: now.time, form: .connected, side: place.side, finger: nil, calm: false)
         let waving = swarm.dots(around: place.middle).map(place.narrowed)
         let opacity = act == .gather ? 1 - smooth((t - Self.melt) / 0.26) : smooth(t / 0.08) * (1 - smooth((t - 0.1) / 0.42))
         guard opacity > 0 || act == .leave && t < 0.1, waving.count == letter.count else { return .init(dots: [], rate: 0) }
@@ -206,10 +204,12 @@ final class GatheringLetter {
             var d = waving[i]
             if act == .gather {
                 // Still by the time the glass comes, so that nothing jumps.
-                let settled = smooth((t - 0.55) / 0.2), p = smooth((t - l.delay * 0.16) / 0.4), far = (1 - p) * place.side * (0.35 + 0.75 * l.delay)
-                d.x = mix(d.x, rest.x, settled) + cos(angle + p * 1.4) * far
-                d.y = mix(d.y, rest.y, settled) + sin(angle + p * 1.4) * far
-                d.brightness *= p
+                let p = smooth((t - l.delay * 0.06) / 0.62), turned = -pow(1 - min(1, t / 0.7), 2) * 1.5 * .pi
+                let at = Swarm.place(l, turned: turned, loose: 1 - p), wide = 1 + 0.5 * pow(1 - p, 2)
+                d.x = place.middle.x + at.x * place.side * 0.48 * LetterPlace.narrow * wide
+                d.y = place.middle.y + at.y * place.side * 0.48 * wide
+                d.radius *= 0.7 + 0.3 * p
+                d.brightness *= smooth(t / 0.2) * mix(0.3 + 0.7 * at.near, 1, p)
             } else {
                 let p = max(0, t - l.delay * 0.1), far = p * p * place.side * (1.1 + 1.6 * l.delay)
                 d.x = rest.x + cos(angle) * far

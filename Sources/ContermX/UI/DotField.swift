@@ -9,13 +9,13 @@ import Foundation
 final class Swarm {
     enum Form: Equatable, Sendable {
         case sphere
-        /// Waves run through it; there; given up on.
+        /// Taken apart and put together, again and again; there; given up on.
         case connecting, connected, lost
         var isLetter: Bool { self != .sphere }
     }
     /// A dot to draw. `violet` is how much of its light is violet, `relief` how
     /// far it is a ball: the letter's are, the sphere's are flat.
-    struct Dot: Sendable { var x, y, radius, brightness, violet: Double, relief = 1.0 }
+    struct Dot: Sendable { var x, y, radius, brightness: Double, violet = 0.0, relief = 1.0 }
 
     private struct Body { var form = 0.0, formSpeed = 0.0, dx = 0.0, dy = 0.0, vx = 0.0, vy = 0.0 }
 
@@ -24,26 +24,32 @@ final class Swarm {
     private var form: Form?
     private var side = 0.0, calm = false
     private var last: Double?
-    /// Of the waves, the sphere's turning, and since the last change of form.
-    private(set) var wave = 0.0, turn = 0.0, since = 0.0
-    /// No spring is under way; only the waves and the sphere go on.
+    /// Of the sphere's turning, since the last change of form, and since the
+    /// letter stood after it.
+    private(set) var turn = 0.0, since = 0.0, stood = 0.0
+    /// Without motion, only its light comes and goes with this.
+    private var calmly = 0.0
+    /// 0…1, how far the letter's round is. It begins and ends as the letter.
+    private(set) var round = 0.0
+    /// No spring is under way; only the letter's round and the sphere go on.
     private var settled = false
-    private var energy = 1.0, pace = 1.0, light = 1.0
+    private var light = 1.0
 
     func advance(to now: Double, form new: Form, side: Double, finger: CGPoint?, calm: Bool) {
         self.calm = calm
         if bodies.isEmpty || side != self.side {
             self.side = side; letter = .fitting(side)
             bodies = .init(repeating: .init(form: new.isLetter ? 1 : 0), count: letter.dots.count)
-            energy = Self.energy(new); pace = Self.pace(new); light = Self.light(new)
+            light = Self.light(new)
         }
-        if form != new { form = new; since = form == nil ? 1 : 0 }
+        if form != new { form = new; since = 0; stood = 0 }
         let step = min(1.0 / 15, max(0, now - (last ?? now))); last = now
         guard step > 0 else { return }
         since += step
-        let near = 1 - exp(-step * 3.2)
-        energy += (Self.energy(new) - energy) * near; pace += (Self.pace(new) - pace) * near; light += (Self.light(new) - light) * near
-        wave += step * pace * (calm ? 0.3 : 1); turn += calm ? 0 : step
+        light += (Self.light(new) - light) * (1 - exp(-step * 3.2))
+        turn += calm ? 0 : step
+        calmly += step
+        go(on: step, new)
         let target = new.isLetter ? 1.0 : 0, h = step / 4
         if finger != nil || since < 2 { settled = false } else if settled { return }
         var moves = 0.0
@@ -68,15 +74,50 @@ final class Swarm {
         }
     }
 
-    private static func energy(_ f: Form) -> Double { switch f { case .connecting, .sphere: 1; case .connected: 0.65; case .lost: 0.22 } }
-    private static func pace(_ f: Form) -> Double { switch f { case .connecting, .sphere: 1; case .connected: 0.5; case .lost: 0.3 } }
-    private static func light(_ f: Form) -> Double { f == .lost ? 0.62 : 1 }
+    private static func light(_ f: Form) -> Double { f == .lost ? 0.5 : 1 }
 
-    /// Height of the surface, -1…1, and how near the crest of the wave along
-    /// the thin stroke is.
-    static func surface(_ x: Double, _ y: Double, _ t: Double) -> (height: Double, crest: Double) {
-        let along = sin(5.6 * (0.50 * x + 0.87 * y) - 3.6 * t), across = sin(4.3 * (0.56 * x - 0.83 * y) - 2.3 * t)
-        return (0.58 * along + 0.42 * across, (across + 1) / 2)
+    /// In seconds, and how much of it the letter stands for at first.
+    static let period = 4.4, stand = 0.13
+
+    private func go(on step: Double, _ form: Form) {
+        guard !calm, form != .connected, form != .lost else {
+            // What is in the air is put together, soon, and stays so.
+            if !calm, round > Self.stand { round += step / Self.period * 2.6 } else { round = 0 }
+            if round >= 1 { round = 0 }
+            if round == 0 { stood += step }
+            return
+        }
+        round = (round + step / Self.period).truncatingRemainder(dividingBy: 1)
+    }
+
+    private static func smooth(_ x: Double) -> Double { let t = min(1, max(0, x)); return t * t * (3 - 2 * t) }
+
+    /// 0…1, without the order there is from one dot to the next.
+    private static func noise(_ x: Double, _ n: Double) -> Double { let s = sin((x + n) * 127.1) * 43758.5453; return s - s.rounded(.down) }
+
+    /// How far round it has turned, in radians: slowly at first and in the end.
+    static func turned(_ round: Double) -> Double {
+        let t = min(1, max(0, (round - stand) / (1 - stand)))
+        return t * t * t * (t * (t * 6 - 15) + 10) * 3 * 2 * .pi
+    }
+    /// How far a dot has left the letter. The ends of the strokes go first, and
+    /// are the last to be back.
+    static func loose(_ d: DotLetter.Dot, _ round: Double) -> Double {
+        let late = (1 - min(1, hypot(d.x, d.y) / 1.3)) * 0.05 + d.delay * 0.03
+        return smooth((round - 0.36 - late) / 0.18) * (1 - smooth((round - 0.62 - 0.08 + late) / 0.2))
+    }
+
+    /// A dot of the letter as it turns about its upright middle, -1…1 across, and
+    /// 0…1 from the far side to the near. `loose`, it circles in a cloud.
+    static func place(_ d: DotLetter.Dot, turned: Double, loose: Double) -> (x: Double, y: Double, near: Double) {
+        let far = abs(d.x) + (0.32 + 0.76 * noise(d.delay, 1).squareRoot() - abs(d.x)) * loose
+        let angle = (d.x < 0 ? Double.pi : 0) + turned + (noise(d.delay, 2) - 0.5) * 5.2 * loose
+        let across = far * cos(angle), deep = far * sin(angle)
+        // The nearer to its middle, the higher the cloud.
+        let up = d.y + ((noise(d.delay, 3) - 0.5) * 2 * (1.35 - far) * 0.8 - d.y) * loose
+        // The cloud is seen from a little above, the letter from the front.
+        let tilt = 0.36 * loose, eye = 1 / (1 - 0.2 * (deep * cos(tilt) - up * sin(tilt)))
+        return (across * eye, (up * cos(tilt) + deep * sin(tilt)) * eye, (deep + 1.25) / 2.5)
     }
 
     /// The dots as they are now, around `o`. Given a `landing`, those of a
@@ -86,25 +127,27 @@ final class Swarm {
         let sphere = DotCube.dots(at: turn, round: isRound)
         let ball = half * (isRound ? 0.075 : 0.13), reach = half - ball
         let flies = form == .connected && !landing.isEmpty && !calm
+        let turned = Self.turned(round), sheen = round / Self.stand * 0.9 - 0.2
+        // Seen from the front nothing of the letter is nearer than the rest.
+        let edge = abs(sin(turned)) + (1 - abs(sin(turned))) * Self.smooth((round - 0.36) / 0.1) * (1 - Self.smooth((round - 0.8) / 0.12))
+        let breath = calm && form == .connecting ? 0.78 + 0.22 * sin(calmly * 2) : 1
         var all: [Dot] = []; all.reserveCapacity(bodies.count)
         for (i, d) in letter.dots.enumerated() {
             let b = bodies[i], s = sphere[d.piece], m = b.form
             if m == 0, !d.leads { continue }
-            var (z, crest) = Self.surface(d.x, d.y, wave)
-            if form == .connected, !calm {
-                // One strong wave outwards.
-                let ring = hypot(d.x, d.y) - since * 2.8 + 0.25
-                z += 1.9 * exp(-ring * ring * 14)
-            }
-            let up = min(1.3, max(0, (z + 1) / 2)), high = pow(up, 1.7) * energy + 0.5 * (1 - energy)
-            let lift = calm ? 1 : 1 + 0.07 * z * energy
-            // The letter, seen a little from below.
-            let lx = d.x * half * 0.96 * lift, ly = d.y * half * 0.96 * lift - (calm ? 0 : z * energy * side * 0.018)
-            let lr = letter.radius * half * (calm ? 0.8 : 0.52 + 0.58 * high)
+            let away = Self.loose(d, round), at = Self.place(d, turned: turned, loose: away)
+            // Light runs over the letter as it stands, and once outwards when it has
+            // been put together for good.
+            let along = (d.x - d.y + 2) / 4 - sheen, ring = hypot(d.x, d.y) - stood * 2.8 + 0.25
+            let shine = calm ? 0 : form == .connected ? 0.5 * exp(-ring * ring * 14) : 0.26 * exp(-along * along * 40)
+            let lx = at.x * half * 0.96, ly = at.y * half * 0.96
+            // Near and far count for more the more it is a cloud.
+            let depth = 1 - (1 - at.near) * (0.35 + 0.5 * away) * edge
+            let lr = letter.radius * half * (0.98 - 0.3 * away + 0.2 * shine) * (0.75 + 0.25 * depth)
             var x = o.x + s.x * reach * (1 - m) + lx * m + b.dx * half, y = o.y - s.y * reach * (1 - m) + ly * m + b.dy * half
             let k = min(1, max(0, m))
             var r = ball * (0.5 + 0.5 * s.near) * (1 - k) + lr * k
-            var shown = ((0.18 + 0.77 * s.near) * (1 - k) + (0.3 + 0.7 * min(1, high)) * k) * light
+            var shown = ((0.18 + 0.77 * s.near) * (1 - k) + min(1, (0.8 + shine) * depth) * k) * light * breath
             // In the sphere one dot stands for all of its piece.
             if !d.leads { shown *= min(1, k * 5) }
             if flies {
@@ -113,8 +156,7 @@ final class Swarm {
                 r += (1.6 - r) * e; shown *= 1 - pow(p, 4)
             }
             guard shown > 0.03, r > 0.1 else { continue }
-            let tint = d.isThin ? min(1, max(0, (crest - 0.62) / 0.3)) * k * min(1, energy * 1.6) * (form == .lost ? 0 : 1) : 0
-            all.append(.init(x: x, y: y, radius: r, brightness: min(1, shown), violet: tint, relief: k))
+            all.append(.init(x: x, y: y, radius: r, brightness: min(1, shown), relief: k))
         }
         return all
     }
