@@ -32,14 +32,63 @@ import Testing
         }
     }
 
+    /// As when a session is opened again while its machine sleeps. What was known
+    /// of its agent is from before too.
+    @Test func whatCannotBeReachedAtFirstIsCutOff() throws {
+        let (state, pane, tab, _) = try shown()
+        state.selectedID = tab.id
+        pane.agent.phase = .ready
+        pane.link = .connecting
+        #expect(!pane.isCutOff && !state.hasDrawn)
+        #expect(PillState.of(pane, ended: nil, machine: "box", isComing: true) == .reaching(.init(name: "box")))
+        pane.link = .waiting
+        #expect(pane.isCutOff && pane.isWaiting && CutOffPanes.shared.contains(tab))
+        #expect(PillState.of(pane, ended: nil, machine: "box") == .cutOff("Reconnecting…"))
+        #expect(state.hasDrawn, "a window that changes to it needn't wait")
+        // ssh asks for a password meanwhile, which has to be read.
+        pane.link = .connecting
+        #expect(!pane.isCutOff)
+    }
+
+    /// One banner for all of them, until the last is back.
+    @Test func aTabHasOneOutage() throws {
+        let (_, first, tab, _) = try shown(), second = Pane()
+        tab.paneTree.root = PaneNode(kind: .split(axis: .vertical, first: PaneNode(kind: .leaf(first)), second: PaneNode(kind: .leaf(second))))
+        let links = { CutOffPanes.shared.all }, host = { (_: Pane) -> String? in "box" }
+        for p in [first, second] { p.link = .connected; p.drawn = Date() }
+        #expect(Outage(tab, links(), host: host) == nil)
+        first.link = .quiet
+        #expect(Outage(tab, links(), host: host) == nil, "slow to answer is not gone")
+        for p in [first, second] { p.link = .connecting }
+        let both = try #require(Outage(tab, links(), host: host))
+        #expect(both.machines == ["box"] && both.panes == [first.id, second.id])
+        first.link = .connected
+        #expect(try #require(Outage(tab, links(), host: host)).panes == [second.id])
+        let two = Outage(tab, [first.id: .waiting, second.id: .connecting], host: { $0.id == first.id ? "box" : "ts://two" })
+        #expect(two?.machines == ["box", "ts://two"])
+        second.link = .connected
+        #expect(Outage(tab, links(), host: host) == nil && both.end(in: tab) == .connected)
+        second.link = .lost
+        #expect(both.end(in: tab) == .lost)
+        // Closed, or behind another tab: that is no news of the machine.
+        tab.paneTree.root = PaneNode(kind: .leaf(Pane()))
+        #expect(both.end(in: tab) == nil)
+    }
+
+    @Test(arguments: [("box is offline", "It is offline."), ("boxer is offline", "Boxer is offline."),
+                     ("Conterm X on box isn't open to Tailscale; there, run: cx tailscale on", "Conterm X on box isn't open to Tailscale; there, run: cx tailscale on")])
+    func theReasonNamesTheMachineOnce(error: String, said: String) {
+        #expect(Outage.reason(error, of: "box") == said)
+    }
+
     /// Another window may come to show the same shell.
     @Test func anotherPaneOfAShellBeginsAnew() throws {
         let (_, pane, _, _) = try shown()
         pane.drawn = Date()
         pane.link = .connecting
-        #expect(CutOffPanes.shared.all.contains(pane.id))
+        #expect(CutOffPanes.shared.all[pane.id] != nil)
         _ = Pane(id: pane.id)
-        #expect(!CutOffPanes.shared.all.contains(pane.id))
+        #expect(CutOffPanes.shared.all[pane.id] == nil)
     }
 
     /// A connection that only paused didn't join anew.

@@ -417,6 +417,11 @@ nonisolated(unsafe) var winchPipe: [Int32] = [-1, -1]
 
 /// Tells the app how this pane stands with another machine.
 func report(_ link: Cx.Link) { if host != nil, isPaneItself { tellApp(link.rawValue) } }
+/// Why it can't be reached, for the app to say.
+private func explain(_ error: any Error) {
+    guard isShownByApp else { return }
+    tellApp(Cx.because + String("\(error)".unicodeScalars.lazy.filter { !CharacterSet.controlCharacters.contains($0) }.map(Character.init).prefix(300)))
+}
 /// Not a command typed in a pane, whose shell is where it was.
 private var isPaneItself: Bool {
     let env = ProcessInfo.processInfo.environment
@@ -449,13 +454,32 @@ func pause(_ seconds: Double, _ beat: Beat) -> Pause {
 }
 
 /// The first connection of an attached terminal. With `retry` a machine that
-/// can't be reached is waited for, and the reason stays on screen.
+/// can't be reached is waited for, and the reason stays on screen, or is said by
+/// the app.
 func connectToAttach(retry: Bool) -> Int32 {
+    func say(_ s: String) { _ = CxSocket.writeAll(STDOUT_FILENO, Data(s.utf8)) }
+    // What `login` wrote is of this computer. Only ssh has something to say here.
+    if host != nil, isShownByApp { say("\u{1b}c") }
     report(.connecting)
     defer { report(.connected) }
     do { return try connectOrStart() } catch {
         guard let host, retry else { report(.lost); fail("\(error)", host == nil ? 1 : Cx.unreachableExit) }
-        CxSocket.complain(Data("cx: \(error)\n[waiting for \(host); return to try now, ctrl-c to close]\n".utf8))
+        var saved = termios()
+        tcgetattr(STDIN_FILENO, &saved)
+        func wait(_ error: any Error) {
+            guard isShownByApp else { return }
+            // Any key tries again, not only return, and none is echoed.
+            var keys = saved
+            cfmakeraw(&keys)
+            keys.c_oflag = saved.c_oflag
+            keys.c_lflag |= tcflag_t(ISIG)
+            tcsetattr(STDIN_FILENO, TCSANOW, &keys)
+            say("\u{1b}[?25l")
+            explain(error)
+            report(.waiting)
+        }
+        if !isShownByApp { CxSocket.complain(Data("cx: \(error)\n[waiting for \(host); return to try now, ctrl-c to close]\n".utf8)) }
+        wait(error)
         var failures = 1
         let beat = Beat()
         while true {
@@ -465,9 +489,24 @@ func connectToAttach(retry: Bool) -> Int32 {
             case .slept: failures = 0
             case .keys(let k): if k.isEmpty { exit(0) } else { asked = true }
             }
-            // Only someone who is there can give ssh a password.
-            guard let fd = try? CxRemote.connect(host, unattended: !asked) else { failures += 1; continue }
-            _ = CxSocket.writeAll(STDOUT_FILENO, Data("\u{1b}c".utf8))  // the replay expects an empty terminal
+            // Only someone who is there can give ssh a password, and has to see it
+            // asked for. The tailnet asks for none.
+            let mayAsk = asked && CxRemote.tailnetName(host) == nil && isShownByApp
+            if mayAsk {
+                tcsetattr(STDIN_FILENO, TCSANOW, &saved)
+                say("\u{1b}[?25h")
+                report(.connecting)
+            }
+            let fd: Int32
+            do { fd = try CxRemote.connect(host, unattended: !asked) } catch {
+                failures += 1
+                if mayAsk { wait(error) } else { explain(error) }
+                continue
+            }
+            tcsetattr(STDIN_FILENO, TCSANOW, &saved)
+            say("\u{1b}c")  // the replay expects an empty terminal
+            // As in `again`: a key may be the answer to a question by now.
+            if isShownByApp { tcflush(STDIN_FILENO, TCIFLUSH) }
             return fd
         }
     }
@@ -523,7 +562,8 @@ func attach(_ id: String, existingOnly: Bool, retry: Bool, cwd: String?) throws 
         report(.connecting)
         var failures = 0
         while true {
-            if let new = try? CxRemote.connect(host!, unattended: true, timeout: 5) {
+            do {
+                let new = try CxRemote.connect(host!, unattended: true, timeout: 5)
                 req.size = currentSize()
                 if CxSocket.writeAll(new, request()) {
                     say("\u{1b}c")  // the replay expects an empty terminal
@@ -534,7 +574,7 @@ func attach(_ id: String, existingOnly: Bool, retry: Bool, cwd: String?) throws 
                     return new
                 }
                 close(new)
-            }
+            } catch { explain(error) }
             // Quick while it may be a blip; any key tries at once.
             failures += 1
             switch pause(failures <= 10 ? 2 : Double(CxRemote.retryDelay(after: failures - 10, to: host!)), beat!) {

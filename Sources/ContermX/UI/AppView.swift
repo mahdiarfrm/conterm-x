@@ -317,6 +317,9 @@ struct AppView: View {
                 }
             }
         }
+        .overlay {
+            if let tab = state.selectedTab { ConnectionBanner(tab: tab, tree: tab.paneTree) }
+        }
         .modifier(FadesForCrossing(model: state.crossing))
         .background(GeometryReader { geo in
             let frame = geo.frame(in: .global)

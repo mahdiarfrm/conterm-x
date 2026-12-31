@@ -52,7 +52,7 @@ final class Pane: ObservableObject, Identifiable {
         self.host = host
         self.type = type == Self.terminal ? nil : type
         // The shell may have had another pane, which was cut off as it closed.
-        CutOffPanes.shared.set(id, false)
+        CutOffPanes.shared.set(id, nil)
     }
 
     /// Last-known working directory of this pane's shell, kept up to
@@ -119,7 +119,7 @@ final class Pane: ObservableObject, Identifiable {
     /// How it stands with the machine its shell is on, if that is another.
     @Published var link: Cx.Link? {
         didSet {
-            CutOffPanes.shared.set(id, isCutOff)
+            CutOffPanes.shared.set(id, isCutOff ? link : nil)
             if link == .lost, oldValue != .lost { Sounds.play(.disconnect) }
             else if link == .connected, oldValue != .connected, oldValue != .quiet {
                 joined = Date()
@@ -129,7 +129,9 @@ final class Pane: ObservableObject, Identifiable {
     }
     /// It was there and no longer answers: what is on its screen is from before,
     /// and so is what is known of its agent.
-    var isCutOff: Bool { drawn != nil && [.quiet, .connecting, .lost].contains(link) }
+    var isCutOff: Bool { link == .waiting || drawn != nil && [.quiet, .connecting, .lost].contains(link) }
+    /// It is tried again, and what is typed goes nowhere.
+    var isWaiting: Bool { isCutOff && CutOffPanes.isWaiting(link) }
 
     /// Live scp state for a file dropped on this (SSH) pane, rendered
     /// as a pane badge. Set by AppState.uploadDropped; cleared

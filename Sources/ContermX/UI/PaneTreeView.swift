@@ -117,6 +117,10 @@ func makePaneSurface(pane: Pane,
                 if link == .connected { RemoteHosts.shared.isThere(machine) }
                 return
             }
+            if newTitle.hasPrefix(Cx.because) {
+                if machine != nil, let pane { CutOffPanes.shared.explain(pane.id, String(newTitle.dropFirst(Cx.because.count))) }
+                return
+            }
             if newTitle == Cx.drawn { pane?.drawn = Date(); return }
             if let dial = extractSshDial(from: newTitle) {
                 pane?.dials(dial)
@@ -1108,6 +1112,8 @@ struct PaneChrome: View {
     @State private var ring = 0.0
     @State private var born = Date()
     @State private var pillHovered = false
+    /// The first connection to its machine takes long enough to say so.
+    @State private var isComing = false
     /// Where the first of the pill's buttons stays while the pointer is on them.
     @State private var held: CGFloat?
     /// Counts the pointer coming and going, so a late close can tell it is stale.
@@ -1226,14 +1232,14 @@ struct PaneChrome: View {
         }
     }
 
-    private var pillState: PillState { .of(pane, ended: ended, machine: farName) }
+    private var pillState: PillState { .of(pane, ended: ended, machine: farName, isComing: isComing) }
 
     private func chipRow(_ room: ActionPill.Room) -> some View {
         let compact = room.isCompact
         // Less than the gap between them: apart at rest, one body on the way.
         return GlassGroup(spacing: Theme.ui(6)) {
             HStack(spacing: Theme.ui(8)) {
-                if pane.agent.phase != .idle, !pane.isCutOff {
+                if pane.agent.phase != .idle, !pane.isCutOff, !isComing {
                     if finishedTools > 0, !compact {
                         GlassButton(symbol: "list.bullet.rectangle", help: "What the agent did in this pane",
                                     count: finishedTools, size: Glass.chip) { openTools(nil) }
@@ -1294,9 +1300,7 @@ struct PaneChrome: View {
             }
             .allowsHitTesting(false)
 
-            // No ground of its own: the text beside it may be ssh asking for
-            // a password.
-            PaneConnection(pane: pane, machine: machine)
+            PaneVeil(pane: pane)
             chips
         }
         .coordinateSpace(name: Self.space)
@@ -1339,6 +1343,11 @@ struct PaneChrome: View {
             guard new.symbol == nil else { return }
             flash = 0.55
             withAnimation(.easeOut(duration: 0.55)) { flash = 0 }
+        }
+        .task(id: pane.link) {
+            let comes = pane.link == .connecting && !pane.isCutOff
+            if comes, (try? await Task.sleep(for: ConnectionBanner.patience)) == nil { return }
+            if isComing != comes { withAnimation(motion(Theme.Spring.snappy)) { isComing = comes } }
         }
         .task(id: clip?.at) {
             guard let clip, !clip.stays,

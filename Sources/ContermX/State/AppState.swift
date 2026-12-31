@@ -537,7 +537,7 @@ final class AppState: ObservableObject {
     /// one of them can't.
     var hasJoined: Bool {
         (selectedTab?.paneTree.root.leaves() ?? []).allSatisfy {
-            host(of: $0) == nil || [.lost, .connected, .quiet].contains($0.link)
+            host(of: $0) == nil || [.lost, .connected, .quiet, .waiting].contains($0.link)
         }
     }
 
@@ -547,9 +547,11 @@ final class AppState: ObservableObject {
         return tree.root.leaves().allSatisfy { pane in
             // A block draws itself, and has no surface to look at.
             guard pane.type == nil else { return true }
+            // Nor will one whose machine can't be reached.
+            if pane.link == .lost || pane.link == .waiting { return true }
             // Its cursor is there before anything else. Two frames, and what it was
             // given is there too.
-            if CxServer.toolPath != nil { return pane.link == .lost || pane.drawn.map { $0.timeIntervalSinceNow < -0.035 } ?? false }
+            if CxServer.toolPath != nil { return pane.drawn.map { $0.timeIntervalSinceNow < -0.035 } ?? false }
             return TerminalPicture.surface(of: pane.controller?.view?.layer).map { !TabOverviewModel.isBlank($0) } ?? false
         }
     }

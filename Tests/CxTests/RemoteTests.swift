@@ -181,6 +181,25 @@ import Testing
         #expect(try !t.here.text(near).contains("waiting for"))
     }
 
+    /// The app says it instead, so the terminal has none of it. Any key tries, and
+    /// none gets to the shell.
+    @Test func theAppSaysThatAHostIsDown() throws {
+        let t = try Pair(), far = try t.there.start("echo FAR-SHELL; cat").pane, down = t.there.dir.path + "/down"
+        try "".write(toFile: down, atomically: true, encoding: .utf8)
+        let out = t.here.dir.path + "/out", run = "env -u CX_PANE CONTERM_PANE_ID=another CX_SSH='\(t.ssh)' '\(Harness.bin)/cx' -S box attach \(far) --retry"
+        func said() -> String { (try? String(decoding: Data(contentsOf: URL(fileURLWithPath: out)), as: UTF8.self)) ?? "" }
+        let near = try t.here.start(CxTools.isMac ? "script -q -t 0 '\(out)' \(run)" : "script -q -f -c \"\(run)\" '\(out)'").pane
+        try t.here.wait("the word for the app") { said().contains(Cx.Link.waiting.rawValue) }
+        #expect(!said().contains("waiting for") && !said().contains("cx: "))
+        #expect(said().contains(Cx.because + "cannot reach Conterm X on box"))
+        try FileManager.default.removeItem(atPath: down)
+        try t.here.send(near, "qq")
+        try t.here.waitText(near, "FAR-SHELL")
+        try t.here.send(near, "typed\r")
+        try t.there.wait("what is typed then") { try t.there.text(far).contains("typed") }
+        #expect(try !t.there.text(far).contains("qq"))
+    }
+
     @Test func unreachableHostSaysWhy() throws {
         let t = try Pair()
         try "".write(toFile: t.there.dir.path + "/down", atomically: true, encoding: .utf8)

@@ -89,9 +89,11 @@ enum PillState: Equatable {
     case work(PaneWork)
     case ended(Pane.CommandResult)
 
-    @MainActor static func of(_ pane: Pane, ended: Pane.CommandResult?, machine: String) -> PillState {
+    /// `isComing`: its first connection takes a while.
+    @MainActor static func of(_ pane: Pane, ended: Pane.CommandResult?, machine: String, isComing: Bool = false) -> PillState {
         // Of what goes on there nothing is known now.
         if pane.isCutOff { return .cutOff(pane.link == .quiet ? "No answer from \(machine)" : pane.link == .lost ? "Not connected" : "Reconnecting…") }
+        if isComing { return .reaching(.init(name: machine)) }
         if let there = pane.reaching { return .reaching(there) }
         if pane.agent.phase == .attention { return .agent(pane.agent) }
         if let upload = pane.upload { return .copies(upload) }

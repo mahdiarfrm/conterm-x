@@ -13,8 +13,12 @@ public enum Cx {
         case connecting = "cx:connecting", connected = "cx:connected", lost = "cx:lost"
         /// Connected, but it no longer answers.
         case quiet = "cx:quiet"
+        /// It couldn't be reached at first, and is tried again and again.
+        case waiting = "cx:waiting"
     }
-    /// In the same way: the terminal has all of what was on the pane's screen.
+    /// In the same way, before the reason that a machine can't be reached.
+    public static let because = "cx:because "
+    /// And: the terminal has all of what was on the pane's screen.
     public static let drawn = "cx:drawn"
 
     /// Bumped only for changes an older peer would misread. New optional
