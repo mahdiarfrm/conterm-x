@@ -74,6 +74,7 @@ import Testing
           call = function() return cx.block.call("x", "send", { text = "x" }) end,
           write_file = function() return assert(io.open("/tmp/cx-out", "w")) end,
           terminal = function() self:start("true") return true end,
+          read_page = function() self:page("read", {}, function() end) return true end,
           sessions = function() return cx.sessions() end,
         }
         local out, why = {}, {}
@@ -103,7 +104,7 @@ import Testing
         #expect(try h.cx(["plugin", "install", dir]).code == 0)
         let id = try h.cx(["block", "open", "burglar"]).out, s = try state(h, id)
         #expect(s.fields["out"] == .list([]), "\(s)")
-        #expect(s.fields["why"]?.fields.count == 27)
+        #expect(s.fields["why"]?.fields.count == 28)
         #expect(s.fields["why"]?.fields["execute"]?.text?.contains("not allowed") == true)
         #expect(try h.cx(["block", "call", id, "view"]).code == 0)
         #expect(try h.cx(["block", "call", id, "page"]).code == 0)

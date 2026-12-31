@@ -32,7 +32,8 @@ ask, and you see this list before it is installed:
 | `run` | Run commands, and so do everything that you can |
 
 Typing in a terminal, writing a file, reaching another machine and starting a
-program each lead to running commands, so all of them take `run`. So does a row
+program each lead to running commands, so all of them take `run`. Reading and using a
+[page](browser.md) takes it too, since that can be any file. So does a row
 that opens a file, since opening one can start it. So does every
 block that isn't in Lua, since what a program does can't be limited from outside
 of it.
