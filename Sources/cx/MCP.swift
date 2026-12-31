@@ -348,6 +348,13 @@ final class MCP: @unchecked Sendable {
                 guard CxRemote.isValid(h) else { throw Bad(why: "not a machine's name: \(h)") }
                 machine = ["-S", h]
             } else if t.isOfPage { Self.findPane }
+            // A block may have a method of that name that does something.
+            if t.isOfPage, t.kind == .look, let id = try input.some("page"), first.count > 3 {
+                let its = try run(machine + ["block", "inspect", id, "--json"], key)
+                if let why = its.why { return (text(why), true) }
+                let method = (try? JSONDecoder().decode(BlockContract.self, from: its.data))?.methods.first { $0.name == first[3] }
+                guard method?.page == true, method?.effect == .look else { throw Bad(why: "that block shows no page to look at") }
+            }
             let r = try run(machine + first, key)
             // A command that failed still ran; that is an answer, not an error.
             if t.name == "run", let reply = try? JSONDecoder().decode(Cx.Reply.self, from: r.data), reply.ok {
