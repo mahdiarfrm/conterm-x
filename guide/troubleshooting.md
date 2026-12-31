@@ -73,13 +73,20 @@ cx config check
 
 ## Report a problem
 
-Open an [issue](https://github.com/mahdiarfrm/conterm-x/issues) with the version
-of Conterm X and of macOS or Linux, what you did, and what happened instead.
-These help:
+Open an [issue](https://github.com/mahdiarfrm/conterm-x/issues) with what you did,
+and what happened instead. Attach the file that this writes:
 
-- The lines of `cx server logs` from that time.
+```sh
+cx doctor report.txt
+```
+
+It has the versions of Conterm X and of the system, whether the server answers, and
+the end of its log, but no names, addresses or paths. See
+[cx doctor](commands.md#cx-doctor). These help too:
+
+- The lines of `cx server logs` from that time, as they are.
 - For the app: turn on Settings › Advanced › Diagnostics, make it happen again,
   then choose **Show in Finder** beside the log file.
 
-Read them before you send them. They can hold folder names and names of
+Read these two before you send them. They can hold folder names and names of
 machines. If the matter concerns security, don't put it in a public issue.

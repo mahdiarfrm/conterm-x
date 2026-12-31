@@ -1108,6 +1108,22 @@ agents](agents.md).
 `--check` is for the hook that `--install` adds to Claude Code: it reads the call of
 a skill and answers only to refuse one that drives another terminal.
 
+### cx doctor
+
+```
+cx doctor [FILE]
+```
+
+Prints what is installed here and what answers, to put into a report: the
+versions of the app, `cx` and the server, the system, whether the server answers
+and what it can reach, the last lines of its log and the names of its crash
+reports. With a file it is written there, unless there is one already. Not with
+`-S`.
+
+It has versions, numbers and words of Conterm X only. Names of people, machines,
+sessions and panes, addresses, paths and what is on a screen are left out, and
+in the lines of the log a `…` stands for them.
+
 ### cx help
 
 ```

@@ -1,0 +1,53 @@
+import CxSys
+import Foundation
+
+/// What of the server's log and of the crash reports can be shown to anybody.
+public enum Diagnosis {
+    /// The words of the server's own messages. Whatever else is in a line was put in
+    /// as it ran: an ID, a path, the name of a machine or a person, or what another
+    /// program said.
+    private static let words = Set("""
+        a again already answer are as at back be before beside block bring by caller can can't cannot connections device
+        doesn't dropped encode end ended files finished for from go goes guest has here holder https idle in is isn't it its
+        kept layout leaving left let listening login long many month name newer no nobody none of on one only open or over own
+        page paired pairing panes path pid place poll port printed program reach read refused remove removed replaced running
+        runs said save saved screen serve server session shares shells signed since snapshot so something start started
+        starting stop tailnet tailscale that the there this to told too took transfer tried unchanged unreadable upload
+        version was what will with without
+        """.split { $0.isWhitespace }.map(String.init))
+    /// Those of the reasons the system gives.
+    private static let reasons = Set((1...106).flatMap { words(of: String(cString: strerror($0))) })
+
+    private static let marks = CharacterSet(charactersIn: ".,;:()\"“”?!")
+    private static func words(of s: String) -> [String] {
+        s.split(separator: " ").map { $0.trimmingCharacters(in: marks) }.filter { !$0.isEmpty }
+    }
+
+    /// A line of the log with `…` for all that isn't known to be harmless. Nil for
+    /// one the server didn't write: the programs of blocks write there too.
+    public static func plain(line: String) -> String? {
+        let parts = line.split(separator: " ", maxSplits: 1)
+        guard parts.count == 2, parts[0].wholeMatch(of: /\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ/) != nil else { return nil }
+        return parts[0] + " " + plain(String(parts[1]))
+    }
+
+    public static func plain(_ message: String) -> String {
+        var out: [String] = []
+        for part in message.split(whereSeparator: \.isWhitespace) {
+            let word = part.trimmingCharacters(in: marks)
+            let isNumber = (1...10).contains(word.utf8.count) && word.utf8.allSatisfy { (48...57).contains($0) }
+            if isNumber || words.contains(word) || reasons.contains(word) { out.append(String(part)) } else if out.last != "…" { out.append("…") }
+        }
+        return out.joined(separator: " ")
+    }
+
+    /// The words of a message that `plain` would leave out.
+    static func unknown(in message: String) -> [String] { words(of: message).filter { !words.contains($0) } }
+
+    /// The crash reports of our own programs among `names`, the newest last. Older
+    /// systems put the name of the Mac into theirs.
+    public static func crashes(in names: [String]) -> [String] {
+        names.filter { $0.wholeMatch(of: /(ContermX|cx|cxd|cx-hold|cx-tailnet)-\d{4}-\d\d-\d\d-\d{6}(\.\d+)?\.ips/) != nil }
+            .sorted { $0.drop { !$0.isNumber } < $1.drop { !$0.isNumber } }
+    }
+}

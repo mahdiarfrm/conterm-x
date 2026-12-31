@@ -33,10 +33,14 @@ public enum CxTools {
     }
 
     /// The app they came in, by its identifier.
-    static func app(of tools: String = directory) -> String? {
+    static func app(of tools: String = directory) -> String? { plist(of: tools)["CFBundleIdentifier"] as? String }
+    /// And its version.
+    public static func appVersion(of tools: String = directory) -> String? { plist(of: tools)["CFBundleShortVersionString"] as? String }
+
+    private static func plist(of tools: String) -> [String: Any] {
         let contents = URL(fileURLWithPath: tools).deletingLastPathComponent()
-        guard contents.lastPathComponent == "Contents", let d = try? Data(contentsOf: contents.appendingPathComponent("Info.plist")) else { return nil }
-        return (try? PropertyListSerialization.propertyList(from: d, format: nil) as? [String: Any])?["CFBundleIdentifier"] as? String
+        guard contents.lastPathComponent == "Contents", let d = try? Data(contentsOf: contents.appendingPathComponent("Info.plist")) else { return [:] }
+        return (try? PropertyListSerialization.propertyList(from: d, format: nil) as? [String: Any]) ?? [:]
     }
 
     /// What a shell needs when no pane of the app's is there to copy from: the

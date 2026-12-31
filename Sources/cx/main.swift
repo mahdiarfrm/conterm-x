@@ -166,6 +166,9 @@ Machines
   skill [--install | --remove]    the guide for AI agents: print it, or add it
                                   to Claude Code and Codex, whose sessions here
                                   then start with a summary (--brief) of it
+  doctor [file]                   what is installed here and what answers, for a
+                                  report: printed, or written to the file. It has
+                                  no names, addresses or paths in it
 
 A pane or session is its full ID or the start of it, four characters at
 least; a session is also its name. A pane left out is the one cx runs in.
@@ -993,6 +996,7 @@ do {
     case "config": try luaConfig(parse().word(0))
     case "plugin": try plugin(Array(CommandLine.arguments.drop { $0 != "plugin" }.dropFirst()))
     case "help", "-h", "--help": try help(args)
+    case "doctor": try doctor(parse())
     case "--version":
         guard host == nil else { fail("cx -S HOST server says which version runs there", 64) }
         if json { try printJSON(["version": Cx.version]) } else { print("cx \(Cx.version)") }
