@@ -24,9 +24,7 @@ struct ActionPill: View {
     let dragPayload: String
     let onToggle: () -> Void
     let act: (Action) -> Void
-    /// Where the first button is, in the space of `HeldRow`, and that the pointer
-    /// has come to one of them.
-    let placed: (CGFloat) -> Void
+    /// The pointer has come to one of the buttons.
     let reached: () -> Void
     /// It isn't the files itself.
     let offersFiles: Bool
@@ -98,7 +96,7 @@ struct ActionPill: View {
         }
     }
 
-    private var held: HeldRow.First { .init(placed: placed, reached: reached) }
+    private var held: HeldRow.First { .init(reached: reached) }
 
     private func button(_ symbol: String, _ help: String, _ action: Action) -> some View {
         GlassButton(symbol: symbol, help: help, size: Glass.chip) { act(action) }
@@ -183,9 +181,13 @@ struct ActionPill: View {
 /// pointer, and another one there. So while the pointer is on them the first
 /// stays where it is, as far as the pane has room, and the rest makes way.
 struct HeldRow: Layout {
-    static let space = "held row"
+    /// Where the first button comes to rest. It slides there as the pill opens,
+    /// and the pointer can be on it before: held where it is then, the row would
+    /// stop halfway.
+    final class Rest { var first: CGFloat? }
     /// Where the first button is to stay.
     var at: CGFloat?
+    let rest: Rest
 
     private struct FirstButton: AlignmentID {
         static func defaultValue(in d: ViewDimensions) -> CGFloat { d[HorizontalAlignment.center] }
@@ -193,11 +195,10 @@ struct HeldRow: Layout {
     private static let first = HorizontalAlignment(FirstButton.self)
 
     struct First: ViewModifier {
-        let placed: (CGFloat) -> Void, reached: () -> Void
+        let reached: () -> Void
         func body(content: Content) -> some View {
             content
                 .alignmentGuide(HeldRow.first) { $0[.leading] }
-                .onGeometryChange(for: CGFloat.self) { $0.frame(in: .named(HeldRow.space)).minX } action: { placed($0) }
                 .onHover { if $0 { reached() } }
         }
     }
@@ -210,8 +211,10 @@ struct HeldRow: Layout {
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
         for v in subviews {
             let d = v.dimensions(in: proposal), room = bounds.width - d.width
+            let first = d[explicit: Self.first]
             var x = room / 2
-            if room > 0, let at, let first = d[explicit: Self.first] { x = min(max(at - first, 0), room) }
+            if room > 0, let at, let first { x = min(max(at - first, 0), room) }
+            rest.first = first.map { x + $0 }
             v.place(at: CGPoint(x: bounds.minX + x, y: bounds.minY), proposal: proposal)
         }
     }
