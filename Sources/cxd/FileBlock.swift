@@ -171,8 +171,13 @@ final class FileBlock: Block {
         } catch { broke("\(error)") }
     }
 
+    /// Why it may have no program, if it is of a plugin that may run none. Its
+    /// process has asked the same, but that is the one with the plugin in it.
+    private var refusal: String? { PluginGrant.of(path)?.refusal(.run, PluginFiles.name(path)) }
+
     private func said(_ s: BlockHost.Say) {
         if let c = s.contract {
+            if s.declares != nil || !c.streams.isEmpty, let refusal { return broke(refusal) }
             own = c
             hears = Set(s.hears ?? [])
             if let p = s.declares { return declared(p) }
@@ -204,7 +209,7 @@ final class FileBlock: Block {
         if let e = s.event { onEvent?(e, s.data ?? .object([:])) }
         if let n = s.page { ask(page: n, for: s.what ?? "", s.data ?? .object([:]), within: s.within ?? 30) }
         if let p = s.start { run(p) }
-        if let t = s.type, let terminal, terminal.pid > 0 { terminal.input(Data(t.utf8)) }
+        if let t = s.type, refusal == nil, let terminal, terminal.pid > 0 { terminal.input(Data(t.utf8)) }
         if s.stop == true { next = nil; terminal?.kill() }
         if s.close == true { close() }
     }
@@ -230,6 +235,7 @@ final class FileBlock: Block {
 
     private func run(_ p: BlockHost.Program) {
         guard !isClosed else { return }
+        if let refusal { return broke(refusal) }
         do {
             guard let terminal else {
                 let t = try makeTerminal?(p, self)

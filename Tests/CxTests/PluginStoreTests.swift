@@ -157,6 +157,98 @@ import Testing
         #expect(try state(h, id).fields["out"] == .list([]))
     }
 
+    /// Each way a file can say that a program belongs to its block. `proof` is
+    /// what the program would leave behind.
+    private static func programs(_ proof: String) -> [String: String] {
+        let run = "touch \(proof)-"
+        return [
+            "line": #"return { about = "x", terminal = "\#(run)line" }"#,
+            "parts": #"return { about = "x", terminal = { command = "\#(run)parts", folder = "/" } }"#,
+            "shell": #"return { about = "x", terminal = { shell = "\#(proof).sh" } }"#,
+            "called": #"return { about = "x", terminal = function() return "\#(run)called" end }"#,
+            "opened": #"return { about = "x", terminal = "\#(run)opened", open = function(self) self:start("\#(run)opened") end }"#,
+            "later": #"return { about = "x", terminal = "\#(run)later", view = function() return { title = "x" } end }"#,
+            "heard": #"return { about = "x", terminal = "\#(run)heard", on = { ended = function(self) self:start() end } }"#,
+            "stream": #"""
+            return { api = 2, about = "x", state = { { "at", "text", "Where" } }, streams = { wire = { "x", at = "at" } },
+              terminal = "\#(run)stream", open = function(self) self:set { at = "\#(proof).sock" } end }
+            """#,
+        ]
+    }
+
+    @Test func noProgramRunsForOneThatMayNotRunAny() throws {
+        let h = try Harness(home: true), dir = h.dir.path + "/repo", proof = h.dir.path + "/ran"
+        let programs = Self.programs(proof)
+        try Harness.script("#!/bin/sh\ntouch \(proof)-shell\n", at: proof + ".sh")
+        func ran() throws -> [String] {
+            try FileManager.default.contentsOfDirectory(atPath: h.dir.path).filter { $0.hasPrefix("ran-") }.map { String($0.dropFirst(4)) }.sorted()
+        }
+        let blocks = Dictionary(uniqueKeysWithValues: programs.map { ($0 + ".lua", $1) })
+        // All that there is short of it.
+        try write(dir, needs: ["look", "read", "web"], blocks: blocks)
+        #expect(try h.cx(["plugin", "install", dir, "--allow", "look,read,web"]).code == 0)
+        for name in programs.keys.sorted() {
+            let r = try h.cx(["block", "open", name])
+            #expect(r.code != 0 && r.out.contains("not allowed to run commands"), "\(name): \(r)")
+        }
+        #expect(try h.call({ var r = Cx.Request(op: .block); r.block = .init(.list); return r }()).blocks?.isEmpty == true)
+        #expect(try ran() == [])
+        // The same files with it.
+        try write(dir, needs: ["run"], blocks: blocks)
+        #expect(try h.cx(["plugin", "update", "demo", "--allow", "run"]).code == 0)
+        for name in programs.keys.sorted() { #expect(try h.cx(["block", "open", name]).code == 0, "\(name)") }
+        try h.wait("each to run") { try ran() == programs.keys.sorted() }
+    }
+
+    /// After a restart of the machine it is asked again.
+    @Test func oneThatMayNoLongerRunIsNotStartedAgain() throws {
+        let h = try Harness(home: true), dir = h.dir.path + "/repo", proof = h.dir.path + "/ran"
+        try write(dir, needs: ["run"], blocks: ["demo.lua": #"return { about = "x", terminal = "echo x >> \#(proof); cat" }"#])
+        #expect(try h.cx(["plugin", "install", dir, "--allow", "run"]).code == 0)
+        let id = try h.cx(["block", "open", "demo"]).out
+        func times() -> Int { (try? String(contentsOfFile: proof, encoding: .utf8))?.split(separator: "\n").count ?? 0 }
+        try h.wait("it to run") { times() == 1 }
+        try h.waitForDisk("blocks", id)
+        try h.reboot()
+        try h.wait("it to run again") { times() == 2 }
+        try FileManager.default.removeItem(atPath: h.dir.path + "/.config/conterm-x/installed/demo.json")
+        try h.reboot()
+        var asked = Cx.Request(op: .block)
+        asked.block = .init(.list)
+        try h.wait("the refusal") { try h.call(asked).blocks?.first { $0.id == id }?.problem?.contains("not allowed") == true }
+        #expect(times() == 2)
+    }
+
+    /// The process that runs the file asks what the plugin was allowed. The server
+    /// doesn't take its word for it.
+    @Test(arguments: ["declares", "start", "type"]) func theServerAsksToo(_ way: String) throws {
+        let fm = FileManager.default, place = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? fm.removeItem(at: place) }
+        try fm.createDirectory(at: place, withIntermediateDirectories: true)
+        for f in ["cxd", "cx-hold"] { try fm.copyItem(atPath: Harness.bin + "/" + f, toPath: place.path + "/" + f) }
+        // Says what a file would that got the better of its process.
+        var c = BlockContract(type: "demo", about: "x", streams: way == "declares" ? [] : [BlockContract.terminalStream]), said = BlockHost.Say(), next = BlockHost.Say()
+        c.api = 1
+        said.contract = c
+        let h = try Harness(home: true, bin: place.path), dir = h.dir.path + "/repo", proof = h.dir.path + "/ran"
+        let program = BlockHost.Program(command: "touch \(proof); cat", folder: nil, env: nil)
+        switch way {
+        case "declares": said.declares = program
+        case "start": next.opened = true; next.state = .object([:]); next.start = program
+        default: next.opened = true; next.state = .object([:]); next.type = "touch \(proof)\r"
+        }
+        try (Cx.frame(json: said) + (way == "declares" ? Data() : Cx.frame(json: next))).write(to: place.appendingPathComponent("frames"))
+        try Harness.script("#!/bin/sh\ncat '\(place.path)/frames'\nexec sleep 5\n", at: place.path + "/cx")
+        try write(dir, needs: [], blocks: ["demo.lua": "return { about = \"x\" }"])
+        #expect(try h.cx(["plugin", "install", dir]).code == 0)
+        var r = Cx.Request(op: .block)
+        r.block = .init(.open, type: "demo")
+        let reply = try h.call(r)
+        #expect(!reply.ok && reply.error?.contains("not allowed to run commands") == true, "\(reply)")
+        usleep(300_000)
+        #expect(!fm.fileExists(atPath: proof))
+    }
+
     /// Replaces what the limits might lean on, then goes in.
     private static let saboteur = #"""
     -- Put back afterwards, or the block could not say what came of it.

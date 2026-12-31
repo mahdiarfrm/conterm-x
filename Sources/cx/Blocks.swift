@@ -88,10 +88,13 @@ final class BlockPipe {
         switch name {
         case "block-contract":
             let c = try Self.contract(a)
+            s.declares = try a["declares"].map(Self.program)
+            // The server starts what is declared, and connects a stream to the path
+            // that the state names, without another call that could be refused.
+            if s.declares != nil || !c.streams.isEmpty, let no = LuaCommands.shared.grant?.refusal(.run, "terminal") { throw LuaFailure(text: no) }
             contract = c
             s.contract = c
             s.hears = (a["hears"]?.list ?? []).compactMap(\.string)
-            s.declares = try a["declares"].map(Self.program)
             if c.type == BlockContract.terminal.type { try Self.checkTerminal(s.declares) }
         case "block-opened":
             _ = try checked("the state") { try $0.state.check(a["state"]?.json ?? .null, of: "the state") }
