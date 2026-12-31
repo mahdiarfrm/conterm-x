@@ -112,6 +112,7 @@ and a click move the focus.
 | `ui.exec(command, { cwd }, function(status, output, cut) end)` | runs a command while the screen goes on; returns a function that stops it. A table is taken as separate words, text as a shell line. Output is cut at 8 MB |
 | `ui.after(seconds, f)`, `ui.every(seconds, f)` | timers; both return a function that stops them |
 | `ui.files(path)` | what is in a folder: `{ name, kind = "folder"/"file"/"other", size, modified, link }`; of a link, all but `name` is of what it leads to |
+| `ui.file(path)` | the same of one file or folder, or `nil` |
 | `ui.bundled(name)` | the path of a program that comes with Conterm X for machines without it, or `nil`: `nvim` on a Mac |
 | `ui.copy(paths, folder, done)`, `ui.move(paths, folder, done)` | put files and folders into a folder; see [Changing files](#changing-files) |
 | `ui.rename(path, to, done)`, `ui.folder(path, done)`, `ui.trash(paths, done)`, `ui.back(steps, done)` | another name, a new folder, the Trash, and all of these taken back |
@@ -186,7 +187,7 @@ cx block close $B
 | Type | Opened with | |
 | --- | --- | --- |
 | [`files`](Resources/blocks/files.lua) | `path` | the files of a folder. Its methods are `go`, `list`, `selected`, `select`, `hidden`, `make`, `rename`, `take` for a copy or a move into a folder, `trash`, `undo`, and `edit` and `terminal`, which open a pane beside it |
-| [`preview`](Resources/blocks/preview.lua) | `address`, or only a port | the page of a server on the machine, loaded again when the server comes back. Without an address it lists the servers to choose from |
+| [`browser`](Resources/blocks/browser.lua) | `address`: one, a port or a file | a page or a document, which scripts and agents can read and use; see [Pages and documents](guide/browser.md). Its methods are `go`, `back`, `forward`, `reload`, `choose`, `size`, `outside`, `servers`, `read`, `log`, `picture`, `wait`, `click`, `fill`, `press`, `scroll`, `answer`, `act` and `run`, and it tells the events `up` and `down` of a server on the machine. `preview`, its name before version 8, opens it too |
 | [`log`](Resources/blocks/log.lua) | `file`, and `mark` if wanted | follows a file that grows. It can be narrowed to lines with a text, and tells the event `marked` for each new line that has `mark` in it |
 | [`agents`](Resources/blocks/agents.lua) | nothing | the coding agents on the machine: which wait for you, which are done and which work. A touch goes to the agent's pane. The events are `waiting` and `done` |
 | [`nvim`](Resources/blocks/nvim.lua) | `file` and `line` if wanted | Neovim: the user's own, or on a Mac without one that of Conterm X. Its state is the file in front, the cursor, the mode and what isn't saved; its methods are `open`, `files`, `selected`, `lines`, `replace`, `command`, `save` and `quit`, and it tells the event `saved` |
@@ -195,7 +196,7 @@ cx block close $B
 | [`checks`](Resources/blocks/checks.lua) | `path` and `agent` if wanted | the commands that show whether something works, run when an agent is done, and what fails. Its methods are `go`, `list`, `run`, `stop`, `add`, `change`, `remove`, `undo`, `refuse`, `auto`, `output`, `select`, `give`, `copy`, `edit` and `review`, and it tells the events `passed` and `failed` |
 
 ```sh
-cx preview 5173
+cx browser 5173
 cx log server.log mark=ERROR --down
 cx log lines count=20 with=timeout
 cx agents -s work
@@ -215,7 +216,7 @@ yours with the same name replaces it.
 
 ### Versions
 
-`api = 7` in a file says which version of this contract it was written for. A
+`api = 8` in a file says which version of this contract it was written for. A
 version keeps what it has; what is added later makes the next one. Conterm X runs
 files for its own version and all before it. One for a later version is refused
 with a request to update, rather than failing somewhere in between. A file
@@ -231,6 +232,7 @@ prints the version.
 | 5 | the kind of part `changes`, the icon `check-all`, `link` in what `ui.files` gives, `copy` in what a method gives, and `say` of a terminal |
 | 6 | `kept` and `pane` in [As a command](#as-a-command), [`ui.store`](#what-is-kept-for-a-folder), `self:notify`, `field` and `aside` of a view, `text`, `group` and `mark` of a row, `enter` as a `key`, `icon` of a note, `long` of a method, the icons `changes`, `checklist`, `circle`, `circle-check`, `testing`, `verified` and `working`, and `gently` with `say` of a terminal |
 | 7 | `ui.bundled`, and the icon `rename` |
+| 8 | [a page to browse](#a-page-to-browse) with `self:page`, `file` and `width` of a part `page`, `page` of a field and of a method, `ui.file`, and the icons `globe` and `phone` |
 
 ### Fields
 
@@ -252,7 +254,7 @@ or out is held to them, and a mistake is reported with the line it was made on.
 | `self.id`, `self.args`, `self.state`, `self.folder` | its ID, what it was opened with, its state to read, and the folder it was opened in |
 | `self:finish()` | ends the block for good |
 
-`ui.exec`, `ui.after`, `ui.every` and `ui.files` work in a block; use `ui.exec`
+`ui.exec`, `ui.after`, `ui.every`, `ui.files` and `ui.file` work in a block; use `ui.exec`
 rather than `cx.exec`, which holds up its other calls. Stopping a command, or closing
 the block, ends all that the command has started.
 
@@ -419,13 +421,14 @@ what it depends on. For something outside, such as a folder, look with `ui.every
 and change the state when it differs. If the state has a text field `folder`, a
 terminal split off the block starts there.
 
-The icons are `add`, `archive`, `branch`, `calendar`, `changes`, `check`,
-`check-all`, `checklist`, `circle`, `circle-check`, `clock`, `code`, `download`,
-`edit`, `file`, `folder`, `hide`, `home`, `image`, `link`, `message`, `new-folder`,
-`pause`, `person`, `play`, `refresh`, `remove`, `rename`, `search`, `server`, `settings`,
-`show`, `star`, `stop`, `terminal`, `testing`, `undo`, `up`, `upload`, `verified`,
-`warning`, `working`. Another name shows none. In a row that is read, `working` and `testing` move: the first is for an
-agent at work, the other for anything else that runs.
+The icons are `add`, `archive`, `branch`, `calendar`, `changes`, `check`, `check-all`,
+`checklist`, `circle`, `circle-check`, `clock`, `code`, `download`, `edit`, `file`,
+`folder`, `globe`, `hide`, `home`, `image`, `link`, `message`, `new-folder`, `pause`,
+`person`, `phone`, `play`, `refresh`, `remove`, `rename`, `search`, `server`,
+`settings`, `show`, `star`, `stop`, `terminal`, `testing`, `undo`, `up`, `upload`,
+`verified`, `warning`, `working`. Another name shows none. In a row that is read,
+`working` and `testing` move: the first is for an agent at work, the other for anything
+else that runs.
 
 ### A way through it
 
@@ -598,7 +601,7 @@ Each part has a `kind`, and a `title` and `detail` if wanted:
 | `text` | `text`, shown as it is, in the font of the terminal |
 | `prose` | `text` with the marks of Markdown for headings, lists, code, bold, italics and links to `http`, `https` and `mailto` |
 | `image` | `file`, the full path of an image on the block's machine, or `data`, the image itself as base64; and `about` |
-| `page` | `url`, an `http` or `https` address, or `html`, the page itself; and `about` |
+| `page` | `url`, an `http` or `https` address, `html`, the page itself, or `file`, the full path of a document on the block's machine: HTML, Markdown, PDF, text or a picture; and `about` |
 | `rows` | `rows`, as in a view |
 | `meter` | `value`, from 0 to 1 |
 | `file` | `file`, the full path of a file on the block's machine, shown as the system shows it, such as a PDF or a film; and `about`. From another machine only PDFs, sound and films are shown, up to 64 MB |
@@ -649,6 +652,38 @@ styles say otherwise. A page from an address gets none of this.
 
 An app older than a kind of part leaves that part out. One that knows no parts at
 all shows the `note`.
+
+#### A page to browse
+
+A page with `browses = true` that is the only part has a bar with its address, back and
+forward, keeps cookies of its own until the block is closed, and can be used by the
+block. It goes on while its tab isn't shown. `width` lays it out that wide, in points.
+The view says with `place` what a typed address calls, and with `back` what comes
+before the first page. `call` and `into` tell the block where the reader has gone:
+the argument, an object, gets `address`, `title` and the `version` of the page that was
+left.
+
+```lua
+parts = { { kind = "page", url = self.state.address, version = tostring(self.state.loads),
+            browses = true, call = { method = "went" }, into = "page" } }
+```
+
+`self:page(what, args, function(result, why) … end)` asks something of the page, in the
+app that shows it. If several do, the first of them answers. `why` says what went wrong,
+also that no app shows the page. `args` may have `version`, that of the page that is meant,
+which is waited for, and `timeout` in seconds, 30 unless given.
+
+| `what` | `args` | Gives |
+| --- | --- | --- |
+| `read` | `part` | `text`: what the page says, with a number for each part that can be used |
+| `act` | `steps`, a list of objects with `do` and what that takes | `text`: what is another on the page than before |
+| `wait` | `text`, `gone` or `address` | `text`, as `act` |
+| `log` | `errors` | `text`: the console, errors and requests that failed |
+| `picture` | `part`, `whole` | `data`, a PNG as base64, `width` and `height` |
+| `run` | `code`, the body of a function in JavaScript | `result` |
+
+[`browser.lua`](Resources/blocks/browser.lua) uses all of them. A method that asks the page
+says so with `page = true`: `cx block check`, which runs without an app, leaves it out.
 
 ### A program on its screen
 

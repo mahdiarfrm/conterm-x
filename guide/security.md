@@ -201,6 +201,10 @@ Everything you can, except for plugins that you install with `cx plugin install`
 | [Lua scripts](lua.md) | You | When you start them |
 | [Agents over MCP](mcp.md) | The app you connect | While it is connected. They can type in any shell, so also run any command |
 
+A page in a [browser](browser.md#what-it-keeps) has cookies of its own, and an agent
+can do there whatever you could once you have signed in. A document from the disk can't
+read other files.
+
 Read a plugin before you put it in the folder or allow it `run`, as you would a
 shell script. If
 an agent should only look, connect it with `cx mcp --read-only`.

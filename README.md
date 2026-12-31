@@ -51,6 +51,10 @@ and iPad app is in [conterm-x-ios](https://github.com/mahdiarfrm/conterm-x-ios).
   on it, also from another machine. Settings installs plugins with more of them
   from git, after showing what each asks for. A block's name is a command too:
   `cx files selected` prints what you have selected in it.
+- **Pages and documents.** `⇧⌘B` shows the page of a local server, or an HTML,
+  Markdown or PDF file, beside the pane and loads it again when it changes. An agent
+  reads the same page, fills it in, clicks through it, takes a picture and sees its
+  errors, with `cx browser` or over MCP, while you watch.
 - **Neovim.** The app draws a Neovim with your own configuration, on this Mac or
   another machine: smooth scrolling, the Mac's shortcuts, and the command line,
   messages and completions as part of the window. One comes with the app, for Macs

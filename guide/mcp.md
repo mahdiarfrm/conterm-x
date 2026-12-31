@@ -3,10 +3,12 @@
 The Model Context Protocol, MCP, is how an AI app uses tools that another
 program offers. `cx mcp` offers the terminals of Conterm X that way. It is for
 apps that can't run commands themselves, such as Claude Desktop. An agent that
-runs in a terminal needs none of this; it uses [`cx` itself](agents.md).
+runs in a terminal can do all of it with [`cx` itself](agents.md), and can use the tools
+as well.
 
-With it you can ask the app to run your tests, look at what a server printed, or
-start a build on another machine, and watch it happen in a pane.
+With it you can ask the app to run your tests, look at what a server printed, start a
+build on another machine, or try out the page it is working on, and watch it happen in a
+pane.
 
 ## Set it up
 
@@ -33,6 +35,14 @@ started when a tool opens something. On a Linux machine where you installed it
 with `cx -S HOST install`, the command is `.local/share/conterm-x/Helpers/cx` in
 your home folder, written as a full path.
 
+Agents in a terminal have a command for it. With the tools, pictures of a page come to
+the agent directly, and it finds them without the [skill](agents.md):
+
+```sh
+claude mcp add --scope user conterm-x -- /Applications/ContermX.app/Contents/Helpers/cx mcp
+codex mcp add conterm-x -- /Applications/ContermX.app/Contents/Helpers/cx mcp
+```
+
 To try it without an app, send it a line:
 
 ```sh
@@ -42,7 +52,7 @@ echo '{"jsonrpc":"2.0","id":1,"method":"tools/list"}' | cx mcp
 ## Look only
 
 With one more argument it offers only the tools that change nothing, those under
-[Look](#look) below:
+[Look](#look) below, and those of [Pages](#pages) that look:
 
 ```json
 {
@@ -106,6 +116,35 @@ command that failed is no failure of the tool: its status is in the answer.
 `arguments` is an object, with the names that `describe_block` gives. `beside`
 is a pane to show the block beside, `session` one to show it in, in a new tab;
 `on` needs one of the two.
+
+### Pages
+
+These show a page or a document in [a browser](browser.md) and use it. `page` is the ID
+that `open_page` gave. Without it the one beside the agent's own pane is meant, or the only
+one there is.
+
+| Tool | Arguments | |
+| --- | --- | --- |
+| `open_page` | **`address`**, `width`, `beside` | acts: shows it beside the agent's pane, and gives its ID and what it says |
+| `read_page` | `page`, `part` | looks: what it says, with a number for each part that can be used |
+| `see_page` | `page`, `part`, `whole` | looks: a picture of it |
+| `page_log` | `page`, `errors` | looks: its console, its errors and the requests that failed |
+| `use_page` | `page`, **`steps`** | acts: clicks, fills in, presses keys, scrolls, waits, answers a dialog, goes back; gives what changed and what went wrong |
+
+`address` is a port, an address, or the full path of a file. `width` lays the page out that
+wide, such as 390 for a phone, and 0 as wide as its pane again. A `part` is a number from
+`read_page`, what it is called, or a CSS selector. `steps` is a list, done in order:
+
+```json
+[{ "do": "fill", "part": "Email", "text": "ada@example.com" },
+ { "do": "click", "part": "e3" },
+ { "do": "wait", "text": "Thank you" }]
+```
+
+The page has to be shown by the app on a Mac. An app that isn't started from a pane, such as
+Claude Desktop, opens it in the session that is open, or beside the pane in `beside`.
+
+### More about them
 
 `open_pane` in full:
 

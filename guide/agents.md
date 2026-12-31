@@ -76,12 +76,13 @@ Say it in terms of the terminal. "This pane" is the one the agent runs in.
 - "Start the dev server in a new tab and tell me when it is up."
 - "Run the migration in the background, in a session named migrate."
 - "Stop what runs in the pane on the right, and close it."
-- "Show me the page", for something it serves.
+- "Show me the page", "does the form work?" and "look at it on a phone", for something
+  it serves or writes. It opens [a browser](browser.md) beside its pane, reads the page and
+  uses it where you can see it.
 - "Show me what you changed." It opens [Review](agent-status.md#review-what-an-agent-changed),
   where you comment on lines and send the comments back.
 - "Put it on the list" and "go through the list", for [what there is to do](todo.md)
-- "Run the checks" and "does it work?", for [the commands of the folder](checks.md)
-  in the folder.
+- "Run the checks" and "does it work?", for [the commands of the folder](checks.md).
 - "Send me the report", for a file. It is offered on the phone or computer you
   typed on last.
 - "Build it on studio", for [another machine](machines.md).

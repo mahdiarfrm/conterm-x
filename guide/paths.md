@@ -58,6 +58,7 @@ every session and its history is.
 | `~/Library/Preferences/app.conterm.ContermX.plist` | What you choose in Settings, and the machines you have used |
 | `~/Library/Application Support/ContermX/frecency.json` | What you use often in the command palette |
 | `~/Library/Logs/ContermX/conterm.log` | The app's log. Written only while **Diagnostic logging** is on in Settings › Advanced |
+| `~/Library/WebKit/app.conterm.ContermX/` | Cookies and data of the pages in a [browser](browser.md#what-it-keeps), for each block by itself |
 | `~/Library/Caches/conterm/` | Pasted pictures, and what a restored pane shows first |
 | `~/Library/LaunchAgents/app.conterm-x.server.plist` | [Start at login](server.md#start-at-login), if it is on |
 | `~/Downloads/` | Files that `cx open` sent from another machine |

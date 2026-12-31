@@ -35,6 +35,7 @@ also in Settings › Shortcuts, or Help › Keyboard Shortcuts.
 | ⇧⌘R | [what an agent changed](agent-status.md#review-what-an-agent-changed) beside the pane; goes there and back |
 | ⇧⌘L | [what there is to do](todo.md) beside the pane; goes there and back |
 | ⇧⌘U | [the checks](checks.md) of the folder beside the pane; goes there and back |
+| ⇧⌘B | [a page or a document](browser.md) beside the pane; goes there and back |
 | ⇧⌘E | [files](files.md#the-files-block) beside the pane; goes there and back |
 | ⌥⌘E | [Neovim](neovim.md) beside the pane; goes there and back |
 
@@ -51,6 +52,16 @@ also in Settings › Shortcuts, or Help › Keyboard Shortcuts.
 | ⌘E | edits the file in Neovim |
 | F2, ⇧⌘N and ⌘⌫ | renames, makes a folder, moves to the Trash |
 | ⌘Z | takes back what was done last |
+
+## In a browser
+
+| Key | What it does |
+| --- | --- |
+| ⌘L | types an address, a port or the path of a file |
+| ⌘R | loads the page again |
+| ⌘[ and ⌘] | back and forward |
+| ⌘F | finds on the page; ↩ and ⇧↩ go to the next and the one before |
+| ⌘+, ⌘− and ⌘0 | larger, smaller, as it was |
 
 ## Text and search
 

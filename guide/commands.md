@@ -426,6 +426,26 @@ not.
 With the list open, `cx block call ID send id=N` gives one to the agent, and
 `cx block call ID work` begins to give it one after the other.
 
+### cx browser
+
+```
+cx browser [ADDRESS] [--new] [--down] [--beside PANE | -s SESSION] [--on HOST]
+cx browser METHOD [VALUE]...
+```
+
+Shows [a page or a document](browser.md): an address, a port of the machine, or a file.
+A method works on the page that is shown in the tab, or on the only one there is.
+
+| Method | |
+| --- | --- |
+| `read`, `log`, `picture` | what the page says, what it wrote to its console, and how it looks |
+| `click`, `fill`, `press`, `scroll`, `answer`, `act` | use it, and print what changed |
+| `wait` | waits until it says something or has gone somewhere |
+| `go`, `back`, `forward`, `reload`, `size`, `run` | another page, another width, JavaScript |
+
+[Let an agent use it](browser.md#let-an-agent-use-it) has what each takes. `cx preview`,
+the name of the block that was here before, opens the same.
+
 ### cx checks
 
 ```
@@ -502,7 +522,7 @@ the command yourself; for a script or an agent it stays where it is, and the
 block's ID is printed.
 
 ```sh
-cx preview 5173
+cx browser 5173
 cx log server.log mark=ERROR --down
 cx agents
 ```
