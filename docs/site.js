@@ -181,7 +181,7 @@ holds.forEach(b => b.addEventListener("click", () => {
 const FILMS = {
   panes: ["Tabs sit along the top or in a sidebar. A window is a session with a name, and reopens with its tabs and splits.", "0%"],
   palette: ["⌘K finds commands, sessions, agents, hosts, and your shell and clipboard history in one field.", "50%"],
-  agent: ["A pane says when Claude Code, Codex or opencode is working and when it needs you, even in a session with no window.", "100%"],
+  agent: ["A pane says when Claude Code, Codex, opencode or Gemini CLI is working and when it needs you, even in a session with no window.", "100%"],
   overview: ["Every tab at a glance, as it looks right now. Pick one and it opens out of the grid.", "50%"],
   remote: ["A session’s shells can run on another Mac or a Linux machine. Every tab and split of the window runs there.", "0%"],
 };

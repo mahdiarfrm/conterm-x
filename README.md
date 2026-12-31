@@ -90,6 +90,10 @@ against the signing key in the app before it is unpacked, and your shells keep
 running while the app is replaced. Versions up to 0.7.1 have to be replaced by
 hand.
 
+On a Linux host only the server and `cx` are needed. Add the
+[apt repository](guide/linux.md#the-package) there, or send them from the Mac with
+`cx -S HOST install`.
+
 ## `cx`
 
 Inside a Conterm X pane `cx` is on the `PATH`. Elsewhere, link it once:
@@ -106,8 +110,8 @@ cx open build                        # show the session in the app
 cx link build                        # a link that opens it on your other devices
 ```
 
-`cx help` lists the rest, and every command takes `--json`. New panes never take
-the keyboard from where you are typing.
+`cx help` lists the rest, and the commands that answer something take `--json`.
+New panes never take the keyboard from where you are typing.
 
 ## Guide
 

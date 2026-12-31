@@ -43,6 +43,22 @@ import Testing
         for n in names { #expect(api.contains("`\(n)`"), "\(n) is not in guide/api.md") }
     }
 
+    /// Outside the guide, where nothing else holds the words to the code.
+    @Test func theReadmeAndTheSiteAreTrue() throws {
+        let readme = try text("README.md"), page = try text("docs/index.html"), script = try text("docs/site.js")
+        #expect(try text("Sources/cx/main.swift").contains(") has no --json"))
+        #expect(!readme.contains("every command takes `--json`"))
+        // The notes of a release send Linux users to the README for this.
+        #expect(readme.contains("(guide/linux.md#the-package)"))
+        #expect(try text("guide/linux.md").contains("\n### The package\n"))
+        // Signing in is for one machine, and lets nobody reach it.
+        #expect(try text("guide/tailscale.md").contains("in once on each machine"))
+        #expect(!page.contains("Sign in once"))
+        for text in [readme, page, script] {
+            for agent in ["Claude Code", "Codex", "opencode", "Gemini CLI"] { #expect(text.contains(agent), "\(agent)") }
+        }
+    }
+
     @Test func itNamesEveryFunctionOfLua() throws {
         let guide = try text("guide/lua-reference.md"), code = try text("Sources/cx/LuaPrelude.swift")
         let names = code.matches(of: /function (cx\.\w+)\(/).map { String($0.1) }
