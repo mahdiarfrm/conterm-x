@@ -424,7 +424,7 @@ import Testing
         #expect(throws: (any Error).self) { try CxSkill.install(home: home) }
         #expect(try String(contentsOfFile: path, encoding: .utf8) == "not json")
 
-        #expect(CxSkill.brief.utf8.count < 2500)
+        #expect(CxSkill.brief.utf8.count < 2700)
         func say(_ pane: String?, _ hook: String = CxSkill.hook, _ call: String = "") throws -> String {
             let p = Process(), out = Pipe(), input = Pipe()
             p.executableURL = URL(fileURLWithPath: "/bin/sh")
