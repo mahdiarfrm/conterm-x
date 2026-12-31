@@ -113,7 +113,8 @@ extension AppState {
     func open(page url: URL, from pane: Pane) {
         guard prefs.pagesBeside else { NSWorkspace.shared.open(url); return }
         whereabouts(of: pane) { [weak self, weak pane] at in
-            guard let self, let pane else { return }
+            // Beside another pane it would be the server of another machine.
+            guard let self, let pane, selectedTab?.paneTree.activePane === pane else { return }
             switch at {
             case .own where host(of: pane) == nil && pane.remoteHost != nil: NSWorkspace.shared.open(url)
             case .outOfReach(let why): pane.clip = .init(note: why, symbol: "network.slash", failed: true)
