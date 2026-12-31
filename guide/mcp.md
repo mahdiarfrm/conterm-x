@@ -129,7 +129,9 @@ one there is.
 | `read_page` | `page`, `part` | looks: what it says, with a number for each part that can be used |
 | `see_page` | `page`, `part`, `whole` | looks: a picture of it |
 | `page_log` | `page`, `errors` | looks: its console, its errors and the requests that failed |
-| `use_page` | `page`, **`steps`** | acts: clicks, fills in, presses keys, scrolls, waits, answers a dialog, goes back; gives what changed and what went wrong |
+| `check_page` | `page` | looks: what is wrong with it, such as text that is cut off or parts without a name |
+| `page_notes` | `page` | looks: what the user has said by [pointing at it](browser.md#point-at-what-should-change), and not sent yet |
+| `use_page` | `page`, **`steps`** | acts: clicks, fills in, presses keys, drags, scrolls, waits, answers a dialog, goes back; gives what changed and what went wrong |
 
 `address` is a port, an address, or the full path of a file. `width` lays the page out that
 wide, such as 390 for a phone, and 0 as wide as its pane again. A `part` is a number from

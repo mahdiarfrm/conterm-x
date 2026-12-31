@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import CxCore
 import SwiftUI
 
@@ -56,7 +57,9 @@ import SwiftUI
     /// The keyboard is wanted in the list, or in the field below it.
     var onTurn: ((_ toList: Bool) -> Void)?
     /// The place is typed over, while it is not nil.
-    @Published var going: String?
+    @Published var going: String? { didSet { offerAt = nil } }
+    /// The one of the places to choose from that the keys are at.
+    @Published var offerAt: Int?
     /// Whether it is wanted, in every block of its type.
     @Published var looksCloser: Bool {
         didSet {
@@ -207,23 +210,30 @@ import SwiftUI
 
     /// Its page, which goes on while the pane isn't drawn.
     @Published private(set) var page: WebPage?
+    private var pageWatch: Set<AnyCancellable> = []
     /// The keyboard is wanted in the page.
     var onPage: (() -> Void)?
     func toPage() { onPage?() }
     /// The page, while that is what the pane shows.
     var browsed: WebPage? { view?.parts?.count == 1 && view?.parts?.first?.browses == true && !ended ? page : nil }
     /// To the page before, or to where one is chosen.
-    func pageBack() { if let page, page.canGoBack { page.back() } else if let back = view?.back { call(back) } }
+    func pageBack() { if let page, page.canGoBack { page.back() } else if let back = view?.back { page?.remember(); call(back) } }
 
     private func browse(_ part: BlockView.Part) {
         let page = page ?? WebPage(block: id, host: host)
         if self.page == nil {
-            page.onSay = { [weak self] in self?.say($0) }
+            page.surround(isDark: isDark)
+            page.onSay = { [weak self] what, isGood in isGood ? self?.tell(what) : self?.say(what) }
+            page.$ground.combineLatest(page.$failure, page.$width, page.$sides).map { c, failure, width, sides in failure == nil && width == nil && sides == nil ? c : nil }
+                .removeDuplicates().sink { [weak self] in self?.ground = $0 }.store(in: &pageWatch)
             self.page = page
         }
         page.onPlace = part.call.flatMap { c in part.into.map { into in { [weak self] now in
             guard let self else { return }
             ask(.init(.call, id: id.uuidString, method: c.method, args: c.filled(into, now))) { _ in }
+        } } }
+        page.pointer.onPoint = part.point.flatMap { c in part.at.map { at in { [weak self] what in
+            _ = try await self?.result(of: .init(c.method, c.filled(at, what)))
         } } }
         page.show(part)
     }
@@ -490,6 +500,65 @@ import SwiftUI
     }
 
     func say(_ why: String) { problem = why }
+    /// What has gone well, for a moment.
+    @Published private(set) var news: String?
+    func tell(_ what: String) {
+        news = what
+        Task { try? await Task.sleep(for: .seconds(4)); if news == what { news = nil } }
+    }
+    /// Whether the theme around a page is a dark one, which the page is told.
+    var isDark = true { didSet { page?.surround(isDark: isDark) } }
+    /// The colour of the page at its top, which goes on above it.
+    @Published private(set) var ground: NSColor?
+
+    // MARK: What there is to choose from while it is typed
+
+    /// Those that have in them what was typed; all of them before anything is. What
+    /// can be no address is something to look for.
+    var offers: [BlockView.Offer] {
+        guard let going, let place = view?.place, let all = place.offers else { return [] }
+        let typed = going.trimmingCharacters(in: .whitespaces)
+        if typed.isEmpty || typed == place.typed || typed == browsed?.address { return Array(all.filter { !Self.same($0.typed, browsed?.address ?? place.typed ?? "") }.prefix(8)) }
+        let found = all.filter { o in [o.title, o.detail ?? "", o.typed].contains { $0.localizedCaseInsensitiveContains(typed) } }.prefix(7)
+        return found + [Self.search(typed)].compactMap { $0 }
+    }
+    private static func same(_ a: String, _ b: String) -> Bool { a == b || a + "/" == b || a == b + "/" }
+    static func search(_ typed: String) -> BlockView.Offer? {
+        let isPlace = typed.hasPrefix("/") || typed.hasPrefix("~") || typed.hasPrefix(".") || typed.contains("://") || !typed.contains(" ") && typed.contains { ".:/".contains($0) } || typed.allSatisfy(\.isNumber)
+        guard !isPlace, typed.count < 500 else { return nil }
+        var c = URLComponents(string: "https://duckduckgo.com/")!
+        c.queryItems = [.init(name: "q", value: typed)]
+        // A plus would be read as a space.
+        c.percentEncodedQuery = c.percentEncodedQuery?.replacingOccurrences(of: "+", with: "%2B")
+        return .init(title: "Search the Web for “\(typed)”", detail: "DuckDuckGo", icon: "search", typed: c.string ?? "")
+    }
+    func stepOffer(_ by: Int) {
+        let n = offers.count
+        guard n > 0 else { return }
+        offerAt = offerAt.map { ($0 + by + n) % n } ?? (by > 0 ? 0 : n - 1)
+    }
+    func take(_ o: BlockView.Offer) { offerAt = nil; go(toTyped: o.typed); toPage() }
+    /// To the one that was chosen with the keys, or that can only be searched for.
+    func goToOffer() -> Void? {
+        if let i = offerAt, offers.indices.contains(i) { return take(offers[i]) }
+        if let typed = going?.trimmingCharacters(in: .whitespaces), typed.contains(" "), let o = Self.search(typed) { return take(o) }
+        return nil
+    }
+    /// Begins to point at parts of the page, or ends it.
+    func point() {
+        guard let page = browsed else { return }
+        // Only one page can be pointed at.
+        page.showSides(false)
+        page.pointer.turn(!page.pointer.isOn)
+    }
+    /// Lays the page out for another screen, or as large as the pane.
+    func lay(out s: PageScreen?, _ look: String?) {
+        guard let c = view?.parts?.first?.screen else { return }
+        var args: [String: JSON] = [:]
+        if let s { args["width"] = .integer(s.width); if let h = s.height { args["height"] = .integer(h) } }
+        if let look { args["look"] = .text(look) }
+        call(.init(c.method, c.filled(args)))
+    }
 
     /// Goes to the place that was typed.
     func go(toTyped typed: String) {

@@ -8,7 +8,7 @@ import WebKit
 
 /// A real page, without a window, as an agent uses it.
 @MainActor @Suite(.serialized) struct WebPageTests {
-    @MainActor private final class Site {
+    @MainActor final class Site {
         let page = WebPage(block: UUID(), host: nil)
         nonisolated let dir = FileManager.default.temporaryDirectory.appendingPathComponent("page-\(UUID().uuidString)").resolvingSymlinksInPath()
         private var version = 0
@@ -26,13 +26,15 @@ import WebKit
         }
         func act(_ steps: [String: JSON]...) async throws -> String { try await ask("act", ["steps": .list(steps.map { .object($0) })]) }
     }
-    private func site(_ html: String) throws -> Site {
+    private func site(_ html: String) throws -> Site { try Self.site(html) }
+    static func site(_ html: String) throws -> Site {
         let s = try Site()
         try s.write("a.html", "<!doctype html><meta charset=utf-8><title>Test</title><body>" + html)
         s.show("a.html")
         return s
     }
-    private func refusal(_ body: () async throws -> String) async -> String {
+    private func refusal(_ body: () async throws -> String) async -> String { await Self.refusal(body) }
+    static func refusal(_ body: () async throws -> String) async -> String {
         do { return "gave: " + (try await body()) } catch { return "\(error)" }
     }
 
@@ -247,7 +249,7 @@ import WebKit
     }
 
     /// Counts who comes to a port of this Mac.
-    private final class Door: @unchecked Sendable {
+    final class Door: @unchecked Sendable {
         let fd: Int32, port: UInt16
         private let lock = NSLock()
         private var all: [String] = []
@@ -347,7 +349,7 @@ import WebKit
         let s = try site("<a download='report.command' href='data:text/plain,hello'>Get</a><input type=file aria-label=Upload>")
         s.page.downloads = s.dir
         var said: [String] = []
-        s.page.onSay = { said.append($0) }
+        s.page.onSay = { what, _ in said.append(what) }
         #expect(try await s.act(["do": .text("click"), "part": .text("Get")]).contains("Save “report.command” in Downloads?"))
         #expect(try FileManager.default.contentsOfDirectory(atPath: s.dir.path) == ["a.html"])
         // Only who sits here can agree.

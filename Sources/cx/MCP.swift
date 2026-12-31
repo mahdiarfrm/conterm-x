@@ -100,13 +100,13 @@ final class MCP: @unchecked Sendable {
     private static let steps: [String: Any] = [
         "type": "array", "minItems": 1, "maxItems": 50, "description": "In order. It stops at the first that can't be done",
         "items": ["type": "object", "required": ["do"], "properties": [
-            "do": ["type": "string", "enum": ["click", "fill", "press", "scroll", "wait", "answer", "back", "forward", "reload"],
-                   "description": "fill writes into a field or chooses from a list; answer is for a dialog of the page"],
-            "part": string("For click, fill, press and scroll: \(part)"),
+            "do": ["type": "string", "enum": ["click", "fill", "press", "hover", "drag", "scroll", "wait", "answer", "back", "forward", "reload", "close"],
+                   "description": "fill writes into a field or chooses from a list; answer is for a dialog of the page; close is for a window that it has opened"],
+            "part": string("For click, fill, press, hover, drag and scroll: \(part)"),
             "text": string("For fill, what to write or the choice; for wait, what is to appear; for answer, what the dialog asks for"),
             "enter": bool("For fill: press Return after it"),
             "key": string("For press: such as enter, tab, esc, down or cmd+a"),
-            "to": ["type": "string", "enum": ["down", "up", "top", "bottom"], "description": "For scroll, without a part"],
+            "to": string("For scroll, without a part: down, up, top or bottom. For drag: the part where it is let go"),
             "gone": string("For wait: what is to disappear"), "address": string("For wait: what the address is to have in it"),
             "timeout": number("For wait: seconds; 10 unless given"), "yes": bool("For answer: whether to agree"),
         ] as [String: Any]] as [String: Any],
@@ -227,6 +227,10 @@ final class MCP: @unchecked Sendable {
         },
         Tool(name: "page_log", title: "Read a page's log", about: "What a page wrote to its console, its errors, and the requests that failed.", kind: .look,
              properties: ["page": page, "errors": bool("Only what went wrong")], isOfPage: true) { try $0.page("log", ["errors"], timeout: 60) },
+        Tool(name: "check_page", title: "Check a page", about: "Looks for what is wrong with a page: it can be scrolled sideways, pictures that are missing, parts without a name for a screen reader, small targets, faint or cut off text. To check it on another screen, use call_block with the method screen first.", kind: .look,
+             properties: ["page": page], isOfPage: true) { try $0.page("check", [], timeout: 60) },
+        Tool(name: "page_notes", title: "Read the notes on a page", about: "What the user has said about parts of a page by pointing at them, and not sent yet: each with its selector, and its file and line where they are known.", kind: .look,
+             properties: ["page": page], isOfPage: true) { try $0.page("notes", [], timeout: 60) },
         Tool(name: "use_page", title: "Use a page", about: "Uses a page as its reader would, step by step, waits for what comes of it, and gives what changed on the page and what went wrong. To run JavaScript in it, use call_block with the method run.", kind: .act,
              properties: ["page": page, "steps": steps], required: ["steps"], isOfPage: true) {
             guard let all = $0.all["steps"] as? [[String: Any]], !all.isEmpty else { throw Bad(why: "steps must be a list of objects") }
@@ -353,7 +357,7 @@ final class MCP: @unchecked Sendable {
                 let its = try run(machine + ["block", "inspect", id, "--json"], key)
                 if let why = its.why { return (text(why), true) }
                 let method = (try? JSONDecoder().decode(BlockContract.self, from: its.data))?.methods.first { $0.name == first[3] }
-                guard method?.page == true, method?.effect == .look else { throw Bad(why: "that block shows no page to look at") }
+                guard method?.page == true || t.name == "page_notes", method?.effect == .look else { throw Bad(why: "that block shows no page to look at") }
             }
             let r = try run(machine + first, key)
             // A command that failed still ran; that is an answer, not an error.

@@ -96,6 +96,8 @@ final class BlockHost: NSView {
             if !hasFocus || window.firstResponder === self { window.makeFirstResponder(to) }
             return
         }
+        let pointing = model.browsed.flatMap { $0.pointer.isOn ? $0.pointer.keys : nil }
+        if let pointing, !(window.firstResponder is NSText) { window.makeFirstResponder(pointing); return }
         let list = model.browsed?.view ?? Self.list(in: content) ?? self
         // Within the page something else may have it.
         if model.browsed != nil, hasFocus, !(window.firstResponder is NSText), window.firstResponder !== self, window.firstResponder !== content { return }
@@ -124,6 +126,9 @@ final class BlockHost: NSView {
             else if has("r") { page.reload() }
             else if has("[") { model.pageBack() }
             else if has("]") { page.forward() }
+            else if keys.contains(KeyChord([.cmd, .shift], "c")), page.pointer.canPoint { model.point() }
+            else if keys.contains(KeyChord([.cmd, .opt], "i")) { page.showTools() }
+            else if keys.contains(KeyChord([.cmd, .opt], "r")) { page.reloadAnew() }
             else if let (action, row) = model.action(for: keys) { model.perform(action, on: row) }
             else { return false }
             return true
@@ -186,17 +191,22 @@ struct BlockPane: View {
     @State private var there = ""
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    private var isDark: Bool { NSColor(colors.ground).usingColorSpace(.sRGB).map { $0.luminance < 0.5 } ?? true }
+    private var isDark: Bool { (tint ?? NSColor(colors.ground)).usingColorSpace(.sRGB).map { $0.luminance < 0.5 } ?? true }
+    /// A page goes on above itself, in the bar.
+    private var tint: NSColor? { model.browsed == nil ? nil : model.ground }
 
     var body: some View {
         VStack(spacing: 0) {
-            header
+            // What comes below the address lies over the page.
+            if hasHeader { header.zIndex(1) }
             if let problem = model.problem, model.view != nil { notice(problem) }
+            if let news = model.news { notice(news, isGood: true) }
             content.frame(maxWidth: .infinity, maxHeight: .infinity)
             if let field = model.view?.field, !model.ended { BlockEntry(model: model, field: field) }
         }
         .padding(.top, CGFloat(Glass.paneTop))
-        .background(colors.ground.opacity(opacity))
+        .background(tint.map { Color(nsColor: $0) } ?? colors.ground.opacity(opacity))
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: tint)
         // It looks like the terminals beside it, whatever the window is.
         .environment(\.colorScheme, isDark ? .dark : .light)
         .onAppear { recolour(); model.refresh() }
@@ -220,6 +230,9 @@ struct BlockPane: View {
     private func recolour() {
         colors = Ghostty.App.shownColors()
         opacity = TerminalSheet.currentOpacity(of: colors)
+        // Not from what is around it: the bar takes the page's colour, and the page
+        // would take after the bar.
+        model.isDark = NSColor(colors.ground).usingColorSpace(.sRGB).map { $0.luminance < 0.5 } ?? true
     }
 
     /// Whether there is a table, which there is for a new row too.
@@ -230,10 +243,15 @@ struct BlockPane: View {
 
     // MARK: Parts
 
+    /// Where there is nothing to say and nothing to do, no line is kept free for it.
+    private var hasHeader: Bool {
+        guard let v = model.view, model.browsed == nil, model.going == nil, model.filter == nil, v.known.isEmpty == false else { return true }
+        return v.place?.trail.isEmpty == false || v.back != nil || v.detail != nil || v.actions?.isEmpty == false || model.arriving > 0 || !prefs.showPaneTitleBar
+    }
     private var header: some View {
         Group {
             if let page = model.browsed {
-                BrowserBar(model: model, page: page) { tools }
+                BrowserBar(model: model, page: page, pointer: page.pointer)
             } else if model.going != nil || model.filter != nil {
                 HStack(spacing: Theme.ui(8)) { back; field }
             } else if let place = model.view?.place, !place.trail.isEmpty {
@@ -326,9 +344,9 @@ struct BlockPane: View {
 
     private func button(_ a: BlockView.Action) -> some View { BlockActionButton(action: a) { model.perform(a) } }
 
-    private func notice(_ text: String) -> some View {
-        Label(text, systemImage: "exclamationmark.triangle")
-            .font(.system(size: Theme.ui(11))).foregroundStyle(Theme.warning)
+    private func notice(_ text: String, isGood: Bool = false) -> some View {
+        Label(text, systemImage: isGood ? "checkmark" : "exclamationmark.triangle")
+            .font(.system(size: Theme.ui(11))).foregroundStyle(isGood ? AnyShapeStyle(.secondary) : AnyShapeStyle(Theme.warning))
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, Theme.ui(14)).padding(.bottom, Theme.ui(6))
     }

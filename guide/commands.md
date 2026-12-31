@@ -439,9 +439,10 @@ A method works on the page that is shown in the tab, or on the only one there is
 | Method | |
 | --- | --- |
 | `read`, `log`, `picture` | what the page says, what it wrote to its console, and how it looks |
-| `click`, `fill`, `press`, `scroll`, `answer`, `act` | use it, and print what changed |
+| `check`, `notes` | what is wrong with it, and what the user has said about its parts |
+| `click`, `fill`, `press`, `hover`, `drag`, `scroll`, `answer`, `act` | use it, and print what changed |
 | `wait` | waits until it says something or has gone somewhere |
-| `go`, `back`, `forward`, `reload`, `size`, `run` | another page, another width, JavaScript |
+| `go`, `back`, `forward`, `reload`, `screen`, `size`, `run` | another page, another screen, JavaScript |
 
 [Let an agent use it](browser.md#let-an-agent-use-it) has what each takes. `cx preview`,
 the name of the block that was here before, opens the same.

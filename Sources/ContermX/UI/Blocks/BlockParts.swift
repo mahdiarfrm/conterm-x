@@ -52,7 +52,9 @@ struct BlockParts: View {
             case .prose: ProsePart(text: p.text ?? "", links: links)
             case .image: ImagePart(model: model, part: p)
             case .page: PagePart(model: model, part: p, margin: 0).frame(height: p.height ?? 280).clipShape(.rect(cornerRadius: Theme.ui(10), style: .continuous))
-            case .rows: rows(p.rows ?? [])
+            case .rows:
+                let all = p.rows ?? []
+                if !all.isEmpty, all.allSatisfy({ $0.page != nil }) { PageCards(model: model, rows: all) } else { rows(all) }
             case .meter: ProgressView(value: p.value ?? 0).tint(.primary).accessibilityLabel(p.title ?? "")
             case .field: FieldPart(model: model, part: p)
             case .file: FilePart(model: model, part: p).frame(height: p.height ?? 360)

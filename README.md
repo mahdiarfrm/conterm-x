@@ -54,7 +54,10 @@ and iPad app is in [conterm-x-ios](https://github.com/mahdiarfrm/conterm-x-ios).
 - **Pages and documents.** `⇧⌘B` shows the page of a local server, or an HTML,
   Markdown or PDF file, beside the pane and loads it again when it changes. An agent
   reads the same page, fills it in, clicks through it, takes a picture and sees its
-  errors, with `cx browser` or over MCP, while you watch.
+  errors, with `cx browser` or over MCP, while you watch. `⇧⌘C` points at a part of
+  the page: what you write there goes to the agent with the part, its file and line,
+  and a picture. The page can be laid out for a phone, a tablet and a laptop, also
+  side by side, light or dark.
 - **Neovim.** The app draws a Neovim with your own configuration, on this Mac or
   another machine: smooth scrolling, the Mac's shortcuts, and the command line,
   messages and completions as part of the window. One comes with the app, for Macs

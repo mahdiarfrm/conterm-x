@@ -263,6 +263,102 @@ enum PageScript {
         send('mouseup');
         e.click ? e.click() : send('click');
       };
+      const mouse = { pointerId: 1, pointerType: 'mouse', isPrimary: true };
+      const sent = (e, type, at, more) => e.dispatchEvent(new (type.startsWith('pointer') ? PointerEvent : type.startsWith('dr') ? DragEvent : MouseEvent)(type,
+        { bubbles: true, cancelable: true, composed: true, view: e.ownerDocument.defaultView, clientX: at.x, clientY: at.y, ...(type.startsWith('pointer') ? mouse : {}), ...more }));
+      // Only what listens for it: a style for what is under the pointer needs a real one.
+      const over = e => {
+        const at = canBeUsed(e);
+        for (const t of ['over', 'enter', 'move']) { sent(e, 'pointer' + t, at); sent(e, 'mouse' + t, at); }
+      };
+      const drag = (e, to) => {
+        const from = canBeUsed(e), r = to.getBoundingClientRect(), end = { x: r.x + r.width / 2, y: r.y + r.height / 2 };
+        const way = [0.05, 0.3, 0.6, 0.9, 1].map(f => ({ x: from.x + (end.x - from.x) * f, y: from.y + (end.y - from.y) * f }));
+        const under = p => e.ownerDocument.elementFromPoint(p.x, p.y) ?? to;
+        sent(e, 'pointerdown', from, { buttons: 1 }); sent(e, 'mousedown', from, { buttons: 1 });
+        const own = e.closest('[draggable="true"]');
+        if (own) {
+          const dataTransfer = new DataTransfer();
+          sent(own, 'dragstart', from, { dataTransfer });
+          for (const p of way) { const u = under(p); sent(u, 'dragenter', p, { dataTransfer }); sent(u, 'dragover', p, { dataTransfer }); }
+          sent(under(end), 'drop', end, { dataTransfer });
+          sent(own, 'dragend', end, { dataTransfer });
+        } else for (const p of way) { sent(under(p), 'pointermove', p, { buttons: 1 }); sent(under(p), 'mousemove', p, { buttons: 1 }); }
+        sent(under(end), 'pointerup', end); sent(under(end), 'mouseup', end);
+      };
+
+      // MARK: What is wrong with it
+
+      const paint = document.createElement('canvas').getContext('2d', { willReadFrequently: true }), known = new Map();
+      /// Any colour that CSS can write, as numbers from 0 to 1.
+      const colour = s => {
+        let c = known.get(s);
+        if (!c) {
+          paint.clearRect(0, 0, 1, 1); paint.fillStyle = s; paint.fillRect(0, 0, 1, 1);
+          known.set(s, c = [...paint.getImageData(0, 0, 1, 1).data].map(v => v / 255));
+        }
+        return c;
+      };
+      const light = c => { const [r, g, b] = c.map(v => v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+      const over2 = (a, b) => [0, 1, 2].map(i => a[i] * a[3] + b[i] * (1 - a[3])).concat(1);
+      /// How well the text of it can be told from what is behind it, or nothing where a picture is.
+      const contrast = (e, style) => {
+        const layers = [];
+        let base;
+        for (let n = e; n && !base; n = n.parentElement ?? n.getRootNode().host) {
+          const s = getComputedStyle(n);
+          if (s.backgroundImage !== 'none' || s.backdropFilter && s.backdropFilter !== 'none' || Number(s.opacity) < 1 || s.position === 'fixed' || s.position === 'absolute') return null;
+          const c = colour(s.backgroundColor);
+          if (c[3] > 0.99) base = c; else if (c[3] > 0) layers.push(c);
+        }
+        base ??= matchMedia('(prefers-color-scheme: dark)').matches && /dark/.test(getComputedStyle(document.documentElement).colorScheme) ? [0.12, 0.12, 0.12, 1] : [1, 1, 1, 1];
+        for (const l of layers.reverse()) base = over2(l, base);
+        const a = light(over2(colour(style.color), base)), b = light(base);
+        return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+      };
+      const check = () => {
+        const out = [], html = document.documentElement, wide = html.clientWidth, shown = [...every(document)].filter(e => !silent.has(tag(e)) && isShown(e)).slice(0, 5000);
+        const say = (what, all, more) => {
+          if (all.length) out.push(`${what}: ` + all.slice(0, 8).map(e => described(e, kind(e) || tag(e)) + (more ? ` (${more(e)})` : '')).join(' ') + (all.length > 8 ? ` and ${all.length - 8} more` : ''));
+        };
+        const size = e => { const r = where(e); return `${Math.round(r.width)} × ${Math.round(r.height)}`; };
+        if (html.scrollWidth > wide + 1) {
+          const past = shown.filter(e => { const r = where(e); return r.width > 0 && r.x + r.width > wide + 1 && !top(e); });
+          // Whatever is within one that goes past the edge goes past it too.
+          say(`The page can be scrolled sideways, ${html.scrollWidth - wide} pixels at ${wide} wide. What goes past the edge`, past.filter(e => !past.some(o => o !== e && o.contains(e))), size);
+        }
+        say('Pictures that didn’t load', shown.filter(e => tag(e) === 'img' && e.complete && !e.naturalWidth && e.currentSrc));
+        say('Pictures without alt', shown.filter(e => tag(e) === 'img' && !e.hasAttribute('alt') && !e.closest('[aria-hidden="true"]')));
+        const used = shown.filter(e => kind(e, getComputedStyle(e)));
+        say('What has no name for a screen reader', used.filter(e => {
+          if (/^(video|audio)$/.test(tag(e))) return false;
+          // What is written in it for a while is no label.
+          return !name(e) || /^(input|textarea|select)$/.test(tag(e)) && !/^(submit|button|reset|hidden)$/.test(e.type) && !e.labels?.length && !e.getAttribute('aria-label') && !e.getAttribute('aria-labelledby') && !e.title;
+        }));
+        say('Smaller than 24 × 24 to click on', used.filter(e => {
+          const r = where(e), isInText = tag(e) === 'a' && getComputedStyle(e).display === 'inline' && clean(e.parentElement?.innerText).length > clean(e.innerText).length;
+          return !isInText && !e.labels?.length && (r.width < 24 || r.height < 24);
+        }), size);
+        const faint = new Map();
+        for (const e of shown) {
+          if (![...e.childNodes].some(n => n.nodeType === 3 && n.data.trim()) || e.disabled || e.closest('[aria-hidden="true"], [aria-disabled="true"]')) continue;
+          const s = getComputedStyle(e), big = parseFloat(s.fontSize) >= 24 || parseFloat(s.fontSize) >= 18.66 && Number(s.fontWeight) >= 700, c = contrast(e, s);
+          if (c && c < (big ? 3 : 4.5)) faint.set(e, c);
+        }
+        say('Text that is hard to tell from what is behind it, below 4.5 to 1, or 3 where it is large', [...faint.keys()].sort((a, b) => faint.get(a) - faint.get(b)), e => faint.get(e).toFixed(1));
+        say('Text that is cut off', shown.filter(e => {
+          const s = getComputedStyle(e);
+          return s.overflowX !== 'visible' && s.overflowX !== 'auto' && s.overflowX !== 'scroll' && s.textOverflow !== 'ellipsis' && e.clientWidth > 1 && e.scrollWidth > e.clientWidth + 2 && [...e.childNodes].some(n => n.nodeType === 3 && n.data.trim());
+        }));
+        const ids = new Map();
+        for (const e of document.querySelectorAll('[id]')) ids.set(e.id, (ids.get(e.id) ?? 0) + 1);
+        const twice = [...ids].filter(i => i[1] > 1).map(i => i[0]);
+        if (twice.length) out.push('Ids that several parts have: ' + twice.slice(0, 8).join(', '));
+        if (!html.lang) out.push('The page doesn’t say its language: html has no lang');
+        if (!document.title) out.push('The page has no title');
+        return out;
+      };
+      const top = e => tag(e) === 'html' || tag(e) === 'body';
       const heard = (e, data) => e.dispatchEvent(new InputEvent('input', { bubbles: true, composed: true, data, inputType: 'insertText' }));
       const changed = e => e.dispatchEvent(new Event('change', { bubbles: true }));
       const fill = (e, text) => {
@@ -366,6 +462,8 @@ enum PageScript {
             press(e ?? active() ?? document.body, String(step.key));
             break;
           }
+          case 'hover': over(e ?? find(step.part)); break;
+          case 'drag': drag(e ?? find(step.part), find(step.to)); break;
           case 'scroll': {
             if (e) { show(e); break; }
             const far = innerHeight * 0.85, to = step.to ?? 'down';
@@ -373,7 +471,7 @@ enum PageScript {
             else scrollBy({ top: to === 'up' ? -far : far, behavior: 'instant' });
             return { said: `At ${Math.round(scrollY)} of ${Math.max(0, document.documentElement.scrollHeight - innerHeight)}` };
           }
-          default: throw `there is no “${step.do}”; there are click, fill, press, scroll, answer, back, forward and wait`;
+          default: throw `there is no “${step.do}”; there are click, fill, press, hover, drag, scroll, answer, back, forward, reload, close and wait`;
         }
         return e?.isConnected ? { at: where(e) } : {};
       };
@@ -391,12 +489,29 @@ enum PageScript {
         act: guarded(step => ({ ...act(step), last })),
         where: guarded(part => { const e = find(part); show(e); return { at: where(e) }; }),
         height: () => document.documentElement.scrollHeight,
+        check: guarded(() => ({ lines: check(), last })),
+        /// For what else of the app is in the page.
+        words: { find, name, kind, tag, clean, cut, number, where, within: isShown },
         has: guarded(want => {
           const s = clean(document.body?.innerText).toLowerCase();
           return { text: want.text == null || s.includes(clean(want.text).toLowerCase()), gone: want.gone == null || !s.includes(clean(want.gone).toLowerCase()) };
         }),
       };
     })();
+    """#
+
+    /// The body of a function that gives the site's icon as a small PNG in base64.
+    static let icon = #"""
+    const all = [...document.querySelectorAll('link[rel~="icon" i]')].map(l => ({ url: l.href, svg: /svg/.test(l.type) || /\.svg([?#]|$)/.test(l.href), size: parseInt(l.sizes?.value) || 0 }));
+    const best = all.find(i => i.svg) ?? all.sort((a, b) => Math.abs(a.size - 64) - Math.abs(b.size - 64))[0] ?? { url: new URL('/favicon.ico', location.href).href };
+    const picture = new Image();
+    picture.crossOrigin = 'anonymous';
+    picture.src = best.url;
+    await picture.decode();
+    const c = document.createElement('canvas');
+    c.width = c.height = 64;
+    c.getContext('2d').drawImage(picture, 0, 0, 64, 64);
+    return c.toDataURL('image/png').split(',')[1];
     """#
 
     /// In the page's own world, since that is where its console is. What it says

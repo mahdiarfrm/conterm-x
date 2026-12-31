@@ -60,7 +60,7 @@ import Testing
         #expect(i["protocolVersion"] as? String == "2025-06-18" && i["serverInfo"] != nil)
         try c.send(["jsonrpc": "2.0", "method": "notifications/initialized"])
         let old = try #require(try c.ask("tools/list")["result"] as? [String: Any])
-        #expect((old["tools"] as? [Any])?.count == 20 && old["resultType"] == nil)
+        #expect((old["tools"] as? [Any])?.count == 22 && old["resultType"] == nil)
         // A new one says its version each time.
         func meta(_ v: String) -> [String: Any] { ["_meta": ["io.modelcontextprotocol/protocolVersion": v]] }
         let d = try #require(try c.ask("server/discover", meta("2026-07-28"))["result"] as? [String: Any])
@@ -129,7 +129,7 @@ import Testing
         let look = try Client(h, ["--read-only"])
         defer { look.end() }
         let l = try #require(try look.ask("tools/list")["result"] as? [String: Any])
-        #expect((l["tools"] as? [[String: Any]])?.count == 10)
+        #expect((l["tools"] as? [[String: Any]])?.count == 12)
         #expect(try look.ask("tools/call", ["name": "run", "arguments": ["pane": p, "command": "ls"]])["error"] != nil)
     }
 }

@@ -57,8 +57,11 @@ also in Settings › Shortcuts, or Help › Keyboard Shortcuts.
 
 | Key | What it does |
 | --- | --- |
-| ⌘L | types an address, a port or the path of a file |
-| ⌘R | loads the page again |
+| ⌘L | types an address, a port, the path of a file or words to look for; ↑ and ↓ choose from what is listed |
+| ⇧⌘C | points at a part of the page to [say what should change](browser.md#point-at-what-should-change); again, or esc, ends it |
+| ⇧⌘S | sends the notes to the agent |
+| ⌘R | loads the page again; with ⌥ without what was kept of it |
+| ⌥⌘I | the developer tools |
 | ⌘[ and ⌘] | back and forward |
 | ⌘F | finds on the page; ↩ and ⇧↩ go to the next and the one before |
 | ⌘+, ⌘− and ⌘0 | larger, smaller, as it was |

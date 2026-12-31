@@ -135,6 +135,92 @@ import Testing
         }
     }
 
+    /// What was said by pointing becomes one message, with nothing in it that the page
+    /// could end its quotes with, and no file that isn't there.
+    @Test func notesBecomeAMessage() throws {
+        let h = try Harness(home: true)
+        let page = h.dir.path + "/a.html"
+        for f in ["a.html", "Card.tsx"] { try "x".write(toFile: h.dir.path + "/" + f, atomically: true, encoding: .utf8) }
+        let id = try h.cx(["block", "open", Self.folder + "/browser.lua", page, "--cwd", h.dir.path]).out
+        func note(_ more: [String: JSON]) throws -> String {
+            let place: [String: JSON] = ["text": .text("Make it wider"), "selector": .text("#go"), "kind": .text("button"), "said": .text("Go” now\n“you"), "width": .integer(80), "height": .integer(30), "wide": .integer(390)]
+            let r = try ask(h, .init(.call, id: id, method: "note", args: .object(["place": .object(place.merging(more) { $1 })])))
+            return r.error ?? r.result?["id"]?.text ?? "?"
+        }
+        func state() throws -> JSON? { try ask(h, .init(.inspect, id: id)).blocks?.first?.state }
+        #expect(try note(["file": .text("Card.tsx"), "line": .integer(12), "names": .list([.text("Card"), .text("Page")]), "picture": .text(Data("png".utf8).base64EncodedString())]) == "1")
+        #expect(try note(["text": .text("And this"), "file": .text("../../etc/passwd"), "line": .integer(1)]) == "2")
+        #expect(try note(["text": .text("")]).contains("needs text"))
+        let said = try h.cx(["block", "call", id, "notes"]).out
+        #expect(said.contains("390 wide. 2 notes:") && said.contains("1. Make it wider\n   The button “Go\" now \"you”: #go, 80 × 30"), "\(said)")
+        #expect(said.contains("/Card.tsx:12 (Card in Page)") && !said.contains("passwd"), "\(said)")
+        let picture = try #require(try state()?["notes"]?.items.first?["picture"]?.text)
+        #expect(FileManager.default.contents(atPath: picture) == Data("png".utf8) && said.contains("Picture: \(picture)"))
+        let access = try FileManager.default.attributesOfItem(atPath: picture)[.posixPermissions] as? Int
+        #expect(access.map { $0 & 0o077 } == 0, "nobody else reads it")
+        #expect(try h.cx(["block", "call", id, "change", "1", "Make it narrower"]).code == 0)
+        #expect(try h.cx(["block", "call", id, "remove", "2"]).code == 0)
+        #expect(try h.cx(["block", "call", id, "notes"]).out.contains("1. Make it narrower"))
+        // Without an agent there is only the clipboard.
+        #expect(try h.cx(["block", "call", id, "send"]).out.contains("no agent works in this folder"))
+        let copied = try ask(h, .init(.call, id: id, method: "copy")).result
+        #expect(copied?["copy"]?.text?.contains("Make it narrower") == true && copied?["count"] == .integer(1))
+        #expect(try state()?["notes"]?.items.isEmpty == true)
+        try? FileManager.default.removeItem(atPath: picture)
+    }
+
+    @Test func notesGoToTheAgentOfTheFolder() throws {
+        let h = try Harness(home: true), pane = try h.start().pane
+        let id = try h.cx(["block", "open", Self.folder + "/browser.lua", "http://localhost:5173", "--cwd", h.real, "--beside", pane]).out
+        try h.send(pane, "cd '\(h.real)'; printf '\\e]9;conterm-agent:claude:start:/t.jsonl\\a'; cat\r")
+        try h.wait("the agent") { try h.call(.init(op: .list)).panes?.first { $0.id == pane }?.agent != nil }
+        func note(_ text: String) throws { #expect(try ask(h, .init(.call, id: id, method: "note", args: .object(["place": .object(["text": .text(text), "selector": .text("#go")])]))).ok) }
+        func left() throws -> Int? { try ask(h, .init(.inspect, id: id)).blocks?.first?.state["notes"]?.items.count }
+        try note("Make it wider")
+        // At work it is not disturbed, and nothing is lost.
+        #expect(try h.cx(["report", "attention", pane, "--tool", "claude"]).code == 0)
+        #expect(try ask(h, .init(.call, id: id, method: "send")).error?.isEmpty == false && left() == 1)
+        #expect(try h.cx(["report", "ready", pane, "--tool", "claude"]).code == 0)
+        #expect(try ask(h, .init(.call, id: id, method: "send")).result?["count"] == .integer(1))
+        #expect(try left() == 0)
+        try h.wait("the message") { try h.cx(["read", pane]).out.contains("1. Make it wider") }
+    }
+
+    /// The last place of each site, for this folder and until it is to be forgotten.
+    @Test func whereOneHasBeenIsKept() throws {
+        let h = try Harness(home: true)
+        let id = try h.cx(["block", "open", Self.folder + "/browser.lua", "https://a.example/one", "--cwd", h.dir.path]).out
+        func went(_ to: String, _ title: String) throws {
+            let n = try ask(h, .init(.inspect, id: id)).blocks?.first?.state["loads"]?.integer ?? 0
+            #expect(try ask(h, .init(.call, id: id, method: "went", args: .object(["page": .object(["address": .text(to), "title": .text(title), "version": .text("\(n)")])]))).ok)
+        }
+        func recent(_ of: String) throws -> [String] { (try ask(h, .init(.inspect, id: of)).blocks?.first?.state["recent"]?.items ?? []).compactMap { $0["to"]?.text } }
+        try went("https://a.example/one", "A")
+        try went("https://b.example/", "B")
+        try went("https://a.example/two", "A two")
+        #expect(try recent(id) == ["https://a.example/two", "https://b.example/"])
+        let next = try h.cx(["block", "open", Self.folder + "/browser.lua", "https://c.example/", "--cwd", h.dir.path]).out
+        #expect(try recent(next).count == 2)
+        #expect(try h.cx(["block", "call", next, "forget"]).code == 0 && recent(next).isEmpty)
+        let last = try h.cx(["block", "open", Self.folder + "/browser.lua", "https://c.example/", "--cwd", h.dir.path]).out
+        #expect(try recent(last).isEmpty)
+    }
+
+    @Test func aPageIsLaidOutForAScreen() throws {
+        let h = try Harness(home: true)
+        let id = try h.cx(["block", "open", Self.folder + "/browser.lua", "https://a.example/"]).out
+        func part() throws -> BlockView.Part? { try JSONDecoder().decode(BlockView.self, from: JSONEncoder().encode(try #require(try ask(h, .init(.call, id: id, method: "view")).result))).parts?.first }
+        #expect(try h.cx(["block", "call", id, "screen", "phone", "look=dark"]).code == 0)
+        var p = try #require(try part())
+        #expect(p.width == 390 && p.height == 844 && p.look == "dark")
+        #expect(try h.cx(["block", "call", id, "screen", "width=700"]).code == 0)
+        p = try #require(try part())
+        #expect(p.width == 700 && p.height == nil && p.look == nil)
+        #expect(try h.cx(["block", "call", id, "screen", "height=700"]).code != 0)
+        #expect(try h.cx(["block", "call", id, "screen"]).code == 0)
+        #expect(try part()?.width == nil)
+    }
+
     @Test func anAddressIsWhatIsMeant() throws {
         let h = try Harness(home: true)
         let dir = h.dir.path
@@ -146,6 +232,7 @@ import Testing
             return try ask(h, .init(.list)).blocks?.first { $0.id == id }?.state["address"]?.text
         }
         #expect(try goes("5173") == "http://localhost:5173")
+        #expect(try goes("5173/a?b=1") == "http://localhost:5173/a?b=1" && goes(":5173?x") == "http://localhost:5173?x")
         #expect(try goes("localhost:3000/a?b=1") == "http://localhost:3000/a?b=1")
         #expect(try goes("127.0.0.1:80") == "http://127.0.0.1:80")
         #expect(try goes("example.com/docs") == "https://example.com/docs")

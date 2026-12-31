@@ -22,6 +22,46 @@ import WebKit
     /// Where something was done for somebody, for whoever looks to see it.
     @Published private(set) var touch: Touch?
     @Published private(set) var width: Int?
+    /// How high the screen is that it is laid out for, where it has a `width`.
+    @Published private(set) var height: Int?
+    /// The screen it is laid out for, where that isn't up to the pane.
+    var screen: PageScreen? { width.map { .init(width: $0, height: height) } }
+    private var isAroundDark = true
+    /// What the page is told the system is: what it is among, unless a block says so.
+    func surround(isDark: Bool) { isAroundDark = isDark; dress() }
+    private func dress() {
+        let name: NSAppearance.Name = look.map { $0 == "dark" } ?? isAroundDark ? .darkAqua : .aqua
+        if view.appearance?.name != name { view.appearance = NSAppearance(named: name) }
+        sides?.dress()
+    }
+    /// Tries another one while its edge is dragged.
+    func resize(to s: PageScreen) { width = s.width; height = s.height }
+    /// It is shown for several screens at once.
+    @Published private(set) var sides: PageSides?
+    func showSides(_ on: Bool) {
+        guard on != (sides != nil) else { return }
+        sides?.close()
+        sides = on ? PageSides(self) : nil
+    }
+    /// What it has opened over itself.
+    @Published private(set) var popup: PagePopup?
+    /// The site's own, and the colour that the page has at its top.
+    @Published private(set) var icon: NSImage?
+    @Published private(set) var ground: NSColor?
+    /// Somebody else is at it, or was a moment ago.
+    @Published private(set) var isInUse = false
+    /// The user has taken it from whoever used it.
+    @Published private(set) var isHeld = false
+    private var resting: Task<Void, Never>?, iconOf = "", looking: Task<Void, Never>?
+    /// Another each time a page begins to be there.
+    @Published private(set) var comes = 0
+    /// The machine it is of, unless that is this Mac.
+    let host: String?
+    /// `light` or `dark`, where it isn't told what the system is.
+    @Published private(set) var look: String?
+    /// Where it is in what shows it.
+    @Published var placed = CGRect.zero
+    private(set) lazy var pointer = PagePointer(self)
 
     /// What the page asks in a dialog. It does nothing else until it is answered.
     struct Question: Identifiable {
@@ -38,6 +78,8 @@ import WebKit
     struct Touch: Equatable { let id = UUID(); let at: CGRect }
 
     let view: WKWebView
+    /// What shows it now.
+    weak var frame: PageFrame?
     /// Nil for a page of this Mac.
     private let way: FarWay?
     private let world = WKContentWorld.world(name: "conterm")
@@ -58,7 +100,18 @@ import WebKit
     private var isDocument = false
     /// Whether it is being used for somebody, who must get nothing in front of
     /// the one that sits here.
-    private var isUsed = false { didSet { if isUsed { wasUsed = true } } }
+    private var isUsed = false {
+        didSet {
+            if isUsed { wasUsed = true; isInUse = true }
+            resting?.cancel()
+            guard !isUsed, isInUse else { return }
+            // Its next step comes as soon as it has thought about this one.
+            resting = Task { [weak self] in
+                try? await Task.sleep(for: .seconds(6))
+                if !Task.isCancelled { self?.isInUse = false }
+            }
+        }
+    }
     private var wasUsed = false
     /// Requests of the page that are on their way.
     private var requests = 0
@@ -68,7 +121,8 @@ import WebKit
     private var known: [String]?
     /// Told where it is now, with the version that was for.
     var onPlace: ((JSON) -> Void)?
-    var onSay: ((String) -> Void)?
+    /// Told what came of something, and whether that is good.
+    var onSay: ((String, Bool) -> Void)?
     private var telling: Task<Void, Never>?
     private var saving: [ObjectIdentifier: URL] = [:]
     /// The hosts whose files may be saved, and how many more of them before it is
@@ -81,6 +135,7 @@ import WebKit
     var downloads = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask)[0]
 
     init(block: UUID, host: String?) {
+        self.host = host
         documents = PageDocument(host: host)
         let how = WKWebViewConfiguration()
         how.websiteDataStore = Self.store(of: Self.name(of: block, on: host))
@@ -90,10 +145,12 @@ import WebKit
         how.preferences.setValue(true, forKey: "developerExtrasEnabled")
         let c = how.userContentController
         c.addUserScript(.init(source: PageScript.hand, injectionTime: .atDocumentStart, forMainFrameOnly: true, in: world))
+        c.addUserScript(.init(source: PointScript.hand, injectionTime: .atDocumentStart, forMainFrameOnly: true, in: world))
         c.addUserScript(.init(source: PageScript.ear, injectionTime: .atDocumentStart, forMainFrameOnly: true))
         view = Hand(frame: .init(x: 0, y: 0, width: 1100, height: 800), configuration: how)
         super.init()
         c.add(Ear(self), name: "contermLog")
+        c.add(Eye(self), contentWorld: world, name: "contermPoint")
         view.navigationDelegate = self
         view.uiDelegate = self
         view.isInspectable = true
@@ -104,6 +161,11 @@ import WebKit
         view.publisher(for: \.canGoBack).sink { [weak self] in self?.canGoBack = $0 }.store(in: &watching)
         view.publisher(for: \.canGoForward).sink { [weak self] in self?.canGoForward = $0 }.store(in: &watching)
         view.publisher(for: \.url).sink { [weak self] _ in self?.moved() }.store(in: &watching)
+        view.publisher(for: \.underPageBackgroundColor).combineLatest(view.publisher(for: \.themeColor)).sink { [weak self] under, theme in
+            self?.tinge(theme ?? under)
+        }.store(in: &watching)
+        // White until there is a page, whatever is around it.
+        view.alphaValue = 0
         view.publisher(for: \.title).sink { [weak self] _ in self?.moved() }.store(in: &watching)
     }
 
@@ -111,8 +173,12 @@ import WebKit
     func close() {
         telling?.cancel()
         trip?.cancel()
+        looking?.cancel()
+        closePopup()
         question?.answer(false, "")
         question = nil
+        sides?.close()
+        sides = nil
         view.stopLoading()
         view.configuration.userContentController.removeAllScriptMessageHandlers()
         view.navigationDelegate = nil
@@ -161,6 +227,9 @@ import WebKit
     /// Shows what the block says, if that is another than before.
     func show(_ part: BlockView.Part) {
         width = part.width.map { min(max($0, 200), 4000) }
+        height = part.browses == true && width != nil ? part.height.map { min(max(Int($0), 200), 8000) } : nil
+        if part.look != look { look = part.look; dress() }
+        pointer.show(part.notes ?? [])
         guard part.version != version || version == nil else { return }
         let isFirst = version == nil
         version = part.version ?? ""
@@ -172,6 +241,7 @@ import WebKit
         trip?.cancel()
         trip = nil
         failure = nil
+        remember()
         guard let way else { return load(there, again: again) }
         trip = Task { [weak self] in
             let to: Result<URL, any Error>
@@ -203,6 +273,11 @@ import WebKit
         go(address.hasPrefix("/") ? PageDocument.url(address) : URL(string: address), again: true)
     }
     func stop() { view.stopLoading() }
+    /// To where a link leads that was clicked in the same page beside it.
+    func follow(_ there: URL, from: URL?) {
+        guard ["http", "https"].contains(there.scheme?.lowercased()) || there.scheme == PageDocument.scheme && address.hasPrefix("/") && from?.scheme == PageDocument.scheme else { return }
+        go(there, again: false)
+    }
     func back() { answer(false); step(view.backForwardList.backItem) { view.goBack() } }
     func forward() { answer(false); step(view.backForwardList.forwardItem) { view.goForward() } }
     /// WebKit passes over the places that a page went to by itself, and takes those
@@ -232,6 +307,73 @@ import WebKit
         }
     }
 
+    private func tinge(_ c: NSColor?) {
+        guard comes > 0 else { return }
+        let now = c?.usingColorSpace(.sRGB).flatMap { $0.alphaComponent > 0.99 ? $0 : nil }
+        if now != ground { ground = now }
+    }
+
+    // MARK: What it looks like from elsewhere
+
+    /// The address there of one here.
+    func there(_ u: URL) -> URL { way?.there(u) ?? u }
+    /// Whether a window of the page may go there: one of another machine gets at
+    /// nothing here.
+    func mayLoad(_ u: URL) -> Bool { way.map { !FarWay.isNear(u) || $0.leads(u) } ?? true }
+
+    /// Keeps how it looks now, for the next time that one is chosen.
+    func remember() {
+        guard host == nil, failure == nil, !view.isLoading, view.window != nil, PagePictures.key(address) != nil else { return }
+        let at = address, how = WKSnapshotConfiguration()
+        let w = view.bounds.width
+        guard w > 200, view.bounds.height > 120 else { return }
+        how.rect = CGRect(x: 0, y: 0, width: w, height: min(view.bounds.height, w * PagePictures.size.height / PagePictures.size.width))
+        view.takeSnapshot(with: how) { image, _ in if let image { PagePictures.keep(image, for: at) } }
+    }
+    /// Once it has settled: its picture, and the icon of its site.
+    private func arrived() {
+        looking?.cancel()
+        looking = Task { [weak self] in
+            await self?.findIcon()
+            try? await Task.sleep(for: .seconds(1.2))
+            if !Task.isCancelled { self?.remember() }
+        }
+    }
+    private func findIcon() async {
+        guard let u = view.url, let h = u.host, ["http", "https"].contains(u.scheme) else { icon = nil; iconOf = ""; return }
+        let site = "\(u.scheme ?? "")://\(h):\(u.port ?? 0)"
+        guard site != iconOf else { return }
+        iconOf = site
+        icon = nil
+        // Drawn by the page's own process, so that only a small PNG is read here.
+        guard let s = (try? await run(PageScript.icon, [:], in: world, within: 6)) as? String, s.utf8.count < 100_000, iconOf == site,
+              let d = Data(base64Encoded: s), let i = NSImage(data: d), i.isValid else { return }
+        icon = i
+    }
+
+    /// The tools of WebKit for whoever builds pages: its parts, console and requests.
+    func showTools() {
+        let get = NSSelectorFromString("_inspector")
+        guard view.responds(to: get), let tools = view.perform(get)?.takeUnretainedValue() as? NSObject else { return }
+        let isThere = (tools.value(forKey: "isVisible") as? Bool) == true
+        tools.perform(NSSelectorFromString(isThere ? "close" : "show"))
+    }
+    /// Takes it from whoever uses it, or gives it back.
+    func hold(_ on: Bool) { isHeld = on; if on { isInUse = false; resting?.cancel() } }
+    /// Without anything that was kept of it.
+    func reloadAnew() { answer(false); if way == nil, view.url != nil { view.reloadFromOrigin() } else { reload() } }
+    func clear() async {
+        let store = view.configuration.websiteDataStore
+        await store.removeData(ofTypes: WKWebsiteDataStore.allWebsiteDataTypes(), modifiedSince: .distantPast)
+        reload()
+    }
+    /// All of it, as an image to paste elsewhere.
+    func wholePicture() async -> NSImage? {
+        guard let j = try? await picture(of: nil, whole: true), let d = j["data"]?.text.flatMap({ Data(base64Encoded: $0) }) else { return nil }
+        return NSImage(data: d)
+    }
+    func pdf() async throws -> Data { try await view.pdf(configuration: .init()) }
+
     // MARK: Finding and size
 
     func find(_ text: String, forward: Bool = true) async -> Bool {
@@ -257,9 +399,15 @@ import WebKit
         weak var page: WebPage?
         init(_ p: WebPage) { page = p }
         func userContentController(_ c: WKUserContentController, didReceive m: WKScriptMessage) {
-            guard m.frameInfo.isMainFrame, let b = m.body as? [String: Any], let kind = b["kind"] as? String else { return }
+            guard m.frameInfo.isMainFrame, m.webView === page?.view, let b = m.body as? [String: Any], let kind = b["kind"] as? String else { return }
             page?.heard(kind, b["text"] as? String ?? "", b["url"] as? String)
         }
+    }
+    /// Hears where the things are that something was said about.
+    private final class Eye: NSObject, WKScriptMessageHandler {
+        weak var page: WebPage?
+        init(_ p: WebPage) { page = p }
+        func userContentController(_ c: WKUserContentController, didReceive m: WKScriptMessage) { if m.frameInfo.isMainFrame, m.webView === page?.view { page?.pointer.placed(m.body) } }
     }
     private func heard(_ kind: String, _ text: String, _ url: String?) {
         // A page can say what it likes, and as often.
@@ -295,6 +443,7 @@ import WebKit
     /// Does what the block asks, and gives what there is to say.
     func perform(_ what: String, _ args: JSON) async throws -> JSON {
         let seconds = args["timeout"]?.number ?? 30
+        if isHeld, ["act", "run"].contains(what) { throw Refusal("the user has taken the page over. Go on with it only once they say so") }
         try await arrive(at: args["version"]?.text, within: what == "wait" ? seconds : 20)
         switch what {
         case "read":
@@ -313,12 +462,15 @@ import WebKit
             let now = try await read(nil)
             known = now
             return .object(["text": .text(Self.whole(head + (PageLog.changes(from: before, to: now) ?? now)))])
+        case "check":
+            let lines = try await hand("cxPage.from(last); return cxPage.check()", ["last": last])["lines"] as? [String] ?? []
+            return .object(["text": .text(lines.isEmpty ? "Nothing was found" : Self.whole(lines))])
         case "run": return .object(["result": try await run(args["code"]?.text ?? "")])
         default: throw Refusal("a page of this version can't \(what); update Conterm X there or here")
         }
     }
 
-    private var head: [String] { place(); return [title.isEmpty ? address : "\(title) — \(address)"] + (question.map { [Self.told(of: $0)] } ?? []) }
+    private var head: [String] { place(); return [title.isEmpty ? address : "\(title) — \(address)"] + (question.map { [Self.told(of: $0)] } ?? []) + (popup.map { ["The page has opened a window for the user: \($0.address.isEmpty ? "still empty" : $0.address). The step close closes it"] } ?? []) }
     private static func told(of q: Question) -> String {
         switch q.kind {
         case .tells: "The page says “\(q.text)” and waits: answer yes"
@@ -347,13 +499,16 @@ import WebKit
 
     private func read(_ part: String?) async throws -> [String] {
         if question != nil { return known ?? [] }
+        // What was there before is still in the view.
+        if failure != nil { return [] }
         let r = try await hand("cxPage.from(last); return cxPage.read(part)", ["part": part ?? NSNull(), "last": last])
         return r["lines"] as? [String] ?? []
     }
 
     /// Calls what is in the page. A dialog in it holds that up, and then there is
     /// nothing to give.
-    private func hand(_ code: String, _ args: [String: Any]) async throws -> [String: Any] {
+    func hand(_ code: String, _ args: [String: Any]) async throws -> [String: Any] {
+        if let failure { throw Refusal("the page didn't load: \(failure)") }
         let v = try await run(code, args, in: world) as? [String: Any] ?? [:]
         if let n = v["last"] as? Int { last = max(last, n) }
         if let p = v["problem"] as? String { throw Refusal(p) }
@@ -399,6 +554,7 @@ import WebKit
         isUsed = true
         defer { isUsed = false }
         for (i, step) in steps.enumerated() {
+            if isHeld { problem = "The user has taken the page over. Go on with it only once they say so"; break }
             do { if let s = try await take(step) { said.append(s) } } catch {
                 problem = (steps.count > 1 ? "Step \(i + 1), \(step["do"]?.text ?? "?"): " : "") + "\(error)"
                 break
@@ -434,6 +590,7 @@ import WebKit
         case "back": guard view.canGoBack else { throw Refusal("there is no page before this one") }; back()
         case "forward": guard view.canGoForward else { throw Refusal("there is no page after this one") }; forward()
         case "reload": reload()
+        case "close": guard popup != nil else { throw Refusal("the page has no window open") }; closePopup()
         case "wait": try await wait(for: step, until: Date() + min(max(step["timeout"]?.number ?? 10, 1), 120))
         default:
             let r = try await hand("cxPage.from(last); return cxPage.act(step)", ["step": Self.plain(step), "last": last])
@@ -442,10 +599,25 @@ import WebKit
         }
         return nil
     }
-    private func show(_ at: Any?) {
-        guard let a = at as? [String: Double], let x = a["x"], let y = a["y"], let w = a["width"], let h = a["height"], view.window != nil else { return }
-        let z = view.pageZoom * view.magnification
-        touch = .init(at: CGRect(x: x * z, y: y * z, width: w * z, height: h * z))
+    private func show(_ at: Any?) { if view.window != nil, let r = rect(at) { touch = .init(at: r) } }
+    /// How many points one of the page's pixels has.
+    var scale: Double { view.pageZoom * view.magnification }
+    /// What the page says of where something is, in points of its view.
+    func rect(_ v: Any?) -> CGRect? {
+        guard let a = v as? [String: Double], let x = a["x"], let y = a["y"], let w = a["width"], let h = a["height"], [x, y, w, h].allSatisfy(\.isFinite) else { return nil }
+        let z = scale
+        return CGRect(x: x * z, y: y * z, width: w * z, height: h * z)
+    }
+    /// Asks the page itself, whose word is all there is.
+    func ask(_ code: String, _ args: [String: Any]) async throws -> Any? {
+        guard question == nil else { return nil }
+        return try await run(code, args, in: .page, within: 5)
+    }
+    func picture(at r: CGRect) async -> Data? {
+        let how = WKSnapshotConfiguration()
+        how.rect = r.intersection(view.bounds)
+        guard !how.rect.isEmpty, let image = try? await view.takeSnapshot(configuration: how) else { return nil }
+        return Self.png(image)?.0
     }
 
     /// Until what was done has had its effect: the next page is there, requests
@@ -481,6 +653,7 @@ import WebKit
     }
 
     private func run(_ code: String) async throws -> JSON {
+        if let failure { throw Refusal("the page didn't load: \(failure)") }
         if let question { throw Refusal(Self.told(of: question)) }
         let v = try await run("const v = await (async () => {\n\(code)\n})(); return v === undefined ? 'null' : JSON.stringify(v) ?? JSON.stringify(String(v))", [:], in: .page)
         if let s = v as? String, s.utf8.count > 1 << 20 { throw Refusal("that gives more than 1 MB; ask for less") }
@@ -496,9 +669,9 @@ import WebKit
     private func picture(of part: String?, whole: Bool) async throws -> JSON {
         if let failure { throw Refusal("the page didn't load: \(failure)") }
         let how = WKSnapshotConfiguration()
-        var frame: PageFrame?
+        var shown: PageFrame?
         let size = view.frame.size
-        defer { if let frame { frame.thaw() } else if view.frame.size != size, view.superview == nil { view.setFrameSize(size) } }
+        defer { if let shown { shown.thaw() } else if view.frame.size != size, view.superview == nil { view.setFrameSize(size) } }
         if let part {
             let r = try await hand("cxPage.from(last); return cxPage.where(part)", ["part": part, "last": last])
             guard let a = r["at"] as? [String: Double] else { throw Refusal("it can't be seen") }
@@ -507,11 +680,11 @@ import WebKit
             guard !how.rect.isEmpty else { throw Refusal("it can't be seen") }
         } else if whole {
             let high = (try? await run("return cxPage.height()", [:], in: world)) as? Double ?? 0
-            frame = PageFrame.of(view)
-            await frame?.freeze()
+            shown = PageFrame.of(view)
+            await shown?.freeze()
             // More than that is no picture that anybody reads.
             let height = min(max(high * view.pageZoom, view.bounds.height), 12_000)
-            if frame == nil { view.setFrameSize(.init(width: view.frame.width, height: height)) } else { frame?.stretch(to: height) }
+            if let shown { shown.stretch(to: height) } else { view.setFrameSize(.init(width: view.frame.width, height: height)) }
             try? await Task.sleep(for: .seconds(0.3))
         }
         let image = try await view.takeSnapshot(configuration: how)
@@ -587,13 +760,17 @@ extension WebPage: WKNavigationDelegate, WKUIDelegate, WKDownloadDelegate {
     func webView(_ v: WKWebView, didCommit n: WKNavigation?) {
         isDocument = v.url?.scheme == PageDocument.scheme && sent == nil
         requests = 0; questions = 0; log.begin(); moved()
+        pointer.leave()
+        comes += 1
+        v.alphaValue = 1
+        tinge(v.themeColor ?? v.underPageBackgroundColor)
     }
     /// A page of the web in a frame of a document is none. Its origin doesn't tell,
     /// since a frame has the limits of the document around it.
     private func comesOfDocument(_ a: WKNavigationAction) -> Bool {
         isDocument && (a.sourceFrame.isMainFrame || a.targetFrame?.isMainFrame == false && ![a.sourceFrame.request.url?.scheme, a.sourceFrame.securityOrigin.protocol].contains { ["http", "https"].contains($0) })
     }
-    func webView(_ v: WKWebView, didFinish n: WKNavigation?) { moved() }
+    func webView(_ v: WKWebView, didFinish n: WKNavigation?) { moved(); arrived(); if !pointer.notes.isEmpty { pointer.track() } }
     func webView(_ v: WKWebView, didFailProvisionalNavigation n: WKNavigation?, withError e: any Error) { failed(e) }
     func webView(_ v: WKWebView, didFail n: WKNavigation?, withError e: any Error) { failed(e) }
     private func failed(_ e: any Error) {
@@ -618,19 +795,34 @@ extension WebPage: WKNavigationDelegate, WKUIDelegate, WKDownloadDelegate {
 
     /// A server on the machine itself has a certificate that nobody has signed,
     /// and there is nobody in between.
-    func webView(_ v: WKWebView, respondTo c: URLAuthenticationChallenge) async -> (URLSession.AuthChallengeDisposition, URLCredential?) {
+    func webView(_ v: WKWebView, respondTo c: URLAuthenticationChallenge) async -> (URLSession.AuthChallengeDisposition, URLCredential?) { Self.trust(c) }
+    static func trust(_ c: URLAuthenticationChallenge) -> (URLSession.AuthChallengeDisposition, URLCredential?) {
         let s = c.protectionSpace
         guard s.authenticationMethod == NSURLAuthenticationMethodServerTrust, ["localhost", "127.0.0.1", "::1"].contains(s.host) || s.host.hasSuffix(".localhost"),
               let trust = s.serverTrust else { return (.performDefaultHandling, nil) }
         return (.useCredential, URLCredential(trust: trust))
     }
 
-    /// What wants a window of its own gets this one.
-    func webView(_ v: WKWebView, createWebViewWith c: WKWebViewConfiguration, for a: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
+    /// What wants a window of its own gets this one, unless it is a small one that the
+    /// page wants to hear from again.
+    func webView(_ v: WKWebView, createWebViewWith c: WKWebViewConfiguration, for a: WKNavigationAction, windowFeatures w: WKWindowFeatures) -> WKWebView? {
+        let isEmpty = a.request.url.map { $0.absoluteString.isEmpty || $0.scheme == "about" } ?? true
+        if w.width != nil || w.height != nil || isEmpty {
+            // A page alone opens none: somebody has clicked, or an agent has.
+            guard isByHand || isUsed, isEmpty || a.request.url.map({ ["http", "https"].contains($0.scheme?.lowercased()) && mayLoad($0) }) == true else {
+                log.add(.info, "the page wanted to open a window, which nobody had asked for")
+                return nil
+            }
+            closePopup()
+            let p = PagePopup(c, w, of: self)
+            popup = p
+            return p.view
+        }
         guard let u = a.request.url else { return nil }
         if u.scheme != PageDocument.scheme || comesOfDocument(a) { send(a.request) }
         return nil
     }
+    func closePopup() { popup?.close(); popup = nil }
     func webView(_ v: WKWebView, decideMediaCapturePermissionsFor o: WKSecurityOrigin, initiatedBy f: WKFrameInfo, type: WKMediaCaptureType) async -> WKPermissionDecision { .deny }
     func webView(_ v: WKWebView, runOpenPanelWith p: WKOpenPanelParameters, initiatedByFrame f: WKFrameInfo) async -> [URL]? {
         guard let window = v.window, isByHand else {
@@ -680,10 +872,10 @@ extension WebPage: WKNavigationDelegate, WKUIDelegate, WKDownloadDelegate {
         from.quarantineProperties = [kLSQuarantineTypeKey as String: kLSQuarantineTypeWebDownload as String]
         if (try? to.resourceValues(forKeys: [.quarantinePropertiesKey]))?.quarantineProperties == nil { try? to.setResourceValues(from) }
         log.add(.info, "saved \(to.lastPathComponent) to the downloads of the user's Mac")
-        onSay?("Saved \(to.lastPathComponent) in Downloads")
+        onSay?("Saved \(to.lastPathComponent) in Downloads", true)
     }
     func download(_ d: WKDownload, didFailWithError e: any Error, resumeData: Data?) {
         saving[ObjectIdentifier(d)] = nil
-        onSay?("The download failed: \(e.localizedDescription)")
+        onSay?("The download failed: \(e.localizedDescription)", false)
     }
 }
