@@ -28,22 +28,30 @@ if [[ -d "$XCFRAMEWORK_DIR" ]]; then
 fi
 
 if [[ ! -d "$XCFRAMEWORK_DIR" ]]; then
-    URL="https://github.com/${GHOSTTY_KIT_REPO}/releases/download/${GHOSTTY_KIT_TAG}/GhosttyKit.xcframework.tar.gz"
-
+    TARBALL="GhosttyKit.xcframework.tar.gz"
+    FETCHED=
     echo "Downloading GhosttyKit.xcframework (${GHOSTTY_KIT_TAG}) …"
-    if ! curl -fL --progress-bar -o GhosttyKit.xcframework.tar.gz "$URL"; then
-        echo "WARN: ${GHOSTTY_KIT_TAG} is not downloadable from ${GHOSTTY_KIT_REPO} (daily releases get pruned); trying the mirror." >&2
-        if ! curl -fL --progress-bar -o GhosttyKit.xcframework.tar.gz "$GHOSTTY_KIT_MIRROR"; then
-            echo "ERROR: the mirror is unavailable too." >&2
-            echo "ERROR: restore the tarball from a local/archived copy, or pick a retained tag" >&2
-            echo "ERROR: (GHOSTTY_KIT_TAG=build-YYYY-MM-DD bash scripts/setup.sh) and re-test before updating the pin." >&2
-            exit 1
+    # The fork prunes its daily releases; the mirror outlives them.
+    for URL in "https://github.com/${GHOSTTY_KIT_REPO}/releases/download/${GHOSTTY_KIT_TAG}/$TARBALL" "$GHOSTTY_KIT_MIRROR"; do
+        if ! curl -fL --progress-bar -o "$TARBALL" "$URL"; then
+            echo "WARN: not downloadable: $URL" >&2
+            continue
         fi
+        SUM=$(shasum -a 256 "$TARBALL" | cut -d' ' -f1)
+        [[ "$SUM" == "$GHOSTTY_KIT_SHA256" ]] && { FETCHED=1; break; }
+        rm "$TARBALL"
+        echo "WARN: refused, its SHA-256 is ${SUM} and the pin expects ${GHOSTTY_KIT_SHA256}: $URL" >&2
+    done
+    if [[ -z "$FETCHED" ]]; then
+        echo "ERROR: no source has the pinned build." >&2
+        echo "ERROR: restore the tarball from a local/archived copy, or pick a retained tag" >&2
+        echo "ERROR: (GHOSTTY_KIT_TAG=build-YYYY-MM-DD GHOSTTY_KIT_SHA256=… bash scripts/setup.sh) and re-test before updating the pin." >&2
+        exit 1
     fi
 
     echo "Extracting …"
-    tar xzf GhosttyKit.xcframework.tar.gz
-    rm GhosttyKit.xcframework.tar.gz
+    tar xzf "$TARBALL"
+    rm "$TARBALL"
     normalize_lib_prefix "$XCFRAMEWORK_DIR"
 
     FOUND=$(kit_version "$XCFRAMEWORK_DIR")
@@ -56,7 +64,7 @@ if [[ ! -d "$XCFRAMEWORK_DIR" ]]; then
         exit 1
     else
         echo "WARN: downloaded build reports '${FOUND:-unknown}', pin expects '${GHOSTTY_KIT_VERSION}'." >&2
-        echo "WARN: update GHOSTTY_KIT_TAG + GHOSTTY_KIT_VERSION together once the new build is validated." >&2
+        echo "WARN: update GHOSTTY_KIT_TAG, GHOSTTY_KIT_SHA256 and GHOSTTY_KIT_VERSION together once the new build is validated." >&2
     fi
 fi
 

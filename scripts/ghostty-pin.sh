@@ -13,6 +13,10 @@ GHOSTTY_KIT_REPO="thdxg/ghostty"
 # on the mirror. Override with GHOSTTY_KIT_TAG only while validating a
 # new pin.
 GHOSTTY_KIT_TAG="${GHOSTTY_KIT_TAG:-v1.4.0-p5}"
+# SHA-256 of that tag's tarball. A tag can be published again with other
+# contents, and the version below is only what the library says of itself.
+# Another GHOSTTY_KIT_TAG needs its own.
+GHOSTTY_KIT_SHA256="${GHOSTTY_KIT_SHA256:-3f2127c1a959fe43894f329afa495ea0ee39ad2c697c9709f24ece2ce8fb362d}"
 # `<semver>-<branch>+<commit>` marker embedded in the static library
 # (builds before 1.4 wrote `<semver>-<branch>-+<commit>`).
 GHOSTTY_KIT_VERSION="1.4.0-main+83fb956"
@@ -24,7 +28,7 @@ GHOSTTY_KIT_ZIG="0.17.0"
 # Durable mirror of the pinned tarball, attached to a Conterm X release —
 # the pin must not depend on the upstream URL surviving. When bumping
 # the pin: attach the new tarball to a release (gh release upload) and
-# update this URL with the constants above.
+# update this URL and the checksum with the constants above.
 GHOSTTY_KIT_MIRROR="https://github.com/mahdiarfrm/conterm/releases/download/v3.2.2/GhosttyKit-${GHOSTTY_KIT_TAG}.tar.gz"
 
 # Embedded `<semver>-<branch>+<commit>` marker in the macOS slice's
