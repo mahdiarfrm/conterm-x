@@ -5,18 +5,18 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
         <title>ContermX</title>
         <sparkle:bundleIdentifier>app.conterm.ContermX</sparkle:bundleIdentifier>
         <item>
-            <title>0.33.0</title>
-            <pubDate>Thu, 31 Dec 2026 08:00:42 +0330</pubDate>
-            <link>https://github.com/mahdiarfrm/conterm-x/releases/tag/v0.33.0</link>
-            <sparkle:version>25</sparkle:version>
-            <sparkle:shortVersionString>0.33.0</sparkle:shortVersionString>
+            <title>0.33.1</title>
+            <pubDate>Thu, 31 Dec 2026 08:50:01 +0330</pubDate>
+            <link>https://github.com/mahdiarfrm/conterm-x/releases/tag/v0.33.1</link>
+            <sparkle:version>26</sparkle:version>
+            <sparkle:shortVersionString>0.33.1</sparkle:shortVersionString>
             <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
             <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
-            <description sparkle:format="markdown"><![CDATA[Conterm X 0.33.0, a macOS terminal whose shells outlive its windows. Requires a Mac with Apple silicon and macOS 14 or later; Liquid Glass needs macOS 26. It goes with version 0.29.0 of the iPhone and iPad app.
+            <description sparkle:format="markdown"><![CDATA[Conterm X 0.33.1, a macOS terminal whose shells outlive its windows. Requires a Mac with Apple silicon and macOS 14 or later; Liquid Glass needs macOS 26. It goes with version 0.29.0 of the iPhone and iPad app.
 
 ### Install
 
-1. Open `ContermX-0.33.0.dmg` and drag ContermX onto Applications.
+1. Open `ContermX-0.33.1.dmg` and drag ContermX onto Applications.
 2. Open it. The app isn't notarized by Apple, so macOS stops it the first time: click **Done**, then choose **Open Anyway** in System Settings → Privacy & Security.
 
 Versions 0.9.0 and later offer this update by themselves. From an older one, quit Conterm X and drag the new app onto Applications. Your shells keep running.
@@ -27,38 +27,37 @@ On Debian and Ubuntu, add the apt repository as described in the [README](https:
 
 If you use Tailscale, macOS may ask once whether Conterm X may find devices on local networks. Allow it, and two Macs in one place connect directly.
 
-### New
-
-- **A browser beside the pane.** `⇧⌘B` shows the page of the server that was started in the folder you are in, or a list of the servers on the machine. It also shows any address, and HTML, Markdown, PDF, pictures and text from the disk, and loads them again when the server comes back or the file changes. See [Pages and documents](https://mahdiarfrm.github.io/conterm-x/guide/browser.html).
-- **Agents can use it.** They read the page, fill it in, click through it, take a picture, lay it out as wide as a phone, and are told of the errors and failed requests, with `cx browser` in a pane. You see what they do, and the keyboard stays with you.
-- **The same over MCP**, with the tools `open_page`, `read_page`, `see_page`, `page_log` and `use_page`. [One line](https://mahdiarfrm.github.io/conterm-x/guide/mcp.html) sets it up in Claude Code or Codex.
-- For plugins: a page to browse with `self:page`, `ui.file`, and the icons `globe` and `phone`. The [contract](https://github.com/mahdiarfrm/conterm-x/blob/main/PLUGINS.md) is version 8.
-
 ### Security
 
-- What a block of another machine draws with HTML could reach servers of your Mac and of your local network, and tell that machine what they answered. Blocks and pages of another machine now load everything by way of that machine.
-- Such a block could also put text into the clipboard of your Mac when its state changed.
-- `cx forward` took a port of `localhost` on which a server of your own was listening at another address, so that programs could reach either. It takes another port then.
-- What `cx` prints in a terminal of pages and blocks, and its errors, have no control characters in them any more.
+- An installed plugin that was allowed nothing could start a command, with a block that only says what runs in its terminal. Such a block now needs the permission `run`, and the server asks for it as well as the block's own process.
+- The block of a plugin that was removed while it was open could go on starting programs. The server now refuses it.
+- Anything printed in a pane could name any file as the conversation of an agent. The server read that file and, after a restart, typed the command that goes on with it in the folder the file named; the app read it for the topic, the search and the cost. A name is now believed only in the folders where the agents keep their conversations.
+- The app asks git for the state of the folder a pane is in, and git started the programs that the configuration of a repository names: a file watcher, filters, the program that checks signatures, and whatever fetches the missing parts of a partial clone. The app's calls of git start none of them now.
+- With a status switch on, the hooks of an agent wrote their escape code into every terminal the agent ran in, and another terminal could show it as a notification. Outside a pane of Conterm X the hooks and the opencode plugin now do nothing. The app replaces the ones you have when it starts.
+- For those who build it themselves: `scripts/setup.sh` checks the terminal library against its SHA-256 before it unpacks it.
 
-### In the browser
+### New
 
-- A page of the web can't open files, start other apps, use the camera or fill the screen. You are asked before a site saves a download, and an agent can't agree to that for you.
-- An installed plugin needs the permission `run` to read or use a page.
+- `cx doctor` prints a report to attach to an issue: the versions of the app, `cx` and the server, the system, whether the server answers and what it can reach, and the end of its log. Of a line of the log only the server's own words stay, so names of people, machines, sessions and panes, addresses, paths and what is on a screen are left out.
+- `cx --version` and `cxd --version`.
+- `cx help COMMAND` and `cx COMMAND --help` explain one command.
+- **Help › Conterm X Guide** and **Help › Report an Issue…**, which opens a new issue with the versions of Conterm X and macOS filled in.
+- The welcome at the first start offers the status switches for the agents it finds on your Mac.
 
 ### Changed
 
-- The block `preview` is now `browser`. `cx preview` still opens it.
+- In what an agent changed, a submodule is listed only when it is at another commit, no longer for changes inside it: finding those takes a git that reads the submodule's own configuration.
+- The conversation of an agent whose folder was moved with `CLAUDE_CONFIG_DIR` or `CODEX_HOME` is no longer followed: its pane has no topic from it, and the agent isn't started again with it after a restart.
+- An agent that you start after typing `ssh` in a pane doesn't show its status through the hooks any more. A pane of the other machine does: see [Other machines](https://mahdiarfrm.github.io/conterm-x/guide/machines.html).
 
 ### Fixed
 
-- A window whose first pane of another machine had just been opened did not hear of what happened there, until it was followed for another reason.
-- After a crash of the app, a port it had forwarded stayed in use.
+- The README said that every command takes `--json`, and didn't lead to the apt repository that these notes speak of. The website said that you sign in to Tailscale once for all your machines, and left Gemini CLI out of the agents whose status a pane shows.
 ]]></description>
-            <enclosure url="https://github.com/mahdiarfrm/conterm-x/releases/download/v0.33.0/ContermX-0.33.0.dmg" length="152568079" type="application/octet-stream" sparkle:edSignature="PpDWLzA4DHPuqJqNkz71nvV3qnPFScEIePlwpY3Yt+1HJeZDwhR2z1k+74NovqKEwJQCN/an3hqFbtWV4qeDCw=="></enclosure>
+            <enclosure url="https://github.com/mahdiarfrm/conterm-x/releases/download/v0.33.1/ContermX-0.33.1.dmg" length="152771669" type="application/octet-stream" sparkle:edSignature="k3N0MCjEex+aFuTF+X+jPElqCSBOb2Dv+hUN7XdH4qpXzmwzVc8l9Y3r0/b6H015+mpuCnf3KwjKIDKtSA8TBA=="></enclosure>
         </item>
     </channel>
 </rss><!-- sparkle-signatures:
-edSignature: 96m05Dbkz8UEUbaMaoGgs99TxgHbr0le6x4jFpFqXd0kYaUZX452YjGRF0HQG4iBbNDQ1hRCEaEJFtTl0o5wCg==
-length: 4806
+edSignature: N4OwVLB1QBLV9bD94PMAkpcCC0z0npj9EH7H0tnPB00PFGkoZUXcLG2LXelPqb3zZiHdn1FFfi8xf7PcVaGBBw==
+length: 5582
 -->
