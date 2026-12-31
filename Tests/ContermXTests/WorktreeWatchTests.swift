@@ -19,6 +19,26 @@ struct WorktreeWatchTests {
         #expect(AppState.folderProblem(cwd: "", isElsewhere: false) != nil)
     }
 
+    /// The folder comes from what a pane prints, and a repository that was
+    /// unpacked there brings its own settings.
+    @Test func aRepositoryStartsNoProgramOfItsOwn() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("conterm-watch-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let ran = dir.path + "/ran", p = Process()
+        p.executableURL = URL(fileURLWithPath: "/bin/sh")
+        p.arguments = ["-c", """
+            cd '\(dir.path)' && git init -q . && echo a > a.txt && git add a.txt
+            git -c user.name=t -c user.email=t@example.com commit -qm one && echo b >> a.txt
+            printf '#!/bin/sh\\ntouch "\(ran)"\\n' > .git/watch && chmod +x .git/watch && git config core.fsmonitor '\(dir.path)/.git/watch'
+            """]
+        try p.run()
+        p.waitUntilExit()
+        let found = try #require(WorktreeWatch.compute(root: dir.path, baseline: nil))
+        #expect(found.files.map(\.path) == ["a.txt"])
+        #expect(!FileManager.default.fileExists(atPath: ran))
+    }
+
     @Test func statusClassifiesEachKind() {
         let raw = " M keep.txt\0?? new.txt\0A  added.txt\0 D gone.txt\0"
         let out = WorktreeWatch.parseStatus(raw)

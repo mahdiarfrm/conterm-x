@@ -223,11 +223,14 @@ final class WorktreeWatch: ObservableObject {
     /// `--no-optional-locks` matters here: an agent runs git constantly,
     /// and a status that takes `index.lock` to refresh the index can fail
     /// its command. Read-only inspection must never contend for that lock.
+    ///
+    /// The folder is the one that the pane's output names, not one that somebody
+    /// chose to work in, and a repository can name a program for `fsmonitor`.
     nonisolated private static func git(_ dir: String, _ args: [String],
                                         limit: Int = 4_000_000) -> String? {
         let p = Process()
         p.executableURL = URL(fileURLWithPath: "/usr/bin/env")
-        p.arguments = ["git", "--no-optional-locks", "-C", dir] + args
+        p.arguments = ["git", "--no-optional-locks", "-c", "core.fsmonitor=false", "-C", dir] + args
         // A repo mid-rebase or with a pager configured must not stall us.
         var env = ProcessInfo.processInfo.environment
         env["GIT_PAGER"] = "cat"
@@ -254,8 +257,7 @@ final class WorktreeWatch: ObservableObject {
     /// cost more to produce than it is worth reading.
     nonisolated private static let maxCountedFileBytes = 1_000_000
 
-    nonisolated private static func compute(root: String,
-                                            baseline: String?) -> Snapshot? {
+    nonisolated static func compute(root: String, baseline: String?) -> Snapshot? {
         guard let head = git(root, ["rev-parse", "HEAD"])?
             .trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty else {
             // A repo with no commits yet has no HEAD to diff against.
