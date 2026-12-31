@@ -445,6 +445,11 @@ extension CommandPalette {
                     subtitle: "Runs the tests when an agent is done, and shows what fails",
                     also: "tests build run ci block", shortcut: "⇧⌘U",
                     run: { state.showBlock("checks") }),
+            Command(id: "browser", icon: "globe",
+                    title: "Browser",
+                    subtitle: "A page or a document beside this pane, which its agent can use too",
+                    also: "web page preview localhost server url html markdown pdf block", shortcut: "⇧⌘B",
+                    run: { state.showBlock("browser") }),
             Command(id: "agent_tools", icon: "list.bullet.rectangle",
                     title: "Agent Calls",
                     subtitle: "What the agent in this pane ran: terraform, kubectl, docker, ssh…",
@@ -604,7 +609,7 @@ extension CommandPalette {
                     subtitle: "Beside this pane, in the same session", shortcut: "",
                     run: { state.splitSelected(direction: .horizontal, on: host) })
         }
-        return shells + BlockModel.choices(on: here).filter { !["files", "review", "todo", "checks"].contains($0) }.map { type in
+        return shells + BlockModel.choices(on: here).filter { !["files", "review", "todo", "checks", "browser"].contains($0) }.map { type in
             Command(id: "block.\(type)", icon: BlockModel.symbol(of: type), title: BlockModel.name(of: type),
                     subtitle: type == "nvim" ? "Edit files beside this pane" : "A block, beside this pane",
                     also: type == "nvim" ? "show nvim vim editor edit" : "show block \(type)", shortcut: type == "nvim" ? "⌥⌘E" : "",
@@ -653,6 +658,7 @@ extension CommandPalette {
         ("agent_changes",    "Review Changes",              "plusminus"),
         ("todo",             "To Do",                       "checklist"),
         ("checks",           "Checks",                      "checkmark.seal"),
+        ("browser",          "Browser",                     "globe"),
         ("agent_tools",      "Agent Calls",                 "list.bullet.rectangle"),
         ("briefing",         "While You Were Away",         "sun.horizon"),
         ("new_tab",          "New Tab",                     "plus.square.on.square"),

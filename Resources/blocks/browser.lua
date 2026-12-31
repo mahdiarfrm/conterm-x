@@ -224,7 +224,7 @@ local function a(field, more) local t = { table.unpack(field) } for k, v in pair
 return {
   api = 8,
   about = "A web page or a document, which can be read and used from here.",
-  takes = { { "address", "text", "An address, a port of this machine, or a file; without it there is a list to choose from", page = true } },
+  takes = { { "address", "text", "An address, a port of this machine, or a file; without it, the server that was started in this folder, or a list to choose from", page = true } },
   again = "go",
   state = {
     { "address", "text", "The page it shows, or the full path of a file; empty while one is chosen", required = true },
@@ -238,7 +238,16 @@ return {
   events = { up = { "The server answers", gives = which }, down = { "It doesn't any more", gives = which } },
   open = function(self, args, again)
     if not again then self:set { address = "", up = false, loads = 0, servers = {} } end
-    if not again and args.address then show(self, address(self, args.address)) else update(self) end
+    if not again and args.address then show(self, address(self, args.address))
+    elseif not again and self.folder then
+      -- The one that was started in this folder is most likely what is meant.
+      servers(function(all)
+        local ours = {}
+        for _, one in ipairs(all) do if one.folder and (one.folder .. "/"):sub(1, #self.folder + 1) == self.folder .. "/" then ours[#ours + 1] = one end end
+        if self.state.address ~= "" then return end
+        if #ours == 1 and self.folder ~= os.getenv("HOME") then show(self, "http://localhost:" .. ours[1].port) else self:set { servers = all } end
+      end)
+    else update(self) end
     ui.every(1.5, function() update(self) end)
   end,
   methods = {

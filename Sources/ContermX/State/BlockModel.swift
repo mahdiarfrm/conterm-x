@@ -602,7 +602,7 @@ extension BlockModel {
     static func symbol(of type: String) -> String { looks[type]?.symbol ?? "square.dashed" }
     /// Those of a machine to choose from, the ones used most first.
     static func choices(on host: String?) -> [String] {
-        let all = types[host] ?? [], first = ["files", "nvim", "review", "todo", "checks"].filter(all.contains)
+        let all = types[host] ?? [], first = ["files", "nvim", "browser", "review", "todo", "checks"].filter(all.contains)
         return first + all.filter { !first.contains($0) && looks[$0]?.isAsked != true }
     }
 
