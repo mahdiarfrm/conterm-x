@@ -33,6 +33,7 @@ final class Pane {
     /// How the last program to end did, also once another runs.
     private(set) var lastStatus: Int32 = 0
     let activity: Activity
+    let commands: Commands
     /// Counts reads, so a search of the screen is repeated only when it changed.
     private(set) var outputs = 0
     /// What the shell was started with.
@@ -67,6 +68,7 @@ final class Pane {
         label = before.label
         from = before.from
         activity.recall(did: before.did)
+        commands.goOn(after: before.commands ?? 0)
     }
     /// Runs one program rather than a shell to type commands into.
     let isProgram: Bool
@@ -92,6 +94,7 @@ final class Pane {
         token = (0..<4).map { _ in String(UInt64.random(in: .min ... .max), radix: 36) }.joined()
         activity = Activity()
         screen = Screen(size: size)
+        commands = Commands(screen)
         viewers = Viewers(of: screen)
         at = 0
 
@@ -182,21 +185,25 @@ final class Pane {
         func size(_ s: cx_ring_size) -> Cx.Size { .init(cols: s.cols, rows: s.rows, xpix: s.xpix, ypix: s.ypix) }
         self.size = sizes.last.map(size) ?? kept.size
         screen = before ?? Screen(size: sizes.first.map(size) ?? kept.size)
+        commands = Commands(screen, kept.commands, from: from, isWhole: before != nil || from == 0)
         viewers = Viewers(of: screen)
         at = from
         label = kept.label
         resume = kept.resume
         pendingCommand = kept.pendingCommand
         // The last server has answered and told of all this already.
+        screen.listen()
+        screen.onMark = { [commands] in commands.marked($0, typed: nil, folder: nil) }
         while at < seen {
             while let s = sizes.first, s.at <= at { screen.resize(size(s)); sizes.removeFirst() }
             let part = hold.output(from: at, to: min(seen, sizes.first?.at ?? seen))
             guard !part.isEmpty else { break }
-            screen.write(part)
+            commands.pass(part, to: screen.write)
             _ = scanner.push(part)
             at += UInt64(part.count)
         }
         sizes.forEach { screen.resize(size($0)) }
+        commands.caughtUp()
         savedAt = -1
         if let folder = kept.from { self.from = folder }
         begin()
@@ -212,6 +219,7 @@ final class Pane {
         var lends: [String: String]?
         var size: Cx.Size, label: String?, resume: ResumeReport?, pendingCommand: String?, activity: Activity.State
         var from: String?
+        var commands: Commands.Kept?
 
         /// As much as can be read of what another version left. Its shell runs
         /// on either way, and nobody could get to one that wasn't taken over.
@@ -224,7 +232,7 @@ final class Pane {
             return Kept(id: part("id") ?? UUID().uuidString, created: part("created") ?? Date(), startDir: part("startDir"), baseEnv: part("baseEnv") ?? [:],
                         token: part("token") ?? UUID().uuidString, announces: part("announces") ?? false, isProgram: part("isProgram"), lends: part("lends"),
                         size: part("size") ?? Cx.Size(cols: 80, rows: 24), label: part("label"), resume: part("resume"),
-                        pendingCommand: nil, activity: part("activity") ?? .init(), from: part("from"))
+                        pendingCommand: nil, activity: part("activity") ?? .init(), from: part("from"), commands: part("commands"))
         }
     }
     private var lastKept: Kept?
@@ -242,13 +250,17 @@ final class Pane {
         guard pid > 0 else { return }
         let k = Kept(id: id, created: created, startDir: startDir, baseEnv: baseEnv, token: token, announces: announces, isProgram: isProgram,
                      lends: lends == baseEnv ? nil : lends,
-                     size: size, label: label, resume: resume, pendingCommand: pendingCommand, activity: activity.state, from: from)
+                     size: size, label: label, resume: resume, pendingCommand: pendingCommand, activity: activity.state, from: from,
+                     commands: commands.kept)
         guard k != lastKept, let d = try? JSONEncoder().encode(k) else { return }
         lastKept = k
         hold.keep(d)
     }
 
     private func snapshot() {
+        // The places it knows are those of this snapshot.
+        defer { keepNow() }
+        commands.tookSnapshot(at: at)
         guard let sent = screen.withSnapshot({ hold.keep(snapshot: $0, at: at) }), sent else {
             // Better a screen that begins later than a program that waits.
             hold.keep(snapshot: UnsafeRawBufferPointer(start: nil, count: 0), at: at)
@@ -278,6 +290,8 @@ final class Pane {
             if let r = body.range(of: "conterm-agent:") {
                 let parts = body[r.upperBound...].split(separator: ":", maxSplits: 2)
                 if parts.count == 3, parts[1] == "tool" { self.onTool?(String(parts[2])) }
+                // Any program's own report is passed on this way too.
+                if let tool = parts.first, AgentConversation.agents.contains(String(tool)) { self.commands.forgetOpen() }
             }
             self.activity.notified(body)
         }
@@ -532,6 +546,7 @@ final class Pane {
         } else if body == "?" {
             writer.write(Data(ProgramStatus.answer.utf8))
         } else if activity.reported(body) {
+            if let tool = activity.agent?.tool, AgentConversation.agents.contains(tool) { commands.forgetOpen() }
             // An app follows agents by what their hooks print.
             tell(activity.agent)
         }
@@ -584,6 +599,8 @@ final class Pane {
 
     private func marked(_ m: Screen.Mark) {
         if case .prompt = m { forgetResume() }
+        // First, as the other tells the world.
+        commands.marked(m, typed: activity.typed, folder: screen.pwd.map(Self.localPath) ?? startDir)
         activity.mark(m)
         // Another shell, or this one again.
         if activity.command != nil, activity.isShell { far = FarShell() }
@@ -605,10 +622,10 @@ final class Pane {
         capture.pass(raw, to: write)
     }
     private func write(_ part: UnsafeRawBufferPointer) {
-        guard far.awaitsEcho, let end = part.firstIndex(of: 0x0A) else { return screen.write(part) }
-        screen.write(.init(rebasing: part[..<end]))
+        guard far.awaitsEcho, let end = part.firstIndex(of: 0x0A) else { return commands.pass(part, to: screen.write) }
+        commands.pass(.init(rebasing: part[..<end]), to: screen.write)
         far.echoed(screen.cursorLine)
-        screen.write(.init(rebasing: part[end...]))
+        commands.pass(.init(rebasing: part[end...]), to: screen.write)
         reviewWork()
     }
 
@@ -656,6 +673,8 @@ final class Pane {
             DispatchQueue.main.asyncAfter(deadline: .now() + left + 0.01) { [weak self] in self?.reviewWork() }
             return
         }
+        // By another name for an `ssh` too.
+        if !now.isFar, let way, way.hasShell, way.command.isEmpty { commands.forgetOpen() }
         // It has the screen to itself: somebody sits at it.
         guard !screen.onAlternate else { return }
         told = now
@@ -703,7 +722,8 @@ final class Pane {
             h = Data(h.suffix(2 << 20))
             if let nl = h.firstIndex(of: 0x0A) { h = Data(h[(nl + 1)...]) }
         }
-        return SavedPane(id: id, cwd: cwd, history: h, agent: activity.agent, resume: resume, label: label, size: size, did: activity.did, from: from)
+        return SavedPane(id: id, cwd: cwd, history: h, agent: activity.agent, resume: resume, label: label, size: size, did: activity.did, from: from,
+                         commands: commands.count)
     }
     private var savedAt = 0
     var changed = false

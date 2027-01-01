@@ -27,6 +27,17 @@ extension BlockContract {
                           .init("colors", .flag, "With `lines`: with the sequences that colour it"),
                           .init("as_is", .flag, "Leaves a program that an app draws itself in peace; what it last drew here may be old")],
                   gives: [.init("text", .text, "What it shows", required: true)]),
+            .init("commands", "The commands its shell reported, the oldest first. Not those that open another shell, agents, or programs that left nothing on the screen they had to themselves", .look,
+                  gives: [.init("commands", .list, "Of each its number, the command, its folder, when it began in seconds since 1970, how many seconds it took, whether it is running, and its status", required: true)]),
+            .init("output", "What a command printed, as it reads on the screen. Nothing if none has ended", .look,
+                  takes: [.init("number", .integer, "Which, by its number in commands; the last one that ended, unless given"),
+                          .init("lines", .integer, "At most so many lines from its end"),
+                          .init("colors", .flag, "With the sequences that colour it")],
+                  gives: [.init("text", .text, "Its output"), .init("cut", .flag, "The beginning has left the history"),
+                          .init("number", .integer, "Which command it was"), .init("command", .text, "The line"),
+                          .init("folder", .text, "Where it ran"), .init("began", .number, "When, in seconds since 1970"),
+                          .init("seconds", .number, "How long it took, or has taken so far"),
+                          .init("running", .flag, "Whether it still runs"), .init("status", .integer, "How it ended")]),
             .init("wait", "Waits until something happens", .look, takes: [
                 .init("until", .text, "The prompt is back (idle, unless given), an agent stops working, the shell ends, or text appears",
                       options: ["idle", "agent", "exit", "text"]),
@@ -55,7 +66,10 @@ extension BlockContract {
             ]),
         ],
         events: [
-            .init("command", "A command began or ended", gives: [.init("command", .text, "Which"), .init("status", .integer, "How it ended")]),
+            .init("command", "A command began or ended", gives: [
+                .init("command", .text, "Which"), .init("status", .integer, "How it ended"),
+                .init("number", .integer, "Its number in commands, if it is there"), .init("seconds", .number, "How long it took"),
+            ]),
             .init("agent", "An agent does something else, or is gone", gives: [.init("tool", .text, "Which"), .init("phase", .text, "What it does now")]),
         ],
         streams: [terminalStream])

@@ -248,16 +248,151 @@ final class Screen {
     var shown: String { screenText() ?? "" }
     var plainText: String { String(decoding: Self.format(term, GHOSTTY_FORMATTER_FORMAT_PLAIN), as: UTF8.self) }
 
+    // MARK: Places
+
+    /// A cell by its column and its row, counted from the first of the history.
+    struct Point: Codable, Equatable { var x: UInt16, y: UInt32 }
+
+    /// A cell that is found again wherever it goes: into the history, or to
+    /// another row when the width changes.
+    final class Anchor {
+        private let ref: GhosttyTrackedGridRef
+        fileprivate init(_ r: GhosttyTrackedGridRef) { ref = r }
+        deinit { ghostty_tracked_grid_ref_free(ref) }
+        /// Nil once its row was dropped at the far end of the history. Of a history
+        /// that was erased it is the first row there is.
+        var point: Point? {
+            var c = GhosttyPointCoordinate()
+            return ghostty_tracked_grid_ref_point(ref, GHOSTTY_POINT_TAG_SCREEN, &c) == GHOSTTY_SUCCESS ? Point(x: c.x, y: c.y) : nil
+        }
+    }
+
+    /// Nil on the alternate screen, which is gone with the program that uses it.
+    func anchor(_ at: Point) -> Anchor? {
+        var r: GhosttyTrackedGridRef?
+        guard !onAlternate, ghostty_terminal_grid_ref_track(term, Self.screenPoint(at), &r) == GHOSTTY_SUCCESS, let r else { return nil }
+        return Anchor(r)
+    }
+    private static func screenPoint(_ at: Point) -> GhosttyPoint {
+        var p = GhosttyPoint()
+        p.tag = GHOSTTY_POINT_TAG_SCREEN
+        p.value.coordinate = GhosttyPointCoordinate(x: at.x, y: at.y)
+        return p
+    }
+
+    var columns: UInt16 { Self.number(term, GHOSTTY_TERMINAL_DATA_COLS) }
+    /// The first row that isn't history.
+    var top: UInt32 {
+        var n = 0
+        ghostty_terminal_get(term, GHOSTTY_TERMINAL_DATA_SCROLLBACK_ROWS, &n)
+        return UInt32(clamping: n)
+    }
+    var cursor: Point {
+        Point(x: Self.number(term, GHOSTTY_TERMINAL_DATA_CURSOR_X), y: top + UInt32(Self.number(term, GHOSTTY_TERMINAL_DATA_CURSOR_Y)))
+    }
+    /// Where the next character goes, also when that is past the last column.
+    var end: Point {
+        var wraps = false, p = cursor
+        ghostty_terminal_get(term, GHOSTTY_TERMINAL_DATA_CURSOR_PENDING_WRAP, &wraps)
+        if wraps { p.x += 1 }
+        return p
+    }
+
+    /// What stands from one place up to another on the screen of the shell, also
+    /// behind a full-screen program. Lines that were too long for a row are whole.
+    /// `lines`: of its end, without the empty ones there.
+    func text(from a: Point, to b: Point, lines: Int? = nil, colors: Bool = false) -> String {
+        guard b.y > a.y || b.y == a.y && b.x > a.x, lines ?? 1 > 0 else { return "" }
+        let behind = onAlternate ? cloneWithoutAlternate() : nil
+        defer { if let behind { ghostty_terminal_free(behind) } }
+        let t = behind ?? term, last = b.x > 0 ? Point(x: b.x - 1, y: b.y) : Point(x: columns - 1, y: b.y - 1)
+        func text(_ from: Point, _ to: Point, _ format: GhosttyFormatterFormat) -> String {
+            var s = GhosttySelection()
+            s.size = MemoryLayout<GhosttySelection>.size
+            guard let from = Self.ref(t, from), let to = Self.ref(t, to) else { return "" }
+            s.start = from
+            s.end = to
+            return String(decoding: Self.format(t, format, modes: false, state: false, selection: s).filter { $0 != 0x0D }, as: UTF8.self)
+        }
+        var start = a
+        if var left = lines {
+            // Found here and not in the text: a line cut out of that would be without
+            // the colours that began above it.
+            var y = last.y
+            while y > a.y, text(Point(x: 0, y: y), Point(x: columns - 1, y: y), GHOSTTY_FORMATTER_FORMAT_PLAIN).allSatisfy(\.isWhitespace) { y -= 1 }
+            while y > a.y {
+                if !Self.row(t, y, GHOSTTY_ROW_DATA_WRAP_CONTINUATION, false) { left -= 1 }
+                if left == 0 { start = Point(x: 0, y: y); break }
+                y -= 1
+            }
+        }
+        return text(start, last, colors ? GHOSTTY_FORMATTER_FORMAT_VT : GHOSTTY_FORMATTER_FORMAT_PLAIN)
+    }
+    private static func ref(_ t: GhosttyTerminal?, _ at: Point) -> GhosttyGridRef? {
+        var r = GhosttyGridRef()
+        r.size = MemoryLayout<GhosttyGridRef>.size
+        return ghostty_terminal_grid_ref(t, screenPoint(at), &r) == GHOSTTY_SUCCESS ? r : nil
+    }
+
+    private static func row<T>(_ t: GhosttyTerminal?, _ y: UInt32, _ key: GhosttyRowData, _ value: T) -> T {
+        var row = GhosttyRow(), value = value
+        guard var r = ref(t, Point(x: 0, y: y)), ghostty_grid_ref_row(&r, &row) == GHOSTTY_SUCCESS else { return value }
+        withUnsafeMutablePointer(to: &value) { _ = ghostty_row_get(row, key, $0) }
+        return value
+    }
+
+    /// What was typed at the prompt above the cursor, by the cells that the shell
+    /// says hold it: for one that doesn't tell what it runs.
+    func typedLine() -> String? {
+        let end = cursor.y, first = end > top + 100 ? end - 100 : top
+        var rows: [(from: Point, to: Point)] = []
+        for y in (first..<max(end, first)).reversed() {
+            let kind = Self.row(term, y, GHOSTTY_ROW_DATA_SEMANTIC_PROMPT, GHOSTTY_ROW_SEMANTIC_NONE)
+            guard kind != GHOSTTY_ROW_SEMANTIC_NONE else { break }
+            let typed = (0..<columns).filter { isTyped(Point(x: $0, y: y)) }
+            if let a = typed.first, let b = typed.last { rows.append((Point(x: a, y: y), Point(x: b + 1, y: y))) }
+            if kind == GHOSTTY_ROW_SEMANTIC_PROMPT { break }
+        }
+        var lines: [(from: Point, to: Point)] = []
+        for r in rows.reversed() {
+            if !lines.isEmpty, Self.row(term, r.from.y, GHOSTTY_ROW_DATA_WRAP_CONTINUATION, false) { lines[lines.count - 1].to = r.to } else { lines.append(r) }
+        }
+        let text = lines.map { self.text(from: $0.from, to: $0.to) }.joined(separator: "\n")
+        return text.allSatisfy(\.isWhitespace) ? nil : text
+    }
+    private func isTyped(_ p: Point) -> Bool {
+        var cell = GhosttyCell(), kind = GHOSTTY_CELL_SEMANTIC_OUTPUT, isText = false
+        guard var r = Self.ref(term, p), ghostty_grid_ref_cell(&r, &cell) == GHOSTTY_SUCCESS else { return false }
+        ghostty_cell_get(cell, GHOSTTY_CELL_DATA_SEMANTIC_CONTENT, &kind)
+        ghostty_cell_get(cell, GHOSTTY_CELL_DATA_HAS_TEXT, &isText)
+        return kind == GHOSTTY_CELL_SEMANTIC_INPUT && isText
+    }
+
+    /// Where the output before the cursor ends. After output without a line break
+    /// zsh writes a `%` in reverse and then spaces until the row is full, before it
+    /// says that the command is over.
+    var endOfOutput: Point {
+        let end = end
+        guard end.x == 0, end.y > 0, Self.row(term, end.y - 1, GHOSTTY_ROW_DATA_WRAP, false) else { return end }
+        for x in (0..<columns).reversed() {
+            let p = Point(x: x, y: end.y - 1)
+            var cell = GhosttyCell(), code: UInt32 = 0, style = GhosttyStyle()
+            style.size = MemoryLayout<GhosttyStyle>.size
+            guard var r = Self.ref(term, p), ghostty_grid_ref_cell(&r, &cell) == GHOSTTY_SUCCESS else { return end }
+            ghostty_cell_get(cell, GHOSTTY_CELL_DATA_CODEPOINT, &code)
+            if code == 0 || code == 0x20 { continue }
+            let isMark = code == 0x25 || code == 0x23
+            return isMark && ghostty_grid_ref_style(&r, &style) == GHOSTTY_SUCCESS && style.inverse && style.bold ? p : end
+        }
+        return end
+    }
+
     /// The shell's history, coloured, and nothing of the terminal's state: for
     /// showing above a new shell. What a full-screen program drew is left out.
     func history() -> Data {
         guard onAlternate else { return Self.format(term, GHOSTTY_FORMATTER_FORMAT_VT, modes: false, state: false) }
-        guard let clone = clone() else { return Data() }
+        guard let clone = cloneWithoutAlternate() else { return Data() }
         defer { ghostty_terminal_free(clone) }
-        for seq in ["\u{1b}\\", "\u{1b}[?1049l"] {
-            let b = Array(seq.utf8)
-            ghostty_terminal_vt_write(clone, b, b.count)
-        }
         return Self.format(clone, GHOSTTY_FORMATTER_FORMAT_VT, modes: false, state: false)
     }
 
@@ -282,11 +417,7 @@ final class Screen {
         // The formatter writes only the active screen. With vim open that
         // would lose the shell's history behind it, so a clone leaves the
         // alternate screen and supplies the primary one first.
-        if onAlternate, let clone = clone() {
-            for seq in ["\u{1b}\\", "\u{1b}[?1049l"] {
-                let b = Array(seq.utf8)
-                ghostty_terminal_vt_write(clone, b, b.count)
-            }
+        if onAlternate, let clone = cloneWithoutAlternate() {
             if isTaller { Self.resize(clone, size, mayMove: true) }
             // Modes belong to the live screen and follow with it.
             out.append(Self.format(clone, GHOSTTY_FORMATTER_FORMAT_VT, modes: false))
@@ -317,6 +448,13 @@ final class Screen {
         guard ghostty_snapshot_encode_alloc(term, nil, &p, &n) == GHOSTTY_SUCCESS, let p else { return nil }
         defer { ghostty_free(nil, p, n) }
         return Self.decode(UnsafeRawBufferPointer(start: p, count: n))
+    }
+
+    /// As the screen will be once the full-screen program has left.
+    private func cloneWithoutAlternate() -> GhosttyTerminal? {
+        let t = clone()
+        if t != nil { for seq in ["\u{1b}\\", "\u{1b}[?1049l"] { Self.write(t, seq) } }
+        return t
     }
 
     /// Everything about it, for `init(snapshot:)`, only during the call.

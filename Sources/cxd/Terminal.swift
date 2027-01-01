@@ -31,6 +31,10 @@ extension Pane: BuiltInBlock {
             "viewers": .integer(viewers.count), "pid": .integer(max(0, Int(pid))),
         ])
     }
+    static func json(_ r: Cx.Ran) -> JSON {
+        .object(some: ["number": .integer(Int(clamping: r.number)), "command": r.command.map { .text($0) }, "folder": r.folder.map { .text($0) },
+                       "began": .number(r.began), "seconds": .number(r.seconds), "running": .flag(r.running), "status": r.status.map { .integer(Int($0)) }])
+    }
     static func json(_ a: Cx.Agent) -> JSON { .object(["tool": .text(a.tool), "phase": .text(a.phase.rawValue)]) }
 
     func call(_ method: String, _ args: JSON, for client: Client, _ answer: @escaping BlockAnswer) {
@@ -45,6 +49,18 @@ extension Pane: BuiltInBlock {
             sees { [self] in
                 done(["text": .text(args["lines"]?.integer.map { isColored ? screen.coloredText(last: $0) : screen.visibleText(last: $0) } ?? screen.plainText)])
             }
+        case "commands": done(["commands": .list(commands.list.map(Self.json))])
+        case "output":
+            let number = args["number"]?.integer
+            guard let ran = commands.list.last(where: { c in number.map { c.number == UInt64(exactly: $0) } ?? !c.running }) else {
+                return number.map { refuse("command \($0) isn't there, or no longer") } ?? done()
+            }
+            guard let out = commands.output(of: ran.number, lines: args["lines"]?.integer, colors: args["colors"]?.flag == true) else { return refuse("command \(ran.number) shows a screen of its own now") }
+            guard case .object(var all) = Self.json(ran) else { return }
+            // As of `cx run`, without the line break it ends with.
+            all["text"] = .text(String(out.text.reversed().drop { $0.isNewline }.reversed()))
+            all["cut"] = out.isCut ? .flag(true) : nil
+            done(all)
         case "wait": wait(args, client, answer)
         case "send":
             input(Data(((args["text"]?.text ?? "") + (args["enter"]?.flag == true ? "\r" : "")).utf8))

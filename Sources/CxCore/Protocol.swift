@@ -348,6 +348,9 @@ public enum Cx {
         /// `command`: what is now the last thing done in it; see `PaneInfo`.
         public var did: String?
         public var exitCode: Int32?
+        /// `command`: which of the pane's it is, by the same number when it begins
+        /// and ends. Missing for what isn't recorded.
+        public var ran: Ran?
         public var placement: Placement?
         public var regroup: Regroup?
         /// The change to the session's layout that this is about.
@@ -384,6 +387,28 @@ public enum Cx {
         /// It was typed in a shell that the pane's own is not aware of.
         public var isFar: Bool?
         public init(command: String, ran: Double) { self.command = command; self.ran = ran }
+    }
+
+    /// A command that a pane's shell ran, as the shell reported it.
+    public struct Ran: Codable, Sendable, Equatable {
+        /// Which one it is in its pane: higher than that of any before, not always
+        /// by one.
+        public var number: UInt64
+        /// The line that was typed. Missing if the shell doesn't say, and it can't be
+        /// read at the prompt either.
+        public var command: String?
+        /// Where the shell was, if that is a folder on its pane's machine.
+        public var folder: String?
+        /// When it was started, in seconds since 1970.
+        public var began: Double
+        /// How long it took or, while it runs, has taken so far.
+        public var seconds: Double
+        public var running: Bool
+        public var status: Int32?
+        public init(number: UInt64, command: String?, folder: String?, began: Double) {
+            self.number = number; self.command = command; self.folder = folder; self.began = began
+            seconds = 0; running = true
+        }
     }
 
     public struct PaneInfo: Codable, Sendable {

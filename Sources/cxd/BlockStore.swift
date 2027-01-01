@@ -15,6 +15,9 @@ struct SavedPane: Codable {
     var size: Cx.Size?
     /// See `Cx.PaneInfo`.
     var did: String?, from: String?
+    /// The number of the last command in it. The commands themselves aren't kept:
+    /// a new shell begins, and its history is only text by then.
+    var commands: UInt64?
 
     /// The conversation that was in it goes on somewhere else too, so this one
     /// takes a copy of it where the agent can.

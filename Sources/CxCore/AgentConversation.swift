@@ -14,6 +14,10 @@ public enum AgentConversation {
         "gemini": [".gemini/tmp"],
     ]
 
+    /// Those that Conterm X follows. Any program may report how it is doing as they
+    /// do.
+    public static let agents: Set = ["claude", "codex", "gemini", "opencode"]
+
     /// Whether `name` can be a conversation of `tool`. Its file may not be there
     /// yet: an agent names it before the first message.
     public static func accepts(_ name: String, of tool: String, home: String) -> Bool {

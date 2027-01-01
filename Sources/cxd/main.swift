@@ -255,11 +255,12 @@ final class Server {
             guard let self, let p, let b else { return }
             var e = Cx.Event(kind, pane: p.id, session: self.sessions.session(of: p.id))
             if kind == .agent { e.agent = p.activity.agent }
-            else { e.command = p.activity.command; e.exitCode = p.activity.exitCode; e.did = p.activity.did }
+            else { e.command = p.activity.command; e.exitCode = p.activity.exitCode; e.did = p.activity.did; e.ran = p.commands.latest }
             self.tell(e)
             self.remember(e, p)
             let data = kind == .agent ? p.activity.agent.map(Pane.json) ?? .object([:])
-                : .object(some: ["command": e.command.map { .text($0) }, "status": e.exitCode.map { .integer(Int($0)) }])
+                : .object(some: ["command": e.command.map { .text($0) }, "status": e.exitCode.map { .integer(Int($0)) },
+                                 "number": e.ran.map { .integer(Int(clamping: $0.number)) }, "seconds": e.ran.flatMap { $0.running ? nil : .number($0.seconds) }])
             self.happened(b, kind.rawValue, data)
             self.stateChanged(b)
             file?.heard(kind.rawValue, data)
