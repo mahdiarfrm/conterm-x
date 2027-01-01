@@ -1,0 +1,362 @@
+Conterm-local, no upstream pull request.
+
+An app can jump from prompt to prompt, but not learn where they are or
+which command was typed at one. This adds both.
+
+`OSC 133 ; R ; aid=N` says that the cursor's row is the first of the
+prompt at which command N is typed. The letter is in no specification.
+cxd puts it right behind the shell's own mark and before each prompt of
+a replay. It only sets the row, never what is printed next to it, so a
+replay doesn't leave the cursor inside a prompt, and it is no message
+to the app. N is kept in what was padding of the row, 23 bits; a larger
+one counts as none.
+
+`ghostty_surface_prompts` gives the rows of the viewport that are part
+of a prompt or of the line typed at it, `ghostty_surface_prompt_at` the
+prompt that a row or the output in it belongs to. The second one walks
+up through the history.
+
+A reflow copied the kind of every source row to the row it was joined
+to. A prompt whose typed line wraps thus lost its first row once the
+window had been narrower and was wide again, and would lose N with it.
+Only the row that begins a new one is copied now.
+
+Made against libghostty 1.4.0 (83fb956), on top of 0002–0005.
+
+diff --git a/include/ghostty.h b/include/ghostty.h
+index 9a12b9c..ce497b3 100644
+--- a/include/ghostty.h
++++ b/include/ghostty.h
+@@ -455,6 +455,13 @@ typedef struct {
+   uintptr_t text_len;
+ } ghostty_text_s;
+ 
++// A row of a prompt or of what was typed at it. See PageList.PromptRow.
++typedef struct {
++  int32_t y;
++  uint32_t command;
++  bool first;
++} ghostty_prompt_s;
++
+ typedef enum {
+   GHOSTTY_POINT_ACTIVE,
+   GHOSTTY_POINT_VIEWPORT,
+@@ -1240,6 +1247,12 @@ GHOSTTY_API bool ghostty_surface_read_text(ghostty_surface_t,
+                                               ghostty_selection_s,
+                                               ghostty_text_s*);
+ GHOSTTY_API void ghostty_surface_free_text(ghostty_surface_t, ghostty_text_s*);
++GHOSTTY_API uintptr_t ghostty_surface_prompts(ghostty_surface_t,
++                                              ghostty_prompt_s*,
++                                              uintptr_t);
++GHOSTTY_API bool ghostty_surface_prompt_at(ghostty_surface_t,
++                                           uint32_t,
++                                           ghostty_prompt_s*);
+ 
+ #ifdef __APPLE__
+ GHOSTTY_API void ghostty_surface_set_display_id(ghostty_surface_t, uint32_t);
+diff --git a/src/apprt/embedded.zig b/src/apprt/embedded.zig
+index 697f0a7..487e277 100644
+--- a/src/apprt/embedded.zig
++++ b/src/apprt/embedded.zig
+@@ -1941,6 +1941,34 @@ pub const CAPI = struct {
+         return readTextLocked(surface, core_sel, result);
+     }
+ 
++    /// The rows of the viewport that belong to a prompt, from the top, as many
++    /// as there is room for. Returns how many there are.
++    export fn ghostty_surface_prompts(
++        surface: *Surface,
++        out: [*]terminal.PageList.PromptRow,
++        cap: usize,
++    ) usize {
++        const state = &surface.core_surface.renderer_state;
++        state.mutex.lockUncancelable(global.io());
++        defer state.mutex.unlock(global.io());
++        return state.terminal.screens.active.pages.viewportPrompts(out[0..cap]);
++    }
++
++    /// The prompt that a row of the viewport belongs to, or the output in that
++    /// row. This may look at all of the history, so don't call it for each
++    /// frame.
++    export fn ghostty_surface_prompt_at(
++        surface: *Surface,
++        y: u32,
++        result: *terminal.PageList.PromptRow,
++    ) bool {
++        const state = &surface.core_surface.renderer_state;
++        state.mutex.lockUncancelable(global.io());
++        defer state.mutex.unlock(global.io());
++        result.* = state.terminal.screens.active.pages.viewportPromptAt(y) orelse return false;
++        return true;
++    }
++
+     fn readTextLocked(
+         surface: *Surface,
+         core_sel: terminal.Selection,
+diff --git a/src/terminal/PageList.zig b/src/terminal/PageList.zig
+index 8a62b6f..cadc188 100644
+--- a/src/terminal/PageList.zig
++++ b/src/terminal/PageList.zig
+@@ -2785,7 +2785,10 @@ const ReflowCursor = struct {
+     }
+ 
+     fn copyRowMetadata(self: *ReflowCursor, other: *const Row) void {
++        // What a wrapped line goes on with doesn't say what its first row is.
++        if (self.x > 0) return;
+         self.page_row.semantic_prompt = other.semantic_prompt;
++        self.page_row.command = other.command;
+     }
+ };
+ 
+@@ -6411,6 +6414,60 @@ pub fn promptIterator(
+     };
+ }
+ 
++/// A row of a prompt or of what was typed at it.
++pub const PromptRow = extern struct {
++    /// Counted from the first row of the viewport, so negative above it.
++    y: i32,
++
++    /// The number of the command typed there, or zero if none was given.
++    command: u32,
++
++    /// Whether the prompt begins in this row.
++    first: bool,
++};
++
++/// The rows of the viewport that belong to a prompt, from the top, as many as
++/// `out` has room for. Returns how many there are in `out`.
++pub fn viewportPrompts(self: *const PageList, out: []PromptRow) usize {
++    var len: usize = 0;
++    var command: ?u32 = null;
++    var it = self.rowIterator(.right_down, .{ .viewport = .{} }, null);
++    for (0..self.rows) |y| {
++        if (len == out.len) break;
++        const p = it.next() orelse break;
++        const row = p.rowAndCell().row;
++        const first = !row.wrap_continuation and row.semantic_prompt == .prompt;
++        if (first) {
++            command = row.command;
++        } else if (y == 0) {
++            command = if (p.promptStart()) |start| start.rowAndCell().row.command else null;
++        } else if (!row.wrap_continuation and row.semantic_prompt == .none) {
++            command = null;
++        }
++        out[len] = .{ .y = @intCast(y), .command = command orelse continue, .first = first };
++        len += 1;
++    }
++    return len;
++}
++
++/// The prompt that a row of the viewport belongs to, be it as part of the prompt
++/// or of what was printed after it. This may have to look at all of the history.
++pub fn viewportPromptAt(self: *const PageList, y: u32) ?PromptRow {
++    if (y >= self.rows) return null;
++    var p = self.pin(.{ .viewport = .{ .y = y } }) orelse return null;
++    var at: i32 = @intCast(y);
++    while (true) {
++        const row = p.rowAndCell().row;
++        if (!row.wrap_continuation and row.semantic_prompt == .prompt) return .{
++            .y = at,
++            .command = row.command,
++            .first = true,
++        };
++        p = p.up(1) orelse return null;
++        at -= 1;
++    }
++}
++
+ pub const CellIterator = struct {
+     row_it: RowIterator,
+     cell: ?Pin = null,
+@@ -7324,6 +7381,20 @@ pub const Pin = struct {
+         return .{ .row_it = row_it, .cell = cell };
+     }
+ 
++    /// The first row of the prompt that this row is a part of, if it is.
++    fn promptStart(self: Pin) ?Pin {
++        var p = self;
++        while (true) {
++            const row = p.rowAndCell().row;
++            if (!row.wrap_continuation) switch (row.semantic_prompt) {
++                .prompt => return p,
++                .prompt_continuation => {},
++                .none => return null,
++            };
++            p = p.up(1) orelse return null;
++        }
++    }
++
+     pub inline fn promptIterator(
+         self: Pin,
+         direction: Direction,
+diff --git a/src/terminal/Screen.zig b/src/terminal/Screen.zig
+index 0fd0167..58e33b7 100644
+--- a/src/terminal/Screen.zig
++++ b/src/terminal/Screen.zig
+@@ -3047,6 +3047,10 @@ pub fn cursorSetSemanticContent(self: *Screen, t: union(enum) {
+                 .initial, .right => .prompt,
+                 .continuation, .secondary => .prompt_continuation,
+             };
++
++            // A row is used again when a shell draws its prompt anew. What
++            // stands at the right is no new prompt.
++            if (kind == .initial) cursor.page_row.command = 0;
+         },
+     }
+ }
+diff --git a/src/terminal/Terminal.zig b/src/terminal/Terminal.zig
+index 8b2db56..b73f964 100644
+--- a/src/terminal/Terminal.zig
++++ b/src/terminal/Terminal.zig
+@@ -2228,6 +2228,21 @@ pub fn semanticPrompt(
+             });
+         },
+ 
++        .prompt_command => {
++            // Not in the spec: the row of the cursor is the first of a prompt,
++            // at which the command with the number in `aid` is typed. This
++            // leaves the kind of what is printed next as it is, so it can also
++            // stand in a copy of a screen whose commands ended long ago.
++            const screen: *Screen = self.screens.active;
++            const row = screen.cursor.page_row;
++            row.semantic_prompt = .prompt;
++            row.command = if (cmd.readOption(.aid)) |v|
++                std.fmt.parseInt(@TypeOf(row.command), v, 10) catch 0
++            else
++                0;
++            screen.semantic_prompt.seen = true;
++        },
++
+         .end_prompt_start_input => {
+             // End of prompt and start of user input, terminated by a OSC
+             // "133;C" or another prompt (OSC "133;P").
+@@ -15813,6 +15828,61 @@ test "Terminal: semantic prompt" {
+     }
+ }
+ 
++test "Terminal: semantic prompt command" {
++    const alloc = testing.allocator;
++    const io_impl = testing.io;
++    var t = try init(io_impl, alloc, .{ .cols = 20, .rows = 6 });
++    defer t.deinit(alloc);
++    var s = t.vtStream();
++    defer s.deinit();
++
++    // A prompt of two rows with a line that wraps, and one without a number.
++    s.nextSlice("\x1b]133;A\x07\x1b]133;R;aid=7\x07~\r\n> \x1b]133;B\x07");
++    s.nextSlice("aaaaaaaaaabbbbbbbbbbcccccccccc\r\n\x1b]133;C\x07one\r\ntwo\r\n");
++    s.nextSlice("\x1b]133;D\x07\x1b]133;A\x07> \x1b]133;B\x07");
++
++    const pages = &t.screens.active.pages;
++    const PromptRow = PageList.PromptRow;
++    var buf: [10]PromptRow = undefined;
++    const at_first = [_]PromptRow{
++        .{ .y = 0, .command = 7, .first = true },
++        .{ .y = 1, .command = 7, .first = false },
++        .{ .y = 2, .command = 7, .first = false },
++        .{ .y = 5, .command = 0, .first = true },
++    };
++    try testing.expectEqualSlices(PromptRow, &at_first, buf[0..pages.viewportPrompts(&buf)]);
++    try testing.expectEqual(@as(usize, 2), pages.viewportPrompts(buf[0..2]));
++    try testing.expectEqual(PromptRow{ .y = 0, .command = 7, .first = true }, pages.viewportPromptAt(4).?);
++    try testing.expectEqual(@as(?PromptRow, null), pages.viewportPromptAt(6));
++
++    // Narrower the long line takes more rows, and some leave the viewport.
++    s.nextSlice("\x1b]133;C\x07");
++    try t.resize(alloc, .{ .cols = 8, .rows = 6 });
++    {
++        const rows = buf[0..pages.viewportPrompts(&buf)];
++        try testing.expect(rows.len > 0 and rows[0].y == 0 and !rows[0].first and rows[0].command == 7);
++        try testing.expect(pages.viewportPromptAt(0).?.y < 0);
++        try testing.expectEqual(@as(u32, 7), pages.viewportPromptAt(0).?.command);
++    }
++
++    // As wide as before it's all as it was.
++    try t.resize(alloc, .{ .cols = 20, .rows = 6 });
++    try testing.expectEqualSlices(PromptRow, &at_first, buf[0..pages.viewportPrompts(&buf)]);
++
++    // A copy of a screen has nothing but these marks. Nothing is at a prompt then.
++    s.nextSlice("\x1b[2J\x1b[3J\x1b[H\x1b]133;R;aid=9\x07> aaaaaaaaaabbbbbbbbbbcccccccccc\r\nout\r\n");
++    s.nextSlice("\x1b]133;R;aid=x\x07> ");
++    const of_copy = [_]PromptRow{
++        .{ .y = 0, .command = 9, .first = true },
++        .{ .y = 1, .command = 9, .first = false },
++        .{ .y = 3, .command = 0, .first = true },
++    };
++    try testing.expectEqualSlices(PromptRow, &of_copy, buf[0..pages.viewportPrompts(&buf)]);
++    try testing.expectEqual(.output, t.screens.active.cursor.semantic_content);
++    for ([_]u16{ 12, 40, 20 }) |cols| try t.resize(alloc, .{ .cols = cols, .rows = 6 });
++    try testing.expectEqualSlices(PromptRow, &of_copy, buf[0..pages.viewportPrompts(&buf)]);
++}
++
+ test "Terminal: semantic prompt continuations" {
+     const alloc = testing.allocator;
+     const io_impl = testing.io;
+diff --git a/src/terminal/osc/parsers/semantic_prompt.zig b/src/terminal/osc/parsers/semantic_prompt.zig
+index ea25103..feecc33 100644
+--- a/src/terminal/osc/parsers/semantic_prompt.zig
++++ b/src/terminal/osc/parsers/semantic_prompt.zig
+@@ -25,6 +25,7 @@ pub const Command = struct {
+         fresh_line_new_prompt, // 'A'
+         new_command, // 'N'
+         prompt_start, // 'P'
++        prompt_command, // 'R', see Terminal.semanticPrompt
+         end_prompt_start_input, // 'B'
+         end_prompt_start_input_terminate_eol, // 'I'
+         end_input_start_output, // 'C'
+@@ -394,6 +395,13 @@ pub fn parse(parser: *Parser, _: ?u8) ?*OSCCommand {
+                 parser.command.semantic_prompt.options_unvalidated = data[2..];
+             },
+ 
++            'R' => prompt_command: {
++                parser.command = .{ .semantic_prompt = .init(.prompt_command) };
++                if (data.len == 1) break :prompt_command;
++                if (data[1] != ';') break :valid;
++                parser.command.semantic_prompt.options_unvalidated = data[2..];
++            },
++
+             else => break :valid,
+         }
+ 
+diff --git a/src/terminal/page.zig b/src/terminal/page.zig
+index 48d405b..4765f45 100644
+--- a/src/terminal/page.zig
++++ b/src/terminal/page.zig
+@@ -2109,7 +2109,10 @@ pub const Row = packed struct(u64) {
+     /// screen.
+     dirty: bool = false,
+ 
+-    _padding: u23 = 0,
++    /// The number of the command that is typed at the prompt which begins in
++    /// this row, or zero if none was given. Only means something while
++    /// `semantic_prompt` is `.prompt`.
++    command: u23 = 0,
+ 
+     /// The semantic prompt state of the row. See `semantic_prompt`.
+     pub const SemanticPrompt = enum(u2) {
+diff --git a/src/terminal/stream_terminal.zig b/src/terminal/stream_terminal.zig
+index aa61fb9..241cd5c 100644
+--- a/src/terminal/stream_terminal.zig
++++ b/src/terminal/stream_terminal.zig
+@@ -917,7 +917,7 @@ pub const Handler = struct {
+         try self.terminal.semanticPrompt(cmd);
+         const func = self.effects.semantic_prompt orelse return;
+         switch (cmd.action) {
+-            .fresh_line => {},
++            .fresh_line, .prompt_command => {},
+ 
+             // A and N accept the same k= option as P, and the terminal
+             // applies it, so report it for all three.
+diff --git a/src/termio/stream_handler.zig b/src/termio/stream_handler.zig
+index 0f1ee50..9704525 100644
+--- a/src/termio/stream_handler.zig
++++ b/src/termio/stream_handler.zig
+@@ -1500,6 +1500,7 @@ pub const StreamHandler = struct {
+             .fresh_line_new_prompt,
+             .new_command,
+             .prompt_start,
++            .prompt_command,
+             => {},
+         }
+ 
