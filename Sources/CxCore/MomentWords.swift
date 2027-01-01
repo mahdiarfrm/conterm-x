@@ -19,13 +19,24 @@ extension Cx.Moment {
     public var command: String { (text ?? "").split(separator: "\n").first.map(String.init) ?? "" }
 
     /// How long a command took.
-    public var took: String? {
-        seconds.map { s in
-            if s < 10 { return String(format: "%.1fs", max(s, 0)) }
-            // A clock that was set could make this any number.
-            let n = Int(min(max(s, 0), 1e9))
-            return n < 3600 ? "\(n / 60)m\(n % 60)s" : "\(n / 3600)h\(n % 3600 / 60)m"
-        }
+    public var took: String? { seconds.map(Cx.duration) }
+}
+
+extension Cx {
+    public static func duration(_ s: Double) -> String {
+        if s < 10 { return String(format: "%.1fs", max(s, 0)) }
+        // A clock that was set could make this any number.
+        let n = Int(min(max(s, 0), 1e9))
+        return n < 3600 ? "\(n / 60)m\(n % 60)s" : "\(n / 3600)h\(n % 3600 / 60)m"
+    }
+}
+
+extension Cx.Ran {
+    /// On one line, as a moment of the timeline says it.
+    public var words: String {
+        let line = (command ?? "").split(separator: "\n").first.map(String.init) ?? "?"
+        let how = running ? "running" : status.map { $0 == 0 ? "done" : "status \($0)" } ?? "ended"
+        return "$ \(line.withoutControls)  (\(how), \(Cx.duration(seconds)))"
     }
 }
 

@@ -217,7 +217,8 @@ Then `cx run` prints no output and ends with 125:
 cx: the command has ended, but this shell doesn't report output or status; zsh, fish and bash 4 or later do
 ```
 
-The output is on the screen, so `cx read` still has it.
+The output is on the screen, so `cx read` still has it. `cx commands` and
+`cx output` have nothing of such a pane.
 
 ## When it doesn't work
 

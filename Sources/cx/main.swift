@@ -15,6 +15,10 @@ Look
   ls                              running panes, with what each is doing
   sessions                        sessions, open and detached
   read [pane] [--lines N]         a pane's screen and history as text
+  commands [pane]                 what its shell ran, with how it ended
+  output [pane] [--at NUMBER] [--lines N] [--colors]
+                                  what one of those printed: the last that ended,
+                                  or the one with that number
   events [--blocks] [--after JOURNAL:NUMBER]
                                   follow what happens, one JSON object a line;
                                   with --blocks for blocks of every type, and
@@ -950,6 +954,8 @@ do {
             r.text = lines.suffix(Int(min(n, 1e9))).joined(separator: "\n")
         }
         if json { try printJSON(r) } else { print(r.text ?? "") }
+    case "commands": try commandsCommand(parse([]))
+    case "output": try outputCommand(parse(["--at", "--lines", "--colors"]))
     case "new":
         let a = parse(["--cwd", "-e"])
         let name = a.words.joined(separator: " ").trimmingCharacters(in: .whitespacesAndNewlines)

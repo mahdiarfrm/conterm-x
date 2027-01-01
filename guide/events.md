@@ -74,10 +74,13 @@ A split made in the app's window isn't told of this way. The new shell gives
 A command began, or ended if there is an `exitCode`. It comes from shells that
 [can report](cx.md#shells-that-can-t-report). `command` is missing if the shell
 didn't say which it was. `did` is what was last done in the pane, as in
-[`cx ls`](commands.md#cx-ls).
+[`cx ls`](commands.md#cx-ls). `ran` is the command as
+[`cx commands`](commands.md#cx-commands) lists it, with the same `number` when it
+begins and when it ends; that number is for `cx output --at`. It is missing for
+what isn't listed there.
 
 ```json
-{"event":"command","command":"false","number":200,"exitCode":1,"session":"B81D07E4","pane":"3F2A9C10"}
+{"event":"command","command":"false","number":200,"exitCode":1,"session":"B81D07E4","pane":"3F2A9C10","ran":{"number":12,"command":"false","folder":"/Users/you/app","began":1798380120.5,"seconds":0.01,"running":false,"status":1}}
 ```
 
 ### agent

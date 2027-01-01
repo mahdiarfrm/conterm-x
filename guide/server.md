@@ -184,6 +184,7 @@ journalctl --user -u conterm-x -n 100
 | --- | --- |
 | Panes and blocks together | 512; more with `CX_MAX_PANES` |
 | History of a pane while the server runs | 10 MB |
+| [Commands](commands.md#cx-commands) of a pane | The last 200 |
 | History that outlives a restart of the machine | The last 2 MB of each pane, saved every 30 seconds |
 | Output kept while no server runs | 4 MB for each pane; then the program waits |
 | Output that `cx run` returns | 4 MB; of more, the end |

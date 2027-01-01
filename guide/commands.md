@@ -96,6 +96,68 @@ cx read web --lines 20
 cx read $P | grep -i error
 ```
 
+### cx commands
+
+```
+cx commands [PANE]
+```
+
+Lists what the shell in a pane ran, the oldest first: a number, when it began,
+the line, how it ended and how long it took. The number is the command's own and
+goes up in a pane, not always by one.
+
+```
+$ cx commands web
+    3  Dec 27 14:02  $ npm install  (done, 0m48s)
+    4  Dec 27 14:03  $ npm test  (status 1, 3.2s)
+    6  Dec 27 14:05  $ npm run dev  (running, 2m5s)
+```
+
+`--json` prints a list of objects with `number`, `command`, `folder`, `began` in
+seconds since 1970, `seconds`, `running` and, once it has ended, `status`. There
+is no `folder` if the shell is on another machine, and no `command` if the line
+isn't known.
+
+The last 200 of a pane are there, as the shell reports them: one that
+[can't](cx.md#shells-that-can-t-report) has none. Left out are
+
+- a line that opens another shell, such as `ssh HOST`, `bash` or `sudo -i`. What
+  you type there is in the list if that shell reports it.
+- an agent that [says what it does](agent-status.md): Claude Code, Codex, Gemini
+  CLI and opencode, with the hooks of Conterm X. Without them it is a command like
+  any other.
+- a program that had the whole screen to itself, such as `vim` or `less`, unless
+  it left text behind when it ended.
+
+A command goes from the list when its output does: when you clear the screen or
+the history, or when newer output has pushed it out. The commands live in the
+server's memory. They are still there after an update of Conterm X, but not after
+the machine restarts.
+
+### cx output
+
+```
+cx output [PANE] [--at NUMBER] [--lines N] [--colors]
+```
+
+Prints what a command printed, as it reads in the pane: the last one that ended,
+or with `--at` the one with that number in `cx commands`, also while it runs.
+Without a pane it is the one `cx` runs in, so after a failed build this gives its
+last lines to another program:
+
+```sh
+cx output --lines 40 | pbcopy
+cx output web --at 4
+```
+
+`--lines` keeps the last `N` lines, not counting empty ones at the end.
+`--colors` leaves the sequences that colour the text in it. `--json` prints an
+object with the fields of `cx commands` and the `text`. If the output was longer
+than the pane's history, its end is printed, and `cut` is `true`.
+
+What was typed while the command ran is part of its output, as on the screen. A
+line that a program draws again and again is there once, as it was last.
+
 ### cx events
 
 ```

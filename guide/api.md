@@ -290,10 +290,12 @@ cx api '{"v":1,"op":"block","block":{"verb":"call","id":"'$P'","method":"read","
 A wrong name is answered with the right ones:
 
 ```
-a terminal has no method “nope”; it has read, wait, send, say, keys, run, resize, rename, report
+a terminal has no method “nope”; it has read, commands, output, wait, send, say, keys, run, resize, rename, report
 ```
 
-`cx block inspect terminal` prints what each takes and gives. How a type is
+`commands` and `output` are what [`cx commands`](commands.md#cx-commands) and
+[`cx output`](commands.md#cx-output) ask. `cx block inspect terminal` prints what
+each takes and gives. How a type is
 written is under [Blocks](blocks.md).
 
 ## The server itself

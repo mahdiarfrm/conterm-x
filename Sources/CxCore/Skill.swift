@@ -153,7 +153,8 @@ public enum CxSkill {
     background: `cx new NAME [-- command]`. Each prints the new pane's ID and takes `--cwd DIR`.
     - "run the tests beside this": `P=$(cx split)`, then `cx run $P 'npm test'`, which prints the output and exits \
     with its status. For what keeps running: `cx send $P 'npm run dev' --enter`, then `cx wait $P --text 'ready'`.
-    - "what does the other pane say": `cx ls` lists the panes, `cx read PANE --lines 50` prints one.
+    - "what does the other pane say": `cx ls` lists the panes, `cx read PANE --lines 50` prints one, and \
+    `cx output PANE` only what the last command in it printed.
     - "stop it": `cx key PANE ctrl-c`. "Close it": `cx kill PANE`, only for a pane you opened or the user named.
     - "make it bigger", "swap them", "zoom", "go to": `cx resize`, `swap`, `zoom`, `focus`.
     - "start another agent on this": `P=$(cx split -- claude)`, `cx wait $P --agent`, then `cx send $P 'the task'; cx key $P enter`.
@@ -205,6 +206,8 @@ public enum CxSkill {
     cx ls --json          # every pane: id, session, cwd, running, command, exitCode, agent
     cx sessions --json    # every session: id, number, label, open, panes
     cx read PANE --lines 50
+    cx commands PANE      # what its shell ran: number, line, exit status, how long it took
+    cx output PANE        # what the last command that ended printed; --at NUMBER for another
     ```
 
     IDs may be shortened to four or more characters. Use full IDs in scripts.

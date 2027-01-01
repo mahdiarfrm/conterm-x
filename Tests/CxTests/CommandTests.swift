@@ -521,7 +521,7 @@ import Testing
         #expect(try h.cx(["run", asked, "echo \"<$NO_COLOR>\""]).out == "<1>")
     }
 
-    private static let bash = (["/opt/homebrew/bin/bash", "/usr/local/bin/bash"] + (CxTools.isMac ? [] : ["/bin/bash"])).first { FileManager.default.isExecutableFile(atPath: $0) }
+    static let bash = (["/opt/homebrew/bin/bash", "/usr/local/bin/bash"] + (CxTools.isMac ? [] : ["/bin/bash"])).first { FileManager.default.isExecutableFile(atPath: $0) }
 
     @Test(.enabled(if: bash != nil)) func bashReportsItsCommands() throws {
         let h = try Harness()

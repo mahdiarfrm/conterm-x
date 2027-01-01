@@ -195,8 +195,8 @@ barrier:
 - It leaves `cx tailscale on`, `login` and `logout`, `cx server install` and
   `cx server stop` alone, unless you asked for them.
 
-To let it look without asking, allow `cx ls`, `cx sessions`, `cx read` and
-`cx wait`, and nothing else. What is on your screens can be read that way, so
+To let it look without asking, allow `cx ls`, `cx sessions`, `cx read`,
+`cx commands`, `cx output` and `cx wait`, and nothing else. What is on your screens can be read that way, so
 don't leave a secret in a pane. [Security and privacy](security.md) has more.
 
 ## Take it away

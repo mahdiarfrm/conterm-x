@@ -54,6 +54,6 @@ enum Timeline {
     }
 }
 
-private extension String {
+extension String {
     func leftPadded(_ n: Int) -> String { String(repeating: " ", count: max(0, n - count)) + self }
 }
