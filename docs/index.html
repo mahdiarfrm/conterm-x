@@ -12,10 +12,11 @@
 <meta property="og:image" content="https://mahdiarfrm.github.io/conterm-x/assets/banner.png">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="assets/icon.png">
-<link rel="stylesheet" href="site.css?v=0.34.0d">
-<script src="figures.js?v=0.34.0d" defer></script>
-<script src="hero.js?v=0.34.0d" defer></script>
-<script src="site.js?v=0.34.0d" defer></script>
+<link rel="stylesheet" href="site.css?v=0.34.0f">
+<script src="figures.js?v=0.34.0f" defer></script>
+<script src="hero.js?v=0.34.0f" defer></script>
+<script src="stack.js?v=0.34.0f" defer></script>
+<script src="site.js?v=0.34.0f" defer></script>
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
@@ -220,14 +221,7 @@ cx -S myhost open api</code></pre>
         <h2 id="base-title">Made of parts that work</h2>
         <p>The hard parts come from open projects that have done them for years. Conterm X puts them in one window, and keeps them running.</p>
       </div>
-      <div class="stack" id="stack" aria-hidden="true">
-        <i data-of="tailscale"><b><img src="assets/logos/tailscale.svg" alt=""></b><span>Tailscale</span></i>
-        <i data-of="lua"><b><img src="assets/logos/lua.svg" alt=""></b><span>Lua</span></i>
-        <i data-of="neovim"><b><img src="assets/logos/neovim.svg" alt=""></b><span>Neovim</span></i>
-        <i data-of="webkit"><b><img src="assets/logos/webkit.svg" alt=""></b><span>WebKit</span></i>
-        <i data-of="ghostty"><b><img src="assets/logos/ghostty.svg" alt=""></b><span>libghostty</span></i>
-        <i class="top"><img src="assets/text-logo.png" alt="" width="240" height="77"></i>
-      </div>
+      <canvas class="stack" id="stack" aria-hidden="true"></canvas>
       <dl>
         <div data-of="ghostty"><dt><a href="https://ghostty.org">libghostty</a></dt><dd>The core of Ghostty draws every terminal.</dd></div>
         <div data-of="webkit"><dt><a href="https://webkit.org">WebKit</a></dt><dd>The engine of Safari shows pages and documents.</dd></div>

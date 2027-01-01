@@ -77,27 +77,21 @@ for (const room of document.querySelectorAll("[data-tabs]")) {
   show(buttons[0]);
 }
 
-// The pile of what it is built on. Which plate is out follows from how high the
-// pointer is, not from what lies under it: the plates move away from below it.
-const stack = find("stack"), plates = [...stack.children].reverse(), rows = [...document.querySelectorAll(".base dl div")];
-function takeOut(plate) {
-  stack.classList.toggle("open", plate !== null);
-  const at = plates.indexOf(plate);
-  stack.style.setProperty("--down", Math.max(0, at));
-  plates.forEach((p, i) => { p.classList.toggle("up", p === plate && i > 0); p.style.setProperty("--from", at < 0 ? 0 : Math.abs(i - at)); });
-  rows.forEach(r => r.classList.toggle("up", at > 0 && r.dataset.of === plate.dataset.of));
-}
-function reach(event) {
-  const box = stack.getBoundingClientRect(), share = (event.clientY - box.top) / box.height;
-  // The one at the top is seen whole, of the others only their front.
-  takeOut(plates[Math.max(0, Math.min(plates.length - 1, Math.floor((share - .36) / .105) + 1))]);
-}
-for (const name of ["pointermove", "pointerdown"]) stack.addEventListener(name, reach);
-stack.addEventListener("pointerleave", event => { if (event.pointerType === "mouse") takeOut(null); });
-for (const row of rows) {
-  const plate = stack.querySelector(`[data-of=${row.dataset.of}]`);
-  for (const [name, on] of [["pointerenter", true], ["pointerleave", false], ["focusin", true], ["focusout", false]]) row.addEventListener(name, () => takeOut(on ? plate : null));
-}
+// What it is built on. A plate slides out as the pointer is on it or on its line
+// in the list. Made when the page comes near to it, as that takes a moment.
+const bed = find("stack"), rows = [...document.querySelectorAll(".base dl div")]; let stack = null;
+new IntersectionObserver((seen, self) => {
+  if (!seen.some(e => e.isIntersecting)) return;
+  self.disconnect();
+  try { stack = new Stack(bed, { calm, chosen: name => rows.forEach(r => r.classList.toggle("up", r.dataset.of === name)) }); }
+  catch { return bed.classList.add("plain"); }
+  stack.load("assets/logos").catch(() => {});
+}, { rootMargin: "900px 0px" }).observe(bed);
+for (const name of ["pointermove", "pointerdown"]) bed.addEventListener(name, e => stack?.take(stack.find(e.offsetX, e.offsetY)));
+bed.addEventListener("pointerleave", e => { if (e.pointerType === "mouse") stack?.take(null); });
+find("base").addEventListener("pointermove", e => { if (e.pointerType === "mouse") { const r = bed.getBoundingClientRect(); stack?.light((e.clientX - r.left) / r.width * 2 - 1, (e.clientY - r.top) / r.height * 2 - 1); } });
+find("base").addEventListener("pointerleave", () => stack?.light(0, 0));
+for (const row of rows) for (const [name, on] of [["pointerenter", true], ["pointerleave", false], ["focusin", true], ["focusout", false]]) row.addEventListener(name, () => stack?.take(on ? row.dataset.of : null));
 
 find("copy").addEventListener("click", async event => {
   const button = event.currentTarget;
