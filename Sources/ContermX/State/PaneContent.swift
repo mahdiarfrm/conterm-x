@@ -21,6 +21,8 @@ protocol PaneContent: AnyObject {
     func close()
     /// Whether it is in sight. What isn't needs no drawing.
     func setVisible(_ on: Bool)
+    /// Its window shows another session for a while (`isOut`), or this one again.
+    func rest(_ isOut: Bool)
     /// Larger or smaller text; nil is the size that is set. False for what has
     /// one size only.
     func enlarge(by points: Double?) -> Bool
@@ -34,6 +36,7 @@ protocol PaneContent: AnyObject {
 
 extension PaneContent {
     func setVisible(_ on: Bool) {}
+    func rest(_ isOut: Bool) {}
     func enlarge(by points: Double?) -> Bool { false }
     func insert(_ text: String) -> Bool { false }
     func take(files: [String]) -> Bool { false }
@@ -49,6 +52,7 @@ extension Ghostty.SurfaceController: PaneContent {
     func find() -> Bool { false }
     var seesItsEnd: Bool { true }
     func close() { forceFreeSurface() }
+    func rest(_ isOut: Bool) { rests.tell(isOut) }
     func enlarge(by points: Double?) -> Bool {
         performBindingAction(points.map { $0 > 0 ? "increase_font_size:\(Int($0))" : "decrease_font_size:\(Int(-$0))" } ?? "reset_font_size")
     }
@@ -69,6 +73,8 @@ extension BlockHost: PaneContent {
     var seesItsEnd: Bool { false }
     /// The page itself goes with its block: the pane may only have left this window.
     func close() {}
+    /// What a page plays isn't to be heard from nowhere.
+    func rest(_ isOut: Bool) { model.browsed?.view.setAllMediaPlaybackSuspended(isOut) }
     func enlarge(by points: Double?) -> Bool {
         guard let page = model.browsed else { return false }
         page.enlarge(by: points)

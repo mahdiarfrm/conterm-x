@@ -9,7 +9,10 @@ protocol EditorWire: AnyObject {
     func typed()
     func resize(_ s: Cx.Size)
     func stop()
+    /// Out of sight it has no connection, and gets one once it is back.
+    func rest(_ isOut: Bool)
 }
+extension EditorWire { func rest(_ isOut: Bool) {} }
 
 /// The connection to a Neovim, through the server of the machine it runs on.
 ///
@@ -39,7 +42,8 @@ final class EditorLink: EditorWire, @unchecked Sendable {
     /// The connection from its beginning, when nothing may be sent yet but the
     /// thread already waits for what it says.
     private var opened: Int32 = -1
-    private var isStopped = false
+    private var isStopped = false, isResting = false
+    private let back = DispatchSemaphore(value: 0)
     private var size: Cx.Size
     /// The size that the request had.
     private var asked: Cx.Size?
@@ -86,6 +90,14 @@ final class EditorLink: EditorWire, @unchecked Sendable {
             isStopped = true
             // Wakes the thread, which closes it.
             if opened >= 0 { shutdown(opened, Int32(SHUT_RDWR)) }
+            if isResting { back.signal() }
+        }
+    }
+    func rest(_ isOut: Bool) {
+        lock.withLock {
+            guard isResting != isOut, !isStopped else { return }
+            isResting = isOut
+            if !isOut { back.signal() } else if opened >= 0 { shutdown(opened, Int32(SHUT_RDWR)) }
         }
     }
 
@@ -103,6 +115,7 @@ final class EditorLink: EditorWire, @unchecked Sendable {
     private func run() {
         var failures = 0
         while !lock.withLock({ isStopped }) {
+            while lock.withLock({ isResting && !isStopped }) { back.wait() }
             do {
                 guard let new = try open() else { throw CxSocket.Failure("") }
                 // What is being sent has to end before the number of the descriptor
@@ -114,6 +127,8 @@ final class EditorLink: EditorWire, @unchecked Sendable {
                 if began.timeIntervalSinceNow < -5 { failures = 0 }
             } catch let e as End { return say(.ended(e.why)) } catch {}
             guard !lock.withLock({ isStopped }) else { return }
+            // What is on it stays as it is, and nobody is told.
+            if lock.withLock({ isResting }) { isJoined = false; failures = 0; continue }
             failures += 1
             // The server here makes way for a new one within a second or two.
             // Another machine may be away for as long as it likes.

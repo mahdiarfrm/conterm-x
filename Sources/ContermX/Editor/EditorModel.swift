@@ -52,6 +52,9 @@ final class EditorModel {
         link?.stop()
         link = nil
     }
+    /// Neovim is as small as the smallest that shows it, so it is let go of while
+    /// this is out of sight.
+    func rest(_ isOut: Bool) { link?.rest(isOut) }
     private func cells(_ px: (UInt16, UInt16)) -> Cx.Size {
         .init(cols: UInt16(clamping: size.columns), rows: UInt16(clamping: size.rows), xpix: px.0, ypix: px.1)
     }

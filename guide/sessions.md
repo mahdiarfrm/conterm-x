@@ -32,6 +32,10 @@ What was last seen of a session fills the window at once, out of focus, and its
 terminals take over when all of them show their screens. For one on another
 machine that takes a moment. Esc calls it off.
 
+The last three sessions a window went over from stay at hand for half an hour, also
+those on other machines. Going back to one takes no longer than changing tabs.
+Meanwhile its terminals have no say in how large the shells are for other devices.
+
 Each has a [number and a name](#tell-them-apart) to tell it by.
 
 A window you opened and leave without a key typed in it doesn't leave a session

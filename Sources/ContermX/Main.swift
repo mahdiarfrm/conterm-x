@@ -28,7 +28,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
     private(set) var fonts: FontCatalog!
     private(set) var notifications: NotificationStore!
     private(set) var tabGroups: TabGroupStore!
-    private(set) var windows: [WindowController] = []
+    var windows: [WindowController] = []
+    /// Sessions that no window shows any more, and one may again.
+    private(set) lazy var kept = KeptSessions { [weak self] in self?.closeKept($0) }
     /// Each shows one tab of one of `windows`.
     var tabWindows: [WindowController] = []
     private lazy var keys = KeyRouter(self)
@@ -76,7 +78,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
     func reloadConfigAndReapplyBlur() {
         Ghostty.App.shared?.reloadConfig()
         guard let app = ghostty else { return }
-        for wc in allWindows {
+        for wc in allWindows + kept.all {
             let handle = Unmanaged.passUnretained(wc.window).toOpaque()
             ghostty_set_window_background_blur(app.handle, handle)
         }
@@ -239,7 +241,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
                         rests: Bool = false,
                         instead old: WindowController? = nil) -> WindowController {
         comeBack(orNew: false)
-        if let id = restore?.sessionID { ClosedSessions.shared.release("\(id)") }
+        if let id = restore?.sessionID {
+            ClosedSessions.shared.release("\(id)")
+            UUID(uuidString: id).map(kept.letGo)
+        }
         var restore = restore
         if let old { restore?.frame = NSStringFromRect(old.window.frame) }
         let given = old.map(giveUpWindow)
@@ -283,7 +288,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
 
     /// The window of a session, for another one.
     private func giveUpWindow(_ old: WindowController) -> NSWindow {
-        guard old.state.hasTabsOut else {
+        guard staysAside(old) else {
             // Nothing of it closes the window any more.
             old.state.ownWindow = nil
             return old.window
@@ -301,6 +306,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
             old.state.closeOutcome = .detach
             return settle(old, after: WindowController.faded)
         }
+        guard old.state.hasTabsOut else { return putAside(old) }
         old.window.delegate = self
         // An answer that is still on its way is for the window it had.
         old.state.trip += 1
@@ -369,6 +375,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { window.contentView = nil }
         }
         if let wc = tabWindow(note.object as? NSWindow) { return settleTabWindow(wc) }
+        if kept.drop(note.object as? NSWindow) { return }
         guard let closing = note.object as? NSWindow, let wc = windows.first(where: { $0.window === closing }) else { return }
         if windows.count == 1, wc.state.closeOutcome == .detach, staysInBackground, !sessions.isDecided {
             return goToBackground(closing: closing)
@@ -482,6 +489,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         if let wc = windows.first(where: { $0.state.sessionID.uuidString == info.id }) {
             return bring(wc, to: pane, instead: old)
         }
+        if bringKept(info.id, pane: pane, on: nil, instead: old) { return }
         let stored = CxServer.session(info.id)
         guard let window = stored.flatMap(SessionStore.window(from:))
                 ?? (stored == nil && info.panes == [info.id] ? SessionStore.window(forLooseShell: info) : nil)

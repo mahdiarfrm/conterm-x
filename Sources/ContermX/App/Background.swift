@@ -114,6 +114,7 @@ extension AppDelegate {
         }
         away = Away(windows: backToFront.map(SessionStore.away))
         sessions.pause()
+        kept.letGo()
         UtilityWindow.closeAll()
         QuickTerminal.shared.hide()
         for wc in windows {

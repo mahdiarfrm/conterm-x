@@ -60,6 +60,7 @@ final class EditorHost: PaneContent {
         view.setVisible(false)
     }
     func setVisible(_ on: Bool) { view.setVisible(on) }
+    func rest(_ isOut: Bool) { model.rest(isOut) }
     func enlarge(by points: Double?) -> Bool { view.enlarge(by: points); return true }
     func insert(_ text: String) -> Bool { model.paste(text); return true }
     func take(files: [String]) -> Bool {

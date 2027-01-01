@@ -1,3 +1,4 @@
+import CxCore
 import AppKit
 import Foundation
 import GhosttyKit
@@ -149,6 +150,8 @@ extension Ghostty {
         var paneID: UUID?
         /// The machine its shell is on, when not this one.
         var host: String?
+        /// Tells the `cx attach` in it whether it is out of sight.
+        let rests = Rest(UUID().uuidString)
         /// A restored pane's handoff variable (`RestoreHandoff`), exported
         /// into the shell at start.
         var restoreEnvironment: (String, String)?
@@ -224,6 +227,7 @@ extension Ghostty {
             // The pane shows a shell the server owns, when there is one.
             let command = paneID.flatMap { CxServer.attachCommand(for: $0, on: host, cwd: startingDir) }.map { strdup($0)! }
             defer { free(command) }
+            if command != nil { env.append((Rest.variable, rests.name)) }
             if command != nil, host == nil { env.append(("CX_SOCKET", CxServer.socketPath)) }
             let owned = env.map { (strdup($0.0)!, strdup($0.1)!) }
             defer { owned.forEach { free($0.0); free($0.1) } }

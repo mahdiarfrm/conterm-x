@@ -34,7 +34,7 @@ extension AppDelegate {
 
     /// Also those of windows that are only away: their agents still have news.
     func watchRemoteHosts() {
-        RemoteHosts.shared.watch(windows.reduce(into: away?.machines ?? []) { $0.formUnion($1.state.machines) })
+        RemoteHosts.shared.watch(windows.reduce(into: (away?.machines ?? []).union(kept.machines)) { $0.formUnion($1.state.machines) })
     }
 
     /// For a window that asked a machine for a session and waits: whether it
@@ -153,6 +153,10 @@ extension AppDelegate {
             return true
         }
         if show(old) { return }
+        if bringKept(id, pane: pane.flatMap(UUID.init(uuidString:)), on: host, instead: old) {
+            if activate { NSApp.activate(ignoringOtherApps: true) }
+            return
+        }
         cross(old, to: DetachedSessions.shared.machines.first { $0.host == host }?.sessions.first { $0.id == id }, on: host, at: pane.flatMap(UUID.init(uuidString:)), from: from)
         let isWanted = trip(of: old)
         RemoteHosts.shared.refresh(host)
