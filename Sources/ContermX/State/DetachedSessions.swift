@@ -135,6 +135,12 @@ final class DetachedSessions: ObservableObject {
         (host.map { RemoteHosts.shared.hosts[$0]?.panes ?? [] } ?? panes).first { $0.id == id }
     }
 
+    /// It is elsewhere than when it was listed.
+    func note(_ site: Cx.Site, of pane: String, on host: String?) {
+        if let host { return RemoteHosts.shared.note(site, of: pane, on: host) }
+        panes.firstIndex { $0.id == pane }.map { panes[$0].site = site }
+    }
+
     /// What the programs of a machine's panes offer beside their terminal.
     func streams(on host: String?) -> [String: [String]] {
         let all = host.map { RemoteHosts.shared.hosts[$0]?.sessions ?? [] } ?? sessions

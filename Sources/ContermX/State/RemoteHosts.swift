@@ -126,6 +126,11 @@ final class RemoteHosts: ObservableObject {
         ask(host, now: now, lane: lane, { try CxSocket.call($0, r, timeoutMS: 15_000) }, then: then)
     }
 
+    func note(_ site: Cx.Site, of pane: String, on host: String) {
+        guard let i = hosts[host]?.panes.firstIndex(where: { $0.id == pane }) else { return }
+        hosts[host]?.panes[i].site = site
+    }
+
     private func note(_ host: String, error: String?) {
         guard hosts[host] != nil, hosts[host]?.error != error else { return }
         hosts[host]?.error = error

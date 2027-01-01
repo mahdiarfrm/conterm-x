@@ -154,8 +154,12 @@ final class SessionCoordinator {
         case .agent: agentReported(e, from: host)
         case .work: worked(e, on: host)
         case .site:
-            guard let id = e.pane.flatMap(UUID.init(uuidString:)), let state = window(with: id, on: host), let pane = state.pane(id: id) else { return }
-            if pane.hear(e.site, on: host) { state.renamed(pane) }
+            guard let site = e.site, let id = e.pane.flatMap(UUID.init(uuidString:)) else { return }
+            // A window that opens it later has this from the list.
+            DetachedSessions.shared.note(site, of: id.uuidString, on: host)
+            let aside = app.kept.all.lazy.map(\.state).first { s in s.pane(id: id).map { s.host(of: $0) == host } ?? false }
+            guard let state = window(with: id, on: host) ?? aside, let pane = state.pane(id: id) else { return }
+            if pane.hear(site, on: host) { state.renamed(pane) }
         case .tool:
             guard let id = e.pane.flatMap(UUID.init(uuidString:)), let pane = window(with: id, on: host)?.pane(id: id),
                   pane.agent.phase != .idle, let call = e.text.flatMap(AgentToolEvent.parse) else { return }
