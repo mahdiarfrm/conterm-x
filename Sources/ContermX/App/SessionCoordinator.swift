@@ -257,7 +257,9 @@ final class SessionCoordinator {
     /// lost connection is back. What was missed meanwhile is in them, and what
     /// the agents of a window do that has just come, also in tabs nobody has
     /// looked at yet: no event tells of that.
-    func catchUp() {
+    /// `back`: a session that was kept aside. What its agents did meanwhile has
+    /// been told already.
+    func catchUp(back: AppState? = nil) {
         for state in windows.map(\.state) { state.learnStreams(); state.learnDeeds() }
         for state in windows.map(\.state) {
             for pane in state.tabs.flatMap({ $0.paneTree.root.leaves() }) where pane.type == nil {
@@ -265,7 +267,7 @@ final class SessionCoordinator {
                 if let info = DetachedSessions.shared.pane(id, on: host), let listed = DetachedSessions.shared.listed(on: host) { pane.hear(info.work, listed: listed) }
                 guard let info = DetachedSessions.shared.pane(id, on: host), heard.isIn(DetachedSessions.shared.listed(on: host), id, on: host),
                       .init(info.agent) != pane.agent.phase, pane.agent.phase != .interrupted else { continue }
-                state.agent(in: pane, info.agent, title: info.title, isNews: pane.agent.phase != .idle)
+                state.agent(in: pane, info.agent, title: info.title, isNews: state !== back && pane.agent.phase != .idle)
             }
         }
     }

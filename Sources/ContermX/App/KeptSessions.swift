@@ -143,7 +143,7 @@ extension AppDelegate {
         wc.window.delegate = self
         windows.append(wc)
         // Before anything counts who waits: they would seem to begin anew.
-        sessions.catchUp()
+        sessions.catchUp(back: wc.state)
         bring(wc, to: pane, instead: old)
         // What was done to it from another device comes with the answer.
         SessionStore.forgetSent(wc.state.sessionID.uuidString)
