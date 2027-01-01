@@ -30,8 +30,8 @@ import Testing
         }
         deinit { try? FileManager.default.removeItem(atPath: dir) }
 
-        static func machine(_ name: String, _ address: String, os: String = "linux", user: Int = 7, login: String = "me@test", online: Bool = true, tags: String = "[]") -> String {
-            #"{"name":"\#(name)","dnsName":"\#(name).t.ts.net","addresses":["\#(address)"],"os":"\#(os)","online":\#(online),"user":\#(user),"login":"\#(login)","tags":\#(tags)}"#
+        static func machine(_ name: String, _ address: String, os: String = "linux", user: Int = 7, login: String = "me@test", online: Bool = true, tags: String = "[]", lastSeen: Date? = nil) -> String {
+            #"{"name":"\#(name)","dnsName":"\#(name).t.ts.net","addresses":["\#(address)"],"os":"\#(os)","online":\#(online),"user":\#(user),"login":"\#(login)","tags":\#(tags),"lastSeen":"\#(lastSeen?.formatted(.iso8601) ?? "")"}"#
         }
         static func caller(user: Int = 7, login: String = "me@test", tags: String = "[]", address: String = "100.64.0.2") -> String {
             #"{"peer":\#(machine("box-cx", "100.64.0.2", user: user, login: login, tags: tags)),"address":"\#(address)"}"#
@@ -179,6 +179,38 @@ import Testing
         #expect(try n.cx("-S", "ts://box", "ls").code == 0)
         n.set("closed", "100.64.0.2;100.64.0.3;")
         #expect(try n.cx("-S", "ts://box", "ls").out.contains("isn't open to Tailscale"))
+    }
+
+    /// Cut off from the coordination server alone, a machine is called offline
+    /// and can be reached all the same.
+    @Test func oneCalledOfflineIsTried() throws {
+        let n = try Net()
+        n.set("peers", Net.machine("box-cx", "100.64.0.2", online: false, lastSeen: Date(timeIntervalSinceNow: -60)))
+        try n.signIn()
+        #expect(try n.cx("-S", "ts://box", "ls").code == 0)
+        #expect(try n.cx("tailscale").out.contains("ts://box  linux  ready"))
+        #expect(try n.h.call(.init(op: .machines)).machines == [.init(name: "box", os: "linux", online: true, open: true)])
+        n.set("silent", "100.64.0.2;")
+        let start = Date()
+        #expect(try n.cx("-S", "ts://box", "ls").out.contains("box is offline"))
+        #expect(Date().timeIntervalSince(start) < 8)
+        #expect(try n.cx("tailscale").out.contains("ts://box  linux  offline, last seen"))
+    }
+
+    @Test func oneLongGoneIsNotTried() throws {
+        let n = try Net()
+        n.set("peers", Net.machine("box-cx", "100.64.0.2", online: false, lastSeen: Date(timeIntervalSinceNow: -3 * 86400)))
+        try n.signIn()
+        #expect(try n.cx("-S", "ts://box", "ls").out.contains("box is offline"))
+        #expect(n.get("dials") == "")
+    }
+
+    @Test func theOneOnlineIsTriedFirst() throws {
+        let n = try Net()
+        n.set("peers", [Net.machine("box", "100.64.0.2", online: false), Net.machine("box-cx", "100.64.0.3")].joined(separator: ","))
+        try n.signIn()
+        #expect(try n.cx("-S", "ts://box", "ls").code == 0)
+        #expect(n.get("dials").split(separator: "\n") == ["100.64.0.3"])
     }
 
     // MARK: Who comes in

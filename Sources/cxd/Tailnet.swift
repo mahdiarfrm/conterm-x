@@ -170,7 +170,7 @@ final class Tailnet {
                 DispatchQueue.concurrentPerform(iterations: found.count) { i in
                     if Tailscale.answers(found[i]) { lock.lock(); open.insert(found[i].id); lock.unlock() }
                 }
-                return found.map { .init(name: $0.name, os: $0.os, online: $0.online, open: open.contains($0.id)) }
+                return found.map { .init(name: $0.name, os: $0.os, online: $0.online || open.contains($0.id), open: open.contains($0.id)) }
             }
             DispatchQueue.main.async { then(r) }
         }

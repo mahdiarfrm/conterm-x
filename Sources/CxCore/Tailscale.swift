@@ -245,12 +245,23 @@ public enum Tailscale {
         return (p.terminationStatus, said, String(decoding: why, as: UTF8.self).split(separator: "\n").last.map(String.init))
     }
 
+    /// How many seconds one that is said to be offline gets to answer.
+    private static let grace = 3
+
+    /// Tailscale calls a machine offline as soon as the coordination server
+    /// loses it. A network that cuts only that link leaves the one between the
+    /// machines whole, so offline is no reason not to try. One gone for a day
+    /// is off, or a name left from an earlier sign-in.
+    static func mayAnswer(_ m: Machine, now: Date = Date()) -> Bool {
+        m.online || m.lastSeen.map { now.timeIntervalSince($0) < 86400 } ?? true
+    }
+
     /// Whether the machine listens for us.
     public static func answers(_ c: Computer) -> Bool { c.nodes.contains(where: answers) }
 
     static func answers(_ m: Machine) -> Bool {
-        guard m.online, let a = m.addresses.first else { return false }
-        let fd = m.isNode ? (try? TailNode.dial(m, port, timeout: 4000)) ?? -1 : cx_tcp_connect(a, port, 2000)
+        guard mayAnswer(m), let a = m.addresses.first else { return false }
+        let fd = m.isNode ? (try? TailNode.dial(m, port, timeout: m.online ? 4000 : grace * 1000)) ?? -1 : cx_tcp_connect(a, port, 2000)
         if fd >= 0 { close(fd) }
         return fd >= 0
     }
@@ -261,23 +272,24 @@ public enum Tailscale {
         let all = try status()
         guard let c = all.find(name) else { throw CxSocket.Failure("no machine named \(name) on your tailnet") }
         guard !onlyOwn || all.isOwn(c) else { throw CxSocket.Failure("\(c.name) isn't signed in to Tailscale as you") }
-        guard c.online else { throw CxSocket.Failure("\(c.name) is offline") }
-        var refused = false, why = ""
-        for m in c.nodes where m.online {
+        var refused = false, why: String?
+        for m in c.nodes.filter(\.online) + c.nodes.filter({ !$0.online && mayAnswer($0) }) {
+            let ms = (m.online ? timeout : min(timeout, grace)) * 1000
             if m.isNode {
-                do { return try TailNode.dial(m, port, timeout: timeout * 1000) } catch {
-                    why = "\(error)"
-                    if why.contains("refused") { refused = true }
+                do { return try TailNode.dial(m, port, timeout: ms) } catch {
+                    let said = "\(error)"
+                    if said.contains("refused") { refused = true }
+                    if m.online { why = said }
                 }
                 continue
             }
-            for a in m.addresses {
-                let fd = cx_tcp_connect(a, port, Int32(timeout * 1000))
+            for a in m.online ? m.addresses : Array(m.addresses.prefix(1)) {
+                let fd = cx_tcp_connect(a, port, Int32(ms))
                 if fd >= 0 { return fd }
                 if errno == ECONNREFUSED { refused = true; break }
-                why = "\(c.name) does not answer: \(String(cString: strerror(errno)))"
+                if m.online { why = "\(c.name) does not answer: \(String(cString: strerror(errno)))" }
             }
         }
-        throw CxSocket.Failure(refused ? "Conterm X on \(c.name) isn't open to Tailscale; there, run: cx tailscale on" : why)
+        throw CxSocket.Failure(refused ? "Conterm X on \(c.name) isn't open to Tailscale; there, run: cx tailscale on" : why ?? "\(c.name) is offline")
     }
 }

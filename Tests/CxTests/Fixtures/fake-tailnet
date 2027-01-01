@@ -1,7 +1,8 @@
 #!/usr/bin/perl
 # Stands in for cx-tailnet: speaks its protocol, and has a folder for a
 # tailnet, named by the path of --control-url. Tests write there what the
-# other side would do: `state`, `me`, `peers`, `caller`, `page`, `closed`.
+# other side would do: `state`, `me`, `peers`, `caller`, `page`, `closed`,
+# `silent`.
 # Every machine on it is the one that asks.
 use strict; use warnings;
 use IO::Socket::UNIX; use IO::Select; use Socket;
@@ -54,6 +55,7 @@ sub serve {
         add('dials', $h);
         return syswrite $c, refusal("$h is not on the tailnet") unless index(get('peers'), "\"$h\"") >= 0;
         return syswrite $c, refusal("$h does not answer: connection was refused") if !get('listen') || index(get('closed'), "$h;") >= 0;
+        if (index(get('silent'), "$h;") >= 0) { sleep 20; return }
         my $d = IO::Socket::UNIX->new(Peer => $o{deliver}) or return syswrite $c, refusal('nobody is home');
         syswrite $c, "{\"ok\":true}\n";
         syswrite $d, get('caller') . "\n";

@@ -292,14 +292,14 @@ func tailscaleCommand(_ a: Arguments) throws {
         if json {
             return try printJSON(found.map {
                 var one = ["host": Tailscale.scheme + $0.name, "os": $0.os, "via": s.isNode ? "built-in" : "installed",
-                           "state": !$0.online ? "offline" : up.contains($0.id) ? "ready" : "closed"]
-                if !$0.online { one["lastSeen"] = $0.lastSeen?.formatted(.iso8601) }
+                           "state": up.contains($0.id) ? "ready" : $0.online ? "closed" : "offline"]
+                if !$0.online, !up.contains($0.id) { one["lastSeen"] = $0.lastSeen?.formatted(.iso8601) }
                 return one
             })
         }
         if found.isEmpty { print("No other Mac or Linux machine is on your tailnet.") }
         for m in found {
-            let state = !m.online ? "offline" + (m.lastSeen.map { ", last seen \(ago($0))" } ?? "") : up.contains(m.id) ? "ready" : "online; there, run: cx tailscale on"
+            let state = up.contains(m.id) ? "ready" : m.online ? "online; there, run: cx tailscale on" : "offline" + (m.lastSeen.map { ", last seen \(ago($0))" } ?? "")
             print("\(Tailscale.scheme)\(m.name)  \(m.os)  \(state)")
         }
     case "qr":

@@ -139,7 +139,7 @@ final class TailnetModel: ObservableObject {
             // It may have been started for this just now.
             let after = node.signedIn ? Self.ask(.init(op: .node), path)?.node : nil
             let open = await withTaskGroup(of: (String, Bool).self) { group in
-                for m in found where m.online {
+                for m in found {
                     group.addTask { (m.name, Tailscale.answers(m)) }
                 }
                 return await group.reduce(into: [:]) { $0[$1.0] = $1.1 }
