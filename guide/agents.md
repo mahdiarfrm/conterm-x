@@ -47,7 +47,9 @@ The guide is a text that the agent reads when it needs `cx`. `cx skill` prints
 it.
 
 The first hook puts a short summary into each session that starts or is resumed, so
-that "split this" works at once. `cx skill --brief` prints that. It also says what
+that "split this" works at once. `cx skill --brief` prints that. It asks the agent to
+close the panes, tabs and sessions it opened once they no longer matter, and to leave
+open what you want to see. It also says what
 the agent would otherwise have to ask you:
 
 - the name of the machine it is on, and from which one you are looking at its pane
