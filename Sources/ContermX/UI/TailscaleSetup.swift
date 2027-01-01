@@ -149,6 +149,25 @@ struct TailscaleAccountRow: View {
     }
 }
 
+/// For those whose VPN is to carry everything, or who have to see to that.
+struct InsideVPNRow: View {
+    @ObservedObject private var net = TailnetModel.shared
+
+    var body: some View {
+        Toggle(isOn: Binding(get: { net.node?.insideVPN ?? false }, set: { net.setInsideVPN($0) })) {
+            SettingLabel(.insideVPN, note)
+        }
+        .disabled(net.changing || CxServer.toolPath == nil)
+    }
+
+    private var note: String {
+        if net.signIn == .out, net.hasApp { return "Applies once you sign in here. It doesn't change what the Tailscale app does." }
+        return net.node?.insideVPN == true
+            ? "While a VPN is on, Conterm X connects to your machines only through it. If it fails, they are out of reach."
+            : "Conterm X goes around a VPN where it can, so your machines stay in reach if it fails."
+    }
+}
+
 struct TailscaleAccountProblem: View {
     @ObservedObject private var net = TailnetModel.shared
     var body: some View {

@@ -149,6 +149,8 @@ Machines
   tailscale [status]              your machines, and whether they are open
   tailscale on [--allow WHO] | off
                                   let your other machines in over Tailscale
+  tailscale inside-vpn [on | off] keep the Tailscale built in from going
+                                  around a VPN
   tailscale qr                    a code that adds this machine to a phone
   tailscale login [--no-open] | logout
                                   sign in to Tailscale here, without its app

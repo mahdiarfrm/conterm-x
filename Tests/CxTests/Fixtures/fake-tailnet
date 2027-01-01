@@ -7,7 +7,7 @@
 use strict; use warnings;
 use IO::Socket::UNIX; use IO::Select; use Socket;
 $| = 1; $SIG{CHLD} = 'IGNORE'; $SIG{PIPE} = 'IGNORE';
-my %o; while (@ARGV) { my $k = shift; $k =~ s/^--//; $o{$k} = shift }
+my %o; while (@ARGV) { my $k = shift; $k =~ s/^--//; my $v = $k =~ s/=(.*)// ? $1 : shift; $o{$k} = $v }
 (my $D = $o{'control-url'}) =~ s{^http://[^/]*}{};
 sub get { my $f = "$D/$_[0]"; open(my $h, '<', $f) or return $_[1] // ''; local $/; my $s = <$h> // ''; $s =~ s{\s+\z}{}; $s }
 sub put { my $f = "$D/$_[0]"; open(my $h, '>', "$f.$$") or die; print $h $_[1]; close $h; rename "$f.$$", $f }

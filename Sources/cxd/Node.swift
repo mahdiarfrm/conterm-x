@@ -20,6 +20,8 @@ final class Node {
 
     private struct Run { let pid: pid_t; let life: Int32; let began = Date(); var ready = false; var asked = false; let watch: ExitWatch }
     private var run: Run?
+    /// How the last one was started; what is wanted may have changed since.
+    private var insideVPN = false
     private var failures = 0
     private var again: DispatchWorkItem?
     private var patience: DispatchWorkItem?
@@ -53,6 +55,8 @@ final class Node {
         var argv = [program, "--dir", TailNode.home, "--socket", TailNode.socket, "--deliver", TailNode.deliver,
                     "--hostname", TailNode.hostname(for: Self.machine())]
         if let c = TailNode.control { argv += ["--control-url", c] }
+        insideVPN = TailNode.settings.insideVPN == true
+        if insideVPN { argv.append("--inside-vpn=true") }
         // Nothing of the user's shell: a TS_AUTHKEY there would sign in for them.
         let env = ProcessInfo.processInfo.environment.filter { k, _ in
             ["HOME", "USER", "LOGNAME", "PATH", "TMPDIR", "LANG", "SSL_CERT_FILE", "SSL_CERT_DIR"].contains(k)
@@ -215,6 +219,14 @@ final class Node {
     }
 
     // MARK: Its end
+
+    /// Starts it again if it is to treat a VPN differently now. Only that closes
+    /// the connections it has, which are on the network they began on.
+    func renew() {
+        guard wanted, run != nil || coming != nil, insideVPN != (TailNode.settings.insideVPN == true) else { return }
+        stop()
+        start()
+    }
 
     /// Stops it, and says when it is gone.
     func stop(_ then: @escaping () -> Void = {}) {

@@ -35,7 +35,7 @@ for t in "$@"; do
         ios-arm64) lib ios iphoneos arm64-apple-ios26.0 ios ;;
         ios-sim-arm64) lib ios iphonesimulator arm64-apple-ios26.0-simulator ios ;;
         catalyst-arm64) S="$(xcrun --sdk macosx --show-sdk-path)"; lib darwin macosx arm64-apple-ios26.0-macabi "" "-iframework $S/System/iOSSupport/System/Library/Frameworks" ;;
-        test) "$GO" test -race ./pair; continue ;;
+        test) "$GO" test -race ./pair ./core; continue ;;
         *) echo "no such target: $t" >&2; exit 2 ;;
     esac
     echo "$t: $(du -h "$D"/*cx*tailnet* | awk '{print $1}' | head -1)"

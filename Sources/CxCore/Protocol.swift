@@ -130,6 +130,8 @@ public enum Cx {
         /// events too. `read`: with its colours, which an older server leaves
         /// out.
         public var on: Bool?
+        /// `node`: whether the Tailscale built in has to stay inside a VPN.
+        public var insideVPN: Bool?
         /// `read`: what the terminal has as it is, at once. Otherwise a program
         /// that an app draws itself first draws its terminal again, and that app
         /// shows this for a moment.
@@ -518,10 +520,14 @@ public enum Cx {
         public var name: String?
         public var account: String?
         public var problem: String?
+        /// It doesn't go around a VPN. Nil from a server too old to have the
+        /// choice.
+        public var insideVPN: Bool?
         public init(available: Bool, signedIn: Bool, signingIn: Bool, state: TailNode.State, loginURL: String? = nil,
-                    name: String? = nil, account: String? = nil, problem: String? = nil) {
+                    name: String? = nil, account: String? = nil, problem: String? = nil, insideVPN: Bool? = false) {
             self.available = available; self.signedIn = signedIn; self.signingIn = signingIn; self.state = state
             self.loginURL = loginURL; self.name = name; self.account = account; self.problem = problem
+            self.insideVPN = insideVPN
         }
     }
     /// Another of the user's machines, for one that can't ask Tailscale itself.

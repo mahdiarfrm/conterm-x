@@ -19,9 +19,11 @@ import (
 
 	"tailscale.com/client/local"
 	"tailscale.com/envknob"
+	"tailscale.com/health"
 	"tailscale.com/ipn"
 	"tailscale.com/ipn/ipnstate"
 	"tailscale.com/tailcfg"
+	"tailscale.com/tsconst"
 	"tailscale.com/tsnet"
 )
 
@@ -79,7 +81,11 @@ type Core struct {
 	listener net.Listener
 	url      string
 	problem  string
-	changed  chan struct{}
+	// A page to sign in on has been asked for and isn't here yet.
+	asked bool
+	// Chooses the way out, anew for each start. Nil leaves that to the system.
+	routes  func() *routes
+	changed chan struct{}
 }
 
 func New(dir, hostname, control, deliver string) (*Core, error) {
@@ -92,6 +98,9 @@ func New(dir, hostname, control, deliver string) (*Core, error) {
 		return nil, err
 	}
 	c := &Core{dir: dir, hostname: hostname, control: control, deliver: deliver, changed: make(chan struct{})}
+	if steers && !insideVPN {
+		c.routes = func() *routes { return &routes{under: under, use: use} }
+	}
 	if c.signedIn() {
 		go func() {
 			if err := c.start(); err != nil {
@@ -137,6 +146,12 @@ func (c *Core) start() error {
 		Dir: c.dir, Hostname: c.hostname, ControlURL: c.control,
 		Logf: Logf, UserLogf: Logf,
 	}
+	var r *routes
+	if c.routes != nil {
+		// Before the first connection, which else leaves by a tunnel.
+		r = c.routes()
+		r.check(time.Now(), func() bool { return true })
+	}
 	if err := s.Start(); err != nil {
 		s.Close()
 		return err
@@ -151,6 +166,9 @@ func (c *Core) start() error {
 	c.srv, c.lc, c.cancel, c.problem = s, lc, cancel, ""
 	c.mu.Unlock()
 	go c.follow(ctx, lc)
+	if r != nil {
+		go c.steer(ctx, r)
+	}
 	c.bump()
 	return nil
 }
@@ -194,7 +212,7 @@ func (c *Core) follow(ctx context.Context, lc *local.Client) {
 			}
 			c.mu.Lock()
 			if n.BrowseToURL != nil {
-				c.url = *n.BrowseToURL
+				c.url, c.asked = *n.BrowseToURL, false
 			}
 			if n.ErrMessage != nil {
 				c.problem = *n.ErrMessage
@@ -295,6 +313,9 @@ func (c *Core) login(ctx context.Context) error {
 	if st.BackendState == "Running" {
 		return nil
 	}
+	c.mu.Lock()
+	c.asked = c.url == ""
+	c.mu.Unlock()
 	return lc.StartLoginInteractive(ctx)
 }
 
@@ -546,6 +567,75 @@ func (c *Core) Serve(conn net.Conn) {
 	default:
 		say(errors.New("not understood"))
 	}
+}
+
+// steer keeps the node on a way out that works.
+func (c *Core) steer(ctx context.Context, r *routes) {
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(5 * time.Second):
+		}
+		if r.check(time.Now(), func() bool { return c.inTouch(ctx) }) {
+			c.wake(ctx)
+		}
+	}
+}
+
+// inTouch says whether the node reaches Tailscale. The relays are what counts
+// once it runs: the other machines are found through them, while the
+// coordination server can be away for a while without harm.
+func (c *Core) inTouch(ctx context.Context) bool {
+	c.mu.Lock()
+	s, lc, asked := c.srv, c.lc, c.asked
+	c.mu.Unlock()
+	if s == nil || lc == nil {
+		return true
+	}
+	ctx, done := context.WithTimeout(ctx, 2*time.Second)
+	defer done()
+	st, err := lc.StatusWithoutPeers(ctx)
+	if err != nil {
+		return true
+	}
+	switch st.BackendState {
+	case "Running":
+		h, ok := s.Sys().HealthTracker.GetOK()
+		if !ok {
+			return true
+		}
+		for code := range h.CurrentState().Warnings {
+			switch code {
+			case tsconst.HealthWarnableNoDERPHome, tsconst.HealthWarnableNoDERPConnection, tsconst.HealthWarnableDERPTimedOut:
+				return false
+			}
+		}
+		return heard(ctx, lc, h)
+	case "NeedsLogin":
+		return !asked
+	case "NoState", "Starting":
+		return false
+	}
+	return true
+}
+
+// silence is longer than a relay is ever quiet: it sends something each minute.
+const silence = 90 * time.Second
+
+// heard says whether a relay was heard from of late. A way out that died makes
+// no sound, and the library has moments without a warning while it finds out.
+func heard(ctx context.Context, lc *local.Client, h *health.Tracker) bool {
+	m, err := lc.CurrentDERPMap(ctx)
+	if err != nil || m == nil || len(m.Regions) == 0 {
+		return true
+	}
+	for id := range m.Regions {
+		if at := h.GetDERPRegionReceivedTime(id); !at.IsZero() && time.Since(at) < silence {
+			return true
+		}
+	}
+	return false
 }
 
 func (c *Core) wake(ctx context.Context) error {

@@ -45,6 +45,14 @@ final class Tailnet {
         if on { start() } else { stop() }
     }
 
+    func set(insideVPN: Bool) throws {
+        settings.insideVPN = insideVPN ? true : nil
+        try save()
+        // Whoever asked may be connected through the node, and has yet to get
+        // the answer.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in self?.node.renew() }
+    }
+
     private func save() throws {
         let d = try JSONEncoder().encode(settings)
         guard FileManager.default.createFile(atPath: file, contents: d, attributes: [.posixPermissions: 0o600]) else {
@@ -57,22 +65,26 @@ final class Tailnet {
         let listening = mine ? nodeListens : !listeners.isEmpty
         return .init(on: isOn, listening: listening, name: mine ? node.status.me.map { Tailscale.plain($0.name) } : name,
                      addresses: mine ? (listening ? node.status.me?.addresses ?? [] : []) : listeners.keys.sorted(), port: Tailscale.port,
-                     allow: settings.allow, problem: isOn && !listening ? (way == .waits ? node.status.problem : problem) : nil,
+                     allow: settings.allow, problem: isOn && !listening ? (way == .waits ? waitsFor : problem) : nil,
                      uses: way == .installed ? (Tailscale.isInstalled ? "installed" : nil) : "built-in")
     }
 
     // MARK: The built-in node
 
     /// Whose network we are on. Signed in to the node it is the node's, and
-    /// while that is only starting nothing else takes its place.
+    /// while that is only starting nothing else takes its place. Nor does later
+    /// what would go around a VPN, if that isn't wanted.
     private enum Way { case node, waits, installed }
     private var way: Way {
         guard settings.signedIn == true, node.wanted else { return .installed }
         switch node.status.state {
         case .running: return .node
         case .starting: return .waits
-        case .off, .needsLogin, .needsApproval: return .installed
+        case .off, .needsLogin, .needsApproval: return settings.insideVPN == true ? .waits : .installed
         }
+    }
+    private var waitsFor: String? {
+        node.status.state == .starting ? node.status.problem : TailNode.explain(node.status)
     }
 
     var nodeInfo: Cx.NodeInfo {
@@ -80,7 +92,7 @@ final class Tailnet {
         return .init(available: TailNode.helper() != nil && !Policy.current.forbids(.tailscale), signedIn: settings.signedIn == true,
                      signingIn: node.signingIn, state: s.state, loginURL: node.signingIn ? s.page : nil,
                      name: s.me.map { Tailscale.plain($0.name) }, account: s.me.flatMap { $0.login.isEmpty ? nil : $0.login },
-                     problem: Policy.current.refusal(.tailscale) ?? s.problem)
+                     problem: Policy.current.refusal(.tailscale) ?? s.problem, insideVPN: settings.insideVPN == true)
     }
 
     func login(_ on: Bool) throws {

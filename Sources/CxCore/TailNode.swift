@@ -10,6 +10,8 @@ public enum TailNode {
         public var allow: [String] = []
         /// Signed in here, and so this is the Tailscale to use.
         public var signedIn: Bool?
+        /// It may not go around a VPN to reach the others.
+        public var insideVPN: Bool?
         public init() {}
     }
     public enum State: String, Codable, Sendable { case off, starting, needsLogin, needsApproval, running }
@@ -176,10 +178,12 @@ public enum TailNode {
     /// The tailnet as this node sees it; nil when the user isn't signed in
     /// here, and the installed Tailscale is to be asked.
     static func network() throws -> Tailscale.Status? {
-        guard settings.signedIn == true, !Policy.current.forbids(.tailscale) else { return nil }
+        let chosen = settings
+        guard chosen.signedIn == true, !Policy.current.forbids(.tailscale) else { return nil }
         let s = settled()
         if s.state == .running, let me = s.me { return Tailscale.Status(me: me, peers: s.peers) }
-        if let other = try? Tailscale.installed() { return other }
+        // The installed one goes around a VPN.
+        if chosen.insideVPN != true, let other = try? Tailscale.installed() { return other }
         throw CxSocket.Failure(explain(s))
     }
 

@@ -316,7 +316,7 @@ network.
 | --- | --- | --- |
 | `machines` | | `machines`: your other computers on the tailnet |
 | `tailnet` | `on`, `allow` | `server`. Lets others in over Tailscale, or no longer |
-| `node` | | `node`: the Tailscale built in |
+| `node` | `insideVPN` | `node`: the Tailscale built in. `insideVPN` sets whether it has to stay inside a VPN |
 | `login` | `on` | `node`. Begins to sign in; `on` false gives up |
 | `logout` | | `node` |
 | `access` | | `access`: whether macOS gives this server's shells `files` (Full Disk Access) and `screen`, and the `program` to allow. Nothing on Linux |
