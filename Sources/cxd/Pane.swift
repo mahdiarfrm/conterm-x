@@ -776,9 +776,25 @@ final class Pane {
     var onSite: ((Cx.Site) -> Void)?
     private lazy var site: Cx.Site = survey()
     private var surveyor = Surveyor()
+    /// The last look for an `ssh` among those that have the terminal. They seldom
+    /// change as long as it is the same group, and on Linux to find them means to
+    /// go through all that run: not for everything a program prints.
+    private var seen: (group: pid_t, at: Date, way: SSHDial?)?
+    private static let looksAnew = 2.0
+    private func recentWay() -> SSHDial? {
+        let group = tcgetpgrp(fd)
+        if let seen, seen.group == group, group != pid {
+            let left = seen.at.timeIntervalSinceNow + Self.looksAnew
+            // One that came since may print no more.
+            if left > 0 { look(after: left); return seen.way }
+        }
+        let now = way
+        seen = (group, Date(), now)
+        return now
+    }
     private func survey() -> Cx.Site {
         let pwd = screen.pwd
-        return surveyor.look(way, pwd: pwd, title: screen.title, own: pwd.flatMap(Self.localPath)) {
+        return surveyor.look(recentWay(), pwd: pwd, title: screen.title, own: pwd.flatMap(Self.localPath)) {
             // A shell that has only just been started may not be there yet.
             guard printedAt != nil || created.timeIntervalSinceNow < -2, let now = Program(pid)?.folder else { return startDir }
             // The system has it without links. Where it began it keeps the name it
