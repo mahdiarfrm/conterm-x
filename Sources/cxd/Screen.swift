@@ -148,6 +148,15 @@ final class Screen {
         return Self.text(s)
     }
 
+    /// Whether the program wants to be told of the mouse, in the words that
+    /// `MouseReports` knows.
+    var takesMouse: Bool {
+        var wants = false, sgr = GhosttyTerminalModeConfig(mode: ghostty_mode_new(1006, false), value: false)
+        ghostty_terminal_get(term, GHOSTTY_TERMINAL_DATA_MOUSE_TRACKING, &wants)
+        ghostty_terminal_get(term, GHOSTTY_TERMINAL_DATA_MODE, &sgr)
+        return wants && sgr.value
+    }
+
     var onAlternate: Bool { Self.onAlternate(term) }
     private static func onAlternate(_ t: GhosttyTerminal?) -> Bool {
         var s = GHOSTTY_TERMINAL_SCREEN_PRIMARY

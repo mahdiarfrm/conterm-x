@@ -497,7 +497,7 @@ final class Pane {
 
     /// Typed at one of the terminals, or its answer to a program's question.
     func input(_ d: Data, from c: Client) {
-        if viewers.takes(d, from: c) { input(d) }
+        if let d = viewers.takes(d, from: c) { input(d) }
     }
 
     /// Whether the mouse only moved over it: `ESC [ < button ; …`, where 32 is

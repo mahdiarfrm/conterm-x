@@ -21,6 +21,9 @@ final class Viewers {
         /// Reads slower than the program prints. It gets everything anew once
         /// the program is quiet.
         var isBehind = false
+        /// Was asked for the mouse by the server, not by the program. Some of what
+        /// it reports can still be on its way once it follows again.
+        var tellsOfMouse = false
         var follows: Bool { !isLow && !isBehind && !isApart }
         var isPictured: Bool { !follows && !isApart }
         var pending: Int { client.writer.pending }
@@ -205,6 +208,8 @@ final class Viewers {
         all = []
         resting = []
         for v in gone {
+            // Its terminal may be one that goes on without this.
+            if v.isLow, v.tellsOfMouse { v.client.send(.output, Self.noMouse) }
             v.client.send(.exit, withUnsafeBytes(of: status.littleEndian) { Data($0) })
             v.client.closeAfterFlush()
         }
@@ -219,14 +224,25 @@ final class Viewers {
         if !use(c) { fit() }
     }
 
-    /// Typed at one, or its answer to a program's question. False when that one
-    /// has nothing to say now.
-    func takes(_ d: Data, from c: Client) -> Bool {
-        guard c.guest == nil, all.count > 1, all.last?.client !== c else { return true }
-        if Pane.isAnswer(d) || Pane.isMotion(d) { return false }
+    /// What the program gets of what was typed at one, or of its answer to a
+    /// program's question. Nil when that one has nothing to say now.
+    func takes(_ d: Data, from c: Client) -> Data? {
+        guard c.guest == nil, let i = index(c) else { return d }
+        var d = d
+        if all[i].tellsOfMouse {
+            if all[i].isLow || !screen.takesMouse {
+                let m = MouseReports(from: d)
+                // A click or the wheel says as much as a key that somebody is at it.
+                if m.hasDeed { use(c) }
+                guard !m.rest.isEmpty else { return nil }
+                d = m.rest
+            } else { all[i].tellsOfMouse = false }
+        }
+        guard all.count > 1, all.last?.client !== c else { return d }
+        if Pane.isAnswer(d) || Pane.isMotion(d) { return nil }
         // Whoever types has it from now on.
         use(c)
-        return true
+        return d
     }
 
     /// False if it was already, or can't be.
@@ -256,11 +272,15 @@ final class Viewers {
             guard isLow != all[i].isLow else { continue }
             all[i].isLow = isLow
             // Reset, it reports no mouse and no focus for a program it doesn't
-            // show.
-            if isLow { all[i].client.send(.output, Data("\u{1b}c\u{1b}[3J\u{1b}[?7l".utf8)) } else { redraw(all[i]) }
+            // show. There is nothing to scroll in a picture, and no key is needed
+            // to say that somebody wants to: it reports clicks and the wheel here.
+            all[i].tellsOfMouse = isLow && all[i].client.guest == nil || all[i].tellsOfMouse
+            if isLow { all[i].client.send(.output, Data("\u{1b}c\u{1b}[3J\u{1b}[?7l".utf8) + (all[i].tellsOfMouse ? Self.mouse : Data())) } else { redraw(all[i]) }
         }
         picture()
     }
+
+    private static let mouse = Data("\u{1b}[?1000h\u{1b}[?1006h".utf8), noMouse = Data("\u{1b}[?1000l\u{1b}[?1006l".utf8)
 
     // MARK: What they are sent
 

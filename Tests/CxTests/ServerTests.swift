@@ -382,9 +382,9 @@ import Testing
         let phone = try h.attach("P", .init(cols: 40, rows: 20))
         #expect(try rows() == 20)
         try h.waitText("P", "line20 of 20")
-        // The lower one sees the end of it, on a terminal without the mouse.
-        let seen = String(decoding: try mac.until("line20 of 20"), as: UTF8.self)
-        #expect(seen.contains("\u{1b}c") && seen.contains("\u{1b}[10Hline20 of 20") && seen.contains("\u{1b}[1Hline11 of 20"))
+        // The lower one sees the end of it, and tells the server of clicks only.
+        let all = String(decoding: try mac.until("line20 of 20"), as: UTF8.self), seen = all[try #require(all.range(of: "\u{1b}c\u{1b}[3J")).lowerBound...]
+        #expect(seen.hasPrefix("\u{1b}c\u{1b}[3J\u{1b}[?7l\u{1b}[?1000h\u{1b}[?1006h") && !seen.contains("?1003h") && seen.contains("\u{1b}[10Hline20 of 20") && seen.contains("\u{1b}[1Hline11 of 20"))
 
         // The mouse over it, or its focus, is not using it.
         mac.type("\u{1b}[<35;4;4M"); mac.type("\u{1b}[I")
@@ -404,6 +404,33 @@ import Testing
         try h.wait("and without") { try rows() == 20 }
         shutdown(phone.fd, Int32(SHUT_RDWR))
         try h.wait("alone again") { try h.call(.init(op: .list)).panes?.first?.size == .init(cols: 80, rows: 10) }
+    }
+
+    /// A lower window that isn't the one in use has nothing to scroll. To turn the
+    /// wheel over it, or to click, says that somebody is at it, and what it reports
+    /// of the mouse until it has heard is not typed into a shell.
+    @Test(arguments: ["\u{1b}[<64;4;4M", "\u{1b}[<0;4;4M"]) func theWheelAndAClickTakeThePane(_ deed: String) throws {
+        let h = try Harness()
+        let low = try h.attach("P", .init(cols: 80, rows: 10)), tall = try h.attach("P", .init(cols: 80, rows: 20))
+        func rows() throws -> UInt16? { try h.call(.init(op: .list)).panes?.first?.size.rows }
+        try h.send("P", "stty -echo; seq 1 40; cat -v\n")
+        try h.waitText("P", "\n40")
+        #expect(try rows() == 20)
+        _ = try low.until("?1006h")
+        // A button that goes up says nothing.
+        low.type("\u{1b}[<0;4;4m")
+        _ = try h.call(.init(op: .ping))
+        #expect(try rows() == 20)
+        low.type(deed + "\u{1b}[<64;4;4M")
+        try h.wait("the low one's height") { try rows() == 10 }
+        // All of it, to scroll in, and the mouse is as the program has it.
+        let all = String(decoding: try low.until("\u{1b}c\u{1b}[3J"), as: UTF8.self)
+        #expect(all.contains("\r\n12\r\n13\r\n"), "the history")
+        low.type("\u{1b}[<64;4;4M"); low.type("\u{1b}[<65;4;4Mabc\n")
+        try h.waitText("P", "abc")
+        let text = try h.text("P")
+        #expect(!text.contains("[<"), "\(text)")
+        withExtendedLifetime(tall) {}
     }
 
     /// A window that is out of sight for a while stays connected, and the pane is

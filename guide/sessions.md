@@ -113,6 +113,7 @@ begins as this one was then.
 Several terminals can show one pane: two windows, a phone, `cx attach` in another
 terminal. All see the same and all can type. It is as high as the one used last
 and as wide as the narrowest; a lower one shows the end of the screen.
+Type, click or turn the wheel in one to make it the one in use.
 
 Two windows can show one session too, also on two Macs: open it from the
 palette on the other. Each tells the server only what was changed in it, so both
