@@ -74,6 +74,10 @@ extension AppDelegate {
             return
         }
         guard CxServer.toolPath != nil, CxRemote.isValid(host) else { turnBack(old); return Sounds.play(.error) }
+        if let all = RemoteHosts.shared.current(host), let s = DetachedSessions.first(of: all, last: DetachedSessions.last(on: host), gone: DetachedSessions.ended) {
+            RemoteHosts.shared.remember(host)
+            return openRemoteSession(s.id, on: host, instead: old)
+        }
         RemoteHosts.shared.send(.init(op: .sessions), to: host, now: true) { [weak self, weak old] r in
             guard let self, isWanted() else { return }
             switch r {
@@ -159,6 +163,15 @@ extension AppDelegate {
         }
         cross(old, to: DetachedSessions.shared.machines.first { $0.host == host }?.sessions.first { $0.id == id }, on: host, at: pane.flatMap(UUID.init(uuidString:)), from: from)
         let isWanted = trip(of: old)
+        // What is different by now comes with the answer to the record that the new
+        // window sends.
+        if let id, let s = RemoteHosts.shared.record(id, on: host), let window = SessionStore.window(from: s) {
+            RemoteHosts.shared.remember(host)
+            openNewWindow(restore: SessionStore.aim(window, at: pane.flatMap(UUID.init(uuidString:))), instead: controller(of: old))
+            CxServer.layoutChanged()
+            _ = show(nil)
+            return
+        }
         RemoteHosts.shared.refresh(host)
         RemoteHosts.shared.session(id, pane: pane, on: host) { [weak self, weak old] r in
             // It may have been opened while this was on its way.

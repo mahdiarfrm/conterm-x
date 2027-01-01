@@ -17,4 +17,23 @@ import Testing
         _ = shelf.put(5, "d")
         #expect(shelf.takeAll() == [5] && shelf.all.isEmpty)
     }
+
+    private func session(_ id: String, live: Int = 1, updated: Double, revision: UInt64? = 1) -> Cx.SessionInfo {
+        var s = Cx.SessionInfo(id: id, label: nil, title: id, cwd: nil, tabs: 1, panes: [id], open: false, updated: Date(timeIntervalSince1970: updated))
+        s.live = live; s.revision = revision
+        return s
+    }
+
+    @Test func hasTheSessionsAtHandThatAreGoneToNext() {
+        let all = (1...6).map { session("\($0)", live: $0 == 6 ? 0 : 1, updated: Double($0)) } + [session("old", updated: 9, revision: nil)]
+        #expect(RemoteHosts.likely(all, last: "1").map(\.id) == ["1", "5", "4", "3"])
+        #expect(RemoteHosts.likely(all, last: nil).map(\.id) == ["5", "4", "3", "2"])
+        var listed = all[0]
+        #expect(RemoteHosts.isCurrent(all[0], listed))
+        listed.revision = 2
+        #expect(!RemoteHosts.isCurrent(all[0], listed))
+        (listed.revision, listed.panes) = (1, ["1", "2"])
+        #expect(!RemoteHosts.isCurrent(all[0], listed))
+        #expect(!RemoteHosts.isCurrent(all[6], all[6]), "an older server doesn't number them")
+    }
 }

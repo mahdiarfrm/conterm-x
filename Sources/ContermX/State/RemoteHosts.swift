@@ -71,6 +71,7 @@ final class RemoteHosts: ObservableObject {
         automatic.remove(host)
         visited.remove(host)
         hosts[host] = nil
+        records[host] = nil
         saveKnown()
         rewatch?()
         DetachedSessions.shared.update()
@@ -165,6 +166,51 @@ final class RemoteHosts: ObservableObject {
         hosts[host]?.sessions = sessions
         hosts[host]?.panes = panes
         DetachedSessions.shared.update()
+        fetchRecords(from: host)
+    }
+
+    // MARK: At hand
+
+    /// What the machine says now, without asking: it is followed, and tells of
+    /// every change.
+    func current(_ host: String) -> [Cx.SessionInfo]? {
+        guard watches[host] != nil, !silent.contains(host), let there = hosts[host], there.error == nil, there.listed != nil else { return nil }
+        return there.sessions
+    }
+
+    /// The sessions a window is likely to go to next, with their layouts.
+    private var records: [String: [String: Cx.SessionInfo]] = [:]
+    nonisolated static let recordsKept = 4
+    /// Those to have at hand: with something running, the last one shown here
+    /// before the others.
+    nonisolated static func likely(_ all: [Cx.SessionInfo], last: String?) -> [Cx.SessionInfo] {
+        let live = all.filter { ($0.live ?? 0) > 0 && $0.revision != nil }.sorted { ($0.id == last ? 1 : 0, $0.updated) > ($1.id == last ? 1 : 0, $1.updated) }
+        return Array(live.prefix(recordsKept))
+    }
+    /// Whether what was fetched is still what the machine lists.
+    nonisolated static func isCurrent(_ record: Cx.SessionInfo, _ listed: Cx.SessionInfo) -> Bool {
+        record.revision != nil && record.revision == listed.revision && record.panes == listed.panes
+    }
+
+    private func fetchRecords(from host: String) {
+        guard let all = current(host) else { return records[host] = nil }
+        let wanted = Self.likely(all, last: DetachedSessions.last(on: host)), have = records[host] ?? [:]
+        records[host] = have.filter { id, _ in wanted.contains { $0.id == id } }
+        let missing = wanted.filter { s in have[s.id].map { !Self.isCurrent($0, s) } ?? true }.map(\.id)
+        guard !missing.isEmpty else { return }
+        ask(host, { fd in try CxSocket.calls(fd, missing.map { .init(op: .session, id: $0) }, timeoutMS: 15_000) }) { [self] r in
+            guard case .success(let replies) = r, records[host] != nil else { return }
+            for s in replies.compactMap(\.sessions?.first) { records[host]?[s.id] = s }
+        }
+    }
+
+    /// A session with its layout, if that is at hand as it is now.
+    func record(_ id: String, on host: String) -> Cx.SessionInfo? {
+        guard let listed = current(host)?.first(where: { $0.id == id }), var s = records[host]?[id], Self.isCurrent(s, listed) else { return nil }
+        s.label = listed.label
+        agreed.updateValue(s.label, forKey: s.id)
+        s.host = host
+        return s
     }
 
     /// A session with its layout, or the shell `pane` when no session has it;
