@@ -893,6 +893,9 @@ extension Ghostty {
 
         override func scrollWheel(with event: NSEvent) {
             guard let ctrl = controller else { return }
+            // A terminal that has come under a pointer at rest doesn't know of
+            // it, and tells a program nothing of a wheel outside of it.
+            forwardMousePos(event)
             // Mouse-wheel events report integer line deltas, trackpads
             // report continuous pixel deltas. libghostty needs the
             // precision bit so it doesn't multiply line scrolls into a

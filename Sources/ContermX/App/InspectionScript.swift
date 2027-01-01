@@ -36,6 +36,7 @@ import CxCore
 /// fill:<text>, its first text field
 /// or elements[:<words>], which logs what VoiceOver finds in the window, only
 ///   the elements with those words in them if given, and what has the keyboard
+/// or wheel:<lines>, turned up over the middle of the window, the pointer at rest
 /// or read[:<action of Ghostty's, done first>], which logs the terminal as
 ///   VoiceOver reads it, a line at a time
 /// or scale:<n>, the interface's size
@@ -242,6 +243,14 @@ struct InspectionScript {
             var view = content.hitTest(point), way: [String] = []
             while let v = view { way.append("\(type(of: v)) \(NSStringFromRect(v.convert(v.bounds, to: nil)))"); view = v.superview }
             NSLog("inspection: hit %@", way.prefix(8).joined(separator: " < "))
+        case "wheel":
+            guard let content = wc.window.contentView, let lines = arg.flatMap(Int32.init), let screen = NSScreen.screens.first else { return }
+            let at = NSPoint(x: content.frame.midX, y: content.frame.midY)
+            guard let e = CGEvent(scrollWheelEvent2Source: nil, units: .line, wheelCount: 1, wheel1: lines, wheel2: 0, wheel3: 0) else { return }
+            // Without a window its place counts from the corner of the screen, and
+            // who gets it here takes that for the window's.
+            e.location = CGPoint(x: at.x, y: screen.frame.height - at.y)
+            if let e = NSEvent(cgEvent: e) { content.hitTest(at)?.scrollWheel(with: e) }
         case "fill":      arg.map { fillField(with: $0, in: wc.window) }
         case "type":
             // A letter at a time, as a hand would.
