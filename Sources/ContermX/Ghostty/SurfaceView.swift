@@ -296,17 +296,18 @@ extension Ghostty {
                 CATransaction.commit()
             }
 
-            // `convertToBacking` is the scale AppKit actually applied
-            // to the layer's own backing store; libghostty's renderer
-            // has to match that exact value. `window.backingScaleFactor`
-            // and convertToBacking briefly disagree across the
-            // notification boundary, so the latter is the source of
-            // truth here.
-            let fb = convertToBacking(bounds)
-            let sx = bounds.width  > 0 ? fb.width  / bounds.width  : 1
-            let sy = bounds.height > 0 ? fb.height / bounds.height : 1
-            controller?.setContentScale(x: Double(sx), y: Double(sy))
+            controller?.setContentScale(x: density, y: density)
             forwardSize()
+        }
+
+        /// Pixels to a point. `convertToBacking` has the scale AppKit applied
+        /// to the layer's own backing store, which libghostty's renderer has to
+        /// match; `window.backingScaleFactor` briefly disagrees with it as the
+        /// screen changes. It also has what an animation scales the view by,
+        /// and that is for the picture alone: the shell keeps its size.
+        private var density: Double {
+            let there = convert(bounds, to: nil).width
+            return there > 0 ? (convertToBacking(bounds).width / there * 1000).rounded() / 1000 : 1
         }
 
         private func forwardSize() {
@@ -328,23 +329,14 @@ extension Ghostty {
             // 80 — this only fires during transient animation
             // intermediate states.
             guard bounds.width > 40, bounds.height > 40 else { return }
-            // Framebuffer dimensions come from `convertToBacking` for
-            // the same reason as in viewDidChangeBackingProperties: it
-            // reports the scale AppKit actually applied, which can
-            // briefly diverge from `window.backingScaleFactor` across
-            // a screen-change boundary.
-            let fb = convertToBacking(bounds)
-            let scaleX = bounds.width  > 0 ? fb.width  / bounds.width  : 1
-            let scaleY = bounds.height > 0 ? fb.height / bounds.height : 1
-            let w = UInt32(fb.width)
-            let h = UInt32(fb.height)
+            let scale = density, w = UInt32(bounds.width * scale), h = UInt32(bounds.height * scale)
             // Idempotent — libghostty doesn't need to know about a
             // size that hasn't changed, and the renderer thread can
             // get pathologically slow if hammered with redundant
             // set_size calls during rapid splits/closes.
-            if lastPushedSize == (w, h, scaleX) { return }
-            lastPushedSize = (w, h, scaleX)
-            ctrl.setContentScale(x: Double(scaleX), y: Double(scaleY))
+            if lastPushedSize == (w, h, scale) { return }
+            lastPushedSize = (w, h, scale)
+            ctrl.setContentScale(x: scale, y: scale)
             ctrl.setSize(width: w, height: h)
         }
 
