@@ -5,18 +5,18 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
         <title>ContermX</title>
         <sparkle:bundleIdentifier>app.conterm.ContermX</sparkle:bundleIdentifier>
         <item>
-            <title>0.34.0</title>
-            <pubDate>Thu, 31 Dec 2026 19:57:38 +0330</pubDate>
-            <link>https://github.com/mahdiarfrm/conterm-x/releases/tag/v0.34.0</link>
-            <sparkle:version>29</sparkle:version>
-            <sparkle:shortVersionString>0.34.0</sparkle:shortVersionString>
+            <title>0.35.0</title>
+            <pubDate>Fri, 01 Jan 2027 08:25:25 +0330</pubDate>
+            <link>https://github.com/mahdiarfrm/conterm-x/releases/tag/v0.35.0</link>
+            <sparkle:version>30</sparkle:version>
+            <sparkle:shortVersionString>0.35.0</sparkle:shortVersionString>
             <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
             <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
-            <description sparkle:format="markdown"><![CDATA[Conterm X 0.34.0, a macOS terminal whose shells outlive its windows. Requires a Mac with Apple silicon and macOS 14 or later; Liquid Glass needs macOS 26. It goes with version 0.29.0 of the iPhone and iPad app.
+            <description sparkle:format="markdown"><![CDATA[Conterm X 0.35.0, a macOS terminal whose shells outlive its windows. Requires a Mac with Apple silicon and macOS 14 or later; Liquid Glass needs macOS 26. It goes with version 0.29.0 of the iPhone and iPad app.
 
 ### Install
 
-1. Open `ContermX-0.34.0.dmg` and drag ContermX onto Applications.
+1. Open `ContermX-0.35.0.dmg` and drag ContermX onto Applications.
 2. Open it. The app isn't notarized by Apple, so macOS stops it the first time: click **Done**, then choose **Open Anyway** in System Settings → Privacy & Security.
 
 Versions 0.9.0 and later offer this update by themselves. From an older one, quit Conterm X and drag the new app onto Applications. Your shells keep running.
@@ -27,32 +27,30 @@ On Debian and Ubuntu, add the apt repository as described in the [README](https:
 
 If you use Tailscale, macOS may ask once whether Conterm X may find devices on local networks. Allow it, and two Macs in one place connect directly.
 
-### New in the browser
+### The built-in Tailscale goes around a VPN
 
-- **Point at what should change.** `⇧⌘C`, click a part of the page, write a note. All notes go to the agent beside the browser as one message, each with a picture of the part, its selector, its styles, and the file and line it was made in where the page tells. See [Pages and documents](https://mahdiarfrm.github.io/conterm-x/guide/browser.html#point-at-what-should-change).
-- **Screens.** Look at the page as a phone, a tablet, a laptop or a desktop has it, at any size by dragging its edges, or on a phone, a tablet and a laptop side by side. Tell it that the system is light or dark.
-- **A start page** with pictures of the servers that run on the machine and the pages you were at last from this folder. The address suggests both while you type.
-- **Links to `localhost`** in a terminal open beside it with a ⌘-click, in an ssh session too, where it is the page of that machine. *Local Pages Beside the Terminal* in Settings › Terminal turns that off.
-- **You see what an agent does on the page**, with a pointer that goes where it clicks. *Take Over* stops it.
-- Small windows, such as one to sign in with, stand over the page with their address. The bar takes the colour of the page, and a number beside the address counts what went wrong on it.
-- For agents: `check` finds what is wrong with a page, such as text that is cut off or parts without a name; `hover`, `drag`, `notes`, and several steps in one call. Over MCP these are the tools `check_page` and `page_notes`.
-- For plugins: places, page cards and notes. The [contract](https://github.com/mahdiarfrm/conterm-x/blob/main/PLUGINS.md) is version 9.
+On a Mac, Conterm X's own Tailscale used to go through a VPN that carries everything else. That made every round trip longer, hid a machine on the same network, and cut all of them off when the VPN failed. It now leaves by the network below, as Tailscale's own app does.
+
+What goes around the VPN is encrypted, but your internet provider can see that you use Tailscale, and Tailscale and your other machines see your own internet address. If you don't want that, turn on **Keep Tailscale inside my VPN** in Settings › Machines, or run `cx tailscale inside-vpn on`. See [With a VPN](https://mahdiarfrm.github.io/conterm-x/guide/tailscale.html#with-a-vpn).
 
 ### Changed
 
-- **Tabs are called by what you do in them.** A tab without a name of its own shows what was last done there, such as `swift build`, `npm run dev` or `nvim notes.md`, and an agent's conversation also after the agent has gone. It was called by its folder before, and a new tab starts in the folder of the last, so that all had one name. One in which nothing was done is a *New Tab*.
-- `cx ls --json` has `did` and `from` for each pane: what was last done in it, and the folder it was opened in.
+- **A machine that can't be reached is named once per window**, in a banner at the bottom with the reason. Each pane that waits says *Reconnecting…* in its pill, and all of them come back as soon as one gets through.
+- **A button that shrinks a pane again** stays beside the pill for as long as the pane fills its tab. It shows where the pane is among the others, in orange where a hidden one needs you.
+- The switcher, and arriving in another session, have two low notes of their own. Going to another folder is a quiet breath with one note.
+- The X that shows while something starts comes apart into dots and joins again, in one colour.
 
 ### Fixed
 
-- The pill at the top of a pane opens in one movement. When the pointer reached a button while it was still opening, the row stopped halfway and moved on from there.
-- A small window that a page opened shows no address once it was emptied, where it could keep the one of a site it had shown before. It takes the keyboard only from the page it belongs to.
-- A plugin has to be allowed `run` to hear what you point at on a page, and `read` to show the picture of one in a list.
+- On a slow connection to another machine, a picture could end up in the pane as many lines of letters and digits.
+- A tab kept the name `ssh …` and the address of a machine after the `ssh` had ended. While it runs, the tab shows the globe and the address.
+- Claude Code was shown at work for as long as a shell it had left running went on. It is shown as done once it is.
+- A machine that Tailscale calls offline is tried all the same if it was there within the last day.
 ]]></description>
-            <enclosure url="https://github.com/mahdiarfrm/conterm-x/releases/download/v0.34.0/ContermX-0.34.0.dmg" length="153381844" type="application/octet-stream" sparkle:edSignature="V2TcXaC6bp0PMU9BloLx2dnaNVTEmB4JnKm+M3vWa59//VrO0UGnY3iu94CCKpweOTHL2SNYiiA3KlRRjvAtCA=="></enclosure>
+            <enclosure url="https://github.com/mahdiarfrm/conterm-x/releases/download/v0.35.0/ContermX-0.35.0.dmg" length="153501783" type="application/octet-stream" sparkle:edSignature="JIPM6da3cL2ejwLvTk0ztVqjjeouYrNDDWl4QNMTuxKsOs6gWUuO+Xs0NJ+s0XyA3PXXmykAupM7rNjvRHk9AA=="></enclosure>
         </item>
     </channel>
 </rss><!-- sparkle-signatures:
-edSignature: XmRcqKGky0IkWuY344Z00DAazGiKwAt3yZWv3YPS4Qt4QHY96iXD1SvQI6AcNAcP3/8UwQOEUeAOm+X8uOUrDg==
-length: 5192
+edSignature: /IUWoa44mYtluMw93iWJkZ5abaKvC6eLHorWmGoSXSrg9fzPgUpSLuSAo0cQR6Dpvo3a8KZzT/LGrrJQGg5OCw==
+length: 4395
 -->
