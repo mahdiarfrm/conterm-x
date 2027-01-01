@@ -85,6 +85,7 @@ type Core struct {
 	asked bool
 	// Chooses the way out, anew for each start. Nil leaves that to the system.
 	routes  func() *routes
+	spares  *spares
 	changed chan struct{}
 }
 
@@ -98,6 +99,15 @@ func New(dir, hostname, control, deliver string) (*Core, error) {
 		return nil, err
 	}
 	c := &Core{dir: dir, hostname: hostname, control: control, deliver: deliver, changed: make(chan struct{})}
+	c.spares = newSpares(func(ctx context.Context, to string) (net.Conn, error) {
+		c.mu.Lock()
+		s := c.srv
+		c.mu.Unlock()
+		if s == nil {
+			return nil, errors.New("not signed in to Tailscale")
+		}
+		return s.Dial(ctx, "tcp", to)
+	})
 	if steers && !insideVPN {
 		c.routes = func() *routes { return &routes{under: under, use: use} }
 	}
@@ -451,7 +461,7 @@ func (c *Core) dial(ctx context.Context, host string, port int) (net.Conn, error
 		if hit && len(m.Addresses) > 0 {
 			ctx, done := context.WithTimeout(ctx, 10*time.Second)
 			defer done()
-			conn, err := s.Dial(ctx, "tcp", net.JoinHostPort(m.Addresses[0], strconv.Itoa(port)))
+			conn, err := c.spares.get(ctx, net.JoinHostPort(m.Addresses[0], strconv.Itoa(port)))
 			if err != nil {
 				if ctx.Err() != nil {
 					return nil, errors.New(m.Name + " does not answer")
@@ -643,6 +653,7 @@ func (c *Core) wake(ctx context.Context) error {
 	if lc == nil {
 		return nil
 	}
+	c.spares.drop()
 	c.mu.Lock()
 	s := c.srv
 	c.mu.Unlock()

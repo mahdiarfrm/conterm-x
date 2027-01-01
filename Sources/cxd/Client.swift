@@ -48,6 +48,9 @@ final class Client {
         closeAfterFlush()
         DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in self?.close() }
     }
+    /// It has asked for something. The node of another machine keeps connections
+    /// at hand that nobody uses yet.
+    private(set) var hasSpoken = false
     private let since = Date()
     var info: Cx.ClientInfo { .init(who: who, app: isApp, pane: pane?.id, since: since) }
     /// The socket now belongs to a stream.
@@ -138,6 +141,7 @@ final class Client {
         if n < 0 && (errno == EAGAIN || errno == EINTR) { return }
         guard n > 0 else { close(); return }
         guard !closing else { return }
+        hasSpoken = true
         parser.push(Data(buffer[0..<n]))
         goOn()
     }

@@ -50,7 +50,7 @@ final class Server {
         i.version = Cx.version
         return i
     }
-    var clientList: [Cx.ClientInfo] { clients.values.map(\.info).sorted { $0.since < $1.since } }
+    var clientList: [Cx.ClientInfo] { clients.values.filter(\.hasSpoken).map(\.info).sorted { $0.since < $1.since } }
 
     /// Counts a stream while it runs; its connection is no client any more.
     func began() -> @Sendable () -> Void {

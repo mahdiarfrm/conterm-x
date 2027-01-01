@@ -238,6 +238,26 @@ func TestStaysInsideATunnelThatDied(t *testing.T) {
 	}
 }
 
+// Tailscale's connections are not the system's, and behave in their own ways.
+func TestConnectionsAtHandOnATailnet(t *testing.T) {
+	g := &gate{}
+	g.let("")
+	c := node(t, g, nil)
+	c.until(t, "up", 30*time.Second, c.isUp)
+	l, err := c.srv.Listen("tcp", fmt.Sprintf(":%d", Port))
+	if err != nil {
+		t.Fatal(err)
+	}
+	serve(t, l)
+	to := net.JoinHostPort(c.Status(t.Context()).Me.Addresses[0], fmt.Sprint(Port))
+	talk(t, get(t, c.spares, to))
+	soon(t, "none at hand", func() bool { return c.spares.waiting(to) == atHand })
+	c.spares.dial = func(context.Context, string) (net.Conn, error) { return nil, fmt.Errorf("dialled anew") }
+	for range atHand {
+		talk(t, get(t, c.spares, to))
+	}
+}
+
 // bound is the network that the library ties what it opens to, or 0.
 func bound(t *testing.T) (index int) {
 	t.Helper()
