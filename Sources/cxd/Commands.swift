@@ -34,6 +34,8 @@ final class Commands {
         /// The first place that is no longer its output. The cell before it is the
         /// one followed when nothing comes after it in its row.
         var to: Place?, isToFull = false
+        /// Its output still begins right below the line that was typed.
+        var hasPrompt = true
         /// As at the last snapshot.
         var then: Places?
     }
@@ -161,6 +163,14 @@ final class Commands {
         if isOpen, !screen.onAlternate { takeRows(from: screen.cursor.y) }
     }
 
+    /// The numbers of all prompts that are on the screen and in the history.
+    var prompts: Screen.Prompts? {
+        guard !isIdle else { return nil }
+        var p = Screen.Prompts(next: isOpen ? nil : last + 1)
+        for e in all where e.hasPrompt { if let from = point(e.from) { p.above[from.y] = e.ran.number } }
+        return p
+    }
+
     private func happened(_ what: ScreenBreaks.Kind) {
         if what == .switched {
             if !screen.onAlternate { follow() } else if let i = open { all[i].usedFullScreen = true }
@@ -179,7 +189,10 @@ final class Commands {
     /// belong to the command that runs. Above its own beginning it does this to
     /// those before it, and there its output begins from then on.
     private func takeRows(from row: UInt32) {
-        if let i = open, let from = point(all[i].from), from.y > row { all[i].from = screen.anchor(.init(x: 0, y: row)).map { .followed($0) } }
+        if let i = open, let from = point(all[i].from), from.y > row {
+            all[i].from = screen.anchor(.init(x: 0, y: row)).map { .followed($0) }
+            all[i].hasPrompt = false
+        }
         // They are in their order on the screen, so most often only one is looked at.
         for i in all.indices.reversed() where i != open {
             guard let to = point(all[i].to) else { continue }
@@ -200,14 +213,14 @@ final class Commands {
     /// As much as the next server has to know. Places are those at the snapshot it
     /// starts from: what was printed since tells it the rest again.
     struct Kept: Codable, Equatable {
-        fileprivate struct Entry: Codable, Equatable { var ran: Cx.Ran, usedFullScreen: Bool, isToFull: Bool, then: Places? }
+        fileprivate struct Entry: Codable, Equatable { var ran: Cx.Ran, usedFullScreen: Bool, isToFull: Bool, hasPrompt: Bool, then: Places? }
         fileprivate var then: Then, last: UInt64, all: [Entry]
     }
     fileprivate struct Then: Codable, Equatable { var at: UInt64, last: UInt64, isOpen: Bool }
     private var then: Then
 
     var kept: Kept {
-        Kept(then: then, last: last, all: all.map { .init(ran: $0.ran, usedFullScreen: $0.usedFullScreen, isToFull: $0.isToFull, then: $0.then) })
+        Kept(then: then, last: last, all: all.map { .init(ran: $0.ran, usedFullScreen: $0.usedFullScreen, isToFull: $0.isToFull, hasPrompt: $0.hasPrompt, then: $0.then) })
     }
     func tookSnapshot(at: UInt64) {
         then = Then(at: at, last: last, isOpen: isOpen)
@@ -230,7 +243,7 @@ final class Commands {
         newest = kept.last
         isIdle = kept.last == 0
         func known(_ p: Screen.Point?) -> Place? { p.map { .known($0, columns: screen.columns) } }
-        all = kept.all.map { Entry(ran: $0.ran, usedFullScreen: $0.usedFullScreen, from: known($0.then?.from), to: known($0.then?.to), isToFull: $0.isToFull, then: $0.then) }
+        all = kept.all.map { Entry(ran: $0.ran, usedFullScreen: $0.usedFullScreen, from: known($0.then?.from), to: known($0.then?.to), isToFull: $0.isToFull, hasPrompt: $0.hasPrompt, then: $0.then) }
         follow()
     }
     private var isCatchingUp = false

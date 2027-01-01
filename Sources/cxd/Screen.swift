@@ -248,6 +248,64 @@ final class Screen {
     var shown: String { screenText() ?? "" }
     var plainText: String { String(decoding: Self.format(term, GHOSTTY_FORMATTER_FORMAT_PLAIN), as: UTF8.self) }
 
+    // MARK: Prompts
+
+    /// Which command each prompt is for.
+    struct Prompts {
+        /// By the row in which the command's output begins, right below its prompt.
+        var above: [UInt32: UInt64] = [:]
+        /// The one that will be typed at the last prompt, unless one runs now.
+        var next: UInt64?
+    }
+
+    /// Says to a terminal that the cursor is where a prompt begins, and for which
+    /// command. The letter is none of the protocol's: one that doesn't know it takes
+    /// no notice. The protocol's own would leave it in the middle of a prompt, which it
+    /// erases when its window is resized, and only the marks of a command's beginning
+    /// and end, which are news to an app, would bring it out of that again.
+    static func promptMark(_ command: UInt64?) -> Data { Data("\u{1b}]133;R\(command.map { ";aid=\($0)" } ?? "")\u{07}".utf8) }
+
+    /// Puts a mark before each prompt in what was formatted. That has a line break
+    /// for each row which doesn't go on in the next, and none elsewhere.
+    private static func mark(_ text: Data, of t: GhosttyTerminal?, _ prompts: Prompts?) -> Data {
+        guard let prompts else { return text }
+        var rows = 0, line = 0, isInPrompt = false, found: [(line: Int, command: UInt64?)] = []
+        ghostty_terminal_get(t, GHOSTTY_TERMINAL_DATA_TOTAL_ROWS, &rows)
+        for y in 0..<UInt32(clamping: rows) {
+            var row = GhosttyRow(), kind = GHOSTTY_ROW_SEMANTIC_NONE, goesOn = false, isRest = false
+            guard var r = ref(t, Point(x: 0, y: y)), ghostty_grid_ref_row(&r, &row) == GHOSTTY_SUCCESS else { return text }
+            ghostty_row_get(row, GHOSTTY_ROW_DATA_SEMANTIC_PROMPT, &kind)
+            ghostty_row_get(row, GHOSTTY_ROW_DATA_WRAP, &goesOn)
+            ghostty_row_get(row, GHOSTTY_ROW_DATA_WRAP_CONTINUATION, &isRest)
+            // A long line that was wrapped more often for a while is left with only the
+            // kind of its rest. Below another prompt that could also be its second line,
+            // unless a command's output ended that one.
+            let begins = !isRest && (kind == GHOSTTY_ROW_SEMANTIC_PROMPT
+                || kind == GHOSTTY_ROW_SEMANTIC_PROMPT_CONTINUATION && (!isInPrompt || prompts.above[y] != nil))
+            if isInPrompt, begins || kind == GHOSTTY_ROW_SEMANTIC_NONE && !isRest {
+                found[found.count - 1].command = prompts.above[y]
+                isInPrompt = false
+            }
+            if begins {
+                found.append((line, nil))
+                isInPrompt = true
+            }
+            if !goesOn { line += 1 }
+        }
+        if let last = found.last, last.command == nil { found[found.count - 1].command = prompts.next }
+        var out = Data(capacity: text.count + found.count * 24), at = text.startIndex, now = 0
+        for p in found {
+            let from = at
+            while now < p.line, let end = text[at...].firstIndex(of: 0x0A) { (at, now) = (end + 1, now + 1) }
+            out.append(text[from..<at])
+            // The empty lines at the end aren't there.
+            guard now == p.line else { break }
+            out.append(promptMark(p.command))
+        }
+        out.append(text[at...])
+        return out
+    }
+
     // MARK: Places
 
     /// A cell by its column and its row, counted from the first of the history.
@@ -402,7 +460,7 @@ final class Screen {
     /// `away`: the `ssh` that has the terminal, and the folder it was started in.
     /// Its command line was a title once, which is all that tells an app of it,
     /// and has long been replaced.
-    func replay(rows wanted: UInt16? = nil, away: (dial: SSHDial, folder: String?)? = nil) -> Data {
+    func replay(rows wanted: UInt16? = nil, away: (dial: SSHDial, folder: String?)? = nil, prompts: Prompts? = nil) -> Data {
         let size = Cx.Size(cols: Self.number(term, GHOSTTY_TERMINAL_DATA_COLS), rows: wanted ?? 0)
         let isTaller = size.rows > Self.number(term, GHOSTTY_TERMINAL_DATA_ROWS)
         var out = Data("\u{1b}[H\u{1b}[2J\u{1b}[3J".utf8)
@@ -420,15 +478,15 @@ final class Screen {
         if onAlternate, let clone = cloneWithoutAlternate() {
             if isTaller { Self.resize(clone, size, mayMove: true) }
             // Modes belong to the live screen and follow with it.
-            out.append(Self.format(clone, GHOSTTY_FORMATTER_FORMAT_VT, modes: false))
+            out.append(Self.mark(Self.format(clone, GHOSTTY_FORMATTER_FORMAT_VT, modes: false), of: clone, prompts))
             ghostty_terminal_free(clone)
         }
         if isTaller, !onAlternate, !midSequence, let clone = clone() {
             Self.resize(clone, size, mayMove: true)
-            out.append(Self.format(clone, GHOSTTY_FORMATTER_FORMAT_VT))
+            out.append(Self.mark(Self.format(clone, GHOSTTY_FORMATTER_FORMAT_VT), of: clone, prompts))
             ghostty_terminal_free(clone)
         } else {
-            out.append(Self.format(term, GHOSTTY_FORMATTER_FORMAT_VT))
+            out.append(Self.mark(Self.format(term, GHOSTTY_FORMATTER_FORMAT_VT), of: term, onAlternate ? nil : prompts))
         }
         if isFolderHere { out.append(dialled) }
         if let title { out.append(Data("\u{1b}]2;\(title)\u{1b}\\".utf8)) }

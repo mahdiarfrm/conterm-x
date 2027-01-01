@@ -302,6 +302,78 @@ import Testing
         #expect(try commands(h, p).map(\.number) == [3])
     }
 
+    /// What a terminal is sent that begins to show a pane, and in it after each mark
+    /// the number there and the line that follows, without colours.
+    private func replay(_ h: Harness, _ p: String, _ size: Cx.Size = .init(cols: 80, rows: 24)) throws -> (data: Data, prompts: [(number: Int?, line: String)]) {
+        let end = Data("\u{1b}[?2026l".utf8), all = try h.attach(p, size).until("\u{1b}[?2026l")
+        let data = all[..<all.range(of: end)!.lowerBound]
+        let parts = String(decoding: data, as: UTF8.self).components(separatedBy: "\u{1b}]133;R").dropFirst()
+        return (Data(data), parts.map { part in
+            let end = part.firstIndex(of: "\u{07}")!, rest = part[part.index(after: end)...]
+            let line = rest.prefix { $0 != "\r\n" }.replacingOccurrences(of: "\u{1b}(\\[[0-9;?]*[A-Za-z]|H)", with: "", options: .regularExpression)
+            return (part[..<end].hasPrefix(";aid=") ? Int(part[..<end].dropFirst(5)) : nil, line)
+        })
+    }
+
+    @Test func aTerminalThatComesIsToldOfEachPrompt() throws {
+        let h = try Harness()
+        try "PS1='> '\n".write(toFile: h.dir.path + "/.zshrc", atomically: true, encoding: .utf8)
+        try Harness.script("#!/bin/sh\nprintf '\\033[?1049h\\033[?1049l'\n", at: h.dir.path + "/full")
+        let p = try h.start().pane, long = "echo " + (1...40).map { "w\($0)" }.joined(separator: " ")
+        _ = try h.cx(["run", p, "true"])
+        _ = try h.cx(["run", p, long])
+        try h.send(p, "\r")
+        try h.wait("an empty line") { try h.text(p).hasSuffix(">\n>") }
+        // What was entered counts as running for a moment.
+        try h.wait("the prompt") { try h.cx(["run", p, "./full"]).code == 0 }
+        #expect(try h.cx(["run", p, "printf 'a\\n\\n\\n'"]).code == 0)
+        // So that the size stays while others come and go.
+        let wide = try h.attach(p)
+        func check(_ when: String, _ size: Cx.Size = .init(cols: 80, rows: 24)) throws {
+            let (data, prompts) = try replay(h, p, size)
+            // One that left nothing has no number, nor has an empty line.
+            #expect(prompts.map(\.number) == [1, 2, nil, nil, 4, 5], "\(when)")
+            #expect(prompts.map(\.line) == ["> true", "> " + long, "> ", "> ./full", "> printf 'a\\n\\n\\n'", "> "], "\(when)")
+            // The marks are all there is to it, and they print nothing.
+            try data.write(to: h.dir.appendingPathComponent("replay"))
+            let copy = "copy \(when)", shown = try h.attach(copy, size)
+            try h.send(copy, "stty -echo; PS1=; clear; cat replay\n")
+            try h.waitText(copy, "> printf")
+            #expect(try h.text(copy).trimmingCharacters(in: .whitespacesAndNewlines) == h.text(p).trimmingCharacters(in: .whitespacesAndNewlines), "\(when)")
+            _ = shown
+        }
+        try check("as it was")
+        let small = Cx.Size(cols: 33, rows: 24)
+        do {
+            let narrow = try h.attach(p, small)
+            try h.wait("the size") { try h.call(.init(op: .list)).panes?.first { $0.id == p }?.size.cols == 33 }
+            // Its shell draws the prompt anew.
+            usleep(300_000)
+            try check("narrow", small)
+            _ = narrow
+        }
+        try h.wait("the size") { try h.call(.init(op: .list)).panes?.first { $0.id == p }?.size.cols == 80 }
+        usleep(300_000)
+        try check("wide again")
+        _ = wide
+        try h.replaceServer()
+        try h.wait("the pane") { try h.call(.init(op: .list)).panes?.contains { $0.id == p } == true }
+        try check("with the next server")
+        // While one runs its prompt is the last.
+        try h.send(p, "sleep 30\r")
+        try h.wait("it to begin") { try commands(h, p).last?.running == true }
+        #expect(try replay(h, p).prompts.last.map { $0.number == 5 && $0.line == "> sleep 30" } == true)
+    }
+
+    @Test func withoutReportsNothingIsAdded() throws {
+        let h = try Harness()
+        let a = try h.attach("plain-sh")
+        a.type("echo he''re\n")
+        let d = try a.until("here")
+        #expect(!String(decoding: d, as: UTF8.self).contains("133;") )
+        #expect(try replay(h, "plain-sh").prompts.isEmpty)
+    }
+
     @Test func eventsSayWhichItIs() throws {
         let h = try Harness(), p = try h.start().pane
         _ = try h.cx(["run", p, "true"])

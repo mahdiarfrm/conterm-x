@@ -277,6 +277,7 @@ final class Pane {
     private func begin() {
         viewers.size = { [weak self] in self?.size ?? .init(cols: 80, rows: 24, xpix: 0, ypix: 0) }
         viewers.away = { [weak self] in self.flatMap { p in p.way.map { ($0, p.startDir) } } }
+        viewers.prompts = { [commands] in commands.prompts }
         viewers.onSize = { [weak self] in self?.take($0) }
         viewers.onRoom = { [weak self] in DispatchQueue.main.async { self?.consume() } }
         screen.onReply = { [weak self] data in

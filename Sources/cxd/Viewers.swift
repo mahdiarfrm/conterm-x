@@ -41,6 +41,7 @@ final class Viewers {
     var onSize: (Cx.Size) -> Void = { _ in }
     /// See `Screen.replay`.
     var away: () -> (dial: SSHDial, folder: String?)? = { nil }
+    var prompts: () -> Screen.Prompts? = { nil }
     /// The program may go on printing.
     var onRoom: () -> Void = {}
     /// Whether it has to wait until they have read more.
@@ -85,7 +86,7 @@ final class Viewers {
     /// Everything there is, for one that has just come. `before`: the size then.
     /// `over`: what makes a terminal empty that shows something else.
     private func show(_ c: Client, rows: UInt16, since before: Cx.Size, over empty: Data = Data()) {
-        let replay = screen.replay(rows: rows, away: away())
+        let replay = screen.replay(rows: rows, away: away(), prompts: prompts())
         // Half a sequence can't be closed: its end comes with the next output.
         guard !screen.midSequence else { return c.send(.output, empty + replay) }
         // Shown in one go. Else the terminal is seen to fill, and then, if the
@@ -281,7 +282,7 @@ final class Viewers {
     /// Everything anew, for a terminal that has shown something else. One that
     /// is behind gets that anyway once it has caught up.
     private func redraw(_ v: Viewer) {
-        if !v.isBehind { v.client.send(.output, Self.empty + screen.replay(rows: v.size.rows, away: away())) }
+        if !v.isBehind { v.client.send(.output, Self.empty + screen.replay(rows: v.size.rows, away: away(), prompts: prompts())) }
     }
 
     private var isPicturing = false
