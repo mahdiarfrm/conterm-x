@@ -57,7 +57,11 @@ struct InspectionScript {
             let parts = step.split(separator: ":", maxSplits: 1).map(String.init)
             let arg = parts.count > 1 ? parts[1] : nil
             if parts[0] == "at", let t = arg.flatMap(Double.init) { at = t; continue }
-            DispatchQueue.main.asyncAfter(deadline: .now() + at) { self.step(parts[0].lowercased(), arg) }
+            DispatchQueue.main.asyncAfter(deadline: .now() + at) {
+                // For whoever measures how long it takes from here.
+                NSLog("inspection: now %@", String(step))
+                self.step(parts[0].lowercased(), arg)
+            }
             at += 1.5
         }
     }
