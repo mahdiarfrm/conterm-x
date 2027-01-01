@@ -121,7 +121,9 @@ final class EditorLink: EditorWire, @unchecked Sendable {
                 // What is being sent has to end before the number of the descriptor
                 // can be another's. Where nobody takes it, only this ends it.
                 defer { lock.withLock { fd = -1; opened = -1 }; shutdown(new, Int32(SHUT_RDWR)); out.sync {}; close(new) }
-                guard lock.withLock({ if !isStopped { opened = new }; return !isStopped }) else { return }
+                guard lock.withLock({ if !isStopped, !isResting { opened = new }; return !isStopped }) else { return }
+                // Put out of sight while it connected.
+                if lock.withLock({ opened < 0 }) { continue }
                 let began = Date()
                 try follow(new)
                 if began.timeIntervalSinceNow < -5 { failures = 0 }
