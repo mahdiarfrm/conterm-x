@@ -119,7 +119,7 @@ extension AppState {
         // The other pane is in another tab then, so this isn't the last one.
         if alone { closeTab(tab, exited: true) } else { _ = tab.paneTree.closePane(id: id) }
         adopt(to)
-        if let moved = self.pane(id: id) { (moved.did, moved.from) = (pane.did, pane.from) }
+        if let moved = self.pane(id: id) { moved.did = pane.did }
     }
 
     /// What its server says of a pane's agent: as something happens, or in a list

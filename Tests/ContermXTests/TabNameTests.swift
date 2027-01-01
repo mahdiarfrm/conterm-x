@@ -44,7 +44,7 @@ import Testing
     @Test func aProgramWithoutAFolderNamesTheTab() throws {
         let (state, tab, pane) = try tab()
         withExtendedLifetime(state) {
-            pane.cwd = nil; pane.isNew = false
+            pane.cwd = nil
             #expect(TabName(tab).main == tab.title)
             pane.programTitle = "main.go"
             #expect(TabName(tab).main == "main.go")
@@ -53,33 +53,34 @@ import Testing
         }
     }
 
-    /// It begins where the last one was, and would be called the same.
-    @Test func aNewTabIsNotCalledByAFolderThatNobodyWentTo() throws {
-        let (state, first, pane) = try tab()
+    @Test func aTabIsCalledByItsFolder() throws {
+        let (state, tab, pane) = try tab()
         pane.cwd = "/w/conterm-x"
-        let new = state.addTab()
-        let its = try #require(new.paneTree.activePane)
+        #expect(TabName(tab).main == "conterm-x" && TabName(tab).detail.isEmpty)
+        let new = state.addTab(), its = try #require(new.paneTree.activePane)
         #expect(its.cwd == "/w/conterm-x")
-        #expect(TabName(new).main == "New Tab" && TabName(new).detail.isEmpty)
-        #expect(TabName(new).full.contains("conterm-x"))
-        // Its server says where it was opened; then somebody goes elsewhere.
-        its.isNew = false; its.from = "/w/conterm-x"
-        #expect(TabName(new).main == "New Tab")
+        #expect(TabName(new).main == "conterm-x")
+        // What is done in it tells the two apart.
+        its.did = "swift build"
+        #expect(TabName(new).main == "conterm-x" && TabName(new).detail == "swift build")
+        #expect(TabName(new).full.contains("swift build"))
         its.cwd = "/w/shop"
         #expect(TabName(new).main == "shop")
-        its.did = "swift build"
-        #expect(TabName(new).main == "swift build" && TabName(new).detail == "shop")
-        // One that an older server keeps is where it is.
-        pane.isNew = false
-        #expect(TabName(first).main == "conterm-x")
+        // An agent's chat says more than either, for as long as it is open.
+        its.agentTopic = "Add shipping"; its.agent = AgentStatus(phase: .working, tool: .claude)
+        #expect(TabName(new).main == "Add shipping" && TabName(new).detail == "shop")
+        its.agent = .idle
+        #expect(TabName(new).main == "shop")
     }
 
     @Test func aFreshSplitLeavesTheTabItsName() throws {
         let (state, tab, pane) = try tab()
-        pane.did = "npm run dev"
+        pane.cwd = "/w/shop"; pane.did = "npm run dev"
         state.splitSelected(direction: .horizontal)
         #expect(tab.paneTree.activePane !== pane)
-        #expect(TabName(tab).main == "npm run dev")
+        // Where the new one is its server has yet to say.
+        tab.paneTree.activePane?.cwd = nil
+        #expect(TabName(tab).main == "shop" && TabName(tab).detail == "npm run dev")
         // In a shell on another machine nobody knows what is done.
         tab.paneTree.activePane?.remoteHost = "server"
         #expect(TabName(tab).main == "server")
@@ -87,24 +88,25 @@ import Testing
 
     @Test func aTabFollowsWhatIsDoneInIt() async throws {
         let (state, tab, pane) = try tab()
+        pane.cwd = "/w/shop"
         var told = 0
         func hear(_ line: String, over: Bool = false, code: Int32 = 0, did: String? = nil) { pane.hear(command: line, exit: over ? code : nil, did: did) { told += 1 } }
         hear("ls"); hear("ls", over: true)
         #expect(told == 0 && pane.did == nil)
         hear("git status", did: "git status"); hear("git status", over: true, did: "git status")
-        #expect(TabName(tab).main == "git status" && told == 1)
+        #expect(TabName(tab).detail == "git status" && told == 1)
         // It takes the name once it has gone on for a moment.
         hear("swift build", did: "git status")
-        #expect(TabName(tab).main == "git status")
+        #expect(TabName(tab).detail == "git status")
         try await Task.sleep(for: .seconds(1.3))
-        #expect(TabName(tab).main == "swift build" && told == 2)
+        #expect(TabName(tab).detail == "swift build" && told == 2)
         hear("swift build", over: true, did: "swift build")
         hear("git diff", did: "swift build"); hear("git diff", over: true, did: "swift build")
         try await Task.sleep(for: .seconds(1.3))
-        #expect(TabName(tab).main == "swift build" && told == 2)
+        #expect(TabName(tab).detail == "swift build" && told == 2)
         // No command at all, and in a new pane the first thing that was typed.
         hear("hunter2", did: "swift build"); hear("hunter2", over: true, code: 127, did: "swift build")
-        #expect(TabName(tab).main == "swift build" && told == 2)
+        #expect(TabName(tab).detail == "swift build" && told == 2)
         pane.did = nil
         hear("hunter2", did: "hunter2"); hear("hunter2", over: true, code: 127)
         #expect(pane.did == nil)
@@ -115,16 +117,17 @@ import Testing
     /// what it was before.
     @Test(arguments: [nil, "ssh 10.0.0.7"]) func anSSHThatHasEndedNamesNoTab(_ older: String?) throws {
         let (state, tab, pane) = try tab()
+        pane.cwd = "/w/shop"
         func hear(_ line: String, over: Bool = false, did: String? = nil) { pane.hear(command: line, exit: over ? 0 : nil, did: did) {} }
         hear("ssh 10.0.0.7", did: "ssh 10.0.0.7")
         pane.remoteHost = "10.0.0.7"
         #expect(TabName(tab).main == "10.0.0.7" && pane.awayHost == "10.0.0.7")
         hear("ssh 10.0.0.7", over: true, did: older)
         #expect(pane.comesHome(Cx.Reply(ok: true)) && pane.did == nil && pane.awayHost == nil)
-        #expect(!TabName(tab).main.contains("10.0.0.7") && !TabName(tab).full.contains("10.0.0.7"))
+        #expect(!TabName(tab).main.contains("10.0.0.7") && !TabName(tab).full.contains("10.0.0.7") && TabName(tab).main == "shop")
         hear("swift build", over: true, did: "swift build")
         hear("ssh 10.0.0.7", did: "ssh 10.0.0.7"); hear("ssh 10.0.0.7", over: true, did: "swift build")
-        #expect(TabName(tab).main == "swift build")
+        #expect(TabName(tab).detail == "swift build")
         _ = state
     }
 

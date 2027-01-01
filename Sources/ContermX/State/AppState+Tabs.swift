@@ -25,7 +25,6 @@ extension AppState {
         if let firstPane = tab.paneTree.root.leaves().first {
             firstPane.surfaceContext = .tab
             firstPane.startingDir = inheritedCwd
-            firstPane.isNew = true
             // Not a folder of a machine that somebody went on to from there.
             if let inheritedCwd, before?.awayHost == nil { firstPane.cwd = inheritedCwd }
         }
@@ -52,7 +51,6 @@ extension AppState {
         if let firstPane = tab.paneTree.root.leaves().first {
             firstPane.surfaceContext = .tab
             firstPane.startingDir = dir
-            firstPane.isNew = true
         }
         withAnimation(Theme.Spring.crisp) {
             tabs.append(tab)

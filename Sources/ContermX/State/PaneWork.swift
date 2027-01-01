@@ -65,16 +65,9 @@ extension Pane {
     /// The same in a list that was asked for at `listed`. True if it changes what
     /// the pane is called.
     func hear(deedIn info: Cx.PaneInfo, listed: Double) -> Bool {
-        isNew = false
-        guard listed > commandHeard, did != info.deed || from != info.from else { return false }
+        guard listed > commandHeard, did != info.deed else { return false }
         did = info.deed
-        from = info.from
         return true
-    }
-
-    /// See `Cx.PaneInfo.isBlank`.
-    var isBlank: Bool {
-        type == nil && agent.phase == .idle && did == nil && (from.map { cwd == nil || cwd == $0 } ?? isNew)
     }
 }
 

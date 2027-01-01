@@ -253,13 +253,8 @@ final class Pane: ObservableObject, Identifiable {
     /// agent gives it, or what it was first asked.
     @Published var agentTopic: String?
 
-    /// What was last done in it, by which a tab without a name is called; see
-    /// `Deed`.
+    /// What was last done in it, which its tab shows beside the name; see `Deed`.
     @Published var did: String?
-    /// The folder it was opened in. Nil while its server hasn't said.
-    @Published var from: String?
-    /// Opened a moment ago: its server has yet to tell of it.
-    var isNew = false
     /// How many commands were told of, and when the last was.
     var commands = 0, commandHeard = 0.0
 

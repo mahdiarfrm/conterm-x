@@ -90,7 +90,7 @@ import Testing
         #expect(try h.cx(["run", p.pane, "git --version"]).code >= 0)
         #expect(try pane().did == "make")
         let from = try #require(try pane().from)
-        #expect(try !pane().isBlank && pane().cwd != from)
+        #expect(try pane().cwd != from)
         guard dies else { return }
         usleep(900_000)
         try h.restart(SIGTERM)
@@ -109,7 +109,7 @@ import Testing
         func pane() throws -> Cx.PaneInfo { try #require(try h.call(.init(op: .list)).panes?.first) }
         #expect(try pane().from != nil)
         try h.waitText(p, "LATE-42")
-        #expect(try pane().from == nil && !pane().isBlank)
+        #expect(try pane().from == nil)
     }
 
     /// Once the agent has gone, its chat is what was done there.

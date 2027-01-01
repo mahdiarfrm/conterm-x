@@ -167,7 +167,7 @@ final class Elsewhere: ObservableObject {
             guard let id = ids.first.flatMap(UUID.init(uuidString:)) else { return nil }
             let known = ids.compactMap { DetachedSessions.shared.pane($0, on: s.host) }
             let first = Self.foremost(known)
-            return FarTab(id: id, session: s, name: name ?? first.map { $0.isBlank ? TabName.blank : Self.about($0) } ?? s.name, pane: first, panes: ids, tree: tree)
+            return FarTab(id: id, session: s, name: name ?? first.map(Self.about) ?? s.name, pane: first, panes: ids, tree: tree)
         }
     }
 
@@ -189,7 +189,7 @@ final class Elsewhere: ObservableObject {
     /// folder.
     nonisolated static func about(_ p: Cx.PaneInfo) -> String {
         if let label = p.label, !label.isEmpty { return label }
-        return topic(of: p) ?? p.deed ?? p.cwd.map(folder) ?? p.title ?? "Shell"
+        return topic(of: p) ?? p.cwd.map(folder) ?? p.deed ?? p.title ?? "Shell"
     }
 
     /// Its home folder goes by the user's name on any machine, which says little.

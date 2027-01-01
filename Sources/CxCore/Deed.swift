@@ -3,14 +3,11 @@ import Foundation
 extension Cx.PaneInfo {
     /// What was last done in it; see `Deed`.
     public var deed: String? { Deed.of(self) }
-    /// Nothing was done in it that says what it is for, and it is where it was
-    /// opened: that says only where somebody was then.
-    public var isBlank: Bool { type == nil && agent == nil && deed == nil && from != nil && (cwd == nil || cwd == from) }
 }
 
-/// What was last done in a terminal, as far as that says what it is for: a tab
-/// without a name is called by it. A quick look at something doesn't take the
-/// name from what was worked on before.
+/// What was last done in a terminal, as far as that says what it is for: its
+/// tab shows it beside the name. A quick look at something doesn't take the
+/// place of what was worked on before.
 public struct Deed: Codable, Equatable, Sendable {
     /// What runs for less was only a look.
     public static let moment = 1.0

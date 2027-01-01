@@ -336,23 +336,23 @@ struct TabActions: ViewModifier {
 }
 
 /// What a tab is called: its own name if it was given one, else what the agent
-/// in it was asked for, wherever the keyboard is, else what was last done in it.
-/// The folder only names one that somebody went to it in: a new tab begins where
-/// the last one was, and would be called the same.
+/// in it was asked for, wherever the keyboard is, else the folder it is in. What
+/// was last done there is the detail, which tells two in one folder apart.
 @MainActor
 struct TabName {
     let main: String
     let place: String?
     let detail: String
     let full: String
-    static let blank = "New Tab"
 
     /// `pane`: one of its panes, when not the active one. `own`: by the name it
     /// was given, if any.
     init(_ tab: Tab, pane: Pane? = nil, own: Bool = true) {
         let pane = pane ?? Self.lead(tab.paneTree), n = tab.paneTree.root.leaves().count
         let host = pane?.awayHost
-        let path = pane?.cwd.map { ($0 as NSString).abbreviatingWithTildeInPath }
+        // A split that has just opened hasn't said yet where it is.
+        let cwd = pane?.cwd ?? (host == nil && pane?.type == nil ? tab.paneTree.root.leaves().first { $0.awayHost == nil && $0.cwd != nil }?.cwd : nil)
+        let path = cwd.map { ($0 as NSString).abbreviatingWithTildeInPath }
         // Its machine is in the tooltip; the name is for what it is about. Only
         // where the folder over there isn't known, or is the one that a shell
         // begins in, does the machine say more.
@@ -366,12 +366,12 @@ struct TabName {
         // In a shell on another machine nothing is known of that.
         let panes = [pane].compactMap { $0 } + tab.paneTree.root.leaves().filter { $0 !== pane && $0.awayHost == nil }
         let did = host == nil && pane?.type == nil ? panes.lazy.compactMap(\.did).first : nil
-        let blank = host == nil && did == nil && panes.allSatisfy(\.isBlank) ? Self.blank : nil
         // Another block is no terminal by its number: it says what it shows.
         let shows = pane?.type.map { type in pane?.blockTitle ?? pane?.programTitle ?? place ?? BlockModel.name(of: type) } ?? pane?.blockTitle
-        main = called ?? shows ?? did ?? blank ?? place ?? pane?.programTitle ?? tab.title
-        detail = called ?? did != nil ? place ?? "" : n > 1 ? "\(n) panes" : ""
-        full = [called ?? shows ?? did ?? blank, host, path].compactMap { $0 }.joined(separator: " · ")
+        let main = called ?? shows ?? place ?? did ?? pane?.programTitle ?? tab.title
+        self.main = main
+        detail = called != nil ? place ?? "" : did != nil && did != main ? did ?? "" : n > 1 ? "\(n) panes" : ""
+        full = [called ?? shows ?? did, host, path].compactMap { $0 }.joined(separator: " · ")
     }
 
     /// The pane that a tab is about: the one with an agent that waits, or with

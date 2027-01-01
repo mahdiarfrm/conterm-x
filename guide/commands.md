@@ -42,7 +42,7 @@ without a value are left out:
 | `cwd`, `title` | the shell's folder, and the title the program set |
 | `running` | whether a command runs rather than the prompt waiting |
 | `command`, `exitCode` | the last command the shell reported, and how it ended |
-| `did` | what was last done in it that says what it is for, by which its tab is called: `swift build`, or what an agent was asked for |
+| `did` | what was last done in it that says what it is for, which its tab shows beside the name: `swift build`, or what an agent was asked for |
 | `from` | the folder it was opened in |
 | `began` | when the command that runs was started, in seconds since 1970 |
 | `work` | the command that has gone on for two seconds or longer, and for how many it `ran`. With `isFar` it was typed in an `ssh` |

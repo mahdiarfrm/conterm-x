@@ -73,7 +73,7 @@ A split made in the app's window isn't told of this way. The new shell gives
 
 A command began, or ended if there is an `exitCode`. It comes from shells that
 [can report](cx.md#shells-that-can-t-report). `command` is missing if the shell
-didn't say which it was. `did` is what the pane's tab is called by now, as in
+didn't say which it was. `did` is what was last done in the pane, as in
 [`cx ls`](commands.md#cx-ls).
 
 ```json
