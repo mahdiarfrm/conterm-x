@@ -69,7 +69,11 @@ function follow() {
   if (now !== turn) stack.take(turn = now);
 }
 addEventListener("scroll", follow, { passive: true });
-find("base").addEventListener("pointermove", e => { if (e.pointerType === "mouse") { const r = bed.getBoundingClientRect(); stack?.light((e.clientX - r.left) / r.width * 2 - 1, (e.clientY - r.top) / r.height * 2 - 1); } });
+find("base").addEventListener("pointermove", e => {
+  // Nothing answers on the plate on top, its light neither.
+  if (!stack || e.pointerType !== "mouse" || e.target === bed && stack.seenAt(e.offsetX, e.offsetY, stack.one) === "x") return;
+  const r = bed.getBoundingClientRect(); stack.light((e.clientX - r.left) / r.width * 2 - 1, (e.clientY - r.top) / r.height * 2 - 1);
+});
 find("base").addEventListener("pointerleave", () => stack?.light(0, 0));
 for (const row of rows) for (const [name, on] of [["pointerenter", true], ["pointerleave", false], ["focusin", true], ["focusout", false]]) row.addEventListener(name, e => { if (e.pointerType !== "touch") stack?.take(on ? row.dataset.of : null); });
 

@@ -239,11 +239,12 @@ const Stack = (() => {
       }
       return null;
     }
-    /// The plate that is meant there. They move as one comes out, so another takes its
-    /// turn only if the place is still its own then: so none comes and goes.
+    /// The plate that is meant there; the one on top isn't, which covers the rest. They
+    /// move as one comes out, so another takes its turn only if the place is still its
+    /// own then: so none comes and goes.
     find(x, y) {
-      const there = this.seenAt(x, y, this.one);
-      return there === null || this.seenAt(x, y, there) === there ? there : this.one;
+      const meant = one => { const n = this.seenAt(x, y, one); return n === "x" ? null : n; }, there = meant(this.one);
+      return meant(there) === there ? there : this.one;
     }
     take(name) {
       if (name === this.one) return;
