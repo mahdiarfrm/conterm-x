@@ -55,6 +55,8 @@ final class Viewers {
     /// server answers.
     var answers: Bool { all.last.map { !$0.isBehind && !$0.isApart } ?? false }
 
+    func rests(_ c: Client) -> Bool { resting.contains { $0.viewer.client === c } }
+
     private func index(_ c: Client) -> Int? { all.firstIndex { $0.client === c } }
 
     // MARK: Coming and going

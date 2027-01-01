@@ -429,6 +429,7 @@ final class Pane {
 
     func detach(_ c: Client) { viewers.remove(c) }
     /// See `Viewers.rest`.
+    func rests(_ c: Client) -> Bool { viewers.rests(c) }
     func rest(_ c: Client, _ isOut: Bool, _ size: Cx.Size?) { isOut ? viewers.rest(c) : viewers.wake(c, size) }
     func resize(_ s: Cx.Size, for c: Client) { viewers.resize(s, for: c) }
 

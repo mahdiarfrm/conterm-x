@@ -90,6 +90,43 @@ import Testing
         try n.h.waitText(p, "home-set")
     }
 
+    /// An agent that starts hears which machines there are, without waiting for
+    /// each to answer.
+    @Test func tellsAnAgentWhereItIs() throws {
+        let n = try Net(), pane = try n.h.start().pane
+        func known() throws -> [Cx.MachineInfo]? {
+            var r = Cx.Request(op: .machines)
+            r.existingOnly = true
+            return try n.h.call(r).machines
+        }
+        #expect(try known()?.map(\.name) == ["box"])
+        try n.h.wait("tried") { try known() == [.init(name: "box", os: "linux", online: true, open: true)] }
+        let said = try n.h.cx(["skill", "--brief"], env: n.env.merging(["CX_PANE": pane]) { $1 }).out
+        #expect(said.hasPrefix(CxSkill.brief) && said.contains("This machine is `here`") && said.contains("- `ts://box`, linux: ready"), "\(said)")
+        #expect(!said.contains("who@test"))
+        let helper = try n.h.cx(["skill", "--brief", "--subagent"], env: n.env.merging(["CX_PANE": pane]) { $1 }).out
+        let answer = try JSONSerialization.jsonObject(with: Data(helper.utf8)) as? [String: [String: String]]
+        #expect(answer?["hookSpecificOutput"]?["hookEventName"] == "SubagentStart")
+        #expect(answer?["hookSpecificOutput"]?["additionalContext"]?.contains("ts://box") == true)
+    }
+
+    @Test func saysInWordsWhatThereIs() {
+        #expect(Surroundings().text.isEmpty)
+        #expect(Surroundings.machine(in: "a on b@c.d on studio") == "studio" && Surroundings.machine(in: "Phone") == "Phone")
+        let all = Surroundings(here: "mini", system: "macOS", seenFrom: [nil, "air"], others: [
+            .init(name: "old", os: "linux", online: false, open: false), .init(name: "shut", os: "macOS", online: true, open: false),
+            .init(name: "air", os: "macOS", online: true, open: true),
+        ], phones: ["A`s\nphone": true, "tablet": false]).text
+        #expect(all.contains("This machine is `mini` (macOS)."))
+        #expect(all.contains("from `air` and this machine."))
+        let lines = all.split(separator: "\n").filter { $0.hasPrefix("- ") }
+        #expect(lines == ["- `ts://air`, macOS: ready", "- `ts://shut`, macOS: online, but not known to let Conterm X in", "- `ts://old`, linux: offline"])
+        #expect(all.contains("`Asphone` (connected), `tablet` (not connected now)"))
+        #expect(Surroundings(others: []).text.contains("no other machine"))
+        // At the machine itself there is nothing to say of it.
+        #expect(Surroundings(seenFrom: [nil]).text.isEmpty)
+    }
+
     @Test func runsAShellOverTheTailnet() throws {
         let n = try Net()
         let id = try n.h.start().pane

@@ -100,7 +100,8 @@ public enum Cx {
         /// Used only when attaching starts a new shell.
         public var cwd: String?
         public var env: [String: String]?
-        /// Attach only if the pane is already running.
+        /// `attach`: only if the pane is already running.
+        /// `machines`: what is known of them, without trying each.
         public var existingOnly: Bool?
         /// `attach`: not to the terminal but to this other stream of the block's
         /// contract. Only what has said that there is one can be asked for it: an
@@ -594,9 +595,13 @@ public enum Cx {
         /// Who it is, for one that came over the tailnet.
         public var who: String?
         public var app: Bool
+        /// The one it shows, unless its window is out of sight.
         public var pane: String?
         public var since: Date
-        public init(who: String?, app: Bool, pane: String?, since: Date) { self.who = who; self.app = app; self.pane = pane; self.since = since }
+        public var phone, guest: Bool?
+        public init(who: String?, app: Bool, pane: String?, since: Date, phone: Bool? = nil, guest: Bool? = nil) {
+            self.who = who; self.app = app; self.pane = pane; self.since = since; self.phone = phone; self.guest = guest
+        }
     }
 
     /// A device that was paired. Its ID is the hash of its public key.

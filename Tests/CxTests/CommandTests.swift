@@ -423,7 +423,9 @@ import Testing
         CxSkill.refresh(home: home)
         let start = (file.read()?["hooks"] as? [String: Any])?["SessionStart"] as? [[String: Any]]
         #expect(start?.count == 2 && start?.first?["matcher"] as? String == "startup")
-        #expect(CxSkill.hookInCodex(home: home) != nil)
+        #expect(CxSkill.hookInCodex(home: home) != nil && file.has(CxSkill.hookMark, in: "SubagentStart"))
+        let codex = (HookFile(home + "/.codex/hooks.json").read()?["hooks"] as? [String: [[String: Any]]])?["SessionStart"]
+        #expect(((codex?.first?["hooks"] as? [[String: Any]])?.first?["command"] as? String) == CxSkill.hook, "its words were trusted")
         let ask = (file.read()?["hooks"] as? [String: Any])?["PreToolUse"] as? [[String: Any]]
         #expect(ask?.filter { $0["matcher"] as? String == "Skill" }.count == 1)
         #expect(!HookFile(home + "/.codex/hooks.json").has(CxSkill.hookMark, in: "PreToolUse"))
@@ -443,12 +445,13 @@ import Testing
         #expect(try String(contentsOfFile: path, encoding: .utf8) == "not json")
 
         #expect(CxSkill.brief.utf8.count < 2700)
-        func say(_ pane: String?, _ hook: String = CxSkill.hook, _ call: String = "") throws -> String {
+        func say(_ pane: String?, _ hook: String = CxSkill.claudeHook, _ call: String = "") throws -> String {
             let p = Process(), out = Pipe(), input = Pipe()
             p.executableURL = URL(fileURLWithPath: "/bin/sh")
             p.arguments = ["-c", hook]
             p.standardInput = input
-            p.environment = ["PATH": ServerTests.Harness.bin + ":/usr/bin:/bin", "CX_PANE": pane ?? ""]
+            // No server answers there, and it must not be the one of whoever tests.
+            p.environment = ["PATH": ServerTests.Harness.bin + ":/usr/bin:/bin", "CX_PANE": pane ?? "", "CX_SOCKET": home + "/none", "HOME": home]
             p.standardOutput = out
             try p.run()
             try? input.fileHandleForWriting.write(contentsOf: Data(call.utf8))
@@ -459,7 +462,8 @@ import Testing
             return String(decoding: d, as: UTF8.self)
         }
         #expect(try say(nil).isEmpty)
-        #expect(try say("ABCD") == CxSkill.brief)
+        #expect(try say("ABCD") == CxSkill.brief && say("ABCD", CxSkill.hook) == CxSkill.brief)
+        #expect(try say("ABCD", CxSkill.helperHook).contains("SubagentStart") && say(nil, CxSkill.helperHook).isEmpty)
 
         func call(_ skill: String) -> String { #"{"tool_name":"Skill","tool_input":{"skill":"\#(skill)"}}"# }
         #expect(try say("ABCD", CxSkill.guardHook, call("rex")).contains(#""permissionDecision":"deny""#))

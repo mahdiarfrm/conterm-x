@@ -40,24 +40,35 @@ For each one that is, there are two parts:
 | --- | --- | --- |
 | The guide, a skill named `cx` | `~/.claude/skills/cx/SKILL.md` | `~/.codex/skills/cx/SKILL.md` |
 | A hook for the event `SessionStart` | `~/.claude/settings.json` | `~/.codex/hooks.json` |
+| A hook for the event `SubagentStart` | `~/.claude/settings.json` | |
 | A hook for the event `PreToolUse`, for the tool `Skill` | `~/.claude/settings.json` | |
 
 The guide is a text that the agent reads when it needs `cx`. `cx skill` prints
 it.
 
-The first hook puts a short summary into each session that starts, so that "split
-this" works at once. `cx skill --brief` prints that. It is this command:
+The first hook puts a short summary into each session that starts or is resumed, so
+that "split this" works at once. `cx skill --brief` prints that. It also says what
+the agent would otherwise have to ask you:
+
+- the name of the machine it is on, and from which one you are looking at its pane
+- your other machines, and whether each is ready, online or offline
+- your phones and tablets
+
+That is how it was when the session started. An agent finds out how it is now with
+`cx tailscale --json` and `cx devices`. In Codex the hook is this command, and in
+Claude Code it also looks for `cx` where the app keeps it:
 
 ```sh
 [ -z "$CX_PANE" ] || cx skill --brief 2>/dev/null; exit 0 # cx skill
 ```
 
-The second refuses a skill that drives another terminal, which could do nothing
+The second says the same, in fewer words, to each agent that Claude Code starts for
+a part of its work. The third refuses a skill that drives another terminal, which could do nothing
 here, and names `cx` instead. So far that is the skill named `rex`. It runs
 `cx skill --check`. A skill you load yourself, with `/` and its name, isn't held
 back.
 
-`CX_PANE` is only set in a Conterm X pane, so in other terminals both do
+`CX_PANE` is only set in a Conterm X pane, so in other terminals all of them do
 nothing. The comment at the end is how `cx` finds its own hooks again. Your other
 hooks and settings are kept.
 

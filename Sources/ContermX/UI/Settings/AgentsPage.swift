@@ -35,7 +35,7 @@ struct AgentsPage: View {
             Section("Tools") {
                 SettingToggle(.agentToolBubbles,
                               "Small bubbles beside the agent for commands, files and searches. Click one for its output. Turn off if they are in the way.")
-                row(.cxSkill, "Claude Code and Codex know from the start how to open splits, run commands and read output. Just ask. Adds a skill and a hook to their settings.", skill) { on in
+                row(.cxSkill, "Claude Code and Codex know from the start how to open splits, run commands and read output, and which of your machines are there. Just ask. Adds a skill and a hook to their settings.", skill) { on in
                     if on {
                         do { try CxSkill.install(home: InstanceState.userHome) } catch { clog("conterm: \(error)") }
                     } else {

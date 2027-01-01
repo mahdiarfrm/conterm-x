@@ -1102,12 +1102,14 @@ The app starts it. See [MCP](mcp.md).
 ### cx skill
 
 ```
-cx skill [--brief | --check]
+cx skill [--brief [--subagent] | --check]
 cx skill --install | --remove
 ```
 
-Prints the guide for AI agents, or its short form. `--install` adds it to Claude
-Code and Codex and prints each file it wrote; `--remove` takes it away. See [AI
+Prints the guide for AI agents, or its short form with the machines and phones
+there are now. `--subagent` prints an even shorter one as JSON, for the hook of
+Claude Code that wants it so. `--install` adds the guide to Claude Code and Codex
+and prints each file it wrote; `--remove` takes it away. See [AI
 agents](agents.md).
 
 `--check` is for the hook that `--install` adds to Claude Code: it reads the call of

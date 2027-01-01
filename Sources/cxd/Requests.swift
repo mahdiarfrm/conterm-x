@@ -377,7 +377,7 @@ extension Client {
                 reply(with { $0.node = self.server.tailnet.nodeInfo; $0.text = why })
             }
         case .machines:
-            net.machines { [weak self] in
+            net.machines(onlyKnown: r.existingOnly == true) { [weak self] in
                 guard let self else { return }
                 switch $0 {
                 case .success(let all): reply(with { $0.machines = all })

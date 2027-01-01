@@ -167,7 +167,8 @@ Machines
                                   version; shells running there keep running
   skill [--install | --remove]    the guide for AI agents: print it, or add it
                                   to Claude Code and Codex, whose sessions here
-                                  then start with a summary (--brief) of it
+                                  then start with a summary (--brief) of it and
+                                  of your machines
   doctor [file]                   what is installed here and what answers, for a
                                   report: printed, or written to the file. It has
                                   no names, addresses or paths in it
@@ -1079,7 +1080,7 @@ do {
     case "kill": try kill(parse().word(0))
     case "end": try end(parse().word(0))
     case "skill":
-        let a = parse(["--install", "--remove", "--brief", "--check"])
+        let a = parse(["--install", "--remove", "--brief", "--check", "--subagent"])
         // For the hook that install adds: reads the call, answers only to refuse.
         if a.flags.contains("--check") {
             if let no = CxSkill.refusal(of: FileHandle.standardInput.readDataToEndOfFile()) { print(no) }
@@ -1089,7 +1090,9 @@ do {
             let isNew = a.flags.contains("--install"), all = isNew ? try CxSkill.install() : CxSkill.remove()
             if json { try printJSON(all) } else { for p in all { print("\(isNew ? "installed" : "removed") \(p)") } }
         } else {
-            let text = a.flags.contains("--brief") ? CxSkill.brief : CxSkill.text
+            // JSON by itself, as the hook for it wants.
+            if a.flags.contains("--subagent") { print(CxSkill.helperAnswer(surroundings())); break }
+            let text = a.flags.contains("--brief") ? CxSkill.brief + surroundings().text : CxSkill.text
             if json { try printJSON(["text": text]) } else { print(text, terminator: "") }
         }
     case "install":

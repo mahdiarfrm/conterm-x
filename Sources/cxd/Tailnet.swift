@@ -174,17 +174,46 @@ final class Tailnet {
 
     /// The machines that could be opened, this one left out.
     func machines(_ then: @escaping (Result<[Cx.MachineInfo], Error>) -> Void) {
-        work.async {
+        work.async { [weak self] in
+            var open: Set<String> = []
             let r = Result<[Cx.MachineInfo], Error> {
                 let found = try Tailscale.status().computers.filter(\.canServe)
                 let lock = NSLock()
-                var open: Set<String> = []
                 DispatchQueue.concurrentPerform(iterations: found.count) { i in
                     if Tailscale.answers(found[i]) { lock.lock(); open.insert(found[i].id); lock.unlock() }
                 }
                 return found.map { .init(name: $0.name, os: $0.os, online: $0.online || open.contains($0.id), open: open.contains($0.id)) }
             }
-            DispatchQueue.main.async { then(r) }
+            DispatchQueue.main.async { [open] in
+                if case .success = r { self?.opened = (open, Date()) }
+                then(r)
+            }
+        }
+    }
+    /// The ones that answered when they were last tried.
+    private var opened: (ids: Set<String>, at: Date)?
+    private var isTrying = false
+
+    /// `onlyKnown`: for somebody who can't wait until each was tried. Which of
+    /// them are there is known at once, and which are open from the last time.
+    func machines(onlyKnown: Bool, _ then: @escaping (Result<[Cx.MachineInfo], Error>) -> Void) {
+        guard onlyKnown else { return machines(then) }
+        let isNew = opened == nil
+        // For the next one who asks.
+        if !isTrying, opened.map({ $0.at.timeIntervalSinceNow < -60 }) ?? true {
+            isTrying = true
+            machines { [weak self] _ in self?.isTrying = false }
+        }
+        // Most of them answer within a second.
+        DispatchQueue.main.asyncAfter(deadline: .now() + (isNew ? 1 : 0)) { [weak self] in
+            let ids = self?.opened?.ids ?? []
+            self?.work.async {
+                let r = Result<[Cx.MachineInfo], Error> {
+                    try Tailscale.status().computers.filter(\.canServe)
+                        .map { .init(name: $0.name, os: $0.os, online: $0.online, open: $0.online && ids.contains($0.id)) }
+                }
+                DispatchQueue.main.async { then(r) }
+            }
         }
     }
 

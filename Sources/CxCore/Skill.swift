@@ -46,8 +46,16 @@ public enum CxSkill {
 
     /// Not the mark of the app's status hooks, which come and go by themselves.
     public static let hookMark = "# cx skill"
-    /// Silent outside Conterm X, and with a `cx` that is missing or older.
+    /// Silent outside Conterm X, and with a `cx` that is missing or older. Codex
+    /// has it in these words: the user trusted them, and would be asked again.
     public static let hook = "[ -z \"$CX_PANE\" ] || cx skill --brief 2>/dev/null; exit 0 \(hookMark)"
+    /// A startup file of the shell may have set the search path anew, and `cx`
+    /// isn't on it then.
+    static let places = #"PATH="$PATH:$HOME/.local/share/conterm-x/Helpers:/Applications/ContermX.app/Contents/Helpers:$HOME/Applications/ContermX.app/Contents/Helpers""#
+    public static let claudeHook = "[ -z \"$CX_PANE\" ] || { \(places); cx skill --brief; } 2>/dev/null; exit 0 \(hookMark)"
+    /// An agent that another one starts for a part of its work hears nothing of
+    /// what that one was told.
+    public static let helperHook = "[ -z \"$CX_PANE\" ] || { \(places); cx skill --brief --subagent; } 2>/dev/null; exit 0 \(hookMark)"
 
     /// Asked before Claude Code loads a skill. The answer is JSON and not an
     /// exit status, so an older `cx`, which has none, refuses nothing.
@@ -96,9 +104,13 @@ public enum CxSkill {
             guard hooks[event] == nil || hooks[event] is [[String: Any]] else { return }
             hooks[event] = HookFile.setting(command, mark: hookMark, matcher: tool, in: hooks[event] as? [[String: Any]] ?? [])
         }
-        set(hook, "SessionStart")
+        let isCodex = file.path.hasSuffix("/hooks.json")
+        set(isCodex ? hook : claudeHook, "SessionStart")
         // Codex loads a skill without a tool that could be held back.
-        if !file.path.hasSuffix("/hooks.json") { set(guardHook, "PreToolUse", for: "Skill") }
+        if !isCodex {
+            set(helperHook, "SubagentStart")
+            set(guardHook, "PreToolUse", for: "Skill")
+        }
         if before.isEqual(to: hooks) { return }
         root["hooks"] = hooks
         try file.write(root)
@@ -106,7 +118,7 @@ public enum CxSkill {
 
     private static func removeHook(beside folder: String) {
         let file = hookFile(beside: folder)
-        let events = ["SessionStart", "PreToolUse"].filter { file.has(hookMark, in: $0) }
+        let events = ["SessionStart", "SubagentStart", "PreToolUse"].filter { file.has(hookMark, in: $0) }
         guard !events.isEmpty, var root = file.read(), var hooks = root["hooks"] as? [String: Any] else { return }
         for event in events {
             let left = HookFile.removing(hookMark, from: hooks[event] as? [[String: Any]] ?? [])
@@ -158,6 +170,20 @@ public enum CxSkill {
     `cx help` lists every command; the skill named cx is the full guide.
 
     """
+
+    /// For one that works on a part of it. There are often many.
+    static let helperBrief = """
+    This runs in a pane of Conterm X, a terminal that the `cx` command controls: `cx ls` lists the panes, `cx read PANE` \
+    prints one, `cx split -- COMMAND` opens one, `cx run PANE 'COMMAND'` runs something there, `cx browser PORT` shows a \
+    page. Open panes only if your task needs them. `cx help` lists every command.
+
+    """
+
+    /// The answer to a `SubagentStart` hook, which takes no plain text.
+    public static func helperAnswer(_ around: Surroundings) -> String {
+        let answer = ["hookSpecificOutput": ["hookEventName": "SubagentStart", "additionalContext": helperBrief + around.text]]
+        return (try? JSONSerialization.data(withJSONObject: answer, options: [.sortedKeys, .withoutEscapingSlashes])).map { String(decoding: $0, as: UTF8.self) } ?? ""
+    }
 
     public static let text = """
     ---

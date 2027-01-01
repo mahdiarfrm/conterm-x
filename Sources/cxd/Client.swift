@@ -52,7 +52,10 @@ final class Client {
     /// at hand that nobody uses yet.
     private(set) var hasSpoken = false
     private let since = Date()
-    var info: Cx.ClientInfo { .init(who: who, app: isApp, pane: pane?.id, since: since) }
+    var info: Cx.ClientInfo {
+        .init(who: who, app: isApp, pane: pane.flatMap { $0.rests(self) ? nil : $0.id }, since: since,
+              phone: device != nil ? true : nil, guest: guest != nil ? true : nil)
+    }
     /// The socket now belongs to a stream.
     private final class Fate { var givenAway = false }
     /// Apart from the client, which may be gone when its reader ends.

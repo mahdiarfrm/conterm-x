@@ -406,6 +406,29 @@ private func probe(_ all: [Tailscale.Computer]) -> Set<String> {
     return up
 }
 
+/// What the server knows of where this pane is. An agent waits for it to start,
+/// so each question has a moment, and what isn't answered is left out.
+func surroundings() -> Surroundings {
+    var s = Surroundings()
+    guard host == nil, let pane = ProcessInfo.processInfo.environment["CX_PANE"], let fd = try? connect() else { return s }
+    defer { close(fd) }
+    // An answer that comes too late would be taken for the next one.
+    var isLate = false
+    func ask(_ r: Cx.Request, _ seconds: Double = 0.5) -> Cx.Reply? {
+        guard !isLate else { return nil }
+        do { return try CxSocket.call(fd, r, timeoutMS: Int32(seconds * 1000)) } catch { isLate = true; return nil }
+    }
+    let all = ask(.init(op: .clients))?.clients?.filter { $0.guest != true } ?? []
+    s.seenFrom = all.filter { $0.pane == pane }.map { $0.who.map(Surroundings.machine) }
+    for c in all where c.phone == true { c.who.map { s.phones[Surroundings.machine(in: $0)] = true } }
+    for d in ask(.init(op: .devices))?.devices ?? [] where s.phones[d.name] == nil { s.phones[d.name] = false }
+    var r = Cx.Request(op: .machines)
+    r.existingOnly = true
+    s.others = ask(r, 2)?.machines
+    s.here = ask(.init(op: .server))?.server?.tailnet.name.map(Tailscale.plain)
+    return s
+}
+
 func clientsCommand() throws {
     let all = try ask(.init(op: .clients)).clients ?? []
     if json { return try printJSON(all) }
