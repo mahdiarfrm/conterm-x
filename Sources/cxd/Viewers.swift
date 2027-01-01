@@ -28,6 +28,12 @@ final class Viewers {
     /// The last is the one in use: it answers the program's questions, which
     /// two would answer twice.
     private var all: [Viewer] = []
+    /// Those whose window is out of sight, with what the screen was when it went.
+    /// They keep their connection, so that it is there at once when they are back,
+    /// and have no say and get no output until then.
+    private var resting: [(viewer: Viewer, change: Int)] = []
+    /// Counts what changes the screen, seen or not.
+    private var changes = 0
     private let screen: Screen
 
     /// The size of the pane, which they decide together.
@@ -55,6 +61,7 @@ final class Viewers {
 
     func add(_ new: Client, size: Cx.Size, apart: Bool = false) {
         all.removeAll { $0.client === new }
+        resting.removeAll { $0.viewer.client === new }
         defer { tellTerminals() }
         // The last is the one in use, which a guest never is.
         all.insert(Viewer(client: new, size: size, isApart: apart), at: new.guest == nil ? all.count : 0)
@@ -70,13 +77,19 @@ final class Viewers {
             if !all.contains(where: { $0.follows && $0.pending >= Pane.lowWater }) { letGo() }
         }
         letGo()
-        let replay = screen.replay(rows: size.rows, away: away())
+        show(new, rows: size.rows, since: before)
+    }
+
+    /// Everything there is, for one that has just come. `before`: the size then.
+    /// `over`: what makes a terminal empty that shows something else.
+    private func show(_ c: Client, rows: UInt16, since before: Cx.Size, over empty: Data = Data()) {
+        let replay = screen.replay(rows: rows, away: away())
         // Half a sequence can't be closed: its end comes with the next output.
-        guard !screen.midSequence else { return new.send(.output, replay) }
+        guard !screen.midSequence else { return c.send(.output, empty + replay) }
         // Shown in one go. Else the terminal is seen to fill, and then, if the
         // pane has another size now, to be drawn anew by the program.
-        new.send(.output, Self.hold + replay)
-        if self.size() == before { new.send(.output, Self.release) } else { settle(new) }
+        c.send(.output, empty + Self.hold + replay)
+        if size() == before { c.send(.output, Self.release) } else { settle(c) }
     }
     private static let hold = Data("\u{1b}[?2026h".utf8), release = Data("\u{1b}[?2026l".utf8)
 
@@ -93,7 +106,40 @@ final class Viewers {
         }
     }
 
+    /// Its window went out of sight.
+    func rest(_ c: Client) {
+        guard c.guest == nil, let i = index(c) else { return }
+        // One that doesn't have what is on the screen gets it once it is back.
+        let v = all[i], isWhole = v.isApart || v.follows && !screen.midSequence
+        resting.append((v, isWhole ? changes : -1))
+        all.remove(at: i)
+        fit()
+        letGo()
+        tellTerminals()
+    }
+
+    /// It is back. What it has is still right if nothing was printed meanwhile.
+    func wake(_ c: Client, _ size: Cx.Size?) {
+        guard let i = resting.firstIndex(where: { $0.viewer.client === c }) else { return }
+        var (v, change) = resting.remove(at: i)
+        let before = self.size()
+        if let size { v.size = size }
+        v.isLow = false
+        v.isBehind = false
+        all.append(v)
+        let isSame = change == changes
+        fit()
+        tellTerminals()
+        guard !v.isApart, all.last?.isLow == false, !isSame else { return }
+        show(c, rows: v.size.rows, since: before, over: Self.empty)
+    }
+    private static let empty = Data("\u{1b}c\u{1b}[3J".utf8)
+
+    /// The screen is another than it was, for those who didn't see it.
+    func hasChanged() { changes &+= 1 }
+
     func remove(_ c: Client) {
+        resting.removeAll { $0.viewer.client === c }
         guard let i = index(c) else { return }
         all.remove(at: i)
         fit()
@@ -153,8 +199,9 @@ final class Viewers {
             if all[i].follows { redraw(all[i]) }
         }
         // Each takes itself out as it closes.
-        let gone = all
+        let gone = all + resting.map(\.viewer)
         all = []
+        resting = []
         for v in gone {
             v.client.send(.exit, withUnsafeBytes(of: status.littleEndian) { Data($0) })
             v.client.closeAfterFlush()
@@ -165,6 +212,7 @@ final class Viewers {
 
     /// Its window changed, so someone is at it.
     func resize(_ s: Cx.Size, for c: Client) {
+        if let i = resting.firstIndex(where: { $0.viewer.client === c }) { return resting[i].viewer.size = s }
         if let i = index(c) { all[i].size = s }
         if !use(c) { fit() }
     }
@@ -216,9 +264,10 @@ final class Viewers {
 
     /// What the program printed, which is on the screen already.
     func show(_ part: UnsafeRawBufferPointer) {
-        if !all.isEmpty { show(Data(part)) }
+        if all.isEmpty { hasChanged() } else { show(Data(part)) }
     }
     func show(_ d: Data) {
+        hasChanged()
         shown &+= 1
         for v in all where v.follows { v.client.send(.output, d) }
         picture()
@@ -230,7 +279,7 @@ final class Viewers {
     /// Everything anew, for a terminal that has shown something else. One that
     /// is behind gets that anyway once it has caught up.
     private func redraw(_ v: Viewer) {
-        if !v.isBehind { v.client.send(.output, Data("\u{1b}c\u{1b}[3J".utf8) + screen.replay(rows: v.size.rows, away: away())) }
+        if !v.isBehind { v.client.send(.output, Self.empty + screen.replay(rows: v.size.rows, away: away())) }
     }
 
     private var isPicturing = false

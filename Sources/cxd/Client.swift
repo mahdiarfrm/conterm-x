@@ -203,6 +203,8 @@ final class Client {
         pane = p
     }
 
+    func rest(_ isOut: Bool, _ size: Cx.Size?) { pane?.rest(self, isOut, size) }
+
     /// Lends it the connection to the program that is in the pane.
     func show(_ p: Pane, over fd: Int32, _ size: Cx.Size) {
         guard !closing else { sysClose(fd); return }

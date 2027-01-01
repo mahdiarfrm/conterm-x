@@ -89,7 +89,10 @@ public enum Cx {
                                                       // Files on their way to or from another machine.
                                                       transfers,
                                                       // Where an `ssh` in a pane leads.
-                                                      way }
+                                                      way,
+                                                      // On the connection of an attached terminal: whether (`on`)
+                                                      // its window is out of sight, and its `size` once it is back.
+                                                      rest }
         public var v = Cx.protocolVersion
         public var op: Op
         public var id: String?

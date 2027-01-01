@@ -25,7 +25,7 @@ extension Client {
         case .stop: return try stop(r)
         case .block: return try handle(r.block.orThrow("block needs a request"))
         case .send, .read, .report, .run, .wait, .label: return call(r)
-        case .list, .attach, .new, .tab, .split, .place, .kill, .way: return try aboutPanes(r)
+        case .list, .attach, .rest, .new, .tab, .split, .place, .kill, .way: return try aboutPanes(r)
         case .sessions, .session, .put, .end, .rename, .regroup, .timeline, .undo, .branch, .pack, .unpack, .mirror: return try aboutSessions(r)
         case .show, .focus, .act, .browse: return try forTheApp(r)
         case .server, .machines, .tailnet, .node, .login, .logout, .pair, .devices, .share: return try aboutOthers(r)
@@ -90,6 +90,10 @@ extension Client {
     private func aboutPanes(_ r: Cx.Request) throws -> Cx.Reply? {
         switch r.op {
         case .attach: return try attach(r)
+        case .rest:
+            guard isAttached else { throw BlockFailure("nothing is attached here") }
+            rest(r.on == true, r.size)
+            return Cx.Reply(ok: true)
         case .place:
             let p = try r.placement.orThrow("place needs a placement")
             let session = try server.place(p, in: r.sessionID, title: r.text)

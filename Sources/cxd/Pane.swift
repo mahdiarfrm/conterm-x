@@ -428,6 +428,8 @@ final class Pane {
     }
 
     func detach(_ c: Client) { viewers.remove(c) }
+    /// See `Viewers.rest`.
+    func rest(_ c: Client, _ isOut: Bool, _ size: Cx.Size?) { isOut ? viewers.rest(c) : viewers.wake(c, size) }
     func resize(_ s: Cx.Size, for c: Client) { viewers.resize(s, for: c) }
 
     /// False while terminals show it, whose size it has.
@@ -440,6 +442,7 @@ final class Pane {
         guard s != size else { return }
         size = s
         screen.resize(s)
+        viewers.hasChanged()
         // Between two programs there is no pty, and its number may be another's.
         if pid > 0 {
             noteSize()
@@ -737,7 +740,7 @@ final class Pane {
         injected = []
         for d in all {
             d.withUnsafeBytes { screen.write($0) }
-            if !viewers.isEmpty { viewers.show(d) }
+            viewers.show(d)
         }
     }
 

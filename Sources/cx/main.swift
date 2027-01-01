@@ -560,6 +560,8 @@ func attach(_ id: String, existingOnly: Bool, retry: Bool, cwd: String?) throws 
         exit(code)
     }
 
+    let rest = ProcessInfo.processInfo.environment[Rest.variable].map(Rest.init)
+    unsetenv(Rest.variable)
     var req = Cx.Request(op: .attach, id: id)
     req.size = currentSize()
     req.cwd = cwd ?? (host == nil ? FileManager.default.currentDirectoryPath : nil)
@@ -596,7 +598,6 @@ func attach(_ id: String, existingOnly: Bool, retry: Bool, cwd: String?) throws 
                 let new = try CxRemote.connect(host!, unattended: true, timeout: 5)
                 req.size = currentSize()
                 if CxSocket.writeAll(new, request()) {
-                    say("\u{1b}c")  // the replay expects an empty terminal
                     // Pressed to see whether anything still happens, a key may be
                     // the answer to a question by now.
                     tcflush(STDIN_FILENO, TCIFLUSH)
@@ -626,10 +627,7 @@ func attach(_ id: String, existingOnly: Bool, retry: Bool, cwd: String?) throws 
         for _ in 0..<5 {
             if let new = try? connectOrStart() {
                 req.size = currentSize()
-                if CxSocket.writeAll(new, request()) {
-                    _ = CxSocket.writeAll(STDOUT_FILENO, Data("\u{1b}c".utf8))  // the replay expects an empty terminal
-                    return new
-                }
+                if CxSocket.writeAll(new, request()) { return new }
                 close(new)
             }
             usleep(200_000)
@@ -647,8 +645,19 @@ func attach(_ id: String, existingOnly: Bool, retry: Bool, cwd: String?) throws 
     var fds = [pollfd(fd: fd, events: Int16(POLLIN), revents: 0),
                pollfd(fd: STDIN_FILENO, events: Int16(POLLIN), revents: 0),
                pollfd(fd: winchPipe[0], events: Int16(POLLIN), revents: 0),
-               pollfd(fd: beat?.fd ?? -1, events: Int16(POLLIN), revents: 0)]
+               pollfd(fd: beat?.fd ?? -1, events: Int16(POLLIN), revents: 0),
+               pollfd(fd: rest?.fd ?? -1, events: Int16(POLLIN), revents: 0)]
+    /// The server has answered that it is attached.
+    var isIn = false
+    /// Out of sight, as far as the server was told. Then it has no say in the
+    /// pane's size and is sent nothing, and the connection is there for when it
+    /// is back. `isParked`: that is gone as well, and made anew only then.
+    var isOut = false, isParked = false, looksAtRest = true
+    /// What is on the terminal is from before, and the replay expects an empty
+    /// one. Not emptied before that is here: it would be seen.
+    var isStale = false
     func startOver(_ new: Int32) {
+        (isIn, isOut, isParked, looksAtRest, isStale) = (false, false, false, true, true)
         fd = new
         CxSocket.unblock(fd)
         fds[0].fd = fd
@@ -656,20 +665,41 @@ func attach(_ id: String, existingOnly: Bool, retry: Bool, cwd: String?) throws 
         pulse = Pulse()
         unsent = Data()
     }
+    func park() {
+        isParked = true
+        shutdown(fd, Int32(SHUT_RDWR))
+        fds[0].fd = -1
+        unsent = Data()
+    }
+    func lost() {
+        if isOut { park() } else { startOver(host == nil ? next(fd) : again(fd)) }
+    }
+    func lookAtRest() {
+        looksAtRest = false
+        guard let rest, rest.isOut != isOut else { return }
+        isOut.toggle()
+        guard !isParked else { return lost() }
+        var r = Cx.Request(op: .rest)
+        r.on = isOut
+        r.size = currentSize()
+        if let frame = try? Cx.frame(json: r) { put(frame) }
+    }
     while true {
+        if looksAtRest, isIn || isParked { lookAtRest() }
         fds[0].events = Int16(unsent.isEmpty ? POLLIN : POLLIN | POLLOUT)
         fds[1].fd = unsent.isEmpty ? STDIN_FILENO : -1
-        if poll(&fds, 4, host == nil ? -1 : pulse.rest()) < 0 { if errno == EINTR { continue }; leave(1, "poll failed") }
+        if poll(&fds, 5, host == nil || isParked ? -1 : pulse.rest()) < 0 { if errno == EINTR { continue }; leave(1, "poll failed") }
+        if fds[4].revents != 0 { rest?.took(); looksAtRest = true }
         if fds[3].revents != 0 { beat?.took() }
         if fds[2].revents != 0 {
             while read(winchPipe[0], &buf, buf.count) > 0 {}
-            put(Cx.frame(.resize, currentSize().data))
+            if !isParked { put(Cx.frame(.resize, currentSize().data)) }
         }
         if fds[1].revents != 0 {
             let n = read(STDIN_FILENO, &buf, buf.count)
             if n > 0 {
                 // A connection that is gone is dealt with below, where it reads as ended.
-                put(Cx.frame(.input, Data(buf[0..<n])))
+                if !isParked { put(Cx.frame(.input, Data(buf[0..<n]))) }
                 pulse.type()
             } else if n == 0 || (errno != EINTR && errno != EAGAIN) { leave(0) }  // the terminal went away: detach
         }
@@ -678,7 +708,7 @@ func attach(_ id: String, existingOnly: Bool, retry: Bool, cwd: String?) throws 
             let n = read(fd, &buf, buf.count)
             if n < 0 && (errno == EINTR || errno == EAGAIN) { continue }
             if n <= 0 {
-                startOver(host == nil ? next(fd) : again(fd))
+                lost()
                 continue
             }
             if pulse.hear() { report(.connected) }
@@ -686,7 +716,8 @@ func attach(_ id: String, existingOnly: Bool, retry: Bool, cwd: String?) throws 
             while let (kind, payload) = try parser.next() {
                 switch kind {
                 case .output:
-                    if !show(payload) { leave(0) }
+                    if !show(isStale ? Data("\u{1b}c".utf8) + payload : payload) { leave(0) }
+                    isStale = false
                     guard !isDrawn else { break }
                     isHeld = isHeld || payload.starts(with: hold)
                     if !isHeld || payload.range(of: release) != nil {
@@ -697,6 +728,10 @@ func attach(_ id: String, existingOnly: Bool, retry: Bool, cwd: String?) throws 
                 case .detach: leave(0, "attached elsewhere")
                 case .json:
                     let r = try JSONDecoder().decode(Cx.Reply.self, from: payload)
+                    // A server that can't let it rest, and would count it as one
+                    // that looks.
+                    if !r.ok, isIn { if isOut { park() }; break }
+                    isIn = true
                     if !r.ok, r.block != nil {
                         close(fd)
                         report(.connected)
@@ -709,7 +744,7 @@ func attach(_ id: String, existingOnly: Bool, retry: Bool, cwd: String?) throws 
                 }
             }
         }
-        guard let host else { continue }
+        guard let host, !isParked else { continue }
         // What ssh can't get rid of it gives up on by itself. An older proxy
         // over there relays nothing for as long as that lasts.
         if !unsent.isEmpty, CxRemote.tailnetName(host) == nil {
@@ -720,10 +755,10 @@ func attach(_ id: String, existingOnly: Bool, retry: Bool, cwd: String?) throws 
         switch pulse.look() {
         case .fine: break
         case .ask: put(Pulse.question)
-        case .quiet: report(.quiet)
+        case .quiet: if !isOut { report(.quiet) }
         case .gone:
-            CxSocket.giveUp(fd)
-            startOver(again(fd))
+            if !isOut { CxSocket.giveUp(fd) }
+            lost()
         }
     }
 }

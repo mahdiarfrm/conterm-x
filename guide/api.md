@@ -246,6 +246,12 @@ frames. Close the connection to detach.
 | `cwd`, `env` | for such a new shell |
 | `device` | an ID that a phone gives itself |
 
+A terminal that is out of sight can stay attached and rest. Send `rest` with `on`
+as true over the same connection: after the reply it gets no more `O` frames, and
+a shell is no longer made as small as that terminal for it. With `on` as false
+and the `size` it has by then it is back. If anything changed meanwhile, it gets
+the whole screen again.
+
 ## Blocks
 
 There is one `op`, `block`, with a request of its own in the field `block`. Its

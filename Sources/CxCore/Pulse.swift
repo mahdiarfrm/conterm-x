@@ -157,6 +157,31 @@ public final class Reached: Sendable {
     }
 }
 
+/// Whether the window of a pane is out of sight, from the app to the `cx attach`
+/// that runs in it. It stays true until it is told otherwise, also for one that
+/// starts later. Only on a Mac, as `Reached`.
+public final class Rest: Sendable {
+    /// The variable with the name, which nobody else has.
+    public static let variable = "CONTERM_REST"
+    public let name: String, fd: Int32
+    private let token: Int32, word: String
+    public init(_ name: String) {
+        self.name = name
+        word = "user.uid.\(getuid()).conterm-x.rest.\(name)"
+        var token: Int32 = -1
+        fd = cx_hear(word, &token)
+        self.token = token
+    }
+    deinit { if fd >= 0 { cx_hear_end(token) } }
+    public var isOut: Bool { fd >= 0 && cx_noted(token) == 1 }
+    public func tell(_ isOut: Bool) {
+        guard fd >= 0 else { return }
+        cx_note(token, isOut ? 1 : 0)
+        cx_tell(word)
+    }
+    public func took() { var b = [UInt8](repeating: 0, count: 256); while read(fd, &b, b.count) > 0 {} }
+}
+
 /// What to look at things by every few seconds. The time asleep counts, so
 /// there is one as the machine wakes.
 public final class Beat: @unchecked Sendable {

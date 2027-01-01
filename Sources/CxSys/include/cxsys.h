@@ -60,6 +60,9 @@ void cx_beat_took(int fd);
 int cx_hear(const char *name, int *token);
 void cx_hear_end(int token);
 void cx_tell(const char *name);
+/// A number that stays with a name for as long as somebody hears it.
+void cx_note(int token, uint64_t number);
+uint64_t cx_noted(int token);
 /// Takes signals whatever whoever started us had blocked. Call it first.
 void cx_unblock_signals(void);
 

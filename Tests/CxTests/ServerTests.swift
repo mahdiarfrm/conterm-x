@@ -396,6 +396,50 @@ import Testing
         try h.wait("alone again") { try h.call(.init(op: .list)).panes?.first?.size == .init(cols: 80, rows: 10) }
     }
 
+    /// A window that is out of sight for a while stays connected, and the pane is
+    /// as if it weren't there.
+    @Test func aTerminalOutOfSightHasNoSay() throws {
+        let h = try Harness()
+        let narrow = try h.attach("P", .init(cols: 40, rows: 10)), wide = try h.attach("P", .init(cols: 80, rows: 20))
+        func pane() throws -> Cx.PaneInfo { try #require(try h.call(.init(op: .list)).panes?.first) }
+        /// What it was sent before the answer.
+        @discardableResult func rest(_ a: Attached, _ on: Bool, _ size: Cx.Size? = nil) throws -> Data {
+            var r = Cx.Request(op: .rest); r.on = on; r.size = size
+            _ = CxSocket.writeAll(a.fd, try Cx.frame(json: r))
+            var sent = Data()
+            while let (k, d) = try a.next() {
+                if k == .output { sent += d }
+                if k == .json { #expect(try JSONDecoder().decode(Cx.Reply.self, from: d).ok); return sent }
+            }
+            throw CxSocket.Failure("no reply")
+        }
+        #expect(try pane().size.cols == 40)
+        try rest(narrow, true)
+        #expect(try pane().size == .init(cols: 80, rows: 20) && pane().viewers == 1)
+        try h.send("P", "echo one-$((1 + 1))\n")
+        _ = try wide.until("one-2")
+        #expect(try narrow.next(timeoutMS: 200) == nil, "nothing is sent to it")
+        // What it missed comes over what it has.
+        let seen = String(decoding: try rest(narrow, false, .init(cols: 60, rows: 10)), as: UTF8.self)
+        #expect(seen.hasPrefix("\u{1b}c\u{1b}[3J\u{1b}[?2026h") && seen.contains("one-2"))
+        #expect(try pane().size == .init(cols: 60, rows: 10) && pane().viewers == 2)
+
+        // With nothing missed it has everything already.
+        shutdown(wide.fd, Int32(SHUT_RDWR))
+        try h.wait("the wide one to go") { try pane().viewers == 1 }
+        while try narrow.next(timeoutMS: 400) != nil {}
+        try rest(narrow, true)
+        #expect(try pane().attached == false)
+        #expect(try rest(narrow, false, .init(cols: 60, rows: 10)).isEmpty)
+        #expect(try narrow.next(timeoutMS: 300) == nil && pane().viewers == 1)
+
+        // That the shell has ended is told there too.
+        try rest(narrow, true)
+        try h.send("P", "exit 3\n")
+        while let (k, d) = try narrow.next() { if k == .exit { return #expect(d.first == 3) } }
+        Issue.record("never heard that it ended")
+    }
+
     /// A taller terminal that isn't in use still has its cursor in the right
     /// line.
     @Test func aTallerTerminalIsSentItsOwnScreen() throws {
