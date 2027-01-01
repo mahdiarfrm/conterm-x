@@ -320,7 +320,7 @@ network.
 
 | `op` | Reads | Reply |
 | --- | --- | --- |
-| `machines` | `existingOnly` | `machines`: your other computers on the tailnet. Each is tried, which takes a moment; with `existingOnly` it says at once what is known |
+| `machines` | `existingOnly` | `machines`: your other computers on the tailnet. Each is tried, which takes a moment; with `existingOnly` it says at once what is known, and only of your own |
 | `tailnet` | `on`, `allow` | `server`. Lets others in over Tailscale, or no longer |
 | `node` | `insideVPN` | `node`: the Tailscale built in. `insideVPN` sets whether it has to stay inside a VPN |
 | `login` | `on` | `node`. Begins to sign in; `on` false gives up |

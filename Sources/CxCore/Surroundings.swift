@@ -27,6 +27,9 @@ public struct Surroundings: Sendable, Equatable {
     /// business here.
     public static func machine(in who: String) -> String { who.range(of: " on ", options: .backwards).map { String(who[$0.upperBound...]) } ?? who }
 
+    /// The word comes from the machine itself, and is read by an agent.
+    private static let systems = ["macOS": "macOS", "linux": "Linux"]
+
     /// As in a sentence. A phone is called what its owner likes.
     private static func name(_ s: String) -> String {
         "`" + String(s.unicodeScalars.filter { !CharacterSet.controlCharacters.contains($0) && $0 != "`" }.map(Character.init).prefix(60)) + "`"
@@ -45,14 +48,12 @@ public struct Surroundings: Sendable, Equatable {
             lines.append("The user's other machines as this session starts:")
             lines += others.sorted { ($0.open ? 0 : $0.online ? 1 : 2, $0.name) < ($1.open ? 0 : $1.online ? 1 : 2, $1.name) }.map {
                 let state = $0.open ? "ready" : $0.online ? "online, but not known to let Conterm X in" : "offline"
-                return "- \(Self.name(Tailscale.scheme + $0.name)), \($0.os): \(state)"
+                return "- \(Self.name(Tailscale.scheme + $0.name))\(Self.systems[$0.os].map { ", \($0)" } ?? ""): \(state)"
             }
             lines.append("""
             `cx -S ts://NAME` before a command does it there: `ls`, `read`, `run`, `split`, `new`. `cx cp FILE ts://NAME:PATH` copies, \
             and the other way around. `cx tailscale --json` says how they are now.
             """)
-        } else if others != nil {
-            lines.append("The user has no other machine on their Tailscale network.")
         }
         if !phones.isEmpty {
             let all = phones.sorted { $0.key < $1.key }.map { "\(Self.name($0.key)) (\($0.value ? "connected" : "not connected now"))" }

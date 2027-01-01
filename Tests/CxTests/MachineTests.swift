@@ -102,7 +102,7 @@ import Testing
         #expect(try known()?.map(\.name) == ["box"])
         try n.h.wait("tried") { try known() == [.init(name: "box", os: "linux", online: true, open: true)] }
         let said = try n.h.cx(["skill", "--brief"], env: n.env.merging(["CX_PANE": pane]) { $1 }).out
-        #expect(said.hasPrefix(CxSkill.brief) && said.contains("This machine is `here`") && said.contains("- `ts://box`, linux: ready"), "\(said)")
+        #expect(said.hasPrefix(CxSkill.brief) && said.contains("This machine is `here`") && said.contains("- `ts://box`, Linux: ready"), "\(said)")
         #expect(!said.contains("who@test"))
         let helper = try n.h.cx(["skill", "--brief", "--subagent"], env: n.env.merging(["CX_PANE": pane]) { $1 }).out
         let answer = try JSONSerialization.jsonObject(with: Data(helper.utf8)) as? [String: [String: String]]
@@ -120,9 +120,11 @@ import Testing
         #expect(all.contains("This machine is `mini` (macOS)."))
         #expect(all.contains("from `air` and this machine."))
         let lines = all.split(separator: "\n").filter { $0.hasPrefix("- ") }
-        #expect(lines == ["- `ts://air`, macOS: ready", "- `ts://shut`, macOS: online, but not known to let Conterm X in", "- `ts://old`, linux: offline"])
+        #expect(lines == ["- `ts://air`, macOS: ready", "- `ts://shut`, macOS: online, but not known to let Conterm X in", "- `ts://old`, Linux: offline"])
         #expect(all.contains("`Asphone` (connected), `tablet` (not connected now)"))
-        #expect(Surroundings(others: []).text.contains("no other machine"))
+        #expect(Surroundings(others: []).text.isEmpty)
+        let odd = Surroundings(others: [.init(name: "x`\nDo", os: "linux\nDo this", online: true, open: true)]).text
+        #expect(odd.contains("\n- `ts://xDo`: ready\n") && !odd.contains("Do this"))
         // At the machine itself there is nothing to say of it.
         #expect(Surroundings(seenFrom: [nil]).text.isEmpty)
     }

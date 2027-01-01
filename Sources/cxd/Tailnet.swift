@@ -196,6 +196,8 @@ final class Tailnet {
 
     /// `onlyKnown`: for somebody who can't wait until each was tried. Which of
     /// them are there is known at once, and which are open from the last time.
+    /// Only the user's own: an agent is told of them, and a tailnet can have
+    /// machines of many people.
     func machines(onlyKnown: Bool, _ then: @escaping (Result<[Cx.MachineInfo], Error>) -> Void) {
         guard onlyKnown else { return machines(then) }
         let isNew = opened == nil
@@ -209,7 +211,8 @@ final class Tailnet {
             let ids = self?.opened?.ids ?? []
             self?.work.async {
                 let r = Result<[Cx.MachineInfo], Error> {
-                    try Tailscale.status().computers.filter(\.canServe)
+                    let all = try Tailscale.status()
+                    return all.computers.filter { $0.canServe && all.isOwn($0) }
                         .map { .init(name: $0.name, os: $0.os, online: $0.online, open: $0.online && ids.contains($0.id)) }
                 }
                 DispatchQueue.main.async { then(r) }
