@@ -463,18 +463,20 @@ private func tellRest() {
 enum Pause { case over, slept, reached, keys([UInt8]) }
 /// The time before another try to reach a machine. A key ends it, somebody else
 /// who got through, and sleep: the network of before it isn't the one of now.
-func pause(_ seconds: Double, _ beat: Beat, _ reached: Reached) -> Pause {
+func pause(_ seconds: Double, _ beat: Beat, _ reached: Reached, _ rest: Rest? = nil) -> Pause {
     let until = Pulse.now + seconds
     var looked = Pulse.now
     while Pulse.now < until {
-        var p = [STDIN_FILENO, beat.fd, reached.fd].map { pollfd(fd: $0, events: Int16(POLLIN), revents: 0) }
-        _ = poll(&p, 3, Int32(max(0, until - Pulse.now) * 1000) + 1)
+        var p = [STDIN_FILENO, beat.fd, reached.fd, rest?.fd ?? -1].map { pollfd(fd: $0, events: Int16(POLLIN), revents: 0) }
+        _ = poll(&p, 4, Int32(max(0, until - Pulse.now) * 1000) + 1)
         if p[1].revents != 0 { beat.took() }
         if p[0].revents != 0 {
             var b = [UInt8](repeating: 0, count: 256)
             return .keys(Array(b[0..<max(0, read(STDIN_FILENO, &b, b.count))]))
         }
         if p[2].revents != 0 { reached.took(); return .reached }
+        // Somebody looks at it again.
+        if p[3].revents != 0, let rest { rest.took(); if !rest.isOut { return .reached } }
         if Beat.hasSlept(since: looked) { return .slept }
         looked = Pulse.now
     }
@@ -584,8 +586,9 @@ func attach(_ id: String, existingOnly: Bool, retry: Bool, cwd: String?) throws 
     }
 
     /// The network went, or the Mac slept. The shell is still there, so keep
-    /// trying until it is back or ctrl-c says to stop.
-    func again(_ old: Int32) -> Int32 {
+    /// trying until it is back or ctrl-c says to stop. `wasAway`: nobody was
+    /// connected who would have been told of its end.
+    func again(_ old: Int32, wasAway: Bool) -> Int32 {
         close(old)
         breakOff()
         func say(_ s: String) { _ = CxSocket.writeAll(STDOUT_FILENO, Data(s.utf8)) }
@@ -597,6 +600,12 @@ func attach(_ id: String, existingOnly: Bool, retry: Bool, cwd: String?) throws 
         while true {
             do {
                 let new = try CxRemote.connect(host!, unattended: true, timeout: 5)
+                // To attach would start another shell in its place.
+                if wasAway {
+                    let all: Cx.Reply
+                    do { all = try CxSocket.call(new, .init(op: .list)) } catch { close(new); throw error }
+                    if let panes = all.panes, !panes.contains(where: { $0.id == id }), all.saved?.contains(id) != true { leave(0) }
+                }
                 req.size = currentSize()
                 if CxSocket.writeAll(new, request()) {
                     // Pressed to see whether anything still happens, a key may be
@@ -609,7 +618,7 @@ func attach(_ id: String, existingOnly: Bool, retry: Bool, cwd: String?) throws 
             } catch { explain(error) }
             // Quick while it may be a blip; any key tries at once.
             failures += 1
-            switch pause(failures <= 10 ? 2 : Double(CxRemote.retryDelay(after: failures - 10, to: host!)), beat!, reached) {
+            switch pause(failures <= 10 ? 2 : Double(CxRemote.retryDelay(after: failures - 10, to: host!)), beat!, reached, rest) {
             case .over: break
             case .slept, .reached: failures = 0
             case .keys(let k):
@@ -652,7 +661,8 @@ func attach(_ id: String, existingOnly: Bool, retry: Bool, cwd: String?) throws 
     var isIn = false
     /// Out of sight, as far as the server was told. Then it has no say in the
     /// pane's size and is sent nothing, and the connection is there for when it
-    /// is back. `isParked`: that is gone as well, and made anew only then.
+    /// is back. `isParked`: the server can't do that, and would count it as one
+    /// that looks; there is no connection until then.
     var isOut = false, isParked = false, looksAtRest = true
     /// What is on the terminal is from before, and the replay expects an empty
     /// one. Not emptied before that is here: it would be seen.
@@ -672,9 +682,7 @@ func attach(_ id: String, existingOnly: Bool, retry: Bool, cwd: String?) throws 
         fds[0].fd = -1
         unsent = Data()
     }
-    func lost() {
-        if isOut { park() } else { startOver(host == nil ? next(fd) : again(fd)) }
-    }
+    func lost() { startOver(host == nil ? next(fd) : again(fd, wasAway: isParked)) }
     func lookAtRest() {
         looksAtRest = false
         guard let rest, rest.isOut != isOut else { return }
@@ -729,9 +737,8 @@ func attach(_ id: String, existingOnly: Bool, retry: Bool, cwd: String?) throws 
                 case .detach: leave(0, "attached elsewhere")
                 case .json:
                     let r = try JSONDecoder().decode(Cx.Reply.self, from: payload)
-                    // A server that can't let it rest, and would count it as one
-                    // that looks.
-                    if !r.ok, isIn { if isOut { park() }; break }
+                    // Of an older server. Nothing else that is sent here is new.
+                    if isIn, r.error == "unreadable request" { if isOut { park() }; break }
                     isIn = true
                     if !r.ok, r.block != nil {
                         close(fd)
@@ -756,9 +763,9 @@ func attach(_ id: String, existingOnly: Bool, retry: Bool, cwd: String?) throws 
         switch pulse.look() {
         case .fine: break
         case .ask: put(Pulse.question)
-        case .quiet: if !isOut { report(.quiet) }
+        case .quiet: report(.quiet)
         case .gone:
-            if !isOut { CxSocket.giveUp(fd) }
+            CxSocket.giveUp(fd)
             lost()
         }
     }

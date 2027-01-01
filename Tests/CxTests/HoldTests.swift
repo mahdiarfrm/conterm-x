@@ -161,6 +161,42 @@ import Testing
         if let pid = try h.call(.init(op: .server)).server?.pid { sysKill(pid, SIGTERM) }
     }
 
+    /// What is attached is told, or it would start the next server at once.
+    @Test func aStoppedServerStaysStopped() throws {
+        let h = try Harness(), id = UUID().uuidString, outer = try Harness(), o = try outer.start().pane
+        try outer.send(o, "env -u CX_PANE CX_SOCKET=\(h.socket) \(Harness.bin)/cx attach \(id)\r")
+        try h.wait("attached") { try h.call(.init(op: .list)).panes?.first?.attached == true }
+        try h.send(id, "echo up-$((1+1))\r")
+        try outer.waitText(o, "up-2")
+        #expect(try h.cx(["server", "stop", "--force"]).code == 0)
+        h.process.waitUntilExit()
+        try outer.waitText(o, "the server was stopped")
+        usleep(700_000)
+        #expect(try CxSocket.connect(h.socket) == nil)
+    }
+
+    #if os(macOS)
+    /// A terminal out of sight loses its server, and rests on the next one too.
+    @Test func aTerminalOutOfSightGoesOnResting() throws {
+        let h = try Harness(), id = UUID().uuidString, outer = try Harness(), o = try outer.start().pane
+        let rest = Rest("test-\(id)")
+        func attached() throws -> Bool? { try h.call(.init(op: .list)).panes?.first { $0.id == id }?.attached }
+        try outer.send(o, "env -u CX_PANE \(Rest.variable)=\(rest.name) CX_SOCKET=\(h.socket) \(Harness.bin)/cx attach \(id)\r")
+        try h.wait("attached") { try attached() == true }
+        rest.tell(true)
+        try h.wait("resting") { try attached() == false }
+        try h.replaceServer()
+        try h.wait("resting on the next") { try h.call(.init(op: .clients)).clients?.count == 2 && attached() == false }
+        try h.send(id, "echo unseen-$((1+1))\r")
+        try h.waitText(id, "unseen-2")
+        #expect(try !outer.text(o).contains("unseen-2"))
+        rest.tell(false)
+        try outer.waitText(o, "unseen-2")
+        #expect(try attached() == true)
+        if let pid = try h.call(.init(op: .server)).server?.pid { sysKill(pid, SIGTERM) }
+    }
+    #endif
+
     @Test func aStoppedServerTakesItsShellsAlong() throws {
         let h = try Harness(), p = try h.start().pane, shell = try #require(try pid(h, p))
         var r = Cx.Request(op: .stop); r.on = true

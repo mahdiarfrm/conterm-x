@@ -61,7 +61,8 @@ extension Server {
         r.device = nil
         r.label = nil
         switch r.op {
-        case .ping, .list, .sessions, .watch: return .success(r)
+        // `rest` changes nothing for one: a guest is never the one in use.
+        case .ping, .list, .sessions, .watch, .rest: return .success(r)
         case .session: return shares.current(guest).contains { $0.session == r.id } ? .success(r) : .failure(no)
         case .attach:
             // A program's own socket can do whatever the program can.
