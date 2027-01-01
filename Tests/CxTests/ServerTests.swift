@@ -440,7 +440,7 @@ import Testing
         let low = try h.attach("P", .init(cols: 80, rows: 10)), tall = try h.attach("P", .init(cols: 80, rows: 20))
         func rows() throws -> UInt16? { try h.call(.init(op: .list)).panes?.first?.size.rows }
         try h.send("P", "stty -echo; printf '\\033[?1002h\\033[?1006h'; echo $((40 + 2)); cat -v\n")
-        try h.waitText("P", "\n42")
+        try h.waitText("P", "42")
         _ = try low.until("?1006h")
         low.type("\u{1b}[<0;4;4M")
         try h.wait("the low one's height") { try rows() == 10 }
