@@ -125,9 +125,23 @@ public struct ProgramStatus: Codable, Equatable, Sendable {
     }
     public mutating func reset() { records = [:] }
 
+    /// Claude Code says that it works for as long as a command it has started runs,
+    /// in the words of its status line: "1 shell still running". A server never ends,
+    /// and its turn is over. With agents of its own at work it goes on by itself.
+    private static func isLeftRunning(_ r: Record) -> Bool {
+        guard r.app == "claude-code", r.state == .working, let m = r.message, m.hasSuffix(" still running") else { return false }
+        return !["agent", "teammate", "workflow"].contains { m.contains($0) }
+    }
+
     /// The one to show for the whole terminal: who needs the user first.
     public var foremost: Record? {
         let order: [State] = [.blocked, .error, .working, .done, .idle]
+        var records = records
+        if let own = records[""], Self.isLeftRunning(own) {
+            // The command has a record of its own.
+            records = records.filter { $0.value.state != .working || $0.value.app != own.app }
+            records[""] = Record(state: .done, app: own.app)
+        }
         guard let (id, r) = records.min(by: {
             let a = order.firstIndex(of: $0.value.state)!, b = order.firstIndex(of: $1.value.state)!
             return a != b ? a < b : $0.key < $1.key

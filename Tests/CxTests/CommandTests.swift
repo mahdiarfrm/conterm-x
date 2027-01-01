@@ -326,6 +326,23 @@ import Testing
         #expect(try a.phase == .attention)
         try a.say(own("idle"))
         try h.wait("refused") { try a.phase == .ready && a.agent?.stopped == true }
+        // Its turn is over though a server it has started runs on, which has a record
+        // too; not so with agents that will wake it.
+        func left(_ what: String) -> String { own("working:msg=\(Data((what + " still running").utf8).base64EncodedString())") }
+        try a.say(own("working") + own("working:id=b1:title=c2VydmU="))
+        try h.wait("works") { try a.phase == .working }
+        try a.say(left("1 shell") + a.hook("idle"))
+        try h.wait("is done, with a server") { try a.phase == .ready }
+        #expect(try a.agent?.stopped == nil)
+        try h.replaceServer(SIGTERM)
+        #expect(try a.phase == .ready)
+        try a.say(own("working") + "\\033]7501;state=clear:id=b1\\a")
+        try h.wait("woken by its end") { try a.phase == .working }
+        try a.say(left("1 shell, 2 agents"))
+        usleep(400_000)
+        #expect(try a.phase == .working)
+        try a.say(own("done"))
+        try h.wait("is done again") { try a.phase == .ready }
         // It ends one conversation and begins the next.
         try a.say(a.hook("end") + a.hook("start", "u"))
         try h.wait("the next one") { try a.agent?.transcript == a.conversation("u") }
