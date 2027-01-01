@@ -222,6 +222,16 @@ import Testing
     }
 
     /// Each terminal takes files of the server's; its shell isn't to notice.
+    /// The app keeps connections ready that it may never use. Nobody is there.
+    @Test func aConnectionThatNeverAskedIsNobody() throws {
+        let h = try Harness(), ready = try #require(try CxSocket.connect(h.socket))
+        defer { close(ready) }
+        func count() throws -> Int? { try h.call(.init(op: .clients)).clients?.count }
+        #expect(try count() == 1, "only the one that asks")
+        _ = try CxSocket.call(ready, .init(op: .list), timeoutMS: 5000)
+        #expect(try count() == 2)
+    }
+
     @Test func theServerMayOpenMoreFilesThanItsShells() throws {
         let h = try Harness()
         _ = try h.attach("P")
