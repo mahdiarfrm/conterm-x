@@ -46,10 +46,13 @@ final class Server {
 
     func info() -> Cx.ServerInfo {
         var i = Cx.ServerInfo(pid: getpid(), started: started, program: program, outdated: outdated, stays: stays, panes: panes.count,
-                              sessions: sessions.list(live: blocks).count, clients: clients.count, tailnet: tailnet.info)
+                              sessions: sessions.list(live: blocks).count, clients: clientList.count, tailnet: tailnet.info)
         i.version = Cx.version
         return i
     }
+    /// Whoever was let in and has asked for nothing yet is judged by who may come
+    /// in now: they have to come again.
+    func dropUnused() { clients.values.filter { $0.who != nil && !$0.hasSpoken }.forEach { $0.close() } }
     var clientList: [Cx.ClientInfo] { clients.values.filter(\.hasSpoken).map(\.info).sorted { $0.since < $1.since } }
 
     /// Counts a stream while it runs; its connection is no client any more.

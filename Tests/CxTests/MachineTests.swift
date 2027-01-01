@@ -73,6 +73,19 @@ import Testing
         #expect(try n.cx("-S", "ts://box", "ls").code != 0)
     }
 
+    /// Another machine keeps some ready. They must not outlast what let them in.
+    @Test func aConnectionNobodyUsedYetGoesWithTheAccess() throws {
+        let n = try Net(), fd = cx_tcp_connect("127.0.0.1", UInt16(n.env["CX_TAILNET_PORT"]!)!, 2000)
+        try #require(fd >= 0)
+        defer { close(fd) }
+        var limit = timeval(tv_sec: 8, tv_usec: 0)
+        setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &limit, socklen_t(MemoryLayout<timeval>.size))
+        var b = [UInt8](repeating: 0, count: 256)
+        #expect(Foundation.read(fd, &b, b.count) > 0, "greeted")
+        #expect(try n.cx("tailscale", "off").code == 0)
+        #expect(Foundation.read(fd, &b, b.count) == 0)
+    }
+
     @Test func strangersAreRefused() throws {
         #expect(try Net(user: 8).cx("-S", "ts://box", "ls").out.contains("doesn't let who@test in"))
         // A tagged machine belongs to nobody, whatever user it names.

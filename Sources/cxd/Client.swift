@@ -365,7 +365,7 @@ final class Client {
         return s
     }
 
-    private func close() {
+    func close() {
         closing = true
         leave(for: nil)
         let left = passing.values

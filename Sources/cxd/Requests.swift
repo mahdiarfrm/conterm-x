@@ -389,7 +389,10 @@ extension Client {
             try pair(r)
         default:
             if r.op == .tailnet {
-                if let on = r.on { try net.set(on: on, allow: r.allow) }
+                if let on = r.on {
+                    try net.set(on: on, allow: r.allow)
+                    server.dropUnused()
+                }
                 server.checkIdle()
             }
             net.settled { [weak self] in
