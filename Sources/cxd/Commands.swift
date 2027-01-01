@@ -47,7 +47,7 @@ final class Commands {
     private var last: UInt64
     /// It has yet to end.
     private var isOpen = false
-    /// No shell has said anything yet, so there is nothing to look after.
+    /// No shell has said anything yet, so there is nothing to look after but that.
     private var isIdle = true
     private var breaks = ScreenBreaks()
 
@@ -103,6 +103,7 @@ final class Commands {
 
     func marked(_ m: Screen.Mark, typed: String?, folder: String?) {
         isIdle = false
+        if case .prompt = m { isPrompted = true }
         switch m {
         case .prompt, .input:
             // A prompt before the command has ended is that of a shell inside it.
@@ -152,18 +153,33 @@ final class Commands {
     /// Hands output to `write` in pieces, so that it is known at each where a program
     /// clears the screen or prints over what was there before it.
     func pass(_ raw: UnsafeRawBufferPointer, to write: (UnsafeRawBufferPointer) -> Void) {
-        guard !isIdle else { return write(raw) }
-        var at = 0
+        var from = 0, at = 0
         while at < raw.count {
-            let (end, what) = breaks.next(in: raw, from: at)
-            if end > at { write(.init(rebasing: raw[at..<end])) }
-            at = end
-            if let what { happened(what) }
+            let what: ScreenBreaks.Kind?
+            (at, what) = breaks.next(in: raw, from: at)
+            // Until a shell says something, all else can go on in one piece.
+            if isIdle, what != .marked, at < raw.count { continue }
+            if at > from { write(.init(rebasing: raw[from..<at])) }
+            passed += at - from
+            from = at
+            if what == .marked {
+                if isPrompted, !screen.onAlternate { marks.append((passed, Screen.promptMark(last + 1))) }
+                isPrompted = false
+            } else if let what { happened(what) }
         }
         if isOpen, !screen.onAlternate { takeRows(from: screen.cursor.y) }
     }
 
-    /// The numbers of all prompts that are on the screen and in the history.
+    /// What was passed on since the last time has these to be put in, each after so
+    /// many bytes: where a prompt begins, and the number of what is typed there.
+    func takeMarks() -> [(at: Int, mark: Data)] {
+        defer { (marks, passed) = ([], 0) }
+        return marks
+    }
+    private var marks: [(at: Int, mark: Data)] = [], passed = 0
+    private var isPrompted = false
+
+    /// The same for all prompts that are on the screen and in the history.
     var prompts: Screen.Prompts? {
         guard !isIdle else { return nil }
         var p = Screen.Prompts(next: isOpen ? nil : last + 1)
@@ -181,7 +197,8 @@ final class Commands {
         case .cleared: takeRows(from: screen.top)
         case .placed: takeRows(from: screen.cursor.y)
         case .reset: all = open.map { i in [all[i]] } ?? []
-        case .erased, .switched: prune()
+        case .erased: prune()
+        case .switched, .marked: break
         }
     }
 
@@ -250,6 +267,7 @@ final class Commands {
     private var newest: UInt64 = 0
     func caughtUp() {
         isCatchingUp = false
+        _ = takeMarks()
         last = max(last, newest)
         let open = open
         all = all.indices.lazy.filter { $0 == open || !self.all[$0].ran.running }.map { self.all[$0] }
@@ -280,10 +298,13 @@ struct ScreenBreaks {
         case reset
         /// The alternate screen was entered or left.
         case switched
+        /// A shell has said where it is.
+        case marked
     }
-    private enum State { case text, escape, sequence }
+    private enum State { case text, escape, sequence, report }
     private var state = State.text
-    /// What stands between `ESC [` and the letter that ends it.
+    /// What stands between `ESC [` and the letter that ends it, or how the text after
+    /// `ESC ]` begins.
     private var given: [UInt8] = []
     private var wasPlaced = false
 
@@ -306,6 +327,10 @@ struct ScreenBreaks {
                 switch b {
                 case 0x1B, 0x20...0x2F: break
                 case UInt8(ascii: "["): state = .sequence; given.removeAll(keepingCapacity: true)
+                case UInt8(ascii: "]"): state = .report; given.removeAll(keepingCapacity: true)
+                case UInt8(ascii: "\\"):
+                    state = .text
+                    if isMark { return (i + 1, endMark()) }
                 case UInt8(ascii: "c"):
                     (state, wasPlaced) = (.text, false)
                     return (i + 1, .reset)
@@ -319,10 +344,26 @@ struct ScreenBreaks {
                     if let what = ended(b) { return (i + 1, what) }
                 default: if given.count < 16 { given.append(b) }
                 }
+            case .report:
+                switch b {
+                case 0x1B: (state, isMark) = (.escape, given.elementsEqual("133;".utf8))
+                case 0x07:
+                    state = .text
+                    if given.elementsEqual("133;".utf8) { return (i + 1, endMark()) }
+                case 0x18, 0x1A: state = .text
+                default: if given.count < 4 { given.append(b) }
+                }
             }
             i += 1
         }
         return (raw.count, nil)
+    }
+
+    /// What ends in `ESC \` now is a mark.
+    private var isMark = false
+    private mutating func endMark() -> Kind {
+        isMark = false
+        return .marked
     }
 
     private mutating func ended(_ letter: UInt8) -> Kind? {

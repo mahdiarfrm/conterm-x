@@ -365,6 +365,22 @@ import Testing
         #expect(try replay(h, p).prompts.last.map { $0.number == 5 && $0.line == "> sleep 30" } == true)
     }
 
+    @Test func aTerminalThatIsThereIsToldOfTheNext() throws {
+        let h = try Harness(), p = try h.start().pane
+        _ = try h.cx(["run", p, "true"])
+        let a = try h.attach(p)
+        _ = try a.until("\u{1b}[?2026l")
+        for n in 2...4 {
+            a.type("echo it''s$((\(n)))\r")
+            let text = String(decoding: try a.until("\u{1b}]133;R;aid=\(n + 1)\u{07}"), as: UTF8.self)
+            // Right behind what the shell says itself, when the command is over.
+            let marks = text.components(separatedBy: "\u{1b}]133;").dropFirst()
+            let i = try #require(marks.lastIndex { $0.hasPrefix("R") })
+            #expect(text.contains("its\(n)\r\n") && marks[i - 1].hasPrefix("A") && (marks[i - 1].hasSuffix("\u{07}") || marks[i - 1].hasSuffix("\u{1b}\\")), "\(marks)")
+        }
+        #expect(try commands(h, p).map(\.number) == [1, 2, 3, 4])
+    }
+
     @Test func withoutReportsNothingIsAdded() throws {
         let h = try Harness()
         let a = try h.attach("plain-sh")

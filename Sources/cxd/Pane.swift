@@ -385,12 +385,24 @@ final class Pane {
 
     private func printed(_ part: UnsafeRawBufferPointer) {
         feed(part)
-        if !ending { viewers.show(part) }
+        let marks = commands.takeMarks()
+        if !ending { if marks.isEmpty { viewers.show(part) } else { viewers.show(Self.with(marks, part)) } }
         for r in scanner.push(part) { reported(r) }
         activity.printed(title: screen.title)
         lookForPrompt()
         flushInjected()
         outputs += 1
+    }
+
+    private static func with(_ marks: [(at: Int, mark: Data)], _ part: UnsafeRawBufferPointer) -> Data {
+        var all = Data(capacity: part.count + marks.count * 24), at = 0
+        for m in marks {
+            all.append(contentsOf: part[at..<m.at])
+            all.append(m.mark)
+            at = m.at
+        }
+        all.append(contentsOf: part[at...])
+        return all
     }
 
     private func finish(_ status: Int32) {
