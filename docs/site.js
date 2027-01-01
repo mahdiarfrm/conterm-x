@@ -46,8 +46,8 @@ for (const room of document.querySelectorAll("[data-tabs]")) {
   show(buttons[0]);
 }
 
-// What it is built on. A plate slides out as the pointer is on it or on its line
-// in the list. Made when the page comes near to it, as that takes a moment.
+// What it is built on. The block opens at a plate as the pointer is on it or on
+// its line in the list. Made when the page comes near to it, as that takes a moment.
 const bed = find("stack"), rows = [...document.querySelectorAll(".base dl div")]; let stack = null;
 new IntersectionObserver((seen, self) => {
   if (!seen.some(e => e.isIntersecting)) return;

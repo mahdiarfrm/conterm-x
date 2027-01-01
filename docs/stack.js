@@ -1,24 +1,28 @@
-// What Conterm X is built on: thick plates, one for each project, with the X of
-// clear glass on top. One that is pointed at slides out. It is a single picture
-// of a small scene, drawn only when something in it has moved.
+// What Conterm X is built on: thick plates, one for each project, that lie on each
+// other as one block, with the X of clear glass in the air above. Where one is
+// pointed at the block opens, so that its face is seen. It is a single picture of
+// a small scene, drawn only when something in it has moved.
 "use strict";
 const Stack = (() => {
-  const NAMES = ["tailscale", "lua", "neovim", "webkit", "ghostty"], CELL = 256;
-  // In halves of a plate's side. The stairs of it leave each logo in sight.
-  const THICK = .2, GAP = .34, STEP = .4, OUT = .9, LETTER_GAP = .98, LETTER_THICK = .26, TILT = .68, YAW = .52;
+  const NAMES = ["tailscale", "lua", "neovim", "webkit", "ghostty"], CELL = 512;
+  // In halves of a plate's side. `OPEN` is how far the block opens, `AIR` what is
+  // below the X, and `NEAR` the same while the block is open.
+  const THICK = .25, ROUND = .44, OPEN = 1.46, AIR = 1.24, NEAR = .5, LETTER_THICK = .26, TILT = .68, YAW = Math.PI / 4;
+  // What the picture has to have room for, on the glass of the screen.
+  const WIDTH = 2.8, HEIGHT = 4.48, GROUND = .98;
   // The icon's two strokes, whose side is 1024: the steel one and the violet one.
   const STROKES = ["M122 122H472V158C428 163 402 180 418 215L748 795C780 846 822 862 902 864V902H552V866C604 860 622 840 600 800L275 225C243 178 200 163 122 160Z",
     "M608 122H878V160C812 164 775 176 745 218L352 800C322 844 350 860 410 866V902H138V866C200 862 236 840 270 792L658 222C684 182 662 164 608 160Z"];
 
   const FRAGMENT = `#version 300 es
   precision highp float;
-  uniform vec2 middle; uniform float unit, glassAt, glow, blur; uniform vec2 lean;
-  /// Of each plate: how far it is out, its height, and how much it is the one.
-  uniform vec3 plates[5]; uniform sampler2D letter, logos; out vec4 color;
-  const float HALF = ${THICK / 2}, ROUND = .27, RIM = .03, C = ${Math.cos(TILT)}, S = ${Math.sin(TILT)}, A = ${Math.cos(YAW)}, B = ${Math.sin(YAW)};
+  uniform vec2 middle; uniform float unit, glassAt, glow, blur, tall; uniform vec2 lean;
+  /// Of each plate: its height, and how much it is the one.
+  uniform vec2 plates[5]; uniform sampler2D letter, logos; out vec4 color;
+  const float HALF = ${THICK / 2}, ROUND = ${ROUND}, RIM = .02, C = ${Math.cos(TILT)}, S = ${Math.sin(TILT)}, A = ${Math.cos(YAW)}, B = ${Math.sin(YAW)};
   const vec3 RIGHT = vec3(A, 0., -B), UP = vec3(-S * B, C, -S * A), INTO = vec3(-C * B, -S, -C * A);
-  /// The X is turned to who looks at it, and stands a little to the back.
-  const mat2 TURN = mat2(A, B, -B, A); const vec2 BACK = vec2(.42, -.5);
+  /// What lies on a plate is turned to who looks at it.
+  const mat2 TURN = mat2(A, B, -B, A);
   float pixel; vec3 lamp;
 
   float plate2(vec2 q) { vec2 a = abs(q) - (1. - ROUND); return length(max(a, 0.)) + min(max(a.x, a.y), 0.) - ROUND; }
@@ -32,34 +36,45 @@ const Stack = (() => {
   float open(vec3 p, int i) {
     float light = 1.;
     for (int j = i + 1; j < 5; j++) {
-      float up = plates[j].y - HALF - p.y; vec2 q = p.xz + lamp.xz / lamp.y * up - vec2(0., plates[j].x);
-      light *= 1. - .62 * smoothstep(.06 + up * .55, -.06 - up * .55, plate2(q)) / (1. + up * .55);
+      float up = max(plates[j].x - HALF - p.y, 0.); vec2 q = p.xz + lamp.xz / lamp.y * up;
+      light *= 1. - .7 * smoothstep(.05 + up * .5, -.05 - up * .5, plate2(q)) / (1. + up * .5);
     }
     return light;
   }
+  /// The lines that an icon is drawn on.
+  float drawn(vec2 q) {
+    float w = pixel * 1.15, l = 1e3; vec2 a = abs(q);
+    l = min(l, min(a.x, a.y)); l = min(l, abs(a.x - a.y) * .707); l = min(l, abs(length(q) - .74)); l = min(l, min(abs(a.x - .52), abs(a.y - .52)));
+    return (1. - smoothstep(w * .4, w * 1.4, l)) * smoothstep(1., .55, max(a.x, a.y));
+  }
   vec4 stand(vec3 p, vec3 v, int i) {
-    vec3 q = p - vec3(0., plates[i].y, plates[i].x); vec2 a = max(abs(q.xz) - (1. - ROUND), 0.);
+    vec3 q = p - vec3(0., plates[i].x, 0.); vec2 a = max(abs(q.xz) - (1. - ROUND), 0.);
     vec2 side = length(a) > 0. ? normalize(a) * sign(q.xz) : abs(q.x) > abs(q.z) ? vec2(sign(q.x), 0.) : vec2(0., sign(q.z));
     vec2 w = max(vec2(plate2(q.xz), abs(q.y) - HALF) + RIM, 0.);
     vec3 n = normalize(vec3(side.x * w.x, sign(q.y) * w.y + 1e-4, side.y * w.x));
-    float top = smoothstep(.8, 1., n.y), one = plates[i].z, lit = max(dot(n, lamp), 0.);
-    vec3 body = mix(vec3(.185, .182, .208), vec3(.33, .32, .375), one);
-    // Satin: lighter towards the lamp.
-    body *= 1. + .32 * top * (-q.x * .5 - q.z * .2);
-    vec3 c = body * (.34 + 1.05 * lit) * mix(1., open(p, i), .9);
-    c += vec3(.95, .95, 1.) * .085 * room(reflect(v, n)) * (1. - top * .8);
-    // The logo lies in the plate, near the corner that is in front.
-    vec2 at = (q.xz - vec2(-.5, .56)) / .34;
-    if (top > .5 && max(abs(at.x), abs(at.y)) < 1.) {
-      vec2 uv = at * .5 + .5;
-      float ink = textureLod(logos, vec2((float(i) + uv.x) / 5., uv.y), blur).r;
-      c = mix(c, vec3(.9, .9, .93) * (.42 + .5 * lit) * mix(1., open(p, i), .8) * (1. + .12 * one), ink);
+    float top = smoothstep(.8, 1., n.y), one = plates[i].y, level = float(i) / 4., shade = mix(1., open(p, i), .85);
+    // Each is a lighter steel than the one below it.
+    vec3 body = mix(vec3(.175, .172, .2), vec3(.52, .505, .59), level * level * .4 + level * .6) * (1. + .16 * one);
+    // The face is lit from the back; of the sides the left one has the light.
+    float far = dot(q.xz, vec2(-.707)), left = dot(n.xz, vec2(-.707, .707));
+    vec3 c = body * mix(.56 + .36 * left + .1 * q.y / HALF, (.98 + .3 * far) * shade, top);
+    // A fine line of light runs along the upper edge.
+    float edge = smoothstep(.12, .5, n.y) * smoothstep(.97, .7, n.y);
+    c += edge * (.2 + .34 * level) * (.8 + .4 * left) * mix(1., shade, .25);
+    if (top > .5) {
+      c += .075 * drawn(q.xz) * shade * (.5 + level);
+      vec2 at = TURN * q.xz / .53;
+      if (max(abs(at.x), abs(at.y)) < 1.) {
+        vec2 uv = at * .5 + .5;
+        float ink = textureLod(logos, vec2((float(i) + uv.x) / 5., uv.y), blur).r;
+        c = mix(c, vec3(.96, .96, .985) * (.45 + .55 * shade), ink);
+      }
     }
     if (i == 4 && top > .5) {
       // The glass keeps little of the light, and gives it its own colour.
-      float up = glassAt - p.y; vec2 s = p.xz + lamp.xz / lamp.y * up; vec2 x = texture(letter, TURN * (s - BACK) * .39 + .5).rg;
-      float in_ = smoothstep(.09, -.07, x.r), edge = exp(-pow((x.r + .05) * 22., 2.));
-      c *= 1. - .5 * in_; c += in_ * mix(vec3(.04), vec3(.26, .12, .62), x.g) * .9 + edge * .05;
+      float up = glassAt - p.y; vec2 s = p.xz + lamp.xz / lamp.y * up; vec2 x = texture(letter, TURN * s * .39 + .5).rg;
+      float in_ = smoothstep(.16, -.12, x.r);
+      c *= 1. - .42 * in_; c += in_ * mix(vec3(.03), vec3(.22, .1, .55), x.g) * .8;
     }
     return vec4(c, 1.);
   }
@@ -67,28 +82,28 @@ const Stack = (() => {
   vec4 under(vec3 o, vec3 v) {
     vec4 all = vec4(0.);
     for (int i = 4; i >= 0 && all.a < .996; i--) {
-      vec3 c = vec3(0., plates[i].y, plates[i].x); float t = (c.y + HALF - o.y) / v.y, end = (c.y - HALF - o.y) / v.y;
+      vec3 c = vec3(0., plates[i].x, 0.); float t = (c.y + HALF - o.y) / v.y, end = (c.y - HALF - o.y) / v.y;
       if (end < 0.) continue;
       t = max(t, 0.); float near = 1e3, at = t;
       for (int k = 0; k < 18 && t <= end; k++) {
         vec3 q = o + v * t - c; float d = solid(vec2(plate2(q.xz), abs(q.y) - HALF), RIM);
         if (d < near) { near = d; at = t; }
-        if (d < .0008) break;
+        if (d < .0008) { near = 0.; break; }
         t += d;
       }
       float cover = 1. - smoothstep(0., pixel, near);
       if (cover > 0.) all += (1. - all.a) * cover * stand(o + v * at, v, i);
     }
     // And the shadow on that.
-    float t = (plates[0].y - .42 - o.y) / v.y; vec2 q = (o + v * t).xz - vec2(-.25, .25);
-    all.a += (1. - all.a) * .5 * smoothstep(.75, -.8, plate2(q * .86));
+    float t = (plates[0].x - HALF - o.y) / v.y; vec2 q = (o + v * t).xz;
+    all.a += (1. - all.a) * .55 * pow(smoothstep(.62, -.25, plate2(q)), 1.8) * smoothstep(0., .3, gl_FragCoord.y / unit);
     return all;
   }
   const float TALL = ${LETTER_THICK / 2}, BEND = .105;
   float glass(vec3 q) { return solid(vec2(texture(letter, TURN * q.xz * .39 + .5).r, abs(q.y) - TALL), BEND); }
   vec4 look(vec2 at, out float cover) {
     vec3 o = RIGHT * at.x + UP * at.y - INTO * 9., v = INTO;
-    vec3 c = vec3(BACK.x, glassAt, BACK.y); float t = (glassAt + TALL - o.y) / v.y, end = (glassAt - TALL - o.y) / v.y, near = 1e3, hit = t;
+    vec3 c = vec3(0., glassAt, 0.); float t = (glassAt + TALL - o.y) / v.y, end = (glassAt - TALL - o.y) / v.y, near = 1e3, hit = t;
     if (length((o + v * t - c).xz) < 1.7) for (int k = 0; k < 56 && t <= end; k++) {
       float d = glass(o + v * t - c);
       if (d < near) { near = d; hit = t; }
@@ -130,7 +145,7 @@ const Stack = (() => {
     if (cover > 0.) all = (all + look(at + vec2(-.25, .35) * pixel, more) + look(at + vec2(.05, -.35) * pixel, more)) / 3.;
     all.rgb += (fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - .5) / 255. * all.a;
     // What is still on its way down comes out of nothing, not from behind an edge.
-    color = vec4(min(all.rgb, all.a), all.a) * glow * smoothstep(0., .34, middle.y / .45 / unit - gl_FragCoord.y / unit);
+    color = vec4(min(all.rgb, all.a), all.a) * glow * smoothstep(0., .26, tall - gl_FragCoord.y / unit);
   }`;
 
   /// How far each place is from the edge of the X, inwards below zero, and how much
@@ -183,8 +198,9 @@ const Stack = (() => {
       const gl = canvas.getContext("webgl2", { alpha: true, antialias: false, powerPreference: "low-power" });
       if (!gl) throw new Error("no WebGL");
       Object.assign(this, { canvas, gl, calm, chosen, one: null, seen: false, came: false, frame: 0, last: 0, lean: [0, 0], leanTo: [0, 0] });
-      // Each with where it is, how fast, and where to: out, and the height it comes from.
-      this.out = NAMES.map(() => [0, 0, 0]); this.fall = [...NAMES, "x"].map(() => [calm ? 0 : 1, 0, calm ? 0 : 1]);
+      // Each with where it is, how fast, and where to: how far it is lifted, how much
+      // it is the one, and the height it comes from. The last of `up` is the X.
+      this.up = [0, 0, 0, 0, 0, AIR].map(h => [h, 0, h]); this.out = NAMES.map(() => [0, 0, 0]); this.fall = [...NAMES, "x"].map(() => [calm ? 0 : 1, 0, calm ? 0 : 1]);
       const p = this.program = gl.createProgram();
       for (const [kind, text] of [[gl.VERTEX_SHADER, "#version 300 es\nvoid main() { gl_Position = vec4(vec2(gl_VertexID & 1, gl_VertexID >> 1) * 4. - 1., 0., 1.); }"], [gl.FRAGMENT_SHADER, FRAGMENT]]) {
         const s = gl.createShader(kind); gl.shaderSource(s, text); gl.compileShader(s); gl.attachShader(p, s);
@@ -213,26 +229,27 @@ const Stack = (() => {
       const { canvas } = this, scale = this.scale = 2;
       this.width = canvas.clientWidth; this.height = canvas.clientHeight;
       canvas.width = Math.round(this.width * scale); canvas.height = Math.round(this.height * scale);
-      this.unit = Math.min(this.width / 4.3, this.height / 5.3);
+      this.unit = Math.min(this.width / WIDTH, this.height / HEIGHT);
     }
-    /// Where plate `i` lies: how far it is out to the front, and its height.
-    rest(i) { return [STEP * (2 - i), (i - 2.25) * (THICK + GAP)]; }
-    /// The plate at a place of the canvas. The one that is out is looked for where
-    /// it is, and the rest where they belong, so that none comes and goes.
+    /// Whether a place of the canvas is on a plate's outline at that height.
+    covers(x, y, high) {
+      const a = (x - this.width / 2) / this.unit, t = (Math.cos(TILT) * high - this.height / this.unit + GROUND + y / this.unit) / Math.sin(TILT);
+      const [p, q] = [t + a, t - a].map(v => Math.max(0, Math.abs(v) * Math.SQRT1_2 - 1 + ROUND));
+      return Math.hypot(p, q) <= ROUND + .02;
+    }
+    /// The plate that is meant there. Those at and below the one that is out stay
+    /// where they are, and between two of them it stays out: none comes and goes.
     find(x, y) {
-      const a = (x - this.width / 2) / this.unit, b = (this.height * .55 - y) / this.unit, C = Math.cos(TILT), S = Math.sin(TILT), A = Math.cos(YAW), B = Math.sin(YAW);
-      const on = (i, out) => {
-        const [z, high] = this.rest(i), t = (high + THICK / 2 - C * b) / -S;
-        return Math.max(Math.abs(A * a - S * B * b - C * B * t), Math.abs(-B * a - S * A * b - C * A * t - z - out)) < 1.04;
-      };
-      const now = NAMES.indexOf(this.one);
-      if (now >= 0 && on(now, OUT)) return this.one;
-      for (let i = NAMES.length - 1; i >= 0; i--) if (on(i, 0)) return NAMES[i];
+      for (let i = NAMES.length - 1; i >= 0; i--) for (let k = 0; k <= 4; k++) if (this.covers(x, y, i * THICK + this.up[i][2] + k * THICK / 4)) return NAMES[i];
+      for (let high = 0; high < NAMES.length * THICK + OPEN + NEAR; high += .1) if (this.covers(x, y, high)) return this.one;
       return null;
     }
     take(name) {
       if (name === this.one) return;
-      this.one = name; this.out.forEach((o, i) => { o[2] = NAMES[i] === name ? 1 : 0; if (this.calm) [o[0], o[1]] = [o[2], 0]; });
+      this.one = name; const at = NAMES.indexOf(name), opens = at >= 0 && at < NAMES.length - 1;
+      this.out.forEach((o, i) => { o[2] = i === at ? 1 : 0; });
+      this.up.forEach((u, i) => { u[2] = i < NAMES.length ? (opens && i > at ? OPEN : 0) : opens ? OPEN + NEAR : AIR; });
+      if (this.calm) for (const s of [...this.out, ...this.up]) [s[0], s[1]] = [s[2], 0];
       this.chosen(name); this.calm ? this.draw() : this.wake();
     }
     /// Where the pointer is over it, from -1 to 1 each way: the lamps follow.
@@ -253,7 +270,7 @@ const Stack = (() => {
         for (let k = 0; k < 4; k++) { s[1] += ((s[2] - s[0]) * stiff - s[1] * damp) * step / 4; s[0] += s[1] * step / 4; }
         if (Math.abs(s[2] - s[0]) < .0004 && Math.abs(s[1]) < .004) { s[0] = s[2]; s[1] = 0; } else moves = true;
       };
-      this.out.forEach(s => spring(s, 150, 20));
+      this.out.forEach(s => spring(s, 150, 20)); this.up.forEach(s => spring(s, 120, 19));
       // From the ground up, each a little softer than the one below.
       this.fall.forEach((s, i) => spring(s, 70 - i * 7, 15 - i * .7));
       this.lean = this.lean.map((v, i) => { const d = this.leanTo[i] - v; if (Math.abs(d) < .002) return this.leanTo[i]; moves = true; return v + d * (1 - Math.exp(-step * 7)); });
@@ -262,10 +279,11 @@ const Stack = (() => {
     draw() {
       const { gl, at } = this; if (!this.width) return;
       gl.viewport(0, 0, this.canvas.width, this.canvas.height);
-      const all = NAMES.flatMap((_, i) => { const [z, high] = this.rest(i), o = this.out[i][0]; return [z + o * OUT, high + this.fall[i][0] * (.5 + i * .42), Math.min(1, Math.max(0, o))]; });
-      gl.uniform3fv(at.plates, all); gl.uniform1f(at.glassAt, this.rest(4)[1] + THICK / 2 + LETTER_GAP + LETTER_THICK / 2 + this.fall[5][0] * 3);
-      gl.uniform2f(at.middle, this.canvas.width * .5, this.canvas.height * .45); gl.uniform1f(at.unit, this.unit * this.scale);
-      gl.uniform1f(at.blur, Math.max(0, Math.log2(CELL / (.68 * this.unit * this.scale)) + .4)); gl.uniform2f(at.lean, ...this.lean); gl.uniform1f(at.glow, 1 - this.fall[0][0] ** 2);
+      // None goes through the one below it, however they are on their way.
+      let below = 0; const heights = [...NAMES, "x"].map((_, i) => (below = Math.max(below, i * THICK + this.up[i][0] + this.fall[i][0] * (.5 + i * .5))));
+      gl.uniform2fv(at.plates, NAMES.flatMap((_, i) => [heights[i] + THICK / 2, Math.min(1, Math.max(0, this.out[i][0]))])); gl.uniform1f(at.glassAt, heights[5] + LETTER_THICK / 2);
+      gl.uniform2f(at.middle, this.canvas.width * .5, GROUND * this.unit * this.scale); gl.uniform1f(at.tall, this.height / this.unit); gl.uniform1f(at.unit, this.unit * this.scale);
+      gl.uniform1f(at.blur, Math.max(0, Math.log2(CELL / (.8 * this.unit * this.scale)) + .1)); gl.uniform2f(at.lean, ...this.lean); gl.uniform1f(at.glow, 1 - this.fall[0][0] ** 2);
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     }
   };
