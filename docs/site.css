@@ -133,7 +133,7 @@ i.on { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(
 /* What it is built on, as plates that lie on each other: stack.js. */
 .base { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: clamp(32px, 5vw, 84px); padding: clamp(76px, 7vw, 112px) var(--pad) var(--pad); }
 .base .head { grid-column: 2; max-width: 34rem; }
-.stack { grid-column: 1; grid-row: 1 / 3; align-self: center; display: block; width: 100%; aspect-ratio: 1 / 1.1; max-height: 800px; touch-action: pan-y; }
+.stack { grid-column: 1; grid-row: 1 / 3; align-self: center; display: block; width: calc(100% + var(--pad)); margin-left: calc(-1 * var(--pad)); aspect-ratio: 1; max-height: 800px; touch-action: pan-y; }
 .stack.plain { display: none; }
 .base dl { grid-column: 2; align-self: end; margin-top: 40px; }
 .base dl div { display: grid; grid-template-columns: 8.2rem 1fr; gap: 20px; padding: 14px 0; border-top: 1px solid rgb(0 0 0 / .1); }

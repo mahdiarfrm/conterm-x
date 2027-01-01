@@ -46,8 +46,8 @@ for (const room of document.querySelectorAll("[data-tabs]")) {
   show(buttons[0]);
 }
 
-// What it is built on. The block opens at a plate as the pointer is on it or on
-// its line in the list. Made when the page comes near to it, as that takes a moment.
+// What it is built on. A plate comes out as the pointer is on it or on its line in
+// the list. Made when the page comes near to it, as that takes a moment.
 const bed = find("stack"), rows = [...document.querySelectorAll(".base dl div")]; let stack = null;
 new IntersectionObserver((seen, self) => {
   if (!seen.some(e => e.isIntersecting)) return;
@@ -56,11 +56,22 @@ new IntersectionObserver((seen, self) => {
   catch { return bed.classList.add("plain"); }
   stack.load("assets/logos").catch(() => {});
 }, { rootMargin: "900px 0px" }).observe(bed);
-for (const name of ["pointermove", "pointerdown"]) bed.addEventListener(name, e => stack?.take(stack.find(e.offsetX, e.offsetY)));
-bed.addEventListener("pointerleave", e => { if (e.pointerType === "mouse") stack?.take(null); });
+bed.addEventListener("pointermove", e => { if (e.pointerType !== "touch") stack?.take(stack.find(e.offsetX, e.offsetY)); });
+bed.addEventListener("click", e => stack?.take(stack.find(e.offsetX, e.offsetY)));
+bed.addEventListener("pointerleave", e => { if (e.pointerType !== "touch") stack?.take(null); });
+// Where nothing can hover they come out one after another, from the top down, as the
+// page is scrolled. One that was tapped stays out until it is the next one's turn.
+const hoverless = matchMedia("(hover: none)"); let turn = null;
+function follow() {
+  if (!stack || !hoverless.matches) return;
+  const r = bed.getBoundingClientRect(), way = (.68 - (r.top + r.height / 2) / innerHeight) / .44;
+  const now = rows[Math.floor(way * rows.length)]?.dataset.of ?? null;
+  if (now !== turn) stack.take(turn = now);
+}
+addEventListener("scroll", follow, { passive: true });
 find("base").addEventListener("pointermove", e => { if (e.pointerType === "mouse") { const r = bed.getBoundingClientRect(); stack?.light((e.clientX - r.left) / r.width * 2 - 1, (e.clientY - r.top) / r.height * 2 - 1); } });
 find("base").addEventListener("pointerleave", () => stack?.light(0, 0));
-for (const row of rows) for (const [name, on] of [["pointerenter", true], ["pointerleave", false], ["focusin", true], ["focusout", false]]) row.addEventListener(name, () => stack?.take(on ? row.dataset.of : null));
+for (const row of rows) for (const [name, on] of [["pointerenter", true], ["pointerleave", false], ["focusin", true], ["focusout", false]]) row.addEventListener(name, e => { if (e.pointerType !== "touch") stack?.take(on ? row.dataset.of : null); });
 
 find("copy").addEventListener("click", async event => {
   const button = event.currentTarget;
