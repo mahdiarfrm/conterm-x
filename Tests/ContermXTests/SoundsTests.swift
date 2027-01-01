@@ -47,7 +47,7 @@ import Testing
                 #expect(highest <= 1_100, "\(effect)")
             }
         }
-        for effect in [Sounds.Effect.copy, .paste, .open, .close, .confirm, .toggle, .zoom, .send] {
+        for effect in [Sounds.Effect.copy, .paste, .open, .close, .confirm, .toggle, .zoom, .send, .folder, .sessionsOpen, .sessionsClose, .sessionMove, .sessionSwitch] {
             #expect(effect.score().notes.allSatisfy { if case .air = $0.kind { true } else { $0.pitch < 600 } }, "\(effect)")
         }
     }
@@ -64,6 +64,14 @@ import Testing
     @Test func goingToAPaneIsTheLightestTouch() throws {
         let notes = Sounds.Effect.paneSwitch.score(at: 4).notes, tab = Sounds.Effect.tabSwitch.score().notes[0]
         #expect(notes.count == 1 && notes[0].pitch < 300 && notes[0].gain < 0.7 * tab.gain && Sounds.Effect.paneSwitch.places == 1)
+    }
+
+    /// Heard after every `cd` and with every row: softer than going to a tab.
+    @Test func whatComesAlongIsSofterThanATab() throws {
+        func loud(_ e: Sounds.Effect) throws -> Float { try #require(e.score().render().left.map(abs).max()) }
+        for effect in [Sounds.Effect.folder, .sessionMove] {
+            #expect(try loud(effect) < 0.75 * loud(.tabSwitch) && effect.places == 1, "\(effect)")
+        }
     }
 
     @Test func itIsTheSameEachTime() {

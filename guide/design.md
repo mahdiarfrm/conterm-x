@@ -85,7 +85,8 @@ only one out of tune.
 | --- | --- |
 | Felt | tabs, the clipboard, a choice in the palette, and news: a command that is done, a copy that has arrived, an agent that needs you |
 | Wood | panes and lists |
-| Air | what opens and closes, All Tabs too, and a file on its way |
+| Two low felt notes | sessions: the switcher, and arriving in another one |
+| Air | what opens and closes, All Tabs too, a file on its way, and another folder in the shell |
 
 Each tab in the row has a note of its own, the first the lowest, and so has each
 pane of a tab. So you hear how far along you went. A new one is led to its note,

@@ -46,7 +46,13 @@ final class SwitcherModel: ObservableObject {
     func toggle(_ state: AppState) {
         // A tab's own window stays with its session.
         if let home = state.home { home.comeForward(); return home.switcher.toggle(home) }
-        isOpen ? close() : open(state)
+        isOpen ? dismiss() : open(state)
+    }
+
+    /// Closed without having gone anywhere.
+    func dismiss() {
+        if isOpen { Sounds.play(.sessionsClose) }
+        close()
     }
 
     private func open(_ state: AppState) {
@@ -61,6 +67,7 @@ final class SwitcherModel: ObservableObject {
         reached = told
         Elsewhere.shared.look(for: state, shown: true)
         isOpen = true
+        Sounds.play(.sessionsOpen)
         NSApp.keyWindow?.makeFirstResponder(nil)
     }
 
@@ -83,12 +90,13 @@ final class SwitcherModel: ObservableObject {
             }
         }
         switch event.keyCode {
-        case 53: query.isEmpty ? close() : (query = "")
+        case 53: query.isEmpty ? dismiss() : (query = "")
         case 125, 126:
             guard !order.isEmpty else { return true }
             let at = focus.flatMap(order.firstIndex) ?? 0
             focus = order[(at + (event.keyCode == 125 ? 1 : -1) + order.count) % order.count]
             reached = focus
+            if order.count > 1 { Sounds.play(.sessionMove) }
         case 36, 76: focus.map { go($0, state) }
         default: return false
         }
@@ -102,9 +110,9 @@ final class SwitcherModel: ObservableObject {
 
     func go(_ id: String, _ state: AppState) {
         guard let app = NSApp.delegate as? AppDelegate else { return }
+        if id == state.sessionID.uuidString { return dismiss() }
         close()
         if let s = Self.session(id) {
-            guard s.id != state.sessionID.uuidString else { return }
             app.openSession(s, from: preview, instead: state)
         } else {
             state.crossing.start(to: CxRemote.display(id), in: state)

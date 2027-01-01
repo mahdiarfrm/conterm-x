@@ -261,7 +261,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         windows.append(wc)
         // Before anything counts who waits: they would seem to begin anew.
         sessions.catchUp()
-        if !rests { Sounds.play(old == nil ? .open : .tabSwitch) }
+        if !rests { Sounds.play(old == nil ? .open : .sessionSwitch) }
         DetachedSessions.shared.refreshSoon()
         watchRemoteHosts()
         // Per-window close confirmation routes through windowShouldClose
@@ -321,11 +321,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
                 wc.take(giveUpWindow(old), from: old)
                 wc.window.delegate = self
                 leave(old)
-                return Sounds.play(.tabSwitch)
+                return Sounds.play(.sessionSwitch)
             }
         }
         if wc.window.isMiniaturized { wc.window.deminiaturize(nil) }
         wc.window.makeKeyAndOrderFront(nil)
+        if old != nil { Sounds.play(.sessionSwitch) }
         turnBack(old)
     }
 

@@ -4,12 +4,12 @@ extension Sounds {
     /// What each of the app's sounds is, written down as notes. A material stands
     /// for a kind of thing: felt for tabs, the clipboard, a choice, news and where the
     /// keyboard goes, wood for panes that come and go and for lists, air for what opens
-    /// and closes. Nothing rings like glass, which is a doorbell's sound, and no tone
+    /// and closes. Sessions are whole rooms: two felt notes, lower than all else. Nothing rings like glass, which is a doorbell's sound, and no tone
     /// slides, which is a cartoon's.
     enum Effect: Int, CaseIterable, Comparable {
         // From the least telling to the most.
-        case click, move, folder, toggle, paneSwitch, tabSwitch
-        case close, open, confirm, zoom
+        case click, move, folder, sessionMove, toggle, paneSwitch, tabSwitch
+        case sessionsClose, sessionsOpen, close, open, confirm, zoom, sessionSwitch
         case paneRemove, paneAdd, tabRemove, tabAdd
         case paste, copy, send, disconnect, connect
         case arrive, done, attention, error
@@ -37,12 +37,19 @@ extension Sounds {
             case .click: [wood(10, 0.010, 0.13)]
             // Down a list, down the scale.
             case .move: [wood(10 - p, 0.012, 0.115)]
-            case .folder: [wood(5, 0.022, 0.12), wood(7, 0.026, 0.10, at: 0.045)]
+            // A drawer pushed to. It follows a typed `cd`, so it is the softest of all.
+            case .folder: [air(460, 300, 0.085, 0.085), felt(0, 0.026, 0.075, at: 0.022)]
             case .toggle: [wood(5, 0.012, 0.17), wood(3, 0.018, 0.13, at: 0.032)]
             // The lightest touch, and the same for every pane: one goes to and fro between
             // two all day, and with a note for each that is a tune.
             case .paneSwitch: [felt(0, 0.022, 0.13)]
             case .tabSwitch: [felt(p, 0.030, 0.21)]
+            // One note for every row: with one for each, a list is a tune.
+            case .sessionMove: [felt(-1, 0.020, 0.10), air(420, 340, 0.045, 0.05)]
+            case .sessionsOpen: [air(260, 540, 0.15, 0.085), felt(-2, 0.050, 0.11, at: 0.012), felt(0, 0.060, 0.11, at: 0.040)]
+            case .sessionsClose: [felt(0, 0.032, 0.11), felt(-2, 0.046, 0.12, at: 0.034), air(480, 260, 0.11, 0.06)]
+            // Through a door, and there.
+            case .sessionSwitch: [air(300, 620, 0.15, 0.10), felt(-2, 0.044, 0.14, at: 0.015), felt(1, 0.052, 0.14, at: 0.065)]
             case .open: [air(300, 900, 0.14, 0.15), felt(3, 0.045, 0.15, at: 0.045)]
             case .close: [air(850, 280, 0.13, 0.14), felt(1, 0.042, 0.18, at: 0.040)]
             case .confirm: [felt(3, 0.045, 0.21)]
