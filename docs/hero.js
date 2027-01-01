@@ -1,13 +1,9 @@
-// The first screen: an X of steel balls that turns, comes apart into a cloud that
-// circles, and is put together again, as the X or as a picture of the app. A
-// picture is cut into tiles, and each tile is one point: flat while it is part
-// of the picture, a ball while it is in the cloud or part of the X.
+// The first screen: an X of steel beads. Threads run into the ends of its strokes
+// from both sides, with something on its way along them now and then. From time
+// to time it comes apart into a cloud that turns, and is put together again.
 "use strict";
 const Hero = (() => {
-  // Tiles of the window and of the phone, each about as many as there are points.
-  const WINDOW = [128, 74], PHONE = [70, 148], COUNT = PHONE[0] * PHONE[1];
-  // Balls of the X: fewer, so that each can be seen. Tiles that share one become it.
-  const BALLS = 2300, DEPTH = 150;
+  const BALLS = 9000, DEPTH = 150, LINES = 104, BEADS = 260;
   // The two strokes, as in the icon, whose side is 1024.
   const STROKES = ["M122 122H472V158C428 163 402 180 418 215L748 795C780 846 822 862 902 864V902H552V866C604 860 622 840 600 800L275 225C243 178 200 163 122 160Z",
     "M608 122H878V160C812 164 775 176 745 218L352 800C322 844 350 860 410 866V902H138V866C200 862 236 840 270 792L658 222C684 182 662 164 608 160Z"];
@@ -43,78 +39,86 @@ const Hero = (() => {
     return { points: best, pitch: high / 390 };
   }
 
-  // A way from one form to the next, in seconds: by `MIDDLE` all is in the cloud, whatever
-  // it was, and at the end all of it stands.
-  const MIDDLE = 2.1, END = 3.7;
-  const VERTEX = `#version 300 es
+  // Seconds of coming apart: by `MIDDLE` all is in the cloud, at the end all of it
+  // stands, and it does so for a while.
+  const MIDDLE = 2.5, END = 4.8, STAY = 8;
+  const SHARED = `
   precision highp float;
-  layout(location=0) in vec2 inWindow; layout(location=1) in vec3 inLetter; layout(location=2) in vec2 inPhone; layout(location=3) in vec4 chance;
-  uniform vec2 view; uniform float scale, at, turned, pitch, wide, shown; uniform ivec2 way; uniform vec4 windowAt, phoneAt; uniform vec3 letterAt; uniform vec2 lean; uniform vec3 finger;
-  uniform vec2 tiles[2];
-  out float flatness; out float swell; out vec2 tile; out vec4 light; flat out int isAfter;
+  uniform vec2 view, lean; uniform float scale, at, now, turned, shown; uniform vec3 letterAt, finger;
   float ease(float t) { t = clamp(t, 0., 1.); return t * t * t * (t * (t * 6. - 15.) + 10.); }
   mat2 turn(float a) { return mat2(cos(a), -sin(a), sin(a), cos(a)); }
-  // Where a point is on the way between the letter and the cloud, as both turn
-  // about their upright middle. In the letter's size, y upwards, z to the front.
-  vec3 between(float loose) {
+  // What the pointer comes near to gives way.
+  vec2 aside(vec2 place, float wide, float much) {
+    vec2 off = place - finger.xy; float far = length(off);
+    return off / max(far, 1.) * finger.z * smoothstep(wide, 0., far) * much;
+  }
+  vec4 seen(vec2 place, float z) { return vec4(place.x / view.x * 2. - 1., 1. - place.y / view.y * 2., -z * .3, 1.); }`;
+  const VERTEX = `#version 300 es
+  ${SHARED}
+  layout(location=0) in vec3 inLetter; layout(location=1) in vec4 chance;
+  uniform float pitch, wide; out vec4 light;
+  void main() {
+    // The ends of the strokes leave first and are back last.
+    float inner = 1. - min(1., length(inLetter.xy) / 1.35);
+    float loose = at > ${MIDDLE.toFixed(2)} ? 1. - ease((at - ${MIDDLE.toFixed(2)} - .45 * (1. - inner) - .2 * chance.w) / 1.6) : ease((at - .5 * inner - .2 * chance.w) / 1.5);
     float own = length(inLetter.xz), out_ = mix(.1, wide, pow(chance.x, .72)), far = mix(own, out_, loose);
     // The cloud has four arms, as the X has, which trail behind its middle.
     float arm = floor(chance.y * 4.) * 1.5708 - out_ * 1.5, stray = fract(chance.y * 4.) - .5; stray *= abs(stray) * 2.3;
     float start = atan(inLetter.z, inLetter.x), angle = start + turned + loose * (arm + stray - start);
-    float high = (chance.z - .5) * 2.; high *= abs(high) * mix(.62, .1, out_ / wide);
+    float high = (chance.z - .5) * 2.; high *= abs(high) * mix(.5, .08, out_ / wide);
     vec3 p = vec3(far * cos(angle), mix(inLetter.y, high, loose), far * sin(angle));
     p.xz = turn(lean.x) * p.xz; p.yz = turn(lean.y - loose * .45) * p.yz;
-    return p;
-  }
-  void main() {
-    bool after = at > ${MIDDLE}; int form = after ? way.y : way.x;
-    vec4 box = form == 0 ? windowAt : phoneAt; vec2 in_ = form == 0 ? inWindow : inPhone;
-    // The ends of the strokes and the rim of a picture leave first and are back last.
-    float inner = form == 1 ? 1. - min(1., length(inLetter.xy) / 1.35) : 1. - length(in_ - .5) * 1.4;
-    float loose = after ? 1. - ease((at - ${MIDDLE} - .3 * (1. - inner) - .15 * chance.w) / 1.05) : ease((at - (form == 1 ? .8 : .05) - .4 * inner - .15 * chance.w) / .72);
-    vec3 p; float size, grain = letterAt.z * mix(.009, .026, pow(chance.w, 4.));
-    if (form == 1) { p = between(loose); size = pitch * letterAt.z * 1.06; }
-    else {
-      vec2 flat_ = (box.xy + in_ * box.zw - letterAt.xy) / letterAt.z;
-      p = mix(vec3(flat_.x, -flat_.y, 0.), between(1.), loose); size = box.z / tiles[form / 2].x;
-    }
-    float near = 1. / (1. - p.z * (form == 1 ? .16 : .16 * loose));
-    size = mix(size, grain, smoothstep(0., .8, loose)) * near;
-    vec2 place = letterAt.xy + vec2(p.x, -p.y) * letterAt.z * near;
-    float round_ = form == 1 ? 1. : smoothstep(0., .22, loose);
-    vec2 off = place - finger.xy; float far = length(off), push = finger.z * round_ * smoothstep(130., 0., far);
-    place += off / max(far, 1.) * push * 36.; p.z += push * .5;
-    gl_Position = vec4(place.x / view.x * 2. - 1., 1. - place.y / view.y * 2., -p.z * .3, 1.);
-    flatness = 1. - round_; swell = 1. + flatness / (size * scale) * 1.5;
-    gl_PointSize = size * scale * swell * shown;
-    tile = in_; isAfter = after ? 1 : 0;
-    // A light runs over the letter once it stands.
-    float along = (inLetter.x + inLetter.y) * .5 + 1.5 - (at - ${END} + .5) * 1.9;
-    light = vec4(form == 1 ? (1. - loose) * exp(-along * along * 9.) : 0., loose, p.z, chance.x);
+    float near = 1. / (1. - p.z * .16), size = mix(pitch * 1.06, mix(.008, .022, pow(chance.w, 4.)), smoothstep(0., .8, loose)) * letterAt.z * near;
+    vec2 place = letterAt.xy + vec2(p.x, -p.y) * letterAt.z * near; place += aside(place, 120., 30.);
+    gl_Position = seen(place, p.z); gl_PointSize = max(size * scale, 1.5) * shown;
+    // What arrives by the threads goes on to the middle as light.
+    float comes = pow(.5 + .5 * sin(length(inLetter.xy) * 4.2 + now * 1.3), 14.);
+    light = vec4((1. - loose) * comes * .55, loose, p.z, 0.);
   }`;
   const FRAGMENT = `#version 300 es
   precision highp float;
-  in float flatness; in float swell; in vec2 tile; in vec4 light; flat in int isAfter;
-  uniform sampler2D before_, after_; uniform vec2 cuts[2]; out vec4 color;
+  in vec4 light; out vec4 color;
   void main() {
-    vec2 p = gl_PointCoord * 2. - 1.;
-    // A little larger than its place, or lines would show between two of them.
-    vec4 cut = isAfter == 0 ? texture(before_, tile + p * .5 * swell / cuts[0]) : texture(after_, tile + p * .5 * swell / cuts[1]);
-    vec2 q = max(abs(p) - flatness, 0.); float far = length(q) / max(1. - flatness, .001);
-    float cover = flatness > .995 ? 1. : clamp((1. - far) / fwidth(far) + .5, 0., 1.);
+    vec2 p = gl_PointCoord * 2. - 1.; float far = length(p), cover = clamp((1. - far) / fwidth(far) + .5, 0., 1.);
     vec3 n = vec3(p.x, -p.y, sqrt(max(0., 1. - min(dot(p, p), 1.))));
     // Brushed steel in a white room: lit from the upper left, dark towards its rim.
     vec3 lamp = normalize(vec3(-.42, .62, .66)); float lit = max(dot(n, lamp), 0.), rim = pow(1. - n.z, 2.);
     vec3 metal = mix(vec3(.13, .13, .15), vec3(.86, .86, .88), pow(lit, 1.25)) + vec3(.2) * rim * smoothstep(.1, -.9, n.y);
     metal *= .5 + .5 * smoothstep(-.45, .35, light.z);
-    float shine = pow(max(dot(n, normalize(lamp + vec3(0., 0., 1.))), 0.), 42.); metal += shine * .75 + light.x * vec3(.34, .34, .36);
+    metal += pow(max(dot(n, normalize(lamp + vec3(0., 0., 1.))), 0.), 42.) * .75 + light.x * vec3(.34, .34, .36);
     // What is far away in the cloud goes over into the ground.
     metal = mix(metal, vec3(.9, .9, .91), light.y * smoothstep(.35, -1.5, light.z) * .82);
-    vec3 c = mix(metal, cut.rgb / max(cut.a, .001), smoothstep(0., .55, flatness));
-    float a = cover * mix(1., cut.a, flatness);
-    if (a < .02) discard;
-    color = vec4(c, a);
+    if (cover < .02) discard;
+    color = vec4(metal, cover);
   }`;
+  // Four ribbons of threads, one to each end of the X, that turn slowly about themselves.
+  const THREADS = `#version 300 es
+  ${SHARED}
+  uniform int beads; uniform float room, parted; out float ink;
+  float dice(float n) { return fract(sin(n * 127.1) * 43758.5453); }
+  void main() {
+    int line = gl_VertexID / beads; float own = float(line), arm = float(line % 4), across = (float(line / 4) + .5) / ${(LINES / 4).toFixed(1)} - .5;
+    vec2 way = vec2(arm < 2. ? -1. : 1., mod(arm, 2.) < 1. ? 1. : -1.);
+    float pace = .7 + .6 * dice(own), s = fract((float(gl_VertexID % beads) + .5) / float(beads) + now * .012 * pace), g = ease(s);
+    // The end of a stroke, as the X stands now. While that is apart they end in the air.
+    vec3 tip = vec3(way.x * .99, way.y * .95, 0.); tip.xz = turn(lean.x + turned) * tip.xz;
+    tip = mix(tip, vec3(way.x * 1.25, way.y * .5, 0.), parted);
+    float r = letterAt.z, from = way.x * (view.x * .5 + 24.), twist = (1. - s) * 2.4 + now * .15 + arm * 1.9;
+    float spread = mix(room * .46, r * mix(.085, .5, parted), g) * across;
+    vec2 place = vec2(mix(from, tip.x * r, s), -mix(way.y * room * (.27 + .03 * sin(now * .17 + arm)), tip.y * r, g));
+    place.y += spread * cos(twist) + sin(s * 5. - now * .45 + arm * 2.1 + across * 1.2) * room * .03 * (1. - g); place += letterAt.xy;
+    float deep = sin(twist) * across * 2. * (1. - g);
+    place += aside(place, 150., 42. * (1. - g * .7));
+    // Something on its way to the X: a dot with a tail.
+    float sent = fract(now * .1 * pace + dice(own + 31.)) * 1.3 - .1, behind = (sent - s) * abs(from - tip.x * r);
+    float news = dice(own + 7.) < .42 && behind > 0. ? exp(-behind / 26.) : 0.;
+    ink = (mix(.34, .6, .5 + .5 * deep) + .5 * news) * smoothstep(0., .1, s) * (1. - smoothstep(mix(.975, .35, parted), 1., s));
+    gl_Position = seen(place, 0.); gl_PointSize = (mix(1.5, 2.3, .5 + .5 * deep) + 2.4 * news * news) * scale * shown;
+  }`;
+  const THREAD = `#version 300 es
+  precision highp float;
+  in float ink; out vec4 color;
+  void main() { float far = length(gl_PointCoord * 2. - 1.); color = vec4(vec3(.1, .1, .12), ink * clamp((1. - far) / fwidth(far) + .5, 0., 1.)); }`;
   // The ground behind it, with the shadow of what stands there.
   const GROUND = `#version 300 es
   precision highp float;
@@ -127,15 +131,14 @@ const Hero = (() => {
     color = vec4(vec3(c, c, c + .004), 1.);
   }`;
 
-  const X = { kind: 1 };
   return class {
-    static X = X;
-    /// `places()` says where the three kinds of form stand, in points of the canvas.
+    /// `places()` says where the X stands, [x, y, half its height], and how high the
+    /// room is that the threads have.
     constructor(canvas, places) {
       const gl = canvas.getContext("webgl2", { alpha: false, antialias: true, powerPreference: "low-power" });
       if (!gl) throw new Error("no WebGL");
       // It begins as the cloud that becomes the X.
-      Object.assign(this, { canvas, gl, places, from: X, to: X, next: null, at: MIDDLE - .5, finger: [0, 0, 0], reach: 0, lean: [0, 0], shown: 0 });
+      Object.assign(this, { canvas, gl, places, at: MIDDLE - .4, finger: [0, 0, 0], reach: 0, lean: [0, 0], shown: 0 });
       const program = (v, f) => {
         const p = gl.createProgram();
         for (const [kind, text] of [[gl.VERTEX_SHADER, v], [gl.FRAGMENT_SHADER, f]]) {
@@ -145,74 +148,51 @@ const Hero = (() => {
         gl.linkProgram(p);
         return new Proxy({ p }, { get: (o, k) => k === "p" ? o.p : o[k] ??= gl.getUniformLocation(p, k) });
       };
-      this.beads = program(VERTEX, FRAGMENT);
+      this.beads = program(VERTEX, FRAGMENT); this.threads = program(THREADS, THREAD);
       this.ground = program("#version 300 es\nvoid main() { gl_Position = vec4(vec2(gl_VertexID & 1, gl_VertexID >> 1) * 4. - 1., .999, 1.); }", GROUND);
-      this.fill();
-      this.resize();
-    }
-    /// A form that is a picture: `kind` 0 for one of a window, 2 for one of the iPhone.
-    form(kind, picture) {
-      const gl = this.gl, texture = gl.createTexture();
-      gl.bindTexture(gl.TEXTURE_2D, texture); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, picture);
-      for (const [k, v] of [[gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE], [gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
-      gl.generateMipmap(gl.TEXTURE_2D);
-      return { kind, texture };
-    }
-    fill() {
-      const gl = this.gl, { points, pitch } = letter(BALLS); this.pitch = pitch;
-      const grid = ([w, h]) => Array.from({ length: COUNT }, (_, i) => { const n = i % (w * h); return [(n % w + .5) / w, (Math.floor(n / w) + .5) / h]; });
-      // Points keep to their side on the way from one form to the next.
-      const loose = list => list.map(p => [p, p[0] + (Math.random() - .5) * .35]).sort((a, b) => a[1] - b[1]).map(p => p[0]);
-      const x = Array.from({ length: COUNT }, (_, i) => points[i % points.length]);
-      const columns = [loose(grid(WINDOW)), loose(x), loose(grid(PHONE)), x.map(() => [Math.random(), Math.random(), Math.random(), Math.random()])];
-      columns.forEach((list, i) => {
-        gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
-        gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(list.flat()), gl.STATIC_DRAW);
+      const { points, pitch } = letter(BALLS); this.pitch = pitch; this.count = points.length;
+      this.letter = gl.createVertexArray(); this.none = gl.createVertexArray(); gl.bindVertexArray(this.letter);
+      [points, points.map(() => [Math.random(), Math.random(), Math.random(), Math.random()])].forEach((list, i) => {
+        gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(list.flat()), gl.STATIC_DRAW);
         gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, list[0].length, gl.FLOAT, false, 0, 0);
       });
+      this.resize();
     }
     resize() {
       const { canvas } = this, scale = this.scale = Math.min(2, devicePixelRatio || 1);
       this.width = canvas.clientWidth; this.height = canvas.clientHeight;
       canvas.width = Math.round(this.width * scale); canvas.height = Math.round(this.height * scale);
     }
-    get stands() { return this.at >= END && !this.next; }
-    /// Goes to a form. What is still in the cloud goes there at once; what is on
-    /// its way out of it arrives first, sooner than it would.
-    go(form, atOnce = false) {
-      if (atOnce) Object.assign(this, { from: form, to: form, next: null, at: END + 9 });
-      else if (this.at < MIDDLE) this.to = form;
-      else if (this.at < END) this.next = form;
-      else this.begin(form);
-    }
-    begin(form) { Object.assign(this, { from: this.to, to: form, next: null, at: 0 }); }
+    /// Comes apart now, if it stands.
+    part() { if (this.at >= END) this.at = 0; }
+    /// As it is when nothing moves.
+    stand() { this.at = END + STAY / 2; this.shown = 1; }
     draw(now, step) {
-      const { gl, beads: b, ground, places: ask } = this, at = ask();
-      this.at += step * (this.next ? 2 : 1); this.shown = step ? Math.min(1, this.shown + step * 1.6) : 1;
-      if (this.next && this.at >= END) this.begin(this.next);
+      const { gl, ground } = this, { letter: place, room } = this.places();
+      this.at += step; if (this.at > END + STAY) this.at = 0;
+      if (step) this.shown = Math.min(1, this.shown + step * 1.4);
       const near = 1 - Math.exp(-step * 5), ease = t => { t = Math.min(1, Math.max(0, t)); return t * t * t * (t * (t * 6 - 15) + 10); };
       this.reach += (this.finger[2] - this.reach) * near;
       this.lean = this.lean.map((v, i) => v + ((this.finger[2] ? (this.finger[i] / (i ? this.height : this.width) - .5) : 0) - v) * near);
-      const r = at.letter[2], stand = { 0: at.window, [X.kind]: [at.letter[0] - r, at.letter[1] - r, 2 * r, 2 * r], 2: at.phone };
-      const share = ease((this.at - .5) / 2.6), box = stand[this.from.kind].map((v, i) => v + (stand[this.to.kind][i] - v) * share);
-      const cloud = ease(this.at / 1.6) * (1 - ease((this.at - MIDDLE) / 1.6));
-      gl.viewport(0, 0, this.canvas.width, this.canvas.height);
+      const parted = ease(this.at / 1.8) * (1 - ease((this.at - MIDDLE - .2) / 1.9)), r = place[2];
+      gl.viewport(0, 0, this.canvas.width, this.canvas.height); gl.bindVertexArray(this.none);
       gl.disable(gl.DEPTH_TEST); gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE); gl.useProgram(ground.p);
       gl.uniform2f(ground.view, this.width, this.height); gl.uniform1f(ground.scale, this.scale);
-      gl.uniform4f(ground.shadow, box[0] + box[2] / 2, box[1] + box[3] + 14, box[2] * .56, 34 + box[3] * .05); gl.uniform1f(ground.weight, .34 * (1 - .7 * cloud) * this.shown);
+      gl.uniform4f(ground.shadow, place[0], place[1] + r * 1.12, r * 1.1, 22 + r * .1); gl.uniform1f(ground.weight, .26 * (1 - .8 * parted) * this.shown);
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
-      gl.clear(gl.DEPTH_BUFFER_BIT); gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE); gl.useProgram(b.p);
-      gl.uniform2f(b.view, this.width, this.height); gl.uniform1f(b.scale, this.scale); gl.uniform1f(b.at, this.at);
-      gl.uniform2i(b.way, this.from.kind, this.to.kind); gl.uniform4f(b.windowAt, ...at.window); gl.uniform4f(b.phoneAt, ...at.phone); gl.uniform3f(b.letterAt, ...at.letter);
-      // Three times round on each way, and a little to and fro as it stands.
-      gl.uniform1f(b.turned, ease(this.at / (END + .5)) * 6 * Math.PI + Math.sin(now * .6) * .24);
-      gl.uniform2f(b.lean, this.lean[0] * .9, .1 + this.lean[1] * .5); gl.uniform1f(b.pitch, this.pitch); gl.uniform1f(b.wide, Math.min(2.3, this.width * .47 / r));
-      gl.uniform3f(b.finger, this.finger[0], this.finger[1], this.reach); gl.uniform2fv(b.tiles, [...WINDOW, ...PHONE]);
-      [[this.from, b.before_], [this.to, b.after_]].forEach(([form, place], i) => { gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(gl.TEXTURE_2D, form.texture ?? null); gl.uniform1i(place, i); });
-      gl.uniform2fv(b.cuts, [this.from, this.to].flatMap(f => f.kind === 2 ? PHONE : WINDOW));
-      gl.uniform1f(b.shown, this.shown);
-      gl.drawArrays(gl.POINTS, 0, COUNT);
+      // Twice round as it is apart, and a little to and fro as it stands.
+      const sway = Math.sin(now * .5) * .26;
+      const shared = (p, turned) => {
+        gl.useProgram(p.p); gl.uniform2f(p.view, this.width, this.height); gl.uniform1f(p.scale, this.scale); gl.uniform1f(p.at, this.at); gl.uniform1f(p.now, now); gl.uniform1f(p.shown, this.shown);
+        gl.uniform3f(p.letterAt, ...place); gl.uniform3f(p.finger, this.finger[0], this.finger[1], this.reach); gl.uniform2f(p.lean, this.lean[0] * .8, .08 + this.lean[1] * .4); gl.uniform1f(p.turned, turned);
+      };
+      const t = this.threads, beads = Math.round(Math.min(BEADS, Math.max(30, (this.width / 2 - r) / 3.1)));
+      shared(t, sway); gl.uniform1i(t.beads, beads); gl.uniform1f(t.room, room); gl.uniform1f(t.parted, parted);
+      gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.drawArrays(gl.POINTS, 0, beads * LINES); gl.disable(gl.BLEND);
+      const b = this.beads; gl.bindVertexArray(this.letter); shared(b, ease(this.at / (END + .4)) * 4 * Math.PI + sway);
+      gl.uniform1f(b.pitch, this.pitch); gl.uniform1f(b.wide, Math.min(1.75, this.width * .44 / r));
+      gl.clear(gl.DEPTH_BUFFER_BIT); gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE);
+      gl.drawArrays(gl.POINTS, 0, this.count);
     }
   };
 })();

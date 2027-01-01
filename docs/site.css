@@ -52,20 +52,13 @@ main { max-width: 1760px; margin: auto; padding: var(--gap); }
 .stage { position: absolute; inset: 0; }
 .stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
 /* What there is where the X can't be drawn. */
-#still { display: none; position: absolute; left: 50%; top: 43%; width: auto; height: min(58%, 57vw); aspect-ratio: 1660 / 960; translate: -50% -50%; filter: drop-shadow(0 40px 40px rgb(0 0 0 / .25)); }
+#still { display: none; position: absolute; left: 50%; top: 43%; height: min(50%, 60vw); aspect-ratio: 1; translate: -50% -50%; fill: #2c2c31; }
 .stage.plain #still { display: block; } .stage.plain canvas { display: none; }
-.say { position: relative; display: flex; align-items: flex-end; justify-content: space-between; gap: 40px; padding: clamp(20px, 3vw, 44px) var(--pad) var(--pad); pointer-events: none; }
+.say { position: relative; margin-top: auto; display: flex; align-items: flex-end; justify-content: space-between; gap: 40px; padding: clamp(20px, 3vw, 44px) var(--pad) var(--pad); pointer-events: none; }
 .say a { pointer-events: auto; }
 .say > div { max-width: 25.5rem; }
 .say p { color: var(--soft); font-size: 1.1875rem; line-height: 1.4; text-wrap: pretty; }
 .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 20px; }
-/* It keeps its place from the start, and shows once there is something to switch. */
-.forms { position: relative; z-index: 1; margin: auto auto 0; visibility: hidden; display: flex; align-items: center; padding: 4px; border-radius: 22px; background: rgb(255 255 255 / .62); backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px); box-shadow: 0 0 0 .5px rgb(0 0 0 / .12), 0 8px 24px -10px rgb(0 0 0 / .2); white-space: nowrap; }
-.forms.live { visibility: visible; }
-.forms button { position: relative; min-height: 36px; padding: 0 14px; border: 0; border-radius: 18px; background: none; color: var(--soft); font-size: .875rem; cursor: pointer; transition: color .25s, background-color .25s; }
-.forms button:hover { color: var(--text); }
-.forms [aria-pressed=true] { background: #fff; color: var(--text); box-shadow: 0 0 0 .5px rgb(0 0 0 / .1), 0 2px 6px rgb(0 0 0 / .1); }
-.forms svg { display: block; fill: currentColor; } .forms button:first-child { display: grid; place-items: center; width: 42px; padding: 0; }
 i.on { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--green); }
 
 /* The panes. */
@@ -137,9 +130,7 @@ i.on { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(
 .way progress { grid-column: 1 / -1; appearance: none; width: 100%; height: 4px; border: 0; border-radius: 2px; overflow: hidden; background: rgb(20 20 24 / .1); }
 .way progress::-webkit-progress-bar { background: none; } .way progress::-webkit-progress-value { border-radius: 2px; background: var(--text); } .way progress::-moz-progress-bar { background: var(--text); }
 
-/* What it is built on, as plates that lie on each other. They come apart under the
-   pointer, and the one it is at slides out. `--n` counts them from the bottom,
-   `--from` from the one that is out, `--gap` is from one to the next. */
+/* What it is built on, as plates that lie on each other: stack.js. */
 .base { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: clamp(32px, 5vw, 84px); padding: clamp(76px, 7vw, 112px) var(--pad) var(--pad); background: radial-gradient(60% 90% at 24% 56%, #2a2b30, var(--night) 75%); }
 .base .head { grid-column: 2; max-width: 34rem; }
 .stack { grid-column: 1; grid-row: 1 / 3; align-self: center; display: block; width: 100%; aspect-ratio: 1 / 1.02; max-height: 760px; touch-action: pan-y; }
@@ -165,7 +156,6 @@ footer p + p a { margin-left: 20px; } footer p + p a:first-child { margin-left: 
 @media (prefers-reduced-motion: no-preference) {
   @supports (animation-timeline: view()) {
     .b { animation: rise linear both; animation-timeline: view(); animation-range: entry 0% entry 45%; }
-  .stack { max-height: 520px; }
     @keyframes rise { from { transform: translateY(46px) scale(.975); } }
   }
 }
@@ -175,6 +165,7 @@ footer p + p a { margin-left: 20px; } footer p + p a:first-child { margin-left: 
   .wide, .base { grid-template-columns: minmax(0, 1fr); }
   .wide { padding-right: 0; } .wide .head { max-width: 36rem; padding: 0 var(--pad) 0 0; } .turned .head { padding-left: var(--pad); } .turned .shot { order: 0; }
   .base .head, .base dl, .stack { grid-column: 1; grid-row: auto; }
+  .stack { max-height: 520px; }
   .gets { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-width: 760px) {
@@ -184,8 +175,6 @@ footer p + p a { margin-left: 20px; } footer p + p a:first-child { margin-left: 
   .hero { min-height: 620px; }
   .say { display: block; } .say p { margin-top: 12px; font-size: 1.0625rem; } .say > div { max-width: none; } .actions { margin-top: 16px; }
   .actions .button { padding: 0 17px; }
-  .forms button { padding: 0 11px; } .forms button:first-child { width: 38px; }
-  #still { height: auto; width: calc(100% - 28px); top: 33%; }
   .wide .shot { width: 190%; margin-bottom: -4%; } .turned .shot { order: 0; margin-left: -96%; }
   .phones { display: flex; justify-content: flex-start; width: 100%; height: auto; overflow-x: auto; scroll-snap-type: x mandatory; padding: 0 var(--pad) var(--pad); scrollbar-width: none; }
   .phones img { width: 72%; flex: none; scroll-snap-align: center; } .phones img:nth-child(2n) { margin-top: 0; }
@@ -193,4 +182,4 @@ footer p + p a { margin-left: 20px; } footer p + p a:first-child { margin-left: 
   .gets { grid-template-columns: minmax(0, 1fr); }
 }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } * { transition: none !important; animation: none !important; } }
-@media (prefers-reduced-transparency: reduce) { .bar, .forms { background: #fafafb; backdrop-filter: none; -webkit-backdrop-filter: none; } }
+@media (prefers-reduced-transparency: reduce) { .bar { background: #fafafb; backdrop-filter: none; -webkit-backdrop-filter: none; } }
