@@ -548,7 +548,9 @@ final class Pane {
     var way: SSHDial? {
         let group = tcgetpgrp(fd)
         guard pid > 0, group > 0 else { return nil }
-        return Program.all(in: group).lazy.compactMap { $0.way(in: group) }.first
+        // What a shell runs is in a group of its own. This is asked often, and to
+        // find all of a group can mean to go through all that run.
+        return (group == pid && !isProgram ? [Program(pid)].compactMap { $0 } : Program.all(in: group)).lazy.compactMap { $0.way(in: group) }.first
     }
     /// Whether what is typed goes to the agent that has spoken last. One that
     /// ended without a word is still known, and in a shell inside this one, or
@@ -585,6 +587,10 @@ final class Pane {
     private func marked(_ m: Screen.Mark) {
         if case .prompt = m { forgetResume() }
         activity.mark(m)
+        if case .output = m {
+            surveyor.begins(pwd: screen.pwd, title: screen.title)
+            look(after: 0.1)
+        } else { look(after: 0) }
         // Another shell, or this one again.
         if activity.command != nil, activity.isShell { far = FarShell() }
         switch m { case .prompt, .finished: far.isInside = false; case .input, .output: break }
@@ -602,6 +608,8 @@ final class Pane {
     private func feed(_ raw: UnsafeRawBufferPointer) {
         printedAt = Date()
         onOutput?()
+        // With its own shell in front it is where that says it is.
+        look(after: foreground ? 0.3 : 0.1)
         capture.pass(raw, to: write)
     }
     private func write(_ part: UnsafeRawBufferPointer) {
@@ -762,22 +770,46 @@ final class Pane {
     /// Ends the shell the way a restart of the machine does.
     func hangUp() { if pid > 0 { hold.end() } }
 
-    var cwd: String? { screen.pwd.flatMap(Self.localPath) ?? startDir }
+    var cwd: String? { (site.away == nil ? screen.pwd.flatMap(Self.localPath) : nil) ?? site.folder ?? startDir }
+
+    /// Told when somebody who types into it is elsewhere than before.
+    var onSite: ((Cx.Site) -> Void)?
+    private lazy var site: Cx.Site = survey()
+    private var surveyor = Surveyor()
+    private func survey() -> Cx.Site {
+        let pwd = screen.pwd
+        return surveyor.look(way, pwd: pwd, title: screen.title, own: pwd.flatMap(Self.localPath)) {
+            // A shell that has only just been started may not be there yet.
+            guard printedAt != nil || created.timeIntervalSinceNow < -2, let now = Program(pid)?.folder else { return startDir }
+            // The system has it without links. Where it began it keeps the name it
+            // was opened with.
+            return startDir.flatMap { realpath($0, nil) }.map { defer { free($0) }; return String(cString: $0) } == now ? startDir : now
+        }
+    }
+    /// A later look sees what an earlier one would have, so one that comes sooner
+    /// than the one that is due is all that has to be added.
+    private var looksAt: Date?
+    private func look(after delay: Double) {
+        let at = Date(timeIntervalSinceNow: delay)
+        guard looksAt.map({ at < $0 }) ?? true else { return }
+        looksAt = at
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
+            guard let self, looksAt == at else { return }
+            looksAt = nil
+            guard pid > 0 else { return }
+            let now = survey()
+            guard now != site else { return }
+            site = now
+            onSite?(now)
+        }
+    }
 
     /// Shells report their folder as a URL naming the machine, so one inside
     /// ssh isn't mistaken for a folder here.
     static func localPath(_ reported: String) -> String? {
         if reported.hasPrefix("/") { return reported }
-        guard let r = reported.range(of: "://") else { return nil }
-        let rest = reported[r.upperBound...]
-        guard let slash = rest.firstIndex(of: "/") else { return nil }
-        let host = rest[..<slash].lowercased()
-        let mine = ThisMachine.name.lowercased()
-        func short(_ s: String) -> Substring { s.prefix { $0 != "." } }
-        guard host.isEmpty || host == "localhost" || short(host) == short(mine) else { return nil }
-        let path = String(rest[slash...])
-        // kitty's scheme carries the path as it is.
-        return reported.hasPrefix("file:") ? path.removingPercentEncoding ?? path : path
+        guard let (host, folder) = Surveyor.parts(reported) else { return nil }
+        return host.isEmpty || host == "localhost" || Surveyor.isSame(host, ThisMachine.name) ? folder : nil
     }
 
     var info: Cx.PaneInfo {
@@ -794,6 +826,7 @@ final class Pane {
         i.work = told?.work
         i.agent = activity.agent
         i.agentSince = activity.phased?.timeIntervalSince1970
+        i.site = site
         i.label = label
         i.viewers = viewers.count
         i.line = line

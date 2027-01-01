@@ -64,11 +64,13 @@ extension AppState {
         return tab
     }
 
-    /// What was done in its panes, as far as the lists of their servers say.
+    /// Where its panes are and what was done in them, as far as the lists of their servers say.
     func learnDeeds() {
         for pane in tabs.flatMap({ $0.paneTree.root.leaves() }) where pane.type == nil {
             let host = host(of: pane), lists = DetachedSessions.shared
-            if let info = lists.pane(pane.id.uuidString, on: host), let listed = lists.listed(on: host), pane.hear(deedIn: info, listed: listed) { renamed(pane) }
+            guard let info = lists.pane(pane.id.uuidString, on: host), let listed = lists.listed(on: host) else { continue }
+            let isElsewhere = pane.hear(info.site, on: host, listed: listed)
+            if pane.hear(deedIn: info, listed: listed) || isElsewhere { renamed(pane) }
         }
     }
 

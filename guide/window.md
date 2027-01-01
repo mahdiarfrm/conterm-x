@@ -28,8 +28,8 @@ A new tab starts in the folder of the pane you were in. To start elsewhere, set
 for splits and for windows too.
 
 A tab without a name of its own shows what the agent in it is working on, or
-else its folder. In an `ssh` session it shows the folder over there, or the
-machine. Where there is room, what was last done in it is beside the name:
+else its folder. While an `ssh` has its terminal it shows the machine that leads
+to, and its folder again once the `ssh` is over. Where there is room, what was last done in it is beside the name:
 `swift build`, `npm run dev`, `nvim notes.md`. What was over within a second
 doesn't take the place of what came before, and `cd`, `ls` and the like never do.
 The tooltip has the folder and the machine as well.

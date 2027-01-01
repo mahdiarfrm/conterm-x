@@ -179,13 +179,7 @@ func isLocalPromptTitle(_ title: String) -> Bool {
 /// another machine. The folder is as it is written there: its `~` isn't ours.
 @MainActor
 func farPrompt(_ title: String) -> (host: String, folder: String)? {
-    // An agent or an editor may put something else after the colon, and a shell
-    // may leave out the middle of a long path.
-    guard let m = title.wholeMatch(of: #/[A-Za-z0-9._\-]+@([A-Za-z0-9.\-]+): ?((?:~|/)[^\p{Cc}]*)/#),
-          !localHostnames.contains(m.1.lowercased()), !m.2.contains("..."), !m.2.contains("…") else { return nil }
-    let folder = String(m.2)
-    guard folder.hasPrefix("/") || folder == "~" || folder.hasPrefix("~/") else { return nil }
-    return (m.1.lowercased(), folder)
+    PromptTitle(title).flatMap { localHostnames.contains($0.host) ? nil : ($0.host, $0.folder) }
 }
 
 /// Extract a usable absolute path from a title string. Accepts:

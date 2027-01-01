@@ -9,6 +9,8 @@ import SwiftUI
 extension Pane {
     /// Where what runs in it is, before that has said anything itself.
     func note(machine: String?) {
+        self.machine = machine
+        defer { settle() }
         guard let machine else { return }
         remoteHost = CxRemote.display(machine)
         windowHost = host == nil ? CxRemote.display(machine) : nil
@@ -70,7 +72,7 @@ func makePaneSurface(pane: Pane,
         DispatchQueue.main.async {
             let decoded = decodePwd(newPwd)
             if isPlausibleAbsolutePath(decoded.path) {
-                pane?.cwd = decoded.path
+                if pane?.site == nil { pane?.cwd = decoded.path }
                 // A prompt means that the agent has ended, unless it is from what
                 // its server shows a terminal that has just come.
                 if let p = pane, p.agent.phase != .idle, p.drawn != nil || CxServer.toolPath == nil {
@@ -78,7 +80,7 @@ func makePaneSurface(pane: Pane,
                     owningTab?.recomputeAgentPhase()
                 }
             }
-            if let host = decoded.host?.lowercased() {
+            if pane?.site == nil, let host = decoded.host?.lowercased() {
                 if isLocal, localHostnames.contains(host) {
                     if pane?.remoteHost != nil { pane?.remoteHost = nil }
                     pane?.remoteDial = nil
@@ -122,20 +124,24 @@ func makePaneSurface(pane: Pane,
                 return
             }
             if newTitle == Cx.drawn { pane?.drawn = Date(); return }
+            // What its server says of where it is counts for more.
+            let isKnown = pane?.site != nil
             if let dial = extractSshDial(from: newTitle) {
-                pane?.dials(dial)
-                if pane?.remoteHost != dial.host { pane?.remoteHost = dial.host }
-                // Learned from the title, so `cwd` is still whatever the local
-                // shell last reported.
-                pane?.cwdIsRemote = false
+                if !isKnown {
+                    pane?.dials(dial)
+                    if pane?.remoteHost != dial.host { pane?.remoteHost = dial.host }
+                    // Learned from the title, so `cwd` is still whatever the local
+                    // shell last reported.
+                    pane?.cwdIsRemote = false
+                }
             } else if isLocal, let far = farPrompt(newTitle) {
-                pane?.hear(farPrompt: far.host, far.folder)
+                if !isKnown { pane?.hear(farPrompt: far.host, far.folder) }
             } else if let candidate = extractCwdFromTitle(newTitle) {
-                if isLocal, isLocalPromptTitle(newTitle), pane?.remoteHost != nil {
+                if !isKnown, isLocal, isLocalPromptTitle(newTitle), pane?.remoteHost != nil {
                     pane?.remoteHost = nil
                     pane?.remoteDial = nil
                 }
-                if isPlausibleAbsolutePath(candidate), pane?.cwd != candidate {
+                if !isKnown, isPlausibleAbsolutePath(candidate), pane?.cwd != candidate {
                     pane?.cwd = candidate
                 }
             } else if let pane, pane.programTitle != newTitle {

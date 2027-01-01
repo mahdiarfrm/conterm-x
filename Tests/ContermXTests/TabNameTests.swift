@@ -13,16 +13,38 @@ import Testing
         return (state, tab, try #require(tab.paneTree.activePane))
     }
 
-    @Test func aTabOnAnotherMachineIsNamedByItsFolder() throws {
+    /// In a session of another machine the folder names a tab as it does here. With
+    /// an `ssh` from there it is the machine, for as long as that runs, whatever the
+    /// shells at both ends report.
+    @Test(arguments: [nil, "ts://mini"]) func aTabIsWhereItsServerSays(_ machine: String?) throws {
         let (state, tab, pane) = try tab()
-        withExtendedLifetime(state) {
-            pane.cwd = "/srv/shop"; pane.remoteHost = "server"; pane.cwdIsRemote = true
-            #expect(TabName(tab).main == "shop")
-            #expect(TabName(tab).full.contains("server"))
-            // Where it is over there isn't known.
-            pane.cwdIsRemote = false
-            #expect(TabName(tab).main == "server")
-        }
+        pane.note(machine: machine)
+        #expect(pane.hear(.init(folder: "/w/shop"), on: machine))
+        #expect(TabName(tab).main == "shop" && pane.awayHost == nil && pane.cwdIsRemote == (machine != nil))
+        #expect(pane.hear(.init(folder: "/w/shop", away: "me@10.0.0.7"), on: machine))
+        #expect(TabName(tab).main == "10.0.0.7" && pane.awayHost == "10.0.0.7" && !pane.cwdIsRemote && pane.wentOn == nil)
+        #expect(pane.hear(.init(folder: "/w/shop", away: "me@10.0.0.7", farFolder: "/srv/db"), on: machine))
+        #expect(TabName(tab).main == "10.0.0.7" && TabName(tab).detail.isEmpty && pane.cwd == "/srv/db" && pane.cwdIsRemote)
+        #expect(pane.hear(.init(folder: "/w/shop", away: "me@10.0.0.7", beyond: "db"), on: machine))
+        #expect(TabName(tab).main == "db" && pane.wentOn == "db")
+        // A list that was asked for before that is late.
+        #expect(!pane.hear(.init(folder: "/w"), on: machine, listed: Pulse.now - 5))
+        #expect(pane.hear(.init(folder: "/w/shop"), on: machine))
+        #expect(TabName(tab).main == "shop" && pane.awayHost == nil && pane.cwd == "/w/shop" && pane.remoteDial == machine.flatMap(SSHDial.init(machine:)))
+        // Its terminal comes after the word of where it is.
+        pane.note(machine: machine)
+        #expect(TabName(tab).main == "shop" && pane.awayHost == nil && pane.cwd == "/w/shop")
+        _ = state
+    }
+
+    /// Lists of sessions that aren't open here call them the same.
+    @Test func aPaneInAListIsCalledAsItsTabIs() {
+        var p = Cx.PaneInfo(id: "P", pid: 1, size: .init(cols: 80, rows: 24), attached: true, cwd: "/w/shop", title: "me@web1: ~", created: Date())
+        #expect(Elsewhere.about(p) == "shop")
+        p.site = .init(folder: "/w/shop", away: "me@10.0.0.7", farFolder: "~")
+        #expect(Elsewhere.about(p) == "10.0.0.7")
+        p.site?.away = nil
+        #expect(Elsewhere.about(p) == "shop")
     }
 
     @Test func theWorkNamesTheTabWhereverTheKeyboardIs() throws {

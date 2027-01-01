@@ -185,11 +185,10 @@ final class Elsewhere: ObservableObject {
         return tool == .claude ? nil : title
     }
 
-    /// What a shell is about: its agent's chat, what was last done in it or its
-    /// folder.
+    /// What a shell is about, by the rule of `TabName`.
     nonisolated static func about(_ p: Cx.PaneInfo) -> String {
         if let label = p.label, !label.isEmpty { return label }
-        return topic(of: p) ?? p.cwd.map(folder) ?? p.deed ?? p.title ?? "Shell"
+        return topic(of: p) ?? p.site?.machine ?? p.cwd.map(folder) ?? p.deed ?? p.title ?? "Shell"
     }
 
     /// Its home folder goes by the user's name on any machine, which says little.

@@ -79,7 +79,7 @@ extension Pane {
     /// where the shell here says nothing new of its folder. But a shell over there
     /// tells of its commands as well, so the server is asked if the `ssh` still runs.
     func looksHome(then: @escaping @MainActor () -> Void) {
-        guard host == nil, remoteHost != nil else { return }
+        guard site == nil, host == nil, remoteHost != nil else { return }
         CxServer.send(.way(self)) { [weak self] a in if let self, comesHome(try? a.get()) { then() } }
     }
 

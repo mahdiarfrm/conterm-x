@@ -185,6 +185,8 @@ public enum Cx {
         public var work: Bool?
         /// `watch`: `tool` events too.
         public var tools: Bool?
+        /// `watch`: `site` events too.
+        public var sites: Bool?
         /// `watch`: first what happened after this number in this journal.
         public var after: UInt64?
         public var journal: String?
@@ -334,6 +336,9 @@ public enum Cx {
             /// An agent calls a tool, or a call is over: `text` is what its hook
             /// said. Only to a `watch` with `tools` set.
             case tool
+            /// Somebody who types into the pane is in another folder now, or on
+            /// another machine. Only to a `watch` with `sites` set.
+            case site
         }
         public var event: Kind
         /// Its place in the server's journal; higher than any before, not always
@@ -359,6 +364,8 @@ public enum Cx {
         public var line: String?
         public var title: String?
         public var changed: Double?
+        /// `site`: where that is.
+        public var site: Site?
         /// `browse`: how large the file is.
         public var bytes: Int64?
         public var work: Work?
@@ -412,6 +419,8 @@ public enum Cx {
         public var agent: Agent?
         /// When that came to the phase it is in, in seconds since 1970.
         public var agentSince: Double?
+        /// Where somebody who types into it is. An older server leaves it out.
+        public var site: Site?
         /// The name it was given.
         public var label: String?
         /// The type of its block, when that is another than the terminal.

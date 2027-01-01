@@ -455,6 +455,7 @@ private final class HostWatch: @unchecked Sendable {
         r.others = true
         r.work = true
         r.tools = true
+        r.sites = true
         guard let ask = try? Cx.frame(json: r), CxSocket.writeAll(fd, ask) else { return }
         deliver { self.changed(nil); self.silent(false) }
         var parser = Cx.Parser(), pulse = Pulse()

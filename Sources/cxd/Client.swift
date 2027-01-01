@@ -20,6 +20,7 @@ final class Client {
     var watchesOutput = false
     var watchesWork = false
     var watchesTools = false
+    var watchesSites = false
     /// Told of blocks of every type, and not of panes besides.
     var topics: Set<Topic> = [.pane]
     var isApp = false

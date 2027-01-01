@@ -107,6 +107,36 @@ final class Pane: ObservableObject, Identifiable {
         didSet { if remoteDial == nil { far = .init() } }
     }
     var far = FarEnd()
+    /// Where it is, by its server. An older one doesn't say, and then it is made
+    /// out from what the shells report.
+    private(set) var site: Cx.Site?
+    private var siteHeard = 0.0
+    /// The machine its shell was started on, if that is another.
+    var machine: String?
+
+    /// By an event, or by a list that was asked for at `listed`, which may be from
+    /// before the last event. True if it is elsewhere than before.
+    func hear(_ new: Cx.Site?, on machine: String?, listed: Double? = nil) -> Bool {
+        guard let new, type == nil, listed.map({ $0 > siteHeard }) ?? true else { return false }
+        if listed == nil { siteHeard = Pulse.now }
+        guard new != site || machine != self.machine else { return false }
+        (site, self.machine) = (new, machine)
+        settle()
+        return true
+    }
+    /// Shows it to be where its server says.
+    func settle() {
+        guard let site else { return }
+        let dial = site.dial ?? machine.flatMap(SSHDial.init(machine:)), name = site.machine ?? machine.map(CxRemote.display)
+        let isFar = site.away != nil, folder = isFar ? site.farFolder : nil
+        if remoteDial != dial { remoteDial = dial }
+        if isFar { far = .init(first: site.dial?.host, now: site.machine, reports: true) }
+        if remoteHost != name { remoteHost = name }
+        home = site.folder
+        if let now = folder ?? site.folder, cwd != now { cwd = now }
+        let isRemote = isFar ? folder != nil : machine != nil
+        if cwdIsRemote != isRemote { cwdIsRemote = isRemote }
+    }
     /// The folder here, while `cwd` is the one over there by its prompt.
     var home: String?
     @Published var reaching: Reaching?

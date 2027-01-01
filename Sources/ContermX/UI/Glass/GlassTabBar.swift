@@ -336,8 +336,9 @@ struct TabActions: ViewModifier {
 }
 
 /// What a tab is called: its own name if it was given one, else what the agent
-/// in it was asked for, wherever the keyboard is, else the folder it is in. What
-/// was last done there is the detail, which tells two in one folder apart.
+/// in it was asked for, wherever the keyboard is, else the machine an `ssh` leads
+/// to, else the folder it is in. What was last done there is the detail, which
+/// tells two in one folder apart.
 @MainActor
 struct TabName {
     let main: String
@@ -353,11 +354,7 @@ struct TabName {
         // A split that has just opened hasn't said yet where it is.
         let cwd = pane?.cwd ?? (host == nil && pane?.type == nil ? tab.paneTree.root.leaves().first { $0.awayHost == nil && $0.cwd != nil }?.cwd : nil)
         let path = cwd.map { ($0 as NSString).abbreviatingWithTildeInPath }
-        // Its machine is in the tooltip; the name is for what it is about. Only
-        // where the folder over there isn't known, or is the one that a shell
-        // begins in, does the machine say more.
-        let folder = path.map { $0 == "~" ? $0 : ($0 as NSString).lastPathComponent }
-        let place = host != nil && (pane?.cwdIsRemote != true || folder == "~") ? host : folder
+        let place = host ?? path.map { $0 == "~" ? $0 : ($0 as NSString).lastPathComponent }
         self.place = place
         let named = own && tab.customTitle && !tab.title.isEmpty
         // An open agent's chat says more than the folder it is in.

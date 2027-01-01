@@ -62,7 +62,11 @@ extension Server {
         r.label = nil
         switch r.op {
         // `rest` changes nothing for one: a guest is never the one in use.
-        case .ping, .list, .sessions, .watch, .rest: return .success(r)
+        case .ping, .list, .sessions, .rest: return .success(r)
+        case .watch:
+            // How the user gets to a machine is not for them, only what is on the screen.
+            r.sites = nil
+            return .success(r)
         case .session: return shares.current(guest).contains { $0.session == r.id } ? .success(r) : .failure(no)
         case .attach:
             // A program's own socket can do whatever the program can.
@@ -95,7 +99,7 @@ extension Server {
     /// What of an answer a guest may see.
     func cut(_ a: Cx.Reply, for guest: String) -> Cx.Reply {
         var a = a
-        a.panes = a.panes?.filter { share(guest, of: $0.id) != nil }
+        a.panes = a.panes?.filter { share(guest, of: $0.id) != nil }.map { var p = $0; p.site = nil; return p }
         a.saved = a.saved?.filter { share(guest, of: $0) != nil }
         a.blocks = a.blocks?.filter { share(guest, of: $0.id) != nil }
         let shown = shares.current(guest).map(\.session)

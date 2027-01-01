@@ -153,6 +153,9 @@ final class SessionCoordinator {
             if let wc, wc.state.sessionLabel != e.label { wc.state.sessionLabel = e.label }
         case .agent: agentReported(e, from: host)
         case .work: worked(e, on: host)
+        case .site:
+            guard let id = e.pane.flatMap(UUID.init(uuidString:)), let state = window(with: id, on: host), let pane = state.pane(id: id) else { return }
+            if pane.hear(e.site, on: host) { state.renamed(pane) }
         case .tool:
             guard let id = e.pane.flatMap(UUID.init(uuidString:)), let pane = window(with: id, on: host)?.pane(id: id),
                   pane.agent.phase != .idle, let call = e.text.flatMap(AgentToolEvent.parse) else { return }

@@ -270,6 +270,12 @@ final class Server {
             e.work = work
             self.pass(e) { $0.watchesWork }
         }
+        p.onSite = { [weak self, weak p] site in
+            guard let self, let p else { return }
+            var e = Cx.Event(.site, pane: p.id, session: self.sessions.session(of: p.id))
+            e.site = site
+            self.pass(e) { $0.watchesSites }
+        }
         p.onTool = { [weak self, weak p] call in
             guard let self, let p else { return }
             var e = Cx.Event(.tool, pane: p.id, session: self.sessions.session(of: p.id))

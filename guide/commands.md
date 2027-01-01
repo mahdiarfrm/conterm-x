@@ -44,6 +44,7 @@ without a value are left out:
 | `command`, `exitCode` | the last command the shell reported, and how it ended |
 | `did` | what was last done in it that says what it is for, which its tab shows beside the name: `swift build`, or what an agent was asked for |
 | `from` | the folder it was opened in |
+| `site` | where somebody who types into it is: the `folder` of its shell and, while an `ssh` has the terminal, the address it leads to as `away`, the `farFolder` there and the machine `beyond` it, as far as the shells there say so |
 | `began` | when the command that runs was started, in seconds since 1970 |
 | `work` | the command that has gone on for two seconds or longer, and for how many it `ran`. With `isFar` it was typed in an `ssh` |
 | `agent` | `tool` and `phase`, which is `working`, `attention` or `ready`, with `stopped` if its last turn was broken off |

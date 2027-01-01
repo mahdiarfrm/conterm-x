@@ -506,7 +506,7 @@ import Testing
         // Another machine's folder is not one of ours.
         try h.send(p, "printf '\\e]7;file://elsewhere.example/srv\\a'; sleep 9\r")
         usleep(300_000)
-        #expect(try h.call(.init(op: .list)).panes?.first { $0.id == p }?.cwd == h.dir.path)
+        #expect(try h.call(.init(op: .list)).panes?.first { $0.id == p }?.cwd == h.real + "/a b%20c")
     }
 
     /// As from an app that an agent opened: its own settings stay behind, the
