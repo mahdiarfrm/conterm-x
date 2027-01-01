@@ -426,10 +426,28 @@ import Testing
         // All of it, to scroll in, and the mouse is as the program has it.
         let all = String(decoding: try low.until("\u{1b}c\u{1b}[3J"), as: UTF8.self)
         #expect(all.contains("\r\n12\r\n13\r\n"), "the history")
-        low.type("\u{1b}[<64;4;4M"); low.type("\u{1b}[<65;4;4Mabc\n")
+        low.type("\u{1b}[<64;4;4M"); low.type("\u{1b}[<65;4;4Mab\u{1b}[<65;4;4Mc\n")
         try h.waitText("P", "abc")
         let text = try h.text("P")
         #expect(!text.contains("[<"), "\(text)")
+        withExtendedLifetime(tall) {}
+    }
+
+    /// The click that takes the pane is for the window: a program that uses the
+    /// mouse hears of it neither how it moved nor that it ended, but of the next.
+    @Test func theProgramHearsNothingOfTheClickThatTakesThePane() throws {
+        let h = try Harness()
+        let low = try h.attach("P", .init(cols: 80, rows: 10)), tall = try h.attach("P", .init(cols: 80, rows: 20))
+        func rows() throws -> UInt16? { try h.call(.init(op: .list)).panes?.first?.size.rows }
+        try h.send("P", "stty -echo; printf '\\033[?1002h\\033[?1006h'; echo $((40 + 2)); cat -v\n")
+        try h.waitText("P", "\n42")
+        _ = try low.until("?1006h")
+        low.type("\u{1b}[<0;4;4M")
+        try h.wait("the low one's height") { try rows() == 10 }
+        low.type("\u{1b}[<32;5;4M"); low.type("k\u{1b}[<0;5;4m"); low.type("\u{1b}[<0;6;4M\u{1b}[<0;6;4m\n")
+        try h.waitText("P", "6;4m")
+        let text = try h.text("P")
+        #expect(text.contains("k^[[<0;6;4M^[[<0;6;4m") && !text.contains("5;4"), "\(text)")
         withExtendedLifetime(tall) {}
     }
 

@@ -24,6 +24,9 @@ final class Viewers {
         /// Was asked for the mouse by the server, not by the program. Some of what
         /// it reports can still be on its way once it follows again.
         var tellsOfMouse = false
+        /// The button is down with which it took the pane. That click was for the
+        /// window, and the program hears nothing of its end either.
+        var holdsButton = false
         var follows: Bool { !isLow && !isBehind && !isApart }
         var isPictured: Bool { !follows && !isApart }
         var pending: Int { client.writer.pending }
@@ -231,12 +234,17 @@ final class Viewers {
         var d = d
         if all[i].tellsOfMouse {
             if all[i].isLow || !screen.takesMouse {
-                let m = MouseReports(from: d)
+                let m = MouseReports(in: d)
+                if let isDown = m.isDown { all[i].holdsButton = isDown }
                 // A click or the wheel says as much as a key that somebody is at it.
                 if m.hasDeed { use(c) }
-                guard !m.rest.isEmpty else { return nil }
+                d = m.rest
+            } else if all[i].holdsButton {
+                let m = MouseReports.afterRelease(d)
+                if m.isOver { all[i].holdsButton = false }
                 d = m.rest
             } else { all[i].tellsOfMouse = false }
+            guard !d.isEmpty else { return nil }
         }
         guard all.count > 1, all.last?.client !== c else { return d }
         if Pane.isAnswer(d) || Pane.isMotion(d) { return nil }
