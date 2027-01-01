@@ -1,3 +1,4 @@
+import CxCore
 import AppKit
 import Testing
 @testable import ContermX
@@ -107,6 +108,23 @@ import Testing
         pane.did = nil
         hear("hunter2", did: "hunter2"); hear("hunter2", over: true, code: 127)
         #expect(pane.did == nil)
+        _ = state
+    }
+
+    /// While it goes on the globe and the machine say so; once it is over the tab is
+    /// what it was before.
+    @Test(arguments: [nil, "ssh 10.0.0.7"]) func anSSHThatHasEndedNamesNoTab(_ older: String?) throws {
+        let (state, tab, pane) = try tab()
+        func hear(_ line: String, over: Bool = false, did: String? = nil) { pane.hear(command: line, exit: over ? 0 : nil, did: did) {} }
+        hear("ssh 10.0.0.7", did: "ssh 10.0.0.7")
+        pane.remoteHost = "10.0.0.7"
+        #expect(TabName(tab).main == "10.0.0.7" && pane.awayHost == "10.0.0.7")
+        hear("ssh 10.0.0.7", over: true, did: older)
+        #expect(pane.comesHome(Cx.Reply(ok: true)) && pane.did == nil && pane.awayHost == nil)
+        #expect(!TabName(tab).main.contains("10.0.0.7") && !TabName(tab).full.contains("10.0.0.7"))
+        hear("swift build", over: true, did: "swift build")
+        hear("ssh 10.0.0.7", did: "ssh 10.0.0.7"); hear("ssh 10.0.0.7", over: true, did: "swift build")
+        #expect(TabName(tab).main == "swift build")
         _ = state
     }
 

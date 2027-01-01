@@ -68,10 +68,27 @@ extension Pane {
         }
         hear(farName: host)
         guard !far.reports else { return }
+        if !cwdIsRemote { home = cwd }
         let name = wentOn ?? remoteDial?.host ?? host
         if remoteHost != name { remoteHost = name }
         if cwd != folder { cwd = folder }
         if !cwdIsRemote { cwdIsRemote = true }
+    }
+
+    /// A command has ended. If that was the `ssh`, its machine goes with it, also
+    /// where the shell here says nothing new of its folder. But a shell over there
+    /// tells of its commands as well, so the server is asked if the `ssh` still runs.
+    func looksHome(then: @escaping @MainActor () -> Void) {
+        guard host == nil, remoteHost != nil else { return }
+        CxServer.send(.way(self)) { [weak self] a in if let self, comesHome(try? a.get()) { then() } }
+    }
+
+    /// Whether the answer says so, and there was anything to take back.
+    func comesHome(_ answer: Cx.Reply?) -> Bool {
+        guard answer?.ok == true, answer?.text == nil, host == nil, remoteHost != nil else { return false }
+        if cwdIsRemote { cwd = home }
+        (remoteHost, remoteDial, cwdIsRemote) = (nil, nil, false)
+        return true
     }
 }
 

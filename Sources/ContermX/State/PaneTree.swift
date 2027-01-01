@@ -107,6 +107,8 @@ final class Pane: ObservableObject, Identifiable {
         didSet { if remoteDial == nil { far = .init() } }
     }
     var far = FarEnd()
+    /// The folder here, while `cwd` is the one over there by its prompt.
+    var home: String?
     @Published var reaching: Reaching?
 
     /// Whether `cwd` was reported by the machine on the far end. An ssh session

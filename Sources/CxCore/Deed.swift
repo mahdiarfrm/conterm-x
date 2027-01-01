@@ -30,10 +30,12 @@ public struct Deed: Codable, Equatable, Sendable {
     /// `chat`: what the agent that ended was asked for. With 127 a shell says that
     /// there is no such command: it can be a password, typed too early.
     public mutating func ended(_ code: Int? = nil, chat: String? = nil, at time: Date = Date()) {
-        name = chat ?? (code == 127 ? name : name(at: time))
+        name = chat ?? (code == 127 || next.map(Self.isVisit) == true ? name : name(at: time))
         (next, since) = (nil, nil)
     }
     public func name(at time: Date = Date()) -> String? {
+        // A server before 0.35 kept the visit.
+        let name = name.flatMap { Self.isVisit($0) ? nil : $0 }
         guard let next, let since, name == nil || time.timeIntervalSince(since) >= Self.moment else { return name }
         return next
     }
@@ -54,6 +56,14 @@ public struct Deed: Codable, Equatable, Sendable {
 
     /// For a pane in a list. An older server only names the last command.
     static func of(_ p: Cx.PaneInfo) -> String? { p.did ?? (p.from == nil ? p.command.flatMap(name(of:)) : nil) }
+
+    /// By the name of it: `ssh box`. Nothing is known of what is done over there, and
+    /// once it is over, the terminal would be called by a place it has left.
+    public static func isVisit(_ name: String) -> Bool {
+        let parts = name.split(separator: " ")
+        return parts.count <= 2 && parts.first.map(visiting.contains) == true
+    }
+    private static let visiting: Set<Substring> = ["ssh", "mosh", "autossh"]
 
     private static func words(_ s: String) -> Set<String> { Set(s.split(separator: " ").map(String.init)) }
 
@@ -80,7 +90,7 @@ public struct Deed: Codable, Equatable, Sendable {
         let program = (first as NSString).lastPathComponent, rest = words.dropFirst()
         if interpreters.contains(program), let script = script(rest) { return script }
         guard !passing.contains(program), isPlain(program) else { return nil }
-        if ["ssh", "mosh", "autossh"].contains(program) { return SSHDial(Array(words)).map { "\(program) \($0.host)" } ?? program }
+        if visiting.contains(program[...]) { return SSHDial(Array(words)).map { "\(program) \($0.host)" } ?? program }
         if openers.contains(program) {
             let file = ShellLine.plain(rest).last { !$0.hasPrefix("+") && !$0.contains("://") }.map { ($0 as NSString).lastPathComponent }
             return file.flatMap { isPlain($0) ? "\(program) \($0)" : nil } ?? program

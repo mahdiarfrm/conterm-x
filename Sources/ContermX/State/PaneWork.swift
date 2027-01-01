@@ -53,6 +53,8 @@ extension Pane {
             did = new
             then()
         }
+        // A server before 0.35 still calls it by the machine it was on.
+        if code != nil, let it = now ?? name, Deed.isVisit(it) { return call(did.flatMap { Deed.isVisit($0) ? nil : $0 }) }
         // What is no command can be a password, typed too early.
         if code == 127 { return call(now ?? (did == name ? nil : did)) }
         call(now ?? (code != nil ? name ?? did : did ?? name))

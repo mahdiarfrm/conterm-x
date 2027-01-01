@@ -189,6 +189,7 @@ final class SessionCoordinator {
         case .command:
             guard let id = e.pane.flatMap(UUID.init(uuidString:)), let state = window(with: id, on: host), let pane = state.pane(id: id) else { return }
             pane.hear(command: e.command, exit: e.exitCode, did: e.did) { [weak state] in state?.renamed(pane) }
+            if e.exitCode != nil { pane.looksHome { [weak state] in state?.renamed(pane) } }
         case .opened, .connection, .output: break
         }
     }

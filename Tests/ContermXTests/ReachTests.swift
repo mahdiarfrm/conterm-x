@@ -36,6 +36,22 @@ import Testing
         #expect(p.wentOn == "db")
     }
 
+    /// A shell over there tells of its commands too, and then the `ssh` still runs.
+    @Test func itComesHomeOnlyOnceTheSSHIsOver() {
+        let p = Pane()
+        p.cwd = "/here"
+        p.dials(SSHDial(host: "box"))
+        p.remoteHost = "box"
+        p.hear(farPrompt: "box", "~/work")
+        #expect(p.cwd == "~/work" && p.cwdIsRemote)
+        var runs = Cx.Reply(ok: true)
+        runs.text = "box"
+        #expect(!p.comesHome(runs) && !p.comesHome(nil) && !p.comesHome(Cx.Reply(ok: false)) && p.remoteHost == "box")
+        #expect(p.comesHome(Cx.Reply(ok: true)))
+        #expect(p.remoteHost == nil && p.remoteDial == nil && p.cwd == "/here" && !p.cwdIsRemote)
+        #expect(!p.comesHome(Cx.Reply(ok: true)))
+    }
+
     /// Whatever is shown in a pane can write its title.
     @Test func aTitleAloneLeadsNowhere() {
         let p = Pane()

@@ -57,6 +57,25 @@ import Testing
         #expect(new.name(at: at(1)) == nil)
     }
 
+    /// Another machine names the terminal only for as long as it is there.
+    @Test func aVisitLeavesNoName() {
+        let start = Date()
+        func at(_ s: Double) -> Date { start.addingTimeInterval(s) }
+        for line in ["ssh box", "ssh -p 22 bob@10.0.0.7", "mosh box", "cd /tmp && ssh box", "ssh box make deploy"] {
+            var d = Deed()
+            d.began(line, at: start)
+            #expect(d.name(at: at(60))?.hasPrefix(line.hasPrefix("mosh") ? "mosh " : "ssh ") == true, "\(line)")
+            d.ended(at: at(600))
+            #expect(d.name(at: at(600)) == nil, "\(line)")
+            d.began("swift build", at: at(601))
+            d.ended(at: at(610))
+            d.began(line, at: at(611))
+            d.ended(255, at: at(900))
+            #expect(d.name(at: at(900)) == "swift build", "\(line)")
+        }
+        #expect(Deed("ssh box").name() == nil && Deed("Fix the ssh login").name() == "Fix the ssh login")
+    }
+
     /// The server keeps it, also over a restart.
     @Test(arguments: [false, true]) func aPaneIsListedWithWhatWasDoneInIt(_ dies: Bool) throws {
         let h = try ServerTests.Harness(), p = try h.start()
