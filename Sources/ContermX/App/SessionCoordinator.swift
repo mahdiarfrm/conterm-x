@@ -332,7 +332,9 @@ final class SessionCoordinator {
             // The record is what undoing opens again.
             SessionStore.save(windows: [wc], open: false, waits: true)
             DetachedSessions.shared.noteReleased(wc.state.sessionID.uuidString)
-            ClosedSessions.shared.keep(.init(wc.state))
+            var closed = ClosedSessions.Closed(wc.state)
+            closed.wasShared = wc.state.wasShared
+            ClosedSessions.shared.keep(closed)
         case .exited:
             if let host = wc.state.host { RemoteHosts.shared.forgetIfDead(wc.state.sessionID.uuidString, on: host) }
             CxServer.forgetIfDead(wc.state.sessionID.uuidString)

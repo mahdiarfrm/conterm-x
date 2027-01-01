@@ -44,6 +44,16 @@ struct ClosedSessionsTests {
         #expect(closed.closed.isEmpty && ended.ids.isEmpty)
     }
 
+    /// The question said that it closes there too.
+    @Test func oneThatWasSharedEndsForAll() async throws {
+        let (closed, ended) = make(inUse: true)
+        var shared = session("a")
+        shared.wasShared = true
+        closed.keep(shared)
+        try await wait { closed.closed.isEmpty }
+        #expect(ended.ids == ["a"])
+    }
+
     /// Closed, reopened and closed again: the first closing's time must not end it early.
     @Test func closingAgainStartsTheTimeAnew() async throws {
         let (closed, ended) = make(life: 0.4)

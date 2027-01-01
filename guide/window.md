@@ -183,13 +183,10 @@ Command alerts turns them off.
 ## Undo close
 
 ⇧⌘T brings back the tab or pane you closed last, with its shell still running.
-Closing the last tab ends the session, and ⇧⌘T brings that back with its window.
+Closing the last tab ends the session, and ⇧⌘T brings that back too.
 You have ten seconds; until then the shell runs on, and after that it ends. If
 you closed several, press it again for the one before. File › Undo Close is
 dimmed when there is nothing to bring back.
-
-If it was the only window, click the icon in the Dock within the ten seconds. That
-needs Stay in the background, which is on unless you turned it off.
 
 It is not for windows closed with ⇧⌘W or the red button. Their sessions run on,
 and are in the list of sessions.
@@ -199,9 +196,13 @@ and are in the list of sessions.
 ⇧⌘W or the red button closes the window, and its session runs on. Find it again
 in the [list of sessions](sessions.md#find-and-open-one).
 
-⌘W on the last pane of a window closes the window and, after ten seconds, ends its shell. If
-something is still running there, or the shell is on another machine, Conterm X
-asks first.
+⌘W on the last pane of the last tab ends the session, so Conterm X asks first and says
+what stops. The window stays: it goes back to the session you left last, also one on
+another machine, or to a new one if none is left. With another window open, this one
+closes instead. ⇧⌘T brings the session back for ten seconds, in the same window.
+
+The same happens when the last shell ends by itself, such as after `exit`, but
+without a question. If there is no session to go back to, the window closes then.
 
 ### Running in the background
 

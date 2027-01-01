@@ -84,6 +84,24 @@ struct FadesForCrossing: ViewModifier {
     }
 }
 
+/// A session that ends falls away, and the one used before it comes forward from
+/// behind.
+struct Stands: ViewModifier {
+    let stand: AppState.Stand
+    @Environment(\.accessibilityReduceMotion) private var still
+
+    func body(content: Content) -> some View {
+        content
+            .scaleEffect(still || stand == .here ? 1 : stand == .fallen ? 0.9 : 0.955)
+            .offset(y: still || stand != .fallen ? 0 : 56)
+            // Out of sight it takes its place at once.
+            .animation(stand == .behind ? nil : .spring(response: 0.46, dampingFraction: 0.84), value: stand)
+            // The other one's ground is clear, and two texts would be read at once.
+            .opacity(stand == .behind ? 0 : 1)
+            .animation(stand == .behind ? nil : .easeIn(duration: 0.24), value: stand)
+    }
+}
+
 private struct Crossing: View {
     let way: CrossingModel.Way
     let area: CGRect

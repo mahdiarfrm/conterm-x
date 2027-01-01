@@ -141,15 +141,17 @@ extension AppState {
     func closeTab(_ tab: Tab, exited: Bool = false) {
         if let home { return home.closeTab(tab, exited: exited) }
         guard let idx = tabs.firstIndex(where: { $0.id == tab.id }) else { return }
-        // Draining the last tab closes the window. Route through the
-        // window's close path (performClose → windowShouldClose) so its
-        // confirmation runs BEFORE any teardown — a cancelled close must
-        // not leave a half-emptied window. The willClose handler frees
-        // this window's surfaces once the close actually commits.
+        // With its last tab the session ends, and the window goes back to the
+        // one before. Whatever asks does so before any teardown: a no must not
+        // leave a half-emptied window.
         if tabs.count == 1 {
+            let app = NSApp.delegate as? AppDelegate, wc = app?.controller(of: self)
             if exited {
                 closeOutcome = .exited
+                if let app, let wc, app.goBack(from: wc) { return }
                 ownWindow?.close()
+            } else if CxServer.toolPath != nil, wc != nil {
+                askToEndSession()
             } else {
                 closeOutcome = .end
                 ownWindow?.performClose(nil)
@@ -285,7 +287,7 @@ extension AppState {
     func reopenClosed() -> Bool {
         if let home { return home.reopenClosed() }
         if let session = ClosedSessions.shared.closed.last, session.at > undoClose.closed.last?.at ?? .distantPast {
-            return (NSApp.delegate as? AppDelegate)?.reopenClosedSession() ?? false
+            return (NSApp.delegate as? AppDelegate)?.reopenClosedSession(instead: tookPlaceOf == session.id ? self : nil) ?? false
         }
         guard let closed = undoClose.takeLast() else { return false }
         for pane in closed.panes {

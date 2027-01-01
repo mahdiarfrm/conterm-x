@@ -17,6 +17,8 @@ final class ClosedSessions: ObservableObject {
         let host: String?
         let shells: [Shell]
         var at = Date()
+        /// Somebody else had it open, or may have, and it was to end for them too.
+        var wasShared: Bool?
     }
 
     static let shared = ClosedSessions(life: UndoClose.life, isInUse: isAttached, end: end)
@@ -64,7 +66,7 @@ final class ClosedSessions: ObservableObject {
             // Or this one, while the answer was on its way.
             guard let self, closed.contains(session) else { return }
             closed.removeAll { $0 == session }
-            if !inUse { end(session) }
+            if !inUse || session.wasShared == true { end(session) }
         }
     }
 
@@ -81,7 +83,7 @@ final class ClosedSessions: ObservableObject {
         InstanceState.defaults.removeObject(forKey: key)
         (try? JSONDecoder().decode([Closed].self, from: data))?.forEach { s in
             // Another device may have opened it since.
-            isAttached(s) { if !$0 { end(s) } }
+            isAttached(s) { if !$0 || s.wasShared == true { end(s) } }
         }
     }
 

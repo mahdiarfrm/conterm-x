@@ -54,6 +54,7 @@ final class KeptSessions {
     }
 
     var all: [WindowController] { shelf.all.map(\.item) }
+    func has(_ id: String, on host: String?) -> Bool { all.contains { $0.state.sessionID.uuidString == id && $0.state.host == host } }
     var machines: Set<String> { all.reduce(into: []) { $0.formUnion($1.state.machines) } }
 
     private static func key(_ wc: WindowController) -> Key { .init(id: wc.state.sessionID, host: wc.state.host) }
@@ -115,7 +116,7 @@ extension AppDelegate {
     private func canKeep(_ wc: WindowController) -> Bool { CxServer.toolPath != nil && !wc.state.isUnused && !wc.state.tabs.isEmpty }
 
     /// Whether the window of `old` is given away by one that stays in memory.
-    func staysAside(_ old: WindowController) -> Bool { old.state.hasTabsOut || canKeep(old) }
+    func staysAside(_ old: WindowController) -> Bool { old.state.closeOutcome == .detach && (old.state.hasTabsOut || canKeep(old)) }
 
     /// The window has gone over to another session. This one is closed, as far as
     /// anybody can tell, and at hand.

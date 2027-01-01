@@ -266,13 +266,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         windows.append(wc)
         // Before anything counts who waits: they would seem to begin anew.
         sessions.catchUp()
-        if !rests { Sounds.play(old == nil ? .open : .sessionSwitch) }
+        if !rests { Sounds.play(old.map { $0.state.closeOutcome == .detach ? .sessionSwitch : .close } ?? .open) }
         DetachedSessions.shared.refreshSoon()
         watchRemoteHosts()
         // Per-window close confirmation routes through windowShouldClose
         // (red button, ⌘⇧W, and the performClose that drains the last pane).
         wc.window.delegate = self
-        if let old { leave(old) }
+        if let old { leave(old, for: wc) }
         reopenTabWindows(of: wc.state)
         // What it stayed for is gone.
         if wc.isResting, !wc.state.hasTabsOut { wc.window.makeKeyAndOrderFront(nil) }
@@ -298,14 +298,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         return old.stepAside(at: isFull ? was : TabWindows.frame(was.size, droppedAt: nil, from: was, others: allWindows.map(\.window.frame), screens: NSScreen.screens.map(\.visibleFrame)))
     }
 
-    /// The window has gone over to another session. What it showed runs on, and
-    /// is still in sight while it fades. With tabs in windows of their own the
+    /// The window has gone over to another session. What it showed runs on, or
+    /// has ended, and is still in sight while it fades. With tabs in windows of their own the
     /// session stays open here, and they stay where they are.
-    private func leave(_ old: WindowController) {
-        guard old.isResting else {
-            old.state.closeOutcome = .detach
-            return settle(old, after: WindowController.faded)
-        }
+    private func leave(_ old: WindowController, for wc: WindowController) {
+        wc.state.tookPlaceOf = old.state.closeOutcome == .end ? old.state.sessionID.uuidString : nil
+        if old.state.closeOutcome != .detach { wc.state.arrived = ProcessInfo.processInfo.systemUptime }
+        guard old.isResting else { return settle(old, after: WindowController.faded) }
         guard old.state.hasTabsOut else { return putAside(old) }
         old.window.delegate = self
         // An answer that is still on its way is for the window it had.
@@ -326,8 +325,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
             if let old = controller(of: old), old !== wc {
                 wc.take(giveUpWindow(old), from: old)
                 wc.window.delegate = self
-                leave(old)
-                return Sounds.play(.sessionSwitch)
+                leave(old, for: wc)
+                return Sounds.play(old.state.closeOutcome == .detach ? .sessionSwitch : .close)
             }
         }
         if wc.window.isMiniaturized { wc.window.deminiaturize(nil) }

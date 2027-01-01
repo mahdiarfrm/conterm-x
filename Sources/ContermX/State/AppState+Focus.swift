@@ -134,6 +134,8 @@ extension AppState {
     func tryClaimFocus(targetPaneID: UUID) {
         // A retry of the last close can come after something else has opened.
         if isCovered { return }
+        // With its session over, the keyboard is the next one's by now.
+        guard closeOutcome == .detach else { return }
         guard let tab = selectedTab,
               // Bail if the active pane changed mid-retry — don't
               // fight against legitimate focus changes.

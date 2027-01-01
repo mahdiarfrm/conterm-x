@@ -258,12 +258,27 @@ final class DetachedSessions: ObservableObject {
         else { CxServer.tell(.init(op: .list)) { then(name($0)) } }
     }
 
+    private static let leftKey = "conterm.leftSessions"
+    /// Those that windows went away from, the one left last at the end.
+    static var left: [String] { InstanceState.defaults.stringArray(forKey: leftKey) ?? [] }
+
+    /// What a window goes back to when the session `id` ends in it: the one left
+    /// last that still runs. Where none was left, the newest of the same machine
+    /// or of this Mac. One of another machine that was never open here is not
+    /// gone back to.
+    nonisolated static func before(_ id: String, on host: String?, of all: [Cx.SessionInfo], left: [String], gone: Set<String> = []) -> Cx.SessionInfo? {
+        let there = all.filter { $0.isRunning && $0.id != id && !gone.contains($0.id) }
+        return left.reversed().lazy.compactMap { l in there.first { $0.id == l } }.first
+            ?? there.filter { $0.host == nil || $0.host == host }.max { ($0.host == host ? 1 : 0, $0.updated) < ($1.host == host ? 1 : 0, $1.updated) }
+    }
+
     private static let lastKey = "conterm.lastSessions"
     /// The session last shown here of each machine; "" is this one.
     static func last(on host: String?) -> String? {
         (InstanceState.defaults.dictionary(forKey: lastKey) as? [String: String])?[host ?? ""]
     }
     static func remember(_ id: String, on host: String?) {
+        InstanceState.defaults.set(Array((left.filter { $0 != id } + [id]).suffix(30)), forKey: leftKey)
         var all = InstanceState.defaults.dictionary(forKey: lastKey) as? [String: String] ?? [:]
         guard all[host ?? ""] != id else { return }
         all[host ?? ""] = id

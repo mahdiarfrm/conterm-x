@@ -124,7 +124,7 @@ end up the same and neither undoes the other.
 | You | Its shells |
 | --- | --- |
 | Close a pane or tab | End, after ten seconds in which `⇧⌘T` brings them back |
-| Press `⌘W` on a window's last pane | End, also after ten seconds. If a program is running, Conterm X asks first |
+| Press `⌘W` in a session's last tab, or choose End Session | End, also after ten seconds. Conterm X asks first, and the window goes back to the session you left last |
 | Close a window, or quit | Keep running |
 | Run `cx kill PANE` | That one ends |
 | Run `cx end SESSION` | All in it end, on every machine they run on |

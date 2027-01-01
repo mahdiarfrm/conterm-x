@@ -101,4 +101,6 @@ the sounds down or off.
 Closing a window or quitting ends no shell, so nothing is asked: nothing is lost.
 ⌘W closes a pane and does end its shell. You have ten seconds to
 [undo it](window.md#closing-a-window), and if something still runs there you are
-asked first. The question says what ends.
+asked first. In a session's last tab you are always asked, as the session ends with
+it: it falls away, and the one you left last comes forward from behind. The question
+says what ends and what comes.

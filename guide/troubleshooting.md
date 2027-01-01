@@ -29,8 +29,8 @@ cx ls                         # the panes, and whether something runs in them
 
 ## Shells
 
-**A shell ended with its window.** It was closed with `⌘W`, which ends the last
-pane's shell; `⇧⌘W` closes the window only. For ten seconds
+**A session ended.** Its last tab was closed with `⌘W`, which ends the shell in
+it; `⇧⌘W` closes the window only. For ten seconds
 `⇧⌘T` brings back what you closed.
 
 **A session isn't there any more.** It is gone when its last shell has ended. Look

@@ -12,7 +12,7 @@ also in Settings › Shortcuts, or Help › Keyboard Shortcuts.
 | --- | --- |
 | ⌘N | new window |
 | ⌘T | new tab |
-| ⌘W | closes the pane; with one pane left, the tab |
+| ⌘W | closes the pane; with one pane left, the tab; with one tab left, asks to end the session |
 | ⇧⌘W | closes the window |
 | ⇧⌘T | brings back the tab, pane or session closed last, for ten seconds |
 | ⌘1 to ⌘9 | goes to tab 1 to 9 |

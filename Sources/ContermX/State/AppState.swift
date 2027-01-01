@@ -530,6 +530,18 @@ final class AppState: ObservableObject {
     /// Its window has gone over to another session, and this fades from sight.
     @Published var isLeaving = false
 
+    /// Where the panes are while a session that ends gives way to the one before.
+    enum Stand { case here, fallen, behind }
+    @Published var stand = Stand.here
+    /// The session that ended in this window and that this one came after.
+    var tookPlaceOf: String?
+    /// When that was, by the clock of events.
+    var arrived: TimeInterval?
+    /// The user is being asked about its end, or has said yes.
+    var isEnding = false
+    /// It ends for others too that have it open, or may have.
+    var wasShared = false
+
     /// The picture of a session on another machine still lies over this.
     @Published var isArriving = false
 

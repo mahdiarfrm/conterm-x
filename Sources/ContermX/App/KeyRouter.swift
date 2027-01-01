@@ -33,7 +33,8 @@ final class KeyRouter {
         if let quick = NSApp.keyWindow as? QuickPanel { return quick.route(event) }
         // There is none while the last window closes.
         guard let state = app.state else { return event }
-        let steps: [Step] = [question, crossing, welcome, settings, overview, userKeys, escape, calls, palette, timeline, editing, page, prompts, numbers, chords, commands, block]
+        if !event.isARepeat { pressed = event.timestamp }
+        let steps: [Step] = [arrival, question, crossing, welcome, settings, overview, userKeys, escape, calls, palette, timeline, editing, page, prompts, numbers, chords, commands, block]
         for step in steps {
             switch step(event, state) {
             case .taken: return nil
@@ -45,6 +46,23 @@ final class KeyRouter {
     }
 
     // MARK: What is in front
+
+    /// When the key went down that is held now.
+    private var pressed: TimeInterval = 0
+
+    private func arrival(_ event: NSEvent, _ state: AppState) -> Answer {
+        guard let since = state.arrived else { return .next }
+        if Self.isForLast(at: event.timestamp, pressed: pressed, arrived: since, isBehind: state.stand == .behind, command: event.modifierFlags.contains(.command)) { return .taken }
+        if !event.isARepeat { state.arrived = nil }
+        return .next
+    }
+
+    /// What is pressed while a session gives way to the one before was meant for
+    /// the first. A held ⌃D would end the next one too, and so on.
+    static func isForLast(at now: TimeInterval, pressed: TimeInterval, arrived: TimeInterval, isBehind: Bool, command: Bool) -> Bool {
+        if pressed < arrived { return true }
+        return !command && (isBehind || now < arrived + 0.5)
+    }
 
     private func crossing(_ event: NSEvent, _ state: AppState) -> Answer {
         let key = event.modifierFlags.contains(.command) ? event.key : nil

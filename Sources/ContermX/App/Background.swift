@@ -138,13 +138,14 @@ extension AppDelegate {
         return true
     }
 
-    /// Opens the session again whose last tab was closed last.
+    /// Opens the session again that was ended last. `old`: what its window shows
+    /// since.
     @discardableResult
-    func reopenClosedSession() -> Bool {
+    func reopenClosedSession(instead old: AppState? = nil) -> Bool {
         guard let session = ClosedSessions.shared.closed.last else { return false }
         // Before it opens, which takes a while on another machine.
         ClosedSessions.shared.release(session.id)
-        openSession(session.id, on: session.host)
+        openSession(session.id, on: session.host, instead: old)
         return true
     }
 

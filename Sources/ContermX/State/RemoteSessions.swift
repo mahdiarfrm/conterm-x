@@ -53,6 +53,9 @@ extension AppDelegate {
     /// The window is on its way: what was last seen of the session fills it.
     func cross(_ old: AppState?, to s: Cx.SessionInfo?, on host: String?, at pane: UUID?, from: CGRect) {
         guard let old, controller(of: old) != nil, old.crossing.way == nil else { return }
+        // One that ends falls away from before what comes, and from this Mac that
+        // is there at once.
+        guard host != nil || old.closeOutcome == .detach else { return }
         old.crossing.start(to: host.map(CxRemote.display) ?? s.map { $0.label ?? $0.title } ?? "", s.flatMap { Elsewhere.shared.opening($0, at: pane) }, from: from, in: old)
     }
 
@@ -102,9 +105,9 @@ extension AppDelegate {
     }
 
     /// A session by its ID, on the machine that keeps it.
-    func openSession(_ id: String, on host: String?) {
-        if let host { return openRemoteSession(id, on: host, activate: true) }
-        if let info = CxServer.session(id) { openSession(info) }
+    func openSession(_ id: String, on host: String?, instead old: AppState? = nil) {
+        if let host { return openRemoteSession(id, on: host, activate: true, instead: old) }
+        if let info = CxServer.session(id) { openSession(info, instead: old) }
     }
 
     // MARK: Links

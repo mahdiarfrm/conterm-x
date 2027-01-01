@@ -321,6 +321,7 @@ struct AppView: View {
             if let tab = state.selectedTab { ConnectionBanner(tab: tab, tree: tab.paneTree) }
         }
         .modifier(FadesForCrossing(model: state.crossing))
+        .modifier(Stands(stand: state.stand))
         .background(GeometryReader { geo in
             let frame = geo.frame(in: .global)
             Color.clear.onChange(of: frame, initial: true) { _, f in state.tabOverview.paneArea = f }

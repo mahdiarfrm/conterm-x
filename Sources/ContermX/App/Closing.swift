@@ -68,7 +68,7 @@ extension AppDelegate {
     }
 
     /// A question's drop is gone before its window is.
-    private static let dropCollapses = 0.22
+    static let dropCollapses = 0.22
 
     private var remembersWindows: Bool { prefs?.rememberWindowState == true && InstanceState.ownsSession }
 

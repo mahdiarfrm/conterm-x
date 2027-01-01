@@ -42,7 +42,7 @@ command runs in. **It does nothing if no window is open**, not even
 | --- | --- | --- |
 | `new-window` | opens a window with a new session | ⌘N |
 | `new-tab` | opens a tab | ⌘T |
-| `close` | closes the pane; with one pane left, the tab | ⌘W |
+| `close` | closes the pane; with one pane left, the tab; with one tab left, asks to end the session | ⌘W |
 | `close-window` | closes the window | ⇧⌘W |
 | `undo-close` | brings back the tab, pane or session closed last, for ten seconds | ⇧⌘T |
 | `next-tab` | goes to the next tab | ⇧⌘] |

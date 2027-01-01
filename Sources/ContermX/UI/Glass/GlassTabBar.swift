@@ -609,28 +609,6 @@ extension AppState {
         return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
 
-    /// Always asks: unlike a session in a list, this one is being used. Its
-    /// shells ending is what closes the window.
-    func askToEndSession() {
-        let panes = tabs.flatMap { $0.paneTree.root.leaves() }, name = sessionLabel ?? selectedTab.map { TabName($0).full } ?? "this session"
-        let own = Dictionary((CxServer.panes() ?? []).map { ($0.id, $0.unsaved ?? 0) }) { a, _ in a }
-        let unsaved = panes.reduce(0) { n, p in
-            let host = self.host(of: p), id = p.id.uuidString
-            return n + ((host == nil ? own[id] : DetachedSessions.shared.pane(id, on: host)?.unsaved) ?? 0)
-        }
-        DropAlert(topic: "Sessions", title: "End “\(name)”?",
-                  message: "\(tabs.count == 1 ? "Its tab closes" : "Its \(tabs.count) tabs close"), and anything running in \(tabs.count == 1 ? "it" : "them") stops."
-                      + (Running.sentence(unsaved: unsaved).map { " " + $0 } ?? ""),
-                  tone: .bad, buttons: ["End Session", "Cancel"]).ask { [self] answer in
-            guard answer == 0 else { return }
-            let id = sessionID.uuidString, own = panes.filter { self.host(of: $0) == host }.map(\.id.uuidString)
-            if let host { RemoteHosts.shared.end(id, panes: own, on: host) } else { CxServer.end(id, panes: own) }
-            for pane in panes { if let far = self.host(of: pane), far != host { RemoteHosts.shared.kill(pane.id, on: far) } }
-            SessionStore.forgetSent(id)
-            DetachedSessions.shared.refreshSoon()
-        }
-    }
-
     func openSessions() {
         if !switcher.isOpen { switcher.toggle(self) }
     }

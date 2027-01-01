@@ -302,6 +302,11 @@ final class WindowController {
         // It may be on its way back before it was gone.
         let isGoing: @MainActor () -> Bool = { [weak leaving] in leaving.map { $0.changes == change } ?? true }
         guard let before = window.contentView, before !== content, let frame = before.superview else { return putInWindow() }
+        let ends = leaving.state.closeOutcome != .detach
+        // What moves has to have been drawn where it starts, and a question
+        // collapses before what it was about goes.
+        let soonest = Date() + (leaving.state.closeOutcome == .end ? AppDelegate.dropCollapses : ends ? 0.05 : 0)
+        if ends { state.stand = .behind }
         putInWindow()
         before.frame = content.frame
         before.autoresizingMask = [.width, .height]
@@ -309,8 +314,8 @@ final class WindowController {
         // Nothing else may keep it once its window is given away.
         let latest = Date() + within, left = leaving.state
         func look(_ leaving: WindowController?) {
-            guard isGoing() else { return then() }
-            guard ready() || Date() > latest else {
+            guard isGoing() else { state.stand = .here; return then() }
+            guard ready() && Date() >= soonest || Date() > latest else {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.03) { [weak leaving] in MainActor.assumeIsolated { look(leaving) } }
                 return
             }
@@ -319,8 +324,9 @@ final class WindowController {
             // Layers with glass among them fade each by itself, and the ground
             // would shine through the panes on it. The new one has the same.
             left.isLeaving = true
+            if ends { (left.stand, state.stand, state.arrived) = (.fallen, .here, ProcessInfo.processInfo.systemUptime) }
             NSAnimationContext.runAnimationGroup { c in
-                c.duration = Self.fadeTime
+                c.duration = ends ? Self.fallTime : Self.fadeTime
                 c.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
                 before.animator().alphaValue = 0
             } completionHandler: { [weak leaving] in
@@ -338,9 +344,9 @@ final class WindowController {
         look(leaving)
     }
 
-    private static let fadeTime = 0.22
+    private static let fadeTime = 0.22, fallTime = 0.3
     /// What a window showed is out of sight after this long.
-    static let faded = 0.8 + fadeTime + 0.1
+    static let faded = 0.8 + fallTime + 0.1
 
     isolated deinit {
         let nc = NotificationCenter.default
