@@ -124,7 +124,9 @@ func node(t *testing.T, g *gate, under []string) *Core {
 	}
 	c.routes = nil
 	if under != nil {
-		c.routes = func() *routes { return &routes{under: func() []string { return under }, use: g.use} }
+		c.routes = func() *routes {
+			return &routes{under: func() ([]string, bool) { return under, true }, use: g.use, answers: g.isOpen}
+		}
 	}
 	t.Cleanup(func() {
 		c.Stop()
@@ -195,6 +197,35 @@ func TestATunnelThatDiesTakesNothingAlong(t *testing.T) {
 	c.stays(t, 40*time.Second)
 	if g.now() != "en0" {
 		t.Fatalf("by %q", g.now())
+	}
+}
+
+func TestGoesBackUnderTheTunnel(t *testing.T) {
+	g := &gate{}
+	g.let("")
+	c := node(t, g, []string{"en0"})
+	c.until(t, "up by the tunnel", 100*time.Second, func() bool { return c.isUp() && g.now() == "" })
+	g.let("en0", "")
+	c.until(t, "under it again", 2*time.Minute, func() bool { return g.now() == "en0" })
+	c.stays(t, 30*time.Second)
+}
+
+// What the system and the relays say, without a tunnel in the way.
+func TestANetworkAnswers(t *testing.T) {
+	g := &gate{}
+	g.let("")
+	c := node(t, g, nil)
+	c.until(t, "up", 30*time.Second, c.isUp)
+	// The relay is on this very machine.
+	if !c.answers("lo0") {
+		t.Fatal("no answer")
+	}
+	if c.answers("nothing7") {
+		t.Fatal("an answer from nowhere")
+	}
+	g.let()
+	if c.answers("lo0") {
+		t.Fatal("an answer although nothing is let through")
 	}
 }
 

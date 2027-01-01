@@ -4,10 +4,13 @@ package core
 
 import (
 	"bufio"
+	"cmp"
 	"context"
+	"crypto/tls"
 	"encoding/json"
 	"errors"
 	"io"
+	"log"
 	"net"
 	"net/netip"
 	"os"
@@ -109,7 +112,7 @@ func New(dir, hostname, control, deliver string) (*Core, error) {
 		return s.Dial(ctx, "tcp", to)
 	})
 	if steers && !insideVPN {
-		c.routes = func() *routes { return &routes{under: under, use: use} }
+		c.routes = func() *routes { return &routes{under: under, use: use, answers: c.answers} }
 	}
 	if c.signedIn() {
 		go func() {
@@ -581,16 +584,62 @@ func (c *Core) Serve(conn net.Conn) {
 
 // steer keeps the node on a way out that works.
 func (c *Core) steer(ctx context.Context, r *routes) {
-	for {
+	for start := time.Now(); ; {
+		pause := 5 * time.Second
+		if len(r.ways) > 1 && (!r.been || !r.lost.IsZero()) {
+			pause = 2 * time.Second
+		}
 		select {
 		case <-ctx.Done():
 			return
-		case <-time.After(5 * time.Second):
+		case <-time.After(pause):
 		}
-		if r.check(time.Now(), func() bool { return c.inTouch(ctx) }) {
+		isFine := r.been && r.lost.IsZero()
+		v := r.check(time.Now(), func() bool { return c.inTouch(ctx) })
+		if is := r.been && r.lost.IsZero(); is != isFine || v != stay {
+			log.Printf("%s after %.0f s, leaving by %s, in touch: %v", v, time.Since(start).Seconds(), cmp.Or(r.ways[r.at], "the system's route"), is)
+		}
+		if v != stay {
 			c.wake(ctx)
 		}
 	}
+}
+
+// answers says whether a relay can be spoken to by a network. What only takes
+// connections, as a page to sign in on does, is no answer.
+func (c *Core) answers(way string) bool {
+	lc := c.client()
+	if lc == nil {
+		return false
+	}
+	ctx, done := context.WithTimeout(context.Background(), 3*time.Second)
+	defer done()
+	m, err := lc.CurrentDERPMap(ctx)
+	st, serr := lc.StatusWithoutPeers(ctx)
+	if err != nil || serr != nil || m == nil || st.Self == nil {
+		return false
+	}
+	bind, err := by(way)
+	if err != nil {
+		return false
+	}
+	for _, r := range m.Regions {
+		if r.RegionCode != st.Self.Relay {
+			continue
+		}
+		for _, n := range r.Nodes {
+			if n.IPv4 == "" || n.STUNOnly {
+				continue
+			}
+			d := tls.Dialer{NetDialer: &net.Dialer{Control: bind}, Config: &tls.Config{ServerName: n.HostName, InsecureSkipVerify: n.InsecureForTests}}
+			conn, err := d.DialContext(ctx, "tcp4", net.JoinHostPort(n.IPv4, strconv.Itoa(cmp.Or(n.DERPPort, 443))))
+			if err == nil {
+				conn.Close()
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // inTouch says whether the node reaches Tailscale. The relays are what counts

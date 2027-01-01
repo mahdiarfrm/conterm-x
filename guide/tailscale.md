@@ -176,9 +176,11 @@ lets nobody in. See [iPhone and iPad](phone.md).
 
 On a Mac, the built-in node goes around a VPN or a proxy that carries everything
 else, over the network below it. A VPN that fails then doesn't cut you off from
-your machines. If the node can't get out that way, it goes through the VPN. On
-Linux it uses the network that has the default route, which some VPNs leave as it
-is and so don't carry the node.
+your machines. If the node can't get out that way, it goes through the VPN, and
+goes back once the network below answers again. Through a VPN your machines
+often reach each other by a relay only, which is slower. On Linux it uses the
+network that has the default route, which some VPNs leave as it is and so don't
+carry the node.
 
 What goes around it is encrypted, but your internet provider can see that you use
 Tailscale, and Tailscale and your other machines see your own internet address.
