@@ -432,7 +432,31 @@ private var isPaneItself: Bool {
 private var isShownByApp: Bool { isPaneItself && isatty(STDOUT_FILENO) == 1 && ProcessInfo.processInfo.environment["CONTERM_PANE_ID"] != nil }
 private func tellApp(_ word: String) {
     guard isatty(STDOUT_FILENO) == 1, ProcessInfo.processInfo.environment["CONTERM_PANE_ID"] != nil else { return }
+    guard printed.isWhole else { return untold.append(word) }
     _ = CxSocket.writeAll(STDOUT_FILENO, Data("\u{1b}]2;\(word)\u{7}".utf8))
+}
+/// What the pane has printed here, and the words for the app that wait for the
+/// end of a sequence in it. A picture is one of many pieces, and a connection that
+/// is slow or quiet is so in the middle of one.
+nonisolated(unsafe) private var printed = Flow()
+nonisolated(unsafe) private var untold: [String] = []
+
+/// Passes on what the pane prints. False when the terminal is gone.
+private func show(_ output: Data) -> Bool {
+    guard CxSocket.writeAll(STDOUT_FILENO, output) else { return false }
+    printed.push(output)
+    if printed.isWhole { tellRest() }
+    return true
+}
+/// The rest of it never comes: what follows is drawn anew.
+private func breakOff() {
+    printed = Flow()
+    tellRest()
+}
+private func tellRest() {
+    let words = untold
+    untold = []
+    words.forEach(tellApp)
 }
 
 enum Pause { case over, slept, reached, keys([UInt8]) }
@@ -529,6 +553,7 @@ func attach(_ id: String, existingOnly: Bool, retry: Bool, cwd: String?) throws 
     cfmakeraw(&raw)
     tcsetattr(STDIN_FILENO, TCSANOW, &raw)
     func leave(_ code: Int32, _ message: String? = nil) -> Never {
+        breakOff()
         report(code == 0 ? .connected : .lost)
         tcsetattr(STDIN_FILENO, TCSANOW, &saved)
         if let message { fail(message, code) }
@@ -559,6 +584,7 @@ func attach(_ id: String, existingOnly: Bool, retry: Bool, cwd: String?) throws 
     /// trying until it is back or ctrl-c says to stop.
     func again(_ old: Int32) -> Int32 {
         close(old)
+        breakOff()
         func say(_ s: String) { _ = CxSocket.writeAll(STDOUT_FILENO, Data(s.utf8)) }
         // The app says it over the pane, and leaves what is on its screen as it was.
         if !isShownByApp { say("\u{1b}[0m\r\n[lost \(host!), reconnecting; ctrl-c to stop]") }
@@ -595,6 +621,7 @@ func attach(_ id: String, existingOnly: Bool, retry: Bool, cwd: String?) throws 
     /// the next server has it.
     func next(_ old: Int32) -> Int32 {
         close(old)
+        breakOff()
         req.existingOnly = true
         for _ in 0..<5 {
             if let new = try? connectOrStart() {
@@ -659,7 +686,7 @@ func attach(_ id: String, existingOnly: Bool, retry: Bool, cwd: String?) throws 
             while let (kind, payload) = try parser.next() {
                 switch kind {
                 case .output:
-                    if !CxSocket.writeAll(STDOUT_FILENO, payload) { leave(0) }
+                    if !show(payload) { leave(0) }
                     guard !isDrawn else { break }
                     isHeld = isHeld || payload.starts(with: hold)
                     if !isHeld || payload.range(of: release) != nil {

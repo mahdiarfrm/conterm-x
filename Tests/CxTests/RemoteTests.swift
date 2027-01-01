@@ -157,6 +157,29 @@ import Testing
         #expect(said.contains(Cx.Link.connecting.rawValue) == !isTyped)
     }
 
+    /// The network can pause in the middle of a picture. A word for the app there
+    /// would end it, and what is left of it would be shown as text.
+    @Test func whatTheAppIsToldDoesNotCutAPicture() throws {
+        let t = try Pair(), program = t.there.dir.path + "/picture"
+        try "stty -echo; printf '\\033_Ga=T,f=100,m=1;AAAA'; read x; printf 'BBBB\\033\\\\DONE'; sleep 60".write(toFile: program, atomically: true, encoding: .utf8)
+        let far = try t.there.start("sh '\(program)'").pane
+        let file = t.here.dir.path + "/out"
+        func said() -> String { (try? String(decoding: Data(contentsOf: URL(fileURLWithPath: file)), as: UTF8.self)) ?? "" }
+        let run = "env -u CX_PANE CONTERM_PANE_ID=another CX_SSH='\(t.ssh)' '\(Harness.bin)/cx' -S box attach \(far)"
+        let near = try t.here.start(CxTools.isMac ? "script -q -t 0 '\(file)' \(run)" : "script -q -f -c \"\(run)\" '\(file)'").pane
+        try t.here.wait("half of it") { said().contains("AAAA") }
+        let pids = try proxies(of: t)
+        for p in pids { sysKill(p, SIGSTOP) }
+        try t.here.send(near, "\r")
+        // Asked after a second, it has two and a half to answer.
+        Thread.sleep(forTimeInterval: 5)
+        for p in pids { sysKill(p, SIGCONT) }
+        try t.here.wait("the rest") { said().contains("DONE") }
+        #expect(said().contains("AAAABBBB\u{1b}\\DONE"))
+        try t.here.wait("the words for the app") { said().contains(Cx.Link.quiet.rawValue) && said().contains(Cx.drawn) }
+        #expect(said().components(separatedBy: Cx.Link.quiet.rawValue).last?.contains(Cx.Link.connected.rawValue) == true)
+    }
+
     @Test func ctrlCGivesUpAndLeavesTheShell() throws {
         let t = try Pair(), far = try t.there.start().pane
         let near = try t.here.start("CX_SSH='\(t.ssh)' '\(Harness.bin)/cx' -S box attach \(far); echo CODE-$?").pane
