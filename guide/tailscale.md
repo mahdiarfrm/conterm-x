@@ -172,6 +172,36 @@ phone, or with its camera. The phone has to be on the same tailnet. In the app
 it is **Show Code** beside **Add to iPhone or iPad**. The code is no secret and
 lets nobody in. See [iPhone and iPad](phone.md).
 
+## With a VPN
+
+On a Mac, the built-in node goes around a VPN or a proxy that carries everything
+else, over the network below it. A VPN that fails then doesn't cut you off from
+your machines. If the node can't get out that way, it goes through the VPN. On
+Linux it uses the network that has the default route, which some VPNs leave as it
+is and so don't carry the node.
+
+What goes around it is encrypted, but your internet provider can see that you use
+Tailscale, and Tailscale and your other machines see your own internet address.
+If that isn't wanted, or not allowed, keep the node inside:
+
+```sh
+cx tailscale inside-vpn on
+```
+
+In the app it is **Keep Tailscale inside my VPN** in Settings › Machines. You can
+turn it on before you sign in.
+
+- The node then goes wherever the system sends the traffic of other programs. If
+  the VPN stops working, your machines are out of reach until it works again.
+- It is no kill switch. When the VPN is turned off, the system sends everything
+  over the network below it, and the node with it. To prevent that, use the
+  setting of the VPN itself.
+- While you are signed in here, the Tailscale app isn't used in its place, as it
+  may go around the VPN. Without a sign-in here the setting changes nothing: the
+  app has its own way out.
+- Changing it connects the node anew, which takes a few seconds. Do it from
+  another machine with care: if the VPN there doesn't work, you can't get back in.
+
 ## With the Tailscale app instead
 
 If you don't sign in here and the Tailscale app is installed and running,
@@ -200,7 +230,7 @@ the address of the page where you can remove the machine from the list.
 | | |
 | --- | --- |
 | Port | 4279, TCP. With the built-in node it exists only inside the tailnet. With the Tailscale app the server listens on this machine's Tailscale addresses and on no other |
-| Setting, allow list | `tailscale.json`, beside the server's socket |
+| Settings, allow list | `tailscale.json`, beside the server's socket |
 | Key and state of the node | The folder `tailnet`, in the same place, readable only by you |
 | Tailscale's own log collection | Turned off in the built-in node |
 

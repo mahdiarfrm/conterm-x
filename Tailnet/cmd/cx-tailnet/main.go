@@ -26,10 +26,14 @@ func main() {
 	control := flag.String("control-url", "", "a control server other than Tailscale's")
 	deliver := flag.String("deliver", "", "the socket callers are handed to")
 	life := flag.String("life", "", "a socket of cxd's: when it hangs up there, or on standard input without one, this ends")
+	inside := flag.Bool("inside-vpn", false, "leave by the system's route only, and so never around a VPN")
 	verbose := flag.Bool("verbose", false, "for developers: print what Tailscale's library says, private parts included")
 	flag.Parse()
 	if *verbose {
 		core.Logf = log.Printf
+	}
+	if *inside {
+		core.StayInsideVPN()
 	}
 	if *dir == "" || *socket == "" || flag.NArg() > 0 {
 		flag.Usage()

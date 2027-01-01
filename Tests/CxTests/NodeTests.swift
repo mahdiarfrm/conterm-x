@@ -30,8 +30,8 @@ import Testing
         }
         deinit { try? FileManager.default.removeItem(atPath: dir) }
 
-        static func machine(_ name: String, _ address: String, os: String = "linux", user: Int = 7, login: String = "me@test", online: Bool = true, tags: String = "[]") -> String {
-            #"{"name":"\#(name)","dnsName":"\#(name).t.ts.net","addresses":["\#(address)"],"os":"\#(os)","online":\#(online),"user":\#(user),"login":"\#(login)","tags":\#(tags)}"#
+        static func machine(_ name: String, _ address: String, os: String = "linux", user: Int = 7, login: String = "me@test", online: Bool = true, tags: String = "[]", lastSeen: Date? = nil) -> String {
+            #"{"name":"\#(name)","dnsName":"\#(name).t.ts.net","addresses":["\#(address)"],"os":"\#(os)","online":\#(online),"user":\#(user),"login":"\#(login)","tags":\#(tags),"lastSeen":"\#(lastSeen?.formatted(.iso8601) ?? "")"}"#
         }
         static func caller(user: Int = 7, login: String = "me@test", tags: String = "[]", address: String = "100.64.0.2") -> String {
             #"{"peer":\#(machine("box-cx", "100.64.0.2", user: user, login: login, tags: tags)),"address":"\#(address)"}"#
@@ -141,6 +141,59 @@ import Testing
         try n.h.wait("in") { try n.node().state == .running }
     }
 
+    // MARK: A VPN
+
+    @Test func staysInsideAVPNWhenTold() throws {
+        let n = try Net()
+        #expect(try n.cx("tailscale", "inside-vpn").out == "Off. Tailscale may go around a VPN.")
+        // It can be settled before the first connection is made.
+        #expect(try n.cx("tailscale", "inside-vpn", "on").out.contains("once you sign in"))
+        #expect(try n.node().insideVPN == true && n.starts.isEmpty)
+        try n.signIn()
+        #expect(n.starts.count == 1 && n.starts[0].contains("inside-vpn=true"))
+        #expect(try n.cx("tailscale").out.contains("signed in as me@test; stays inside a VPN"))
+        try n.h.restart()
+        try n.h.wait("back") { try n.node().state == .running }
+        #expect(n.starts.count == 2 && n.starts[1].contains("inside-vpn=true"))
+
+        // What it has goes by the network it began on, so it starts again.
+        let old = n.pid
+        #expect(try n.cx("tailscale", "inside-vpn", "off").out.hasPrefix("Off."))
+        try n.h.wait("started again") { try n.starts.count == 3 && n.info().listening }
+        #expect(!n.starts[2].contains("inside-vpn") && sysKill(old, 0) != 0)
+        #expect(try n.node().signedIn && n.node().insideVPN == false)
+        // Nothing to change, nothing to close.
+        #expect(try n.cx("tailscale", "inside-vpn", "off").code == 0)
+        Thread.sleep(forTimeInterval: 1)
+        #expect(n.starts.count == 3)
+        #expect(try n.cx("tailscale", "inside-vpn", "maybe").code == 64)
+    }
+
+    @Test func aLoginGoesOnWhenThatChanges() throws {
+        let n = try Net()
+        #expect(try n.h.call(.init(op: .login)).ok)
+        try n.h.wait("a page") { try n.node().loginURL != nil }
+        #expect(try n.cx("tailscale", "inside-vpn", "on").code == 0)
+        try n.h.wait("a page again") { try n.starts.count == 2 && n.node().loginURL != nil }
+        #expect(n.starts[1].contains("inside-vpn=true"))
+        n.set("state", "running")
+        try n.h.wait("signed in") { try n.node().signedIn }
+    }
+
+    /// The installed one would take the connection around the VPN, and at the
+    /// very moment that the way through it is gone.
+    @Test func insideAVPNTheInstalledOneIsNoWayOut() throws {
+        let n = try Net(installed: Self.installed, more: ["CX_TAILNET_PORT": "\(UInt16.random(in: 20000...32000))", "CX_TAILNET_SELF": "1"])
+        try n.signIn()
+        n.set("state", "needsLogin")
+        try n.h.wait("changed over") { try n.info().uses == "installed" && n.info().listening }
+        #expect(try n.cx("-S", "ts://old", "ls").code == 0)
+        #expect(try n.cx("tailscale", "inside-vpn", "on").code == 0)
+        try n.h.wait("closed") { try n.starts.count == 2 && n.info().uses == "built-in" }
+        #expect(try !n.info().listening && n.info().problem?.contains("sign-in has ended") == true)
+        #expect(try n.cx("-S", "ts://old", "ls").out.contains("sign-in has ended"))
+    }
+
     // MARK: Machines
 
     @Test func reachesMachinesByTheirPlainNames() throws {
@@ -179,6 +232,38 @@ import Testing
         #expect(try n.cx("-S", "ts://box", "ls").code == 0)
         n.set("closed", "100.64.0.2;100.64.0.3;")
         #expect(try n.cx("-S", "ts://box", "ls").out.contains("isn't open to Tailscale"))
+    }
+
+    /// Cut off from the coordination server alone, a machine is called offline
+    /// and can be reached all the same.
+    @Test func oneCalledOfflineIsTried() throws {
+        let n = try Net()
+        n.set("peers", Net.machine("box-cx", "100.64.0.2", online: false, lastSeen: Date(timeIntervalSinceNow: -60)))
+        try n.signIn()
+        #expect(try n.cx("-S", "ts://box", "ls").code == 0)
+        #expect(try n.cx("tailscale").out.contains("ts://box  linux  ready"))
+        #expect(try n.h.call(.init(op: .machines)).machines == [.init(name: "box", os: "linux", online: true, open: true)])
+        n.set("silent", "100.64.0.2;")
+        let start = Date()
+        #expect(try n.cx("-S", "ts://box", "ls").out.contains("box is offline"))
+        #expect(Date().timeIntervalSince(start) < 8)
+        #expect(try n.cx("tailscale").out.contains("ts://box  linux  offline, last seen"))
+    }
+
+    @Test func oneLongGoneIsNotTried() throws {
+        let n = try Net()
+        n.set("peers", Net.machine("box-cx", "100.64.0.2", online: false, lastSeen: Date(timeIntervalSinceNow: -3 * 86400)))
+        try n.signIn()
+        #expect(try n.cx("-S", "ts://box", "ls").out.contains("box is offline"))
+        #expect(n.get("dials") == "")
+    }
+
+    @Test func theOneOnlineIsTriedFirst() throws {
+        let n = try Net()
+        n.set("peers", [Net.machine("box", "100.64.0.2", online: false), Net.machine("box-cx", "100.64.0.3")].joined(separator: ","))
+        try n.signIn()
+        #expect(try n.cx("-S", "ts://box", "ls").code == 0)
+        #expect(n.get("dials").split(separator: "\n") == ["100.64.0.3"])
     }
 
     // MARK: Who comes in

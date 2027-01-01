@@ -10,6 +10,7 @@ struct MachinesPage: View {
         Form {
             Section {
                 TailscaleAccountRow().id(SettingsEntry.ID.tailscaleAccount)
+                if net.signIn != .missing { InsideVPNRow().id(SettingsEntry.ID.insideVPN) }
             } footer: { TailscaleAccountProblem() }
             Section {
                 AutoConnectRow().id(SettingsEntry.ID.connectMachines)

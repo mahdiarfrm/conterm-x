@@ -292,14 +292,14 @@ func tailscaleCommand(_ a: Arguments) throws {
         if json {
             return try printJSON(found.map {
                 var one = ["host": Tailscale.scheme + $0.name, "os": $0.os, "via": s.isNode ? "built-in" : "installed",
-                           "state": !$0.online ? "offline" : up.contains($0.id) ? "ready" : "closed"]
-                if !$0.online { one["lastSeen"] = $0.lastSeen?.formatted(.iso8601) }
+                           "state": up.contains($0.id) ? "ready" : $0.online ? "closed" : "offline"]
+                if !$0.online, !up.contains($0.id) { one["lastSeen"] = $0.lastSeen?.formatted(.iso8601) }
                 return one
             })
         }
         if found.isEmpty { print("No other Mac or Linux machine is on your tailnet.") }
         for m in found {
-            let state = !m.online ? "offline" + (m.lastSeen.map { ", last seen \(ago($0))" } ?? "") : up.contains(m.id) ? "ready" : "online; there, run: cx tailscale on"
+            let state = up.contains(m.id) ? "ready" : m.online ? "online; there, run: cx tailscale on" : "offline" + (m.lastSeen.map { ", last seen \(ago($0))" } ?? "")
             print("\(Tailscale.scheme)\(m.name)  \(m.os)  \(state)")
         }
     case "qr":
@@ -322,8 +322,23 @@ func tailscaleCommand(_ a: Arguments) throws {
         if let why = r.text {
             print("Tailscale wasn't told (\(why)), so this machine may still be on its list: https://login.tailscale.com/admin/machines")
         }
-    default: fail("usage: cx tailscale [status | qr | login [--no-open] | logout | on [--allow WHO]... | off]", 64)
+    case "inside-vpn": try insideVPN(a.words.dropFirst().first)
+    default: fail("usage: cx tailscale [status | qr | login [--no-open] | logout | on [--allow WHO]... | off | inside-vpn [on | off]]", 64)
     }
+}
+
+/// Whether the Tailscale built in has to stay inside a VPN, or sets that.
+private func insideVPN(_ word: String?) throws {
+    guard [nil, "on", "off"].contains(word) else { fail("usage: cx tailscale inside-vpn [on | off]", 64) }
+    var r = Cx.Request(op: .node)
+    r.insideVPN = word.map { $0 == "on" }
+    close(try connectOrStart())
+    guard let n = try ask(r).node else { fail("no answer") }
+    guard let inside = n.insideVPN else { fail("the server is older than this cx; it is replaced once its shells have ended") }
+    if json { return try printJSON(n) }
+    print(inside ? "On. Tailscale stays inside a VPN, and your machines are out of reach if that fails."
+        : "Off. Tailscale may go around a VPN.")
+    if inside, !n.signedIn, !n.signingIn { print("This is for the Tailscale built in, once you sign in to it: cx tailscale login") }
 }
 
 /// Signs in to the Tailscale built in, here or on the machine named with `-S`.
@@ -378,7 +393,7 @@ private func describe(_ n: Cx.NodeInfo?, uses: String?) -> String {
     } ?? ""
     // Where the node can't be used, the other one is.
     if uses == "installed" || own.isEmpty && host == nil && Tailscale.isInstalled { return "the installed Tailscale" + (own.isEmpty ? "" : " (\(own))") }
-    return own.isEmpty ? (n?.problem ?? "not signed in; cx tailscale login") : own
+    return own.isEmpty ? (n?.problem ?? "not signed in; cx tailscale login") : own + (n?.insideVPN == true ? "; stays inside a VPN" : "")
 }
 
 /// The machines among them that listen for us, asked all at once.

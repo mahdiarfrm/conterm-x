@@ -139,7 +139,7 @@ final class TailnetModel: ObservableObject {
             // It may have been started for this just now.
             let after = node.signedIn ? Self.ask(.init(op: .node), path)?.node : nil
             let open = await withTaskGroup(of: (String, Bool).self) { group in
-                for m in found where m.online {
+                for m in found {
                     group.addTask { (m.name, Tailscale.answers(m)) }
                 }
                 return await group.reduce(into: [:]) { $0[$1.0] = $1.1 }
@@ -164,7 +164,7 @@ final class TailnetModel: ObservableObject {
         ask(.init(op: .node), path)?.node
             ?? Cx.NodeInfo(available: tools.flatMap { TailNode.helper(beside: $0) } != nil && !Policy.current.forbids(.tailscale),
                            signedIn: TailNode.settings.signedIn == true, signingIn: false,
-                           state: TailNode.settings.signedIn == true ? .starting : .off)
+                           state: TailNode.settings.signedIn == true ? .starting : .off, insideVPN: TailNode.settings.insideVPN == true)
     }
     private nonisolated static func network(_ node: Cx.NodeInfo) -> (Tailscale.Status?, Tailscale.Down?) {
         guard node.signedIn || Tailscale.isInstalled else { return (nil, nil) }
@@ -373,6 +373,26 @@ final class TailnetModel: ObservableObject {
     }
 
     // MARK: This machine
+
+    func setInsideVPN(_ on: Bool) {
+        guard CxServer.start() else { return }
+        var r = Cx.Request(op: .node)
+        r.insideVPN = on
+        changing = true
+        let path = CxServer.socketPath
+        Task.detached {
+            let reply = Self.ask(r, path)
+            await MainActor.run {
+                self.changing = false
+                if let n = reply?.node { self.node = n }
+                self.problem = reply == nil ? "The server didn't answer." : reply?.error.map(Self.sentence)
+                    ?? (reply?.node?.insideVPN == nil ? "The server is from an older Conterm X. Once its shells have ended a new one takes over, and you can change this." : nil)
+            }
+            // It connects anew, a moment after it has answered.
+            try? await Task.sleep(for: .seconds(1))
+            await MainActor.run { self.refreshNode() }
+        }
+    }
 
     func setOpen(_ on: Bool) {
         guard CxServer.start() else { return }

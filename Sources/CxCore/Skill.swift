@@ -290,7 +290,7 @@ public enum CxSkill {
     arrived is kept, and `cx transfers resume ID` goes on from there. If it was stopped, the
     user stopped it.
 
-    Don't run `cx tailscale on`, `login` or `logout`, `cx server install` or `cx server stop` unless
+    Don't run `cx tailscale on`, `login`, `logout` or `inside-vpn`, `cx server install` or `cx server stop` unless
     the user asked for it.
 
     ## Work with other agents

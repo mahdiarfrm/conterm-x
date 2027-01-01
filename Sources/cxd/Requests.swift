@@ -356,7 +356,9 @@ extension Client {
     private func aboutOthers(_ r: Cx.Request) throws -> Cx.Reply? {
         let net = server.tailnet
         switch r.op {
-        case .node: return with { $0.node = net.nodeInfo }
+        case .node:
+            if let inside = r.insideVPN { try net.set(insideVPN: inside) }
+            return with { $0.node = net.nodeInfo }
         case .login:
             try net.login(r.on ?? true)
             server.checkIdle()

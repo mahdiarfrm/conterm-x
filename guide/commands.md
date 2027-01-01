@@ -987,6 +987,7 @@ http://localhost:3000 is localhost:3000 on studio
 cx tailscale [status]
 cx tailscale on [--allow WHO]...
 cx tailscale off
+cx tailscale inside-vpn [on | off]
 cx tailscale qr
 cx tailscale login [--no-open]
 cx tailscale logout
@@ -997,6 +998,7 @@ cx tailscale logout
 | `status` | how this machine is on your tailnet, and your other computers, each `ready`, `offline`, or `online` without a server that lets you in. With `--json` only the others: `host`, `os`, `via` and `state`, which is `ready`, `closed` or `offline`, and then `lastSeen` if it is known |
 | `on` | lets your own machines in over Tailscale. `--allow` lets someone else in too, and can be given more than once; `'*'` is everyone on the tailnet. Each `on` replaces who was allowed before |
 | `off` | nothing listens any more |
+| `inside-vpn` | `on` keeps the Tailscale built in from [going around a VPN](tailscale.md#with-a-vpn); `off`, as it is at first, lets it. Without either it says which. With `--json` the same as `login` |
 | `qr` | a code that adds this machine to a phone; with `--json` its `link` |
 | `login` | signs in to the Tailscale built in, and waits until you have. `--no-open` only prints the page's address. ctrl-c gives up, with status 130 |
 | `logout` | leaves the network |
