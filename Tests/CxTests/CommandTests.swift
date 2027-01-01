@@ -407,6 +407,14 @@ import Testing
         #expect(throws: (any Error).self) { try CxSkill.install(home: home) }
         #expect(CxSkill.remove(home: home).isEmpty)
         #expect(try String(contentsOfFile: file, encoding: .utf8) == "mine")
+        // From a shell of a test copy it goes into the home of that copy.
+        let h = try Harness(), staged = home + "/staged"
+        try FileManager.default.createDirectory(atPath: staged + "/.claude", withIntermediateDirectories: true)
+        for (flag, said) in [("--install", "installed"), ("--remove", "removed")] {
+            // The other keeps a mistake here out of the real one.
+            let r = try h.cx(["skill", flag], env: ["CONTERM_USER_HOME": staged, "CFFIXED_USER_HOME": home + "/other"])
+            #expect(r.code == 0 && r.out.contains("\(said) \(staged)/.claude/skills/cx/SKILL.md"), "\(r.out)")
+        }
     }
 
     @Test func skillHookKeepsTheUsersOwnAndSpeaksOnlyInAPane() throws {

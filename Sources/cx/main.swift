@@ -1087,7 +1087,9 @@ do {
             break
         }
         if a.flags.contains("--install") || a.flags.contains("--remove") {
-            let isNew = a.flags.contains("--install"), all = isNew ? try CxSkill.install() : CxSkill.remove()
+            // A test copy's shells have the home of that copy.
+            let home = ProcessInfo.processInfo.environment["CONTERM_USER_HOME"].flatMap { $0.hasPrefix("/") ? $0 : nil } ?? NSHomeDirectory()
+            let isNew = a.flags.contains("--install"), all = isNew ? try CxSkill.install(home: home) : CxSkill.remove(home: home)
             if json { try printJSON(all) } else { for p in all { print("\(isNew ? "installed" : "removed") \(p)") } }
         } else {
             // JSON by itself, as the hook for it wants.
