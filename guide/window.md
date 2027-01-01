@@ -126,9 +126,9 @@ A new pane starts in the folder of the pane it was split from. Each press of
 ⌃⌘ and an arrow moves the divider by 5 percent of the space it divides. Zooming
 does nothing in a tab with one pane.
 
-A pane that fills the tab says **Zoomed** in its corner, beside a small picture of
-where the tab's panes are, with this one lit. One behind it that has an agent waiting
-for you is orange there. Click it to see all of them again.
+While a pane fills the tab, a button beside its pill puts it back. It has a small
+picture of where the tab's panes are, with this one lit. One behind it that has an
+agent waiting for you is orange there.
 
 At the top of each pane is a pill. It has the name of the folder or machine, and
 while something goes on in the pane it says [what](#what-a-pane-tells-you).

@@ -1086,10 +1086,8 @@ struct PaneChrome: View {
     /// Where the row is, in the pane.
     final class Reach {
         var row = CGRect.zero
-        /// And the chip of a pane that fills the tab.
-        fileprivate(set) var corner = CGRect.zero
         fileprivate let buttons = HeldRow.Rest()
-        func takes(_ p: CGPoint) -> Bool { row.contains(p) || corner.contains(p) }
+        func takes(_ p: CGPoint) -> Bool { row.contains(p) }
     }
     private static let space = "chrome"
 
@@ -1117,8 +1115,6 @@ struct PaneChrome: View {
     @State private var pillHovered = false
     /// The first connection to its machine takes long enough to say so.
     @State private var isComing = false
-    /// The width of the chip in the corner.
-    @State private var corner: CGFloat = 0
     /// Where the first of the pill's buttons stays while the pointer is on them.
     @State private var held: CGFloat?
     /// Counts the pointer coming and going, so a late close can tell it is stale.
@@ -1221,19 +1217,9 @@ struct PaneChrome: View {
             .onHover(perform: hover)
             .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(Self.space)) } action: { reach.row = $0 }
         }
-        // In the middle, and clear of what is in the corner.
-        .padding(.top, 6).padding(.horizontal, 8 + (isZoomed ? corner + 8 : 0))
+        .padding(.top, 6).padding(.horizontal, 8)
         // One that is wider still doesn't make the pane's edge so too.
         .frame(minWidth: 0, maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-    }
-
-    private func zoomChip(_ tree: PaneTree) -> some View {
-        ZoomChip(tree: tree, hasRoom: prefs.showPaneTitleBar) { act(.zoom) }
-            .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(Self.space)) } action: { reach.corner = $0; corner = $0.width }
-            .onDisappear { reach.corner = .zero }
-            .padding(.top, 6).padding(.trailing, 8)
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
-            .transition(chipTransition)
     }
 
     private func hover(_ over: Bool) {
@@ -1266,15 +1252,17 @@ struct PaneChrome: View {
                             .transition(chipTransition)
                     }
                 }
-                let state = pillState
+                let state = pillState, over = isZoomed && !quick ? owner?.tab.paneTree : nil
                 if prefs.showPaneTitleBar || state != .place {
                     ActionPill(state: state, block: (pane.type.map(BlockModel.name) ?? pane.blockTitle).map { (pane.blockTitle ?? $0, pane.blockSymbol ?? pane.type.map(BlockModel.symbol) ?? "square.dashed") },
                                cwd: pane.cwd, program: pane.programTitle, remoteHost: pane.awayHost, wentUp: pane.wentUp, index: index,
-                               alone: isAlone, zoomed: isZoomed, isActive: isActive, open: !quick && (pillHovered || pane.pillPinned),
+                               alone: isAlone, over: over, isActive: isActive, open: !quick && (pillHovered || pane.pillPinned),
                                room: room, dragPayload: PaneDrag.payload(for: pane.id),
                                onToggle: { pane.pillPinned.toggle(); if !pane.pillPinned { pillHovered = false } },
                                act: act, reached: { if held == nil { held = reach.buttons.first } }, offersFiles: pane.type != "files", offersReview: pane.agent.phase != .idle)
                         .transition(chipTransition)
+                } else if let over {
+                    ShrinkButton(tree: over, compact: compact) { act(.zoom) }.transition(chipTransition)
                 }
                 Group {
                     if let clip { ClipNote(clip: clip, compact: compact).transition(clipTransition(clip)) }
@@ -1317,7 +1305,6 @@ struct PaneChrome: View {
 
             PaneVeil(pane: pane)
             chips
-            if isZoomed, !quick, let tree = owner?.tab.paneTree { zoomChip(tree) }
         }
         .coordinateSpace(name: Self.space)
         .environment(\.overStreamingPane, pane.agent.phase == .working || pane.work?.name != nil)

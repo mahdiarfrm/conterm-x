@@ -17,7 +17,8 @@ struct ActionPill: View {
     let index: Int
     /// The tab's only pane: nothing to close or choose between.
     let alone: Bool
-    let zoomed: Bool
+    /// The tab's panes, when this one fills it.
+    let over: PaneTree?
     let isActive: Bool
     let open: Bool
     let room: Room
@@ -64,6 +65,13 @@ struct ActionPill: View {
                 .paneChip(tint: isAsking ? Glass.attention : nil)
                 .modifier(DimLight(cause: state.alarm, color: Glass.alarm, strength: 0.85, comesBright: true))
                 .glassPart("name", in: space)
+            // Next to the pill and not at its end, so that it stays under the
+            // pointer when that opens the rest.
+            if let over {
+                ShrinkButton(tree: over, compact: compact) { act(.zoom) }
+                    .glassPart("zoom", in: space)
+                    .modifier(HeldRow.First(isBack: true, reached: reached))
+            }
             if case .copies(let upload) = state, upload.phase == .uploading {
                 round("xmark", "Cancel the copy", .stopCopy)
             }
@@ -86,26 +94,23 @@ struct ActionPill: View {
                 .modifier(held)
             }
             if open, !alone {
-                let zoom = round(zoomed ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right",
-                                 zoomed ? "Back to its place (⇧⌘↩)" : "Fill the tab (⇧⌘↩)", .zoom)
-                if room != .one {
-                    zoom.onHover { if $0 { reached() } }
-                    round("xmark", "Close pane (⌘W)", .close).onHover { if $0 { reached() } }
-                } else { zoom.modifier(held) }
+                if over == nil { round("arrow.up.left.and.arrow.down.right", "Fill the tab (⇧⌘↩)", .zoom, as: "zoom").modifier(first(room == .one)) }
+                if room != .one { round("xmark", "Close pane (⌘W)", .close).modifier(first(false)) }
             }
         }
     }
 
-    private var held: HeldRow.First { .init(reached: reached) }
+    private var held: HeldRow.First { first(true) }
+    private func first(_ isFirst: Bool) -> HeldRow.First { .init(isFirst: isFirst, reached: reached) }
 
     private func button(_ symbol: String, _ help: String, _ action: Action) -> some View {
         GlassButton(symbol: symbol, help: help, size: Glass.chip) { act(action) }
     }
-    private func round(_ symbol: String, _ help: String, _ action: Action) -> some View {
+    private func round(_ symbol: String, _ help: String, _ action: Action, as part: String? = nil) -> some View {
         button(symbol, help, action)
             .frame(width: Glass.chip, height: Glass.chip)
             .paneChip(in: Circle())
-            .glassPart(help, in: space)
+            .glassPart(part ?? help, in: space)
     }
 
     private var change: AnyTransition { still ? .opacity : AnyTransition(.blurReplace) }
@@ -132,7 +137,7 @@ struct ActionPill: View {
         }
         .help(tooltip)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(["Pane \(index)", PillWords.spoken(state), label, zoomed ? "zoomed" : nil].compactMap { $0 }.joined(separator: ", "))
+        .accessibilityLabel(["Pane \(index)", PillWords.spoken(state), label, over != nil ? "zoomed" : nil].compactMap { $0 }.joined(separator: ", "))
         .accessibilityHint(open ? "Hides the pane's actions" : "Shows the pane's actions")
         .accessibilityAddTraits(.isButton)
         .accessibilityAction(.default, onToggle)
@@ -186,12 +191,19 @@ struct HeldRow: Layout {
         static func defaultValue(in d: ViewDimensions) -> CGFloat { d[HorizontalAlignment.center] }
     }
     private static let first = HorizontalAlignment(FirstButton.self)
+    /// The way back from filling the tab stands before them all. With a guide of its
+    /// own the others keep theirs, and stay the same views as it comes and goes.
+    private struct BackButton: AlignmentID {
+        static func defaultValue(in d: ViewDimensions) -> CGFloat { d[HorizontalAlignment.center] }
+    }
+    private static let back = HorizontalAlignment(BackButton.self)
 
+    /// For each of the buttons.
     struct First: ViewModifier {
+        var isFirst = true, isBack = false
         let reached: () -> Void
         func body(content: Content) -> some View {
-            content
-                .alignmentGuide(HeldRow.first) { $0[.leading] }
+            Group { if isBack { content.alignmentGuide(HeldRow.back) { $0[.leading] } } else if isFirst { content.alignmentGuide(HeldRow.first) { $0[.leading] } } else { content } }
                 .onHover { if $0 { reached() } }
         }
     }
@@ -204,7 +216,7 @@ struct HeldRow: Layout {
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
         for v in subviews {
             let d = v.dimensions(in: proposal), room = bounds.width - d.width
-            let first = d[explicit: Self.first]
+            let first = d[explicit: Self.back] ?? d[explicit: Self.first]
             var x = room / 2
             if room > 0, let at, let first { x = min(max(at - first, 0), room) }
             rest.first = first.map { x + $0 }
