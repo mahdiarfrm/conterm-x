@@ -5,18 +5,18 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
         <title>ContermX</title>
         <sparkle:bundleIdentifier>app.conterm.ContermX</sparkle:bundleIdentifier>
         <item>
-            <title>0.36.0</title>
-            <pubDate>Fri, 01 Jan 2027 10:38:22 +0330</pubDate>
-            <link>https://github.com/mahdiarfrm/conterm-x/releases/tag/v0.36.0</link>
-            <sparkle:version>31</sparkle:version>
-            <sparkle:shortVersionString>0.36.0</sparkle:shortVersionString>
+            <title>0.37.0</title>
+            <pubDate>Fri, 01 Jan 2027 23:11:03 +0330</pubDate>
+            <link>https://github.com/mahdiarfrm/conterm-x/releases/tag/v0.37.0</link>
+            <sparkle:version>32</sparkle:version>
+            <sparkle:shortVersionString>0.37.0</sparkle:shortVersionString>
             <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
             <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
-            <description sparkle:format="markdown"><![CDATA[Conterm X 0.36.0, a macOS terminal whose shells outlive its windows. Requires a Mac with Apple silicon and macOS 14 or later; Liquid Glass needs macOS 26. It goes with version 0.29.0 of the iPhone and iPad app.
+            <description sparkle:format="markdown"><![CDATA[Conterm X 0.37.0, a macOS terminal whose shells outlive its windows. Requires a Mac with Apple silicon and macOS 14 or later; Liquid Glass needs macOS 26. It goes with version 0.29.0 of the iPhone and iPad app.
 
 ### Install
 
-1. Open `ContermX-0.36.0.dmg` and drag ContermX onto Applications.
+1. Open `ContermX-0.37.0.dmg` and drag ContermX onto Applications.
 2. Open it. The app isn't notarized by Apple, so macOS stops it the first time: click **Done**, then choose **Open Anyway** in System Settings → Privacy & Security.
 
 Versions 0.9.0 and later offer this update by themselves. From an older one, quit Conterm X and drag the new app onto Applications. Your shells keep running.
@@ -25,35 +25,30 @@ From 0.18.0 the server updates itself too, and no shell ends. Coming from an ear
 
 On Debian and Ubuntu, add the apt repository as described in the [README](https://github.com/mahdiarfrm/conterm-x#readme). The other files here belong to it.
 
-If you use Tailscale, macOS may ask once whether Conterm X may find devices on local networks. Allow it, and two Macs in one place connect directly.
+### The last tab
 
-### Switching between machines
+⌘W in a session's last tab now asks whether to end the session and says what the window shows after that. The window stays: it goes back to the session you left last, also one on another machine, or to a new one if none is left. With another window open, this one closes instead. ⇧⌘T brings the session back for ten seconds, in the same window.
 
-Going to a session on another machine and back no longer starts from nothing each time. The sessions a window went away from stay at hand for half an hour, up to three of them, and connections to the machines you use are kept ready. In a test with a round trip of 250 ms, the first switch took 0.8 instead of 2.1 seconds and going back 0.3 instead of 1.2.
+End Session works the same way and can be undone too. When the last shell ends by itself, such as after `exit`, the window also goes back, without a question. If there is no session to go back to, it closes then. See [Closing a window](https://mahdiarfrm.github.io/conterm-x/guide/window.html#closing-a-window).
 
-A terminal that is out of sight gets no output and has no say in the size of the pane. It shows what was printed meanwhile as soon as you are back. Nothing changes for the shells: they belong to the server, as before.
+### Names of tabs
 
-### Agents know where they are
-
-With **Let agents use terminals** on, each agent that starts in a pane is told which machine it is on, which other machines you have and whether they are ready, and your phones and tablets, with the commands to use them. So "run this on the other Mac" works without an explanation. In Claude Code, the agents it starts for a part of its work are told too. See [AI agents](https://mahdiarfrm.github.io/conterm-x/guide/agents.html).
-
-The names of your machines and phones become part of the conversation with the agent, and so reach the service behind it. Turn the setting off if you don't want that.
+The server now says where each pane is, so every window calls it the same. A tab shows the address while you are connected over `ssh` and its folder again once that has ended, also in a session on another machine. This needs 0.37.0 on the machine that runs the shells.
 
 ### Changed
 
-- **A tab is called by its folder**, unless an agent is in it or it is connected over `ssh`. New ones were called "New Tab".
-- `cx skill --brief` has the machines and phones in it. The server's `machines` answers at once with `existingOnly`, from what it knows.
+- Agents are asked to close the panes, tabs and sessions they opened once those no longer matter, and to leave open what you want to see.
+- `cx ls --json` has `site`: the folder of a pane and the machine an `ssh` in it leads to. The server's `watch` tells of changes with `sites`. See [The API](https://mahdiarfrm.github.io/conterm-x/guide/api.html).
 
 ### Fixed
 
-- The built-in Tailscale could stay inside a VPN after the network below it had failed once, and then reach other machines by a detour. It goes back once that network answers.
-- The hook that tells Claude Code about Conterm X did nothing when a startup file of the shell had set the search path anew.
-- A new session opened from a window on another machine started in a folder of that machine, which may not be here.
+- A pane that another window had used last could not be scrolled until something was typed in it. A click or the wheel is enough now.
+- After a tab or session had changed, a program that uses the mouse did not hear the wheel until the pointer had moved.
 ]]></description>
-            <enclosure url="https://github.com/mahdiarfrm/conterm-x/releases/download/v0.36.0/ContermX-0.36.0.dmg" length="153673942" type="application/octet-stream" sparkle:edSignature="4uEOBpSJi3SSm4hsC9kCAXx3AsSEqrU+FB7yWa15JHIjT7jYteqRwP/KHgxhvLqnIYiodyKZtaeEr3G0bvkEDw=="></enclosure>
+            <enclosure url="https://github.com/mahdiarfrm/conterm-x/releases/download/v0.37.0/ContermX-0.37.0.dmg" length="153805981" type="application/octet-stream" sparkle:edSignature="9BdOJ5PbJ3RUkUmXIvbZJXo6ToS1IJ1Gy29gJJlcYCv1DOsnWzSTnuWo4Nl8s0Ej7O5OdPpHD+8NSxjAjyYQCA=="></enclosure>
         </item>
     </channel>
 </rss><!-- sparkle-signatures:
-edSignature: OtCCyBD2L4J5JgGD/yl8AQtoyWEop/YTI523sWgeeMnKZEA7xV4uVk/+HCmWvwadTjRuPnH+dcCH8XrKfb3WCg==
-length: 4494
+edSignature: sP8B5l+LxQqsoF980A27GHNiMWcV9X2VE4NPvDEd9wazgjqqqR684iSuwLJpkNkQzOcCkwaZ2PO2A+wpIZNFCA==
+length: 4002
 -->
