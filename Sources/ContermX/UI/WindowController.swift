@@ -61,6 +61,11 @@ final class WindowController {
             showing: showing
         )
         state.notificationStore = notifications
+        // libghostty would start it in the folder of the terminal that had the
+        // keyboard last, and that one is on another machine.
+        if restore == nil, showing == nil, let before = leaving ?? (NSApp.delegate as? AppDelegate)?.frontWindow(), before.state.host != nil {
+            state.selectedTab?.paneTree.activePane?.startingDir = InstanceState.userHome
+        }
         // Before anything is drawn, or the terminals would start here and be
         // sized twice.
         if restore != nil {
